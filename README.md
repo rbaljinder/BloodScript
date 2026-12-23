@@ -438,6 +438,11 @@ Some suites want something to run against, and are skipped without it:
 | `BS_DIRECT` | a `blood` from `direct/build.sh` |
 | `MISTRI` | a built checkout of mistri, with Node 24 |
 
+## The site
+
+`node site/build.mjs` makes bloodscript.dev, a page written in BloodScript, into `site/www`, which any host of plain files can serve.
+Every sample and message on it is read from this repository when it is built, and a mistake that is no longer found stops the build.
+
 ## What it does not do
 
 - **Blood is pre-alpha**, and its HTTP, TLS and SQL are young and not audited. This is for trying, not for customers' data.

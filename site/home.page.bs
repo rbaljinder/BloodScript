@@ -1,0 +1,182 @@
+import "bag.page.bs"
+import "contact.form.bs"
+
+type Bit { kind: text  text: text }
+type Line { n: int  bits: [Bit] }
+
+// A piece of a file, and the Blood it becomes, line for line.
+type Pair { name: text  file: text  about: text  source: [Line]  blood: [Line] }
+
+// What was got wrong, and what the compiler said.
+type Slip { did: text  file: text  said: text  code: text }
+
+component Code(lines: [Line], label: text) {
+  div class="code" role="group" aria-label=label tabIndex=0 {
+    each line in lines by line.n {
+      div class="line" data-n=line.n {
+        span class="n" aria-hidden=true { = line.n }
+        code { each bit in line.bits { span class=bit.kind { = bit.text } } }
+      }
+    }
+  }
+}
+
+component Piece(name: text, now: text) {
+  li { h3 { = name } p { slot } p class="now" { = now } }
+}
+
+component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: [Line], size: text) {
+  header class="hero" {
+    nav aria-label="On this page" {
+      a class="mark" href="#top" { "BloodScript" }
+      a href="#files" { "Languages" }
+      a href="#slips" { "Mistakes" }
+      a href="#own" { "Your own" }
+      a href="#inside" { "Inside" }
+      a href="#stands" { "Status" }
+    }
+    div class="open" id="top" {
+      div {
+        h1 { "Small typed languages that compile to Blood" }
+        p { "Say what a page shows, how a decision is made, what is kept and what happens next, each in a language made for it. They share one set of types, and they build into one native program with the rest of your Blood." }
+        p class="also" { "When those words run out, write your own." }
+        p { a class="go" href="#files" { "Read four files" } }
+      }
+      Bag
+    }
+  }
+  main {
+    section id="files" class="files" {
+      div class="lead" {
+        h2 { "Line 56 is still line 56" }
+        p { "These are from a shop’s orders. What you write stands beside the Blood it becomes. Each statement keeps its line, so when Blood itself finds a mistake it names the line you wrote." }
+      }
+      div class="tabs" role="tablist" aria-label="The four languages" {
+        each pair, i in pairs by pair.name {
+          button type="button" role="tab" id="tab-{pair.name}" aria-controls="pair-{pair.name}" aria-selected=(i == 0) { = pair.name }
+        }
+      }
+      each pair in pairs by pair.name {
+        div class="pair" role="tabpanel" id="pair-{pair.name}" aria-labelledby="tab-{pair.name}" {
+          p class="about" { = pair.about }
+          div class="two" {
+            div { h3 { = pair.file } Code lines=pair.source label="{pair.file}, as written" }
+            div { h3 { "The Blood it becomes" } Code lines=pair.blood label="{pair.file}, as Blood" }
+          }
+        }
+      }
+      p class="under" { "The query, the page and the route all know that " code { "order.total" } " is an " code { "int" } ". Ordinary Blood calls them, as " code { "shop.order(7)?" } ", and they call Blood, with " code { "use" } "." }
+    }
+
+    section id="slips" class="slips" {
+      div class="lead" {
+        h2 { "A mistake is found where you made it" }
+        p { "Four slips in the same apps, and the compiler’s own words for each. They came out of the build that made this page." }
+      }
+      ol {
+        each slip in slips by slip.did {
+          li { h3 { = slip.did } div class="said" {
+            p { b { = slip.file } " " = slip.said }
+            div class="shown" tabIndex=0 { = slip.code }
+          } }
+        }
+      }
+    }
+
+    section id="own" class="own" {
+      div class="lead" {
+        h2 { "Seven lines, in a language somebody made up" }
+        p { "A help desk kept writing forms, so it was given words for them. The file below is a table, a query, a change, the page that asks and the page that lists, all of them typed." }
+      }
+      div class="three" {
+        div {
+          h3 { "contact.form.bs" }
+          Code lines=form label="contact.form.bs"
+          h3 { "What the words mean" }
+          p { "One file beside it says which words there are, and what each is written as. There is nothing to register: a file named " code { "contact.form.bs" } " is read with the nearest " code { "form.lang.bs" } "." }
+          p { "What it writes goes through the same checks as anything else. A mistake in it names both places: the line of the form, and the line of the language that wrote it." }
+        }
+        div class="drawn" { h3 { "The page it draws" } ContactForm action="#own" }
+      }
+      h3 { "form.lang.bs, all of it" }
+      Code lines=words label="form.lang.bs"
+    }
+
+    section id="inside" class="inside" {
+      div class="lead" {
+        h2 { "How it gets into Blood" }
+        p { "A front end, written in Blood. It reads your words into a typed tree, says what is wrong with it, and writes Blood. There is no interpreter: what runs is Blood." }
+      }
+      ol class="flow" {
+        li { h3 { "Your file" } p { code { "orders.route.bs" } } }
+        li { h3 { "Words" } p { "read by the grammar of its language" } }
+        li { h3 { "Types" } p { "checked, over every file it imports" } }
+        li { h3 { "Blood" } p { "written on the lines it came from" } }
+        li { h3 { "One program" } p { "built by " code { "blood" } ", native" } }
+      }
+      div class="ways" {
+        div {
+          h3 { "Beside Blood, today" }
+          p { code { "bs check" } ", " code { "bs run" } " and " code { "bs test" } " write the Blood into a folder and hand it to the " code { "blood" } " you have installed." }
+          h3 { "Inside Blood, as a trial" }
+          p { "A patched compiler takes " code { ".bs" } " files as they are, with no folder between. The patch is some twenty lines in three files: list the names, turn the text into Blood as it is read, and always read it again, because it depends on what it imports. This is its middle." }
+        }
+        Code lines=hook label="The patch to Blood’s capture.blood"
+      }
+      div class="asks" {
+        h3 { "Two things Blood could offer any language like this" }
+        div {
+          p { b { "A step before reading." } " A place for a package to say “files with this ending are mine, and here is their Blood”. That would replace the patch, and serve anyone’s language." }
+          p { b { "A word for where code came from." } " Generated code that can say “this is line 56, column 12 of that file”. Today lines are kept by laying the Blood out to match, and columns are lost." }
+        }
+      }
+    }
+
+    section id="next" class="next" {
+      div class="lead" {
+        h2 { "Next, the engine forgets its languages" }
+        p { "The four languages are built into the compiler today. They are being moved out, rules first, so that ours stand where yours do and the engine holds only words, types and Blood." }
+      }
+      ul class="pieces" {
+        Piece name="BloodScript" now="Being separated now" { "The engine: words, types, expressions, imports, errors, and writing Blood. It knows nothing of data, pages or the web." }
+        Piece name="html" now="Works, as page" { "Components with typed props, drawn on the server. React can take the page over in the browser, if you want it to." }
+        Piece name="orm" now="Works, as model" { "Tables, typed queries, changes, and a database that is brought to the model when the program starts." }
+        Piece name="integration" now="Works, in route" { "Queues, topics, files and timers, with retries, an outbox, and Kafka or SQS when you need them." }
+        Piece name="Bloodwork" now="After the others" { "A small framework that knows the other three: web routes, forms, sign-in, limits, and an app to start from." }
+      }
+    }
+
+    section id="stands" class="stands" {
+      div class="lead" {
+        h2 { "Where it stands" }
+        p { "Early, on a language that is itself early. It is for trying, not yet for customers’ data." }
+      }
+      div class="two" {
+        div {
+          h3 { "Runs, with tests" }
+          ul {
+            li { "Pages, rules, models and routes, and languages of your own" }
+            li { "SQLite and Postgres 16, Kafka through librdkafka, SQS against ElasticMQ" }
+            li { "Databases that follow the model when it changes, or stop and say why" }
+            li { "Forms that come back as they were typed, sign-in, and who may use a route" }
+            li { "The patched compiler, held to the same programs as " code { "bs" } }
+          }
+        }
+        div {
+          h3 { "Not yet" }
+          ul {
+            li { "Anything but Linux and Blood 0.0.19" }
+            li { "More than one mistake at a time from a file" }
+            li { "A language that computes: today’s are templates, and that is what the engine work changes" }
+            li { "Sharing a language as a package" }
+            li { "A measured number of requests a second" }
+          }
+        }
+      }
+    }
+  }
+  footer {
+    p { "This page is " code { "home.page.bs" } ". A native program of {size} drew it, code colours and blood bag included, and the form above is really in the forms language." }
+    p { "BloodScript is built on " a href="https://blood-lang.org" { "Blood" } ", and is a separate project." }
+  }
+}

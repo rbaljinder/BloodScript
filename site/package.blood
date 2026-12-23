@@ -1,0 +1,10 @@
+/// bloodscript.dev: one page, written in BloodScript, drawn once and served as a file.
+Package {
+    name: "bloodscript_site"
+    entry: "site_app.main"
+    deps: [
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+    ]
+    grants: [Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }]
+}

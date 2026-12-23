@@ -1,0 +1,107 @@
+// Builds bloodscript.dev into `www/`: every sample on it is a file of this repository, and every message on it is
+// what the compiler said just now. `node site/build.mjs`, with `bs` built.
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = dirname(HERE);
+const BS = join(ROOT, '.build/bs');
+const samples = join(HERE, 'samples');
+rmSync(samples, { recursive: true, force: true });
+mkdirSync(samples);
+const put = (name, text) => writeFileSync(join(samples, name), text);
+const read = (path) => readFileSync(path, 'utf8');
+
+// The desk's form, drawn on the page by the desk's own language. Blood reads no links, so they are copied.
+for (const name of ['form.lang.bs', 'contact.form.bs']) cpSync(join(ROOT, 'examples/desk', name), join(HERE, name));
+
+const work = mkdtempSync(join(tmpdir(), 'bs-site-'));
+try {
+  const app = (name) => {
+    const to = join(work, `${name}-${Math.random().toString(36).slice(2)}`);
+    cpSync(join(ROOT, 'examples', name), to, { recursive: true, filter: (x) => !/\/(gen|\.blood)$/.test(x) });
+    return to;
+  };
+
+  // The four files, and the same lines of the Blood they become.
+  const orders = app('orders');
+  execFileSync(BS, ['gen'], { cwd: orders });
+  const PAIRS = [
+    [
+      'route',
+      'orders.route',
+      50,
+      63,
+      'What arrives, what is done with it, and where it goes. An order that fails is tried again, then set aside.',
+    ],
+    [
+      'model',
+      'shop.model',
+      25,
+      39,
+      'What the shop keeps, and what it asks of it. Each query is a function with a type, and each change is all or nothing.',
+    ],
+    [
+      'page',
+      'site.page',
+      26,
+      34,
+      'What is drawn. Text is escaped, an element that is not there is a mistake, and so is a prop that is missing.',
+    ],
+    ['rules', 'carrier.rules', 1, 8, 'A decision, read from the top. A second function beside it says which rule decided, and why.'],
+  ];
+  put(
+    'list',
+    PAIRS.map(([name, file, from, to, about]) => {
+      // Closing braces may stand on an earlier line, so the Blood can end sooner.
+      const cut = (text) => `${Array.from({ length: to - from + 1 }, (_, i) => text.split('\n')[from - 1 + i] ?? '').join('\n')}\n`;
+      put(`${name}.source`, cut(read(join(orders, `${file}.bs`))));
+      put(`${name}.written`, cut(read(join(orders, `gen/${file}.blood`))));
+      return [name, `${file}.bs`, from, about].join('\t');
+    }).join('\n'),
+  );
+
+  // Mistakes, made on purpose. One that is no longer found stops the build.
+  const SLIPS = [
+    ['orders', 'shop.model.bs', '  country: text\n  total', '  land: text\n  total', 'Rename a column, and forget who uses it'],
+    ['orders', 'site.page.bs', 'order.customer.name }', 'order.customer.nmae }', 'Misspell a field, two tables away, in a page'],
+    ['orders', 'orders.route.bs', 'lines: len(order.lines) > 0', 'lines: order.total', 'Ask a number whether it is true'],
+    ['desk', 'form.lang.bs', 'h2 { = $title }', 'h22 { = $title }', 'Get a word wrong in a language of your own'],
+  ];
+  SLIPS.forEach(([name, file, was, is, did], i) => {
+    const at = app(name);
+    const text = read(join(at, file));
+    if (!text.includes(was)) throw new Error(`${file} no longer says ${was}`);
+    writeFileSync(join(at, file), text.replace(was, is));
+    const { status, stderr } = spawnSync(BS, ['check'], { cwd: at, encoding: 'utf8' });
+    if (status !== 1 || !stderr.includes('^')) throw new Error(`nothing was said about “${did}”: ${stderr}`);
+    put(`slip${i + 1}`, `${did}\n${stderr.split('\n\n')[0]}\n`);
+  });
+
+  put('contact.form', read(join(ROOT, 'examples/desk/contact.form.bs')));
+  put('form.lang', read(join(ROOT, 'examples/desk/form.lang.bs')));
+  const patch = read(join(ROOT, 'direct/blood.patch')).split('\n');
+  const from = patch.indexOf('+    if scripted {');
+  put(
+    'hook',
+    `${patch
+      .slice(from, from + 11)
+      .map((x) => x.slice(5))
+      .join('\n')}\n`,
+  );
+
+  // The program is built, then told its own size.
+  put('size', '0');
+  execFileSync(BS, ['build', '--release', '-o', 'gen/site'], { cwd: HERE, stdio: ['ignore', 'inherit', 'inherit'] });
+  put('size', `${(statSync(join(HERE, 'gen/site')).size / 1e6).toFixed(1)} MB`);
+  const html = execFileSync(join(HERE, 'gen/site'), { cwd: HERE, encoding: 'utf8' });
+  const www = join(HERE, 'www');
+  rmSync(www, { recursive: true, force: true });
+  cpSync(join(HERE, 'public'), www, { recursive: true });
+  writeFileSync(join(www, 'index.html'), html);
+} finally {
+  rmSync(work, { recursive: true, force: true });
+}
