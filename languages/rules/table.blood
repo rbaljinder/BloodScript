@@ -1,0 +1,103 @@
+/// Tables: a decision with a row for each rule.
+///
+/// A row is a rule whose test is its cells, all of which have to hold. A cell is a test of what its column is, which is one
+/// of the things the table is given, or what its first row says. So what goes for rules goes for a table: it is an `if` for
+/// each row, and a row that is never the answer is a mistake. And as a cell says no more than what it is held to, every case
+/// can mostly be gone through, so a table that has no row for one is a mistake as well, told with that case.
+namespace bs.rules
+
+/// What a column of cells tests: `say` as it is written, `of` it when the first row says so, and `place` where Blood has it.
+/// `given` when it is a value as it was handed in, and `maybe` when it may be missing.
+struct Column { say: str, of: Option<u64> = .None, ty: u64, place: str, given: bool = true, maybe: bool = false }
+
+/// Types a table. What its columns are.
+fn table(mut p: bs.code.Code, n: u64, s: bs.Span, scope: Vec<bs.code.Local>, of: u64, all: bool) -> Vec<Column> fails { bs.Problem } {
+    let (first, count) = body(p, n)
+    let name = p.tree.text(s)
+    let columns: Vec<Column> = [Column { say: l.name.clone(), ty: p.base(l.ty), place: l.place.clone(), maybe: p.is_maybe(l.ty) } for l in scope]
+    let rows: Vec<(u64, Vec<u64>)> = []
+    for i in 0..count {
+        let r = p.tree.ids[first + i]
+        let at = p.tree.nodes[r].word.a
+        let cells = cells_of(p, r)
+        if p.slot(r, 1) is .Missing {
+            if i > 0 || cells.any({ c => looks(p, c).is_none() }) { fail bs.code.wrong(at, "this row has no answer: it goes `| … | … | answer`, with no `|` after that") }
+            columns = heads(mut p, cells, scope)?
+            continue
+        }
+        if cells.len() != columns.len() {
+            fail bs.code.wrong(at, "this row has ${cells.len()} cell${if cells.len() == 1 { "" } else { "s" }}, and `$name` looks at ${columns.len()}: ${std.text.join([c.say.clone() for c in columns], ", ")}")
+        }
+        for j in 0..cells.len() { cell(mut p, cells[j], columns[j], scope)? }
+        answer(mut p, r, 1, scope, of)?
+        rows.push((at, cells))
+    }
+    if rows.is_empty() { fail bs.code.wrong(s.a, "`$name` has no rows: one goes `| > 100 | \"IN\" | 5`") }
+    let c = Cases { p: p.clone() }
+    let tops: Vec<u64> = [c.row(columns, x.1) for x in rows]
+    if c.unreached(tops, all) is .Some(i) {
+        let never = !all && c.unreached([tops[i]], true).is_none()
+        fail bs.code.wrong(rows[i].0, if never { "this row is never reached: whatever it holds for, one above it has answered" } else { "this row never holds, whatever is asked" })
+    }
+    if all || rows[rows.len() - 1].1.all({ x => p.tree.exps[x].ex is .Yes }) { return columns }
+    let rest = "| ${std.text.join(["_ |" for _ in columns], " ")} …"
+    match c.gap(tops, [x.say.clone() for x in columns]) {
+        .None => {}
+        .Sure(when) => fail bs.code.wrong(s.a, "`$name` has no answer when $when: add a row for that, or `$rest` last"),
+        .Maybe(when) => fail bs.code.wrong(s.a, "`$name` may have no answer${if when.is_empty() { "" } else { " when $when" }}: say what it is for all the rest, `$rest` last"),
+    }
+    columns
+}
+
+fn cells_of(p: bs.code.Code, r: u64) -> Vec<u64> { if p.slot(r, 0) is .Cells { first, count } { [p.tree.ids[first + i] for i in 0..count] } else { [] } }
+
+/// What a cell of the first row looks at, when it is a name or something that is worked out.
+fn looks(p: bs.code.Code, cell: u64) -> Option<u64> {
+    let .Two { op, b, .. } = p.tree.exps[cell].ex else { return Option<u64>.None }
+    if op != .Eq || p.tree.exps[b].ex is .Yes | .No | .Int | .Num | .Lit | .Say { .. } | .Make { .. } { return Option<u64>.None }
+    .Some(b)
+}
+
+fn heads(mut p: bs.code.Code, cells: Vec<u64>, scope: Vec<bs.code.Local>) -> Vec<Column> fails { bs.Problem } {
+    let out: Vec<Column> = []
+    for j in 0..cells.len() {
+        let .Some(e) = looks(p, cells[j]) else { continue }
+        p.check(e, scope)?
+        let given = !p.path(e).is_empty()
+        let say = if given { p.path(e) } else { written(p, e) }
+        if say.starts_with("(") && say.ends_with(")") { say = say[1..say.len() - 1].clone() }
+        if out.any({ x => x.say == say }) { fail bs.code.wrong(p.tree.exps[e].at.a, "`$say` has a column already") }
+        out.push(Column { say, of: .Some(e), ty: p.base(p.ty[e]), place: if given { p.place[e].clone() } else { "col${j}_" }, given, maybe: p.is_maybe(p.ty[e]) })
+    }
+    out
+}
+
+/// Types a cell, which knows what its column is by no name.
+fn cell(mut p: bs.code.Code, e: u64, of: Column, scope: Vec<bs.code.Local>) fails { bs.Problem } {
+    let at = p.tree.exps[e].at.a
+    if p.tree.exps[e].ex is .Yes { return }
+    if p.tree.exps[e].ex is .Not(_) {
+        if !of.maybe { fail bs.code.wrong(at, "`!` is a cell for what is missing, and `${of.say}` never is${if of.ty == bs.code.BOOL { ": write `false`" } else { "" }}") }
+        return
+    }
+    if !p.simple(of.ty) {
+        fail bs.code.wrong(at, "a cell is held to a text, a number, a bool, a day or a time, and `${of.say}` is ${p.ty_name(of.ty)}${if p.tys[of.ty] is .Record(r) && !p.records[r].fields.is_empty() { ": have a first row that says what of it is looked at, as `| ${of.say}.${p.records[r].fields[0].name} |`" } else { "" }}")
+    }
+    let inner = scope.clone()
+    inner.push(bs.code.Local { name: "", ty: of.ty, place: if of.maybe { "is_" } else { of.place.clone() } })
+    p.check(e, inner)?
+}
+
+/// The test of a row in Blood, or nothing when it holds for anything.
+fn row_test(p: bs.code.Code, r: u64, columns: Vec<Column>) -> str {
+    let out: Vec<str> = []
+    let cells = cells_of(p, r)
+    for j in 0..cells.len() {
+        match p.tree.exps[cells[j]].ex {
+            .Yes => {}
+            .Not(_) => out.push("${columns[j].place}.is_none()"),
+            _ => out.push(if columns[j].maybe { "(if ${columns[j].place} is .Some(is_) { ${p.value(cells[j], .Lent)} } else { false })" } else { p.value(cells[j], .Lent) }),
+        }
+    }
+    std.text.join(out, " && ")
+}

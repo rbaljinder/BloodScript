@@ -125,6 +125,59 @@ bs test
 some twenty lines. The same tests hold both to the same programs. It is a compiler of your own to keep until Blood has such a
 door, so `bs` is the way to start.
 
+## Rules and tables
+
+`rules` are read from the top, and the first that holds answers. Where every rule asks about the same things, a `table` says it shorter:
+
+```
+// post.rules.bs
+table fee(weight: int, country: text, express: bool) -> int {
+  | < 1000     | "IN"       | _     | 4000
+  | < 1000     | _          | true  | 9000 because "abroad, and by air"
+  | < 1000     | _          | false | 7000
+  | 1000..5000 | "IN", "NP" | _     | 9000
+  | _          | _          | _     | 20000 because "it goes by lorry"
+}
+
+table risk(total: int, owed: int?) -> text {
+  | _        | > 10000 | "high" because "too much is owed already"
+  | >= 50000 | _       | "high"
+  | _        | !       | "new"
+  | _        | _       | "low"
+}
+
+rules approve(total: int, owed: int?) -> text {
+  when total == 0 then "nothing to pay"
+  let risk = risk(total, owed)
+  when risk == "high" then "ask for a deposit"
+  otherwise "yes"
+}
+```
+
+| a cell | holds for |
+|---|---|
+| `_` | anything |
+| `"IN"`, `"IN", "NP"` | this, or one of these: a text, a number, a bool, a day |
+| `< 100`, `<=`, `>`, `>=`, `!= "IN"` | what stands so to it |
+| `1000..5000` | from 1000 up to 5000, and not 5000 itself; `day("2026-12-24")..day("2027-01-02")` as well |
+| `!` | what is missing. No other cell but `_` holds for that |
+
+- **A column** is one of the things the table is given, in their order. Where it is something of them, a first row with no answer says so:
+  `| parcel.weight | parcel.country | days(due, today) |`.
+- **A row that could never answer is a mistake, and so is a case that no row has**, told by an example:
+  `` `fee` has no answer when `weight` is 1000 and `country` is none of "IN", "NP": add a row for that, or `| _ | _ | _ | …` last ``.
+  What a cell holds to another value, as `< limit`, cannot be told apart so, and a last row of `_` is then asked for.
+- **`all`** after `-> [text]` answers with what every row that holds says, as it does for `rules`.
+- **`let`** in `rules` works something out once, for the rules after it. That is how one decision goes on from another.
+- **Why** is what `fee_why` and `approve_why` answer: the `answer`, the `rule` or row that gave it, counted from 1, its `because`, and the
+  `path`, what each decision said that it went by:
+
+```
+{"answer":"ask for a deposit","rule":2,"because":"","path":["risk: too much is owed already"]}
+```
+
+A set of rules or a table is a function, so a page, a flow, a route and other rules `import` its file and call it.
+
 ## Models
 
 - `table`, `query` and `change` over SQLite or Postgres 16. A `[Line]` in what a query answers is fetched for all rows at
@@ -682,8 +735,9 @@ There is nothing to register and nothing to build first: a file named `X.form.bs
 folder or one above, up to the app's own.
 
 **The words.** A line is `GROUP WORD = what follows`, and the comment over it is its description. A slot is `name:KIND`, where a kind
-is `name`, `expr`, `type`, `params`, `attrs` or a block `{group}`, which `name:->{group}` lets be written along arrows too, `-> one -> two`; `[…]` is optional; anything else is written as it stands. The word
-`_` is any word, and a line with no word is a statement that is only a value. `import`, `type`, `use` and `fn` are in every
+is `name`, `expr`, `type`, `params`, `attrs`, `cells` or a block `{group}`, which `name:->{group}` lets be written along arrows too, `-> one -> two`; `[…]` is optional; anything else is written as it stands. The word
+`_` is any word, and a line with no word is a statement that is only a value. A mark in quotes stands where a word does, so
+`row "|" = cells:cells answer:expr` is a row, `| < 100 | "IN", "NP" | 5`, each of its cells a test of a name that is empty. `import`, `type`, `use` and `fn` are in every
 language already. Between the fields of a `type` or a `table`, and the `key = value` pairs of a row, a comma may stand or not.
 
 What somebody would write from habit can be answered with what is written here, in a line of its own:
@@ -907,7 +961,7 @@ Every sample and message on it is read from this repository when it is built, an
 - **What is somebody's stays theirs.** `test/theirs.test.mjs` writes every resource of up to three calls, 1,920 of them, and serves each with
   `who=me.id`. In each that compiles, every address hands on who is asking, or has asked for the one as theirs first. A call that takes `who` and
   does nothing with it is refused; that a query keeps to it is yours to see to.
-- **Rules always answer, and none is dead.** `test/rules.test.mjs` writes 6,200 sets of rules and holds each to every kind of thing it may be asked. The ones
+- **Rules always answer, and none is dead.** `test/rules.test.mjs` writes 6,200 sets of rules and 4,000 tables and holds each to every kind of thing it may be asked. The ones
   refused were those with a rule that is never the answer, and no others.
 - **Taken at their word**: Blood's compiler, the database, and a bank that does the same for a key it has seen.
 

@@ -244,7 +244,13 @@ does the language somebody writes tomorrow.
 
 A set of rules is a pure function: facts in, a decision out, and `carrier_why` says which rule decided and why. It compiles to an `if`
 for each. It is a decision table, not Drools: rules do not write facts that set off other rules, so what a set decides can be read
-from top to bottom, and it always ends.
+from top to bottom, and it always ends. One decision goes on from another by calling it, in a `let` whose name the rules after it use:
+the order is the one it is written in, and `approve_why` tells the way that was taken.
+
+A `table` is the same with its tests in columns, and becomes the same `if`s. What it gains is that a cell can say little: how a value stands
+to one that is written out. So the compiler can go through every case there is, not only for a row that is never reached but for a case
+that has no row, and tells it with that case. Where a cell holds one value to another it cannot know, and says that it does not, by asking
+for a last row that holds for anything; it never tells of a gap that is not there.
 
 ## Models
 

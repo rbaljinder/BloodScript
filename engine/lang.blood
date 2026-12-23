@@ -75,6 +75,8 @@ pub enum Value {
     Params { first: u64, count: u64 }
     Attrs { first: u64, count: u64 }
     Nodes { first: u64, count: u64 }
+    /// The cells of a row, each a test in `Tree.ids`.
+    Cells { first: u64, count: u64 }
     /// The flag is there.
     Set
 }
@@ -100,8 +102,10 @@ pub struct Tree {
     imported: Vec<u64> = []
 }
 
+/// `Cells` are what stands between the marks of a row, `| < 100 | "IN", "FR" | …`, each a test of something that has a name
+/// nowhere: it is a `Name` that takes no room, where the cell starts.
 /// `Text` is a value that is written as a text, `"/cards/{id}"`, which is known from any other by its first quote.
-pub enum SlotKind { Name, Exp, Text, Type, Params, Attrs, Flag, Nodes(str) }
+pub enum SlotKind { Name, Exp, Text, Type, Params, Attrs, Flag, Cells, Nodes(str) }
 
 /// `chain` when a block may be written along arrows, `-> one -> two`, and not only in braces: `steps:->{step}`.
 pub struct SlotRule { name: str, kind: SlotKind, optional: bool, chain: bool = false }
@@ -198,8 +202,8 @@ pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } {
         } else {
             let two = (c == '&' && next == '&') || (c == '|' && next == '|') || (c == '?' && next == '?')
                 || (c == '?' && next == '.' && i + 2 < to && (letter(src.byte(i + 2)) || src.byte(i + 2) == '$'))
-                || ((c == '=' || c == '!' || c == '<' || c == '>') && next == '=') || (c == '-' && next == '>')
-            if !two && !"(){}[],:=.?+-*/%!<>".contains(src[i..src.floor_char_boundary(i + 1)]) || c >= 128 {
+                || ((c == '=' || c == '!' || c == '<' || c == '>') && next == '=') || (c == '-' && next == '>') || (c == '.' && next == '.')
+            if !two && !"(){}[],:=.?+-*/%!<>|".contains(src[i..src.floor_char_boundary(i + 1)]) || c >= 128 {
                 fail Problem { at: i, say: strange(c) }
             }
             let b = if two { i + 2 } else { i + 1 }
@@ -217,7 +221,6 @@ priv fn strange(c: u8) -> str {
         ';' => "nothing ends with a `;` here: leave it out",
         '#' => "a comment starts with `//`",
         '&' => "both of two hold with `&&`",
-        '|' => "either of two holds with `||`",
         _ => "this character means nothing here",
     }
 }
@@ -381,6 +384,10 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
     // `node = value:expr` names no word: it is the statement that starts with a text or `=`.
     if said[1] == "=" {
         rule.word = "="
+    } else if toks[1].kind == .Text && said[2] == "=" {
+        // `row "|" = …`: a mark that a statement starts with.
+        rule.word = said[1][1..said[1].len() - 1].clone()
+        i = 2
     } else if toks[1].kind == .Word && said[2] == "=" {
         rule.word = said[1].clone()
         i = 2
@@ -398,9 +405,9 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
         if word == "[" {
             let next = said[i + 1].clone()
             // An optional run is taken by looking at one token, so it opens with a word, a ( or a block.
-            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params" || said[i + 3] == "text" || said[i + 3] == "->" || said[i + 3] == "name" && toks[i + 4].kind == .Text)
+            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params" || said[i + 3] == "text" || said[i + 3] == "expr" || said[i + 3] == "->" || said[i + 3] == "name" && toks[i + 4].kind == .Text)
             if toks[i + 1].kind == .Word && said[i + 2] == ":" && !block || next == "[" {
-                fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark, a text, params, a {block}, or a name and a mark" }
+                fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark, a text, an expr, params, a {block}, or a name and a mark" }
             }
             open.push(rule.parts.len())
             rule.parts.push(.Open(0))
@@ -437,11 +444,13 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                 kind = .Params
             } else if k == "attrs" {
                 kind = .Attrs
+            } else if k == "cells" {
+                kind = .Cells
             } else if k == "flag" {
                 if open.is_empty() { fail Problem { at: t.at.a, say: "a flag is there or not, so it is written [$word:flag]" } }
                 kind = .Flag
             } else if k != "name" {
-                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, an expr, a text, a type, params, attrs, a flag or a {group}${near(k, ["name", "expr", "text", "type", "params", "attrs", "flag"])}" }
+                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, an expr, a text, a type, params, attrs, cells, a flag or a {group}${near(k, ["name", "expr", "text", "type", "params", "attrs", "cells", "flag"])}" }
             }
             for s in rule.slots {
                 if s.name == word { fail Problem { at: t.at.a, say: "`$word` is already a slot of this word" } }
@@ -519,6 +528,7 @@ priv fn Rule.shape(r: Rule) -> str {
                 .Nodes(_) => "{…}",
                 .Params => "(…)",
                 .Attrs => "name=…",
+                .Cells => "… | … |",
                 .Text => "\"…\"",
                 _ => r.slots[s].name.clone(),
             },
@@ -558,6 +568,7 @@ priv fn Parser.off(p: Parser, lang: Language, say: str) -> Problem {
     if p.is("=") && p.pos > 0 && (p.touching(p.pos - 1, "==") || p.touching(p.pos - 1, "!=")) { return Problem { at: p.toks[p.pos - 1].at.a, say: "two are the same with `==`, and are not with `!=`" } }
     if p.is(">") && p.pos > 0 && p.touching(p.pos - 1, "<") { return Problem { at: p.toks[p.pos - 1].at.a, say: "two are not the same with `!=`" } }
     if p.is("=") && p.touching(p.pos, "=") && p.toks[p.pos + 1].kind == .Mark && p.tree.src.byte(at + 1) == '>' { return Problem { at, say: "an arrow is written `->`" } }
+    if p.is("|") && valued { return Problem { at, say: "either of two holds with `||`" } }
     if p.is("=") && valued { return Problem { at, say: "`=` gives a name its value: two are compared with `==`" } }
     if valued && t.kind != .End && p.pos > 0 {
         let last = p.toks[p.pos - 1]
@@ -610,6 +621,9 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
     if t.kind == .Text || p.is("=") {
         found = lang.rule(group, "=")
         if found.is_some() && t.kind != .Text { p.pos += 1 }
+    } else if t.kind == .Mark && lang.rule(group, p.said()) is .Some(r) {
+        found = .Some(r)
+        p.pos += 1
     } else if t.kind == .Word {
         // Where every line is a name and a mark, `by: Person` is about something called `by`.
         found = if p.marked(lang, group) { Option<u64>.None } else { lang.rule(group, p.said()) }
@@ -701,9 +715,11 @@ priv fn Parser.starts(p: Parser, rule: Rule, i: u64) -> bool {
         .Literal(w) => p.is(w),
         // A flag stands on the line it is about, so a statement of the same name may start the next.
         .Slot(s) => match rule.slots[s].kind {
-            .Flag => p.is(rule.slots[s].name) && p.pos > 0 && !p.tree.src[p.toks[p.pos - 1].at.b..p.peek().at.a].contains("\n"),
+            .Flag => p.is(rule.slots[s].name) && p.beside(),
             .Attrs => true,
             .Params => p.is("("),
+            // A value could be the start of the next statement as well, so it stands on the line it is about.
+            .Exp => p.beside(),
             .Text => p.peek().kind == .Text,
             // A name alone could be the start of anything, so it is taken with the mark after it: `[it:name "="]`.
             .Name => p.peek().kind == .Word && i + 1 < rule.parts.len() && rule.parts[i + 1] is .Literal(w) && {
@@ -715,6 +731,64 @@ priv fn Parser.starts(p: Parser, rule: Rule, i: u64) -> bool {
         .Open(_) => false,
         .Close => false,
     }
+}
+
+/// Whether what comes next stands on the line of what was just read.
+priv fn Parser.beside(p: Parser) -> bool { p.pos > 0 && p.peek().kind != .End && !p.is("}") && !p.tree.src[p.toks[p.pos - 1].at.b..p.peek().at.a].contains("\n") }
+
+/// Whether a `|` follows on this line, so that what stands here is a cell and not what comes after them.
+priv fn Parser.celled(p: Parser) -> bool {
+    let deep: i64 = 0
+    for i in p.pos..p.toks.len() {
+        if p.toks[i].kind == .End { return false }
+        if i > p.pos && p.tree.src[p.toks[i - 1].at.b..p.toks[i].at.a].contains("\n") && deep == 0 { return false }
+        if p.toks[i].kind != .Mark { continue }
+        match p.tree.text(p.toks[i].at) {
+            "(" | "[" | "{" => deep += 1,
+            ")" | "]" | "}" => deep -= 1,
+            "|" if deep == 0 => return true,
+            _ => {}
+        }
+        if deep < 0 { return false }
+    }
+    false
+}
+
+/// One cell, as a test: `_`, `!`, `< 100`, `1000..5000`, or one of several values.
+priv fn Parser.cell(mut p: Parser, lang: Language) -> u64 fails { Problem } {
+    let at = p.peek().at
+    if p.is("|") || p.is("||") { fail Problem { at: at.a, say: "a cell for anything is `_`" } }
+    let past = p.tree.text(p.toks[p.pos + 1].at) == "|"
+    if (p.is("-") || p.is("*")) && past { fail Problem { at: at.a, say: "a cell for anything is `_`" } }
+    if p.is("_") {
+        p.pos += 1
+        return p.add(.Yes, at.a, at.b)
+    }
+    let it = p.add(.Name, at.a, at.a)
+    if p.is("!") && past {
+        p.pos += 1
+        return p.add(.Not(it), at.a, at.b)
+    }
+    for (mark, op) in [("<", Op.Lt), ("<=", Op.Le), (">", Op.Gt), (">=", Op.Ge), ("!=", Op.Ne)] {
+        if !p.take(mark) { continue }
+        let to = p.expr(lang)?
+        return p.add(.Two { op, a: it, b: to }, at.a, p.tree.exps[to].at.b)
+    }
+    let out: Option<u64> = .None
+    while true {
+        let from = p.expr(lang)?
+        if p.tree.exps[from].ex is .Two { op: .Or | .And, .. } || p.is("or") || p.is("and") { fail Problem { at: at.a, say: "one of several is written `\"IN\", \"FR\"`, and all of a row's cells have to hold" } }
+        let one = if p.take("..") {
+            let to = p.expr(lang)?
+            let b = p.tree.exps[to].at.b
+            let low = p.add(.Two { op: .Ge, a: it, b: from }, at.a, b)
+            let high = p.add(.Two { op: .Lt, a: it, b: to }, at.a, b)
+            p.add(.Two { op: .And, a: low, b: high }, at.a, b)
+        } else { p.add(.Two { op: .Eq, a: it, b: from }, at.a, p.tree.exps[from].at.b) }
+        out = .Some(if out is .Some(x) { p.add(.Two { op: .Or, a: x, b: one }, at.a, p.tree.exps[one].at.b) } else { one })
+        if !p.take(",") { break }
+    }
+    out ?? it
 }
 
 /// `-> one -> two -> three`. One that takes a chain itself, as `each` may, has all that follows it.
@@ -767,6 +841,16 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
             let first = p.tree.attrs.len()
             for x in mine { p.tree.attrs.push(x) }
             .Attrs { first, count: mine.len() }
+        }
+        .Cells => {
+            let mine: Vec<u64> = []
+            while mine.is_empty() || p.beside() && p.celled() {
+                mine.push(p.cell(lang)?)
+                p.want(lang, "|")?
+            }
+            let first = p.tree.ids.len()
+            for x in mine { p.tree.ids.push(x) }
+            .Cells { first, count: mine.len() }
         }
         .Nodes(group) => {
             let mine: Vec<u64> = []
@@ -1037,6 +1121,7 @@ priv fn Tree.node_json(t: Tree, lang: Language, id: u64, mut out: str) {
                 }
                 out.push("]")
             }
+            .Cells { first, count } => t.exps_list(first, count, mut out),
             .Nodes { first, count } => {
                 out.push("[")
                 for j in 0..count {
@@ -1137,12 +1222,17 @@ priv fn Tree.exp_json(t: Tree, id: u64, mut out: str) {
 }
 
 priv fn Tree.exps_json(t: Tree, first: u64, count: u64, mut out: str) {
+    t.exps_list(first, count, mut out)
+    out.push("}")
+}
+
+priv fn Tree.exps_list(t: Tree, first: u64, count: u64, mut out: str) {
     out.push("[")
     for j in 0..count {
         if j > 0 { out.push(",") }
         t.exp_json(t.ids[first + j], mut out)
     }
-    out.push("]}")
+    out.push("]")
 }
 
 pub fn upper(s: str) -> str {
@@ -1185,7 +1275,7 @@ pub fn Language.types(lang: Language) -> str {
         let names: Vec<str> = []
         for r in lang.rules {
             if r.group != g { continue }
-            let name = "${upper(g)}${if r.word == "=" { "Text" } else if r.word == "_" { "Any" } else { upper(r.word) }}"
+            let name = "${upper(g)}${if r.word == "=" { "Text" } else if r.word == "_" { "Any" } else if letter(r.word.byte(0)) { upper(r.word) } else { "Mark" }}"
             names.push(name.clone())
             out.push("\n")
             if !r.doc.is_empty() { out.push("/** ${r.doc.replace("\n", "\n * ").replace("*/", "* /")} */\n") }
@@ -1198,6 +1288,7 @@ pub fn Language.types(lang: Language) -> str {
                     .Type => "Type",
                     .Params => "{ name: string; type: Type }[]",
                     .Attrs => "{ name: string; value: Expr }[]",
+                    .Cells => "Expr[]",
                     .Nodes(k) => "${upper(k)}[]",
                 }
                 out.push("  ${s.name}${if s.optional { "?" } else { "" }}: $of;\n")

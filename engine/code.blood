@@ -646,7 +646,8 @@ pub fn find(scope: Vec<Local>, path: str) -> Option<u64> {
 pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
     let at = p.tree.exps[e].at.a
     let path = p.path(e)
-    if !path.is_empty() {
+    // What a cell tests has an empty name, and a language that has rows puts it in scope under that.
+    if !path.is_empty() || p.tree.exps[e].ex is .Name {
         if find(scope, path) is .Some(i) {
             p.ty[e] = scope[i].ty
             p.place[e] = scope[i].place.clone()
