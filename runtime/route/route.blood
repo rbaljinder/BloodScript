@@ -148,14 +148,22 @@ pub fn claim(queues: Vec<str>) -> Option<Message> needs { sql.Db, std.sys.Clock 
     for q in queues { args.push(sql.text(q)) }
     let next = "SELECT \"id\" FROM \"bs_message\" WHERE \"state\" = 'ready' AND \"due\" <= ? AND \"queue\" IN (${bs.data.marks(queues.len())}) ORDER BY \"due\", \"id\" LIMIT 1"
     // Looking first keeps an idle worker from writing.
-    if bs.data.rows(next, args)?.is_empty() { return Option<Message>.None }
-    if sql.Db.dialect() is .Postgres { next.push(" FOR UPDATE SKIP LOCKED") }
+    let first = bs.data.rows(next, args)?
+    if first.is_empty() { return Option<Message>.None }
+    let shared = sql.Db.dialect() is .Postgres
+    let which = "?"
     let all: Vec<sql.Val> = [sql.int(at + LEASE)]
-    for a in args { all.push(a.clone()) }
-    let got = match sql.Db.run(.Auto, .Returning, "UPDATE \"bs_message\" SET \"tries\" = \"tries\" + 1, \"due\" = ? WHERE \"id\" = ($next) RETURNING \"id\", \"key\", \"queue\", \"to\", \"body\", \"headers\", \"correlation\", \"tries\"", all.view_of(), 0)? {
-        .Rows(rows) => rows.items,
-        _ => [],
+    if shared {
+        // Many workers at once: each takes one that no other has its hand on.
+        which = "($next FOR UPDATE SKIP LOCKED)"
+        for a in args { all.push(a.clone()) }
+    } else {
+        // SQLite finds a row to change by an id it is given, and by what a query answers only by reading every row.
+        all.push(sql.int(sql.FromVal.from_val(first[0].vals[0])?))
+        all.push(sql.int(at))
     }
+    let still = if shared { "" } else { " AND \"state\" = 'ready' AND \"due\" <= ?" }
+    let got = bs.data.changed("UPDATE \"bs_message\" SET \"tries\" = \"tries\" + 1, \"due\" = ? WHERE \"id\" = $which$still RETURNING \"id\", \"key\", \"queue\", \"to\", \"body\", \"headers\", \"correlation\", \"tries\"", all)?
     for r in got {
         let headers: str = sql.FromVal.from_val(r.vals[5])?
         return .Some(Message {
@@ -172,9 +180,12 @@ pub fn claim(queues: Vec<str>) -> Option<Message> needs { sql.Db, std.sys.Clock 
     Option<Message>.None
 }
 
+/// When what is over is due. Later than all that is waiting, so taking the next one does not read past what was done.
+const NEVER: i64 = 9000000000000000
+
 /// Marks a message done, in the transaction of what was done. Fails when it took so long that another has it.
 pub fn done(m: Message) needs { sql.Db } fails { sql.Error, Failed } {
-    if bs.data.run("UPDATE \"bs_message\" SET \"state\" = 'done', \"said\" = '' WHERE \"id\" = ? AND \"tries\" = ? AND \"state\" = 'ready'", [sql.int(m.row), sql.int(m.tries)])? == 0 {
+    if bs.data.run("UPDATE \"bs_message\" SET \"state\" = 'done', \"said\" = '', \"due\" = ? WHERE \"id\" = ? AND \"tries\" = ? AND \"state\" = 'ready'", [sql.int(NEVER), sql.int(m.row), sql.int(m.tries)])? == 0 {
         fail Failed { say: "this took longer than a worker has, and another took it over" }
     }
 }
@@ -186,7 +197,7 @@ pub fn back(m: Message, why: Failed, most: i64, wait: i64) -> bool needs { sql.D
     for _ in 1..m.tries { if pause < 3600000 { pause *= 2 } }
     bs.data.run(
         "UPDATE \"bs_message\" SET \"state\" = ?, \"due\" = ?, \"said\" = ? WHERE \"id\" = ? AND \"tries\" = ? AND \"state\" = 'ready'",
-        [sql.text(if over { "failed" } else { "ready" }), sql.int(now() + pause), sql.text(why.say), sql.int(m.row), sql.int(m.tries)],
+        [sql.text(if over { "failed" } else { "ready" }), sql.int(if over { NEVER } else { now() + pause }), sql.text(why.say), sql.int(m.row), sql.int(m.tries)],
     )? > 0 && over
 }
 
@@ -214,7 +225,7 @@ pub fn first(route: str, key: str, ms: i64) -> bool needs { sql.Db, std.sys.Cloc
 /// Keeps a message until there are `most` by its key, or the first has waited `ms`. Then they go to `queue` as one list.
 pub fn gather(queue: str, by: str, m: Message, most: i64, ms: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
     let key = "$queue $by"
-    let got = bs.data.rows(
+    let got = bs.data.changed(
         "INSERT INTO \"bs_gather\" (\"key\", \"queue\", \"first\", \"correlation\", \"times\", \"due\", \"body\") VALUES (?, ?, ?, ?, 1, ?, ?) ON CONFLICT (\"key\") DO UPDATE SET \"times\" = \"bs_gather\".\"times\" + 1, \"body\" = \"bs_gather\".\"body\" || ',' || excluded.\"body\" RETURNING \"times\"",
         [sql.text(key), sql.text(queue), sql.text(m.id), sql.text(m.correlation), sql.int(now() + ms), sql.text(m.body)],
     )?
@@ -230,7 +241,7 @@ pub fn gathered(queue: str) -> bool needs { sql.Db, std.sys.Clock } fails { sql.
 pub fn hand_on(queue: str) needs { sql.Db, std.sys.Clock } fails { sql.Error } { together(queue, "\"due\" <= ?", sql.int(now()))? }
 
 priv fn together(queue: str, which: str, held: sql.Val) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
-    for r in bs.data.rows("DELETE FROM \"bs_gather\" WHERE \"queue\" = ? AND $which RETURNING \"first\", \"correlation\", \"body\"", [sql.text(queue), held.clone()])? {
+    for r in bs.data.changed("DELETE FROM \"bs_gather\" WHERE \"queue\" = ? AND $which RETURNING \"first\", \"correlation\", \"body\"", [sql.text(queue), held.clone()])? {
         let first: str = sql.FromVal.from_val(r.vals[0])?
         let correlation: str = sql.FromVal.from_val(r.vals[1])?
         let body: str = sql.FromVal.from_val(r.vals[2])?

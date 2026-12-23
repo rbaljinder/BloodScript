@@ -204,6 +204,48 @@ pub fn main() -> u8 {
     assert.doesNotMatch(all, /gen\//);
   });
 
+  await t.test('takes the types and functions of the Blood beside it, which need nothing for that', () => {
+    put(
+      'stock.blood',
+      `namespace stock
+pub struct Size { width: i64, name: str }
+pub struct Crate { sku: str, size: Size, tags: Vec<str>, weight: f64 }
+pub fn widest(all: Vec<Crate>) -> Option<Crate> {
+    let best: Option<Crate> = .None
+    for x in all { if !(best is .Some(b) && b.size.width >= x.size.width) { best = .Some(x.clone()) } }
+    best
+}
+`,
+    );
+    // Only what is read of a type is told: not its weight.
+    const page = (width) => `type Size from "stock.Size" { ${width}  name: text }
+type Crate from "stock.Crate" { sku: text  size: Size  tags: [text] }
+use widest(all: [Crate]) -> Crate? from "stock.widest"
+component Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
+component Crates(all: [Crate]) { Widest big=widest(all)  ul { each c in all by c.sku { li { = c.size.name } } } }
+`;
+    put('crates.page.bs', page('width: int'));
+    const main = readFileSync(join(app, 'main.blood'), 'utf8');
+    const crate = (sku, width) =>
+      `stock.Crate { sku: "${sku}", size: stock.Size { width: ${width}, name: "${sku} size" }, tags: [], weight: 1.5 }`;
+    put('main.blood', main.replace('label.LabelProps { order: o }', `crates.CratesProps { r#all: [${crate('a', 2)}, ${crate('b', 9)}] }`));
+    const { status, all } = run(app, bs, ['run']);
+    assert.equal(status, 0, all);
+    assert.match(all, /<b>b 9<\/b><ul><li>a size<\/li><li>b size<\/li><\/ul>/);
+    // What is told of one is held to what it is.
+    for (const [width, wants] of [
+      ['width: text', /crates\.page\.bs:4\b/],
+      ['widht: int', /no `widht` field on stock\.Size/],
+    ]) {
+      put('crates.page.bs', page(width).replace('size.width', width.startsWith('widht') ? 'size.widht' : 'size.width'));
+      const wrong = run(app, bs, ['check']);
+      assert.equal(wrong.status, 1);
+      assert.match(wrong.all, wants);
+    }
+    put('crates.page.bs', '');
+    put('main.blood', main);
+  });
+
   await t.test('leaves nothing behind of a file that is gone', () => {
     assert.ok(existsSync(join(app, 'gen/b.rules.blood')));
     spawnSync('rm', [join(app, 'b.rules.bs')]);

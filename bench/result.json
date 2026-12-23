@@ -1,0 +1,50 @@
+[
+  {
+    "what": "A fixed text, from a bare Blood server",
+    "a second": 162806,
+    "median": "409.00us",
+    "99 of 100": "0.86ms"
+  },
+  {
+    "what": "One part",
+    "a second": 33205,
+    "median": "2.11ms",
+    "99 of 100": "3.49ms"
+  },
+  {
+    "what": "One part, Node",
+    "a second": 22047,
+    "median": "2.68ms",
+    "99 of 100": "21.99ms"
+  },
+  {
+    "what": "Twenty jobs, from five tables",
+    "a second": 9663,
+    "median": "6.45ms",
+    "99 of 100": "7.89ms"
+  },
+  {
+    "what": "Twenty jobs, from five tables, Node",
+    "a second": 3327,
+    "median": "18.27ms",
+    "99 of 100": "140.15ms"
+  },
+  {
+    "what": "A change to the stock",
+    "a second": 4971,
+    "median": "12.02ms",
+    "99 of 100": "23.77ms"
+  },
+  {
+    "what": "A change to the stock, Node",
+    "a second": 8808,
+    "median": "6.64ms",
+    "99 of 100": "24.51ms"
+  },
+  {
+    "what": "Twenty jobs, as a page",
+    "a second": 10717,
+    "median": "5.90ms",
+    "99 of 100": "7.32ms"
+  }
+]

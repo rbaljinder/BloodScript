@@ -6,11 +6,13 @@ namespace workshop
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let port = std.num.parse_u16(std.sys.Env.var("PORT") ?? "8080") ?? 8080
+        // One request at a time for each core, and connections enough that they need not wait for each other's reading.
+        let cores = std.tasks.Tasks.width()
         try {
-            provide { sql.sqlite.Open(std.sys.Env.var("DATABASE") ?? "app.db", sql.sqlite.OpenOptions {}) } {
+            provide { sql.sqlite.Open(std.sys.Env.var("DATABASE") ?? "app.db", sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } {
                 shop.prepare()?
                 if shop.people()?.is_empty() { first()? }
-                front.run(port)?
+                front.run(port, cores)?
             }
             0
         } catch {

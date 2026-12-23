@@ -18,14 +18,16 @@ pub fn main() -> u8 {
 /// Two processes opening one file at the same moment do not wait for each other in Blood's SQLite, so this does.
 /// Once it is open they share it.
 fn over(path: str, port: u16) needs { std.sys.Host, std.tasks.Tasks } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
+    // One request at a time for each core, and connections enough that they need not wait for each other's reading.
+    let cores = std.tasks.Tasks.width()
     let open = false
     let left: i64 = 100
     while true {
         try {
-            provide { sql.sqlite.Open(path, sql.sqlite.OpenOptions {}) } {
+            provide { sql.sqlite.Open(path, sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } {
                 open = true
                 notes.prepare()?
-                web.run(port)?
+                web.run(port, cores)?
             }
             return
         } catch {

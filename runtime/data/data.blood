@@ -3,8 +3,20 @@
 /// `sql.Db` is whatever the program provides, SQLite or Postgres, so nothing here names one.
 namespace bs.data
 
+/// What a database keeps a statement by once it has read it: what one says is read once and not at every call. Two that
+/// come out the same are told apart by their words.
+pub fn kept(s: str) -> u64 { std.num.max(std.hash.wyhash(s, 0), 1) }
+
 pub fn rows(s: str, args: Vec<sql.Val>) -> Vec<sql.Record> needs { sql.Db } fails { sql.Error } {
-    match sql.Db.run(.Auto, .Query, s, args.view_of(), 0)? {
+    match sql.Db.run(.Auto, .Query, s, args.view_of(), kept(s))? {
+        .Rows(got) => got.items,
+        _ => [],
+    }
+}
+
+/// What a statement that changes rows says of them. Apart from `rows`, since a database may keep connections that only read.
+pub fn changed(s: str, args: Vec<sql.Val>) -> Vec<sql.Record> needs { sql.Db } fails { sql.Error } {
+    match sql.Db.run(.Auto, .Returning, s, args.view_of(), kept(s))? {
         .Rows(got) => got.items,
         _ => [],
     }
@@ -19,14 +31,18 @@ pub fn one<T: sql.FromVal>(s: str, args: Vec<sql.Val>) -> T needs { sql.Db } fai
 
 /// The id an insert was given.
 pub fn added(s: str, args: Vec<sql.Val>) -> i64 needs { sql.Db } fails { sql.Error } {
-    match sql.Db.run(.Auto, .Returning, s, args.view_of(), 0)? {
-        .Rows(got) => if got.items.is_empty() { fail sql.Error.NotFound } else { sql.FromVal.from_val(got.items[0].vals[0])? },
-        _ => fail sql.Error.NotFound,
-    }
+    let got = changed(s, args)?
+    if got.is_empty() { fail sql.Error.NotFound }
+    sql.FromVal.from_val(got[0].vals[0])?
 }
 
 /// How many rows a statement changed.
-pub fn run(s: str, args: Vec<sql.Val>) -> i64 needs { sql.Db } fails { sql.Error } { sql.exec(s, args.view_of())? }
+pub fn run(s: str, args: Vec<sql.Val>) -> i64 needs { sql.Db } fails { sql.Error } {
+    match sql.Db.run(.Auto, .Exec, s, args.view_of(), kept(s))? {
+        .Exec { changes } => changes,
+        _ => fail sql.Error.Internal,
+    }
+}
 
 /// The keys from `at` that go in one statement: a database takes only so many values at once.
 pub fn part(keys: Vec<i64>, at: u64) -> Vec<sql.Val> { [sql.int(k) for k in keys[at..std.num.min(at + 500, keys.len())]] }
@@ -237,7 +253,7 @@ priv fn each_(tables: Vec<Table>, gone: Vec<str>) needs { sql.Db } fails { sql.E
     // Of two that start together the second waits here, and then finds nothing left to do.
     if sql.Db.dialect() is .Postgres { let _ = rows("SELECT pg_advisory_xact_lock(7236828)::text", [])? }
     for s in plan(tables, gone)? {
-        try { let _ = run(s.says, s.with)? } catch {
+        try { let _ = sql.exec(s.says, s.with.view_of())? } catch {
             sql.Error.Busy => fail sql.Error.Busy,
             e => fail Unfit { say: "the database would not do this: ${s.says} (${std.text.show(e)})" },
         }

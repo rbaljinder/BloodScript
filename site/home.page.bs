@@ -10,6 +10,9 @@ type Pair { name: text  file: text  about: text  source: [Line]  blood: [Line] }
 // What was got wrong, and what the compiler said.
 type Slip { did: text  file: text  said: text  code: text }
 
+// What was asked, how often it was answered in a second, and what 99 of 100 waited at most.
+type Speed { what: text  ours: text  within: text  node: text  node_within: text }
+
 component Code(lines: [Line], label: text) {
   div class="code" role="group" aria-label=label tabIndex=0 {
     each line in lines by line.n {
@@ -25,7 +28,7 @@ component Piece(name: text, now: text) {
   li { h3 { = name } p { slot } p class="now" { = now } }
 }
 
-component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: [Line], api: [Line], booking: [Line], quote: [Line], later: [Line], finished: [Line], twice: [Line], front: [Line], lines: text, size: text) {
+component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], words: [Line], form: [Line], hook: [Line], api: [Line], booking: [Line], quote: [Line], later: [Line], finished: [Line], twice: [Line], front: [Line], lines: text, size: text) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { "BloodScript" }
@@ -96,6 +99,26 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
       p class="under" { "These words are not built in. They are a file in the app, " code { "web.lang.bs" } ", that says what each is written as, and they are what Bloodwork will start from." }
     }
 
+    section id="speed" class="speed" {
+      div class="lead" {
+        h2 { "How much it answers in a second" }
+        p { "The workshop’s own API, signed in, over a SQLite file with ten thousand parts. Beside it, the same queries by hand in Node. Each has the same two cores of a 2.8 GHz server, and 64 connections that never pause." }
+      }
+      div class="wide" role="group" aria-label="Requests a second" tabIndex=0 {
+        table {
+          thead {
+            tr { th scope="col" { "What is asked" }  th scope="col" { "BloodScript" }  th scope="col" { "99 of 100 within" }  th scope="col" { "Node" }  th scope="col" { "99 of 100 within" } }
+          }
+          tbody {
+            each s in speeds by s.what {
+              tr { th scope="row" { = s.what }  td class="ours" { = s.ours }  td { = s.within }  td { = s.node }  td { = s.node_within } }
+            }
+          }
+        }
+      }
+      p class="under" { "Each answer costs three queries or more: whose session it is, who that is, and what was asked for. Node is ahead on changes. SQLite makes those one at a time, and Blood’s own SQLite takes longer over each." }
+    }
+
     section id="slips" class="slips" {
       div class="lead" {
         h2 { "A mistake is found where you made it" }
@@ -162,11 +185,11 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
 
     section id="next" class="next" {
       div class="lead" {
-        h2 { "Next, the engine forgets its languages" }
-        p { "The four languages are built into the compiler today. They are being moved out, rules first, so that ours stand where yours do and the engine holds only words, types and Blood." }
+        h2 { "Next, ours become libraries" }
+        p { "The engine no longer knows its languages by name. Rules have moved out, into a package that uses only what yours can. Pages, models and routes are given to the engine the same way, and move out next." }
       }
       ul class="pieces" {
-        Piece name="BloodScript" now="Being separated now" { "The engine: words, types, expressions, imports, errors, and writing Blood. It knows nothing of data, pages or the web." }
+        Piece name="BloodScript" now="Works, with rules outside it" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
         Piece name="html" now="Works, as page" { "Components with typed props, drawn on the server. React can take the page over in the browser, if you want it to." }
         Piece name="orm" now="Works, as model" { "Tables, typed queries, changes, and a database that is brought to the model when the program starts." }
         Piece name="integration" now="Works, in route" { "Flows from queues, topics, files and timers. The patterns Camel and Spring Integration are known for, with an outbox under them, and Kafka or SQS when you need them." }
@@ -187,6 +210,7 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
             li { "SQLite and Postgres 16, Kafka through librdkafka, SQS against ElasticMQ" }
             li { "Databases that follow the model when it changes, or stop and say why" }
             li { "Forms that come back as they were typed, sign-in, APIs, and who may use a route" }
+            li { "Languages that write Blood, or that have Blood code of their own built into a " code { "bs" } }
             li { "The patched compiler, held to the same programs as " code { "bs" } }
           }
         }
@@ -195,10 +219,8 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
           ul {
             li { "Anything but Linux and Blood 0.0.19" }
             li { "More than one mistake at a time from a file" }
-            li { "A language that computes: today’s are templates, and that is what the engine work changes" }
-            li { "Sharing a language as a package" }
+            li { "Sharing a " code { ".lang.bs" } " file as a package" }
             li { "Keys for programs to sign in with: an API knows who asks by their session" }
-            li { "A measured number of requests a second" }
           }
         }
       }

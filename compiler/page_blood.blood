@@ -386,19 +386,23 @@ fn Page.draw_preload(p: Page, mut d: Draw, n: u64) {
 
 /// The page as a Blood program with its doors for a host.
 pub fn Page.blood(p: Page, space: str, file: str) -> str {
-    let out = p.blood_library(space, file)
+    let out = p.blood_file(space, file, true)
     p.blood_doors(mut out)
     out
 }
 
 /// The page alone, for a program that has a `main` of its own.
-pub fn Page.blood_library(p: Page, space: str, file: str) -> str {
+pub fn Page.blood_library(p: Page, space: str, file: str) -> str { p.blood_file(space, file, false) }
+
+/// `told` is whether what a component is drawn from comes as JSON. Only then has it to be a type that can: one written
+/// in Blood by hand need not.
+fn Page.blood_file(p: Page, space: str, file: str, told: bool) -> str {
     let out = p.c.opening(space, file)
     for c in p.c.pieces {
         if !c.path.is_empty() { continue }
         let params = p.c.blood_params(c.params)
         let props: Vec<str> = ["mut o_"]
-        out.push("\n${p.c.mark(c.at)}/// What `${c.name}` is drawn from.\n@derive(std.Json)\npub struct ${c.name}Props {\n")
+        out.push("\n${p.c.mark(c.at)}/// What `${c.name}` is drawn from.\n${if told { "@derive(std.Json)\n" } else { "" }}pub struct ${c.name}Props {\n")
         for x in c.params {
             if p.c.base(x.ty) == ACTION { continue }
             out.push(blood_field(x.name, p.c.blood_ty(x.ty)))

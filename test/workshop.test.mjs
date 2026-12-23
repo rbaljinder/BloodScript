@@ -109,6 +109,16 @@ test('a repair goes from booked to billed', async () => {
     }
     assert.equal(left, 10);
 
+    // Requests are worked on side by side, over connections of their own, and of many changes at once none is lost.
+    const many = await Promise.all(Array.from({ length: 120 }, () => api('PATCH', '/parts/pad', { more: 1 })));
+    assert.deepEqual([...new Set(many.map((x) => x[0]))], [200]);
+    assert.equal((await api('GET', '/parts/pad'))[1].left, 130);
+
+    // What shares its port shares it with itself only: another copy of the app is told it cannot have it.
+    const other = spawnSync(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: String(port), DATABASE: 'other.db' }, encoding: 'utf8', timeout: 20_000 });
+    assert.equal(other.status, 1, other.stderr);
+    assert.match(other.stderr, /port \d+ cannot be listened on/);
+
     // Only who leads takes others on, and changes the stock.
     assert.equal((await post('/people', { email: 'eve@x', name: 'Eve', password: 'longer than' })).to, '/people');
     const eve = await post('/sign-in', { email: 'eve@x', password: 'longer than' });

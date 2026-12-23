@@ -1304,8 +1304,9 @@ const WEB: str = """
 
 const SERVE: str = """
 
-/// Serves on this machine's own address until it is stopped, and handles messages beside that.
-pub fn run(port: u16) NEEDS fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
+/// Serves on this machine's own address until it is stopped, and handles messages beside that. It works on `at_once`
+/// requests at a time, for which the database it is given is to have as many connections.
+pub fn run(port: u16, at_once: u64 = 1) NEEDS fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
     prepare()?
     let more_: std.sync.Channel<bool> = std.sync.Channel.new<bool>(1)
     defer std.sync.Channel.release(move more_)
@@ -1313,14 +1314,7 @@ pub fn run(port: u16) NEEDS fails { sql.Error, bs.data.Unfit, bs.route.Failed } 
     let wrong_: Option<bs.route.Failed> = provide { Site_ } {
         scope {
             let worker_ = fork { work(more_) }
-            let wrong_: Option<bs.route.Failed> = try {
-                http.serve_with(port, http.ServeOptions {}, |_ms: u64| -> http.TickAction { http.TickAction.Continue })?
-                Option<bs.route.Failed>.None
-            } catch {
-                std.sys.IoError { .. } => .Some(bs.route.Failed { say: "port $${port} cannot be listened on" }),
-                e => .Some(bs.route.Failed { say: "two routes take the same address: $${std.text.show(e)}" }),
-            }
-            more_.close()
+            let wrong_ = bs.web.serve(port, at_once, more_)
             std.tasks.Task.join(move worker_)
             wrong_
         }

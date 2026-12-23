@@ -86,7 +86,20 @@ route incoming {
 
 One set of types and expressions runs through all four, so a column that is renamed is an error at its place in the page
 that shows it. Each is ordinary Blood once compiled: Blood code calls `shop.order(7)?`, `carrier.carrier(parcel)` or
-`site.OneProps { order }.html()`, and `use name(…) -> type from "pkg.fn"` calls Blood from any of them.
+`site.OneProps { order }.html()`.
+
+**And the other way.** A type or a function written in Blood is named where it is used, with as much of it as is read:
+
+```
+type Size from "stock.Size" { width: int  name: text }
+type Crate from "stock.Crate" { sku: text  size: Size  tags: [text] }
+use widest(all: [Crate]) -> Crate? from "stock.widest"
+
+component Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
+```
+
+The struct needs nothing added for it. What is said of it is held to what it is: a field it does not have, or has as something
+else, is an error at your line. A function that reaches a database or a file is a `task` in place of `use`.
 
 ## Building
 
@@ -543,6 +556,30 @@ Some suites want something to run against, and are skipped without it:
 | `BS_TEST_KAFKA_SECURE` | how to reach that Kafka encrypted and with a password, as `name=value;…` |
 | `BS_DIRECT` | a `blood` from `direct/build.sh` |
 | `MISTRI` | a built checkout of mistri, with Node 24 |
+
+## How fast it is
+
+`node bench/api.mjs` measures the workshop's API: signed in, over a SQLite file with 10,000 parts, on half the machine's cores while
+`wrk` asks from the other half. These are two cores of a 2.8 GHz Xeon and 64 connections that never pause. Beside it is the same
+API by hand in Node, a process for each core, over the same file ([`bench/node.mjs`](bench/node.mjs)).
+
+| | a second | 99 of 100 within | Node, a second | 99 of 100 within |
+|---|---|---|---|---|
+| A fixed text, from a bare Blood server | 162,806 | 0.86ms |  |  |
+| One part | 33,205 | 3.49ms | 22,047 | 21.99ms |
+| Twenty jobs, from five tables | 9,663 | 7.89ms | 3,327 | 140.15ms |
+| A change to the stock | 4,971 | 23.77ms | 8,808 | 24.51ms |
+| Twenty jobs, as a page | 10,717 | 7.32ms |  |  |
+
+Each answer is three queries at least: the session, the person, and what was asked for. What decides the rest:
+
+- **`run(port, at_once)`** works on so many requests at a time, and on one unless told. The starter gives a request to each core.
+- **`readers`** are SQLite's connections that only read. Without as many as requests at once those wait for each other, and three
+  cores answer less than one. The starter opens two for each core.
+- **Changes** are made one at a time, as SQLite has it. On Postgres they are not.
+- **`trusted`** says the database file is your own. Without it Blood's SQLite reads a whole table to change a row that is looked
+  up by anything but its `id`, in case an index is damaged: with 10,000 parts that was 100 changes a second.
+- A change whose `where` looks into another table still reads its whole table on SQLite. Look up the `id` first when it is large.
 
 ## The site
 

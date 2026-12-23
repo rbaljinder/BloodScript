@@ -78,6 +78,15 @@ nav .mark { font-weight: 800; font-size: 21px; font-stretch: 92%; margin-right: 
 .app img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px }
 .app figcaption { margin-top: 12px; color: var(--soft) }
 
+/* How fast */
+.speed table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums }
+.speed th, .speed td { padding: 14px 24px 14px 0; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-weight: 400 }
+.speed th:first-child { text-align: left }
+.speed th:last-child, .speed td:last-child { padding-right: 0 }
+.speed thead th { border-bottom: 2px solid var(--ink); color: var(--soft); font-size: 16px }
+.speed .ours { font: 700 24px/1.2 Archivo, Arial, sans-serif; font-stretch: 92% }
+.wide { overflow-x: auto }
+
 /* Mistakes */
 .slips { background: var(--tissue) }
 .slips ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px }

@@ -104,6 +104,14 @@ try {
   put('front', `1\n${webs.front.slice(0, webs.front.findIndex((x) => x.startsWith('serve ')) + 1).join('\n')}\n`);
   put('lines', String(lines));
 
+  // What `bench/api.mjs` measured last, ours beside Node's.
+  const took = JSON.parse(read(join(ROOT, 'bench/result.json')));
+  // Rounded up, since it is what they waited at most.
+  const within = (text) => ((n) => `${n < 10 ? Math.ceil(n * 10) / 10 : Math.ceil(n)} ms`)(parseFloat(text));
+  const shown = (x) => (x ? [x['a second'].toLocaleString('en-US'), within(x['99 of 100'])] : ['', '']);
+  const speeds = took.filter((x) => !/Node|bare/.test(x.what));
+  put('speed', speeds.map((x) => [x.what, ...shown(x), ...shown(took.find((y) => y.what === `${x.what}, Node`))].join('\t')).join('\n'));
+
   put('contact.form', read(join(ROOT, 'examples/desk/contact.form.bs')));
   put('form.lang', read(join(ROOT, 'examples/desk/form.lang.bs')));
   const patch = read(join(ROOT, 'direct/blood.patch')).split('\n');

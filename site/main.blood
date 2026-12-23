@@ -27,8 +27,13 @@ pub fn main() -> u8 {
                     code: "${rest[head + 1..rest.len()].trim_end()}",
                 })
             }
+            let speeds: Vec<home.Speed> = []
+            for one in read("speed")?.split("\n") {
+                let p = one.split("\t")
+                speeds.push(home.Speed { what: "${p[0]}", ours: "${p[1]}", within: "${p[2]}", node: "${p[3]}", node_within: "${p[4]}" })
+            }
             let page = home.HomeProps {
-                pairs, slips,
+                pairs, slips, speeds,
                 words: paint.lines(read("form.lang")?, 1),
                 form: paint.lines(read("contact.form")?, 1),
                 hook: paint.lines(read("hook")?, 1),

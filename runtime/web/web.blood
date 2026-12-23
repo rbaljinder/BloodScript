@@ -175,7 +175,7 @@ pub fn key(what: str, by: str) -> str { hashed("$what ${std.text.ascii_lower_str
 /// counted from the first; and 0 when it is not. In one statement, so of many at once none is missed.
 pub fn over(keys: Vec<str>, most: i64, ms: i64) -> i64 needs { sql.Db, std.sys.Clock } fails { sql.Error } {
     let at = bs.route.now()
-    let got = bs.data.rows(
+    let got = bs.data.changed(
         "INSERT INTO \"bs_try\" (\"key\", \"times\", \"due\") VALUES (?, 1, ?) ON CONFLICT (\"key\") DO UPDATE SET \"times\" = CASE WHEN \"bs_try\".\"due\" <= ? THEN 1 ELSE \"bs_try\".\"times\" + 1 END, \"due\" = CASE WHEN \"bs_try\".\"due\" <= ? THEN excluded.\"due\" ELSE \"bs_try\".\"due\" END RETURNING \"times\", \"due\""
         [sql.text(keys[keys.len() - 1]), sql.int(at + ms), sql.int(at), sql.int(at)]
     )?
@@ -291,4 +291,50 @@ pub fn post(m: bs.route.Message) needs { http.Client } fails { bs.route.Failed }
         _ => fail bs.route.Failed { say: "${m.to} does not answer" },
     }
     if said < 200 || said > 299 { fail bs.route.Failed { say: "${m.to} answered $said", again: said >= 500 || said == 408 || said == 425 || said == 429 } }
+}
+
+// ── Serving ─────────────────────────────────────────────────────────────────
+
+/// Serves one request after another until `more` is closed, or until it cannot. Of many of these each has a listener of
+/// its own, and the system gives each connection to one: opened here, so that one which never gets to run is given none.
+priv fn in_turn(port: u16, more: std.sync.Channel<bool>, shared: bool) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let options = http.ServeOptions { tick_ms: .Some(500) }
+    try {
+        let listener = if shared { http.listen_reuseport_on(http.LOOPBACK, port)? } else { http.listen(port)? }
+        defer { std.sys.Net.close(move listener) ?? () }
+        http.serve_on(listener, options, |_ms: u64| -> http.TickAction { if more.is_closed() { http.TickAction.Stop } else { http.TickAction.Continue } })?
+        Option<bs.route.Failed>.None
+    } catch {
+        std.sys.IoError { .. } => .Some(bs.route.Failed { say: "port $port cannot be listened on" }),
+        e => .Some(bs.route.Failed { say: "two routes take the same address: ${std.text.show(e)}" }),
+    }
+}
+
+/// Serves the app on this machine's own address and closes `more` when it ends. It works on `at_once` requests
+/// at a time: one for each core, or more for a database elsewhere, which they wait for. With fewer connections to it than
+/// that they are slower than one at a time would be, which is why more than one has to be asked for.
+pub fn serve(port: u16, at_once: u64, more: std.sync.Channel<bool>) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.tasks.Tasks } {
+    defer more.close()
+    // The threads there can be, but for a few that handle messages.
+    let most = std.tasks.Tasks.carrier_limit()
+    let count = if most > 8 { std.num.min(at_once, most - 8) } else { 1 }
+    if count < 2 { return in_turn(port, more, false) }
+    // Listeners that share a port would share it with another copy of the app too, and nobody would be told.
+    let free = try {
+        let alone = http.listen(port)?
+        std.sys.Net.close(move alone) ?? ()
+        true
+    } catch { _ => false }
+    if !free { return .Some(bs.route.Failed { say: "port $port cannot be listened on" }) }
+    scope {
+        let others: Vec<std.tasks.Task<(), std.tasks.NoError>> = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
+        for _ in 1..count {
+            let one: std.tasks.Task<(), std.tasks.NoError> = fork { let _ = in_turn(port, more, true) }
+            others.push_linear(move one)
+        }
+        let wrong = in_turn(port, more, true)
+        more.close()
+        for one in move others { std.tasks.Task.join_ok<()>(move one) }
+        wrong
+    }
 }
