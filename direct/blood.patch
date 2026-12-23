@@ -1,0 +1,75 @@
+diff --git a/compiler/drive/qv2/capture.blood b/compiler/drive/qv2/capture.blood
+index 596b5cd..ef0ea7c 100644
+--- a/compiler/drive/qv2/capture.blood
++++ b/compiler/drive/qv2/capture.blood
+@@ -608,7 +608,9 @@ fn capture_file(
+     } else { .None }
+     // Windows Stat.ctime is creation time until pal_win_fs uses FileBasicInfo.ChangeTime: an
+     // in-place overwrite that restores size and mtime would read as unchanged, so read bytes.
+-    if reuse && stats.sources.len() != 0 && std.os.target_os() != 2u8 && before is .Some(stamp) {
++    // What a `.bs` file becomes depends on the files it imports too, so it is always read.
++    let scripted = path.ends_with(".bs")
++    if !scripted && reuse && stats.sources.len() != 0 && std.os.target_os() != 2u8 && before is .Some(stamp) {
+         let saved = stats.sources.lookup_str(path)
+         if saved is .Some(row) &&
+             stat_v3_regular(stamp.mode) &&
+@@ -636,10 +638,21 @@ fn capture_file(
+             return .Err(fault)
+         }
+     }
++    if scripted {
++        text = try {
++            provide { std.sys.SystemFs } { bs.blood_for(cli_disk_for_rel(root, path))? }
++        } catch {
++            bs.Wrong { say } => {
++                stat_v3_evict(mut stats, path)
++                qv2_sub_end(mut prof, blood.drive_core.ProfileStage.CaptureReadHash, read_t0)
++                return .Err(qv2_fault_code(path, blood.Code.Syntax, say))
++            }
++        }
++    }
+     let digest = blood.ingest.source_digest(text)
+     // Re-stat via the path string (not only the pinned `probe`) so a mid-loop ancestor swap
+     // between `before` and `qv2_read` cannot record `before`'s stamp for bytes read through a link.
+-    if before is .Some(stamp) && stat_v3_regular(stamp.mode) && blood.drive_core.probe_stat_safe(stamp, cutoff) &&
++    if !scripted && before is .Some(stamp) && stat_v3_regular(stamp.mode) && blood.drive_core.probe_stat_safe(stamp, cutoff) &&
+         blood.drive_core.probe_stat(cli_disk_for_rel(root, path)) == before && stat_v3_parents(root, path) {
+         stats.sources.insert(path.clone(), StatFileV3 { observed: stamp, digest })
+         stats.dirty = true
+diff --git a/compiler/drive_core/workspace/manifest.blood b/compiler/drive_core/workspace/manifest.blood
+index 082b69b..392db56 100644
+--- a/compiler/drive_core/workspace/manifest.blood
++++ b/compiler/drive_core/workspace/manifest.blood
+@@ -1418,7 +1418,7 @@ priv fn pkg_walk_names(mut disk: Disk, root: str, rel: str, package_root: str) -
+                 .Some(kind) => if kind is std.sys.FileKind.Symlink { fail pkg_walk_fault(child, kind) },
+                 .None => (),
+             }
+-            if nm.ends_with(".blood") {
++            if nm.ends_with(".blood") || pkg_script_name(nm) {
+                 if manifest_data_file(nm) { continue }
+                 match held {
+                     .Some(kind) => if !(kind is std.sys.FileKind.File) { fail pkg_walk_fault(child, kind) },
+@@ -1444,6 +1444,10 @@ priv fn pkg_walk_names(mut disk: Disk, root: str, rel: str, package_root: str) -
+     (out, unnameable, visited)
+ }
+ 
++/// Whether a file is written in one of BloodScript's languages, as `stock.page.bs` is. A plain
++/// `.bs` file is a script and belongs to no package.
++priv fn pkg_script_name(nm: str) -> bool { nm.ends_with(".bs") && bs.KINDS.contains(" ${bs.kind_of(nm)} ") }
++
+ /// Whether raw entry bytes name a module: the last six are `.blood`.
+ priv fn pkg_blood_name(raw: [u8]) -> bool {
+     raw.len() >= 6u64 && std.bytes.eq(raw[raw.len() - 6u64..raw.len()], b".blood")
+diff --git a/compiler/package.blood b/compiler/package.blood
+index 2761b3e..8b83fd5 100644
+--- a/compiler/package.blood
++++ b/compiler/package.blood
+@@ -8,7 +8,7 @@ Package {
+     name: "blood"
+     trust: .Compiler
+     caps: [.Net]
+-    deps: [Dep { name: "verify" }, Dep { name: "diff", caps: [] }, Dep { name: "binfmt", caps: [] }, Dep { name: "blood_core", caps: [] }]
++    deps: [Dep { name: "verify" }, Dep { name: "diff", caps: [] }, Dep { name: "binfmt", caps: [] }, Dep { name: "blood_core", caps: [] }, Dep { name: "bs" }]
+     batches: [
+         Batch { name: "bir", include: ["compiler/bir/*.blood"], exclude: ["compiler/bir/*_tests.blood"] }
+         Batch { name: "codegen", include: ["compiler/codegen/*.blood"], exclude: ["compiler/codegen/*_tests.blood"] }

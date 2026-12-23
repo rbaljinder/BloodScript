@@ -2,7 +2,7 @@
 namespace bs
 
 /// The languages here, by the word before `.bs` in a file's name.
-pub const KINDS: str = " page rules "
+pub const KINDS: str = " page rules model "
 
 /// `carrier.rules.bs` is of the kind `rules`; `hello.bs`, a script, has none.
 pub fn kind_of(path: str) -> str {
@@ -11,6 +11,22 @@ pub fn kind_of(path: str) -> str {
     let from: u64 = 0
     for i in 0..name.len() { if name.byte(i) == '/' || name.byte(i) == '.' { from = i + 1 } }
     if from == 0 || name.byte(from - 1) == '/' { "" } else { name[from..name.len()].clone() }
+}
+
+/// `pages/listing.page.bs` is `listing`.
+fn stem(path: str) -> str {
+    let from: u64 = 0
+    for i in 0..path.len() { if path.byte(i) == '/' { from = i + 1 } }
+    let to = path.find_from(".", from) ?? path.len()
+    path[from..to].clone()
+}
+
+fn is_name(s: str) -> bool {
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if !((c >= 'a' && c <= 'z') || c == '_' || (i > 0 && c >= '0' && c <= '9')) { return false }
+    }
+    !s.is_empty() && s != "bs" && s != "std"
 }
 
 /// The folder a path is in, with its slash.
@@ -42,7 +58,11 @@ pub fn wrong_in(p: Problem, file: str, src: str) -> Wrong { Wrong { say: p.show(
 
 /// The words of one of the languages here.
 pub fn words_of(kind: str) -> str {
-    let own = if kind == "page" { bs.code.PAGE } else { bs.code.RULES }
+    let own = match kind {
+        "page" => bs.code.PAGE,
+        "rules" => bs.code.RULES,
+        _ => bs.code.MODEL,
+    }
     "language $kind\nstart top\n\n${bs.code.SHARED}\n$own"
 }
 
@@ -61,7 +81,7 @@ pub fn Files.read(mut f: Files, path: str) -> u64 needs { std.sys.Fs } fails { W
     if !is_name(name) { fail Wrong { say: "$path: a file is named in small letters, digits and `_`: Blood takes its name from it" } }
     for x in f.done { if x.name == name && x.file != path { fail Wrong { say: "$path: `$name` is already the name of ${x.file}" } } }
     f.open.push(path.clone())
-    let code = try {
+    let (code, said) = try {
         let lang = Language.read(words_of(kind))?
         let tree = lang.parse(src)?
         let from: Vec<bs.code.Brought> = []
@@ -74,18 +94,27 @@ pub fn Files.read(mut f: Files, path: str) -> u64 needs { std.sys.Fs } fails { W
             from.push(f.done[i].clone())
         }
         let code = bs.code.Code.begin(lang, tree, from)?
-        if kind == "page" { code.page()? } else { code.rules()? }
-        move code
+        match kind {
+            "page" => code.page()?,
+            "rules" => code.rules()?,
+            _ => code.model()?,
+        }
+        let said = if kind == "model" { code.model_blood(name, path)? } else { "" }
+        (move code, move said)
     } catch {
         Problem { at, say } => fail wrong_in(Problem { at, say }, path, src),
         Wrong { say } => fail Wrong { say },
     }
     let _ = (try f.open.pop()).ok()
-    f.done.push(bs.code.Brought { file: path.clone(), name, kind, code: move code })
+    f.done.push(bs.code.Brought { file: path.clone(), name, kind, code: move code, said: move said })
     f.done.len() - 1
 }
 
 /// One file as Blood.
 pub fn blood_of(x: bs.code.Brought) -> str {
-    if x.kind == "page" { x.code.blood_library(x.name, x.file) } else { x.code.rules_blood(x.name, x.file) }
+    match x.kind {
+        "page" => x.code.blood_library(x.name, x.file),
+        "rules" => x.code.rules_blood(x.name, x.file),
+        _ => x.said.clone(),
+    }
 }

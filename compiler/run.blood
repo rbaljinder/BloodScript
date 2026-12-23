@@ -23,12 +23,12 @@ priv fn cache() -> str needs { std.sys.Env } fails { bs.Problem } {
 }
 
 /// The prelude and the page runtime, beside this program's own source.
-priv fn home() -> str needs { std.sys.Env, std.sys.Process } {
+fn home() -> str needs { std.sys.Env, std.sys.Process } {
     if std.sys.Env.var("BLOODSCRIPT_HOME") is .Some(set) { return set }
     "${bs.folder(std.sys.Process.self_path() ?? "")}.."
 }
 
-priv fn blood() -> str needs { std.sys.Env, std.sys.Fs } {
+fn blood() -> str needs { std.sys.Env, std.sys.Fs } {
     if std.sys.Env.var("BLOOD") is .Some(set) { return set }
     let own = "${std.sys.Env.var("HOME") ?? ""}/.blood/bin/blood"
     if std.sys.Fs.exists(own) ?? false { own } else { "blood" }

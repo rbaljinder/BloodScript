@@ -107,7 +107,7 @@ fn Code.rules_fn(p: Code, mut out: str, n: u64, f: u64, why: bool) {
         all = true
         of = x
     }
-    out.push("\npub fn ${blood_name(fun.name)}(${p.blood_params(fun.params)}) -> ${p.blood_ty(fun.result)} {\n")
+    out.push("\n${p.mark(fun.at)}pub fn ${blood_name(fun.name)}(${p.blood_params(fun.params)}) -> ${p.blood_ty(fun.result)} {\n")
     if all { out.push("    let all_: ${p.blood_ty(fun.result)} = []\n") }
     for i in 0..count {
         let r = p.tree.ids[first + i]

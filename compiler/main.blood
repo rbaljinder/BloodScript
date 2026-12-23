@@ -2,35 +2,31 @@
 namespace bs
 
 const USAGE: str = """
+    In an app, a Blood project with .bs files in it:
+    bs check | test | lint | map ARGS...    what `blood` does, over the .bs files too
+    bs build ARGS...            the same, building the program
+    bs run ARGS...              build the program and run it with ARGS
+    bs gen                      write the Blood of the .bs files into gen/, and no more
+
+    For one file:
     bs SCRIPT.bs ARGS...        run a script, building it the first time
-    bs check PAGE.page.bs       say what is wrong with a page, or nothing
-    bs page PAGE.page.bs DIR    write the page as Blood and as React, into DIR
+    bs check FILE.KIND.bs       say what is wrong with a file, or nothing
+    bs blood FILE.KIND.bs       print the Blood a file becomes
+    bs page PAGE.page.bs DIR    write a page as Blood and as React, into DIR
+
+    For a language of your own:
     bs language                 print the page language, as an example of one
     bs tree WORDS.lang FILE     parse FILE with a language of your own, as JSON
     bs types WORDS.lang         the TypeScript types of that JSON
     """
+
+const APP: str = " build check run test lint map gen "
 
 fn read(path: str) -> str needs { std.sys.Fs } fails { Problem } {
     try { std.sys.Fs.read_text(path)? } catch {
         std.sys.IoError { .. } => fail Problem { at: 0, say: "cannot read this file" },
         std.Malformed { .. } => fail Problem { at: 0, say: "this file is not UTF-8 text" },
     }
-}
-
-/// `pages/listing.page.bs` is `listing`.
-fn stem(path: str) -> str {
-    let from: u64 = 0
-    for i in 0..path.len() { if path.byte(i) == '/' { from = i + 1 } }
-    let to = path.find_from(".", from) ?? path.len()
-    path[from..to].clone()
-}
-
-fn is_name(s: str) -> bool {
-    for i in 0..s.len() {
-        let c = s.byte(i)
-        if !((c >= 'a' && c <= 'z') || c == '_' || (i > 0 && c >= '0' && c <= '9')) { return false }
-    }
-    !s.is_empty() && s != "bs" && s != "std"
 }
 
 pub fn main() -> u8 {
@@ -59,7 +55,21 @@ pub fn main() -> u8 {
             }
         }
         try {
-            if verb == "language" && n == 1 {
+            if APP.contains(" $verb ") && !file.ends_with(".bs") {
+                let home = bs.script.home()
+                let blood = bs.script.blood()
+                let rest: Vec<str> = []
+                for i in 1..n { rest.push(args[i].clone()) }
+                if verb == "gen" {
+                    let _ = bs.app.generate(home)?
+                } else if verb == "run" {
+                    let made = bs.app.blood(blood, home, "build", ["--dev", "-o", "gen/app"])?
+                    if made != 0 { return made }
+                    return bs.script.run("${bs.app.root()?}gen/app", rest)?
+                } else {
+                    return bs.app.blood(blood, home, verb, rest)?
+                }
+            } else if verb == "language" && n == 1 {
                 std.sys.Stdio.write_out(words_of("page"))?
             } else if verb == "types" && n == 2 {
                 std.sys.Stdio.write_out(Language.read(read(file)?)?.types())?
@@ -70,6 +80,10 @@ pub fn main() -> u8 {
             } else if verb == "check" && n == 2 {
                 let files = Files {}
                 let _ = files.read(file)?
+            } else if verb == "blood" && n == 2 {
+                let files = Files {}
+                let i = files.read(file)?
+                std.sys.Stdio.write_out(blood_of(files.done[i]))?
             } else if verb == "page" && n == 3 {
                 let files = Files {}
                 let at = files.read(file)?
@@ -94,6 +108,10 @@ pub fn main() -> u8 {
                 1
             }
             Wrong { say } => {
+                std.sys.Stdio.eprintln(say)
+                1
+            }
+            bs.app.Stop { say } => {
                 std.sys.Stdio.eprintln(say)
                 1
             }

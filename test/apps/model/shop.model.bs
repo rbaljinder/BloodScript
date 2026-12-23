@@ -1,0 +1,80 @@
+// What the shop keeps, and what it asks of it.
+
+table Customer {
+  name: text
+  email: text unique
+  orders: [Order]
+}
+
+table Order {
+  customer: Customer
+  total: int = 0
+  paid: bool = false
+  note: text?
+  lines: [Line]
+}
+
+table Line { order: Order  sku: text indexed  count: int = 1 }
+
+// An order as a page shows it. Its fields are what is read, and nothing else.
+type Buyer { id: int  name: text }
+type Item { sku: text  count: int }
+type Card { id: int  total: int  customer: Buyer  lines: [Item]  size: int }
+
+query unpaid(least: int) -> [Card] {
+  from Order
+  where !paid && total >= least
+  take size = len(lines)
+  sort total down
+  limit 20
+}
+
+query card(which: int) -> Card? {
+  from Order
+  where id == which
+  take size = len(lines)
+}
+
+query by_email(address: text) -> Customer? { where email == address }
+
+query search(word: text, town: text?) -> [Order] {
+  where has(customer.name, word) || has(note ?? "", word)
+}
+
+query owed(who: int) -> int { from Order  where customer_id == who && !paid  sum total }
+
+type NewItem { sku: text  count: int }
+
+change place(who: int, items: [NewItem], total: int) -> int {
+  add Order as order { customer = who  total = total }
+  each item in items { add Line { order = order  sku = item.sku  count = item.count } }
+}
+
+change pay(which: int) -> int { update Order { paid = true } where id == which && !paid }
+
+change forget(address: text) -> int {
+  remove Line where order.customer.email == address
+  remove Order where customer.email == address
+  remove Customer where email == address
+}
+
+query unsaid() -> int { from Order  where !note  count }
+
+type Mean { total: number }
+query mean() -> [Mean] { from Order  where total / 2 > 100.5  sort total }
+
+type Label { id: int  says: text  big: bool  customer: Buyer? }
+query labels(after: int) -> [Label] {
+  from Order
+  take says = note ? "noted {note}" : "order {id} of {customer.name}"
+  take big = total > 1000
+  where starts(customer.name, "A") || id > 1
+  sort id
+  skip after
+  limit 5
+}
+
+change broken(who: int) -> int {
+  add Order { customer = who }
+  add Order { customer = 999 }
+}

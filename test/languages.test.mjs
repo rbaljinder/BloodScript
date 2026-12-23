@@ -1,0 +1,75 @@
+/** What the compiler says of rules and models that are wrong. */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { compiler } from '../bs.mjs';
+import { work } from './fixtures.mjs';
+
+const bs = compiler();
+const dir = work('languages');
+const say = (name, source) => {
+  const file = join(dir, name);
+  writeFileSync(file, source);
+  const { stderr } = spawnSync(bs, ['check', file], { encoding: 'utf8' });
+  return stderr.split('\n')[0].replace(`${file}:`, '');
+};
+
+const RULES = [
+  ['rules a(n: int) -> text first {\n  when n > 1 then "x"\n}', '1:7: `a` has no answer when no rule holds: end it with `otherwise`'],
+  [
+    'rules a(n: int) -> text first {\n  when n then "x"\n  otherwise "y"\n}',
+    '2:8: a condition is a bool or a value that may be missing, and this is int',
+  ],
+  ['rules a(n: int) -> text first {\n  otherwise "y"\n  when n > 1 then "x"\n}', '3:3: nothing is reached after `otherwise`'],
+  ['rules a(n: int) -> text all {\n  when n > 1 then "x"\n}', '1:25: `all` answers with a list: write `-> [text] all`'],
+  [
+    'rules a(n: int) -> [text] all {\n  otherwise "x"\n}',
+    '2:3: `all` answers with an empty list when nothing holds, so it takes no `otherwise`',
+  ],
+  [
+    'rules a(n: int) -> text frist {\n  otherwise "x"\n}',
+    '1:25: rules answer with the `first` that holds or with `all`, not `frist`; did you mean first?',
+  ],
+  ['import "nowhere.rules.bs"', '1:9: there is no nowhere.rules.bs'],
+  ['import "bad.rules.bs"', '1:9: bad.rules.bs imports this file, itself or through another'],
+];
+
+test('rules', () => {
+  for (const [source, wants] of RULES) assert.equal(say('bad.rules.bs', source), wants, source);
+});
+
+const SHOP = `table Customer { name: text  orders: [Order] by customer }
+table Order { customer: Customer  payer: Customer?  total: int = 0  note: text? }
+`;
+const MODEL = [
+  ['query a() -> Order { limit 1 }', '3:7: there may be no such row, so this answers with `Order?`'],
+  ['query a() -> [Order] { where totl > 1 }', '3:30: there is no `totl` here; did you mean total?'],
+  ['query a() -> [Order] { where payer.name == "x" }', '3:30: `payer` may be missing: read it inside `if`'],
+  ['query a(total: int) -> [Order] { where total == total }', '3:7: `total` is a column of Order too: give what is passed in another name'],
+  ['query a() -> int { count }', '3:7: `a` does not say what it asks: add `from` and a table'],
+  [
+    'type S { id: int  size: int }\nquery a() -> [S] { from Order }',
+    '4:7: S has `size`, and Order has nothing of that name: work it out with `take size = …`',
+  ],
+  ['type S { note: text }\nquery a() -> [S] { from Order }', '4:7: `note` is text? in Order, and S wants text'],
+  ['change a() { add Order { total = 1 } }', '3:14: a new Order needs `customer`'],
+  ['change a() { add Order { customer = 1  totl = 1 } }', '3:40: Order has no column `totl`; did you mean total?'],
+  ['change a() { update Order { total = 1 } }', '3:41: expected `where` here, and there is `}`'],
+  [
+    'fn b(n: int) -> int = n\nquery a() -> [Order] { where b(total) > 1 }',
+    '4:30: `b` is worked out in Blood, and what it is given is in the database: ask for the rows, then use it',
+  ],
+  ['table A { b: B }\ntable B { a: A }', '3:7: A and B point at each other, so neither can be made first'],
+  ['query prepare() -> [Order] { limit 1 }', '3:7: `prepare` is what brings a database up to the model'],
+];
+
+test('models', () => {
+  for (const [source, wants] of MODEL) assert.equal(say('bad.model.bs', SHOP + source), wants, source);
+  assert.match(say('bad.model.bs', 'table A { bs: [B] }\ntable B { x: int }'), /B has no column that points at a A/);
+  assert.match(
+    say('bad.model.bs', 'table A { bs: [B] }\ntable B { x: A  y: A }'),
+    /B points at a A in 2 columns, so say which: `bs: \[B\] by …`/,
+  );
+});

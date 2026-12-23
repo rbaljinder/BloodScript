@@ -1,0 +1,168 @@
+/// `bs build`, `check`, `run`, `test` in an app: a Blood project with `.bs` files among its `.blood` ones.
+///
+/// Each `NAME.KIND.bs` becomes `gen/NAME.KIND.blood`, on the lines it came from, and `blood` does the rest.
+/// A file whose Blood is the same is left alone, so Blood builds again only what changed.
+namespace bs.app
+
+/// Something to say, already said whole.
+pub struct Stop { say: str }
+
+priv fn stop(path: str) -> Stop { Stop { say: "bs: cannot read or write $path" } }
+
+/// The folder of the app this is run in: the nearest with a `package.blood`.
+fn root() -> str needs { std.sys.Fs } fails { Stop } {
+    let at = ""
+    for _ in 0..12 {
+        if std.sys.Fs.exists("${at}package.blood") ?? false { return at }
+        at.push("../")
+    }
+    fail Stop { say: "bs: there is no package.blood here or above: `bs new NAME` starts an app" }
+}
+
+/// The `.bs` files of the app, those of a package inside it left to that package.
+priv fn sources(root: str) -> Vec<str> needs { std.sys.Fs } fails { Stop } {
+    let out: Vec<str> = []
+    let dirs: Vec<str> = [""]
+    let i: u64 = 0
+    while i < dirs.len() {
+        let dir = dirs[i].clone()
+        i += 1
+        let here = if root.is_empty() && dir.is_empty() { "." } else { "$root$dir" }
+        let names = try { std.sys.Fs.list(here)? } catch { _ => fail stop(here) }
+        for x in names {
+            if x.name.starts_with(".") || x.name == "gen" || x.name == "node_modules" { continue }
+            if x.kind is .Dir {
+                if !(std.sys.Fs.exists("$root$dir${x.name}/package.blood") ?? false) { dirs.push("$dir${x.name}/") }
+            } else if bs.KINDS.contains(" ${bs.kind_of(x.name)} ") {
+                out.push("$dir${x.name}")
+            }
+        }
+    }
+    out.sort()
+    out
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { Stop } {
+    try { std.sys.Fs.read_text(path)? } catch { _ => fail stop(path) }
+}
+
+priv fn put(path: str, text: str) needs { std.sys.Fs } fails { Stop } {
+    if (std.sys.Fs.read_text(path) ?? "") == text { return }
+    try { std.sys.write_text(path, text)? } catch { _ => fail stop(path) }
+}
+
+/// Each file written: what it is called in `gen/`, and the file it came from.
+pub struct Made { root: str, files: Vec<(str, str)> }
+
+/// Writes `gen/`, and says every mistake in every file, not the first alone.
+pub fn generate(home: str) -> Made needs { std.sys.Fs } fails { Stop } {
+    let root_ = root()?
+    let files = bs.Files {}
+    let said: Vec<str> = []
+    for path in sources(root_)? {
+        let _ = try { files.read("$root_$path")? } catch {
+            bs.Wrong { say } => {
+                if !said.contains(say) { said.push(say) }
+                files.open = []
+                0u64
+            }
+        }
+    }
+    if !said.is_empty() { fail Stop { say: std.text.join(said, "\n\n") } }
+    let made = Made { root: root_, files: [] }
+    let gen = "${made.root}gen"
+    let keep: Vec<str> = []
+    try { std.sys.Fs.make_dir_all(gen)? } catch { _ => fail stop(gen) }
+    let uses = ""
+    for x in files.done {
+        let text = bs.fold(bs.blood_of(x))
+        let name = "${x.name}.${x.kind}.blood"
+        put("$gen/$name", text)?
+        keep.push(name.clone())
+        made.files.push((name, x.file.clone()))
+        for part in ["page", "data", "route"] { if text.contains("bs.$part.") && !uses.contains(" $part ") { uses.push(" $part ") } }
+    }
+    if uses.contains(" route ") && !uses.contains(" data ") { uses.push(" data ") }
+    for part in ["page", "data", "route"] {
+        if !uses.contains(" $part ") { continue }
+        put("$gen/bs_$part.blood", read(if part == "page" { "$home/runtime/page.blood" } else { "$home/runtime/$part/$part.blood" })?)?
+        keep.push("bs_$part.blood")
+    }
+    // What a file that is gone left behind would still be compiled.
+    for x in std.sys.Fs.list(gen) ?? [] {
+        if x.name.ends_with(".blood") && !keep.contains(x.name) { let _ = (try std.sys.Fs.remove("$gen/${x.name}")).ok() }
+    }
+    made
+}
+
+/// What Blood said, about the files a person wrote: `gen/shop.model.blood:12:80` is line 12 of `shop.model.bs`.
+pub fn Made.said(m: Made, text: str) -> str needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let from: Option<Vec<str>> = .None
+    for raw in text.split("\n") {
+        let line = "$raw"
+        let hit: Option<u64> = .None
+        for i in 0..m.files.len() { if line.contains("gen/${m.files[i].0}") { hit = .Some(i) } }
+        if hit is .Some(i) {
+            let (name, path) = m.files[i].clone()
+            // The column is the generated line's, and means nothing in the file it came from.
+            line = no_column(line.replace("gen/$name", path), path)
+            from = .Some(["$x" for x in (std.sys.Fs.read_text(path) ?? "").split("\n")])
+        } else if line.contains(".blood:") {
+            from = .None
+        } else if from is .Some(lines) {
+            if quoted(line) is .Some(q) {
+                if q.0 > 0 && q.0 <= lines.len() { line = "${line[0..q.1]}| ${lines[q.0 - 1]}" }
+            } else if line.trim().starts_with("|") && line.contains("^") {
+                continue
+            }
+        }
+        if out.is_empty() || line.is_empty() || out[out.len() - 1] != line { out.push(line) }
+    }
+    std.text.join(out, "\n")
+}
+
+/// `12 | code`: the line's number, and where its bar stands.
+priv fn quoted(line: str) -> Option<(u64, u64)> {
+    let bar = line.find("|") ?? return .None
+    let n = std.num.parse_u64(line[0..bar].trim()) ?? return .None
+    .Some((n, bar))
+}
+
+priv fn no_column(line: str, path: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < line.len() {
+        let at = line.find_from("$path:", i) ?? break
+        let j = at + path.len() + 1
+        while j < line.len() && line.byte(j) >= '0' && line.byte(j) <= '9' { j += 1 }
+        out.push(line[i..j])
+        if j < line.len() && line.byte(j) == ':' {
+            let k = j + 1
+            while k < line.len() && line.byte(k) >= '0' && line.byte(k) <= '9' { k += 1 }
+            if k > j + 1 { j = k }
+        }
+        i = j
+    }
+    out.push(line[i..line.len()])
+    out
+}
+
+/// Runs `blood VERB …` over the app, and says what it said.
+pub fn blood(program: str, home: str, verb: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    let made = generate(home)?
+    let cmd = std.sys.command(program)
+    std.sys.arg(mut cmd, verb)
+    for a in args { std.sys.arg(mut cmd, a) }
+    if !made.root.is_empty() { cmd.cwd = made.root.clone() }
+    let done = try { std.sys.Process.run_status(cmd)? } catch { _ => fail Stop { say: "Blood is not installed: see the README, or set BLOOD to its path" } }
+    let good = done.status is .Code { code: 0 }
+    let said = made.said("${done.stdout}")
+    if !said.trim().is_empty() { std.sys.Stdio.eprintln(said.trim_end()) }
+    let more = made.said("${done.stderr}")
+    if !more.trim().is_empty() { std.sys.Stdio.eprintln(more.trim_end()) }
+    if !good && more.contains("sql.") && !read("${made.root}package.blood")?.contains("\"sql\"") {
+        std.sys.Stdio.eprintln("A model or a route keeps things in a database: give package.blood the `sql` package, as `bs new` does.")
+    }
+    if good { 0 } else { 1 }
+}

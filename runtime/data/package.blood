@@ -1,0 +1,2 @@
+/// What a model stands on. Apart from the page runtime, so a page alone needs no database package.
+Package { name: "bloodscript-data", src: ".", deps: [Dep { name: "sql", source: .Blood, caps: [.Clock] }] }

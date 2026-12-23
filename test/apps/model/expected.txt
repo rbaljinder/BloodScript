@@ -1,0 +1,20 @@
+ids: 1 2 1 2
+unpaid: [{"id":2,"total":1500,"customer":{"id":2,"name":"Bob's \"shop\""},"lines":[],"size":0},{"id":1,"total":900,"customer":{"id":1,"name":"Ada"},"lines":[{"sku":"tea","count":2},{"sku":"cup","count":1}],"size":2}]
+card: {"id":1,"total":900,"customer":{"id":1,"name":"Ada"},"lines":[{"sku":"tea","count":2},{"sku":"cup","count":1}],"size":2}
+none: null
+by email: {"id":2,"name":"Bob's \"shop\"","email":"bob@x"}
+search: [2]
+search all: 3
+owed: 1000
+pay: 1 0
+owed: 100
+missing notes: 3
+save: true
+noted: {"id":2,"customer_id":2,"total":1500,"paid":false,"note":"ring twice"}
+missing notes: 2
+mean: [{"total":900.0},{"total":1500.0}]
+labels: [{"id":2,"says":"noted ring twice","big":true,"customer":{"id":2,"name":"Bob's \"shop\""}},{"id":3,"says":"order 3 of Ada","big":false,"customer":{"id":1,"name":"Ada"}}]
+twice: -1
+all or none: -1 true
+forget: 6
+left: 1 1 0

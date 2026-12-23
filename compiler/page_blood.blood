@@ -376,7 +376,7 @@ pub fn Code.blood_library(p: Code, space: str, file: str) -> str {
         if !c.path.is_empty() { continue }
         let params = p.blood_params(c.params)
         let props: Vec<str> = ["mut o_"]
-        out.push("\n/// What `${c.name}` is drawn from.\n@derive(std.Json)\npub struct ${c.name}Props {\n")
+        out.push("\n${p.mark(c.at)}/// What `${c.name}` is drawn from.\n@derive(std.Json)\npub struct ${c.name}Props {\n")
         for x in c.params {
             if p.base(x.ty) == ACTION { continue }
             out.push(blood_field(x.name, p.blood_ty(x.ty)))

@@ -140,7 +140,7 @@ fn Code.blood_params(p: Code, params: Vec<Field>) -> str {
 
 fn blood_field(name: str, ty: str) -> str {
     let spelled = blood_name(name)
-    "    ${if spelled == name { "" } else { "@std.Json(rename: \"$name\") " }}pub $spelled: $ty\n"
+    "    ${if spelled == name { "" } else { "@std.Json(rename: \"$name\") " }}pub $spelled: $ty,\n"
 }
 
 
@@ -149,7 +149,7 @@ pub fn Code.blood_shared(p: Code) -> str {
     let out = ""
     for r in p.records {
         if !r.path.is_empty() { continue }
-        out.push("\n@derive(std.Json)\npub struct ${r.name} {\n")
+        out.push("\n${p.mark(r.at)}@derive(std.Json)\npub struct ${r.name} {\n")
         for f in r.fields { out.push(blood_field(f.name, p.blood_ty(f.ty))) }
         out.push("}\n")
     }

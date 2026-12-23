@@ -1,0 +1,95 @@
+/// The Blood a `.bs` file becomes, laid out so that what was written on line 12 is on line 12.
+///
+/// The writers say where a piece came from with `//# 12`. Here that is followed instead of kept, so whatever reads the result (the compiler, a debugger, a trap) names the line a person wrote.
+namespace bs
+
+/// Whether two lines of Blood stand side by side with only a space between them.
+priv fn runs_on(before: str, after: str) -> bool {
+    let last = before.byte(before.len() - 1)
+    let next = after.byte(0)
+    if last == '{' || last == '(' || last == '[' || last == ',' || last == ';' { return true }
+    if next == '}' || next == ')' || next == ']' || next == '.' { return true }
+    before.starts_with("@") || after.starts_with("else") || after.starts_with("catch")
+}
+
+/// A declaration: its lines, each with the line it was written from.
+priv struct Piece { at: u64, lines: Vec<(u64, str)> }
+
+pub fn fold(text: str) -> str {
+    let pieces: Vec<Piece> = []
+    let piece = Piece { at: 0, lines: [] }
+    let depth: u64 = 0
+    let from: u64 = 0
+    for raw in text.split("\n") {
+        let said = raw.trim()
+        if said.starts_with("//# ") {
+            from = std.num.parse_u64(said[4..said.len()]) ?? from
+            continue
+        }
+        if said.is_empty() || said.starts_with("//") { continue }
+        if piece.lines.is_empty() { piece.at = from }
+        piece.lines.push((from, "$said"))
+        depth = depth_after(said, depth)
+        if depth == 0 && !said.starts_with("@") {
+            // One that says no line of its own stays with the one before it.
+            pieces.push(std.mem.replace(mut piece, Piece { at: 0, lines: [] }))
+        }
+    }
+    // Declarations may stand in any order, so each goes as near its own line as it can.
+    let order: Vec<(u64, u64)> = []
+    for i in 0..pieces.len() { order.push((pieces[i].at, i)) }
+    order.sort()
+    let out = ""
+    let line: u64 = 1
+    let before = ""
+    for one in order {
+        let first = true
+        for l in pieces[one.1].lines {
+            if line < l.0 {
+                while line < l.0 {
+                    out.push("\n")
+                    line += 1
+                }
+            } else if !before.is_empty() {
+                let close = runs_on(before, l.1) || (first && !before.starts_with("namespace"))
+                out.push(if close { " " } else { "; " })
+            }
+            out.push(l.1)
+            before = l.1.clone()
+            first = false
+        }
+    }
+    out.push("\n")
+    out
+}
+
+/// How many braces are open after `s`, its texts and characters read over.
+priv fn depth_after(s: str, from: u64) -> u64 {
+    let depth = from
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '"' {
+            i += 1
+            while i < s.len() && s.byte(i) != '"' {
+                // A hole's own texts were written without quotes of their own kind, so only escapes matter.
+                i += if s.byte(i) == '\\' { 2 } else { 1 }
+            }
+        } else if c == '\'' && i + 2 < s.len() && s.byte(i + 2) == '\'' {
+            i += 2
+        } else if c == '{' {
+            depth += 1
+        } else if c == '}' && depth > 0 {
+            depth -= 1
+        }
+        i += 1
+    }
+    depth
+}
+
+/// What the compiler is given for a `.bs` file, or what is wrong with it.
+pub fn blood_for(path: str) -> str needs { std.sys.Fs } fails { Wrong } {
+    let files = Files {}
+    let i = files.read(path)?
+    fold(blood_of(files.done[i]))
+}

@@ -67,7 +67,8 @@ pub struct Comp { name: str, params: Vec<Field>, first: u64 = 0, count: u64 = 0,
 pub struct Local { name: str, ty: u64, place: str }
 
 /// A file another one imports, already read.
-pub struct Brought { file: str, name: str, kind: str, code: Code }
+/// `said` is its Blood, when that was written while it was checked.
+pub struct Brought { file: str, name: str, kind: str, code: Code, said: str }
 
 pub struct Code {
     lang: bs.Language
@@ -82,6 +83,8 @@ pub struct Code {
     bound: Vec<str> = []
     /// Whether an expression here may call what reaches outside.
     may_act: bool = false
+    /// Of a model alone.
+    tables: Vec<Table> = []
 }
 
 pub const BUILTINS: str = " len join fixed group has starts "
@@ -303,6 +306,11 @@ fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
     let to: Vec<u64> = []
     let fresh: Vec<u64> = []
     for r in c.records {
+        if r.path == "-" {
+            to.push(0)
+            fresh.push(0)
+            continue
+        }
         let path = if r.path.is_empty() { "${from.name}.${r.name}" } else { r.path.clone() }
         let have = p.records.find_index({ x => x.name == r.name })
         if have is .Some(i) {
@@ -594,8 +602,9 @@ fn Code.known(mut p: Code, when: u64, scope: Vec<Local>) -> Vec<Local> {
     let inner = scope.clone()
     let path = p.path(when)
     if p.is_maybe(p.ty[when]) && !path.is_empty() {
-        p.bound[when] = "known${when}_"
-        inner.push(Local { name: path, ty: p.base(p.ty[when]), place: p.bound[when].clone() })
+        // A column stays a column: the database works the condition out.
+        if !p.place[when].starts_with("#") { p.bound[when] = "known${when}_" }
+        inner.push(Local { name: path, ty: p.base(p.ty[when]), place: if p.bound[when].is_empty() { p.place[when].clone() } else { p.bound[when].clone() } })
     }
     inner
 }
