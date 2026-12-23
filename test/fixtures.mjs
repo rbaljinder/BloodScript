@@ -39,8 +39,8 @@ export async function store(bs, app) {
     if (!text.includes(was)) throw new Error(`${name} no longer says ${was}`);
     writeFileSync(join(app, name), text.replace(was, is));
   };
-  put('after.web.bs', 'https://payments.example', `http://127.0.0.1:${bank.address().port}`);
-  put('after.web.bs', '"30s"', '"1s"');
+  put('after.flow.bs', 'https://payments.example', `http://127.0.0.1:${bank.address().port}`);
+  put('after.flow.bs', '"30s"', '"1s"');
   put('main.blood', 'ClientFetchConfig {}', 'ClientFetchConfig { allow_http: true, allow_private_ips: true }');
   const built = spawnSync(bs, ['build', '--dev', '-o', 'gen/app'], { cwd: app, encoding: 'utf8' });
   if (built.status !== 0) {

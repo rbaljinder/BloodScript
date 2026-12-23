@@ -1,7 +1,7 @@
 // The whole web of the workshop: what whoever has a bike sees, and the files with the rest of it.
 import "bench.web.bs"
 import "api.web.bs"
-import "flows.web.bs"
+import "flows.flow.bs"
 import "who.web.bs"
 import "shop.model.bs"
 import "judge.rules.bs"

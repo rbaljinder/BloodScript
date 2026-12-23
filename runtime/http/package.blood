@@ -1,0 +1,2 @@
+/// What sending over HTTP stands on. Apart, so an app that sends nowhere needs no HTTP.
+Package { name: "bloodscript-http", src: "." }

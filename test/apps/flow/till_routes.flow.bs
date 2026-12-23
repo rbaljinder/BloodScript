@@ -1,0 +1,50 @@
+// What `test/apps/route` does, as flows: `test/route.test.mjs` holds both to the same.
+import "till.model.bs"
+
+type Line { sku: text  count: int }
+type Order { code: text  amount: int  lines: [Line] }
+type Done { code: text  amount: int }
+type Note { who: text  n: int }
+
+task fragile(code: text) from "till_app.fragile"
+task price(code: text) -> int from "till_app.price"
+
+flow orders from queue "orders" as order: Order retry 3 after "1s"
+  -> filter order.amount > 0
+  -> let extra = price(order.code)
+  -> do sell(order.code, order.amount + extra)
+  -> topic "sold" with Done { code = order.code  amount = order.amount + extra } trace="t-{order.code}"
+  -> queue "late" with order.code after "1h"
+  -> each line in order.lines {
+    filter line.count > 0
+    choose {
+      when line.count > 9 { do see("many {line.sku}", "split") }
+      when line.sku == "gift" { }
+      otherwise { do see(line.sku, "split") }
+    }
+  }
+  // After everything else, so a failure here has something to undo.
+  -> do fragile(order.code)
+  failed -> do see("gave up on {order.code}", "orders") -> queue "dead" with order
+
+flow first from topic "sold" as it: Done
+  -> do see("{it.code} {it.amount} {header("Trace") ?? "none"} {message.correlation}", "first")
+
+flow second from topic "sold" as it: Done -> if it.amount > 100 { do see(it.code, "second") }
+
+flow late from queue "late" as code: text -> do see(code, "late")
+flow dead from queue "dead" as order: Order -> do see("{order.code} {message.correlation}", "dead")
+flow many from queue "many" as n: int -> do see("{n}", "many")
+flow tick every "1d" -> do see("tick", "tick")
+
+flow once_each from queue "notes" as it: Note
+  -> once by "{it.who} {it.n}" for "1h"
+  -> do see("{it.who} {it.n}", "once")
+
+// One arrow after `each`, and it is done for every one.
+flow batch from queue "batch" as it: Note
+  -> gather by it.who until 3 or "1h" as all
+  -> do see("{len(all)} of {header("x") ?? "no header"} {message.correlation}", "batch")
+  -> each one in all
+  -> let said = "{one.who} {one.n}"
+  -> do see(said, "batched")

@@ -2,7 +2,7 @@
 import "who.web.bs"
 import "shop.model.bs"
 import "price.rules.bs"
-import "after.web.bs"
+import "after.flow.bs"
 
 api "/v1" for me {
   // The catalogue is for anyone: ?like=lamp&under=5000&page=2

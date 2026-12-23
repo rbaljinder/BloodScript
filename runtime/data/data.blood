@@ -241,17 +241,27 @@ priv fn table(mut p: Plan, t: Table, now: str, have: Vec<Has>) needs { sql.Db } 
 }
 
 /// What `fit` would do, as SQL.
-pub fn steps(tables: Vec<Table>, gone: Vec<str>) -> Vec<str> needs { sql.Db } fails { sql.Error, Unfit } { [s.says.clone() for s in plan(tables, gone)?] }
+pub fn steps(tables: Vec<Table>, gone: Vec<str>) -> Vec<str> needs { sql.Db } fails { sql.Error, Unfit } {
+    if !(sql.Db.dialect() is .Postgres) { return [s.says.clone() for s in plan(tables, gone)?] }
+    sql.tx_write({ t => provide { sql.InTx(t.id()) } {
+        alone()?
+        [s.says.clone() for s in plan(tables, gone)?]
+    } })?
+}
 
 /// Brings the database to the model: all of it, or none of it and why.
 pub fn fit(tables: Vec<Table>, gone: Vec<str>) needs { sql.Db } fails { sql.Error, Unfit } {
-    if plan(tables, gone)?.is_empty() { return }
+    // Looking takes several questions, and another that starts may finish between two of them. What is seen then is half
+    // of each, so whatever this look says is wrong is asked again with nobody else at it.
+    if (try { plan(tables, gone)?.is_empty() } catch { _ => false }) { return }
     sql.tx_write({ t => provide { sql.InTx(t.id()) } { each_(tables, gone)? } })?
 }
 
+/// Of two that start together the second waits here, until the first is done.
+priv fn alone() needs { sql.Db } fails { sql.Error } { if sql.Db.dialect() is .Postgres { let _ = rows("SELECT pg_advisory_xact_lock(7236828)::text", [])? } }
+
 priv fn each_(tables: Vec<Table>, gone: Vec<str>) needs { sql.Db } fails { sql.Error, Unfit } {
-    // Of two that start together the second waits here, and then finds nothing left to do.
-    if sql.Db.dialect() is .Postgres { let _ = rows("SELECT pg_advisory_xact_lock(7236828)::text", [])? }
+    alone()?
     for s in plan(tables, gone)? {
         try { let _ = sql.exec(s.says, s.with.view_of())? } catch {
             sql.Error.Busy => fail sql.Error.Busy,

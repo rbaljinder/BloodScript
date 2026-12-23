@@ -3,7 +3,7 @@
 BloodScript is an engine for small typed languages that become Blood, and a set of them for building apps. Three things hold
 everywhere:
 
-1. **It compiles.** A page, a rule, a model and a route become Blood, and Blood becomes a native program or WebAssembly. Nothing
+1. **It compiles.** A page, a rule, a model, a flow and a route become Blood, and Blood becomes a native program or WebAssembly. Nothing
    walks a tree at run time.
 2. **It is Blood's neighbour.** Each calls Blood functions and takes Blood structs, and what it compiles to is plain Blood that
    Blood code calls.
@@ -20,14 +20,14 @@ everywhere:
               shared types, functions, expressions, imports     code.blood     │
                                 │                                              │
                      a `bs.Dsl` for each language ◄── languages/: html, orm,   │
-                                │                              rules           │
+                                │                      rules, integration      │
                                 │                     compiler/: route        │
                                 │                     and anyone's             │
               values and types as Blood                         value.blood    │
               each line kept on its line                        fold.blood     │
                                 │                                              │
                             Blood source ◄─────────────────────────────────────┘
-                                │                 runtime/: text, page, data, route, web, kafka, sqs
+                                │                 runtime/: text, page, data, route, http, web, kafka, sqs
                            blood build
 ```
 
@@ -52,8 +52,14 @@ one language is something any may say of itself:
 **A language is a package's worth.** One package can add nothing to another's types and see nothing that is `priv` in it, so what a language
 needs of the engine the engine has to offer, and that is marked `pub`. (Blood 0.0.19 lets the rest through too; none of ours uses it.)
 `rules` is a package over the engine alone, and has what a stranger's would. `html`, the page language, is one over the engine and what a
-page draws into, and `orm`, the model language, one over the engine. None of the three knows of another or of a route. The route language is
-still in one package with the command line, but on the other side of the same wall from the engine. The engine itself may touch nothing: it reads no files and
+page draws into, and `orm`, the model language, and `integration`, the flow language, are over the engine alone. None of the four knows of another. The route
+language is still in one package with the command line, but on the other side of the same wall from the engine.
+
+**One language over another.** `integration` is two things: `flow`, and what any language of messages needs, which is reading where one comes
+from, checking a step, writing it, and the worker that runs them. Routes are the first to use the second. They have the web's words
+themselves, and ask `integration` for the rest, which never asks back: what a route has beyond a flow (the names in its path, the session,
+the folders it serves) goes through it as texts it does not read. So a file of routes imports a file of flows and the two are one app, one worker and
+one check of who takes from which queue. A flow that is handed a route says that it cannot run one. The engine itself may touch nothing: it reads no files and
 has no capability.
 
 **What is not settled.** The names a value is written with (`p.value`, `p.give`, `Hold`) are what grew here,
@@ -115,7 +121,7 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
     so twice is once)     change data, add rows, done                  under the row's key)
 ```
 
-- **Keys.** What arrives has one from its source: a file's name and content, a Kafka record's place, an SQS id. What a route sends has
+- **Keys.** What arrives has one from its source: a file's name and content, a Kafka record's place, an SQS id. What a flow sends has
   its parent's and a number, `id.3`. A route run twice makes the same keys, and the table keeps one of each. Rows are swept a
   week after they are done, so that is how long a repeat is known.
 - **A worker has a message for a minute.** If it dies the message is due again. If it is only slow, another takes over, and the
@@ -166,8 +172,7 @@ the HTML is what it would have drawn, so a test writes random pages and compares
 
 ## Still to do
 
-1. The route language as a package of its own, as html, orm and rules are: integration, and Bloodwork over all of them.
-   With Bloodwork come services of an app's own. A route has its database, clock and the rest from what `main` provides, and a function
+1. Bloodwork: the web's words as a package of their own, over html, orm and integration, with an app to start from. With it come services of an app's own. A route has its database, clock and the rest from what `main` provides, and a function
    that needs a `Mailer` of the app's cannot be called from one yet. `use tell(…) -> bool from "post.tell" needs "post.Mailer"` is to
    hand that need up to `main`, where a test provides another.
 2. Languages shared between apps, as a package.

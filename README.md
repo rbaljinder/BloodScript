@@ -1,6 +1,6 @@
 # BloodScript
 
-Small typed languages for building apps in [Blood](https://github.com/anomalyco/blood). Pages, rules, models and routes
+Small typed languages for building apps in [Blood](https://github.com/anomalyco/blood). Pages, rules, models, flows and routes
 are `.bs` files beside your `.blood` files. They compile to Blood, with it, into one native program.
 
 ```sh
@@ -146,18 +146,97 @@ another type, a new one with nothing to put in it, two rows with the same in wha
 A program of before a rename or a `drop` cannot use the database after it. With two versions running at once, add the new column in one release
 and drop the old in the next. Nothing goes back by itself: take a copy first.
 
-## Routes
+## Flows
 
-| | takes from | sends to |
+What happens by itself. A flow starts where something arrives, and takes a step for each arrow. This is some of
+[`flows.flow.bs`](examples/workshop/flows.flow.bs) in the workshop:
+
+```
+import "shop.model.bs"
+
+flow ready from topic "finished" as id: int retry 5 after "1m"
+  -> given job = card(id)
+  -> files "texts/{job.bike.customer.phone}" with "Your {job.bike.what} is ready."
+  failed -> files "look-at-these" with id
+
+flow report from topic "finished" as id: int
+  -> gather until 20 or "1d" as ids
+  -> files "reports" with ids
+
+flow paid from files "payments" as it: Payment
+  -> once by it.reference for "90d"
+  -> filter pay(it.job) == 0
+  -> files "look-at-these" with it
+```
+
+| | starts `from` | goes to |
 |---|---|---|
-| the web | `get "/orders/{id}"`, `post`, `put`, `patch`, `delete` | `http "https://…"` |
-| this app | `queue "stock"`, `topic "paid"`, `timer "1h"` | `queue "stock" … after "10m"`, `topic "paid"` |
+| this app | `queue "stock"`, `topic "paid"`, or `every "1h"` | `queue "stock" with line after "10m"`, `topic "paid"` |
 | files | `files "inbox"` | `files "outbox/{by}"` |
 | Kafka | `kafka "orders-in"` | `kafka "orders-out" with order key=order.code` |
 | Amazon SQS | `sqs "jobs"` | `sqs "jobs"`, and `.fifo` queues by `key` |
+| another program | | `http "https://…"` |
 
-Steps are `filter`, `let`, `choose`, `split`, `do` a change or a `task` (a Blood function that reaches outside), `log` and `to`; a
-web route ends in `answer` a page, `reply` JSON, `go` or `missing`, and one that might not is an error. `bs check` holds a
+Between them: `let`, `given` for what the rest cannot do without, `filter`, `if`, `choose`, `each`, `do` a change or a `task` (a Blood
+function that reaches outside), and `log`. A flow sends as often as it likes, and goes on after. What it sends is what arrived, unless it says
+`with` something else, and what follows it by name are headers. `bs language flow` prints all of it.
+
+**What Camel and Spring Integration have names for**, as steps of a flow:
+
+| | |
+|---|---|
+| message filter, content-based router, splitter | `filter`, `choose`, `each` |
+| content enricher | `let` and `given`, from a query, a rule or a `task` |
+| aggregator | `gather by order.city until 20 or "10m" as orders`: what follows has them all, as a list |
+| idempotent consumer | `once by payment.reference for "90d"`: for what may come twice, as from Kafka and SQS |
+| publish and subscribe, wire tap | `topic`, which each flow that reads it has for itself, and sending anywhere on the way |
+| transactional outbox | everything sent: it goes if what the flow did is kept, and only then |
+| dead letter channel, redelivery | `failed -> …` and `retry 5 after "1m"`, each time after twice as long |
+| correlation identifier | `message.correlation`, shared by all that came of one thing arriving |
+| delayer, polling consumer | `queue … after "10m"`, `every "1h"` |
+
+A gathered message is in the database until the rest have come, and a key is known for as long as you say, so neither is lost with a
+worker. There is no circuit breaker, throttle or resequencer yet.
+
+An app may be flows and nothing else: `flows.run()` goes on, and `flows.once()` handles what is waiting and returns. Or a file of routes
+imports them, and they run beside its pages.
+
+**What it promises.** Everything goes through a table in the app's own database. A message is handled in one transaction with
+the changes it makes *and the messages it sends*: the outbox pattern, with no way to send around it. So:
+
+- a crash or an error half way leaves nothing behind, and the message is tried again, waiting twice as long each time, until
+  `retry` gives it up to `failed`;
+- what leaves the app is sent **at least once**, under an id that stays the same (`Idempotency-Key` over HTTP,
+  `bs-message-id` in Kafka and SQS). A BloodScript app that reads it from Kafka or SQS drops the second by itself;
+  over HTTP, and for any other receiver, that is the receiver's to do;
+- `message.correlation` follows everything that came of one thing arriving, across queues, Kafka, SQS and HTTP, and
+  `header("name")` reads what came with it. A caller may start it with `X-Correlation-Id`.
+
+**Kafka** is [librdkafka](https://github.com/confluentinc/librdkafka), so it connects however that does. `main` says how, and an app
+that uses no Kafka links none of it:
+
+```blood
+provide { bs.kafka.Lib, bs.kafka.With([
+    ("bootstrap.servers", "a.example:9093"),
+    ("security.protocol", "sasl_ssl"),
+    ("sasl.mechanism", "SCRAM-SHA-512"),
+    ("sasl.username", name),
+    ("sasl.password", secret),
+]) } { orders.run()? }
+```
+
+It needs `librdkafka` with its headers (`apt-get install librdkafka-dev`) and a few lines in `package.blood`, which `bs` gives you
+when they are missing. Where a flow has read to is kept in the app's database with what it read, not in a consumer group.
+
+Several processes may share the work, on Postgres or on
+one machine's SQLite file.
+
+## Routes
+
+What is asked over the web: `from get "/orders/{id}"`, `post`, `put`, `patch` or `delete`. A route may also take from all that a flow does,
+with the steps in braces in place of arrows, `split` for `each`, `retry 5 "1m"`, and `to queue "stock"` for `queue "stock"`.
+
+A web route ends in `answer` a page, `reply` JSON, `go` or `missing`, and one that might not is an error. `bs check` holds a
 `get` to changing nothing. What is asked is one thing with `as it: ItsType`, or each by its own name with `takes (id: int)`. A
 `reply` of something that may be missing and is, is 404; of a change that answers with nothing, 204.
 
@@ -187,46 +266,13 @@ pages, its API and its flows, whatever it imports itself included:
 import "who.web.bs"     // the session, which every file imports that says who may use what is in it
 import "bench.web.bs"
 import "api.web.bs"
-import "flows.web.bs"
+import "flows.flow.bs"
 ```
 
 `run` of the first is then the whole app. Files are held to each other as the lines of one are: two routes that take the same address
 or queue are a mistake, and so is one, however far down, that people can ask and that does not say who may. What waits for a flow
 waits for it by its file and its name, so let that be handled before you move the flow to another.
-
-[`examples/workshop`](examples/workshop) is a whole app in it: bookings, quotes, parts, staff, an API, and what happens by itself, as flows:
-
-```
-flow ready from topic "finished" as id: int retry 5 after "1m"
-  -> given job = card(id)
-  -> files "texts/{job.bike.customer.phone}" with "Your {job.bike.what} is ready."
-  failed -> files "look-at-these" with id
-
-flow report from topic "finished" as id: int
-  -> gather until 20 or "1d" as ids
-  -> files "reports" with ids
-
-flow paid from files "payments" as it: Payment
-  -> once by it.reference for "90d"
-  -> filter pay(it.job) == 0
-  -> files "look-at-these" with it
-```
-
-**What Camel and Spring Integration have names for**, as steps of a route:
-
-| | |
-|---|---|
-| message filter, content-based router, splitter | `filter`, `choose`, `split` |
-| aggregator | `gather by order.city until 20 or "10m" as orders`: what follows has them all, as a list |
-| idempotent consumer | `once by payment.reference for "90d"`: for what may come twice, as from Kafka and SQS |
-| publish and subscribe, wire tap | `to topic`, which each route that reads it has for itself, and any number of `to` in one route |
-| transactional outbox | every `to`: it is sent if what the route did is kept, and only then |
-| dead letter channel, redelivery | `failed { … }` and `retry 5 "1m"`, each time after twice as long |
-| correlation identifier | `message.correlation`, shared by all that came of one thing arriving |
-| delayer, polling consumer | `to queue … after "10m"`, `from timer "1h"` |
-
-A gathered message is in the database until the rest have come, and a key is known for as long as you say, so neither is lost with a
-worker. There is no circuit breaker, throttle or resequencer yet.
+[`examples/workshop`](examples/workshop) is a whole app of such files: bookings, quotes, parts, staff, an API and its flows.
 
 **A form that is not right** comes back as it was typed. A `check` names what was asked and says what is wrong when it does not hold,
 and `wrong` answers when any does not, or when what came cannot be read at all:
@@ -285,36 +331,6 @@ keep its owner from signing in while they go on; whoever is in already stays in.
 
 The browser has a random token and the database only its hash. Behind a proxy that says `X-Forwarded-Proto: https` the cookie is
 `__Host-` and `Secure`. Files under `serve` are for anyone. [`examples/desk`](examples/desk) does all of this.
-
-**What it promises.** Everything goes through a table in the app's own database. A message is handled in one transaction with
-the changes it makes *and the messages it sends*: the outbox pattern, with no way to send around it. So:
-
-- a crash or an error half way leaves nothing behind, and the message is tried again, waiting twice as long each time, until
-  `retry` gives it up to `failed`;
-- what leaves the app is sent **at least once**, under an id that stays the same (`Idempotency-Key` over HTTP,
-  `bs-message-id` in Kafka and SQS). A BloodScript app that reads it from Kafka or SQS drops the second by itself;
-  over HTTP, and for any other receiver, that is the receiver's to do;
-- `message.correlation` follows everything that came of one thing arriving, across queues, Kafka, SQS and HTTP, and
-  `header("name")` reads what came with it. A caller may start it with `X-Correlation-Id`.
-
-**Kafka** is [librdkafka](https://github.com/confluentinc/librdkafka), so it connects however that does. `main` says how, and an app
-that uses no Kafka links none of it:
-
-```blood
-provide { bs.kafka.Lib, bs.kafka.With([
-    ("bootstrap.servers", "a.example:9093"),
-    ("security.protocol", "sasl_ssl"),
-    ("sasl.mechanism", "SCRAM-SHA-512"),
-    ("sasl.username", name),
-    ("sasl.password", secret),
-]) } { orders.run()? }
-```
-
-It needs `librdkafka` with its headers (`apt-get install librdkafka-dev`) and a few lines in `package.blood`, which `bs` gives you
-when they are missing. Where a route has read to is kept in the app's database with what it read, not in a consumer group.
-
-`app.once()` handles what is waiting and returns; `app.run()` goes on. Several processes may share the work, on Postgres or on
-one machine's SQLite file.
 
 ## Pages
 
@@ -423,7 +439,7 @@ is `name`, `expr`, `type`, `params`, `attrs` or a block `{group}`, which `name:-
 `_` is any word, and a line with no word is a statement that is only a value. `import`, `type`, `use` and `fn` are in every
 language already.
 
-**What they are written as.** `write WORD as page`, `model`, `rules` or `route`, in the order they need each other, or
+**What they are written as.** `write WORD as page`, `model`, `rules`, `flow` or `route`, in the order they need each other, or
 `write WORD as blood`, which is for what none of them says. Inside:
 
 | | |
@@ -474,9 +490,9 @@ bs tree form.lang.bs contact.form.bs         # the tree, as JSON, for tools
 
 A template repeats and chooses. A language that has to calculate, or hold one word to another, has Blood of its own: a package that
 gives the engine a `bs.Dsl`, which is its name, its words and a function from a typed source to Blood. It may add types, and say what
-else a file of its becomes, as a page becomes React by `bs page`. That is how `rules`, `page` and `model` are made, in
-[`languages/rules`](languages/rules/rules.blood), under a hundred and fifty lines, [`languages/html`](languages/html/page.blood) and
-[`languages/orm`](languages/orm/model.blood), over nothing but what is `pub` in [`engine`](engine/dsl.blood). Such a
+else a file of its becomes, as a page becomes React by `bs page`. That is how `rules`, `page`, `model` and `flow` are made, in
+[`languages/rules`](languages/rules/rules.blood), under a hundred and fifty lines, [`languages/html`](languages/html/page.blood),
+[`languages/orm`](languages/orm/model.blood) and [`languages/integration`](languages/integration/flow.blood), over nothing but what is `pub` in [`engine`](engine/dsl.blood). Such a
 language is compiled into `bs` beforehand, so it takes a `main` that names it:
 
 ```

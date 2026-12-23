@@ -108,9 +108,9 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer],
         div { div { h3 { "As many files as you like" } p { "Import a file, and what is in it is part of the app. Two that take the same address do not compile, and nor does one that leaves out who may use it." } } Code lines=front label="The top of front.web.bs" }
         div { div { h3 { "A page that asks" } p { "Until the phone number is right, the page comes back as it was typed, with the reason beside it." } } Code lines=booking label="The booking form, from front.web.bs" }
         div { div { h3 { "What staff do with it" } p { "The rules say what comes off the price. The text to the customer waits its turn in a queue." } } Code lines=quote label="Sending a price, from bench.web.bs" }
-        div { div { h3 { "What happens by itself" } p { "A flow starts where something arrives, and takes a step for each arrow. Each is kept with what it changed, so neither happens without the other." } } Code lines=later label="Texting a price, from flows.web.bs" }
-        div { div { h3 { "Three who listen for one thing" } p { "The customer is told, with five tries if need be. The invoice is written. The report waits for twenty, or for a day." } } Code lines=finished label="When a repair is finished, from flows.web.bs" }
-        div { div { h3 { "Told twice, done once" } p { "Queues, brokers and banks repeat themselves. The second time, this stops at the first step." } } Code lines=twice label="Taking payments, from flows.web.bs" }
+        div { div { h3 { "What happens by itself" } p { "A flow starts where something arrives, and takes a step for each arrow. Each is kept with what it changed, so neither happens without the other." } } Code lines=later label="Texting a price, from flows.flow.bs" }
+        div { div { h3 { "Three who listen for one thing" } p { "The customer is told, with five tries if need be. The invoice is written. The report waits for twenty, or for a day." } } Code lines=finished label="When a repair is finished, from flows.flow.bs" }
+        div { div { h3 { "Told twice, done once" } p { "Queues, brokers and banks repeat themselves. The second time, this stops at the first step." } } Code lines=twice label="Taking payments, from flows.flow.bs" }
       }
       figure {
         img src="bench.png" width="1520" height="800" alt="The workshop’s bench: three repairs, two of them marked Today because the rules found a brake and a fork" loading="lazy"
@@ -206,14 +206,14 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer],
     section id="next" class="next" {
       div class="lead" {
         h2 { "Next, ours become libraries" }
-        p { "The engine no longer knows its languages by name. Pages, models and rules have moved out, into packages that use only what yours can. Routes are given to the engine the same way, and move out next." }
+        p { "The engine no longer knows its languages by name. Pages, models, rules and flows have moved out, into packages that use only what yours can. What is left is the web, and it becomes Bloodwork." }
       }
       ul class="pieces" {
-        Piece name="BloodScript" now="Works, with three languages outside it" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
+        Piece name="BloodScript" now="Works, with four languages outside it" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
         Piece name="html" now="A package of its own" { "Components with typed props, drawn on the server. React can take the page over in the browser, if you want it to." }
         Piece name="orm" now="Works, as model" { "Tables, typed queries, changes, and a database that is brought to the model when the program starts." }
-        Piece name="integration" now="Works, in route" { "Flows from queues, topics, files and timers. The patterns Camel and Spring Integration are known for, with an outbox under them, and Kafka or SQS when you need them." }
-        Piece name="Bloodwork" now="After the others" { "A small framework that knows the other three: web routes, forms, sign-in, limits, and an app to start from." }
+        Piece name="integration" now="Works, as flow" { "Flows from queues, topics, files and timers. The patterns Camel and Spring Integration are known for, with an outbox under them, and Kafka or SQS when you need them." }
+        Piece name="Bloodwork" now="Next" { "A small framework that knows the other three: web routes, forms, sign-in, limits, and an app to start from." }
       }
     }
 
@@ -226,7 +226,7 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer],
         div {
           h3 { "Runs, with tests" }
           ul {
-            li { "Pages, rules, models and routes, and languages of your own" }
+            li { "Pages, rules, models, flows and routes, and languages of your own" }
             li { "SQLite and Postgres 16, Kafka through librdkafka, SQS against ElasticMQ" }
             li { "Databases that follow the model when it changes, or stop and say why" }
             li { "Forms that come back as they were typed, sign-in, APIs, and who may use a route" }

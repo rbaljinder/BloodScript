@@ -1,0 +1,296 @@
+/// The Blood of what takes messages: a function for each flow, and the worker that runs them.
+///
+/// A flow is run on one message in one transaction with all that came of it, what it sends included
+/// (`runtime/route/route.blood`).
+namespace bs.integration
+
+/// What a flow's Blood may use, whatever it takes from.
+pub const REACH: str = "sql.Db, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio"
+pub const FAILS: str = "fails { sql.Error, bs.route.Failed }"
+
+/// The runtimes under it. A language over this one lists them as its own.
+pub fn runtimes() -> Vec<bs.Runtime> {
+    let through: Vec<str> = ["route"]
+    [
+        // The one models have too, for an app that has none.
+        bs.Runtime {
+            name: "data", file: "data/data.blood"
+            asks: .Some(bs.Ask { has: "\"sql\"", after: "sql.", say: "What is sent is kept in a database until it is handled: give package.blood the `sql` package, as `bs new` does." })
+        }
+        bs.Runtime { name: "route", file: "route/route.blood", needs: ["data"] }
+        bs.Runtime { name: "http", file: "http/http.blood", needs: through.clone() }
+        bs.Runtime { name: "kafka", file: "kafka/kafka.blood", needs: through.clone(), c: ["kafka/kafka.c"], asks: .Some(bs.Ask { has: "bs_kafka_", say: KAFKA }) }
+        bs.Runtime { name: "sqs", file: "sqs/sqs.blood", needs: through }
+    ]
+}
+
+/// What an app that uses Kafka has to say of itself: Blood lets no package link C unasked.
+const KAFKA: str = """
+    package.blood: this app uses Kafka, which librdkafka does. Add this to the package, for Blood to link it:
+
+        ffi: Ffi {
+            symbols: ["bs_kafka_*"]
+            common: Link { c_sources: ["gen/bs_kafka.c"], libs: ["rdkafka"] }
+        }
+
+    and install librdkafka with its headers: `apt-get install librdkafka-dev`, `brew install librdkafka`.
+    """
+
+// ── Steps ───────────────────────────────────────────────────────────────────
+
+/// Steps inside a step, and the Blood before and after them. `each` when they are done once for each of a list.
+pub struct Opening { before: str, first: u64, count: u64, after: str, each: bool = false }
+
+/// A step with no steps inside, as Blood. `stop` is what goes no further.
+pub fn Flows.write_step(p: Flows, n: u64, r: Flow, stop: str, pad: str) -> str {
+    match p.c.word(n) {
+        "once" => "${pad}if !bs.route.first(\"${p.space}.${r.name}\", ${p.c.as_text(p.c.exp_slot(n, 0))}, ${p.span(p.c.exp_slot(n, 1)) ?? 0})? { $stop }\n",
+        "filter" => {
+            let e = p.c.exp_slot(n, 0)
+            if p.c.bound[e].is_empty() { "${pad}if !(${p.c.condition_of(e)}) { $stop }\n" } else { "${pad}let .Some(${p.c.bound[e]}) = ${p.c.value(e, .Kept)} else { $stop }\n" }
+        }
+        "let" => if p.c.slot(n, 0) is .Name(s) { "${pad}let ${bs.code.blood_name(p.c.tree.text(s))} = ${p.c.value(p.c.exp_slot(n, 1), .Kept)}\n" } else { "" },
+        "given" => if p.c.slot(n, 0) is .Name(s) { "${pad}let .Some(${bs.code.blood_name(p.c.tree.text(s))}) = ${p.c.value(p.c.exp_slot(n, 1), .Kept)} else { $stop }\n" } else { "" },
+        "do" => "${pad}let _ = ${p.c.value(p.c.exp_slot(n, 0), .Lent)}\n",
+        "log" => "${pad}let log_ = ${p.c.value(p.c.exp_slot(n, 0), .Lent)}\n${pad}std.sys.Stdio.eprintln(\"${r.name} $${message.correlation}: $${log_}\")\n",
+        _ => p.write_send(n, r, pad),
+    }
+}
+
+/// The steps inside a step, in order, each with the Blood around it.
+pub fn Flows.openings(p: Flows, n: u64, pad: str) -> Vec<Opening> {
+    let out: Vec<Opening> = []
+    match p.c.word(n) {
+        "choose" => {
+            let .Nodes { first: a, count: c } = p.c.slot(n, 0) else { return out }
+            for k in 0..c {
+                let x = p.c.tree.ids[a + k]
+                let when = p.c.word(x) == "when"
+                let .Nodes { first, count } = p.c.slot(x, if when { 1 } else { 0 }) else { continue }
+                let head = if when { "if ${p.c.when(p.c.exp_slot(x, 0))} {\n" } else if k == 0 { "if true {\n" } else { "{\n" }
+                out.push(Opening { before: "${if k == 0 { pad } else { " else " }}$head", first, count, after: "$pad}${if k + 1 == c { "\n" } else { "" }}" })
+            }
+        }
+        "if" => {
+            let .Nodes { first, count } = p.c.slot(n, 1) else { return out }
+            out.push(Opening { before: "${pad}if ${p.c.when(p.c.exp_slot(n, 0))} {\n", first, count, after: "$pad}\n" })
+        }
+        _ => {
+            let .Name(s) = p.c.slot(n, 0) else { return out }
+            let .Nodes { first, count } = p.c.slot(n, 2) else { return out }
+            out.push(Opening { before: "${pad}for ${bs.code.blood_name(p.c.tree.text(s))} in ${p.c.value(p.c.exp_slot(n, 1), .Lent)} {\n", first, count, after: "$pad}\n", each: true })
+        }
+    }
+    out
+}
+
+fn Flows.write_send(p: Flows, n: u64, r: Flow, pad: str) -> str {
+    let (kind, _, k) = p.sent(n)
+    let headers: Vec<str> = []
+    if p.c.slot(n, k + 3) is .Attrs { first, count } {
+        for i in 0..count {
+            let a = p.c.tree.attrs[first + i]
+            headers.push("bs.route.Header { name: \"${p.c.tree.text(a.name)}\", value: ${p.c.value(a.value, .Kept)} }")
+        }
+    }
+    let what = if p.c.slot(n, k + 1) is .Exp(e) { p.c.value(e, .Kept) } else { "${bs.code.blood_name(r.message)}.clone()" }
+    let wait = if p.c.slot(n, k + 2) is .Exp(e) { p.span(e) ?? 0 } else { 0 }
+    let at = p.c.exp_slot(n, k)
+    // A place on the disk named by what a message says stays inside what the flow says.
+    let to = if kind == "files" { p.pieces(at) } else { p.c.value(at, .Lent) }
+    "${pad}bs.route.send(mut out_, \"$kind\", $to, std.json.encode($what), [${std.text.join(headers, ", ")}], $wait)?\n"
+}
+
+/// An address, each hole in it made a plain name.
+fn Flows.pieces(p: Flows, e: u64) -> str {
+    let .Say { first, count } = p.c.tree.exps[e].ex else { return if p.c.tree.exps[e].ex is .Lit { p.c.value(e, .Lent) } else { "bs.route.piece(${p.c.value(e, .Lent)})" } }
+    let out = "{ let said_: str = \"\"; "
+    for i in 0..count {
+        let y = p.c.tree.ids[first + i]
+        out.push("said_.push(${if p.c.tree.exps[y].ex is .Lit { p.c.as_text(y) } else { "bs.route.piece(${p.c.as_text(y)})" }}); ")
+    }
+    out.push("said_ }")
+    out
+}
+
+// ── Functions ───────────────────────────────────────────────────────────────
+
+/// Each way a message leaves the app here, for all its files.
+fn Flows.outs(p: Flows) -> Vec<str> {
+    let out: Vec<str> = []
+    for q in p.parts { for x in q.outs { if !out.contains(x) { out.push(x.clone()) } } }
+    out
+}
+
+/// Every one that a worker runs, with the file it is in.
+fn Flows.works(p: Flows) -> Vec<(str, Line)> {
+    let out: Vec<(str, Line)> = []
+    for q in p.parts { for r in q.lines { if bs.code.listed(SOURCES, r.by) { out.push((q.space.clone(), r.clone())) } } }
+    out
+}
+
+fn Flows.uses(p: Flows, kind: str) -> bool { p.outs().contains(kind) || p.works().any({ r => r.1.by == kind }) }
+
+/// What every function of the app needs.
+pub fn Flows.needs(p: Flows) -> str {
+    let kafka = p.uses("kafka")
+    let sqs = p.uses("sqs")
+    "needs { $REACH${if kafka { ", bs.kafka.Kafka, bs.kafka.Lib" } else { "" }}${if sqs { ", bs.sqs.Sqs" } else { "" }}${if sqs || p.outs().contains("http") { ", http.Client" } else { "" }} }"
+}
+
+/// One as the functions a worker calls: `body` is its steps, and `lost` those for when it is given up.
+pub fn Flows.write(p: Flows, r: Flow, body: str, lost: str) -> str {
+    let needs = p.needs()
+    let read = if r.message.is_empty() { "" } else { "    let ${bs.code.blood_name(r.message)} = message.read<${p.c.blood_ty(r.of)}>(\"${p.c.ty_name(r.of)}\")?\n" }
+    let out = "\n${p.c.mark(p.c.tree.nodes[r.node].word.a)}pub fn ${r.name}_(message: bs.route.Message) $needs $FAILS {\n    let out_ = message.sending()\n$read$body}\n"
+    if r.gathers is .Some(g) {
+        let key = if p.c.slot(g, 0) is .Exp(e) { p.c.as_text(e) } else { "\"\"" }
+        let most = p.c.tree.text(p.c.tree.exps[p.c.exp_slot(g, 1)].at)
+        out.push("\n${p.c.mark(p.c.tree.nodes[g].word.a)}pub fn ${r.name}_one_(message: bs.route.Message) $needs $FAILS {\n    let ${bs.code.blood_name(r.one)} = message.read<${p.c.blood_ty(r.one_of)}>(\"${p.c.ty_name(r.one_of)}\")?\n    bs.route.gather(\"all:${p.space}.${r.name}\", $key, message, $most, ${p.span(p.c.exp_slot(g, 2)) ?? 0})?\n}\n")
+    }
+    if r.lost is .Some(x) {
+        let at = p.c.mark(x.2)
+        out.push("\n${at}pub fn ${r.name}_failed_(message: bs.route.Message) $needs $FAILS {\n    let out_ = bs.route.Sending { id: \"$${message.id}.failed\", correlation: message.correlation.clone() }\n$read$lost}\n")
+    }
+    out
+}
+
+/// The worker: what to take in, what to run on each message, and what to do when that fails. `prepares` and `sweeps` are
+/// lines of a language over this one, for when the app makes its tables and when it tidies them.
+pub fn Flows.worker(p: Flows, prepares: str, sweeps: str) -> str {
+    let needs = p.needs()
+    let outs = p.outs()
+    let queues: Vec<str> = []
+    let takes = ""
+    let runs = ""
+    let fails_ = ""
+    let policy = ""
+    let topics: Vec<str> = []
+    // Of this file a function goes by its name alone, and of another by that file's too.
+    for (part, r) in p.works() {
+        let known = "$part.${r.name}"
+        let call = if part == p.space { r.name.clone() } else { known.clone() }
+        let queue = if r.by == "queue" { "queue:${r.at}" } else { "route:$known" }
+        let q = bs.code.text_literal(queue)
+        queues.push(q.clone())
+        if r.by == "files" { takes.push("    bs.route.files(\"$known\", ${bs.code.text_literal(r.at)})?\n") }
+        if r.by == "timer" { takes.push("    bs.route.timer(\"$known\", ${r.every})?\n") }
+        if r.by == "kafka" || r.by == "sqs" {
+            // One that cannot be reached holds up no other.
+            let bad = if r.by == "kafka" { "bs.kafka.Down { say, .. }" } else { "bs.route.Failed { say, .. }" }
+            takes.push("    try { bs.${r.by}.take(\"$known\", ${bs.code.text_literal(r.at)})? } catch { $bad => std.sys.Stdio.eprintln(\"${r.name}: $$say\"), e => std.sys.Stdio.eprintln(\"${r.name}: $${bs.route.why(e).say}\") }\n")
+        }
+        if r.by == "topic" { topics.push("(${bs.code.text_literal(r.at)}, \"$known\")") }
+        policy.push("        $q => (${r.tries}, ${r.wait}),\n")
+        if r.gathers {
+            runs.push("        $q => ${call}_one_(message)?,\n")
+            q = bs.code.text_literal("all:$known")
+            queues.push(q.clone())
+            takes.push("    if bs.route.gathered($q)? { sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { bs.route.hand_on($q)? } })? }\n")
+            policy.push("        $q => (${r.tries}, ${r.wait}),\n")
+        }
+        runs.push("        $q => ${call}_(message)?,\n")
+        if r.fails { fails_.push("        $q => ${call}_failed_(message)?,\n") }
+    }
+    let out = "\npriv fn queues_() -> Vec<str> { [${std.text.join(queues, ", ")}] }\n\npriv fn outs_() -> Vec<str> { [${std.text.join(["\"out:$x\"" for x in outs], ", ")}] }\n"
+    out.push("\n/// Makes the tables a route needs, and says which routes read which topics.\npub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {\n    bs.route.prepare()?\n$prepares${if p.uses("kafka") { "    bs.kafka.prepare()?\n" } else { "" }}    bs.route.readers(\"${p.space}\", [${std.text.join(topics, ", ")}])?\n}\n")
+    out.push("\npriv fn take_in_() $needs fails { sql.Error } {\n$takes}\n")
+    out.push("\npriv fn handle_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$runs        _ => {}\n    }\n}\n")
+    out.push("\npriv fn handle_failed_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$fails_        _ => {}\n    }\n}\n")
+    let sends = ""
+    for x in outs { sends.push("        \"out:$x\" => ${if x == "files" { "bs.route.to_files" } else { "bs.$x.send" }}(message)?,\n") }
+    out.push("\npriv fn deliver_(message: bs.route.Message) $needs fails { bs.route.Failed } {\n    match message.queue {\n$sends        _ => {}\n    }\n}\n")
+    out.push("\npriv fn policy_(queue: str) -> (i64, i64) {\n    match queue {\n$policy        _ => (12, 2000),\n    }\n}\n")
+    out.push(WORKER.replace("SWEEP", sweeps).replace("NEEDS", needs).replace("TASKS", needs.replace(" }", ", std.tasks.Tasks }")))
+    out
+}
+
+/// What runs an app that does nothing but this.
+pub fn Flows.runs(p: Flows) -> str {
+    "\n/// Handles messages until it is stopped.\npub fn run() ${p.needs().replace(" }", ", std.tasks.Tasks }")} fails { sql.Error, bs.data.Unfit } {\n    prepare()?\n    let more_: std.sync.Channel<bool> = std.sync.Channel.new<bool>(1)\n    defer std.sync.Channel.release(move more_)\n    work(more_)\n}\n"
+}
+
+const WORKER: str = """
+
+/// Handles one message that is due in one of `queues`. Whether there was one.
+priv fn turn_(queues: Vec<str>) -> bool NEEDS fails { sql.Error } {
+    let .Some(message) = bs.route.claim(queues)? else { return false }
+    let wrong_: Option<bs.route.Failed> = try {
+        if message.queue.starts_with("out:") {
+            deliver_(message)?
+            bs.route.done(message)?
+        } else {
+            sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { kept_(message)? } })?
+        }
+        Option<bs.route.Failed>.None
+    } catch {
+        bs.route.Failed { say, again } => .Some(bs.route.Failed { say, again }),
+        e => .Some(bs.route.why(e)),
+    }
+    if wrong_ is .Some(f_) {
+        std.sys.Stdio.eprintln("$${message.queue} $${message.correlation}: $${f_.say}")
+        let (most_, wait_) = policy_(message.queue)
+        if bs.route.back(message, f_, most_, wait_)? {
+            try { sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { handle_failed_(message)? } })? } catch { _ => std.sys.Stdio.eprintln("$${message.queue} $${message.correlation}: what to do when it failed failed too") }
+        }
+    }
+    true
+}
+
+priv fn kept_(message: bs.route.Message) NEEDS fails { sql.Error, bs.route.Failed } {
+    handle_(message)?
+    bs.route.done(message)?
+}
+
+/// Handles all that is waiting now, and what comes of it, then returns.
+pub fn once() NEEDS fails { sql.Error, bs.data.Unfit } {
+    prepare()?
+    take_in_()?
+    while turn_(queues_())? || turn_(outs_())? {}
+}
+
+priv fn rest_(more: std.sync.Channel<bool>, ms: i64) needs { std.sys.Clock } {
+    let left_ = ms
+    while left_ > 0 && !more.is_closed() {
+        std.sys.Clock.sleep(std.time.Duration { ns: 100000000 })
+        left_ -= 100
+    }
+}
+
+priv fn turns_(more: std.sync.Channel<bool>, queues: Vec<str>) NEEDS {
+    while !more.is_closed() {
+        let busy_ = try { turn_(queues)? } catch { e => {
+            std.sys.Stdio.eprintln("a worker: $${bs.route.why(e).say}")
+            false
+        } }
+        if !busy_ { rest_(more, 100) }
+    }
+}
+
+priv fn takes_(more: std.sync.Channel<bool>) NEEDS {
+    let round_: u64 = 0
+    while !more.is_closed() {
+        try {
+            take_in_()?
+            if round_ % 3600 == 0 {
+                bs.route.sweep(7)?SWEEP
+            }
+        } catch { e => std.sys.Stdio.eprintln("a worker: $${bs.route.why(e).say}") }
+        round_ += 1
+        rest_(more, 1000)
+    }
+}
+
+/// Takes in, handles and delivers messages until `more` is closed, side by side, so one that is slow to
+/// answer holds up neither of the others. A database that is away for a while is asked again.
+pub fn work(more: std.sync.Channel<bool>) TASKS {
+    scope {
+        let taking_ = fork { takes_(more) }
+        let sending_ = fork { turns_(more, outs_()) }
+        turns_(more, queues_())
+        let _ = std.tasks.Task.join(move taking_)
+        let _ = std.tasks.Task.join(move sending_)
+        ()
+    }
+}
+"""

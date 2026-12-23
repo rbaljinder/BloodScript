@@ -36,7 +36,7 @@ function findClang() {
 }
 
 /** The packages `bs` is built from. */
-const SOURCES = ['engine', 'languages/html', 'languages/orm', 'languages/rules', 'compiler', 'runtime/page', 'runtime/text'].map((dir) => join(HERE, dir));
+const SOURCES = ['engine', 'languages/html', 'languages/integration', 'languages/orm', 'languages/rules', 'compiler', 'runtime/page', 'runtime/text'].map((dir) => join(HERE, dir));
 
 const newest = (dirs) =>
   Math.max(

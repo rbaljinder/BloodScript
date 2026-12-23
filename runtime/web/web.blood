@@ -1,4 +1,4 @@
-/// What a route on the web stands on: what was asked, what is answered, and posting to others.
+/// What a route on the web stands on: what was asked, and what is answered.
 namespace bs.web
 
 /// What came with a request: the parts of its path, its query, and its body as a form or as JSON.
@@ -276,21 +276,6 @@ pub fn file(dir: str, name: str) -> http.Response needs { std.sys.Fs } {
     for k in kinds { if name.ends_with(k.0) { kind = k.1.clone() } }
     let bytes = try { std.sys.Fs.read("$dir/$name")? } catch { _ => return plain(404, "There is no such file.") }
     http.Response.bytes(200, move bytes).with_content_type(kind)
-}
-
-/// Posts a message, with a key the receiver can know a second copy by.
-pub fn post(m: bs.route.Message) needs { http.Client } fails { bs.route.Failed } {
-    let r = try {
-        let r = http.ClientRequest.post(m.to).with_json_body(m.body).with_header("Idempotency-Key", m.id)?.with_header("X-Correlation-Id", m.correlation)?
-        for h in m.headers { r = r.with_header(h.name, h.value)? }
-        r
-    } catch { _ => fail bs.route.Failed { say: "a header this message has cannot be sent", again: false } }
-    let said = try {
-        http.Client.execute(r)?.status
-    } catch {
-        _ => fail bs.route.Failed { say: "${m.to} does not answer" },
-    }
-    if said < 200 || said > 299 { fail bs.route.Failed { say: "${m.to} answered $said", again: said >= 500 || said == 408 || said == 425 || said == 429 } }
 }
 
 // ── Serving ─────────────────────────────────────────────────────────────────

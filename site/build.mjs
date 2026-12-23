@@ -86,14 +86,14 @@ try {
   let lines = 0;
   const webs = {};
   for (const x of ['front', 'who', 'bench', 'api', 'flows']) {
-    webs[x] = read(join(ROOT, `examples/workshop/${x}.web.bs`)).split('\n');
+    webs[x] = read(join(ROOT, `examples/workshop/${x}.${x === 'flows' ? 'flow' : 'web'}.bs`)).split('\n');
     lines += webs[x].length - 1;
   }
   const piece = (name, file, start, end) => {
     const web = webs[file];
     const a = web.findIndex((x) => x.startsWith(start));
     const b = web.findIndex((x, i) => i >= a && (end ? x.startsWith(end) : !web[i + 1]));
-    if (a < 0 || b < a) throw new Error(`${file}.web.bs has no ${start}`);
+    if (a < 0 || b < a) throw new Error(`${file} has no ${start}`);
     put(name, `${a + 1}\n${web.slice(a, name === 'finished' ? b + 3 : b + 1).join('\n')}\n`);
   };
   piece('form', 'front', 'form "/"', 'page "/thanks"');

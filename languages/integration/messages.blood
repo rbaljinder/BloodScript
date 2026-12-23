@@ -1,0 +1,387 @@
+/// What the flow language is made of, and any other that takes messages: where they come from, the steps between, where
+/// they go, and what an app has of them when it is of several files.
+///
+/// A language over this one reads its own words into a `Flow`, walks its steps, and gives those it has no word of its own
+/// for to `Flows.step` and `Flows.blocks`. It is not asked what else it can do: what it knows of a flow beyond this
+/// travels as texts, in `more`.
+namespace bs.integration
+
+pub const SOURCES: str = " files queue topic timer kafka sqs "
+pub const TARGETS: str = " queue topic files http kafka sqs "
+
+/// What more than one may take from: each has all of it.
+const SHARED_BY_MANY: str = " topic timer kafka "
+
+/// What a file gives another that has it in its app, as pieces: all its parts.
+const PARTS: str = "app"
+
+/// Steps with steps inside.
+pub const NESTED: str = " choose split if each "
+
+/// The type a password is kept as goes by this name, whichever language adds it.
+const SECRET: str = "secret"
+
+/// One as read. `by` and `at` are its source and `every` how often a timer is one, `first` and `count` its steps, `lost` those for when it is given up
+/// and where that is said, and `message` the name of what arrives, or of all that do when it `gathers`. `loose` when what arrives goes by several names.
+pub struct Flow { name: str, by: str = "", at: str = "", node: u64, message: str = "", of: u64 = 0, first: u64 = 0, count: u64 = 0, lost: Option<(u64, u64, u64)> = .None, tries: str = "5", wait: u64 = 1000, every: u64 = 0, gathers: Option<u64> = .None, one: str = "", one_of: u64 = 0, loose: bool = false, more: str = "" }
+
+/// One as the app that has it needs it: enough to call it.
+pub struct Line { name: str, by: str, at: str, tries: str, wait: u64, every: u64, gathers: bool, fails: bool, more: str = "", node: u64 = 0 }
+
+/// What one file adds to an app that has it: its flows, the ways it sends, and the headers it asks for.
+pub struct Part { space: str, lines: Vec<Line> = [], outs: Vec<str> = [], names: Vec<str> = [], more: Vec<str> = [] }
+
+/// A file of them being read. `parts` is it and each file it imports, itself or through another: together they are one
+/// app. `noun` is what its language calls one.
+pub struct Flows { c: bs.code.Code, space: str, noun: str, flows: Vec<Flow> = [], parts: Vec<Part> = [] }
+
+/// Steps inside a step, and what they know.
+pub struct Block { first: u64, count: u64, scope: Vec<bs.code.Local> }
+
+/// The steps inside a step. `whole` when one of them is always taken.
+pub struct Blocks { all: Vec<Block> = [], whole: bool = false }
+
+// ── Reading ─────────────────────────────────────────────────────────────────
+
+/// `10m` as milliseconds.
+pub fn Flows.span(p: Flows, e: u64) -> u64 fails { bs.Problem } {
+    let x = p.c.tree.exps[e]
+    let s = if x.ex is .Lit { p.c.literal(e) } else { "" }
+    let n = if s.len() >= 2 { std.num.parse_u64(s[0..s.len() - 1]) ?? 0 } else { 0u64 }
+    if n > 0 {
+        let one: u64 = match s[s.len() - 1..s.len()] {
+            "s" => 1000,
+            "m" => 60000,
+            "h" => 3600000,
+            "d" => 86400000,
+            _ => 0,
+        }
+        if one > 0 { return n * one }
+    }
+    fail bs.code.wrong(x.at.a, "how long is written as a text: \"30s\", \"10m\", \"1h\" or \"1d\"")
+}
+
+pub fn Flows.written(p: Flows, e: u64, what: str) -> str fails { bs.Problem } {
+    if !(p.c.tree.exps[e].ex is .Lit) || p.c.literal(e).is_empty() { fail bs.code.wrong(p.c.tree.exps[e].at.a, "$what is written out as a text") }
+    p.c.literal(e)
+}
+
+/// A number from 1, as it was written.
+pub fn Flows.times(p: Flows, e: u64, what: str) -> str fails { bs.Problem } {
+    let said = p.c.tree.text(p.c.tree.exps[e].at)
+    if !(p.c.tree.exps[e].ex is .Int) || said == "0" { fail bs.code.wrong(p.c.tree.exps[e].at.a, "$what is a number, from 1") }
+    said
+}
+
+/// What one message, or one who asks, is told apart by.
+pub fn Flows.key(p: Flows, e: u64) fails { bs.Problem } {
+    if p.c.ty[e] != bs.code.TEXT && p.c.ty[e] != bs.code.INT { fail bs.code.wrong(p.c.tree.exps[e].at.a, "one is known by a text or an int, and this is ${p.c.ty_name(p.c.ty[e])}") }
+}
+
+/// Reads the functions, and the words every file of messages has: `message`, `header`, and a `task` for each function
+/// of Blood that reaches outside.
+pub fn Flows.begin(mut p: Flows) fails { bs.Problem } {
+    p.c.may = .Changes
+    p.c.does = "do"
+    p.c.records.push(bs.code.Record {
+        name: "Message", path: "bs.route.Message", at: 0, hidden: true
+        fields: [bs.code.Field { name: "id", ty: bs.code.TEXT }, bs.code.Field { name: "correlation", ty: bs.code.TEXT }, bs.code.Field { name: "body", ty: bs.code.TEXT }, bs.code.Field { name: "tries", ty: bs.code.INT }]
+    })
+    let _ = p.c.intern(.Record(p.c.records.len() - 1))
+    p.c.functions()?
+    let maybe = p.c.intern(.Maybe(bs.code.TEXT))
+    p.c.funcs.push(bs.code.Func { name: "header", params: [bs.code.Field { name: "name", ty: bs.code.TEXT }], result: maybe, path: "message.header", mine: false })
+    for n in p.c.tree.top.clone() {
+        if p.c.word(n) != "task" { continue }
+        let .Name(s) = p.c.slot(n, 0) else { continue }
+        let .Params { first, count } = p.c.slot(n, 1) else { continue }
+        let params = p.c.fields_of(first, count)?
+        let gives = p.c.slot(n, 2) is .Type(_)
+        let result = if p.c.slot(n, 2) is .Type(t) { p.c.type_of(t)? } else { bs.code.BOOL }
+        let path = p.c.path_text(p.c.exp_slot(n, 3))?
+        p.c.add_func(s, bs.code.Func { name: p.c.tree.text(s), params, result, path, effect: .Reaches, caller: "a ${p.noun}", quiet: !gives })?
+    }
+    p.c.bodies()?
+}
+
+/// The name one is given at `s`, when it may have it.
+pub fn Flows.named(p: Flows, s: bs.Span) -> str fails { bs.Problem } {
+    let name = p.c.tree.text(s)
+    p.c.plain_name(name, s.a)?
+    if bs.code.big(name) { fail bs.code.wrong(s.a, "a ${p.noun}'s name starts with a small letter") }
+    for r in p.flows { if r.name == name { fail bs.code.wrong(s.a, "there is already a ${p.noun} `$name`") } }
+    if p.c.taken(name) { fail bs.code.wrong(s.a, "`$name` is already a function") }
+    name
+}
+
+/// The name of what arrives.
+pub fn Flows.called(p: Flows, s: bs.Span) -> str fails { bs.Problem } {
+    let name = p.c.tree.text(s)
+    p.c.plain_name(name, s.a)?
+    if name == "message" { fail bs.code.wrong(s.a, "`message` is what is known of the message itself: its `id`, `correlation` and `tries`") }
+    name
+}
+
+/// Holds what comes from outside to having nothing in it that stays here.
+pub fn Flows.receivable(p: Flows, ty: u64, at: u64) fails { bs.Problem } {
+    let inside = p.c.stays_in(ty)
+    if !inside.is_empty() { fail bs.code.wrong(at, "a secret does not come from outside, and `$inside` is one: ask for a text, and keep `secret(…)` of it") }
+}
+
+/// Reads where one takes its messages from, and what each is.
+pub fn Flows.source(mut p: Flows, mut r: Flow, e: u64, it: bs.Value, of: bs.Value, at: u64) fails { bs.Problem } {
+    r.at = p.written(e, "where from")?
+    if it is .Name(m) && of is .Type(t) {
+        if r.by == "timer" { fail bs.code.wrong(m.a, "a timer brings nothing with it") }
+        r.message = p.called(m)?
+        r.of = p.c.type_of(t)?
+        p.receivable(r.of, m.a)?
+    } else if r.by != "timer" { fail bs.code.wrong(at, "say what arrives, as `from ${r.by} \"${r.at}\" as it: ItsType`") }
+    if r.by == "timer" { r.every = p.span(e)? }
+}
+
+/// Reads how many are waited for: from then on what arrives is a list.
+pub fn Flows.gathering(mut p: Flows, mut r: Flow, n: u64) fails { bs.Problem } {
+    if r.message.is_empty() { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "a ${r.by} brings nothing to gather") }
+    let _ = p.times(p.c.exp_slot(n, 1), "how many")?
+    let _ = p.span(p.c.exp_slot(n, 2))?
+    let .Name(all) = p.c.slot(n, 3) else { return }
+    r.gathers = .Some(n)
+    r.one = r.message.clone()
+    r.one_of = r.of
+    r.message = p.called(all)?
+    r.of = p.c.intern(.List(r.of))
+}
+
+/// Holds one to being the only one that takes from its source, where that has to be.
+pub fn Flows.alone(p: Flows, i: u64) fails { bs.Problem } {
+    let r = p.flows[i].clone()
+    for j in 0..i {
+        let q = p.flows[j].clone()
+        if r.by != q.by || r.at != q.at || bs.code.listed(SHARED_BY_MANY, r.by) { continue }
+        fail bs.code.wrong(p.c.tree.nodes[r.node].word.a, "`${q.name}` takes from ${r.by} \"${r.at}\" already, and a message goes to one ${p.noun}${if r.by == "queue" { ": send to a `topic` for each to have it" } else { "" }}")
+    }
+}
+
+/// What the steps know from the start: the message, and what arrived by its name. A gathered one is known apart by its key,
+/// which is asked of each as it comes.
+pub fn Flows.start(mut p: Flows, r: Flow) -> Vec<bs.code.Local> fails { bs.Problem } {
+    let i = p.c.records.find_index({ x => x.path == "bs.route.Message" }) ?? 0
+    let scope: Vec<bs.code.Local> = [bs.code.Local { name: "message", ty: p.c.intern(.Record(i)), place: "message" }]
+    if r.gathers is .Some(g) && p.c.slot(g, 0) is .Exp(e) {
+        p.c.check(e, [scope[0].clone(), bs.code.Local { name: r.one.clone(), ty: r.one_of, place: bs.code.blood_name(r.one) }])?
+        p.key(e)?
+    }
+    if !r.message.is_empty() && !r.loose { scope.push(bs.code.Local { name: r.message.clone(), ty: r.of, place: bs.code.blood_name(r.message) }) }
+    scope
+}
+
+// ── Steps ───────────────────────────────────────────────────────────────────
+
+/// A new name at `s`.
+fn Flows.fresh(p: Flows, s: bs.Span, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    let name = p.c.tree.text(s)
+    p.c.plain_name(name, s.a)?
+    if scope.any({ l => l.name == name }) || p.c.taken(name) { fail bs.code.wrong(s.a, "`$name` is already something here") }
+    name
+}
+
+/// Types a step with no steps inside, and adds to `scope` what it says.
+pub fn Flows.step(mut p: Flows, n: u64, mut scope: Vec<bs.code.Local>, r: Flow) fails { bs.Problem } {
+    match p.c.word(n) {
+        "once" => {
+            let e = p.c.exp_slot(n, 0)
+            p.c.check(e, scope)?
+            p.key(e)?
+            let _ = p.span(p.c.exp_slot(n, 1))?
+        }
+        "filter" => {
+            let e = p.c.exp_slot(n, 0)
+            p.c.check(e, scope)?
+            p.c.condition(e)?
+            scope = p.c.known(e, scope)
+        }
+        "let" => {
+            let .Name(s) = p.c.slot(n, 0) else { return }
+            let name = p.fresh(s, scope)?
+            let e = p.c.exp_slot(n, 1)
+            p.c.check(e, scope)?
+            scope.push(bs.code.Local { name: name.clone(), ty: p.c.ty[e], place: bs.code.blood_name(name) })
+        }
+        "given" => {
+            let .Name(s) = p.c.slot(n, 0) else { return }
+            let name = p.fresh(s, scope)?
+            let e = p.c.exp_slot(n, 1)
+            p.c.check(e, scope)?
+            if !p.c.is_maybe(p.c.ty[e]) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "`given` is for what may be missing, and this is ${p.c.ty_name(p.c.ty[e])}, which is always there: use `let`") }
+            scope.push(bs.code.Local { name: name.clone(), ty: p.c.base(p.c.ty[e]), place: bs.code.blood_name(name) })
+        }
+        "do" => {
+            let e = p.c.exp_slot(n, 0)
+            let acts = p.c.tree.exps[e].ex is .Call { .. } && p.c.func(p.c.tree.text(p.c.tree.exps[e].at)) is .Some(f) && p.c.funcs[f].acts()
+            if !acts { fail bs.code.wrong(p.c.tree.exps[e].at.a, "`do` is for a change or a task; this has no effect") }
+            p.c.doing = true
+            p.c.check(e, scope)?
+            p.c.doing = false
+        }
+        "log" => {
+            let e = p.c.exp_slot(n, 0)
+            p.c.check(e, scope)?
+            p.c.fits(e, bs.code.TEXT)?
+        }
+        _ => p.sends(n, scope, r)?,
+    }
+}
+
+/// Types what a step with steps inside asks, and gives those steps with what they know.
+pub fn Flows.blocks(mut p: Flows, n: u64, scope: Vec<bs.code.Local>) -> Blocks fails { bs.Problem } {
+    let out = Blocks {}
+    match p.c.word(n) {
+        "choose" => {
+            let .Nodes { first: a, count: c } = p.c.slot(n, 0) else { return out }
+            for k in 0..c {
+                let x = p.c.tree.ids[a + k]
+                if out.whole { fail bs.code.wrong(p.c.tree.nodes[x].word.a, "nothing is reached after `otherwise`") }
+                if p.c.word(x) == "when" { p.block(mut out, x, 1, p.holds(p.c.exp_slot(x, 0), scope)?) } else {
+                    out.whole = true
+                    p.block(mut out, x, 0, scope)
+                }
+            }
+        }
+        "if" => p.block(mut out, n, 1, p.holds(p.c.exp_slot(n, 0), scope)?),
+        word => {
+            let .Name(s) = p.c.slot(n, 0) else { return out }
+            let e = p.c.exp_slot(n, 1)
+            p.c.check(e, scope)?
+            let .List(of) = p.c.tys[p.c.ty[e]] else { fail bs.code.wrong(p.c.tree.exps[e].at.a, "`$word` goes through a list, and this is ${p.c.ty_name(p.c.ty[e])}") }
+            let name = p.c.tree.text(s)
+            p.c.plain_name(name, s.a)?
+            let inner = scope.clone()
+            inner.push(bs.code.Local { name: name.clone(), ty: of, place: bs.code.blood_name(name) })
+            p.block(mut out, n, 2, inner)
+        }
+    }
+    out
+}
+
+fn Flows.block(p: Flows, mut out: Blocks, n: u64, slot: u64, scope: Vec<bs.code.Local>) {
+    if p.c.slot(n, slot) is .Nodes { first, count } { out.all.push(Block { first, count, scope: scope.clone() }) }
+}
+
+/// Types a condition. What is known where it holds.
+fn Flows.holds(mut p: Flows, e: u64, scope: Vec<bs.code.Local>) -> Vec<bs.code.Local> fails { bs.Problem } {
+    p.c.check(e, scope)?
+    p.c.condition(e)?
+    p.c.known(e, scope)
+}
+
+/// A step that sends, whether it is `to queue "x"` or `queue "x"`: its kind, where that is said, and its first slot.
+fn Flows.sent(p: Flows, n: u64) -> (str, u64, u64) {
+    if p.c.word(n) == "to" && p.c.slot(n, 0) is .Name(by) { (p.c.tree.text(by), by.a, 1u64) } else { (p.c.word(n), p.c.tree.nodes[n].word.a, 0u64) }
+}
+
+fn Flows.sends(mut p: Flows, n: u64, scope: Vec<bs.code.Local>, r: Flow) fails { bs.Problem } {
+    let (kind, by, k) = p.sent(n)
+    if !bs.code.listed(TARGETS, kind) { fail bs.code.wrong(by, "nothing is sent to `$kind`${bs.near(kind, ["$x" for x in TARGETS.trim().split(" ")])}: it is one of ${TARGETS.trim()}") }
+    let at = p.c.exp_slot(n, k)
+    p.c.check(at, scope)?
+    p.c.fits(at, bs.code.TEXT)?
+    if p.c.slot(n, k + 1) is .Exp(e) {
+        p.c.check(e, scope)?
+        p.sendable(e)?
+    } else if r.message.is_empty() || r.loose { fail bs.code.wrong(by, "say what is sent: `${if k == 1 { "to " } else { "" }}$kind … with …`") }
+    if p.c.slot(n, k + 2) is .Exp(e) { let _ = p.span(e)? }
+    let .Attrs { first, count } = p.c.slot(n, k + 3) else { return }
+    for i in 0..count {
+        let a = p.c.tree.attrs[first + i]
+        p.c.check(a.value, scope)?
+        p.c.fits(a.value, bs.code.TEXT)?
+    }
+}
+
+/// Holds what is sent to having nothing in it that stays here.
+pub fn Flows.sendable(p: Flows, e: u64) fails { bs.Problem } {
+    let inside = p.c.stays_in(p.c.ty[e])
+    if !inside.is_empty() { fail bs.code.wrong(p.c.tree.exps[e].at.a, if p.c.own(p.c.base(p.c.ty[e])) == SECRET { "a secret is not for sending" } else { "`$inside` is a secret, and would be sent with this: send a type that has the rest" }) }
+}
+
+// ── An app of several files ─────────────────────────────────────────────────
+
+/// This file as a part.
+pub fn Flows.part(p: Flows, more: Vec<str>) -> Part {
+    let outs: Vec<str> = []
+    for i in 0..p.c.tree.nodes.len() {
+        if p.c.word(i) != "to" && !bs.code.listed(TARGETS, p.c.word(i)) { continue }
+        let kind = p.sent(i).0
+        if kind != "queue" && kind != "topic" && !outs.contains(kind) { outs.push(kind) }
+    }
+    let lines: Vec<Line> = []
+    for r in p.flows {
+        lines.push(Line { name: r.name.clone(), by: r.by.clone(), at: r.at.clone(), tries: r.tries.clone(), wait: r.wait, every: r.every, gathers: r.gathers.is_some(), fails: r.lost.is_some(), more: r.more.clone(), node: r.node })
+    }
+    Part { space: p.space.clone(), lines, outs, names: p.header_names(), more: more.clone() }
+}
+
+/// The headers asked for by name.
+fn Flows.header_names(p: Flows) -> Vec<str> {
+    let out: Vec<str> = []
+    for e in p.c.tree.exps {
+        if e.ex is .Call { first, count } && p.c.tree.text(e.at) == "header" && count == 1 && p.c.tree.exps[p.c.tree.ids[first]].ex is .Lit {
+            let name = p.c.literal(p.c.tree.ids[first])
+            if !out.contains(name) { out.push(name) }
+        }
+    }
+    out
+}
+
+/// A part as what a piece can carry: texts, one for each thing in it, with a tab between what is known of it.
+fn Part.marks(q: Part) -> Vec<str> {
+    let out = ["part\t${q.space}\t${std.text.join(q.outs, " ")}"]
+    for r in q.lines { out.push("line\t${r.name}\t${r.by}\t${r.tries}\t${r.wait}\t${r.every}\t${r.gathers}\t${r.fails}\t${r.more}\t${r.at}") }
+    for x in q.names { out.push("header\t$x") }
+    for x in q.more { out.push("more\t$x") }
+    out
+}
+
+fn parts_of(marks: Vec<str>) -> Vec<Part> {
+    let out: Vec<Part> = []
+    for m in marks {
+        let x: Vec<str> = ["$y" for y in m.split("\t")]
+        let i = out.len()
+        match x[0] {
+            "part" => out.push(Part { space: x[1].clone(), outs: words(x[2]) }),
+            "line" => out[i - 1].lines.push(Line { name: x[1].clone(), by: x[2].clone(), tries: x[3].clone(), wait: std.num.parse_u64(x[4]) ?? 0, every: std.num.parse_u64(x[5]) ?? 0, gathers: x[6] == "true", fails: x[7] == "true", more: x[8].clone(), at: x[9].clone() }),
+            "header" => out[i - 1].names.push(x[1].clone()),
+            _ => out[i - 1].more.push(m["more\t".len()..m.len()].clone()),
+        }
+    }
+    out
+}
+
+pub fn words(s: str) -> Vec<str> { ["$x" for x in s.split(" ") if !x.is_empty()] }
+
+/// Puts this file with those it imports, each once however it is reached, held to each other as what is in one file is.
+/// `more` is what else its language wants whoever imports it to know.
+pub fn Flows.join(mut p: Flows, more: Vec<str>) fails { bs.Problem } {
+    let mine = p.part(more)
+    let marks = mine.marks()
+    p.parts.push(move mine)
+    for x in p.c.pieces.clone() {
+        if x.role != PARTS { continue }
+        for q in parts_of(x.marks) {
+            if p.parts.any({ y => y.space == q.space }) { continue }
+            for r in q.lines {
+                for y in p.parts {
+                    let .Some(i) = y.lines.find_index({ z => z.by == r.by && z.at == r.at }) else { continue }
+                    if bs.code.listed(SHARED_BY_MANY, r.by) { continue }
+                    // It is told at the one here, when it is one of the two.
+                    let here = y.space == p.space
+                    fail bs.code.wrong(if here { p.c.tree.nodes[y.lines[i].node].word.a } else { x.at }, "`${q.space}.${r.name}`${if here { "" } else { " and `${y.space}.${y.lines[i].name}` both" }} take${if here { "s" } else { "" }} from ${r.by} \"${r.at}\"${if here { " already" } else { "" }}, and a message goes to one ${p.noun}${if r.by == "queue" { ": send to a `topic` for each to have it" } else { "" }}")
+                }
+            }
+            for m in q.marks() { marks.push(m.clone()) }
+            p.parts.push(q.clone())
+        }
+    }
+    p.c.pieces.push(bs.code.Piece { name: p.space.clone(), role: PARTS, params: [], marks: move marks })
+}

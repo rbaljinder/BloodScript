@@ -133,15 +133,20 @@ test('a database an older model left is brought to this one, and nothing is lost
       }
       if (kind === 'SQLite') return;
       // Two that start together: one does it, and the other waits and finds it done.
+      // Many times over, as what goes wrong depends on who is where when.
       const both = `${JSON.stringify(program)} "$1" & ${JSON.stringify(program)} "" & wait`;
-      const name = `bs_grow_${process.pid}_both`;
-      assert.equal(run(app, 'psql', [server, '-qc', `create database ${name}`]).stderr, '');
-      const url = new URL(server);
-      url.pathname = name;
-      run(app, 'psql', [url.href, '-qc', older.replaceAll('(ID', `(${id}`)]);
-      const { stdout } = run(app, 'sh', ['-c', both, 'sh', ''], { DATABASE_URL: url.href });
-      run(app, 'psql', [server, '-qc', `drop database ${name}`]);
-      assert.equal(stdout.match(/^left: 0$/gm)?.length, 2, stdout);
+      const wrong = [];
+      for (let i = 0; i < 25; i++) {
+        const name = `bs_grow_${process.pid}_both${i}`;
+        assert.equal(run(app, 'psql', [server, '-qc', `create database ${name}`]).stderr, '');
+        const url = new URL(server);
+        url.pathname = name;
+        run(app, 'psql', [url.href, '-qc', older.replaceAll('(ID', `(${id}`)]);
+        const { stdout } = run(app, 'sh', ['-c', both, 'sh', ''], { DATABASE_URL: url.href });
+        run(app, 'psql', [server, '-qc', `drop database ${name}`]);
+        if (stdout.match(/^left: 0$/gm)?.length !== 2) wrong.push(stdout.match(/^unfit.*$/m)?.[0] ?? stdout);
+      }
+      assert.deepEqual(wrong, []);
     });
   }
 });

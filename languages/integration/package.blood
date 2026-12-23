@@ -1,0 +1,7 @@
+/// Messages, over what the engine offers to anyone's language: what arrives, what is done with it, and where it goes.
+Package {
+    name: "bloodscript-integration"
+    src: "."
+    deps: [Dep { name: "bloodscript-engine" }]
+    caps: []
+}

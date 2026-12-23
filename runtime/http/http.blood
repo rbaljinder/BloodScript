@@ -1,0 +1,17 @@
+/// Sending a message to an address, for whatever takes it there.
+namespace bs.http
+
+/// Posts a message, with a key the receiver can know a second copy by.
+pub fn send(m: bs.route.Message) needs { http.Client } fails { bs.route.Failed } {
+    let r = try {
+        let r = http.ClientRequest.post(m.to).with_json_body(m.body).with_header("Idempotency-Key", m.id)?.with_header("X-Correlation-Id", m.correlation)?
+        for h in m.headers { r = r.with_header(h.name, h.value)? }
+        r
+    } catch { _ => fail bs.route.Failed { say: "a header this message has cannot be sent", again: false } }
+    let said = try {
+        http.Client.execute(r)?.status
+    } catch {
+        _ => fail bs.route.Failed { say: "${m.to} does not answer" },
+    }
+    if said < 200 || said > 299 { fail bs.route.Failed { say: "${m.to} answered $said", again: said >= 500 || said == 408 || said == 425 || said == 429 } }
+}
