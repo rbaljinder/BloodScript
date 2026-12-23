@@ -1,0 +1,43 @@
+// For whoever works here.
+import "who.web.bs"
+import "shop.model.bs"
+import "judge.rules.bs"
+import "site.page.bs"
+
+page "/bench" "The bench" (only: text?) for me -> Bench me=me jobs=board(only) only=only
+page "/parts" "Parts"                   for me -> Parts me=me parts=parts()
+
+page "/jobs/{id}" "{job.bike.what}" (id: int) for me given job = card(id) -> Work me=me job=job parts=parts()
+
+form "/people" "People" (email: text, name: text, password: text) for me.lead -> People me=me rows=people() {
+  check email: !by_email(email) else "Somebody here has that address."
+  check password: len(password) > 7 else "At least eight characters."
+  do hire(email, name, false, secret(password))
+  go "/people"
+}
+
+post "/jobs/{id}/parts" (id: int, sku: text, count: int) for me {
+  given job = card(id)
+  filter job.state == "new" && count > 0
+  given found = part(sku)
+  do use_part(id, found.id, count, found.price)
+  go "/jobs/{id}"
+}
+
+post "/jobs/{id}/quote" (id: int, labour: int) for me {
+  given job = card(id)
+  let off = discount(parts_cost(id), labour, visits(job.bike.customer.id))
+  if quote(id, labour, off) > 0 { to queue "quoted" with id }
+  go "/bench"
+}
+
+post "/jobs/{id}/answer" (id: int, says: text) for me {
+  filter says == "agreed" || says == "declined"
+  do answered(id, says)
+  go "/jobs/{id}"
+}
+
+post "/jobs/{id}/done" (id: int) for me {
+  if finish(id) > 0 { to topic "finished" with id }
+  go "/bench"
+}

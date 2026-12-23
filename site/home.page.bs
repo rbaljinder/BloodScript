@@ -25,7 +25,7 @@ component Piece(name: text, now: text) {
   li { h3 { = name } p { slot } p class="now" { = now } }
 }
 
-component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: [Line], api: [Line], booking: [Line], quote: [Line], later: [Line], finished: [Line], twice: [Line], lines: text, size: text) {
+component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: [Line], api: [Line], booking: [Line], quote: [Line], later: [Line], finished: [Line], twice: [Line], front: [Line], lines: text, size: text) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { "BloodScript" }
@@ -72,9 +72,9 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
     section id="app" class="app" {
       div class="lead" {
         h2 { "An endpoint is one line" }
-        p { "A bike workshop takes bookings, prices repairs, keeps parts, texts its customers and answers other programs. All of its web is {lines} lines. This is its API: what comes in, who may ask, and what goes back." }
+        p { "A bike workshop takes bookings, prices repairs, keeps parts, texts its customers and answers other programs. All of its web is {lines} lines, in five files. This is its API: what comes in, who may ask, and what goes back." }
       }
-      Code lines=api label="The workshop’s API, from front.web.bs"
+      Code lines=api label="The workshop’s API, from api.web.bs"
       ul class="notes" {
         li { b { "Nothing there is a 404." } " " code { "card(id)" } " may find nothing, and its type says so." }
         li { b { "Not a number is a 400," } " before any of your code runs, because " code { "id" } " is an " code { "int" } "." }
@@ -82,11 +82,12 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
         li { b { "A " code { "get" } " changes nothing." } " Have one call a change, and that does not compile either." }
       }
       div class="steps" {
+        div { div { h3 { "As many files as you like" } p { "Import a file, and what is in it is part of the app. Two that take the same address do not compile, and nor does one that leaves out who may use it." } } Code lines=front label="The top of front.web.bs" }
         div { div { h3 { "A page that asks" } p { "Until the phone number is right, the page comes back as it was typed, with the reason beside it." } } Code lines=booking label="The booking form, from front.web.bs" }
-        div { div { h3 { "What staff do with it" } p { "The rules say what comes off the price. The text to the customer waits its turn in a queue." } } Code lines=quote label="Sending a price, from front.web.bs" }
-        div { div { h3 { "What happens by itself" } p { "A flow starts where something arrives, and takes a step for each arrow. Each is kept with what it changed, so neither happens without the other." } } Code lines=later label="Texting a price, from front.web.bs" }
-        div { div { h3 { "Three who listen for one thing" } p { "The customer is told, with five tries if need be. The invoice is written. The report waits for twenty, or for a day." } } Code lines=finished label="When a repair is finished, from front.web.bs" }
-        div { div { h3 { "Told twice, done once" } p { "Queues, brokers and banks repeat themselves. The second time, this stops at the first step." } } Code lines=twice label="Taking payments, from front.web.bs" }
+        div { div { h3 { "What staff do with it" } p { "The rules say what comes off the price. The text to the customer waits its turn in a queue." } } Code lines=quote label="Sending a price, from bench.web.bs" }
+        div { div { h3 { "What happens by itself" } p { "A flow starts where something arrives, and takes a step for each arrow. Each is kept with what it changed, so neither happens without the other." } } Code lines=later label="Texting a price, from flows.web.bs" }
+        div { div { h3 { "Three who listen for one thing" } p { "The customer is told, with five tries if need be. The invoice is written. The report waits for twenty, or for a day." } } Code lines=finished label="When a repair is finished, from flows.web.bs" }
+        div { div { h3 { "Told twice, done once" } p { "Queues, brokers and banks repeat themselves. The second time, this stops at the first step." } } Code lines=twice label="Taking payments, from flows.web.bs" }
       }
       figure {
         img src="bench.png" width="1520" height="800" alt="The workshop’s bench: three repairs, two of them marked Today because the rules found a brake and a fork" loading="lazy"
@@ -197,7 +198,6 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
             li { "A language that computes: today’s are templates, and that is what the engine work changes" }
             li { "Sharing a language as a package" }
             li { "Keys for programs to sign in with: an API knows who asks by their session" }
-            li { "One app’s routes in more than one file" }
             li { "A measured number of requests a second" }
           }
         }

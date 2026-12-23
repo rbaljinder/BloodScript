@@ -82,20 +82,27 @@ try {
   });
 
   // The workshop's web, a piece at a time: from what a line starts with to the first that ends it.
-  const web = read(join(ROOT, 'examples/workshop/front.web.bs')).split('\n');
-  const piece = (name, start, end) => {
+  let lines = 0;
+  const webs = {};
+  for (const x of ['front', 'who', 'bench', 'api', 'flows']) {
+    webs[x] = read(join(ROOT, `examples/workshop/${x}.web.bs`)).split('\n');
+    lines += webs[x].length - 1;
+  }
+  const piece = (name, file, start, end) => {
+    const web = webs[file];
     const a = web.findIndex((x) => x.startsWith(start));
     const b = web.findIndex((x, i) => i >= a && (end ? x.startsWith(end) : !web[i + 1]));
-    if (a < 0 || b < a) throw new Error(`front.web.bs has no ${start}`);
+    if (a < 0 || b < a) throw new Error(`${file}.web.bs has no ${start}`);
     put(name, `${a + 1}\n${web.slice(a, name === 'finished' ? b + 3 : b + 1).join('\n')}\n`);
   };
-  piece('api', 'api "/api"', '}');
-  piece('form', 'form "/"', 'page "/thanks"');
-  piece('quote', 'post "/jobs/{id}/quote"', '}');
-  piece('later', 'flow price');
-  piece('finished', 'flow ready', 'flow report');
-  piece('twice', '// The bank');
-  put('lines', String(web.length - 1));
+  piece('api', 'api', 'api "/api"', '}');
+  piece('form', 'front', 'form "/"', 'page "/thanks"');
+  piece('quote', 'bench', 'post "/jobs/{id}/quote"', '}');
+  piece('later', 'flows', 'flow price');
+  piece('finished', 'flows', 'flow ready', 'flow report');
+  piece('twice', 'flows', '// The bank');
+  put('front', `1\n${webs.front.slice(0, webs.front.findIndex((x) => x.startsWith('serve ')) + 1).join('\n')}\n`);
+  put('lines', String(lines));
 
   put('contact.form', read(join(ROOT, 'examples/desk/contact.form.bs')));
   put('form.lang', read(join(ROOT, 'examples/desk/form.lang.bs')));

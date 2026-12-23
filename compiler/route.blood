@@ -21,15 +21,28 @@ pub fn route() -> bs.Dsl {
 
 fn route_made(move code: Code, space: str, file: str) -> std.Result<Made, bs.Problem> {
     try {
-        let p = Routes { c: move code }
+        let p = Routes { c: move code, space: space.clone() }
         p.read()?
+        p.join()?
         let blood = p.blood(space, file)
         Made { code: p.c, blood }
     }
 }
 
-/// A file of routes being read, and who is signed in there.
-struct Routes { c: Code, routes: Vec<Route> = [], who: Option<Who> = .None }
+/// A file of routes being read, and who is signed in there. `parts` is it and each file of routes it imports, itself
+/// or through another: together they are one app.
+struct Routes { c: Code, space: str, routes: Vec<Route> = [], who: Option<Who> = .None, parts: Vec<Part> = [] }
+
+/// What one file of routes adds to an app that has it: its routes, the folders it serves, the ways it sends, the
+/// headers it asks for, the session it knows people by, and whether it keeps count of anybody.
+struct Part { space: str, session: str, counts: bool, routes: Vec<Line> = [], serves: Vec<(str, str)> = [], outs: Vec<str> = [], names: Vec<str> = [] }
+
+/// A route as the app that has it needs it: enough to call it.
+struct Line { name: str, by: str, at: str, tries: str, wait: u64, gathers: bool, fails: bool, parts: Vec<str>, node: u64 = 0 }
+
+/// What a file of routes gives another, as pieces: all its parts, and its session.
+const PARTS: str = "app"
+const SESSION: str = "session"
 
 /// What another file gives that a route can answer with: it has `NAMEProps`, and those have `html()`.
 const ANSWERS: str = "component"
@@ -121,9 +134,12 @@ const REACH: str = "sql.Db, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.S
 pub struct Route { name: str, by: str, at: str, node: u64, message: str, of: u64, parts: Vec<str>, tries: str, wait: u64, headers: Vec<str> = [], loose: bool = false, gathers: Option<u64> = .None, one: str = "", one_of: u64 = 0 }
 
 /// Who is signed in: the name they go by, the query that finds them, where whoever is not is sent, and for how long.
-pub struct Who { name: str, by: u64, of: u64, to: str, long: u64, at: u64 }
+/// `space` is the file that says so, when it is another.
+pub struct Who { name: str, by: u64, of: u64, to: str, long: u64, at: u64, space: str = "" }
 
 const ANYONE: str = "anyone"
+/// What more than one route may take from: each has all of it.
+const SHARED_BY_MANY: str = " topic timer kafka "
 const STILL: str = "a `get` changes nothing, as a browser may ask again or ahead: use `post`"
 
 /// `10m` as milliseconds.
@@ -154,7 +170,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
     p.c.does = "do"
     p.c.still = STILL
     p.c.records.push(Record {
-        name: "Message", path: "bs.route.Message", at: 0
+        name: "Message", path: "bs.route.Message", at: 0, hidden: true
         fields: [Field { name: "id", ty: TEXT }, Field { name: "correlation", ty: TEXT }, Field { name: "body", ty: TEXT }, Field { name: "tries", ty: INT }]
     })
     let message = p.c.intern(.Record(p.c.records.len() - 1))
@@ -173,6 +189,11 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         p.c.add_func(s, Func { name: p.c.tree.text(s), params, result, path, effect: .Reaches, caller: "a route", quiet: !gives })?
     }
     p.c.bodies()?
+    for x in p.c.pieces.clone() {
+        if x.role != SESSION { continue }
+        if p.who.is_some() { fail wrong(x.at, "there is one `session` in an app, and these files bring two") }
+        p.known(Who { name: x.name.clone(), by: 0, of: x.params[0].ty, to: x.marks[0].clone(), long: 0, at: 0, space: x.module.clone() })
+    }
     for n in tops { if p.c.word(n) == "session" { p.session(n)? } }
     for n in tops {
         if p.c.word(n) == "serve" {
@@ -186,7 +207,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         let r = p.routes[i].clone()
         for j in 0..i {
             let q = p.routes[j].clone()
-            if r.by == q.by && r.at == q.at && !listed(" topic timer kafka ", r.by) {
+            if r.by == q.by && r.at == q.at && !listed(SHARED_BY_MANY, r.by) {
                 fail wrong(p.c.tree.nodes[r.node].word.a, "`${q.name}` takes from ${r.by} \"${r.at}\" already, and a message goes to one route${if r.by == "queue" { ": send to a `topic` for each to have it" } else { "" }}")
             }
         }
@@ -231,7 +252,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
 
 fn Routes.session(mut p: Routes, n: u64) fails { bs.Problem } {
     let at = p.c.tree.nodes[n].word.a
-    if p.who.is_some() { fail wrong(at, "there is one `session` in a file") }
+    if p.who.is_some() { fail wrong(at, "there is one `session` in an app${if p.who is .Some(w) && !w.space.is_empty() { ", and `${w.space}` has it" } else { "" }}") }
     let .Name(s) = p.c.slot(n, 0) else { return }
     let .Name(b) = p.c.slot(n, 1) else { return }
     let name = p.c.tree.text(s)
@@ -245,11 +266,104 @@ fn Routes.session(mut p: Routes, n: u64) fails { bs.Problem } {
     let away = to.starts_with("https://") || to.starts_with("http://")
     if !away && !p.c.tree.top.any({ x => p.c.word(x) == "route" && p.gets(x, to) }) { fail wrong(p.c.tree.exps[p.c.exp_slot(n, 2)].at.a, "no route here is `from get \"$to\"`") }
     let long = if p.c.slot(n, 3) is .Exp(e) { p.span(e)? } else { 30u64 * 86400000 }
-    p.who = .Some(Who { name, by: f, of: p.c.base(p.c.funcs[f].result), to, long, at })
+    let of = p.c.base(p.c.funcs[f].result)
+    p.c.pieces.push(Piece { name: name.clone(), role: SESSION, params: [Field { name: "who", ty: of }], marks: [to.clone()], at })
+    p.known(Who { name, by: f, of, to, long, at })
+}
+
+/// Has somebody to be signed in, and with them what a password is held to.
+fn Routes.known(mut p: Routes, move w: Who) {
+    p.who = .Some(move w)
     let maybe = p.c.intern(.Maybe(SECRET))
     p.c.funcs.push(Func { name: "secret", params: [Field { name: "password", ty: TEXT }], result: SECRET, path: "bs.web.secret", effect: .Reaches, caller: "a route", mine: false })
     p.c.funcs.push(Func { name: "matches", params: [Field { name: "password", ty: TEXT }, Field { name: "secret", ty: maybe }], result: BOOL, path: "bs.web.matches", mine: false })
 }
+
+/// This file's part, then those of the files it imports, each once however it is reached, held to each other as the
+/// routes of one file are.
+fn Routes.join(mut p: Routes) fails { bs.Problem } {
+    let mine = p.part()
+    let marks = mine.marks()
+    p.parts.push(move mine)
+    for x in p.c.pieces.clone() {
+        if x.role != PARTS { continue }
+        for q in parts_of(x.marks) {
+            if p.parts.any({ y => y.space == q.space }) { continue }
+            for r in q.routes {
+                for y in p.parts {
+                    let .Some(i) = y.routes.find_index({ z => z.by == r.by && z.at == r.at }) else { continue }
+                    if listed(SHARED_BY_MANY, r.by) { continue }
+                    // It is told at the route here, when it is one of the two.
+                    let here = y.space == p.space
+                    fail wrong(if here { p.c.tree.nodes[y.routes[i].node].word.a } else { x.at }, "`${q.space}.${r.name}`${if here { "" } else { " and `${y.space}.${y.routes[i].name}` both" }} take${if here { "s" } else { "" }} from ${r.by} \"${r.at}\"${if here { " already" } else { "" }}, and a message goes to one route${if r.by == "queue" { ": send to a `topic` for each to have it" } else { "" }}")
+                }
+            }
+            for m in q.marks() { marks.push(m.clone()) }
+            p.parts.push(q.clone())
+        }
+    }
+    p.c.pieces.push(Piece { name: p.space.clone(), role: PARTS, params: [], marks: move marks })
+    // Where people sign in, no file may have routes that say nothing of who may use them.
+    let session = p.session_name()
+    if session.is_empty() { return }
+    for q in p.parts {
+        if q.session == session { continue }
+        let .Some(r) = q.routes.find({ r => is_web(r.by) }) else { continue }
+        let at = if q.space == p.space { p.c.tree.nodes[r.node].word.a } else { 0 }
+        fail wrong(at, "people sign in to this app, by `$session`, and `${q.space}.${r.name}` does not say who may use it: have `${q.space}` import the file with the session")
+    }
+}
+
+/// The session the app knows people by, `who.me`, wherever it is said, or nothing.
+fn Routes.session_name(p: Routes) -> str {
+    for q in p.parts { if !q.session.is_empty() { return q.session.clone() } }
+    ""
+}
+
+fn Routes.part(p: Routes) -> Part {
+    let outs: Vec<str> = []
+    for n in p.c.tree.nodes {
+        if p.c.lang.rules[n.rule].word == "to" && p.c.tree.slots[n.first] is .Name(by) {
+            let kind = p.c.tree.text(by)
+            if kind != "queue" && kind != "topic" && !outs.contains(kind) { outs.push(kind) }
+        }
+    }
+    let routes: Vec<Line> = []
+    for r in p.routes {
+        let fails_ = false
+        if p.c.slot(r.node, 1) is .Nodes { first, count } { for i in 0..count { if p.c.word(p.c.tree.ids[first + i]) == "failed" { fails_ = true } } }
+        routes.push(Line { name: r.name.clone(), by: r.by.clone(), at: r.at.clone(), tries: r.tries.clone(), wait: r.wait, gathers: r.gathers.is_some(), fails: fails_, parts: r.parts.clone(), node: r.node })
+    }
+    let serves = [(p.c.literal(p.c.exp_slot(n, 0)), p.c.literal(p.c.exp_slot(n, 1))) for n in p.c.tree.top if p.c.word(n) == "serve"]
+    let session = if p.who is .Some(w) { "${if w.space.is_empty() { p.space.clone() } else { w.space.clone() }}.${w.name}" } else { "" }
+    Part { space: p.space.clone(), session, counts: p.counts(), routes, serves, outs, names: p.header_names() }
+}
+
+/// A part as what a piece can carry: texts, one for each thing in it, with a tab between what is known of it.
+fn Part.marks(q: Part) -> Vec<str> {
+    let out = ["part\t${q.space}\t${q.session}\t${q.counts}\t${std.text.join(q.outs, " ")}"]
+    for r in q.routes { out.push("route\t${r.name}\t${r.by}\t${r.tries}\t${r.wait}\t${r.gathers}\t${r.fails}\t${std.text.join(r.parts, " ")}\t${r.at}") }
+    for x in q.serves { out.push("serve\t${x.0}\t${x.1}") }
+    for x in q.names { out.push("header\t$x") }
+    out
+}
+
+fn parts_of(marks: Vec<str>) -> Vec<Part> {
+    let out: Vec<Part> = []
+    for m in marks {
+        let x: Vec<str> = ["$y" for y in m.split("\t")]
+        let i = out.len()
+        match x[0] {
+            "part" => out.push(Part { space: x[1].clone(), session: x[2].clone(), counts: x[3] == "true", outs: words(x[4]) }),
+            "route" => out[i - 1].routes.push(Line { name: x[1].clone(), by: x[2].clone(), tries: x[3].clone(), wait: std.num.parse_u64(x[4]) ?? 0, gathers: x[5] == "true", fails: x[6] == "true", parts: words(x[7]), at: x[8].clone() }),
+            "serve" => out[i - 1].serves.push((x[1].clone(), x[2].clone())),
+            _ => out[i - 1].names.push(x[1].clone()),
+        }
+    }
+    out
+}
+
+fn words(s: str) -> Vec<str> { ["$x" for x in s.split(" ") if !x.is_empty()] }
 
 /// Whether a route answers `get` at this address.
 fn Routes.gets(p: Routes, route: u64, at: str) -> bool {
@@ -826,9 +940,10 @@ fn Routes.write_who(p: Routes, r: Route) -> str {
     let .Some(w) = p.who else { return "" }
     let .Some(e) = p.allows(r) else { return "" }
     let me = blood_name(w.name)
+    let who_ = if w.space.is_empty() { "who_" } else { "${w.space}.who_" }
     let at = p.c.mark(p.c.tree.exps[e].at.a)
-    if p.c.path(e) == ANYONE { return "$at    let $me = who_(ask_)?\n" }
-    let out = "$at    let .Some($me) = who_(ask_)? else { return bs.web.unknown(ask_, ${text_literal(w.to)}) }\n"
+    if p.c.path(e) == ANYONE { return "$at    let $me = ${who_}(ask_)?\n" }
+    let out = "$at    let .Some($me) = ${who_}(ask_)? else { return bs.web.unknown(ask_, ${text_literal(w.to)}) }\n"
     if p.c.path(e) != w.name { out.push("    if !(${p.c.condition_of(e)}) { return bs.web.plain(403, \"This is not yours to use.\") }\n") }
     out
 }
@@ -920,33 +1035,35 @@ fn Routes.read_field(p: Routes, f: Field) -> str {
 }
 
 /// The headers a route asks for by name, so a request's are read once.
-fn Routes.header_names(p: Routes) -> str {
+fn Routes.header_names(p: Routes) -> Vec<str> {
     let out: Vec<str> = []
     for e in p.c.tree.exps {
         if e.ex is .Call { first, count } && p.c.tree.text(e.at) == "header" && count == 1 && p.c.tree.exps[p.c.tree.ids[first]].ex is .Lit {
-            let name = text_literal(p.c.literal(p.c.tree.ids[first]))
+            let name = p.c.literal(p.c.tree.ids[first])
             if !out.contains(name) { out.push(name) }
         }
     }
-    "[${std.text.join(out, ", ")}]"
+    out
 }
 
 fn Routes.blood(p: Routes, space: str, file: str) -> str {
-    let webs: Vec<Route> = [r.clone() for r in p.routes if is_web(r.by)]
-    let works: Vec<Route> = [r.clone() for r in p.routes if !is_web(r.by)]
-    let serves: Vec<u64> = [n for n in p.c.tree.top if p.c.word(n) == "serve"]
+    let webs: Vec<(str, Line)> = []
+    let works: Vec<(str, Line)> = []
+    let serves: Vec<(str, str)> = []
     let outs: Vec<str> = []
-    for n in p.c.tree.nodes {
-        if p.c.lang.rules[n.rule].word == "to" && p.c.tree.slots[n.first] is .Name(by) {
-            let kind = p.c.tree.text(by)
-            if kind != "queue" && kind != "topic" && !outs.contains(kind) { outs.push(kind) }
-        }
+    let names: Vec<str> = []
+    // Of this file a function goes by its name alone, and of another by that file's too.
+    for q in p.parts {
+        for r in q.routes { if is_web(r.by) { webs.push((q.space.clone(), r.clone())) } else { works.push((q.space.clone(), r.clone())) } }
+        for x in q.serves { serves.push(x.clone()) }
+        for x in q.outs { if !outs.contains(x) { outs.push(x.clone()) } }
+        for x in q.names { if !names.contains(x) { names.push(x.clone()) } }
     }
-    let kafka = outs.contains("kafka") || works.any({ r => r.by == "kafka" })
-    let sqs = outs.contains("sqs") || works.any({ r => r.by == "sqs" })
+    let counts = p.parts.any({ q => q.counts })
+    let kafka = outs.contains("kafka") || works.any({ r => r.1.by == "kafka" })
+    let sqs = outs.contains("sqs") || works.any({ r => r.1.by == "sqs" })
     let web = !webs.is_empty() || !serves.is_empty()
     let needs = "needs { $REACH${if kafka { ", bs.kafka.Kafka, bs.kafka.Lib" } else { "" }}${if sqs { ", bs.sqs.Sqs" } else { "" }}${if sqs || outs.contains("http") { ", http.Client" } else { "" }} }"
-    let names = p.header_names()
     let out = p.c.opening(space, file)
 
     for r in p.routes {
@@ -978,13 +1095,13 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
             }
         }
         if web_one {
-            out.push("\n${at}priv fn ${r.name}_(ask_: bs.web.Ask, message: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    let out_ = message.sending()\n${if w.sets { "    let set_ = \"\"\n" } else { "" }}${p.write_who(r)}$read${w.out}}\n")
+            out.push("\n${at}pub fn ${r.name}_(ask_: bs.web.Ask, message: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    let out_ = message.sending()\n${if w.sets { "    let set_ = \"\"\n" } else { "" }}${p.write_who(r)}$read${w.out}}\n")
         } else {
-            out.push("\n${at}priv fn ${r.name}_(message: bs.route.Message) $needs $FAILS {\n    let out_ = message.sending()\n$read${w.out}}\n")
+            out.push("\n${at}pub fn ${r.name}_(message: bs.route.Message) $needs $FAILS {\n    let out_ = message.sending()\n$read${w.out}}\n")
             if r.gathers is .Some(g) {
                 let key = if p.c.slot(g, 0) is .Exp(e) { p.c.as_text(e) } else { "\"\"" }
                 let most = p.c.tree.text(p.c.tree.exps[p.c.exp_slot(g, 1)].at)
-                out.push("\n${p.c.mark(p.c.tree.nodes[g].word.a)}priv fn ${r.name}_one_(message: bs.route.Message) $needs $FAILS {\n    let ${blood_name(r.one)} = message.read<${p.c.blood_ty(r.one_of)}>(\"${p.c.ty_name(r.one_of)}\")?\n    bs.route.gather(\"all:$space.${r.name}\", $key, message, $most, ${p.span(p.c.exp_slot(g, 2)) ?? 0})?\n}\n")
+                out.push("\n${p.c.mark(p.c.tree.nodes[g].word.a)}pub fn ${r.name}_one_(message: bs.route.Message) $needs $FAILS {\n    let ${blood_name(r.one)} = message.read<${p.c.blood_ty(r.one_of)}>(\"${p.c.ty_name(r.one_of)}\")?\n    bs.route.gather(\"all:$space.${r.name}\", $key, message, $most, ${p.span(p.c.exp_slot(g, 2)) ?? 0})?\n}\n")
             }
         }
         for i in 0..count {
@@ -994,14 +1111,14 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
             let .Nodes { first: a, count: c } = p.c.slot(n, 0) else { continue }
             let f = Steps { r: r.clone(), turn: "return", web: false }
             p.write_steps(mut f, a, c, "    ")
-            out.push("\n${p.c.mark(p.c.tree.nodes[n].word.a)}priv fn ${r.name}_failed_(message: bs.route.Message) $needs $FAILS {\n    let out_ = bs.route.Sending { id: \"$${message.id}.failed\", correlation: message.correlation.clone() }\n$read${f.out}}\n")
+            out.push("\n${p.c.mark(p.c.tree.nodes[n].word.a)}pub fn ${r.name}_failed_(message: bs.route.Message) $needs $FAILS {\n    let out_ = bs.route.Sending { id: \"$${message.id}.failed\", correlation: message.correlation.clone() }\n$read${f.out}}\n")
         }
     }
 
-    if web && p.who is .Some(w) {
+    if p.who is .Some(w) && w.space.is_empty() {
         let f = p.c.funcs[w.by].clone()
         let by = if f.path.is_empty() { blood_name(f.name) } else { f.path.clone() }
-        out.push("\n${p.c.mark(w.at)}priv fn who_(ask_: bs.web.Ask) -> Option<${p.c.blood_ty(w.of)}> $needs fails { sql.Error, bs.route.Failed } {\n    let .Some(id_) = bs.web.who(ask_)? else { return Option<${p.c.blood_ty(w.of)}>.None }\n    $by(id_)${if f.acts() { "?" } else { "" }}\n}\n")
+        out.push("\n${p.c.mark(w.at)}pub fn who_(ask_: bs.web.Ask) -> Option<${p.c.blood_ty(w.of)}> needs { $REACH } fails { sql.Error, bs.route.Failed } {\n    let .Some(id_) = bs.web.who(ask_)? else { return Option<${p.c.blood_ty(w.of)}>.None }\n    $by(id_)${if f.acts() { "?" } else { "" }}\n}\n")
     }
 
     // The worker: what to take in, what to run on each message, and what to do when that fails.
@@ -1011,31 +1128,33 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     let fails_ = ""
     let policy = ""
     let topics: Vec<str> = []
-    for r in works {
-        let queue = if r.by == "queue" { "queue:${r.at}" } else { "route:$space.${r.name}" }
+    for (part, r) in works {
+        let known = "$part.${r.name}"
+        let call = if part == space { r.name.clone() } else { known.clone() }
+        let queue = if r.by == "queue" { "queue:${r.at}" } else { "route:$known" }
         let q = text_literal(queue)
         queues.push(q.clone())
-        if r.by == "files" { takes.push("    bs.route.files(\"$space.${r.name}\", ${text_literal(r.at)})?\n") }
-        if r.by == "timer" { takes.push("    bs.route.timer(\"$space.${r.name}\", ${r.wait})?\n") }
+        if r.by == "files" { takes.push("    bs.route.files(\"$known\", ${text_literal(r.at)})?\n") }
+        if r.by == "timer" { takes.push("    bs.route.timer(\"$known\", ${r.wait})?\n") }
         if r.by == "kafka" || r.by == "sqs" {
             // One that cannot be reached holds up no other.
             let bad = if r.by == "kafka" { "bs.kafka.Down { say, .. }" } else { "bs.route.Failed { say, .. }" }
-            takes.push("    try { bs.${r.by}.take(\"$space.${r.name}\", ${text_literal(r.at)})? } catch { $bad => std.sys.Stdio.eprintln(\"${r.name}: $$say\"), e => std.sys.Stdio.eprintln(\"${r.name}: $${bs.route.why(e).say}\") }\n")
+            takes.push("    try { bs.${r.by}.take(\"$known\", ${text_literal(r.at)})? } catch { $bad => std.sys.Stdio.eprintln(\"${r.name}: $$say\"), e => std.sys.Stdio.eprintln(\"${r.name}: $${bs.route.why(e).say}\") }\n")
         }
-        if r.by == "topic" { topics.push("(${text_literal(r.at)}, \"$space.${r.name}\")") }
+        if r.by == "topic" { topics.push("(${text_literal(r.at)}, \"$known\")") }
         policy.push("        $q => (${r.tries}, ${if r.by == "timer" { 1000u64 } else { r.wait }}),\n")
-        if r.gathers.is_some() {
-            runs.push("        $q => ${r.name}_one_(message)?,\n")
-            q = text_literal("all:$space.${r.name}")
+        if r.gathers {
+            runs.push("        $q => ${call}_one_(message)?,\n")
+            q = text_literal("all:$known")
             queues.push(q.clone())
             takes.push("    if bs.route.gathered($q)? { sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { bs.route.hand_on($q)? } })? }\n")
             policy.push("        $q => (${r.tries}, ${r.wait}),\n")
         }
-        runs.push("        $q => ${r.name}_(message)?,\n")
-        if out.contains("fn ${r.name}_failed_(") { fails_.push("        $q => ${r.name}_failed_(message)?,\n") }
+        runs.push("        $q => ${call}_(message)?,\n")
+        if r.fails { fails_.push("        $q => ${call}_failed_(message)?,\n") }
     }
     out.push("\npriv fn queues_() -> Vec<str> { [${std.text.join(queues, ", ")}] }\n\npriv fn outs_() -> Vec<str> { [${std.text.join(["\"out:$x\"" for x in outs], ", ")}] }\n")
-    out.push("\n/// Makes the tables a route needs, and says which routes read which topics.\npub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {\n    bs.route.prepare()?\n${if p.counts() { "    bs.web.prepare()?\n" } else { "" }}${if kafka { "    bs.kafka.prepare()?\n" } else { "" }}    bs.route.readers(\"$space\", [${std.text.join(topics, ", ")}])?\n}\n")
+    out.push("\n/// Makes the tables a route needs, and says which routes read which topics.\npub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {\n    bs.route.prepare()?\n${if counts { "    bs.web.prepare()?\n" } else { "" }}${if kafka { "    bs.kafka.prepare()?\n" } else { "" }}    bs.route.readers(\"$space\", [${std.text.join(topics, ", ")}])?\n}\n")
     out.push("\npriv fn take_in_() $needs fails { sql.Error } {\n$takes}\n")
     out.push("\npriv fn handle_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$runs        _ => {}\n    }\n}\n")
     out.push("\npriv fn handle_failed_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$fails_        _ => {}\n    }\n}\n")
@@ -1043,7 +1162,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     for x in outs { sends.push("        \"out:$x\" => ${if x == "files" { "bs.route.to_files" } else if x == "http" { "bs.web.post" } else { "bs.$x.send" }}(message)?,\n") }
     out.push("\npriv fn deliver_(message: bs.route.Message) $needs fails { bs.route.Failed } {\n    match message.queue {\n$sends        _ => {}\n    }\n}\n")
     out.push("\npriv fn policy_(queue: str) -> (i64, i64) {\n    match queue {\n$policy        _ => (12, 2000),\n    }\n}\n")
-    out.push(WORKER.replace("SWEEP", if p.counts() { "\n                bs.web.sweep()?" } else { "" }).replace("NEEDS", needs).replace("TASKS", needs.replace(" }", ", std.tasks.Tasks }")))
+    out.push(WORKER.replace("SWEEP", if counts { "\n                bs.web.sweep()?" } else { "" }).replace("NEEDS", needs).replace("TASKS", needs.replace(" }", ", std.tasks.Tasks }")))
     if web {
         out.push(p.web_blood(space, webs, serves, needs, names))
     } else {
@@ -1137,28 +1256,27 @@ pub fn work(more: std.sync.Channel<bool>) TASKS {
 }
 """
 
-fn Routes.web_blood(p: Routes, space: str, webs: Vec<Route>, serves: Vec<u64>, needs: str, names: str) -> str {
+fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, Line)>, serves: Vec<(str, str)>, needs: str, names: Vec<str>) -> str {
     let adds = ""
     let runs = ""
     for i in 0..webs.len() {
-        let r = webs[i]
+        let (part, r) = webs[i].clone()
         adds.push("        b_.add(.${bs.upper(r.by)}, ${text_literal(r.at)}, $i)?\n")
         let parts: Vec<str> = [text_literal(x) for x in r.parts]
-        let run = "${r.name}_(bs.web.ask(req_, [${std.text.join(parts, ", ")}])?, message)?"
+        let run = "${if part == space { "" } else { "$part." }}${r.name}_(bs.web.ask(req_, [${std.text.join(parts, ", ")}])?, message)?"
         // What is drawn for one person is not kept for another.
-        if p.who.is_some() { run = "bs.web.unkept($run)" }
+        if !p.session_name().is_empty() { run = "bs.web.unkept($run)" }
         runs.push("        $i => ${if r.by != "get" { "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${run} } })?" } else { run }},\n")
     }
     for i in 0..serves.len() {
-        let at = p.c.literal(p.c.exp_slot(serves[i], 0))
-        let dir = p.c.literal(p.c.exp_slot(serves[i], 1))
+        let (at, dir) = serves[i].clone()
         let k = webs.len() + i
         adds.push("        b_.add(.Get, ${text_literal("$at/*file")}, $k)?\n")
         runs.push("        $k => bs.web.file(${text_literal(dir)}, req_.param(0) ?? \"\"),\n")
     }
     let out = "\npriv fn respond_(mut req_: http.Request, message: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    match req_.route_id() {\n$runs        _ => bs.web.plain(404, \"There is nothing here.\"),\n    }\n}\n"
     out.push("\npriv layer Site_: http.App $needs {\n    fn routes(mut b_: http.RouterBuilder) fails { http.RouteConflict } {\n$adds    }\n")
-    out.push(WEB.replace("NAMES", names))
+    out.push(WEB.replace("NAMES", "[${std.text.join([text_literal(x) for x in names], ", ")}]"))
     out.push(SERVE.replace("NEEDS", needs.replace(", std.sys.Net", "").replace(" }", ", std.sys.Net, std.sys.Poll, std.tasks.Tasks }")).replace("SPACE", space))
     out
 }

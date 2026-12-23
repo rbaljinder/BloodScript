@@ -163,6 +163,20 @@ api "/api" for me {
 }
 ```
 
+**An app's routes stand in as many files as it likes.** A file imports another, and what is in that one is part of the app too, its
+pages, its API and its flows, whatever it imports itself included:
+
+```
+import "who.web.bs"     // the session, which every file imports that says who may use what is in it
+import "bench.web.bs"
+import "api.web.bs"
+import "flows.web.bs"
+```
+
+`run` of the first is then the whole app. Files are held to each other as the lines of one are: two routes that take the same address
+or queue are a mistake, and so is one, however far down, that people can ask and that does not say who may. What waits for a flow
+waits for it by its file and its name, so let that be handled before you move the flow to another.
+
 [`examples/workshop`](examples/workshop) is a whole app in it: bookings, quotes, parts, staff, an API, and what happens by itself, as flows:
 
 ```

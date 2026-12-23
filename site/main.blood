@@ -32,7 +32,7 @@ pub fn main() -> u8 {
                 words: paint.lines(read("form.lang")?, 1),
                 form: paint.lines(read("contact.form")?, 1),
                 hook: paint.lines(read("hook")?, 1),
-                api: piece("api")?, booking: piece("form")?, quote: piece("quote")?, later: piece("later")?, finished: piece("finished")?, twice: piece("twice")?,
+                api: piece("api")?, booking: piece("form")?, quote: piece("quote")?, later: piece("later")?, finished: piece("finished")?, twice: piece("twice")?, front: piece("front")?,
                 lines: "${read("lines")?.trim()}",
                 size: "${read("size")?.trim()}",
             }.html()
