@@ -1,0 +1,7 @@
+type Order { id: int  country: text  total: int  fragile: bool }
+
+rules carrier(order: Order) -> text first {
+  when order.fragile && order.total > 50000 then "courier" because "fragile, and worth more than 500"
+  when order.country == "IN" then "post"
+  otherwise "freight" because "nothing nearer fits"
+}

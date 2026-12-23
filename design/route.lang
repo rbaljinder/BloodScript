@@ -1,0 +1,25 @@
+language route
+start top
+
+top type = name:name [from path:expr] fields:{field}
+field _ = ":" of:type
+top use = name:name params:params "->" result:type from path:expr
+
+// Messages from one place to others. Each step is given what the one before it left.
+top route = name:name body:{step}
+
+// Where messages come from, and the shape each must have. `folder`, `http`, `timer` name connectors.
+step from = by:name at:expr as message:name ":" of:type
+step to = by:name at:expr [with value:expr]
+
+step filter = test:expr
+step let = name:name "=" value:expr
+step choose = cases:{case}
+step split = item:name in list:expr body:{step}
+
+// What is done before a message is given up on, and where it goes then.
+step retry = times:expr every:expr
+step failed = body:{step}
+
+case when = test:expr body:{step}
+case otherwise = body:{step}

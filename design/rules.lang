@@ -1,0 +1,16 @@
+language rules
+start top
+
+// A shape of data, as in a page.
+top type = name:name [from path:expr] fields:{field}
+field _ = ":" of:type
+
+// A function written in Blood.
+top use = name:name params:params "->" result:type from path:expr
+
+// Rules over the facts they are given. `first` answers with the first that holds; `all` with every one.
+top rules = name:name params:params "->" result:type pick:name body:{rule}
+
+// One rule. `because` is kept with the answer, so a decision can say why.
+rule when = test:expr then answer:expr [because why:expr]
+rule otherwise = answer:expr [because why:expr]

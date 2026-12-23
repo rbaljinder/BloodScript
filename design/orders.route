@@ -1,0 +1,18 @@
+type Line { sku: text  count: int }
+type Order { id: int  country: text  total: int  lines: [Line] }
+
+use carrier(order: Order) -> text from "shipping.carrier"
+
+route orders {
+  from folder "inbox" as order: Order
+  retry 3 "10s"
+  failed { to folder "dead" }
+
+  filter order.total > 0
+  let by = carrier(order)
+  choose {
+    when by == "courier" { to http "https://courier.example/pickups" with order }
+    otherwise { to folder "outbox/{by}" }
+  }
+  split line in order.lines { to queue "stock" with line }
+}
