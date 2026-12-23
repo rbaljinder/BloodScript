@@ -333,7 +333,7 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 `= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`, `slot` (the block a
 component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `action`,
-`secret`, `[T]`, `T?` and the ones a page declares. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed` and `group`.
+`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed` and `group`.
 What a `select` or a `textarea` holds is its `value`, as in React.
 
 ```sh
@@ -470,9 +470,9 @@ bs tree form.lang.bs contact.form.bs         # the tree, as JSON, for tools
 
 A template repeats and chooses. A language that has to calculate, or hold one word to another, has Blood of its own: a package that
 gives the engine a `bs.Dsl`, which is its name, its words and a function from a typed source to Blood. It may add types, and say what
-else a file of its becomes, as a page becomes React by `bs page`. That is how `rules` and `page` are made, in
-[`languages/rules`](languages/rules/rules.blood), under a hundred and fifty lines, and [`languages/html`](languages/html/page.blood), over
-nothing but what is `pub` in [`engine`](engine/dsl.blood). Such a
+else a file of its becomes, as a page becomes React by `bs page`. That is how `rules`, `page` and `model` are made, in
+[`languages/rules`](languages/rules/rules.blood), under a hundred and fifty lines, [`languages/html`](languages/html/page.blood) and
+[`languages/orm`](languages/orm/model.blood), over nothing but what is `pub` in [`engine`](engine/dsl.blood). Such a
 language is compiled into `bs` beforehand, so it takes a `main` that names it:
 
 ```

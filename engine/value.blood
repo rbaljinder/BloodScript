@@ -31,7 +31,7 @@ pub fn text_literal(s: str) -> str {
 
 pub fn Code.blood_ty(p: Code, t: u64) -> str {
     match p.tys[t] {
-        .Text | .Secret => "str",
+        .Text => "str",
         .Int => "i64",
         .Num => "f64",
         .Bool => "bool",
@@ -201,6 +201,7 @@ pub fn Code.type_text(p: Code, id: u64) -> str fails { bs.Problem } {
     match p.tree.types[id] {
         .Named(s) => match p.named(s)? {
             .Own(i) if p.owns[i].blood.is_empty() => fail wrong(s.a, "`${p.owns[i].name}` is nothing in Blood"),
+            .Own(i) => p.owns[i].blood.clone(),
             .Record(r) => if p.records[r].path.is_empty() { p.records[r].name.clone() } else { p.records[r].path.clone() },
             t => p.blood_ty(p.tys.find_index({ x => x == t }) ?? TEXT),
         },

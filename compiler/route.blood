@@ -10,6 +10,8 @@ pub fn route() -> bs.Dsl {
     bs.Dsl {
         name: "route", words: ROUTE, compile: route_made
         always: ["prepare"]
+        // The one a model has: `secret(…)` makes what a column of it keeps.
+        types: [bs.Own { name: SECRET, blood: "str", stays: true }]
         runtime: [
             bs.Runtime { name: "route", file: "route/route.blood", needs: ["data"] },
             bs.Runtime { name: "web", file: "web/web.blood", needs: through.clone() },
@@ -18,6 +20,8 @@ pub fn route() -> bs.Dsl {
         ]
     }
 }
+
+const SECRET: str = "secret"
 
 fn route_made(move code: Code, space: str, file: str) -> std.Result<Made, bs.Problem> {
     try {
@@ -274,8 +278,9 @@ fn Routes.session(mut p: Routes, n: u64) fails { bs.Problem } {
 /// Has somebody to be signed in, and with them what a password is held to.
 fn Routes.known(mut p: Routes, move w: Who) {
     p.who = .Some(move w)
-    let maybe = p.c.intern(.Maybe(SECRET))
-    p.c.funcs.push(Func { name: "secret", params: [Field { name: "password", ty: TEXT }], result: SECRET, path: "bs.web.secret", effect: .Reaches, caller: "a route", mine: false })
+    let kept = p.c.own_type(SECRET)
+    let maybe = p.c.intern(.Maybe(kept))
+    p.c.funcs.push(Func { name: "secret", params: [Field { name: "password", ty: TEXT }], result: kept, path: "bs.web.secret", effect: .Reaches, caller: "a route", mine: false })
     p.c.funcs.push(Func { name: "matches", params: [Field { name: "password", ty: TEXT }, Field { name: "secret", ty: maybe }], result: BOOL, path: "bs.web.matches", mine: false })
 }
 
@@ -465,7 +470,7 @@ fn Routes.route(mut p: Routes, n: u64) fails { bs.Problem } {
             p.c.plain_name(r.message, m.a)?
             if r.message == "message" { fail wrong(m.a, "`message` is what is known of the message itself: its `id`, `correlation` and `tries`") }
             r.of = p.c.type_of(t)?
-            let inside = p.c.secret_in(r.of)
+            let inside = p.c.stays_in(r.of)
             if !inside.is_empty() { fail wrong(m.a, "a secret does not come from outside, and `$inside` is one: ask for a text, and keep `secret(…)` of it") }
         } else if p.c.slot(x, 4) is .Params { first: a, count: c } {
             if !is_web(r.by) { fail wrong(at, "`takes` is for what a request asks: a message is one thing, as `from ${r.by} \"${r.at}\" as it: ItsType`") }
@@ -474,7 +479,7 @@ fn Routes.route(mut p: Routes, n: u64) fails { bs.Problem } {
             // With a path it is taken to be written elsewhere, and this one is written nowhere: each field is a name of its own.
             p.c.records.push(Record { name: "what is asked", path: "asked_", fields: p.c.fields_of(a, c)?, at, loose: true })
             r.of = p.c.intern(.Record(p.c.records.len() - 1))
-            let inside = p.c.secret_in(r.of)
+            let inside = p.c.stays_in(r.of)
             if !inside.is_empty() { fail wrong(at, "a secret does not come from outside, and `$inside` is one: ask for a text, and keep `secret(…)` of it") }
         } else if r.by != "timer" && !is_web(r.by) {
             fail wrong(at, "say what arrives, as `from ${r.by} \"${r.at}\" as it: ItsType`")
@@ -753,8 +758,8 @@ fn Routes.sends(mut p: Routes, n: u64, scope: Vec<Local>, r: Route) fails { bs.P
 
 /// Holds what is sent to having no secret in it.
 fn Routes.sendable(p: Routes, e: u64) fails { bs.Problem } {
-    let inside = p.c.secret_in(p.c.ty[e])
-    if !inside.is_empty() { fail wrong(p.c.tree.exps[e].at.a, if p.c.base(p.c.ty[e]) == SECRET { "a secret is not for sending" } else { "`$inside` is a secret, and would be sent with this: send a type that has the rest" }) }
+    let inside = p.c.stays_in(p.c.ty[e])
+    if !inside.is_empty() { fail wrong(p.c.tree.exps[e].at.a, if p.c.own(p.c.base(p.c.ty[e])) == SECRET { "a secret is not for sending" } else { "`$inside` is a secret, and would be sent with this: send a type that has the rest" }) }
 }
 
 /// Whether this calls something that answers with nothing.

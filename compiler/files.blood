@@ -184,6 +184,13 @@ pub fn Files.read(mut f: Files, all: Vec<Dsl>, path: str) -> u64 needs { std.sys
     f.done.len() - 1
 }
 
+/// Every type that a language here adds, once each. What is written as Blood is in none of them, and may name any.
+fn types_of(all: Vec<Dsl>) -> Vec<Own> {
+    let out: Vec<Own> = []
+    for d in all { for t in d.types { if !out.contains(t) { out.push(t.clone()) } } }
+    out
+}
+
 /// Types what a source in a language of one's own is written as. A mistake in it is placed in the source; when it is
 /// in what the language wrote and not in what the source said, the line of the language that wrote it is named too.
 fn expanded(all: Vec<Dsl>, lang: Language, tree: Tree, words: str, name: str, path: str, from: Vec<bs.code.Brought>) -> bs.code.Brought needs { std.sys.Fs } fails { Problem } {
@@ -192,7 +199,7 @@ fn expanded(all: Vec<Dsl>, lang: Language, tree: Tree, words: str, name: str, pa
         let known: Vec<bs.code.Brought> = [x.clone() for x in from]
         for x in done { known.push(x.clone()) }
         if w.kind == BLOOD {
-            done.push(native(lang, tree, name, path, known, done.is_empty())?)
+            done.push(native(lang, tree, name, path, known, done.is_empty(), types_of(all))?)
             continue
         }
         let one = try {

@@ -191,12 +191,18 @@ pub fn Page.react(p: Page, file: str) -> str {
 
 fn Page.ts(p: Page, t: u64) -> str {
     match p.c.tys[t] {
-        .Text | .Secret => "string",
+        .Text => "string",
         .Int | .Num => "number",
         .Bool => "boolean",
-        .Own(_) => "(...args: any[]) => unknown",
+        .Own(i) => match p.c.owns[i].blood {
+            "" => "(...args: any[]) => unknown",
+            "str" => "string",
+            "i64" | "f64" => "number",
+            "bool" => "boolean",
+            _ => "unknown",
+        },
         .List(of) => "readonly (${p.ts(of)})[]",
-        .Maybe(of) => "${if p.c.tys[of] is .Own(_) { "(${p.ts(of)})" } else { p.ts(of) }} | null | undefined",
+        .Maybe(of) => "${if p.c.unseen(of) { "(${p.ts(of)})" } else { p.ts(of) }} | null | undefined",
         .Record(r) => p.c.records[r].name.clone(),
     }
 }

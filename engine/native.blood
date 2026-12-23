@@ -6,11 +6,11 @@
 namespace bs
 
 /// `known` is what the source imports and what else it was already written as; its own types and functions are
-/// written here only when this comes `first`.
-pub fn native(lang: Language, tree: Tree, name: str, path: str, known: Vec<bs.code.Brought>, first: bool) -> bs.code.Brought fails { Problem } {
+/// written here only when this comes `first`. `types` are those a source of it may name beside the shared ones.
+pub fn native(lang: Language, tree: Tree, name: str, path: str, known: Vec<bs.code.Brought>, first: bool, types: Vec<Own> = []) -> bs.code.Brought fails { Problem } {
     let shared = tree.clone()
     shared.top = [n for n in tree.top if first && tree.nodes[n].rule >= lang.own]
-    let code = bs.code.Code.begin(lang, shared, known)?
+    let code = bs.code.Code.begin(lang, shared, known, [], types)?
     code.functions()?
     code.bodies()?
     let w = lang.written_native(tree, code)?

@@ -186,10 +186,10 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], words: [Line], for
     section id="next" class="next" {
       div class="lead" {
         h2 { "Next, ours become libraries" }
-        p { "The engine no longer knows its languages by name. Pages and rules have moved out, into packages that use only what yours can. Models and routes are given to the engine the same way, and move out next." }
+        p { "The engine no longer knows its languages by name. Pages, models and rules have moved out, into packages that use only what yours can. Routes are given to the engine the same way, and move out next." }
       }
       ul class="pieces" {
-        Piece name="BloodScript" now="Works, with two languages outside it" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
+        Piece name="BloodScript" now="Works, with three languages outside it" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
         Piece name="html" now="A package of its own" { "Components with typed props, drawn on the server. React can take the page over in the browser, if you want it to." }
         Piece name="orm" now="Works, as model" { "Tables, typed queries, changes, and a database that is brought to the model when the program starts." }
         Piece name="integration" now="Works, in route" { "Flows from queues, topics, files and timers. The patterns Camel and Spring Integration are known for, with an outbox under them, and Kafka or SQS when you need them." }

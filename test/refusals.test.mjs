@@ -2,24 +2,26 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { compiler } from '../bs.mjs';
 import { work } from './fixtures.mjs';
 
 const bs = compiler();
 const file = join(work('refusals'), 'page.page.bs');
+// A secret is a model's word, and a page has one only from there.
+writeFileSync(join(dirname(file), 'kept.model.bs'), 'table Kept { key: secret }\n');
 const say = (source) => {
   writeFileSync(file, source);
   const { stderr } = spawnSync(bs, ['check', file], { encoding: 'utf8' });
   return stderr.split('\n')[0].replace(`${file}:`, '');
 };
-const body = (nodes, takes = 't: text, m: text?, n: int, xs: [text], v: V, go: action?, k: secret') =>
-  say(`type V { id: int  note: text? }\ncomponent C(${takes}) {\n${nodes}\n}`);
+const body = (nodes, takes = 't: text, m: text?, n: int, xs: [text], v: V, go: action?, k: Kept') =>
+  say(`import "kept.model.bs" type V { id: int  note: text? }\ncomponent C(${takes}) {\n${nodes}\n}`);
 
 const CASES = [
   ['p { t }', '3:5: `t` is a value: write `= t` to draw it'],
-  ['= k', '3:3: a page draws a text or a number, and this is secret'],
+  ['= k.key', '3:3: a page draws a text or a number, and this is secret'],
   ['= title', '3:3: there is no `title` here'],
   ['= v.nite', '3:5: V has no `nite`; did you mean note?'],
   ['= "{m}"', '3:5: a text holds a text or a number, and this is text?: say what stands in with `??`'],
@@ -56,6 +58,11 @@ const CASES = [
 for (const [nodes, want] of CASES) {
   test(nodes, () => assert.ok(body(nodes).startsWith(want) && (want !== '' || body(nodes) === ''), `said: ${body(nodes)}`));
 }
+
+test("a type is its language's own", () => {
+  assert.equal(say('component C(k: secret) { p { "x" } }'), '1:16: there is no type `secret`');
+  assert.equal(say('component C(k: secrt) { p { "x" } }'), '1:16: there is no type `secrt`');
+});
 
 test('a type that holds itself, and a Blood name that is not one', () => {
   assert.match(say('type A { b: B? }\ntype B { a: A }'), /^1:6: `A` holds itself; put the inner one in a list/);

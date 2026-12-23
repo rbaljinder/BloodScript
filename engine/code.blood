@@ -28,8 +28,6 @@ pub enum Ty {
     Int
     Num
     Bool
-    /// What is kept of a password. Nothing is done with one but keep it and hold a password to it.
-    Secret
     List(u64)
     Maybe(u64)
     Record(u64)
@@ -41,7 +39,6 @@ pub const TEXT: u64 = 0
 pub const INT: u64 = 1
 pub const NUM: u64 = 2
 pub const BOOL: u64 = 3
-pub const SECRET: u64 = 4
 
 pub struct Field { name: str, ty: u64 }
 /// `path` is what Blood calls it: empty for one written here.
@@ -154,7 +151,6 @@ pub fn Code.ty_name(p: Code, t: u64) -> str {
         .Int => "int",
         .Num => "number",
         .Bool => "bool",
-        .Secret => "secret",
         .List(of) => "[${p.ty_name(of)}]",
         .Maybe(of) => "${p.ty_name(of)}?",
         .Record(r) => p.records[r].name.clone(),
@@ -165,16 +161,22 @@ pub fn Code.ty_name(p: Code, t: u64) -> str {
 /// The name of a type that a language added, or empty for any other.
 pub fn Code.own(p: Code, t: u64) -> str { if p.tys[t] is .Own(i) { p.owns[i].name.clone() } else { "" } }
 
+/// The type of that name which this language adds, by its place in `tys`.
+pub fn Code.own_type(mut p: Code, name: str) -> u64 {
+    let .Some(i) = p.owns.find_index({ x => x.name == name }) else { return TEXT }
+    p.intern(.Own(i))
+}
+
 /// Whether Blood never sees a value of this type.
 pub fn Code.unseen(p: Code, t: u64) -> bool { p.tys[p.base(t)] is .Own(i) && p.owns[i].blood.is_empty() }
 
-/// Where a value of this type has a secret in it, however deep: `Person.secret`, or empty when it has none.
-pub fn Code.secret_in(p: Code, t: u64) -> str {
+/// Where a value of this type has one in it that stays in the app, however deep: `Person.secret`, or empty when it has none.
+pub fn Code.stays_in(p: Code, t: u64) -> str {
     let seen: Vec<u64> = []
     let left: Vec<(u64, str)> = [(t, p.ty_name(p.base(t)))]
     while (try left.pop()).ok() is .Some(one) {
         match p.tys[one.0] {
-            .Secret => return one.1.clone(),
+            .Own(i) if p.owns[i].stays => return one.1.clone(),
             .List(of) | .Maybe(of) => left.push((of, one.1.clone())),
             .Record(r) => {
                 if seen.contains(r) { continue }
@@ -212,7 +214,7 @@ pub fn Code.exp_slot(p: Code, node: u64, i: u64) -> u64 { if p.slot(node, i) is 
 /// The type of that name.
 fn Code.named(p: Code, s: bs.Span) -> Ty fails { bs.Problem } {
     let name = p.tree.text(s)
-    let known: Vec<str> = ["text", "int", "number", "bool", "secret"]
+    let known: Vec<str> = ["text", "int", "number", "bool"]
     for i in 0..known.len() { if known[i] == name { return p.tys[i] } }
     for i in 0..p.mine {
         if p.owns[i].name == name { return .Own(i) }
@@ -288,7 +290,7 @@ pub fn imports(lang: bs.Language, tree: bs.Tree) -> Vec<(str, u64)> fails { bs.P
 
 /// Reads the words every language shares: imports, then types, then functions. `from` is the imports, in order.
 pub fn Code.begin(lang: bs.Language, tree: bs.Tree, from: Vec<Brought>, kept: Vec<str> = [], types: Vec<bs.Own> = []) -> Code fails { bs.Problem } {
-    let p = Code { lang: lang.clone(), tree: tree.clone(), tys: [.Text, .Int, .Num, .Bool, .Secret], kept: kept.clone(), owns: types.clone(), mine: types.len() }
+    let p = Code { lang: lang.clone(), tree: tree.clone(), tys: [.Text, .Int, .Num, .Bool], kept: kept.clone(), owns: types.clone(), mine: types.len() }
     let tops = p.tree.top.clone()
     let at = imports(lang, tree)?
     for i in 0..from.len() { p.bring(from[i], if i < at.len() { at[i].1 } else { 0 })? }
@@ -452,7 +454,7 @@ priv fn Code.carry(mut p: Code, from: Code, t: u64, to: Vec<u64>) -> u64 {
         .Record(r) => p.intern(.Record(to[r])),
         .Own(i) => {
             let own = from.owns[i].clone()
-            let at = p.owns.find_index({ x => x.name == own.name && x.blood == own.blood })
+            let at = p.owns.find_index({ x => x == own })
             if at.is_none() { p.owns.push(own) }
             p.intern(.Own(at ?? p.owns.len() - 1))
         }

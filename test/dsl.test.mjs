@@ -1,7 +1,7 @@
 /** A language with Blood code of its own, from outside: a `bs` built with one more package has it as it has ours. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ROOT, work } from './fixtures.mjs';
@@ -18,7 +18,7 @@ namespace scale
 pub fn language() -> bs.Dsl {
     bs.Dsl {
         name: "scale", words: WORDS, compile, kept: ["n"], runtime: [bs.Runtime { name: "scale", file: "HERE/scale_runtime.blood" }]
-        types: [bs.Own { name: "weight", blood: "i64" }, bs.Own { name: "needle" }]
+        types: [bs.Own { name: "weight", blood: "i64", stays: true }, bs.Own { name: "needle" }]
         forms: .Some(bs.Forms { say: "write a scale as a table", make: table })
     }
 }
@@ -102,7 +102,7 @@ pub fn main() -> u8 {
   );
   put(
     'workspace.blood',
-    'Workspace { members: ["engine", "languages/html", "languages/rules", "compiler", "runtime/page", "runtime/text", "scale", "mine"] }\n',
+    'Workspace { members: ["engine", "languages/html", "languages/orm", "languages/rules", "compiler", "runtime/page", "runtime/text", "scale", "mine"] }\n',
   );
   const made = run(dir, process.env.BLOOD ?? 'blood', ['build', 'mine.main', '--dev', '-o', 'bs']);
   assert.equal(made.status, 0, made.stdout + made.stderr);
@@ -152,6 +152,24 @@ pub fn main() -> u8 {
     assert.match(bs('check').stderr, wants);
   }
   file('parcels.rules.bs', rule('true'));
+  // It said that this one stays in the app, and a route holds to that without knowing what it is.
+  const route = (what) => `import "parcel.scale.bs"\ntype Ask { of: int }\nroute a {\n  from post "/" as it: Ask\n  reply ${what}\n}\n`;
+  file('parcel.scale.bs', typed('type Kept { of: int  by: weight }\nuse kept(of: int) -> Kept from "app.kept"\n'));
+  file('ask.route.bs', route('it.of'));
+  assert.equal(bs('check', 'ask.route.bs').stderr, '');
+  file('ask.route.bs', route('kept(it.of)'));
+  assert.match(bs('check', 'ask.route.bs').stderr, /^ask\.route\.bs:5:9: `Kept\.by` is a secret, and would be sent with this/);
+  rmSync(join(app, 'ask.route.bs'));
+  // What is written as Blood is in no language here, and may name what any of them adds.
+  file(
+    'load.lang.bs',
+    'language load\nstart top\ntop load = name:name of:type\nwrite load as blood { pub fn $name(it: $of) -> bool { true } }\n',
+  );
+  file('some.load.bs', 'load any weight\nload none needle\n');
+  assert.match(bs('check', 'some.load.bs').stderr, /some\.load\.bs:2:11: `needle` is nothing in Blood/);
+  file('some.load.bs', 'load any weight\nload key secret\n');
+  assert.match(bs('blood', 'some.load.bs').stdout, /any\(it: i64\)[^]*key\(it: str\)/);
+  rmSync(join(app, 'some.load.bs'));
   // One that Blood never sees stands by itself.
   file('parcel.scale.bs', typed('type Dial { at: needle }\n'));
   assert.match(bs('check').stderr, /`needle` stands by itself, never in a type/);

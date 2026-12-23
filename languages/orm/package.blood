@@ -1,0 +1,7 @@
+/// The model language, over what the engine offers to anyone's: tables, queries and changes, as Blood and SQL.
+Package {
+    name: "bloodscript-orm"
+    src: "."
+    deps: [Dep { name: "bloodscript-engine" }]
+    caps: []
+}

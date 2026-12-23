@@ -2,13 +2,17 @@
 ///
 /// Everything becomes SQL when the file is compiled, for SQLite and Postgres alike. The fields of what a query
 /// answers with are what it selects: a row it points at is joined, and a list is read once for all the rows.
-namespace bs.code
+///
+/// It is a package of its own over what the engine offers to anyone's language.
+namespace bs.orm
 
 /// The language as the engine is told it.
-pub fn model() -> bs.Dsl {
+pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "model", words: MODEL, compile: model_made
+        name: "model", words: MODEL, compile: made
         always: ["prepare", "unprepared"]
+        // What is kept of a password. Nothing is done with one but keep it and hold a password to it.
+        types: [bs.Own { name: SECRET, blood: "str", stays: true }]
         runtime: [bs.Runtime {
             name: "data", file: "data/data.blood"
             asks: .Some(bs.Ask { has: "\"sql\"", after: "sql.", say: "A model or a route keeps things in a database: give package.blood the `sql` package, as `bs new` does." })
@@ -16,17 +20,19 @@ pub fn model() -> bs.Dsl {
     }
 }
 
-fn model_made(move code: Code, space: str, file: str) -> std.Result<Made, bs.Problem> {
+fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
     try {
         let p = Model { c: move code }
         p.read()?
         let blood = p.blood(space, file)?
-        Made { code: p.c, blood }
+        bs.code.Made { code: p.c, blood }
     }
 }
 
+const SECRET: str = "secret"
+
 /// A model being read.
-struct Model { c: Code, tables: Vec<Table> = [] }
+struct Model { c: bs.code.Code, tables: Vec<Table> = [] }
 
 pub const MODEL: str = """
     // A table. Every row has an `id`, an int the database gives it. `was` is the name it had before.
@@ -84,7 +90,7 @@ pub struct Col { name: str, sql: str, ty: u64, to: Option<u64> = .None, start: O
 pub struct Many { name: str, table: u64, back: str }
 
 /// `record` is what a row is outside; `row`, what an expression in a query sees, with the rows around it.
-pub struct Table { name: str, sql: str, node: u64, record: u64, row: u64, cols: Vec<Col> = [], many: Vec<Many> = [], was: str = "", gone: Vec<Field> = [] }
+pub struct Table { name: str, sql: str, node: u64, record: u64, row: u64, cols: Vec<Col> = [], many: Vec<Many> = [], was: str = "", gone: Vec<bs.code.Field> = [] }
 
 /// `OrderLine` is `order_line`.
 fn snake(name: str) -> str {
@@ -104,7 +110,7 @@ fn Model.table(p: Model, name: str) -> Option<u64> { p.tables.find_index({ t => 
 fn Model.table_at(p: Model, s: bs.Span) -> u64 fails { bs.Problem } {
     let name = p.c.tree.text(s)
     if p.table(name) is .Some(t) { return t }
-    fail wrong(s.a, "there is no table `$name`${bs.near(name, [t.name.clone() for t in p.tables])}")
+    fail bs.code.wrong(s.a, "there is no table `$name`${bs.near(name, [t.name.clone() for t in p.tables])}")
 }
 
 fn Model.read(mut p: Model) fails { bs.Problem } {
@@ -113,10 +119,10 @@ fn Model.read(mut p: Model) fails { bs.Problem } {
         if p.c.word(n) != "table" { continue }
         let .Name(s) = p.c.slot(n, 0) else { continue }
         let name = p.c.type_name(s)?
-        for r in p.c.records { if r.name == "New$name" { fail wrong(s.a, "`New$name` is what adds a row, and is already a type") } }
-        p.c.records.push(Record { name: name.clone(), path: "", fields: [Field { name: "id", ty: INT }], at: s.a })
+        for r in p.c.records { if r.name == "New$name" { fail bs.code.wrong(s.a, "`New$name` is what adds a row, and is already a type") } }
+        p.c.records.push(bs.code.Record { name: name.clone(), path: "", fields: [bs.code.Field { name: "id", ty: bs.code.INT }], at: s.a })
         // Found first by its name, the row an app sees; the other is only for what a query says.
-        p.c.records.push(Record { name: name.clone(), path: "", hidden: true, fields: [Field { name: "id", ty: INT }], at: s.a })
+        p.c.records.push(bs.code.Record { name: name.clone(), path: "", hidden: true, fields: [bs.code.Field { name: "id", ty: bs.code.INT }], at: s.a })
         let was = if p.c.slot(n, 1) is .Name(o) { snake(p.c.tree.text(o)) } else { "" }
         p.tables.push(Table { sql: snake(name), name, node: n, record: p.c.records.len() - 2, row: p.c.records.len() - 1, was })
     }
@@ -126,7 +132,7 @@ fn Model.read(mut p: Model) fails { bs.Problem } {
         if word != "table" && word != "drop" { continue }
         let .Name(s) = p.c.slot(n, if word == "drop" { 0 } else { 1 }) else { continue }
         let old = snake(p.c.tree.text(s))
-        if p.tables.any({ t => t.sql == old }) { fail wrong(s.a, "there is a table `${p.c.tree.text(s)}` here still") }
+        if p.tables.any({ t => t.sql == old }) { fail bs.code.wrong(s.a, "there is a table `${p.c.tree.text(s)}` here still") }
     }
     for t in 0..p.tables.len() { p.columns(t)? }
     for t in 0..p.tables.len() { p.lists(t)? }
@@ -139,10 +145,10 @@ fn Model.read(mut p: Model) fails { bs.Problem } {
         let .Name(s) = p.c.slot(n, 0) else { continue }
         let .Params { first, count } = p.c.slot(n, 1) else { continue }
         let params = p.c.fields_of(first, count)?
-        if p.c.tree.text(s) == "prepare" || p.c.tree.text(s) == "unprepared" { fail wrong(s.a, "`${p.c.tree.text(s)}` is what ${if p.c.tree.text(s) == "prepare" { "brings a database up to the model" } else { "says what `prepare` would do" }}") }
-        let result = if p.c.slot(n, 2) is .Type(t) { p.c.type_of(t)? } else { BOOL }
-        if w == "change" && result != INT && p.c.slot(n, 2) is .Type(_) { fail wrong(s.a, "a change answers with an int, the id of the first row it adds or how many it changed, or with nothing") }
-        p.c.add_func(s, Func { name: p.c.tree.text(s), params, result, effect: if w == "query" { .Reaches } else { .Changes }, caller: "a route", written: true, quiet: !(p.c.slot(n, 2) is .Type(_)) })?
+        if p.c.tree.text(s) == "prepare" || p.c.tree.text(s) == "unprepared" { fail bs.code.wrong(s.a, "`${p.c.tree.text(s)}` is what ${if p.c.tree.text(s) == "prepare" { "brings a database up to the model" } else { "says what `prepare` would do" }}") }
+        let result = if p.c.slot(n, 2) is .Type(t) { p.c.type_of(t)? } else { bs.code.BOOL }
+        if w == "change" && result != bs.code.INT && p.c.slot(n, 2) is .Type(_) { fail bs.code.wrong(s.a, "a change answers with an int, the id of the first row it adds or how many it changed, or with nothing") }
+        p.c.add_func(s, bs.code.Func { name: p.c.tree.text(s), params, result, effect: if w == "query" { .Reaches } else { .Changes }, caller: "a route", written: true, quiet: !(p.c.slot(n, 2) is .Type(_)) })?
     }
     p.c.bodies()?
 }
@@ -154,15 +160,15 @@ fn Model.fills(mut p: Model, t: u64) fails { bs.Problem } {
     for i in 0..count {
         let c = p.c.tree.ids[first + i]
         if p.c.word(c) != "drop" { continue }
-        if p.c.slot(c, 0) is .Name(g) { if p.tables[t].cols.any({ x => x.sql == p.c.tree.text(g) || x.name == p.c.tree.text(g) }) { fail wrong(g.a, "`${p.c.tree.text(g)}` is a column here still") } }
+        if p.c.slot(c, 0) is .Name(g) { if p.tables[t].cols.any({ x => x.sql == p.c.tree.text(g) || x.name == p.c.tree.text(g) }) { fail bs.code.wrong(g.a, "`${p.c.tree.text(g)}` is a column here still") } }
     }
     for i in 0..p.tables[t].cols.len() {
         let c = p.tables[t].cols[i].clone()
-        if !c.was.is_empty() && p.tables[t].cols.any({ x => x.sql == c.was }) { fail wrong(c.at, "there is a column `${c.was}` here still") }
+        if !c.was.is_empty() && p.tables[t].cols.any({ x => x.sql == c.was }) { fail bs.code.wrong(c.at, "there is a column `${c.was}` here still") }
         let .Some(e) = c.how else { continue }
-        let scope: Vec<Local> = []
-        for f in p.c.records[p.tables[t].row].fields { if f.name != c.name && f.name != c.sql { scope.push(Local { name: f.name.clone(), ty: f.ty, place: "#${f.name}" }) } }
-        for f in gone { scope.push(Local { name: f.name.clone(), ty: f.ty, place: "#${f.name}" }) }
+        let scope: Vec<bs.code.Local> = []
+        for f in p.c.records[p.tables[t].row].fields { if f.name != c.name && f.name != c.sql { scope.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: "#${f.name}" }) } }
+        for f in gone { scope.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: "#${f.name}" }) }
         p.c.check(e, scope)?
         p.c.fits(e, c.ty)?
     }
@@ -178,14 +184,14 @@ fn Model.columns(mut p: Model, t: u64) fails { bs.Problem } {
             let .Name(g) = p.c.slot(c, 0) else { continue }
             let .Type(of) = p.c.slot(c, 1) else { continue }
             let ty = p.c.type_of(of)?
-            if !p.c.simple(p.c.base(ty)) && p.c.base(ty) != SECRET { fail wrong(g.a, "what is dropped held a text, an int, a number or a bool; what pointed at a row was an int, `${p.c.tree.text(g)}_id`") }
-            if p.tables[t].gone.any({ x => x.name == p.c.tree.text(g) }) { fail wrong(g.a, "`${p.c.tree.text(g)}` is dropped twice") }
-            p.tables[t].gone.push(Field { name: p.c.tree.text(g), ty })
+            if !p.c.simple(p.c.base(ty)) && p.c.own(p.c.base(ty)) != SECRET { fail bs.code.wrong(g.a, "what is dropped held a text, an int, a number or a bool; what pointed at a row was an int, `${p.c.tree.text(g)}_id`") }
+            if p.tables[t].gone.any({ x => x.name == p.c.tree.text(g) }) { fail bs.code.wrong(g.a, "`${p.c.tree.text(g)}` is dropped twice") }
+            p.tables[t].gone.push(bs.code.Field { name: p.c.tree.text(g), ty })
             continue
         }
         let s = p.c.tree.nodes[c].word
         let name = p.c.field_name(s, row)?
-        if name.ends_with("_id") { fail wrong(s.a, "a name ending in `_id` is kept for what points at another row: write `${name[0..name.len() - 3]}: TheTable`") }
+        if name.ends_with("_id") { fail bs.code.wrong(s.a, "a name ending in `_id` is kept for what points at another row: write `${name[0..name.len() - 3]}: TheTable`") }
         let .Type(of) = p.c.slot(c, 0) else { continue }
         let ty = p.c.type_of(of)?
         let start = if p.c.slot(c, 1) is .Exp(e) { Option<u64>.Some(e) } else { Option<u64>.None }
@@ -193,36 +199,36 @@ fn Model.columns(mut p: Model, t: u64) fails { bs.Problem } {
         let how = if p.c.slot(c, 6) is .Exp(e) { Option<u64>.Some(e) } else { Option<u64>.None }
         let unique = p.c.slot(c, 3) is .Set
         let indexed = p.c.slot(c, 4) is .Set
-        if !was.is_empty() && how.is_some() { fail wrong(s.a, "`$name` is what `$was` was, or worked out from the rest: not both") }
-        if p.c.slot(c, 2) is .Name(b) && !(p.c.tys[ty] is .List(_)) { fail wrong(b.a, "`by` says which column a list comes from, and `$name` is no list") }
+        if !was.is_empty() && how.is_some() { fail bs.code.wrong(s.a, "`$name` is what `$was` was, or worked out from the rest: not both") }
+        if p.c.slot(c, 2) is .Name(b) && !(p.c.tys[ty] is .List(_)) { fail bs.code.wrong(b.a, "`by` says which column a list comes from, and `$name` is no list") }
         if start is .Some(e) {
-            if !(p.c.tree.exps[e].ex is .Yes | .No | .Int | .Num | .Lit) { fail wrong(p.c.tree.exps[e].at.a, "a column starts from a plain value: a text, a number, true or false") }
+            if !(p.c.tree.exps[e].ex is .Yes | .No | .Int | .Num | .Lit) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "a column starts from a plain value: a text, a number, true or false") }
             p.c.check(e, [])?
             p.c.fits(e, ty)?
         }
         match p.c.tys[p.c.base(ty)] {
             .List(of_) => {
-                if p.c.is_maybe(ty) { fail wrong(s.a, "a list is never missing: it is empty") }
+                if p.c.is_maybe(ty) { fail bs.code.wrong(s.a, "a list is never missing: it is empty") }
                 let to = p.table_of(of_)
-                if to is .None { fail wrong(s.a, "a column holds one value; a list is of a table whose rows point here") }
-                if start.is_some() || unique || indexed || how.is_some() || !was.is_empty() { fail wrong(s.a, "`$name` is rows of another table, so it has no value of its own") }
+                if to is .None { fail bs.code.wrong(s.a, "a column holds one value; a list is of a table whose rows point here") }
+                if start.is_some() || unique || indexed || how.is_some() || !was.is_empty() { fail bs.code.wrong(s.a, "`$name` is rows of another table, so it has no value of its own") }
             }
             .Record(_) => {
-                let .Some(to) = p.table_of(p.c.base(ty)) else { fail wrong(s.a, "a column holds a text, an int, a number, a bool, or points at a table") }
-                if start.is_some() { fail wrong(s.a, "what points at a row has no value to start from") }
+                let .Some(to) = p.table_of(p.c.base(ty)) else { fail bs.code.wrong(s.a, "a column holds a text, an int, a number, a bool, or points at a table") }
+                if start.is_some() { fail bs.code.wrong(s.a, "what points at a row has no value to start from") }
                 let key = "${name}_id"
-                let own = if p.c.is_maybe(ty) { p.c.intern(.Maybe(INT)) } else { INT }
+                let own = if p.c.is_maybe(ty) { p.c.intern(.Maybe(bs.code.INT)) } else { bs.code.INT }
                 p.tables[t].cols.push(Col { name: name.clone(), sql: key.clone(), ty: own, to: .Some(to), was: if was.is_empty() || was.ends_with("_id") { was.clone() } else { "${was}_id" }, how, unique, indexed, at: s.a })
-                p.c.records[record].fields.push(Field { name: key.clone(), ty: own })
-                p.c.records[row].fields.push(Field { name: key.clone(), ty: own })
+                p.c.records[record].fields.push(bs.code.Field { name: key.clone(), ty: own })
+                p.c.records[row].fields.push(bs.code.Field { name: key.clone(), ty: own })
                 let there = p.c.intern(.Record(p.tables[to].row))
                 if p.c.is_maybe(ty) { there = p.c.intern(.Maybe(there)) }
-                p.c.records[row].fields.push(Field { name, ty: there })
+                p.c.records[row].fields.push(bs.code.Field { name, ty: there })
             }
             _ => {
                 p.tables[t].cols.push(Col { name: name.clone(), sql: name.clone(), ty, start, was, how, unique, indexed, at: s.a })
-                p.c.records[record].fields.push(Field { name: name.clone(), ty })
-                p.c.records[row].fields.push(Field { name, ty })
+                p.c.records[record].fields.push(bs.code.Field { name: name.clone(), ty })
+                p.c.records[row].fields.push(bs.code.Field { name, ty })
             }
         }
     }
@@ -246,19 +252,19 @@ fn Model.lists(mut p: Model, t: u64) fails { bs.Problem } {
         let back: Vec<str> = [x.sql.clone() for x in p.tables[to].cols if x.to == .Some(t)]
         let said = if p.c.slot(c, 2) is .Name(b) { p.c.tree.text(b) } else { "" }
         if !said.is_empty() {
-            if !back.contains("${said}_id") { fail wrong(s.a, "${p.tables[to].name} has no column `$said` that points at a ${p.tables[t].name}") }
+            if !back.contains("${said}_id") { fail bs.code.wrong(s.a, "${p.tables[to].name} has no column `$said` that points at a ${p.tables[t].name}") }
             back = ["${said}_id"]
         }
         if back.len() != 1 {
             let many = p.tables[to].name.clone()
             let one = p.tables[t].name.clone()
             let name = p.c.tree.text(s)
-            fail wrong(s.a, if back.is_empty() { "$many has no column that points at a $one" } else { "$many points at a $one in ${back.len()} columns, so say which: `$name: [$many] by …`" })
+            fail bs.code.wrong(s.a, if back.is_empty() { "$many has no column that points at a $one" } else { "$many points at a $one in ${back.len()} columns, so say which: `$name: [$many] by …`" })
         }
         let name = p.c.field_name(s, p.tables[t].row)?
         let there = p.c.intern(.Record(p.tables[to].row))
         let list = p.c.intern(.List(there))
-        p.c.records[p.tables[t].row].fields.push(Field { name: name.clone(), ty: list })
+        p.c.records[p.tables[t].row].fields.push(bs.code.Field { name: name.clone(), ty: list })
         p.tables[t].many.push(Many { name, table: to, back: back[0].clone() })
     }
 }
@@ -277,7 +283,7 @@ fn Model.in_order(p: Model) -> Vec<u64> fails { bs.Problem } {
         if out.len() == before {
             let left: Vec<str> = []
             for t in 0..p.tables.len() { if !out.contains(t) { left.push(p.tables[t].name.clone()) } }
-            fail wrong(p.c.records[p.tables[p.table(left[0]) ?? 0].record].at, "${std.text.join(left, " and ")} point at each other, so neither can be made first")
+            fail bs.code.wrong(p.c.records[p.tables[p.table(left[0]) ?? 0].record].at, "${std.text.join(left, " and ")} point at each other, so neither can be made first")
         }
     }
     out
@@ -310,7 +316,7 @@ fn Model.touches(p: Model, e: u64) -> bool {
 
 fn Model.bind(p: Model, v: str, ty: u64) -> str {
     if p.c.is_maybe(ty) { return "(if ({ let held_: ${p.c.blood_ty(ty)} = $v; held_ }) is .Some(some_) { ${p.bind("some_", p.c.base(ty))} } else { sql.null() })" }
-    "sql.${if ty == INT { "int" } else if ty == NUM { "real" } else if ty == BOOL { "bool" } else { "text" }}($v)"
+    "sql.${if ty == bs.code.INT { "int" } else if ty == bs.code.NUM { "real" } else if ty == bs.code.BOOL { "bool" } else { "text" }}($v)"
 }
 
 /// The table and alias `customer.town` is read from, joined when it is not yet, and the name left.
@@ -351,10 +357,10 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
     }
     match x.ex {
         .Name | .Field { .. } => {
-            if p.c.tys[p.c.base(p.c.ty[e])] is .List(_) { fail wrong(x.at.a, "in a query, rows that point here are only counted: `len(${p.c.path(e)})`") }
+            if p.c.tys[p.c.base(p.c.ty[e])] is .List(_) { fail bs.code.wrong(x.at.a, "in a query, rows that point here are only counted: `len(${p.c.path(e)})`") }
             p.column_sql(mut q, p.c.path(e))
         }
-        .Reach { of, .. } => fail wrong(x.at.a, "in a query, what may be missing is read inside a condition: `row ? row.name : …`"),
+        .Reach { of, .. } => fail bs.code.wrong(x.at.a, "in a query, what may be missing is read inside a condition: `row ? row.name : …`"),
         .Not(of) => "(NOT ${p.sql_when(mut q, of)?})",
         .Minus(of) => "(- ${p.sql(mut q, of)?})",
         .Pick { when, yes, no } => {
@@ -376,7 +382,7 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             .Or => "(${p.sql_when(mut q, a)?} OR ${p.sql_when(mut q, b)?})",
             .Else => "COALESCE(${p.sql(mut q, a)?}, ${p.sql_as(mut q, b, p.c.ty[e])?})",
             _ => {
-                let t = if op == .Div || p.c.ty[a] == NUM || p.c.ty[b] == NUM { NUM } else { p.c.ty[a] }
+                let t = if op == .Div || p.c.ty[a] == bs.code.NUM || p.c.ty[b] == bs.code.NUM { bs.code.NUM } else { p.c.ty[a] }
                 let sign = match op {
                     .Eq => "=",
                     .Ne => "<>",
@@ -389,16 +395,16 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             let parts: Vec<str> = []
             for i in 0..count {
                 let y = p.c.tree.ids[first + i]
-                if p.c.ty[y] == NUM { fail wrong(p.c.tree.exps[y].at.a, "a number is spelled in Blood, not in the database") }
+                if p.c.ty[y] == bs.code.NUM { fail bs.code.wrong(p.c.tree.exps[y].at.a, "a number is spelled in Blood, not in the database") }
                 let one = p.sql(mut q, y)?
-                parts.push(if p.c.ty[y] == INT { "CAST($one AS TEXT)" } else { one })
+                parts.push(if p.c.ty[y] == bs.code.INT { "CAST($one AS TEXT)" } else { one })
             }
             "(${std.text.join(parts, " || ")})"
         }
         .Call { first, count } => {
             let name = p.c.tree.text(x.at)
             let a = p.c.tree.ids[first]
-            if name == "len" && p.c.ty[a] == TEXT { return "length(${p.sql(mut q, a)?})" }
+            if name == "len" && p.c.ty[a] == bs.code.TEXT { return "length(${p.sql(mut q, a)?})" }
             if name == "trim" {
                 let whole = p.sql(mut q, a)?
                 q.args.push("sql.text(\" \\t\\r\\n\")")
@@ -424,7 +430,7 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
                 let first_ = p.sql(mut q, part)?
                 return "(substr($whole, 1, length($first_)) = ${p.sql(mut q, part)?})"
             }
-            fail wrong(x.at.a, "`$name` is worked out in Blood, and what it is given is in the database: ask for the rows, then use it")
+            fail bs.code.wrong(x.at.a, "`$name` is worked out in Blood, and what it is given is in the database: ask for the rows, then use it")
         }
         _ => "?",
     }
@@ -445,7 +451,7 @@ fn Model.sql_as(p: Model, mut q: Sql, e: u64, want: u64) -> str fails { bs.Probl
         return "?"
     }
     let said = p.sql(mut q, e)?
-    if p.c.base(want) == NUM && p.c.base(p.c.ty[e]) == INT { "CAST($said AS DOUBLE PRECISION)" } else { said }
+    if p.c.base(want) == bs.code.NUM && p.c.base(p.c.ty[e]) == bs.code.INT { "CAST($said AS DOUBLE PRECISION)" } else { said }
 }
 
 fn Sql.joined(q: Sql) -> str { std.text.join([j.1.clone() for j in q.joins], "") }
@@ -453,7 +459,7 @@ fn Sql.joined(q: Sql) -> str { std.text.join([j.1.clone() for j in q.joins], "")
 fn Sql.given(q: Sql) -> str { "[${std.text.join(q.args, ", ")}]" }
 
 /// SQL as a Blood text.
-fn told(s: str) -> str { text_literal(s) }
+fn told(s: str) -> str { bs.code.text_literal(s) }
 
 // ── What a query selects ────────────────────────────────────────────────────
 
@@ -466,7 +472,7 @@ fn Model.plan(p: Model, mut w: Lists, mut q: Sql, mut n: Plan, table: u64, prefi
     let read: Vec<str> = []
     for f in rec.fields {
         let path = "$prefix${f.name}"
-        let name = blood_name(f.name)
+        let name = bs.code.blood_name(f.name)
         let take = n.takes.find_index({ x => x.0 == path })
         if take is .Some(i) {
             let e = n.takes[i].1
@@ -478,22 +484,22 @@ fn Model.plan(p: Model, mut w: Lists, mut q: Sql, mut n: Plan, table: u64, prefi
         let at_row = p.c.records[t.row].fields.find_index({ x => x.name == f.name })
         let .Some(i) = at_row else {
             let known: Vec<str> = [x.name.clone() for x in p.c.records[t.row].fields]
-            fail wrong(n.at, "${rec.name} has `${f.name}`, and ${t.name} has nothing of that name${bs.near(f.name, known)}: work it out with `take ${f.name} = …`")
+            fail bs.code.wrong(n.at, "${rec.name} has `${f.name}`, and ${t.name} has nothing of that name${bs.near(f.name, known)}: work it out with `take ${f.name} = …`")
         }
         let have = p.c.records[t.row].fields[i].ty
         match p.c.tys[p.c.base(have)] {
             .List(_) => {
-                let .List(inner) = p.c.tys[f.ty] else { fail wrong(n.at, "`${f.name}` of ${rec.name} is ${p.c.ty_name(f.ty)}, and in ${t.name} it is rows that point here, a list") }
-                let .Record(item) = p.c.tys[inner] else { fail wrong(n.at, "`${f.name}` of ${rec.name} would be a list of rows, and is ${p.c.ty_name(f.ty)}") }
-                if !prefix.is_empty() { fail wrong(n.at, "`$path` is a list inside a row that is pointed at, which one query does not read") }
+                let .List(inner) = p.c.tys[f.ty] else { fail bs.code.wrong(n.at, "`${f.name}` of ${rec.name} is ${p.c.ty_name(f.ty)}, and in ${t.name} it is rows that point here, a list") }
+                let .Record(item) = p.c.tys[inner] else { fail bs.code.wrong(n.at, "`${f.name}` of ${rec.name} would be a list of rows, and is ${p.c.ty_name(f.ty)}") }
+                if !prefix.is_empty() { fail bs.code.wrong(n.at, "`$path` is a list inside a row that is pointed at, which one query does not read") }
                 for m in t.many { if m.name == f.name { n.lists.push((f.name.clone(), p.list_of(mut w, m, item, n.at)?)) } }
                 read.push("$name: []")
             }
             .Record(_) => {
-                let .Record(inner) = p.c.tys[p.c.base(f.ty)] else { fail wrong(n.at, "`${f.name}` of ${rec.name} is ${p.c.ty_name(f.ty)}, and in ${t.name} it is a row of its own") }
+                let .Record(inner) = p.c.tys[p.c.base(f.ty)] else { fail bs.code.wrong(n.at, "`${f.name}` of ${rec.name} is ${p.c.ty_name(f.ty)}, and in ${t.name} it is a row of its own") }
                 let (to, alias, _) = p.reach(mut q, "$path.id")
                 if p.c.is_maybe(have) {
-                    if !p.c.is_maybe(f.ty) { fail wrong(n.at, "`${f.name}` may be missing in ${t.name}, so in ${rec.name} it is `${p.c.ty_name(f.ty)}?`") }
+                    if !p.c.is_maybe(f.ty) { fail bs.code.wrong(n.at, "`${f.name}` may be missing in ${t.name}, so in ${rec.name} it is `${p.c.ty_name(f.ty)}?`") }
                     n.cols.push("${dq(alias)}.\"id\"")
                     let is_ = n.cols.len() - 1
                     let said = p.plan(mut w, mut q, mut n, to, "$path.", inner)?
@@ -504,9 +510,9 @@ fn Model.plan(p: Model, mut w: Lists, mut q: Sql, mut n: Plan, table: u64, prefi
                 }
             }
             _ => {
-                if !p.c.fits_ty(have, f.ty) { fail wrong(n.at, "`${f.name}` is ${p.c.ty_name(have)} in ${t.name}, and ${rec.name} wants ${p.c.ty_name(f.ty)}") }
+                if !p.c.fits_ty(have, f.ty) { fail bs.code.wrong(n.at, "`${f.name}` is ${p.c.ty_name(have)} in ${t.name}, and ${rec.name} wants ${p.c.ty_name(f.ty)}") }
                 let col = p.column_sql(mut q, path)
-                n.cols.push(if p.c.base(f.ty) == NUM && p.c.base(have) == INT { "CAST($col AS DOUBLE PRECISION)" } else { col })
+                n.cols.push(if p.c.base(f.ty) == bs.code.NUM && p.c.base(have) == bs.code.INT { "CAST($col AS DOUBLE PRECISION)" } else { col })
                 read.push("$name: sql.FromVal.from_val(r_.vals[${n.cols.len() - 1}])?")
             }
         }
@@ -516,7 +522,7 @@ fn Model.plan(p: Model, mut w: Lists, mut q: Sql, mut n: Plan, table: u64, prefi
 
 fn Model.find_ty(p: Model, r: u64) -> u64 {
     for i in 0..p.c.tys.len() { if p.c.tys[i] is .Record(x) && x == r { return i } }
-    TEXT
+    bs.code.TEXT
 }
 
 /// The functions that read the lists of rows, each written once.
@@ -543,17 +549,17 @@ fn fill(lists: Vec<(str, u64)>, of: str) -> str {
     if lists.is_empty() { return "" }
     let out = "    let place_ = bs.data.places(ids_)\n"
     for x in lists {
-        out.push("    for one_ in list${x.1}_(ids_)? {\n        if (try place_.get(one_.0)).ok() is .Some(i_) { out_[i_]$of.${blood_name(x.0)}.push(one_.1.clone()) }\n    }\n")
+        out.push("    for one_ in list${x.1}_(ids_)? {\n        if (try place_.get(one_.0)).ok() is .Some(i_) { out_[i_]$of.${bs.code.blood_name(x.0)}.push(one_.1.clone()) }\n    }\n")
     }
     out
 }
 
 /// What an expression of a query sees: the columns of its table, then what it was given.
-fn Model.row_scope(p: Model, table: u64, f: u64) -> Vec<Local> fails { bs.Problem } {
+fn Model.row_scope(p: Model, table: u64, f: u64) -> Vec<bs.code.Local> fails { bs.Problem } {
     let out = p.c.scope_of(p.c.funcs[f].params.clone(), p.c.funcs[f].at)?
     for x in p.c.records[p.tables[table].row].fields {
-        if out.any({ l => l.name == x.name }) { fail wrong(p.c.funcs[f].at, "`${x.name}` is a column of ${p.tables[table].name} too: give what is passed in another name") }
-        out.push(Local { name: x.name.clone(), ty: x.ty, place: "#${x.name}" })
+        if out.any({ l => l.name == x.name }) { fail bs.code.wrong(p.c.funcs[f].at, "`${x.name}` is a column of ${p.tables[table].name} too: give what is passed in another name") }
+        out.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: "#${x.name}" })
     }
     out
 }
@@ -573,7 +579,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         let s = p.c.tree.ids[first + i]
         if p.c.word(s) == "from" && p.c.slot(s, 0) is .Name(x) { table = .Some(p.table_at(x)?) }
     }
-    let .Some(t) = table else { fail wrong(at, "`${p.c.funcs[f].name}` does not say what it asks: add `from` and a table") }
+    let .Some(t) = table else { fail bs.code.wrong(at, "`${p.c.funcs[f].name}` does not say what it asks: add `from` and a table") }
     let scope = p.row_scope(t, f)?
     let plan = Plan { at }
     let tests: Vec<u64> = []
@@ -600,14 +606,14 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
             let .Name(x) = p.c.slot(s, 0) else { continue }
             plan.takes.push((p.c.tree.text(x), e))
         } else if word == "sort" {
-            if !p.c.simple(p.c.base(p.c.ty[e])) { fail wrong(here, "rows are sorted by a text, a number or a bool, and this is ${p.c.ty_name(p.c.ty[e])}") }
+            if !p.c.simple(p.c.base(p.c.ty[e])) { fail bs.code.wrong(here, "rows are sorted by a text, a number or a bool, and this is ${p.c.ty_name(p.c.ty[e])}") }
             sorts.push((e, p.c.slot(s, 1) is .Set))
         } else if word == "sum" {
             p.c.number(e)?
             total = .Some(e)
         } else {
-            p.c.fits(e, INT)?
-            if p.touches(e) { fail wrong(here, "`$word` is the same for every row, so it reads no column") }
+            p.c.fits(e, bs.code.INT)?
+            if p.touches(e) { fail bs.code.wrong(here, "`$word` is the same for every row, so it reads no column") }
             if word == "limit" { limit = .Some(e) } else { skip = .Some(e) }
         }
     }
@@ -615,20 +621,20 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let name = p.tables[t].sql.clone()
     let number = counted || total.is_some()
     if number {
-        if !sorts.is_empty() || limit.is_some() || skip.is_some() || !plan.takes.is_empty() || (counted && total.is_some()) { fail wrong(at, "a count or a sum is one number: it goes with `from` and `where` alone") }
-        let of = if total is .Some(e) { p.c.ty[e] } else { INT }
-        if result != of { fail wrong(at, "this answers with ${p.c.ty_name(of)}, not ${p.c.ty_name(result)}") }
-        let what = if total is .Some(e) { "CAST(COALESCE(sum(${p.sql(mut q, e)?}), 0) AS ${if of == INT { "BIGINT" } else { "DOUBLE PRECISION" }})" } else { "count(*)" }
+        if !sorts.is_empty() || limit.is_some() || skip.is_some() || !plan.takes.is_empty() || (counted && total.is_some()) { fail bs.code.wrong(at, "a count or a sum is one number: it goes with `from` and `where` alone") }
+        let of = if total is .Some(e) { p.c.ty[e] } else { bs.code.INT }
+        if result != of { fail bs.code.wrong(at, "this answers with ${p.c.ty_name(of)}, not ${p.c.ty_name(result)}") }
+        let what = if total is .Some(e) { "CAST(COALESCE(sum(${p.sql(mut q, e)?}), 0) AS ${if of == bs.code.INT { "BIGINT" } else { "DOUBLE PRECISION" }})" } else { "count(*)" }
         let test_ = p.where_sql(mut q, tests)?
         return "    bs.data.one(${told("SELECT $what FROM ${dq(name)}${q.joined()}$test_")}, ${q.given()})?\n"
     }
-    let .Record(r) = p.c.tys[shape] else { fail wrong(at, "a query answers with a list of rows, one that may be missing, or a `count` or `sum`") }
-    if result == shape { fail wrong(at, "there may be no such row, so this answers with `${p.c.ty_name(shape)}?`") }
+    let .Record(r) = p.c.tys[shape] else { fail bs.code.wrong(at, "a query answers with a list of rows, one that may be missing, or a `count` or `sum`") }
+    if result == shape { fail bs.code.wrong(at, "there may be no such row, so this answers with `${p.c.ty_name(shape)}?`") }
     let id = "${dq(name)}.\"id\""
     let lists = p.c.records[r].fields.any({ x => p.c.tys[x.ty] is .List(_) })
     if lists { plan.cols.push(id.clone()) }
     let read = p.plan(mut w, mut q, mut plan, t, "", r)?
-    for x in plan.takes { if !p.c.records[r].fields.any({ y => y.name == x.0 }) { fail wrong(p.c.tree.exps[x.1].at.a, "${p.c.records[r].name} has no `${x.0}` to take") } }
+    for x in plan.takes { if !p.c.records[r].fields.any({ y => y.name == x.0 }) { fail bs.code.wrong(p.c.tree.exps[x.1].at.a, "${p.c.records[r].name} has no `${x.0}` to take") } }
     let test_ = p.where_sql(mut q, tests)?
     let by: Vec<str> = []
     for s in sorts { by.push("${p.sql(mut q, s.0)?}${if s.1 { " DESC" } else { "" }}") }
@@ -636,9 +642,9 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let end = " ORDER BY ${std.text.join(by, ", ")}"
     if !many {
         end.push(" LIMIT 1")
-        if limit.is_some() { fail wrong(at, "this answers with one row already") }
+        if limit.is_some() { fail bs.code.wrong(at, "this answers with one row already") }
     }
-    if limit is .Some(e) { end.push(" LIMIT ${p.sql(mut q, e)?}") } else if skip.is_some() && many { fail wrong(at, "`skip` goes with `limit`") }
+    if limit is .Some(e) { end.push(" LIMIT ${p.sql(mut q, e)?}") } else if skip.is_some() && many { fail bs.code.wrong(at, "`skip` goes with `limit`") }
     if skip is .Some(e) { end.push(" OFFSET ${p.sql(mut q, e)?}") }
     let out = "    let out_: Vec<${p.c.blood_ty(shape)}> = []\n"
     if lists { out.push("    let ids_: Vec<i64> = []\n") }
@@ -658,7 +664,7 @@ fn Model.where_sql(p: Model, mut q: Sql, tests: Vec<u64>) -> str fails { bs.Prob
 // ── Changes ─────────────────────────────────────────────────────────────────
 
 /// The columns a change gives, and what each becomes.
-fn Model.sets(mut p: Model, t: u64, n: u64, slot: u64, scope: Vec<Local>) -> Vec<(u64, u64)> fails { bs.Problem } {
+fn Model.sets(mut p: Model, t: u64, n: u64, slot: u64, scope: Vec<bs.code.Local>) -> Vec<(u64, u64)> fails { bs.Problem } {
     let .Nodes { first, count } = p.c.slot(n, slot) else { return [] }
     let out: Vec<(u64, u64)> = []
     for i in 0..count {
@@ -667,13 +673,13 @@ fn Model.sets(mut p: Model, t: u64, n: u64, slot: u64, scope: Vec<Local>) -> Vec
         let name = p.c.tree.text(p.c.tree.nodes[s].word)
         let found = p.tables[t].cols.find_index({ c => c.name == name || c.sql == name })
         let .Some(c) = found else {
-            fail wrong(at, "${p.tables[t].name} has no column `$name`${bs.near(name, [x.name.clone() for x in p.tables[t].cols])}")
+            fail bs.code.wrong(at, "${p.tables[t].name} has no column `$name`${bs.near(name, [x.name.clone() for x in p.tables[t].cols])}")
         }
-        if out.any({ x => x.0 == c }) { fail wrong(at, "`$name` is given twice") }
+        if out.any({ x => x.0 == c }) { fail bs.code.wrong(at, "`$name` is given twice") }
         let e = p.c.exp_slot(s, 0)
         p.c.check(e, scope)?
         if p.tables[t].cols[c].to is .Some(to) && p.c.tys[p.c.base(p.c.ty[e])] is .Record(_) {
-            fail wrong(p.c.tree.exps[e].at.a, "`$name` points at a ${p.tables[to].name} by its id, an int")
+            fail bs.code.wrong(p.c.tree.exps[e].at.a, "`$name` points at a ${p.tables[to].name} by its id, an int")
         }
         let want = p.tables[t].cols[c].ty
         p.c.fits(e, want)?
@@ -682,7 +688,7 @@ fn Model.sets(mut p: Model, t: u64, n: u64, slot: u64, scope: Vec<Local>) -> Vec
     out
 }
 
-fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option<u64>, given: Vec<Local>, pad: str) fails { bs.Problem } {
+fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option<u64>, given: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
     let scope = given.clone()
     for i in 0..count {
         let n = p.c.tree.ids[first + i]
@@ -693,13 +699,13 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             let .Name(s) = p.c.slot(n, 0) else { continue }
             let list = p.c.exp_slot(n, 1)
             p.c.check(list, scope)?
-            let .List(of) = p.c.tys[p.c.ty[list]] else { fail wrong(p.c.tree.exps[list].at.a, "`each` goes through a list, and this is ${p.c.ty_name(p.c.ty[list])}") }
+            let .List(of) = p.c.tys[p.c.ty[list]] else { fail bs.code.wrong(p.c.tree.exps[list].at.a, "`each` goes through a list, and this is ${p.c.ty_name(p.c.ty[list])}") }
             let name = p.c.tree.text(s)
             p.c.plain_name(name, s.a)?
             let inner = scope.clone()
-            inner.push(Local { name: name.clone(), ty: of, place: blood_name(name) })
+            inner.push(bs.code.Local { name: name.clone(), ty: of, place: bs.code.blood_name(name) })
             let .Nodes { first: a, count: c } = p.c.slot(n, 2) else { continue }
-            out.push("${pad}for ${blood_name(name)} in ${p.c.value(list, .Lent)} {\n")
+            out.push("${pad}for ${bs.code.blood_name(name)} in ${p.c.value(list, .Lent)} {\n")
             p.acts(mut out, a, c, answer, inner, "$pad    ")?
             out.push("$pad}\n")
             continue
@@ -711,7 +717,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             let sets = p.sets(t, n, 2, scope)?
             for i in 0..p.tables[t].cols.len() {
                 let c = p.tables[t].cols[i]
-                if c.start.is_none() && !p.c.is_maybe(c.ty) && !sets.any({ x => x.0 == i }) { fail wrong(at, "a new ${p.tables[t].name} needs `${c.name}`") }
+                if c.start.is_none() && !p.c.is_maybe(c.ty) && !sets.any({ x => x.0 == i }) { fail bs.code.wrong(at, "a new ${p.tables[t].name} needs `${c.name}`") }
             }
             let q = Sql { table: t }
             let cols: Vec<str> = []
@@ -729,31 +735,31 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             }
             let says = if cols.is_empty() { "INSERT INTO ${dq(sql_)} DEFAULT VALUES RETURNING \"id\"" } else { "INSERT INTO ${dq(sql_)} (${std.text.join(cols, ", ")}) VALUES (${std.text.join(vals, ", ")}) RETURNING \"id\"" }
             let named = p.c.slot(n, 1)
-            let id = if named is .Name(x) { "let ${blood_name(p.c.tree.text(x))}" } else { "let _" }
+            let id = if named is .Name(x) { "let ${bs.code.blood_name(p.c.tree.text(x))}" } else { "let _" }
             if answer == .Some(n) { id = "done_" }
             out.push("${pad}$id = bs.data.added(${told(says)}, ${q.given()})?\n")
             if named is .Name(as_) {
                 let name = p.c.tree.text(as_)
                 p.c.plain_name(name, as_.a)?
-                if scope.any({ l => l.name == name }) { fail wrong(as_.a, "`$name` is already here") }
-                scope.push(Local { name: name.clone(), ty: INT, place: if answer == .Some(n) { "done_" } else { blood_name(name) } })
+                if scope.any({ l => l.name == name }) { fail bs.code.wrong(as_.a, "`$name` is already here") }
+                scope.push(bs.code.Local { name: name.clone(), ty: bs.code.INT, place: if answer == .Some(n) { "done_" } else { bs.code.blood_name(name) } })
             }
             continue
         }
         let inner = scope.clone()
         for x in p.c.records[p.tables[t].row].fields {
-            if inner.any({ l => l.name == x.name }) { fail wrong(at, "`${x.name}` is a column of ${p.tables[t].name} too: give what is passed in another name") }
-            inner.push(Local { name: x.name.clone(), ty: x.ty, place: "#${x.name}" })
+            if inner.any({ l => l.name == x.name }) { fail bs.code.wrong(at, "`${x.name}` is a column of ${p.tables[t].name} too: give what is passed in another name") }
+            inner.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: "#${x.name}" })
         }
         let q = Sql { table: t }
         let set_ = ""
         if word == "update" {
             let sets = p.sets(t, n, 1, inner)?
-            if sets.is_empty() { fail wrong(at, "this update changes nothing") }
+            if sets.is_empty() { fail bs.code.wrong(at, "this update changes nothing") }
             let parts: Vec<str> = []
             for x in sets {
                 parts.push("${dq(p.tables[t].cols[x.0].sql)} = ${p.sql_as(mut q, x.1, p.tables[t].cols[x.0].ty)?}")
-                if !q.joins.is_empty() { fail wrong(p.c.tree.exps[x.1].at.a, "a column becomes something of its own row; read the other row first and pass it in") }
+                if !q.joins.is_empty() { fail bs.code.wrong(p.c.tree.exps[x.1].at.a, "a column becomes something of its own row; read the other row first and pass it in") }
             }
             set_ = std.text.join(parts, ", ")
         }
@@ -783,7 +789,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         if word != "query" && word != "change" { continue }
         let .Name(s) = p.c.slot(n, 0) else { continue }
         let .Some(f) = p.c.func(p.c.tree.text(s)) else { continue }
-        let head = "\n${p.c.mark(s.a)}pub fn ${blood_name(p.c.funcs[f].name)}"
+        let head = "\n${p.c.mark(s.a)}pub fn ${bs.code.blood_name(p.c.funcs[f].name)}"
         let params = p.c.blood_params(p.c.funcs[f].params)
         if word == "query" {
             let said = p.query(mut w, n, f)?
@@ -796,7 +802,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let scope = p.c.scope_of(p.c.funcs[f].params.clone(), s.a)?
         p.acts(mut acts, first, count, if gives { p.first_add(first, count) } else { Option<u64>.None }, scope, "    ")?
         let result = if gives { " -> i64" } else { "" }
-        let names: Vec<str> = [blood_name(x.name) for x in p.c.funcs[f].params]
+        let names: Vec<str> = [bs.code.blood_name(x.name) for x in p.c.funcs[f].params]
         let last = if gives { if p.first_add(first, count).is_some() { "    done_\n" } else { "    count_\n" } } else { "" }
         body.push("$head($params)$result$DB {\n    sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${p.c.funcs[f].name}_in_(${std.text.join(names, ", ")})? } })?\n}\n")
         body.push("\npriv fn ${p.c.funcs[f].name}_in_($params)$result$DB {\n    let done_: i64 = 0\n    let count_: i64 = 0\n$acts$last}\n")
@@ -808,7 +814,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let cols: Vec<str> = ["bs.data.Col { name: \"id\", kind: .Id }"]
         for c in p.tables[t].cols {
             let of = p.c.base(c.ty)
-            let kind = if of == INT { ".Int" } else if of == NUM { ".Num" } else if of == BOOL { ".Bool" } else { ".Text" }
+            let kind = if of == bs.code.INT { ".Int" } else if of == bs.code.NUM { ".Num" } else if of == bs.code.BOOL { ".Bool" } else { ".Text" }
             let more = ""
             if p.c.is_maybe(c.ty) { more.push(", maybe: true") }
             if c.unique { more.push(", unique: true") }
@@ -819,7 +825,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
             if c.how is .Some(e) {
                 let q = Sql { table: t }
                 let how = p.sql_as(mut q, e, c.ty)?
-                if !q.joins.is_empty() { fail wrong(p.c.tree.exps[e].at.a, "a column is worked out from its own row") }
+                if !q.joins.is_empty() { fail bs.code.wrong(p.c.tree.exps[e].at.a, "a column is worked out from its own row") }
                 more.push(", how: ${told(how)}, with: ${q.given()}")
             }
             cols.push("bs.data.Col { name: \"${c.sql}\", kind: $kind$more }")
@@ -858,7 +864,7 @@ fn Model.table_blood(p: Model, mut out: str, t: u64) {
     let added: Vec<str> = []
     let saved: Vec<str> = []
     for c in x.cols {
-        let field = blood_name(c.sql)
+        let field = bs.code.blood_name(c.sql)
         cols.push(dq(c.sql))
         into.push(dq(c.sql))
         read.push("$field: sql.FromVal.from_val(r_.vals[${cols.len() - 1}])?")
