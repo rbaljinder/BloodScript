@@ -125,7 +125,7 @@ pub fn main() -> u8 {
     put('form.lang.bs', 'h2 {', 'h22 {');
     assert.match(
       (await run(app, blood, ['check'])).all,
-      /there is no element `h22`; did you mean h2\? \(page written by .*form\.lang\.bs:33\)/,
+      /there is no element `h22`; did you mean h2\? \(page written by .*form\.lang\.bs:30\)/,
     );
     put('form.lang.bs', '', '');
     put('contact.form.bs', 'order: int', 'order: itn');

@@ -71,7 +71,7 @@ nav .mark { margin-right: auto; padding-block: 0; align-self: center }
 
 /* An app */
 .app > .code { font-size: 15px }
-.asked { margin-top: 56px }
+.asked { margin: 56px 0 24px }
 .soft { color: var(--soft) }
 .answers { list-style: none; padding: 0; margin-top: 18px; border-top: 1px solid var(--line) }
 .answers li { padding: 14px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 4px 32px; overflow-wrap: anywhere }
@@ -135,7 +135,7 @@ nav .other { font-weight: 700 }
 .slips { background: var(--tissue) }
 .slips ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px }
 .slips li { display: grid; grid-template-rows: auto 1fr; gap: 10px }
-.slips .said { background: var(--bg); color: var(--ink); border-radius: 8px; padding: 18px 20px; display: grid; gap: 12px; align-content: start }
+.slips div.said { background: var(--bg); color: var(--ink); border-radius: 8px; padding: 18px 20px; display: grid; gap: 12px; align-content: start }
 .said b { font: 600 14px/1.5 "IBM Plex Mono", ui-monospace, Menlo, monospace; color: var(--link); display: block }
 .shown { font: 14px/1.6 "IBM Plex Mono", ui-monospace, Menlo, monospace; white-space: pre; overflow-x: auto; color: var(--soft) }
 
