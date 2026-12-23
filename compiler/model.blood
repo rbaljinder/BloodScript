@@ -118,7 +118,7 @@ pub fn Code.model(mut p: Code) fails { bs.Problem } {
         if p.tree.text(s) == "prepare" || p.tree.text(s) == "unprepared" { fail wrong(s.a, "`${p.tree.text(s)}` is what ${if p.tree.text(s) == "prepare" { "brings a database up to the model" } else { "says what `prepare` would do" }}") }
         let result = if p.slot(n, 2) is .Type(t) { p.type_of(t)? } else { BOOL }
         if w == "change" && result != INT && p.slot(n, 2) is .Type(_) { fail wrong(s.a, "a change answers with an int, the id of the first row it adds or how many it changed, or with nothing") }
-        p.add_func(s, Func { name: p.tree.text(s), params, result, acts: true, written: true, quiet: !(p.slot(n, 2) is .Type(_)) })?
+        p.add_func(s, Func { name: p.tree.text(s), params, result, acts: true, written: true, quiet: !(p.slot(n, 2) is .Type(_)), changes: w == "change" })?
     }
     p.bodies()?
 }
@@ -334,7 +334,20 @@ fn Code.sql(p: Code, mut q: Sql, e: u64) -> str fails { bs.Problem } {
         .Reach { of, .. } => fail wrong(x.at.a, "in a query, what may be missing is read inside a condition: `row ? row.name : …`"),
         .Not(of) => "(NOT ${p.sql_when(mut q, of)?})",
         .Minus(of) => "(- ${p.sql(mut q, of)?})",
-        .Pick { when, yes, no } => "(CASE WHEN ${p.sql_when(mut q, when)?} THEN ${p.sql_as(mut q, yes, p.ty[e])?} ELSE ${p.sql_as(mut q, no, p.ty[e])?} END)",
+        .Pick { when, yes, no } => {
+            let test_ = p.sql_when(mut q, when)?
+            let from = q.args.len()
+            let then = p.sql_as(mut q, yes, p.ty[e])?
+            // What is given to the statement is worked out before it runs, whichever way it goes, so a value that is
+            // only there on this side is asked for again by each that uses it.
+            if !p.bound[when].is_empty() {
+                for i in from..q.args.len() {
+                    let one = q.args[i].clone()
+                    if one.contains(p.bound[when]) { q.args[i] = "(if ${p.when(when)} { $one } else { sql.null() })" }
+                }
+            }
+            "(CASE WHEN $test_ THEN $then ELSE ${p.sql_as(mut q, no, p.ty[e])?} END)"
+        }
         .Two { op, a, b } => match op {
             .And => "(${p.sql_when(mut q, a)?} AND ${p.sql_when(mut q, b)?})",
             .Or => "(${p.sql_when(mut q, a)?} OR ${p.sql_when(mut q, b)?})",

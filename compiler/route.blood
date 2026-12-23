@@ -148,6 +148,7 @@ pub fn Code.routes_of(mut p: Code) fails { bs.Problem } {
         if !r.message.is_empty() { scope.push(Local { name: r.message.clone(), ty: r.of, place: blood_name(r.message) }) }
         let .Nodes { first, count } = p.slot(r.node, 1) else { continue }
         let web = r.by == "get" || r.by == "post"
+        p.still = r.by == "get"
         if web && p.who is .Some(w) {
             let .Some(a) = p.allows(r) else { fail wrong(p.tree.nodes[r.node].word.a, "say first who may use `${r.name}`: `allow anyone`, `allow ${w.name}`, or what has to hold of ${w.name}") }
             let me = Local { name: w.name.clone(), ty: w.of, place: blood_name(w.name) }
@@ -161,6 +162,7 @@ pub fn Code.routes_of(mut p: Code) fails { bs.Problem } {
             scope.push(me)
         }
         let sure = p.steps(first, count, scope, i, .Route)?
+        p.still = false
         if web && p.limits(r).is_empty() && p.guessed(r) is .Some(e) {
             fail wrong(p.tree.exps[e].at.a, "`matches` tells whether a password is right, so say first how often one may try: `limit password by it.email to 10 per \"15m\"`")
         }

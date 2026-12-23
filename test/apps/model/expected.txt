@@ -5,6 +5,7 @@ none: null
 by email: {"id":2,"name":"Bob's \"shop\"","email":"bob@x"}
 search: [2]
 search all: 3
+search one: 2 0
 owed: 1000
 pay: 1 0
 owed: 100

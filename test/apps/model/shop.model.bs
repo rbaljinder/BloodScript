@@ -37,8 +37,9 @@ query card(which: int) -> Card? {
 
 query by_email(address: text) -> Customer? { where email == address }
 
-query search(word: text, town: text?) -> [Order] {
-  where has(customer.name, word) || has(note ?? "", word)
+// Whose orders, when that is asked, and whose they are not.
+query search(word: text, only: text?) -> [Order] {
+  where (has(customer.name, word) || has(note ?? "", word)) && (only ? customer.name == only : true)
 }
 
 query owed(who: int) -> int { from Order  where customer_id == who && !paid  sum total }

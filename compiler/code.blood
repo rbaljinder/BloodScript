@@ -64,6 +64,8 @@ pub struct Func {
     written: bool = false
     /// It answers with nothing.
     quiet: bool = false
+    /// What it reaches is not as it was afterwards.
+    changes: bool = false
 }
 
 /// A component: `path` and `module` as a function's.
@@ -96,6 +98,8 @@ pub struct Code {
     routes: Vec<Route> = []
     who: Option<Who> = .None
     doing: bool = false
+    /// Whether what is asked may be asked again or ahead, so nothing here may change anything.
+    still: bool = false
 }
 
 pub const BUILTINS: str = " len join fixed group has starts trim "
@@ -371,7 +375,7 @@ fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
         let result = p.carry(c, f.result, to)
         let own = f.path.is_empty()
         p.funcs.push(Func {
-            name: f.name.clone(), params, result, at, acts: f.acts, quiet: f.quiet, mine: false,
+            name: f.name.clone(), params, result, at, acts: f.acts, quiet: f.quiet, changes: f.changes, mine: false,
             path: if own { "${from.name}.${blood_name(f.name)}" } else { f.path.clone() },
             module: if own && from.kind == "page" { from.name.clone() } else { "" },
         })
@@ -643,6 +647,7 @@ fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<Local
         fail wrong(at, "there is no function `$name`${bs.near(name, known)}")
     }
     if p.funcs[f].acts && !p.may_act { fail wrong(at, "`$name` reaches outside, and only a route calls such a function: pass in what it answers") }
+    if p.funcs[f].changes && p.still { fail wrong(at, "a `get` changes nothing, as a browser may ask again or ahead: use `post`") }
     if count != p.funcs[f].params.len() { fail wrong(at, "`$name` takes ${p.funcs[f].params.len()}, and this gives $count") }
     for i in 0..count {
         let want = p.funcs[f].params[i].ty

@@ -52,14 +52,19 @@ priv fn gather_parts(x: Script, file: str, home: str) -> Vec<Part> needs { std.s
         } else if bs.is_source(path) {
             if !(std.sys.Fs.exists(path) ?? false) { fail bs.Problem { at: one.at, say: "cannot read ${one.path}" } }
             let _ = try { files.read(path)? } catch { bs.Wrong { say } => fail bs.Problem { at: one.at, say } }
+            for x in files.done {
+                if bs.blood_of(x).contains("bs.data.") { fail bs.Problem { at: one.at, say: "a script has no database, and ${x.file} needs one: that is for an app, as `bs new` makes" } }
+            }
         } else {
             fail bs.Problem { at: one.at, say: "a script imports `.blood` files and those of the languages here:${bs.KINDS}" }
         }
     }
     let paged = false
     for one in files.done {
-        parts.push(Part { name: "${one.name}.${one.kind}.blood", text: bs.blood_of(one) })
-        if one.kind == "page" { paged = true }
+        let text = bs.blood_of(one)
+        // Rules call on it too, to count and trim.
+        if text.contains("bs.page.") { paged = true }
+        parts.push(Part { name: "${one.name}.${one.kind}.blood", text })
     }
     if paged { parts.push(Part { name: "bs_page.blood", text: text_of("$home/runtime/page.blood")? }) }
     parts

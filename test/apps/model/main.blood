@@ -19,6 +19,7 @@ fn steps() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     show("by email", json(shop.by_email("bob@x")?))
     show("search", json([o.id for o in shop.search("Bob's", .None)?]))
     show("search all", "${shop.search("", .None)?.len()}")
+    show("search one", "${shop.search("", .Some("Ada"))?.len()} ${shop.search("Bob", .Some("Ada"))?.len()}")
     show("owed", "${shop.owed(ada)?}")
     show("pay", "${shop.pay(first)?} ${shop.pay(first)?}")
     show("owed", "${shop.owed(ada)?}")

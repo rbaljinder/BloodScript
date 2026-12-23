@@ -96,6 +96,21 @@ test('a mistake is placed in the script', () => {
   assert.match(script('say("a")\nimport "gone.blood"\n').stderr, /^FILE:2:1: cannot read gone\.blood/);
 });
 
+test('a script imports rules that count and trim, and is told a model is for an app', () => {
+  writeFileSync(
+    join(dir, 'tidy.rules.bs'),
+    'rules tidy(name: text) -> text first {\n  when len(name) > 3 then trim(name)\n  otherwise "short"\n}\n',
+  );
+  const { stdout, stderr } = script('#!/usr/bin/env bs\nimport "tidy.rules.bs"\nsay(tidy.tidy("  Ada L "))\n');
+  assert.equal(stderr, '');
+  assert.equal(stdout, 'Ada L\n');
+  writeFileSync(join(dir, 'kept.model.bs'), 'table Note { body: text }\n');
+  assert.match(
+    script('import "kept.model.bs"\nsay("x")\n').stderr,
+    /FILE:1:1: a script has no database, and .*kept\.model\.bs needs one: that is for an app, as `bs new` makes/,
+  );
+});
+
 test('a script imports Blood and a page, and draws it', () => {
   const file = join(dir, 'stock.json');
   writeFileSync(

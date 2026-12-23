@@ -95,6 +95,15 @@ const ROUTE = [
   [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post folder queue topic timer kafka sqs'],
   [from('log "x"', 'queue "q"'), '4:3: say what arrives, as `from queue "q" as it: ItsType`'],
   [from('do pay(it.id)', 'get "/{id}" as it: Ask'), '5:3: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
+  // A change that answers is one too, wherever it is asked.
+  [
+    from('let n = pay(it.id)  reply n', 'get "/{id}" as it: Ask'),
+    '5:11: a `get` changes nothing, as a browser may ask again or ahead: use `post`',
+  ],
+  [
+    from('choose { when pay(it.id) > 0 { reply 1 } otherwise { missing } }', 'get "/{id}" as it: Ask'),
+    '5:17: a `get` changes nothing, as a browser may ask again or ahead: use `post`',
+  ],
   [from('let x = 1', 'post "/" as it: Ask'), '3:1: `a` may end without an answer: end it with `answer`, `reply`, `go` or `missing`'],
   [
     from('choose { when it.id > 1 { reply 1 } }', 'get "/" as it: Ask'),
