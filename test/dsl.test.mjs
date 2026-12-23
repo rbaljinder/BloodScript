@@ -1,7 +1,7 @@
 /** A language with Blood code of its own, from outside: a `bs` built with one more package has it as it has ours. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ROOT, work } from './fixtures.mjs';
@@ -16,13 +16,22 @@ const SCALE = `/// \`scale size "small" { 10 "medium"  40 "large" }\`: what a nu
 namespace scale
 
 pub fn language() -> bs.Dsl {
-    bs.Dsl { name: "scale", words: WORDS, compile, kept: ["n"], runtime: [bs.Runtime { name: "scale", file: "HERE/scale_runtime.blood" }] }
+    bs.Dsl {
+        name: "scale", words: WORDS, compile, kept: ["n"], runtime: [bs.Runtime { name: "scale", file: "HERE/scale_runtime.blood" }]
+        types: [bs.Own { name: "weight", blood: "i64" }, bs.Own { name: "needle" }]
+        forms: .Some(bs.Forms { say: "write a scale as a table", make: table })
+    }
 }
 
 const WORDS: str = """
     top scale = name:name least:expr body:{step}
     step from = at:expr is:expr
     """
+
+fn table(p: bs.code.Code, space: str, file: str, asked: bool) -> Vec<(str, str)> {
+    let names: Vec<str> = [f.name.clone() for f in p.funcs if f.written]
+    [("$space.txt", "$file \${if asked { "has" } else { "is behind it, with" }} \${std.text.join(names, ", ")}\\n")]
+}
 
 fn compile(move p: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
     try {
@@ -91,7 +100,10 @@ pub fn main() -> u8 {
 }
 `.replaceAll('CAPS', '.Fs, .Env, .Stdio, .Process, .Clock, .Net, .Tty, .Random'),
   );
-  put('workspace.blood', 'Workspace { members: ["engine", "languages/rules", "compiler", "runtime", "runtime/text", "scale", "mine"] }\n');
+  put(
+    'workspace.blood',
+    'Workspace { members: ["engine", "languages/html", "languages/rules", "compiler", "runtime/page", "runtime/text", "scale", "mine"] }\n',
+  );
   const made = run(dir, process.env.BLOOD ?? 'blood', ['build', 'mine.main', '--dev', '-o', 'bs']);
   assert.equal(made.status, 0, made.stdout + made.stderr);
 
@@ -118,6 +130,43 @@ pub fn main() -> u8 {
   assert.match(bs('check').stderr, /^parcel\.scale\.bs:3:8: a scale goes up, and 10 is before this/);
   file('parcel.scale.bs', source);
 
+  // A type it adds: what has one hands it to what takes one, in any file, and only its own files may name it.
+  const typed = (more) => `use weigh(of: int) -> weight from "app.weigh"\nuse heavy(w: weight) -> bool from "app.heavy"\n${more}${source}`;
+  const rule = (test, more = '') =>
+    `import "parcel.scale.bs"\n${more}rules by(n: int) -> text first { when ${test} then "freight" otherwise size(n) }\n`;
+  const main = 'namespace app\npub fn weigh(n: i64) -> i64 { n * 2 }\npub fn heavy(w: i64) -> bool { w > 50 }\n';
+  file(
+    'main.blood',
+    `${main}pub fn main() -> u8 { provide { std.sys.Host } { for n in [9i64, 30] { std.sys.Stdio.eprintln(parcels.by(n)) } }\n 0 }\n`,
+  );
+  file('parcel.scale.bs', typed(''));
+  file('parcels.rules.bs', rule('heavy(weigh(n))'));
+  const ran = bs('run');
+  assert.equal(ran.stderr.replace(/^ok: built.*\n/m, ''), 'small\nfreight\n', ran.stdout);
+  for (const [test, more, wants] of [
+    ['heavy(n)', '', /takes weight|weight.*int|int.*weight/],
+    ['len(weigh(n)) > 1', '', /weight/],
+    ['true', 'use other(w: weight) -> bool from "app.heavy"\n', /there is no type `weight`/],
+  ]) {
+    file('parcels.rules.bs', rule(test, more));
+    assert.match(bs('check').stderr, wants);
+  }
+  file('parcels.rules.bs', rule('true'));
+  // One that Blood never sees stands by itself.
+  file('parcel.scale.bs', typed('type Dial { at: needle }\n'));
+  assert.match(bs('check').stderr, /`needle` stands by itself, never in a type/);
+  file('parcel.scale.bs', typed('fn turn(to: needle) -> int = 1\n'));
+  assert.match(bs('check').stderr, /a function takes no `needle`/);
+
+  // What else it is written as, by its own name on the command line, and in the help.
+  file('parcel.scale.bs', source);
+  file('two.scale.bs', `import "parcel.scale.bs"\n${source.replace('size', 'width')}`);
+  assert.equal(bs('scale', 'two.scale.bs', 'out').status, 0);
+  assert.equal(readFileSync(join(app, 'out/two.txt'), 'utf8'), 'two.scale.bs has width\n');
+  assert.equal(readFileSync(join(app, 'out/parcel.txt'), 'utf8'), 'parcel.scale.bs is behind it, with size\n');
+  assert.match(bs('scale', 'parcels.rules.bs', 'out').stderr, /nothing in this is written in `scale`/);
+  assert.match(bs().stderr, /bs page FILE\.page\.bs DIR .*\n *bs scale FILE\.scale\.bs DIR +write a scale as a table\n/);
+
   // It is one more that a template may write, and one more to be meant by a slip.
   file(
     'sizes.lang.bs',
@@ -126,4 +175,21 @@ pub fn main() -> u8 {
   file('big.sizes.bs', 'size big 7\n');
   assert.match(bs('blood', 'big.sizes.bs').stdout, /bs\.scale\.reaches\(n, 7\)/);
   assert.match(bs('check', 'parcel.scal.bs').stderr, /parcel\.scal\.bs: /);
+});
+
+test('our own languages outside the compiler use only what the engine offers', () => {
+  const blood = (dir) =>
+    readdirSync(join(ROOT, dir))
+      .filter((f) => f.endsWith('.blood'))
+      .map((f) => readFileSync(join(ROOT, dir, f), 'utf8'));
+  // Blood holds a package to what is `priv`, and not to what is merely not `pub`.
+  const names = (text, how) => [...text.matchAll(new RegExp(`^${how}(?:fn|const|struct|enum) (?:\\w+\\.)*(\\w+)`, 'gm'))].map((m) => m[1]);
+  const kept = blood('engine').flatMap((text) => names(text, ''));
+  assert.ok(kept.length > 0);
+  for (const dir of readdirSync(join(ROOT, 'languages'))) {
+    const files = blood(`languages/${dir}`);
+    const own = files.flatMap((text) => names(text, '(?:pub |priv )?'));
+    for (const name of kept.filter((x) => !own.includes(x)))
+      for (const text of files) assert.doesNotMatch(text, new RegExp(`\\.${name}\\(`), `languages/${dir} uses ${name}`);
+  }
 });

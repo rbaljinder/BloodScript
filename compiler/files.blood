@@ -139,7 +139,7 @@ fn native_text(all: Vec<Dsl>, path: str) -> str needs { std.sys.Fs } fails { Wro
 
 /// Types a source in a language of the list and writes it.
 fn compiled(d: Dsl, name: str, path: str, tree: Tree, from: Vec<bs.code.Brought>) -> bs.code.Brought fails { Problem } {
-    let code = bs.code.Code.begin(Language.read(d.source())?, tree, from, d.kept)?
+    let code = bs.code.Code.begin(Language.read(d.source())?, tree, from, d.kept, d.types)?
     let compile = d.compile
     // Blood cannot see into a function that is a value, so what it answers with is copied to be kept.
     match compile(move code, name, path) {

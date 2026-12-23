@@ -18,7 +18,20 @@ pub struct Dsl {
     always: Vec<str> = []
     /// Names it keeps for itself, that nothing in a source of it may have.
     kept: Vec<str> = []
+    /// Types a source of it may name, beside those every language has.
+    types: Vec<Own> = []
+    /// What a file of it can be written as besides Blood, on request: `bs NAME FILE DIR`.
+    forms: Option<Forms> = .None
 }
+
+/// A type that a language adds. The engine lets a value of it be handed on to what takes the same, and does nothing else
+/// with it. `blood` is what it is in Blood. Empty is for one that Blood never sees, as a browser's handler: that is
+/// given to a piece by itself, and is no part of a type, a list or a function.
+pub struct Own { name: str, blood: str = "" }
+
+/// `say` is what the command does, for its help. `make` has a file as typed, its name, its path, and whether it is the
+/// file that was asked for and not one it imports. It answers with files, each a path in DIR and what is in it.
+pub struct Forms { say: str, make: fn(bs.code.Code, str, str, bool) -> Vec<(str, str)> }
 
 /// Blood that generated code calls: `data` is the namespace `bs.data`, and is in an app once `bs.data.` is written there.
 pub struct Runtime {

@@ -469,8 +469,10 @@ bs tree form.lang.bs contact.form.bs         # the tree, as JSON, for tools
 ### One that works things out
 
 A template repeats and chooses. A language that has to calculate, or hold one word to another, has Blood of its own: a package that
-gives the engine a `bs.Dsl`, which is its name, its words and a function from a typed source to Blood. That is how `rules` is made, in
-[`languages/rules`](languages/rules/rules.blood), under a hundred and fifty lines over nothing but what is `pub` in [`engine`](engine/dsl.blood). Such a
+gives the engine a `bs.Dsl`, which is its name, its words and a function from a typed source to Blood. It may add types, and say what
+else a file of its becomes, as a page becomes React by `bs page`. That is how `rules` and `page` are made, in
+[`languages/rules`](languages/rules/rules.blood), under a hundred and fifty lines, and [`languages/html`](languages/html/page.blood), over
+nothing but what is `pub` in [`engine`](engine/dsl.blood). Such a
 language is compiled into `bs` beforehand, so it takes a `main` that names it:
 
 ```

@@ -35,7 +35,7 @@ pub fn Code.blood_ty(p: Code, t: u64) -> str {
         .Int => "i64",
         .Num => "f64",
         .Bool => "bool",
-        .Action => "()",
+        .Own(i) => if p.owns[i].blood.is_empty() { "()" } else { p.owns[i].blood.clone() },
         .List(of) => "Vec<${p.blood_ty(of)}>",
         .Maybe(of) => "Option<${p.blood_ty(of)}>",
         .Record(r) => if p.records[r].path.is_empty() { p.records[r].name.clone() } else { p.records[r].path.clone() },
@@ -163,7 +163,7 @@ pub fn Code.when(p: Code, e: u64) -> str {
 pub fn Code.blood_params(p: Code, params: Vec<Field>) -> str {
     let out: Vec<str> = []
     for x in params {
-        if p.base(x.ty) != ACTION { out.push("${blood_name(x.name)}: ${p.blood_ty(x.ty)}") }
+        if !p.unseen(x.ty) { out.push("${blood_name(x.name)}: ${p.blood_ty(x.ty)}") }
     }
     std.text.join(out, ", ")
 }
@@ -200,7 +200,7 @@ pub fn Code.blood_shared(p: Code) -> str {
 pub fn Code.type_text(p: Code, id: u64) -> str fails { bs.Problem } {
     match p.tree.types[id] {
         .Named(s) => match p.named(s)? {
-            .Action => fail wrong(s.a, "an action is a browser's, and Blood has none"),
+            .Own(i) if p.owns[i].blood.is_empty() => fail wrong(s.a, "`${p.owns[i].name}` is nothing in Blood"),
             .Record(r) => if p.records[r].path.is_empty() { p.records[r].name.clone() } else { p.records[r].path.clone() },
             t => p.blood_ty(p.tys.find_index({ x => x == t }) ?? TEXT),
         },

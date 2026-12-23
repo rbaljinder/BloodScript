@@ -1,6 +1,6 @@
 /// Writes a checked page as Blood: one `pub fn` per component, so a Blood
 /// program calls them as it calls anything else, and the exports a host reaches the compiled module by.
-namespace bs.code
+namespace bs.html
 
 @derive(Copy, Eq)
 enum Known { No, Yes, Unsure }
@@ -20,7 +20,7 @@ fn Draw.line(mut d: Draw, s: str) {
 fn Draw.flush(mut d: Draw) {
     if d.pend.is_empty() { return }
     let s = std.mem.take(mut d.pend)
-    d.line("o_.put(${text_literal(s)}, ${d.text == .Yes})")
+    d.line("o_.put(${bs.code.text_literal(s)}, ${d.text == .Yes})")
 }
 
 fn Draw.static_text(mut d: Draw, s: str) {
@@ -97,7 +97,7 @@ fn Page.pour_static(p: Page, mut d: Draw, s: str, into: Into) {
                 if !s.is_empty() || (tag == "a" && n == "href") || n == "action" || n == "formAction" || n == "xlink:href" {
                     if bs.page.is_script_url(s) {
                         d.flush()
-                        d.line("o_.url(${text_literal(attr_open(n))}, ${text_literal(s)}, true)")
+                        d.line("o_.url(${bs.code.text_literal(attr_open(n))}, ${bs.code.text_literal(s)}, true)")
                     } else {
                         d.pend.push("${attr_open(n)}${escaped(s)}\"")
                     }
@@ -105,7 +105,7 @@ fn Page.pour_static(p: Page, mut d: Draw, s: str, into: Into) {
             }
             .Style(n) => {
                 d.flush()
-                d.line("o_.css(${text_literal("$n:")}, ${text_literal(s)})")
+                d.line("o_.css(${bs.code.text_literal("$n:")}, ${bs.code.text_literal(s)})")
             }
             .Flag(_) | .Handler => {}
         }
@@ -116,12 +116,12 @@ fn Page.pour_say(p: Page, mut d: Draw, e: u64, first: u64, count: u64, into: Int
     let solid = false
     for i in 0..count {
         let y = p.c.tree.ids[first + i]
-        if p.c.ty[y] == INT || p.c.ty[y] == NUM || (p.c.tree.exps[y].ex is .Lit) { solid = true }
+        if p.c.ty[y] == bs.code.INT || p.c.ty[y] == bs.code.NUM || (p.c.tree.exps[y].ex is .Lit) { solid = true }
     }
     if into is .Text {
         // With nothing certain in it the text may come out empty, which draws nothing at all.
         if !solid {
-            p.leaf(mut d, p.c.value(e, .Lent), TEXT, into)
+            p.leaf(mut d, p.c.value(e, .Lent), bs.code.TEXT, into)
             return
         }
         if d.text == .Yes {
@@ -141,7 +141,7 @@ fn Page.pour_say(p: Page, mut d: Draw, e: u64, first: u64, count: u64, into: Int
         }
         d.flush()
         let v = p.c.value(y, .Lent)
-        d.line(if p.c.ty[y] == INT { "o_.raw_int($v)" } else if p.c.ty[y] == NUM { "o_.raw_num($v)" } else { "o_.raw($v)" })
+        d.line(if p.c.ty[y] == bs.code.INT { "o_.raw_int($v)" } else if p.c.ty[y] == bs.code.NUM { "o_.raw_num($v)" } else { "o_.raw($v)" })
         // `put` says what the page ends in; a piece after the last one has to say it here.
         if i + 1 == count && (into is .Text) { d.line("o_.text = true") }
     }
@@ -153,39 +153,39 @@ fn Page.leaf(p: Page, mut d: Draw, v: str, ty: u64, into: Into) {
     match into {
         .Text => {
             d.flush()
-            d.line(if ty == INT { "o_.say_int($v)" } else if ty == NUM { "o_.say_num($v)" } else { "o_.say($v)" })
-            if ty == INT || ty == NUM { d.text = .Yes } else if d.text == .No { d.text = .Unsure }
+            d.line(if ty == bs.code.INT { "o_.say_int($v)" } else if ty == bs.code.NUM { "o_.say_num($v)" } else { "o_.say($v)" })
+            if ty == bs.code.INT || ty == bs.code.NUM { d.text = .Yes } else if d.text == .No { d.text = .Unsure }
         }
         .Attr { tag, rule } => {
-            let raw = if ty == INT { "o_.raw_int($v)" } else if ty == NUM { "o_.raw_num($v)" } else { "o_.raw($v)" }
+            let raw = if ty == bs.code.INT { "o_.raw_int($v)" } else if ty == bs.code.NUM { "o_.raw_num($v)" } else { "o_.raw($v)" }
             match rule {
                 .Flag(n) => {
                     if v == "true" { d.pend.push(" $n=\"\"") }
                     if v != "true" && v != "false" {
                         d.flush()
-                        d.line("if $v { o_.put(${text_literal(" $n=\"\"")}, false) }")
+                        d.line("if $v { o_.put(${bs.code.text_literal(" $n=\"\"")}, false) }")
                     }
                 }
-                .Either(n) if ty == BOOL => {
+                .Either(n) if ty == bs.code.BOOL => {
                     d.flush()
-                    d.line("if $v { o_.put(${text_literal(" $n=\"\"")}, false) }")
+                    d.line("if $v { o_.put(${bs.code.text_literal(" $n=\"\"")}, false) }")
                 }
-                .Said(n) if ty == BOOL => {
+                .Said(n) if ty == bs.code.BOOL => {
                     d.pend.push(attr_open(n))
                     d.flush()
                     d.line("o_.put(if $v { \"true\\\"\" } else { \"false\\\"\" }, false)")
                 }
                 .Url(n) => {
                     d.flush()
-                    d.line("o_.url(${text_literal(attr_open(n))}, $v, ${(tag == "a" && n == "href") || (n != "href" && n != "src")})")
+                    d.line("o_.url(${bs.code.text_literal(attr_open(n))}, $v, ${(tag == "a" && n == "href") || (n != "href" && n != "src")})")
                 }
                 .Style(n) => {
                     d.flush()
-                    d.line("o_.css(${text_literal("$n:")}, $v)")
+                    d.line("o_.css(${bs.code.text_literal("$n:")}, $v)")
                 }
                 .Count(n) => {
                     d.flush()
-                    d.line("o_.count(${text_literal(attr_open(n))}, ${if ty == INT { "($v).to_f64()" } else { v.clone() }})")
+                    d.line("o_.count(${bs.code.text_literal(attr_open(n))}, ${if ty == bs.code.INT { "($v).to_f64()" } else { v.clone() }})")
                 }
                 .Text(n) | .Said(n) | .Number(n) | .Either(n) => {
                     d.pend.push(attr_open(n))
@@ -230,7 +230,7 @@ fn Page.draw(p: Page, mut d: Draw, n: u64) {
         p.draw_each(mut d, n)
     } else {
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
-        if big(tag) { p.draw_component(mut d, n, tag) } else { p.draw_element(mut d, n, tag) }
+        if bs.code.big(tag) { p.draw_component(mut d, n, tag) } else { p.draw_element(mut d, n, tag) }
     }
 }
 
@@ -243,9 +243,9 @@ fn Page.draw_each(p: Page, mut d: Draw, n: u64) {
         d.depth += 1
         from = "list${n}_"
     }
-    let index = if p.c.slot(n, 1) is .Name(s) { blood_name(p.c.tree.text(s)) } else { "" }
+    let index = if p.c.slot(n, 1) is .Name(s) { bs.code.blood_name(p.c.tree.text(s)) } else { "" }
     if !index.is_empty() { d.line("let count${n}_: i64 = 0") }
-    let item = if p.c.slot(n, 0) is .Name(s) { blood_name(p.c.tree.text(s)) } else { "_" }
+    let item = if p.c.slot(n, 0) is .Name(s) { bs.code.blood_name(p.c.tree.text(s)) } else { "_" }
     d.line("for $item in $from {")
     d.depth += 1
     if !index.is_empty() {
@@ -268,7 +268,7 @@ fn Page.draw_component(p: Page, mut d: Draw, n: u64, tag: str) {
     let .Some(c) = p.c.piece(COMPONENT, tag) else { return }
     let args = "mut o_"
     for x in p.c.pieces[c].params {
-        if p.c.base(x.ty) == ACTION { continue }
+        if p.c.unseen(x.ty) { continue }
         let said = ".None"
         if p.c.slot(n, 0) is .Attrs { first, count } {
             for i in 0..count {
@@ -346,7 +346,7 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
         let maybe = p.c.is_maybe(p.c.ty[e])
         let v = if maybe { "some${e}_" } else { p.c.value(e, .Lent) }
         let of = p.c.base(p.c.ty[e])
-        let said = if of == INT { "\"$${$v}\"" } else if of == NUM { "bs.text.num($v)" } else { v }
+        let said = if of == bs.code.INT { "\"$${$v}\"" } else if of == bs.code.NUM { "bs.text.num($v)" } else { v }
         let line = "o_.${if tag == "select" { "choose" } else { "area" }}($said)"
         d.line(if maybe { "if ${p.c.value(e, .Lent)} is .Some(some${e}_) { $line }" } else { line })
     }
@@ -365,7 +365,7 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
 
 fn Page.draw_preload(p: Page, mut d: Draw, n: u64) {
     let .Attrs { first, count } = p.c.slot(n, 0) else { return }
-    let maybe = p.c.tys.find_index({ t => t == Ty.Maybe(TEXT) }) ?? TEXT
+    let maybe = p.c.tys.find_index({ t => t == bs.code.Ty.Maybe(bs.code.TEXT) }) ?? bs.code.TEXT
     let args: Vec<str> = []
     for name in "loading src srcSet sizes fetchPriority crossOrigin referrerPolicy".split(" ") {
         let said = ".None"
@@ -373,7 +373,7 @@ fn Page.draw_preload(p: Page, mut d: Draw, n: u64) {
             let a = p.c.tree.attrs[first + i]
             if p.c.tree.text(a.name) != name { continue }
             if name == "loading" && (p.c.tree.exps[a.value].ex is .Lit) && p.c.literal(a.value) == "lazy" { return }
-            said = if p.c.is_maybe(p.c.ty[a.value]) { p.c.value(a.value, .Kept) } else { ".Some(${if p.c.ty[a.value] == TEXT { p.c.value(a.value, .Kept) } else { p.c.as_text(a.value) }})" }
+            said = if p.c.is_maybe(p.c.ty[a.value]) { p.c.value(a.value, .Kept) } else { ".Some(${if p.c.ty[a.value] == bs.code.TEXT { p.c.value(a.value, .Kept) } else { p.c.as_text(a.value) }})" }
         }
         args.push(said)
     }
@@ -404,9 +404,9 @@ fn Page.blood_file(p: Page, space: str, file: str, told: bool) -> str {
         let props: Vec<str> = ["mut o_"]
         out.push("\n${p.c.mark(c.at)}/// What `${c.name}` is drawn from.\n${if told { "@derive(std.Json)\n" } else { "" }}pub struct ${c.name}Props {\n")
         for x in c.params {
-            if p.c.base(x.ty) == ACTION { continue }
-            out.push(blood_field(x.name, p.c.blood_ty(x.ty)))
-            props.push("p_.${blood_name(x.name)}")
+            if p.c.unseen(x.ty) { continue }
+            out.push(bs.code.blood_field(x.name, p.c.blood_ty(x.ty)))
+            props.push("p_.${bs.code.blood_name(x.name)}")
         }
         out.push("}\n\npub fn ${c.name}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}${if c.marks.contains("slot") { ", slot_: (mut bs.page.Out) -> ()" } else { "" }}) {\n")
         let d = Draw {}
@@ -450,4 +450,4 @@ fn Page.blood_doors(p: Page, mut out: str) {
 }
 
 /// Whether the browser reaches it through the compiled module: it is written in Blood, and no React twin has it.
-fn called(f: Func) -> bool { !f.path.is_empty() && f.module.is_empty() && !f.acts() }
+fn called(f: bs.code.Func) -> bool { !f.path.is_empty() && f.module.is_empty() && !f.acts() }

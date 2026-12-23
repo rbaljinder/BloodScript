@@ -3,6 +3,6 @@ Package {
     name: "bloodscript"
     src: "."
     entry: "bs.main"
-    deps: [Dep { name: "bloodscript-engine" }, Dep { name: "bloodscript-rules" }, Dep { name: "bloodscript-page" }]
+    deps: [Dep { name: "bloodscript-engine" }, Dep { name: "bloodscript-rules" }, Dep { name: "bloodscript-html" }]
     caps: [.Fs, .Env, .Stdio, .Process, .Clock, .Net, .Tty, .Random]
 }

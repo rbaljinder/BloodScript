@@ -19,8 +19,8 @@ everywhere:
               words → parser, placed errors, tree               lang.blood     │
               shared types, functions, expressions, imports     code.blood     │
                                 │                                              │
-                     a `bs.Dsl` for each language ◄── languages/rules          │
-                                │                     compiler/: page, model, route
+                     a `bs.Dsl` for each language ◄── languages/: html, rules  │
+                                │                     compiler/: model, route
                                 │                     and anyone's             │
               values and types as Blood                         value.blood    │
               each line kept on its line                        fold.blood     │
@@ -39,17 +39,20 @@ one language is something any may say of itself:
   An app gets those whose namespace is called in what was written.
 - **what it gives a file that imports it**: types, functions, and pieces, which take values by name, as a component does. A function says
   whether it reaches outside, and whether it changes what is there. A route asks for a piece whose role is `component` and never for a page.
+- **types it adds.** The engine hands a value of one on to what takes the same and does nothing else with it. A page's `action` is one
+  that Blood never sees, so it stands by itself and is left out of what a server is given.
+- **what else its files become.** `bs page FILE DIR` writes a page as React because the page language says it can, and the command line
+  has that word from it.
 - **what it takes for itself**: names no source may use, and functions it writes in every file, which is why a model and a route are not
   written by one language.
 
 **A language is a package's worth.** One package can add nothing to another's types and see nothing that is `priv` in it, so what a language
 needs of the engine the engine has to offer, and that is marked `pub`. (Blood 0.0.19 lets the rest through too; none of ours uses it.)
-`rules` is a package over the engine alone, and has what a stranger's would. The page, model and route languages are still in one package
-with the command line, but on the other side of the same wall from the engine. The engine itself may touch nothing: it reads no files and
+`rules` is a package over the engine alone, and has what a stranger's would. `html`, the page language, is one over the engine and what a
+page draws into. Neither knows of a model or a route. The model and route languages are still in one package with the command line, but on the other side of the same wall from the engine. The engine itself may touch nothing: it reads no files and
 has no capability.
 
-**What is not settled.** The types are a closed list, with a browser's `action` and a password's `secret` among them, since they are of a
-page and a route and the engine should not know them. The names a value is written with (`p.value`, `p.give`, `Hold`) are what grew here,
+**What is not settled.** A password's `secret` is still among the engine's own types, and is a model's. The names a value is written with (`p.value`, `p.give`, `Hold`) are what grew here,
 and nobody else has tried them.
 
 ## A language of one's own
@@ -159,6 +162,5 @@ the HTML is what it would have drawn, so a test writes random pages and compares
 
 ## Still to do
 
-1. Page, model and route as packages of their own, as rules is, and with them types that a language adds: `action` and `secret` leave the
-   engine.
+1. Model and route as packages of their own, as html and rules are, and with the model its `secret`, which leaves the engine.
 2. Languages shared between apps, as a package.

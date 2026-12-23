@@ -36,7 +36,7 @@ function findClang() {
 }
 
 /** The packages `bs` is built from. */
-const SOURCES = ['engine', 'languages/rules', 'compiler', 'runtime', 'runtime/text'].map((dir) => join(HERE, dir));
+const SOURCES = ['engine', 'languages/html', 'languages/rules', 'compiler', 'runtime/page', 'runtime/text'].map((dir) => join(HERE, dir));
 
 const newest = (dirs) =>
   Math.max(
@@ -70,7 +70,7 @@ export function build(page, { withFiles = [], out, native = false } = {}) {
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
   execFileSync(compiler(), ['page', page, dir], { stdio: ['ignore', 'inherit', 'inherit'] });
-  cpSync(join(HERE, 'runtime/page.blood'), join(work, 'bs_page.blood'));
+  cpSync(join(HERE, 'runtime/page/page.blood'), join(work, 'bs_page.blood'));
   cpSync(join(HERE, 'runtime/text/text.blood'), join(work, 'bs_text.blood'));
   for (const file of withFiles) cpSync(file, join(work, basename(file)));
   writeFileSync(

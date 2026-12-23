@@ -50,7 +50,6 @@ fn read(mut p: bs.code.Code) fails { bs.Problem } {
             let .List(x) = p.tys[result] else { fail bs.code.wrong(pick.a, "`all` answers with a list: write `-> [${p.ty_name(result)}] all`") }
             of = x
         }
-        if p.base(of) == bs.code.ACTION { fail bs.code.wrong(s.a, "rules answer with no action") }
         p.add_func(s, bs.code.Func { name: name.clone(), params: params.clone(), result, written: true })?
         for r in p.records { if r.name == why_type(name) { fail bs.code.wrong(s.a, "`${r.name}` is what says why `$name` decided, and is already a type") } }
         p.records.push(bs.code.Record { name: why_type(name), path: "", at: s.a, fields: [bs.code.Field { name: "answer", ty: of }, bs.code.Field { name: "rule", ty: bs.code.INT }, bs.code.Field { name: "because", ty: bs.code.TEXT }] })

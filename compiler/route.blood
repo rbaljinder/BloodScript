@@ -1013,7 +1013,7 @@ fn Routes.write_answer(p: Routes, mut w: Steps, n: u64, pad: str) {
     let .Attrs { first, count } = p.c.slot(n, 1) else { return }
     let props: Vec<str> = []
     for x in p.c.pieces[c].params {
-        if p.c.base(x.ty) == ACTION { continue }
+        if p.c.unseen(x.ty) { continue }
         let said = ".None"
         for i in 0..count {
             let a = p.c.tree.attrs[first + i]

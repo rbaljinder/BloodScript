@@ -220,7 +220,6 @@ fn Model.columns(mut p: Model, t: u64) fails { bs.Problem } {
                 p.c.records[row].fields.push(Field { name, ty: there })
             }
             _ => {
-                if p.c.base(ty) == ACTION { fail wrong(s.a, "a column holds no action") }
                 p.tables[t].cols.push(Col { name: name.clone(), sql: name.clone(), ty, start, was, how, unique, indexed, at: s.a })
                 p.c.records[record].fields.push(Field { name: name.clone(), ty })
                 p.c.records[row].fields.push(Field { name, ty })

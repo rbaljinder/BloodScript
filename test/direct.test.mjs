@@ -21,7 +21,7 @@ describe('blood compiles .bs files itself', options, () => {
 
   /** What a page is drawn with. */
   const draws = (app) => {
-    cpSync(join(ROOT, 'runtime/page.blood'), join(app, 'bs_page.blood'));
+    cpSync(join(ROOT, 'runtime/page/page.blood'), join(app, 'bs_page.blood'));
     cpSync(join(ROOT, 'runtime/text/text.blood'), join(app, 'bs_text.blood'));
   };
 

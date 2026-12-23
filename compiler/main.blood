@@ -14,15 +14,27 @@ const USAGE: str = """
     bs SCRIPT.bs ARGS...        run a script, building it the first time
     bs check FILE.KIND.bs       say what is wrong with a file, or nothing
     bs blood FILE.KIND.bs       print the Blood a file becomes
-    bs page PAGE.page.bs DIR    write a page as Blood and as React, into DIR
+    FORMS
 
     For a language of your own:
     bs check NAME.lang.bs       say what is wrong with the language, or nothing
     bs expand FILE.NAME.bs      print what a file in it is written as
-    bs language                 print the page language, as an example of one
+    bs language [NAME]          print the words of a language that is here, as an example of one
     bs tree WORDS.lang FILE     parse FILE with a language of your own, as JSON
     bs types WORDS.lang         the TypeScript types of that JSON
     """
+
+/// The help, with a line for each language that writes something besides Blood.
+fn usage(all: Vec<Dsl>) -> str {
+    let more = ""
+    for d in all {
+        if d.forms is .Some(f) {
+            let how = "bs ${d.name} FILE.${d.name}.bs DIR"
+            more.push("$how${" ".repeat(if how.len() < 27 { 28 - how.len() } else { 1 })}${f.say}\n")
+        }
+    }
+    USAGE.replace("FORMS\n", more)
+}
 
 const APP: str = " build check run test lint map gen "
 
@@ -34,6 +46,18 @@ fn read(path: str) -> str needs { std.sys.Fs } fails { Problem } {
 }
 
 pub fn main() -> u8 { provide { std.sys.Host } { command(languages()) } }
+
+/// What a file is written as besides its Blood, by the language it is in.
+fn forms_of(all: Vec<Dsl>, x: bs.code.Brought, asked: bool) -> Vec<(str, str)> {
+    if dsl_of(all, x.kind) is .Some(d) && all[d].forms is .Some(f) {
+        let make = f.make
+        let made: Vec<(str, str)> = []
+        // Copied to be kept, as what a compile answers with is.
+        for one in make(x.code, x.name, x.file, asked) { made.push((one.0.clone(), one.1.clone())) }
+        return made
+    }
+    []
+}
 
 /// `bs`, for the languages it is given. A `main` that calls it with one more is a `bs` that has that one too.
 pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
@@ -78,8 +102,10 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
         } else if verb == "new" && n == 2 {
             bs.app.begin(bs.script.home(), file)?
             std.sys.Stdio.write_out("cd $file && bs run\n")?
-        } else if verb == "language" && n == 1 {
-            std.sys.Stdio.write_out(bs.code.page().source())?
+        } else if verb == "language" && n < 3 {
+            let of = if n == 1 { Option.Some(0u64) } else { dsl_of(all, file) }
+            let .Some(i) = of else { fail Wrong { say: "there is no language `$file` here; there are${names_of(all)}" } }
+            std.sys.Stdio.write_out(all[i].source())?
         } else if verb == "types" && n == 2 {
             std.sys.Stdio.write_out(Language.read(read(file)?)?.types())?
         } else if verb == "tree" && n == 3 {
@@ -97,26 +123,23 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
             let files = Files {}
             let i = files.read(all, file)?
             std.sys.Stdio.write_out(blood_of(files.done[i]))?
-        } else if verb == "page" && n == 3 {
+        } else if dsl_of(all, verb).is_some() && n == 3 {
             let files = Files {}
             let at = files.read(all, file)?
+            if files.done[at].kind != verb && !files.done[at].also.any({ y => y.kind == verb }) { fail Wrong { say: "$file: nothing in this is written in `$verb`" } }
             let dir = args[2].clone()
             std.sys.Fs.make_dir_all("$dir/blood")?
             for x in files.done {
-                if x.file == file { std.sys.write_text("$dir/blood/${x.name}.blood", bs.code.Page { c: x.code.clone() }.blood(x.name, x.file))? } else { std.sys.write_text("$dir/blood/${x.name}.blood", blood_of(x))? }
+                std.sys.write_text("$dir/blood/${x.name}.blood", blood_of(x))?
                 // A language of one's own may write its page after its model.
-                let parts: Vec<bs.code.Brought> = [y.clone() for y in x.also]
-                parts.push(x.clone())
-                for y in parts {
-                    if y.kind != "page" { continue }
-                    let page = bs.code.Page { c: y.code.clone() }
-                    std.sys.write_text("$dir/${x.name}.js", page.react(x.file))?
-                    std.sys.write_text("$dir/${x.name}.d.ts", page.react_types(x.file))?
+                let parts: Vec<bs.code.Brought> = [x.clone()]
+                for y in x.also { parts.push(y.clone()) }
+                for i in 0..parts.len() {
+                    for made in forms_of(all, parts[i], x.file == file && i == 0) { std.sys.write_text("$dir/${made.0}", made.1)? }
                 }
             }
-            std.sys.write_text("$dir/${files.done[at].name}.json", bs.code.Page { c: files.done[at].code.clone() }.manifest())?
         } else {
-            std.sys.Stdio.eprintln(USAGE)
+            std.sys.Stdio.eprintln(usage(all))
             return 2
         }
         0

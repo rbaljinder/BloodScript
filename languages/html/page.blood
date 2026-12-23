@@ -3,31 +3,48 @@
 /// `Page.read` types a source once, and two writers read the same checked tree: `page_blood.blood` writes
 /// Blood, compiled to WebAssembly or a native binary, which draws the page on a server; `react.blood`
 /// writes the React component that takes the page over in the browser.
-namespace bs.code
+///
+/// It is a package of its own over what the engine offers to anyone's language.
+namespace bs.html
 
 /// The language as the engine is told it.
-pub fn page() -> bs.Dsl {
+pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "page", words: PAGE, compile: page_made
-        runtime: [bs.Runtime { name: "page", file: "page.blood", needs: ["text"] }]
+        name: "page", words: PAGE, compile: made
+        runtime: [bs.Runtime { name: "page", file: "page/page.blood", needs: ["text"] }]
         // React's word for what stands inside a component.
         kept: ["children"]
+        // A browser's handler. The server draws nothing of one.
+        types: [bs.Own { name: ACTION }]
+        forms: .Some(bs.Forms { say: "write a page as Blood and as React, into DIR", make: forms })
     }
 }
 
-fn page_made(move code: Code, space: str, file: str) -> std.Result<Made, bs.Problem> {
+fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
     try {
         let p = Page { c: move code }
         p.read()?
         let blood = p.blood_library(space, file)
-        Made { code: p.c, blood }
+        bs.code.Made { code: p.c, blood }
     }
 }
 
+/// The page drawn in a browser, and of the one that was asked for the Blood a host calls and what it needs to know of it.
+fn forms(code: bs.code.Code, space: str, file: str, asked: bool) -> Vec<(str, str)> {
+    let p = Page { c: code.clone() }
+    let out: Vec<(str, str)> = [("$space.js", p.react(file)), ("$space.d.ts", p.react_types(file))]
+    if asked {
+        out.push(("blood/$space.blood", p.blood(space, file)))
+        out.push(("$space.json", p.manifest()))
+    }
+    out
+}
+
 const COMPONENT: str = "component"
+const ACTION: str = "action"
 
 /// A page being typed, or typed.
-pub struct Page { c: Code }
+pub struct Page { c: bs.code.Code }
 
 pub const PAGE: str = """
     // A piece of page and the props it takes.
@@ -53,7 +70,7 @@ const NOT_YET: str = " html head body title meta link style script base template
 const TAGS: str = " a abbr address area article aside audio b bdi bdo blockquote br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr i iframe img input ins kbd label legend li main map mark menu meter nav ol optgroup option output p picture progress q rp rt ruby s samp search section select small source span strong sub summary sup table tbody td textarea tfoot th thead time tr track u ul var video wbr svg circle clipPath defs desc ellipse feBlend feColorMatrix feComposite feDropShadow feFlood feGaussianBlur feMerge feMergeNode feOffset filter foreignObject g image line linearGradient marker mask path pattern polygon polyline radialGradient rect stop switch symbol text textPath tspan "
 pub const VOID: str = " area br col embed hr img input param source track wbr "
 
-pub fn is_void(tag: str) -> bool { listed(VOID, tag) }
+pub fn is_void(tag: str) -> bool { bs.code.listed(VOID, tag) }
 
 // ── Attributes ──────────────────────────────────────────────────────────────
 
@@ -138,7 +155,7 @@ pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
     if n == "xlinkHref" { return .Url("xlink:href") }
     if n == "autoFocus" { return .Flag("autofocus") }
     if n == "multiple" || n == "muted" || n == "checked" { return .Flag(n) }
-    if listed(FLAGS, n) { return .Flag(n) }
+    if bs.code.listed(FLAGS, n) { return .Flag(n) }
     if n == "capture" || n == "download" { return .Either(n) }
     if n == "contentEditable" || n == "spellCheck" || n == "draggable" || n == "focusable" || n.starts_with("data-") || n.starts_with("aria-") { return .Said(n) }
     if n == "cols" || n == "rows" || n == "size" || n == "span" { return .Count(n) }
@@ -146,24 +163,24 @@ pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
     if tag == "option" && n == "selected" { fail Refused { say: "which one is chosen is said where they stand: `select value=…`" } }
     if tag == "select" && n == "multiple" { fail Refused { say: "a page does not draw a `select` that takes several yet" } }
     if tag == "img" && (n == "integrity" || n == "type") { fail Refused { say: "an image has no `$n`" } }
-    if listed(DASHED, n) { return .Text(dashed(n)) }
+    if bs.code.listed(DASHED, n) { return .Text(dashed(n)) }
     if n.starts_with("xlink") || n.starts_with("xml") { fail Refused { say: "`$n` is not an attribute a page writes" } }
     .Text(n)
 }
 
 // ── Checking ────────────────────────────────────────────────────────────────
 
-fn Page.check_nodes(mut p: Page, first: u64, count: u64, scope: Vec<Local>) fails { bs.Problem } {
+fn Page.check_nodes(mut p: Page, first: u64, count: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     for i in 0..count { p.check_node(p.c.tree.ids[first + i], scope)? }
 }
 
-fn Page.check_node(mut p: Page, n: u64, scope: Vec<Local>) fails { bs.Problem } {
+fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let w = p.c.word(n)
     if w == "=" {
         let e = p.c.exp_slot(n, 0)
         p.c.check(e, scope)?
         let t = p.c.base(p.c.ty[e])
-        if !p.c.shown(t) { fail wrong(p.c.tree.exps[e].at.a, "a page draws a text or a number, and this is ${p.c.ty_name(p.c.ty[e])}") }
+        if !p.c.shown(t) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "a page draws a text or a number, and this is ${p.c.ty_name(p.c.ty[e])}") }
     } else if w == "if" {
         let when = p.c.exp_slot(n, 0)
         p.c.check(when, scope)?
@@ -173,73 +190,73 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<Local>) fails { bs.Problem } 
     } else if w == "each" {
         let list = p.c.exp_slot(n, 2)
         p.c.check(list, scope)?
-        let .List(of) = p.c.tys[p.c.base(p.c.ty[list])] else { fail wrong(p.c.tree.exps[list].at.a, "`each` goes through a list, and this is ${p.c.ty_name(p.c.ty[list])}") }
+        let .List(of) = p.c.tys[p.c.base(p.c.ty[list])] else { fail bs.code.wrong(p.c.tree.exps[list].at.a, "`each` goes through a list, and this is ${p.c.ty_name(p.c.ty[list])}") }
         let inner = scope.clone()
         for i in 0..2 {
             let .Name(s) = p.c.slot(n, i) else { continue }
             let name = p.c.tree.text(s)
             p.c.plain_name(name, s.a)?
-            if p.c.taken(name) { fail wrong(s.a, "`$name` is already a function") }
-            inner.push(Local { name: name.clone(), ty: if i == 0 { of } else { INT }, place: blood_name(name) })
+            if p.c.taken(name) { fail bs.code.wrong(s.a, "`$name` is already a function") }
+            inner.push(bs.code.Local { name: name.clone(), ty: if i == 0 { of } else { bs.code.INT }, place: bs.code.blood_name(name) })
         }
         if p.c.slot(n, 3) is .Exp(k) {
             p.c.check(k, inner)?
-            if p.c.ty[k] != TEXT && p.c.ty[k] != INT { fail wrong(p.c.tree.exps[k].at.a, "a key is a text or an int, and this is ${p.c.ty_name(p.c.ty[k])}") }
+            if p.c.ty[k] != bs.code.TEXT && p.c.ty[k] != bs.code.INT { fail bs.code.wrong(p.c.tree.exps[k].at.a, "a key is a text or an int, and this is ${p.c.ty_name(p.c.ty[k])}") }
         }
         if p.c.slot(n, 4) is .Nodes { first, count } { p.check_nodes(first, count, inner)? }
     } else if w == "_" {
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
-        if big(tag) { p.check_component(n, tag, scope)? } else { p.check_element(n, tag, scope)? }
+        if bs.code.big(tag) { p.check_component(n, tag, scope)? } else { p.check_element(n, tag, scope)? }
         if p.c.slot(n, 1) is .Nodes { first, count } { p.check_nodes(first, count, scope)? }
     }
 }
 
-fn Page.check_component(mut p: Page, n: u64, tag: str, scope: Vec<Local>) fails { bs.Problem } {
+fn Page.check_component(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let at = p.c.tree.nodes[n].word.a
     p.c.check_given(COMPONENT, tag, at, p.c.slot(n, 0), scope)?
     let .Some(c) = p.c.piece(COMPONENT, tag) else { return }
-    if p.c.slot(n, 1) is .Nodes { .. } && !p.c.pieces[c].marks.contains("slot") { fail wrong(at, "$tag draws no `slot`, so it takes no block") }
+    if p.c.slot(n, 1) is .Nodes { .. } && !p.c.pieces[c].marks.contains("slot") { fail bs.code.wrong(at, "$tag draws no `slot`, so it takes no block") }
 }
 
-fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<Local>) fails { bs.Problem } {
+fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let at = p.c.tree.nodes[n].word.a
-    if listed(NOT_YET, tag) || tag.contains("-") || tag.contains("_") { fail wrong(at, "a page does not draw `$tag` yet") }
-    if !listed(TAGS, tag) && find(scope, tag).is_some() { fail wrong(at, "`$tag` is a value: write `= $tag` to draw it") }
-    if !listed(TAGS, tag) { fail wrong(at, "there is no element `$tag`${bs.near(tag, "if each slot $TAGS".split(" "))}") }
-    if is_void(tag) && !(p.c.slot(n, 1) is .Missing) { fail wrong(at, "`$tag` holds nothing") }
+    if bs.code.listed(NOT_YET, tag) || tag.contains("-") || tag.contains("_") { fail bs.code.wrong(at, "a page does not draw `$tag` yet") }
+    if !bs.code.listed(TAGS, tag) && bs.code.find(scope, tag).is_some() { fail bs.code.wrong(at, "`$tag` is a value: write `= $tag` to draw it") }
+    if !bs.code.listed(TAGS, tag) { fail bs.code.wrong(at, "there is no element `$tag`${bs.near(tag, "if each slot $TAGS".split(" "))}") }
+    if is_void(tag) && !(p.c.slot(n, 1) is .Missing) { fail bs.code.wrong(at, "`$tag` holds nothing") }
     let .Attrs { first, count } = p.c.slot(n, 0) else { return }
     let given: Vec<str> = []
     for i in 0..count {
         let a = p.c.tree.attrs[first + i]
         let name = react_attr(p.c.tree.text(a.name))
-        if given.contains(name) { fail wrong(a.name.a, "`${p.c.tree.text(a.name)}` is given twice") }
+        if given.contains(name) { fail bs.code.wrong(a.name.a, "`${p.c.tree.text(a.name)}` is given twice") }
         p.c.check(a.value, scope)?
-        let rule = try { attr_rule(tag, p.c.tree.text(a.name))? } catch { Refused { say } => fail wrong(a.name.a, say) }
+        let rule = try { attr_rule(tag, p.c.tree.text(a.name))? } catch { Refused { say } => fail bs.code.wrong(a.name.a, say) }
         let t = p.c.base(p.c.ty[a.value])
         let ok = match rule {
-            .Text(_) => t == TEXT || t == INT || t == NUM,
+            .Text(_) => t == bs.code.TEXT || t == bs.code.INT || t == bs.code.NUM,
             // A number would need its unit guessed, as React guesses `px`.
-            .Url(_) | .Style(_) => t == TEXT,
-            .Flag(_) => p.c.ty[a.value] == BOOL,
-            .Either(_) => t == BOOL || t == TEXT,
+            .Url(_) | .Style(_) => t == bs.code.TEXT,
+            .Flag(_) => p.c.ty[a.value] == bs.code.BOOL,
+            .Either(_) => t == bs.code.BOOL || t == bs.code.TEXT,
             .Said(_) => p.c.simple(t),
-            .Count(_) | .Number(_) => t == INT || t == NUM,
-            .Handler => t == ACTION,
+            .Count(_) | .Number(_) => t == bs.code.INT || t == bs.code.NUM,
+            .Handler => p.c.own(t) == ACTION,
         }
         if !ok {
             let want = match rule { .Text(_) => "a text or a number", .Url(_) | .Style(_) => "a text", .Flag(_) => "a bool", .Either(_) => "a bool or a text", .Said(_) => "a text, a number or a bool", .Count(_) | .Number(_) => "a number", .Handler => "an action" }
-            fail wrong(p.c.tree.exps[a.value].at.a, "`${p.c.tree.text(a.name)}` takes $want, and this is ${p.c.ty_name(p.c.ty[a.value])}")
+            fail bs.code.wrong(p.c.tree.exps[a.value].at.a, "`${p.c.tree.text(a.name)}` takes $want, and this is ${p.c.ty_name(p.c.ty[a.value])}")
         }
         given.push(name)
     }
-    if tag == "textarea" && !(p.c.slot(n, 1) is .Missing) { fail wrong(at, "what a `textarea` holds is its `value`") }
+    if tag == "textarea" && !(p.c.slot(n, 1) is .Missing) { fail bs.code.wrong(at, "what a `textarea` holds is its `value`") }
     if tag == "option" {
         let told = false
         for i in 0..count {
             let a = p.c.tree.attrs[first + i]
             if p.c.tree.text(a.name) == "value" && !p.c.is_maybe(p.c.ty[a.value]) { told = true }
         }
-        if !told { fail wrong(at, "an `option` has a `value`, which is what is sent") }
+        if !told { fail bs.code.wrong(at, "an `option` has a `value`, which is what is sent") }
     }
 }
 
@@ -276,10 +293,10 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         let .Params { first, count } = p.c.slot(n, 1) else { continue }
         let params = p.c.fields_of(first, count)?
         let name = p.c.type_name(s)?
-        for r in p.c.records { if r.name == "${name}Props" { fail wrong(s.a, "`${r.name}` is already a type") } }
-        if p.c.piece(COMPONENT, name).is_some() { fail wrong(s.a, "there is already a component `$name`") }
+        for r in p.c.records { if r.name == "${name}Props" { fail bs.code.wrong(s.a, "`${r.name}` is already a type") } }
+        if p.c.piece(COMPONENT, name).is_some() { fail bs.code.wrong(s.a, "there is already a component `$name`") }
         let .Nodes { first: a, count: c } = p.c.slot(n, 2) else { continue }
-        p.c.pieces.push(Piece { name, role: COMPONENT, params, node: n, marks: if p.has_slot(a, c) { ["slot"] } else { [] }, at: s.a })
+        p.c.pieces.push(bs.code.Piece { name, role: COMPONENT, params, node: n, marks: if p.has_slot(a, c) { ["slot"] } else { [] }, at: s.a })
     }
     for i in own..p.c.pieces.len() {
         let scope = p.c.scope_of(p.c.pieces[i].params.clone(), p.c.pieces[i].at)?

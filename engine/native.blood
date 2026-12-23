@@ -10,7 +10,7 @@ namespace bs
 pub fn native(lang: Language, tree: Tree, name: str, path: str, known: Vec<bs.code.Brought>, first: bool) -> bs.code.Brought fails { Problem } {
     let shared = tree.clone()
     shared.top = [n for n in tree.top if first && tree.nodes[n].rule >= lang.own]
-    let code = bs.code.Code.begin(lang, shared, known, [])?
+    let code = bs.code.Code.begin(lang, shared, known)?
     code.functions()?
     code.bodies()?
     let w = lang.written_native(tree, code)?
