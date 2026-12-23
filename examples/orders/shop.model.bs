@@ -1,0 +1,39 @@
+// What the shop keeps, and what it asks of it.
+
+table Customer {
+  name: text
+  email: text unique
+  orders: [Order]
+}
+
+table Order {
+  customer: Customer
+  country: text
+  total: int = 0
+  carrier: text?
+  paid: bool = false
+  lines: [Line]
+}
+
+table Line { order: Order  sku: text  count: int = 1 }
+
+table Stock { sku: text unique  left: int = 100 }
+
+// An order as a page shows it. Its fields are what is read, and nothing else.
+type Buyer { name: text  email: text }
+type Item { sku: text  count: int }
+type Card { id: int  country: text  total: int  paid: bool  carrier: text?  customer: Buyer  lines: [Item] }
+
+query orders() -> [Card] { from Order  sort id down  limit 50 }
+query order(which: int) -> Card? { from Order  where id == which }
+query customer(address: text) -> Customer? { where email == address }
+query stock(what: text) -> Stock? { where sku == what }
+
+change place(who: int, land: text, sum: int, by: text, items: [Item]) -> int {
+  add Order as placed { customer = who  country = land  total = sum  carrier = by }
+  each item in items { add Line { order = placed  sku = item.sku  count = item.count } }
+}
+change register(called: text, address: text) -> int { add Customer { name = called  email = address } }
+change pay(which: int) -> int { update Order { paid = true } where id == which && !paid }
+change stocked(what: text) { add Stock { sku = what } }
+change take(what: text, many: int) { update Stock { left = left - many } where sku == what }

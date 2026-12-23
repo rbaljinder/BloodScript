@@ -153,7 +153,7 @@ fn Code.check_node(mut p: Code, n: u64, scope: Vec<Local>) fails { bs.Problem } 
             let .Name(s) = p.slot(n, i) else { continue }
             let name = p.tree.text(s)
             plain_name(name, s.a)?
-            if p.func(name).is_some() || is_builtin(name) { fail wrong(s.a, "`$name` is already a function") }
+            if p.taken(name) { fail wrong(s.a, "`$name` is already a function") }
             inner.push(Local { name: name.clone(), ty: if i == 0 { of } else { INT }, place: blood_name(name) })
         }
         if p.slot(n, 3) is .Exp(k) {
@@ -168,13 +168,13 @@ fn Code.check_node(mut p: Code, n: u64, scope: Vec<Local>) fails { bs.Problem } 
     }
 }
 
-fn Code.check_component(mut p: Code, n: u64, tag: str, scope: Vec<Local>) fails { bs.Problem } {
-    let at = p.tree.nodes[n].word.a
+/// Types what a component is given.
+fn Code.check_given(mut p: Code, tag: str, at: u64, slot: bs.Value, scope: Vec<Local>) fails { bs.Problem } {
     let .Some(c) = p.comp(tag) else {
         let known: Vec<str> = [x.name.clone() for x in p.comps]
         fail wrong(at, "there is no component `$tag`${bs.near(tag, known)}")
     }
-    let .Attrs { first, count } = p.slot(n, 0) else { return }
+    let .Attrs { first, count } = slot else { return }
     let known: Vec<str> = [x.name.clone() for x in p.comps[c].params]
     let given: Vec<str> = []
     for i in 0..count {
@@ -189,6 +189,12 @@ fn Code.check_component(mut p: Code, n: u64, tag: str, scope: Vec<Local>) fails 
     for x in p.comps[c].params {
         if !given.contains(x.name) && !p.is_maybe(x.ty) { fail wrong(at, "$tag needs `${x.name}`: ${p.ty_name(x.ty)}") }
     }
+}
+
+fn Code.check_component(mut p: Code, n: u64, tag: str, scope: Vec<Local>) fails { bs.Problem } {
+    let at = p.tree.nodes[n].word.a
+    p.check_given(tag, at, p.slot(n, 0), scope)?
+    let .Some(c) = p.comp(tag) else { return }
     if p.slot(n, 1) is .Nodes { .. } && !p.comps[c].slots { fail wrong(at, "$tag draws no `slot`, so it takes no block") }
 }
 

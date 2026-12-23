@@ -1,0 +1,44 @@
+/// `orders` serves until it is stopped; `orders --once` handles what is waiting, and ends.
+namespace orders_app
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let once = std.os.args().contains("--once")
+        let port = std.num.parse_u16(std.sys.Env.var("PORT") ?? "8080") ?? 8080
+        try {
+            shop_open(std.sys.Env.var("ORDERS_DB") ?? "orders.db", port, once)?
+            0
+        } catch {
+            bs.data.Unfit { say } => gone(say),
+            bs.route.Failed { say, .. } => gone(say),
+            e => gone(bs.route.why(e).say),
+        }
+    }
+}
+
+fn gone(say: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(say)
+    1
+}
+
+/// Two processes opening one file at the same moment do not wait for each other in Blood's SQLite, so this does.
+/// Once it is open they share it.
+fn shop_open(path: str, port: u16, once: bool) needs { std.sys.Host, std.tasks.Tasks } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
+    let open = false
+    let left: i64 = 100
+    while true {
+        try {
+            provide { sql.sqlite.Open(path, sql.sqlite.OpenOptions {}) } {
+                open = true
+                shop.prepare()?
+                if once { orders.once()? } else { orders.run(port)? }
+            }
+            return
+        } catch {
+            sql.Error.Busy => if open || left == 0 { fail sql.Error.Busy },
+            e => fail e,
+        }
+        left -= 1
+        std.sys.Clock.sleep(std.time.Duration { ns: 50000000 })
+    }
+}

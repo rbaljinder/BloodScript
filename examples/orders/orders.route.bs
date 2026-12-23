@@ -1,0 +1,77 @@
+import "shop.model.bs"
+import "carrier.rules.bs"
+import "site.page.bs"
+
+type Incoming { name: text  email: text  country: text  total: int  lines: [Item] }
+type Which { id: int }
+
+serve "/assets" from "public"
+
+// ── Pages ──
+
+route home {
+  from get "/"
+  answer Orders orders=orders() titled "Orders" styled "/assets/site.css"
+}
+
+route one {
+  from get "/orders/{id}" as ask: Which
+  let found = order(ask.id)
+  choose {
+    when found { answer One order=found titled "Order {found.id}" styled "/assets/site.css" }
+    otherwise { missing }
+  }
+}
+
+route paid {
+  from post "/orders/{id}/pay" as ask: Which
+  let changed = pay(ask.id)
+  choose { when changed > 0 { to topic "paid" with ask.id } }
+  go "/orders/{ask.id}"
+}
+
+// ── Orders come in, as files or by the API ──
+
+route api {
+  from post "/api/orders" as order: Incoming
+  to queue "incoming"
+  reply message.correlation status 202
+}
+
+route inbox {
+  from folder "inbox" as order: Incoming
+  to queue "incoming" source="folder"
+}
+
+route incoming {
+  from queue "incoming" as order: Incoming
+  retry 3 "1s"
+  failed { to folder "dead" }
+
+  filter order.total > 0
+  let by = carrier(Parcel { country = order.country  total = order.total })
+  let known = customer(order.email)
+  let who = known ? known.id : register(order.name, order.email)
+  let id = place(who, order.country, order.total, by, order.lines)
+  log "order {id} from {header("source") ?? "the api"}, by {by}"
+  split line in order.lines { to queue "stock" with line }
+  to folder "outbox/{by}" with id
+}
+
+route stock {
+  from queue "stock" as line: Item
+  choose { when stock(line.sku) { } otherwise { do stocked(line.sku) } }
+  do take(line.sku, line.count)
+}
+
+// ── What follows a payment. Each of these has every payment for itself ──
+
+route receipt {
+  from topic "paid" as id: int
+  to folder "receipts" with "Order {id} is paid"
+}
+
+route thanks {
+  from topic "paid" as id: int
+  log "thank whoever ordered {id}"
+}

@@ -2,7 +2,7 @@
 namespace bs
 
 /// The languages here, by the word before `.bs` in a file's name.
-pub const KINDS: str = " page rules model "
+pub const KINDS: str = " page rules model route "
 
 /// `carrier.rules.bs` is of the kind `rules`; `hello.bs`, a script, has none.
 pub fn kind_of(path: str) -> str {
@@ -61,7 +61,8 @@ pub fn words_of(kind: str) -> str {
     let own = match kind {
         "page" => bs.code.PAGE,
         "rules" => bs.code.RULES,
-        _ => bs.code.MODEL,
+        "model" => bs.code.MODEL,
+        _ => bs.code.ROUTE,
     }
     "language $kind\nstart top\n\n${bs.code.SHARED}\n$own"
 }
@@ -97,7 +98,8 @@ pub fn Files.read(mut f: Files, path: str) -> u64 needs { std.sys.Fs } fails { W
         match kind {
             "page" => code.page()?,
             "rules" => code.rules()?,
-            _ => code.model()?,
+            "model" => code.model()?,
+            _ => code.routes_of()?,
         }
         let said = if kind == "model" { code.model_blood(name, path)? } else { "" }
         (move code, move said)
@@ -115,6 +117,7 @@ pub fn blood_of(x: bs.code.Brought) -> str {
     match x.kind {
         "page" => x.code.blood_library(x.name, x.file),
         "rules" => x.code.rules_blood(x.name, x.file),
-        _ => x.said.clone(),
+        "model" => x.said.clone(),
+        _ => x.code.routes_blood(x.name, x.file),
     }
 }

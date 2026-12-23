@@ -1,0 +1,2 @@
+/// What a route on the web stands on.
+Package { name: "bloodscript-web", src: "." }

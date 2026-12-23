@@ -73,6 +73,19 @@ fn Code.value(p: Code, e: u64, hold: Hold) -> str {
         .Minus(of) => "(-(${p.value(of, .Lent)}))",
         .Pick { when, yes, no } => "(if ${p.when(when)} { ${p.give(yes, p.ty[e], .Kept)} } else { ${p.give(no, p.ty[e], .Kept)} })",
         .Two { op, a, b } => p.two(e, op, a, b),
+        .Make { first, count } => {
+            let .Record(r) = p.tys[p.ty[e]] else { return "" }
+            let fields: Vec<str> = []
+            for f in p.records[r].fields {
+                let said = ".None"
+                for i in 0..count {
+                    let a = p.tree.attrs[first + i]
+                    if p.tree.text(a.name) == f.name { said = p.give(a.value, f.ty, .Kept) }
+                }
+                fields.push("${blood_name(f.name)}: $said")
+            }
+            "${p.blood_ty(p.ty[e])} { ${std.text.join(fields, ", ")} }"
+        }
         .Call { first, count } => {
             let name = p.tree.text(x.at)
             let args: Vec<str> = []

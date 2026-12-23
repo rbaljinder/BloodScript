@@ -18,14 +18,17 @@ test('blood compiles .bs files itself', { skip: !blood && 'BS_DIRECT names no su
     const app = work('direct');
     const put = (name, text) => writeFileSync(join(app, name), text);
     put('package.blood', 'Package { name: "ship", entry: "ship.main" }\n');
-    put('main.blood', `namespace ship
+    put(
+      'main.blood',
+      `namespace ship
 pub fn worth(order: carrier.Order) -> i64 { order.total }
 pub fn main() -> u8 {
     let o = carrier.Order { id: 7, country: "SG", total: 60000, fragile: true }
     provide { std.sys.Host } { std.sys.Stdio.eprintln(label.LabelProps { order: o }.html().to_str() ?? "") }
     0
 }
-`);
+`,
+    );
     cpSync(join(ROOT, 'runtime/page.blood'), join(app, 'bs_page.blood'));
     for (const name of ['carrier.rules.bs', 'label.page.bs']) cpSync(join(ROOT, 'examples', name), join(app, name));
     const program = () => {
@@ -44,7 +47,10 @@ pub fn main() -> u8 {
     put('carrier.rules.bs', rules.replace('order.country == "IN"', 'order.contry == "IN"'));
     assert.match(run(app, blood, ['check']).all, /carrier\.rules\.bs:6:14: Order has no `contry`; did you mean country\?/);
 
-    put('carrier.rules.bs', `use worth(order: Order) -> text from "ship.worth"\n${rules.replace('"IN" then "post"', '"IN" then worth(order)')}`);
+    put(
+      'carrier.rules.bs',
+      `use worth(order: Order) -> text from "ship.worth"\n${rules.replace('"IN" then "post"', '"IN" then worth(order)')}`,
+    );
     assert.match(run(app, blood, ['check']).all, /expected `str`, found `i64`.* at carrier\.rules\.bs:7:/);
   });
 

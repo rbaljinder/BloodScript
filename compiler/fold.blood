@@ -9,7 +9,7 @@ priv fn runs_on(before: str, after: str) -> bool {
     let next = after.byte(0)
     if last == '{' || last == '(' || last == '[' || last == ',' || last == ';' { return true }
     if next == '}' || next == ')' || next == ']' || next == '.' { return true }
-    before.starts_with("@") || after.starts_with("else") || after.starts_with("catch")
+    before.starts_with("@") || after.starts_with("fn ") || after.starts_with("else") || after.starts_with("catch")
 }
 
 /// A declaration: its lines, each with the line it was written from.

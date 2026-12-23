@@ -1,0 +1,8 @@
+type Parcel { country: text  total: int }
+
+// How an order goes out.
+rules carrier(parcel: Parcel) -> text first {
+  when parcel.total > 100000 then "courier" because "worth more than 1,000"
+  when parcel.country == "IN" then "post"
+  otherwise "freight" because "nothing nearer fits"
+}

@@ -73,3 +73,42 @@ test('models', () => {
     /B points at a A in 2 columns, so say which: `bs: \[B\] by …`/,
   );
 });
+
+const HEAD = 'import "ok.model.bs"\ntype Ask { id: int }\n';
+const from = (body, by = 'queue "q" as it: Ask') => `${HEAD}route a {\n  from ${by}\n  ${body}\n}`;
+const ROUTE = [
+  ['route a { log "x" }', '1:7: a route starts with `from`'],
+  [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post folder queue topic timer'],
+  [from('log "x"', 'queue "q"'), '4:3: say what arrives, as `from queue "q" as it: ItsType`'],
+  [from('do pay(it.id)', 'get "/{id}" as it: Ask'), '5:3: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
+  [from('let x = 1', 'post "/" as it: Ask'), '3:1: `a` may end without an answer: end it with `answer`, `reply`, `go` or `missing`'],
+  [
+    from('choose { when it.id > 1 { reply 1 } }', 'get "/" as it: Ask'),
+    '3:1: `a` may end without an answer: end it with `answer`, `reply`, `go` or `missing`',
+  ],
+  [from('reply 1', 'get "/{which}" as it: Ask'), '4:12: `which` is in the path, so what is asked has a field `which`'],
+  [from('reply 1'), '5:3: nobody waits for an answer here: `reply` is for `get` and `post`'],
+  [from('do len("x")'), '5:6: `do` is for a change or a task; this has no effect'],
+  [from('let x = forget(it.id)'), '5:11: `forget` answers with nothing: `do forget(…)`'],
+  [from('split x in it.id { }'), '5:14: `split` goes through a list, and this is int'],
+  [from('to queue "z" with it after "soon"'), '5:31: how long is written as a text: "30s", "10m", "1h" or "1d"'],
+  [from('to kew "z" with it'), '5:6: nothing is sent to `kew`: it is one of queue topic folder http'],
+  [from('log "x"', 'timer "1h" as it: Ask'), '4:22: a timer brings nothing with it'],
+  [
+    `${from('log "x"')}\nroute b { from queue "q" as it: Ask }`,
+    '7:1: `a` takes from queue "q" already, and a message goes to one route: send to a `topic` for each to have it',
+  ],
+  [from('to queue "z" with Ask { ids = 1 }'), '5:27: Ask has no `ids`; did you mean id?'],
+  [from('to queue "z" with Ask { }'), '5:21: Ask needs `id`: int'],
+];
+
+test('routes', () => {
+  writeFileSync(
+    join(dir, 'ok.model.bs'),
+    `${SHOP}change pay(which: int) -> int { update Order { total = 0 } where id == which }\nchange forget(which: int) { remove Order where id == which }`,
+  );
+  assert.deepEqual(
+    ROUTE.map(([source]) => say('bad.route.bs', source)),
+    ROUTE.map(([, wants]) => wants),
+  );
+});

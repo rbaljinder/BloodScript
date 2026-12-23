@@ -80,10 +80,11 @@ pub fn generate(home: str) -> Made needs { std.sys.Fs } fails { Stop } {
         put("$gen/$name", text)?
         keep.push(name.clone())
         made.files.push((name, x.file.clone()))
-        for part in ["page", "data", "route"] { if text.contains("bs.$part.") && !uses.contains(" $part ") { uses.push(" $part ") } }
+        for part in ["page", "data", "route", "web"] { if text.contains("bs.$part.") && !uses.contains(" $part ") { uses.push(" $part ") } }
     }
+    if uses.contains(" web ") && !uses.contains(" route ") { uses.push(" route ") }
     if uses.contains(" route ") && !uses.contains(" data ") { uses.push(" data ") }
-    for part in ["page", "data", "route"] {
+    for part in ["page", "data", "route", "web"] {
         if !uses.contains(" $part ") { continue }
         put("$gen/bs_$part.blood", read(if part == "page" { "$home/runtime/page.blood" } else { "$home/runtime/$part/$part.blood" })?)?
         keep.push("bs_$part.blood")

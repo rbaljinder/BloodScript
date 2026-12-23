@@ -1,0 +1,145 @@
+// What a route promises, over a real database: a message is handled whole or not at all, what it sends goes
+// with it, a failure is tried again and then given up, and a worker that dies loses nothing.
+import assert from 'node:assert/strict';
+import { execFile, spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const at = join(root, 'test/apps/route');
+const app = join(at, 'gen/app');
+const pg = process.env.BS_TEST_PG;
+const built = spawnSync(join(root, '.build/bs'), ['build', '--dev', '-o', 'gen/app'], { cwd: at, encoding: 'utf8' });
+assert.equal(built.status, 0, built.stdout + built.stderr);
+
+const order = (code, amount, ...lines) => JSON.stringify({ code, amount, lines: lines.map(([sku, count]) => ({ sku, count })) });
+
+for (const kind of ['sqlite', 'postgres']) {
+  const skip = kind === 'postgres' && !pg ? 'set BS_TEST_PG to a Postgres to run this' : false;
+  let made = 0;
+  /** A database of its own for one test, and the app over it. */
+  const fresh = () => {
+    const cwd = mkdtempSync(join(root, 'dist/route-'));
+    let db = join(cwd, 'app.db');
+    if (kind === 'postgres') {
+      const name = `bs_route_${process.pid}_${made++}`;
+      const r = spawnSync('psql', [pg, '-qc', `CREATE DATABASE ${name}`], { encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+      const url = new URL(pg);
+      url.pathname = `/${name}`;
+      db = url.href;
+    }
+    const run = (...words) => spawnSync(app, [db, ...words], { cwd, encoding: 'utf8', timeout: 60000 });
+    const say = (...words) => {
+      const r = run(...words);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      return r.stdout.trim().split('\n');
+    };
+    return { cwd, db, run, say };
+  };
+
+  test(`${kind}: one order, and all that comes of it`, { skip }, () => {
+    const { say } = fresh();
+    assert.deepEqual(say('put', 'orders', 'k1', order('abc', 200, ['tea', 1], ['none', 0], ['gift', 1], ['nails', 50])), ['true']);
+    assert.deepEqual(say('put', 'orders', 'k1', order('abc', 200)), ['false'], 'the same key is the same message');
+    say('put', 'orders', 'k2', order('small', 5));
+    say('put', 'orders', 'k3', order('nothing', 0, ['tea', 1]));
+    say('once');
+    const want = [
+      'sale abc 203',
+      'sale small 10',
+      'first: abc 203 t-abc c-k1',
+      'first: small 10 t-small c-k2',
+      'second: abc',
+      'split: many nails',
+      'split: tea',
+      'tick: tick',
+      'done queue:orders 3',
+      'done route:till_routes.first 2',
+      'done route:till_routes.second 2',
+      'done route:till_routes.tick 1',
+      'ready queue:late 2',
+    ];
+    assert.deepEqual(say('show'), want);
+    say('once');
+    assert.deepEqual(say('show'), want, 'nothing is handled twice, and an hour is an hour');
+    say('wait');
+    say('once');
+    assert.deepEqual(
+      say('show').filter((l) => l.startsWith('late')),
+      ['late: abc', 'late: small'],
+    );
+  });
+
+  test(`${kind}: what fails leaves nothing, and is tried again`, { skip }, () => {
+    const { say } = fresh();
+    say('put', 'orders', 'k', order('flaky', 1, ['tea', 1]));
+    say('once');
+    assert.deepEqual(say('show'), ['tick: tick', 'done route:till_routes.tick 1', 'ready queue:orders 1'], 'no sale, no message');
+    say('wait');
+    say('once');
+    const after = say('show');
+    assert.equal(after[0], 'sale flaky 6');
+    assert.ok(after.includes('first: flaky 6 t-flaky c-k'));
+  });
+
+  test(`${kind}: what keeps failing is given up, once`, { skip }, () => {
+    const { say, run } = fresh();
+    say('put', 'orders', 'k', order('hopeless', 1));
+    for (let i = 0; i < 5; i++) {
+      const r = run('once');
+      assert.equal(/it never works/.test(r.stderr), i < 3, `try ${i + 1}: ${r.stderr}`);
+      say('wait');
+    }
+    const show = say('show');
+    assert.deepEqual(
+      show.filter((l) => /hopeless|failed/.test(l)),
+      ['dead: hopeless c-k', 'orders: gave up on hopeless', 'failed queue:orders 1'],
+    );
+    assert.deepEqual(say('again'), ['1']);
+    assert.ok(say('show').includes('ready queue:orders 1'));
+  });
+
+  test(`${kind}: what can never work is not tried again`, { skip }, () => {
+    const { say, run } = fresh();
+    say('put', 'orders', 'a', order('refused', 1));
+    say('put', 'orders', 'b', '{"code":7}');
+    assert.match(run('once').stderr, /this is no Order, at byte/);
+    const show = say('show');
+    assert.ok(show.includes('failed queue:orders 2'), show.join('\n'));
+    assert.ok(show.includes('orders: gave up on refused'));
+  });
+
+  test(`${kind}: a worker that dies loses nothing and repeats nothing`, { skip }, () => {
+    const { say, run, cwd } = fresh();
+    say('put', 'orders', 'k', order('crash', 1, ['tea', 1]));
+    writeFileSync(join(cwd, 'crash'), '');
+    assert.notEqual(run('once').status, 0);
+    assert.deepEqual(
+      say('show').filter((l) => /sale|split|orders/.test(l)),
+      ['ready queue:orders 1'],
+    );
+    spawnSync('rm', [join(cwd, 'crash')]);
+    say('once');
+    assert.ok(say('show').includes('ready queue:orders 1'), 'it is that worker’s for a while yet');
+    say('wait');
+    say('once');
+    assert.deepEqual(
+      say('show').filter((l) => /sale|split|orders/.test(l)),
+      ['sale crash 6', 'split: tea', 'done queue:orders 1'],
+    );
+  });
+
+  test(`${kind}: workers side by side each take their own`, { skip }, async () => {
+    const { db, cwd, say } = fresh();
+    say('fill', '400');
+    const all = await Promise.all([1, 2, 3, 4].map(() => promisify(execFile)(app, [db, 'once'], { cwd })));
+    for (const r of all) assert.equal(r.stderr, '');
+    const seen = say('show').filter((l) => l.startsWith('many'));
+    assert.equal(seen.length, 400);
+    assert.equal(new Set(seen).size, 400);
+  });
+}

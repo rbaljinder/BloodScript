@@ -101,7 +101,7 @@ pub fn Code.model(mut p: Code) fails { bs.Problem } {
         if p.tree.text(s) == "prepare" { fail wrong(s.a, "`prepare` is what brings a database up to the model") }
         let result = if p.slot(n, 2) is .Type(t) { p.type_of(t)? } else { BOOL }
         if w == "change" && result != INT && p.slot(n, 2) is .Type(_) { fail wrong(s.a, "a change answers with an int, the id of the first row it adds or how many it changed, or with nothing") }
-        p.add_func(s, Func { name: p.tree.text(s), params, result, acts: true, written: true })?
+        p.add_func(s, Func { name: p.tree.text(s), params, result, acts: true, written: true, quiet: !(p.slot(n, 2) is .Type(_)) })?
     }
     p.bodies()?
 }
@@ -222,6 +222,10 @@ fn Code.touches(p: Code, e: u64) -> bool {
         .Not(of) | .Minus(of) => p.touches(of),
         .Two { op, a, b } => p.touches(a) || p.touches(b),
         .Pick { when, yes, no } => p.touches(when) || p.touches(yes) || p.touches(no),
+        .Make { first, count } => {
+            for i in 0..count { if p.touches(p.tree.attrs[first + i].value) { return true } }
+            false
+        }
         .Say { first, count } | .Call { first, count } => {
             for i in 0..count { if p.touches(p.tree.ids[first + i]) { return true } }
             false
@@ -231,7 +235,7 @@ fn Code.touches(p: Code, e: u64) -> bool {
 }
 
 fn Code.bind(p: Code, v: str, ty: u64) -> str {
-    if p.is_maybe(ty) { return "(if $v is .Some(some_) { ${p.bind("some_", p.base(ty))} } else { sql.null() })" }
+    if p.is_maybe(ty) { return "(if ({ let held_: ${p.blood_ty(ty)} = $v; held_ }) is .Some(some_) { ${p.bind("some_", p.base(ty))} } else { sql.null() })" }
     "sql.${if ty == INT { "int" } else if ty == NUM { "real" } else if ty == BOOL { "bool" } else { "text" }}($v)"
 }
 

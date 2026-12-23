@@ -41,6 +41,8 @@ pub enum Ex {
     Two { op: Op, a: u64, b: u64 }
     Pick { when: u64, yes: u64, no: u64 }
     Call { first: u64, count: u64 }
+    /// A record written out, `Order { id = 7 }`: `count` of `Tree.attrs` from `first`.
+    Make { first: u64, count: u64 }
 }
 
 @derive(Copy)
@@ -679,6 +681,19 @@ priv fn Parser.unary(mut p: Parser) -> u64 fails { Problem } {
                 let first = p.tree.ids.len()
                 for x in args { p.tree.ids.push(x) }
                 left = p.add(.Call { first, count: args.len() }, t.at.a, t.at.b)
+            } else if p.is("{") && word.byte(0) >= 'A' && word.byte(0) <= 'Z' {
+                p.pos += 1
+                let mine: Vec<Attr> = []
+                while !p.is("}") {
+                    let name = p.name()?
+                    p.want("=")?
+                    mine.push(Attr { name, value: p.expr(0)? })
+                    let _ = p.take(",")
+                }
+                p.want("}")?
+                let first = p.tree.attrs.len()
+                for a in mine { p.tree.attrs.push(a) }
+                left = p.add(.Make { first, count: mine.len() }, t.at.a, t.at.b)
             } else {
                 left = p.add(.Name, t.at.a, t.at.b)
             }
@@ -835,6 +850,15 @@ priv fn Tree.exp_json(t: Tree, id: u64, mut out: str) {
             out.push("{\"is\":\"call\",\"name\":${quoted(t.text(e.at))},\"args\":")
             t.exps_json(first, count, mut out)
         }
+        .Make { first, count } => {
+            out.push("{\"is\":\"make\",\"name\":${quoted(t.text(e.at))},\"fields\":{")
+            for i in 0..count {
+                let a = t.attrs[first + i]
+                out.push("${if i > 0 { "," } else { "" }}${quoted(t.text(a.name))}:")
+                t.exp_json(a.value, mut out)
+            }
+            out.push("}}")
+        }
         .Field { of, name } => {
             out.push("{\"is\":\"field\",\"name\":${quoted(t.text(name))},\"of\":")
             t.exp_json(of, mut out)
@@ -903,6 +927,7 @@ pub fn Language.types(lang: Language) -> str {
           | { is: 'name'; name: string }
           | { is: 'field'; name: string; of: Expr }
           | { is: 'call'; name: string; args: Expr[] }
+          | { is: 'make'; name: string; fields: Record<string, Expr> }
           | { is: 'not' | 'minus'; of: Expr }
           | { is: 'op'; op: string; a: Expr; b: Expr }
           | { is: 'pick'; when: Expr; yes: Expr; no: Expr };

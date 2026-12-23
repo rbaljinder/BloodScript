@@ -1,0 +1,2 @@
+/// What a route stands on: the table of messages.
+Package { name: "bloodscript-route", src: "." }

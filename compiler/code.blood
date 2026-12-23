@@ -58,6 +58,8 @@ pub struct Func {
     module: str = ""
     /// Its body is a language's own words, not an expression.
     written: bool = false
+    /// It answers with nothing.
+    quiet: bool = false
 }
 
 /// A component: `path` and `module` as a function's.
@@ -85,6 +87,9 @@ pub struct Code {
     may_act: bool = false
     /// Of a model alone.
     tables: Vec<Table> = []
+    /// Of a route file alone; `doing` while a step asks for an effect and not a value.
+    routes: Vec<Route> = []
+    doing: bool = false
 }
 
 pub const BUILTINS: str = " len join fixed group has starts "
@@ -335,7 +340,7 @@ fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
         let result = p.carry(c, f.result, to)
         let own = f.path.is_empty()
         p.funcs.push(Func {
-            name: f.name.clone(), params, result, at, acts: f.acts, mine: false,
+            name: f.name.clone(), params, result, at, acts: f.acts, quiet: f.quiet, mine: false,
             path: if own { "${from.name}.${blood_name(f.name)}" } else { f.path.clone() },
             module: if own && from.kind == "page" { from.name.clone() } else { "" },
         })
@@ -376,11 +381,15 @@ fn Code.carry(mut p: Code, from: Code, t: u64, to: Vec<u64>) -> u64 {
 fn Code.scope_of(p: Code, params: Vec<Field>, at: u64) -> Vec<Local> fails { bs.Problem } {
     let out: Vec<Local> = []
     for x in params {
-        if p.func(x.name).is_some() || is_builtin(x.name) { fail wrong(at, "`${x.name}` is already a function") }
+        if p.taken(x.name) { fail wrong(at, "`${x.name}` is already a function") }
         out.push(Local { name: x.name.clone(), ty: x.ty, place: blood_name(x.name) })
     }
     out
 }
+
+/// Whether a value may not be called this. What reaches outside is always called by its file's name too, so
+/// `orders` may be both a query and what it answered.
+fn Code.taken(p: Code, name: str) -> bool { if p.func(name) is .Some(f) { !p.funcs[f].acts || p.funcs[f].path.is_empty() } else { is_builtin(name) } }
 
 /// Whether record `r` holds `goal` without a list between them, which has no size.
 fn Code.holds(p: Code, r: u64, goal: u64, depth: u64) -> bool {
@@ -522,8 +531,32 @@ fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             }
         }
         .Call { first, count } => p.check_call(e, first, count, scope)?,
+        .Make { first, count } => p.check_make(e, first, count, scope)?,
     }
     p.ty[e] = ty
+}
+
+fn Code.check_make(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<Local>) -> u64 fails { bs.Problem } {
+    let at = p.tree.exps[e].at.a
+    let name = p.tree.text(p.tree.exps[e].at)
+    let found = p.records.find_index({ r => r.name == name && r.path != "-" })
+    let .Some(r) = found else { fail wrong(at, "there is no type `$name`${bs.near(name, [x.name.clone() for x in p.records])}") }
+    let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
+    let given: Vec<str> = []
+    for i in 0..count {
+        let a = p.tree.attrs[first + i]
+        let word = p.tree.text(a.name)
+        if given.contains(word) { fail wrong(a.name.a, "`$word` is given twice") }
+        p.check(a.value, scope)?
+        let .Some(k) = known.find_index({ x => x == word }) else { fail wrong(a.name.a, "$name has no `$word`${bs.near(word, known)}") }
+        let want = p.records[r].fields[k].ty
+        p.fits(a.value, want)?
+        given.push(word)
+    }
+    for f in p.records[r].fields {
+        if !given.contains(f.name) && !p.is_maybe(f.ty) { fail wrong(at, "$name needs `${f.name}`: ${p.ty_name(f.ty)}") }
+    }
+    p.intern(.Record(r))
 }
 
 fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<Local>) -> u64 fails { bs.Problem } {
@@ -569,6 +602,7 @@ fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<Local
         let want = p.funcs[f].params[i].ty
         p.fits(p.tree.ids[first + i], want)?
     }
+    if p.funcs[f].quiet && !p.doing { fail wrong(at, "`$name` answers with nothing: `do $name(…)`") }
     p.funcs[f].result
 }
 

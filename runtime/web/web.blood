@@ -1,0 +1,126 @@
+/// What a route on the web stands on: what was asked, what is answered, and posting to others.
+namespace bs.web
+
+/// What came with a request: the parts of its path, its query, and its body as a form or as JSON.
+pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value }
+
+/// A request this route cannot take, and why.
+pub struct Bad { say: str }
+
+priv fn header_is(req: http.Request, name: str, start: str) -> bool { std.text.ascii_lower_str(req.header(name) ?? "").starts_with(start) }
+
+pub fn ask(req: http.Request, names: Vec<str>) -> Ask fails { Bad } {
+    let path: Vec<(str, str)> = []
+    for i in 0..names.len() { path.push((names[i].clone(), req.param(i) ?? "")) }
+    let given = http.Form.parse(std.bytes.to_str(req.query()) ?? "")
+    let body = std.json.Value.Null
+    if req.method() is .Post {
+        if header_is(req, "content-type", "application/json") {
+            body = try { std.json.decode_value_bytes(req.body_bytes(), 32)? } catch { std.json.Bad { at, .. } => fail Bad { say: "the body is not JSON, at byte $at" } }
+        } else {
+            for x in http.Form.parse(std.bytes.to_str(req.body_bytes()) ?? "") { given.push(x.clone()) }
+        }
+    }
+    Ask { path, given, body }
+}
+
+/// A field as text: from the path, then the body, then the query.
+pub fn Ask.find(a: Ask, name: str) -> Option<str> {
+    for x in a.path { if x.0 == name { return .Some(x.1.clone()) } }
+    let held = try { a.body.get(name)? } catch { _ => std.json.Value.Null }
+    match held {
+        .Null => {}
+        .Str { value } => return .Some(value.clone()),
+        other => return .Some(std.json.encode(other)),
+    }
+    for x in a.given { if x.0 == name && !x.1.is_empty() { return .Some(x.1.clone()) } }
+    Option<str>.None
+}
+
+pub fn there<T: std.Clone>(v: Option<T>, name: str) -> T fails { Bad } { match v { .Some(x) => x.clone(), .None => fail Bad { say: "`$name` is missing" } } }
+
+pub fn Ask.text(a: Ask, name: str) -> Option<str> { a.find(name) }
+
+pub fn Ask.int(a: Ask, name: str) -> Option<i64> fails { Bad } {
+    let .Some(s) = a.find(name) else { return Option<i64>.None }
+    .Some(try { std.num.parse_i64(s.trim())? } catch { _ => fail Bad { say: "`$name` is a whole number" } })
+}
+
+pub fn Ask.num(a: Ask, name: str) -> Option<f64> fails { Bad } {
+    let .Some(s) = a.find(name) else { return Option<f64>.None }
+    .Some(try { std.num.parse_f64(s.trim())? } catch { _ => fail Bad { say: "`$name` is a number" } })
+}
+
+/// A box that is not ticked sends nothing, so nothing is false.
+pub fn Ask.bool(a: Ask, name: str) -> Option<bool> { .Some(match a.find(name) ?? "" { "" | "false" | "0" | "off" => false, _ => true }) }
+
+pub fn Ask.json<T: std.Json>(a: Ask, name: str) -> Option<T> fails { Bad } {
+    let held = try { a.body.get(name)? } catch { _ => return Option<T>.None }
+    if held is .Null { return Option<T>.None }
+    .Some(try { std.json.decode<T>(std.json.encode(held))? } catch { std.json.Bad { .. } => fail Bad { say: "`$name` is not of the shape this takes" } })
+}
+
+/// What a request is known by. A caller may give the correlation, as `X-Correlation-Id`.
+pub fn message(req: http.Request, names: Vec<str>) -> bs.route.Message needs { std.sys.Random, std.sys.Clock } {
+    let id = "web:${try { std.text.to_hex(std.sys.Random.bytes(16)?) } catch { _ => "${std.sys.Clock.now()}" }}"
+    let given = req.header("x-correlation-id") ?? ""
+    let headers: Vec<bs.route.Header> = []
+    for n in names { if req.header(n) is .Some(value) { headers.push(bs.route.Header { name: n.clone(), value }) } }
+    let known = !given.is_empty() && given.len() <= 200
+    bs.route.Message { correlation: if known { given } else { id.clone() }, id, headers }
+}
+
+/// Whether a post came from a page of this site, or from no browser at all.
+pub fn own(req: http.Request) -> bool {
+    match req.header("sec-fetch-site") ?? "" {
+        "same-origin" | "none" => true,
+        "" => match req.header("origin") {
+            .None => true,
+            .Some(from) => from.ends_with("://${req.header("host") ?? ""}"),
+        },
+        _ => false,
+    }
+}
+
+priv fn escaped(s: str) -> str { s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;") }
+
+/// A whole page around what a component drew.
+pub fn page(status: i64, title: str, sheet: str, body: std.bytes.Bytes) -> http.Response {
+    let out = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>${escaped(title)}</title>"
+    if !sheet.is_empty() { out.push("<link rel=\"stylesheet\" href=\"${escaped(sheet)}\">") }
+    out.push("</head><body>")
+    out.push(body.to_str() ?? "")
+    out.push("</body></html>")
+    http.Response.text(status.to_u16(), move out).with_content_type("text/html; charset=utf-8")
+}
+
+pub fn reply(status: i64, body: str) -> http.Response { http.Response.text(status.to_u16(), body.clone()).with_content_type("application/json") }
+
+pub fn go(to: str) -> http.Response { http.Response.text(303, "").with_header("Location", to) }
+
+pub fn plain(status: u16, say: str) -> http.Response { http.Response.text(status, say.clone()) }
+
+/// A file of a folder that is served as it is.
+pub fn file(dir: str, name: str) -> http.Response needs { std.sys.Fs } {
+    if name.is_empty() || name.contains("..") || name.starts_with(".") || name.contains("/.") || name.contains("\\") { return plain(404, "There is no such file.") }
+    let kinds = [(".css", "text/css; charset=utf-8"), (".js", "text/javascript; charset=utf-8"), (".svg", "image/svg+xml"), (".png", "image/png"), (".jpg", "image/jpeg"), (".webp", "image/webp"), (".woff2", "font/woff2"), (".wasm", "application/wasm"), (".html", "text/html; charset=utf-8"), (".json", "application/json"), (".txt", "text/plain; charset=utf-8")]
+    let kind = "application/octet-stream"
+    for k in kinds { if name.ends_with(k.0) { kind = k.1.clone() } }
+    let bytes = try { std.sys.Fs.read("$dir/$name")? } catch { _ => return plain(404, "There is no such file.") }
+    http.Response.bytes(200, move bytes).with_content_type(kind)
+}
+
+/// Posts a message, with a key the receiver can know a second copy by.
+pub fn post(m: bs.route.Message) needs { http.Client } fails { bs.route.Failed } {
+    let r = try {
+        let r = http.ClientRequest.post(m.to).with_json_body(m.body).with_header("Idempotency-Key", m.id)?.with_header("X-Correlation-Id", m.correlation)?
+        for h in m.headers { r = r.with_header(h.name, h.value)? }
+        r
+    } catch { _ => fail bs.route.Failed { say: "a header this message has cannot be sent", again: false } }
+    let said = try {
+        http.Client.execute(r)?.status
+    } catch {
+        _ => fail bs.route.Failed { say: "${m.to} does not answer" },
+    }
+    if said < 200 || said > 299 { fail bs.route.Failed { say: "${m.to} answered $said", again: said >= 500 || said == 408 || said == 425 || said == 429 } }
+}
