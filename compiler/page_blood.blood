@@ -206,7 +206,7 @@ fn Code.draw_all(p: Code, mut d: Draw, first: u64, count: u64) {
 }
 
 fn Code.draw(p: Code, mut d: Draw, n: u64) {
-    let line = bs.line_of(p.tree.src, p.tree.nodes[n].word.a)
+    let line = p.line(p.tree.nodes[n].word.a)
     if line != d.at {
         d.flush()
         d.out.push("//# $line\n")

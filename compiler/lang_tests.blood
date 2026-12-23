@@ -24,6 +24,12 @@ test "a language's own mistakes are placed too" {
     assert said("language a\nstart top\ntop x = b:{nod}\ntop y = c:{node}\nnode z =\n", "") == "31: no word is in the group `nod`; did you mean node?"
 }
 
+test "a line cut short is a mistake and not a crash" {
+    for line in ["top", "top x", "top x = y:", "top x = y:{", "top x = y:{top", "top x = [", "top x = [y", "top x = [y:", "top x = [y:{"] {
+        assert !said("language a\nstart top\n$line", "").contains("[]")
+    }
+}
+
 test "deep nesting is refused, not crashed on" {
     let src = "form a { = "
     for _ in 0..5000 { src.push("(") }
@@ -48,4 +54,55 @@ test "a flag is there when its word is on the same line" {
     assert got.contains("\"word\":\"unique\",\"at\":33,\"of\":\"bool\"}")
     assert got.contains("\"of\":\"text\",\"indexed\":true}")
     assert said("language a\nstart top\ntop x = y:flag\n", "") == "29: a flag is there or not, so it is written [y:flag]"
+}
+
+priv const NOTE: str = "language note\nstart top\ntop note = name:name given:params body:{line}\nline _ = [loud:flag] value:expr attrs:attrs\nline gap =\n\n"
+
+/// What `src` is written as, the runs of space in it as one.
+priv fn wrote(writing: str, src: str) -> str {
+    try {
+        let lang = Language.read("$NOTE$writing")?
+        let out = ""
+        for w in lang.written(lang.parse(src)?) { out.push("${w.kind}: ${w.text} ") }
+        std.text.join([x.clone() for x in out.replace("\n", " ").split(" ") if !x.is_empty()], " ")
+    } catch { Problem { at, say } => "$at: $say" }
+}
+
+test "a word is written out with what its slots hold" {
+    assert wrote("write note as page { component $$Name($$given) { $$each _ in body { $$word \"$$note.name $$word\" } } }", "note a_b(x: [int?], y: text) { one 1 two 2 }")
+        == "page: component AB(x: [int?], y: text) { one \"a_b one\" two \"a_b two\" }"
+    assert wrote("write note as page { $$body }\nwrite _ as page { $${Word}_ = $$value * 2 $$attrs }\nwrite gap as page { hr }", "note a() { one b + 1 two !c x=1 y=\"{d}\" gap }")
+        == "page: One_ = (b + 1) * 2 Two_ = (!c) * 2 x=1 y=\"{d}\" hr"
+}
+
+test "a value in a text is a hole, and a text there is its own words" {
+    assert wrote("write note as rules { $$each _ in body { \"so: $$value.\" } }", "note a() { one b.c two \"x {y} \\\"z\\\"\" }") == "rules: \"so: {b.c}.\" \"so: x {y} \\\"z\\\".\""
+}
+
+test "a language says what is there and what is not" {
+    let loud = "write note as rules { $$each _ in body with \";\" { $$if loud { A } $$else $$if value == 1 { B } $$else { C } } }"
+    assert wrote(loud, "note a() { one loud 1 two 1 gap three 2 }") == "rules: A;B;C"
+}
+
+test "what a language writes is held to its words" {
+    let at = "${NOTE.len()}: "
+    assert wrote("write note as page { $$nam }", "") == "${NOTE.len() + 21}: there is no slot `nam` here; did you mean name?"
+    assert wrote("write note as page { $$body }", "") == "${NOTE.len() + 21}: `_` may be in this block, and nothing says what it writes: add `write _ as page { … }`"
+    assert wrote("write _ as page { a }", "") == "${at}nothing says what a word of `top` writes, and that is where a source starts"
+    assert wrote("write note as page { $$each _ in name { } }", "") == "${NOTE.len() + 32}: `name` is not a block"
+    assert wrote("write note as page { \"$$body\" }", "") == "${NOTE.len() + 22}: `body` is a block, which does not go in a text"
+    assert wrote("write note as page { $$if name { } }", "") == "${NOTE.len() + 25}: `name` is always there: ask what it is, as `$$if name == …`"
+    assert wrote("write note as model { }\nwrite note as route { }", "") == "${at}a language writes a model or routes, not both: each has a `prepare` of its own"
+}
+
+test "what was written says where it came from" {
+    let made = try {
+        let lang = Language.read("${NOTE}write note as page { p $$name }")?
+        let src = "\n note who() { }"
+        let w = lang.written(lang.parse(src)?)
+        let here = origin(w[0].from, (w[0].text.find("who") ?? 0) + 1)
+        let p = origin(w[0].from, w[0].text.find("p") ?? 0)
+        if here is .Some(a) && p is .Some(b) { "${a.src} ${a.exact} ${b.src} ${b.exact} ${b.by - NOTE.len()}" } else { "nothing" }
+    } catch { Problem { say, .. } => say.clone() }
+    assert made == "8 true 2 false 21"
 }

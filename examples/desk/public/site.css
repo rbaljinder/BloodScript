@@ -1,0 +1,4 @@
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; color: #1c1c1c; }
+label { display: block; margin: 0.8rem 0; }
+input { display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 0.4rem; }
+td, th { text-align: left; padding: 0.3rem 1rem 0.3rem 0; vertical-align: top; }

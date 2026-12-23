@@ -694,7 +694,6 @@ pub fn Code.model_blood(mut p: Code, space: str, file: str) -> str fails { bs.Pr
         let acts = ""
         let scope = p.scope_of(p.funcs[f].params.clone(), s.a)?
         p.acts(mut acts, first, count, if gives { p.first_add(first, count) } else { Option<u64>.None }, scope, "    ")?
-        let name = blood_name(p.funcs[f].name)
         let result = if gives { " -> i64" } else { "" }
         let names: Vec<str> = [blood_name(x.name) for x in p.funcs[f].params]
         let last = if gives { if p.first_add(first, count).is_some() { "    done_\n" } else { "    count_\n" } } else { "" }

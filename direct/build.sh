@@ -18,7 +18,7 @@ fi
 mkdir "$src"
 (cd "$from" && git archive HEAD) | tar -x -C "$src"
 mkdir "$src/pkg/bs"
-for name in lang code value page page_blood react rules model route files fold; do
+for name in lang write code value page page_blood react rules model route files fold; do
   cp "$here/compiler/$name.blood" "$src/pkg/bs/"
 done
 cp "$here/runtime/page.blood" "$src/pkg/bs/runtime_page.blood"

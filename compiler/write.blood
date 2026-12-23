@@ -1,0 +1,571 @@
+/// What a language of your own means: for each of its words, what it writes in a language that is here.
+///
+///     write form as page {
+///       component $Name(it: $Name) {
+///         $each field in body { label { $label  input name="$name" } }
+///       }
+///     }
+///
+/// `$name` is a slot of the word, and `$Name` the same with a capital. A source in the language is written out
+/// this way and then read as any page or model is, so it is typed by the same checks, and nothing is run to
+/// build it. Each piece keeps where it came from, so a mistake is placed in the source that was written.
+namespace bs
+
+/// The languages a language can write.
+pub const TARGETS: str = " rules page model route "
+
+pub struct Writing { word: str, rule: u64, kind: str, at: u64, bits: Vec<Bit> }
+
+/// A slot of the word at `up` words out from the innermost.
+@derive(Copy)
+pub struct Ref { up: u64, slot: u64, at: u64 }
+
+pub enum Bit {
+    Plain { text: str, at: u64 }
+    /// The word itself, which matters for a word that may be any, `_`.
+    Word { up: u64, big: bool, quoted: bool }
+    Slot { of: Ref, big: bool, quoted: bool }
+    /// Every statement of a block, each by what its own word writes.
+    All { of: Ref }
+    Each { of: Ref, rule: u64, with: str, bits: Vec<Bit> }
+    If { of: Ref, not: bool, equals: Option<str>, yes: Vec<Bit>, no: Vec<Bit> }
+}
+
+// ── Reading ─────────────────────────────────────────────────────────────────
+
+/// The end of the block that opens at `at`, reading over texts and comments.
+priv fn block_end(src: str, at: u64) -> u64 fails { Problem } {
+    let depth: u64 = 0
+    let i = at
+    while i < src.len() {
+        let c = src.byte(i)
+        if c == '"' {
+            i = text_end(src, i)?
+            continue
+        }
+        if c == '/' && i + 1 < src.len() && src.byte(i + 1) == '/' {
+            while i < src.len() && src.byte(i) != '\n' { i += 1 }
+            continue
+        }
+        if c == '{' { depth += 1 }
+        if c == '}' {
+            depth -= 1
+            if depth == 0 { return i + 1 }
+        }
+        i += 1
+    }
+    fail Problem { at, say: "this { has no closing }" }
+}
+
+/// Takes `write WORD as KIND {…}` out of a language's source, and leaves blank lines so the rest stands where it did.
+priv fn take_writings(src: str) -> (str, Vec<(u64, u64, u64)>) fails { Problem } {
+    let rest = std.bytes.Bytes.new()
+    let found: Vec<(u64, u64, u64)> = []
+    let at: u64 = 0
+    while at < src.len() {
+        let end = src.find_from("\n", at) ?? src.len()
+        // A group may be called `write` too, and its words have a `=` where this has `as`.
+        if src[at..end].starts_with("write ") && src[at..end].contains(" as ") && src[at..end].contains("{") {
+            let open = src.find_from("{", at) ?? end
+            let past = block_end(src, open)?
+            found.push((at, open, past))
+            for i in at..past { rest.push_byte(if src.byte(i) == '\n' { '\n' } else { ' ' }) }
+            at = past
+            continue
+        }
+        for i in at..std.num.min(end + 1, src.len()) { rest.push_byte(src.byte(i)) }
+        at = end + 1
+    }
+    (rest.to_str() ?? "", found)
+}
+
+/// Where a template stands: the words around it, innermost last, and the optional slots known to be there.
+priv struct Around { rules: Vec<u64>, sure: Vec<(u64, u64)> = [] }
+
+priv struct Reader { src: str, at: u64, end: u64, kind: str, needs: Vec<(str, str, u64)> = [] }
+
+priv fn read_writings(mut lang: Language, src: str, found: Vec<(u64, u64, u64)>) fails { Problem } {
+    let needs: Vec<(str, str, u64)> = []
+    for f in found {
+        let toks = lex(src, f.0, f.1)?
+        let said: Vec<str> = [src[t.at.a..t.at.b].clone() for t in toks]
+        // `=` is a word too: the statement that is only a value.
+        if said.len() != 5 || said[2] != "as" { fail Problem { at: f.0, say: "what a word writes is said as `write WORD as KIND { … }`" } }
+        let word = said[1].clone()
+        let kind = said[3].clone()
+        if !TARGETS.contains(" $kind ") { fail Problem { at: toks[3].at.a, say: "a language writes one of ${TARGETS.trim()}, not `$kind`" } }
+        let rule = lang.only(word, "", toks[1].at.a)?
+        for w in lang.writes { if w.rule == rule && w.kind == kind { fail Problem { at: f.0, say: "`$word` already writes $kind" } } }
+        let r = Reader { src: src.clone(), at: f.1 + 1, end: f.2 - 1, kind: kind.clone() }
+        let around = Around { rules: [rule] }
+        let bits = r.bits(lang, mut around)?
+        for n in r.needs { needs.push(n.clone()) }
+        lang.writes.push(Writing { word, rule, kind, at: f.0, bits })
+    }
+    for n in needs {
+        for r in 0..lang.rules.len() {
+            if lang.rules[r].group == n.0 && !lang.writes.any({ w => w.rule == r && w.kind == n.1 }) {
+                fail Problem { at: n.2, say: "`${lang.rules[r].word}` may be in this block, and nothing says what it writes: add `write ${lang.rules[r].word} as ${n.1} { … }`" }
+            }
+        }
+    }
+    if !lang.writes.is_empty() {
+        let kinds: Vec<str> = [w.kind.clone() for w in lang.writes if lang.rules[w.rule].group == lang.start]
+        if kinds.is_empty() { fail Problem { at: found[0].0, say: "nothing says what a word of `${lang.start}` writes, and that is where a source starts" } }
+        if kinds.contains("model") && kinds.contains("route") { fail Problem { at: found[0].0, say: "a language writes a model or routes, not both: each has a `prepare` of its own" } }
+    }
+}
+
+/// The one rule of a word, in `group` when that is known.
+priv fn Language.only(lang: Language, word: str, group: str, at: u64) -> u64 fails { Problem } {
+    let hits: Vec<u64> = [i for i in 0..lang.rules.len() if lang.rules[i].word == word && (group.is_empty() || lang.rules[i].group == group)]
+    if hits.is_empty() {
+        let known: Vec<str> = [r.word.clone() for r in lang.rules if group.is_empty() || r.group == group]
+        fail Problem { at, say: "there is no word `$word`${if group.is_empty() { "" } else { " in `$group`" }}${near(word, known)}" }
+    }
+    if hits.len() > 1 { fail Problem { at, say: "`$word` is a word of more than one group, so this cannot say which it means" } }
+    hits[0]
+}
+
+priv fn Reader.word(mut r: Reader) -> str {
+    let a = r.at
+    while r.at < r.end && (letter(r.src.byte(r.at)) || digit(r.src.byte(r.at))) { r.at += 1 }
+    r.src[a..r.at].clone()
+}
+
+priv fn Reader.space(mut r: Reader) { while r.at < r.end && (r.src.byte(r.at) == ' ' || r.src.byte(r.at) == '\n') { r.at += 1 } }
+
+priv fn Reader.lit(mut r: Reader, mark: str) -> bool {
+    let yes = r.at + mark.len() <= r.end && r.src[r.at..r.src.floor_char_boundary(r.at + mark.len())] == mark
+    if yes { r.at += mark.len() }
+    yes
+}
+
+/// What the block that opens here holds, and steps past it.
+priv fn Reader.block(mut r: Reader, lang: Language, around: Around) -> Vec<Bit> fails { Problem } {
+    r.space()
+    if r.at >= r.end || r.src.byte(r.at) != '{' { fail Problem { at: r.at, say: "expected a { here" } }
+    let past = block_end(r.src, r.at)?
+    let inner = Reader { src: r.src.clone(), at: r.at + 1, end: past - 1, kind: r.kind.clone() }
+    let mine = Around { rules: around.rules.clone(), sure: around.sure.clone() }
+    let out = inner.bits(lang, mut mine)?
+    for n in inner.needs { r.needs.push(n.clone()) }
+    r.at = past
+    // The space just inside the braces is for whoever reads them, so `{ _too }` can follow a name.
+    if !out.is_empty() && out[0] is .Plain { text, at } {
+        let kept = text.trim_start()
+        out[0] = .Plain { text: kept.clone(), at: at + text.len() - kept.len() }
+    }
+    let last = out.len()
+    if last > 0 && out[last - 1] is .Plain { text, at } { out[last - 1] = .Plain { text: text.trim_end().clone(), at } }
+    out
+}
+
+priv fn Reader.bits(mut r: Reader, lang: Language, mut around: Around) -> Vec<Bit> fails { Problem } {
+    let out: Vec<Bit> = []
+    // 1 for a text being read, 2 for a brace or a hole in a text.
+    let deep: Vec<u8> = []
+    let from = r.at
+    while r.at < r.end {
+        let c = r.src.byte(r.at)
+        let in_text = !deep.is_empty() && deep[deep.len() - 1] == 1
+        if c == '\\' && in_text {
+            r.at += 2
+            continue
+        }
+        if c == '/' && !in_text && r.at + 1 < r.end && r.src.byte(r.at + 1) == '/' {
+            if r.at > from { out.push(.Plain { text: r.src[from..r.at].clone(), at: from }) }
+            while r.at < r.end && r.src.byte(r.at) != '\n' { r.at += 1 }
+            from = r.at
+            continue
+        }
+        if c == '"' { if in_text { let _ = (try deep.pop()).ok() } else { deep.push(1) } }
+        if c == '{' { deep.push(2) }
+        if c == '}' && !in_text { let _ = (try deep.pop()).ok() }
+        if c != '$' {
+            r.at += 1
+            continue
+        }
+        if r.at > from { out.push(.Plain { text: r.src[from..r.at].clone(), at: from }) }
+        out.push(r.hole(lang, mut around, in_text)?)
+        from = r.at
+    }
+    if r.end > from { out.push(.Plain { text: r.src[from..r.end].clone(), at: from }) }
+    out
+}
+
+/// `$name`, `${name}` or `$form.name`, already past the `$`.
+priv fn Reader.named(mut r: Reader, lang: Language, around: Around, at: u64) -> (Option<Ref>, bool, u64) fails { Problem } {
+    let wrapped = r.lit("{")
+    let said = r.word()
+    if said.is_empty() { fail Problem { at, say: "after a $$ comes a slot's name, `each` or `if`" } }
+    let big = said.byte(0) >= 'A' && said.byte(0) <= 'Z'
+    let name = if big { "${std.text.ascii_lower_str(said[0..1].clone())}${said[1..said.len()]}" } else { said.clone() }
+    let n = around.rules.len()
+    let up: u64 = 0
+    let hit: Option<Ref> = .None
+    let own = false
+    while up < n && hit.is_none() && !own {
+        let rule = lang.rules[around.rules[n - 1 - up]]
+        if rule.slots.find_index({ s => s.name == name }) is .Some(slot) { hit = .Some(Ref { up, slot, at }) } else if name == "word" && rule.word == "_" { own = true } else { up += 1 }
+    }
+    if hit.is_none() && !own {
+        // The name of a word around this one, and then its slot.
+        for k in 0..n {
+            let rule = lang.rules[around.rules[n - 1 - k]]
+            if rule.word == name && r.lit(".") {
+                let slot = r.word()
+                let .Some(s) = rule.slots.find_index({ x => x.name == slot }) else { fail Problem { at, say: "`$name` has no slot `$slot`${near(slot, [x.name.clone() for x in rule.slots])}" } }
+                hit = .Some(Ref { up: k, slot: s, at })
+                break
+            }
+        }
+    }
+    if hit.is_none() && !own {
+        let known: Vec<str> = []
+        for x in around.rules { for s in lang.rules[x].slots { known.push(s.name.clone()) } }
+        fail Problem { at, say: "there is no slot `$name` here${near(name, known)}" }
+    }
+    if wrapped && !r.lit("}") { fail Problem { at, say: "this $${ has no closing }" } }
+    (hit, big, up)
+}
+
+priv fn Around.rule_of(a: Around, of: Ref) -> u64 { a.rules[a.rules.len() - 1 - of.up] }
+
+priv fn Around.slot(a: Around, lang: Language, of: Ref) -> SlotRule {
+    let s = lang.rules[a.rule_of(of)].slots[of.slot]
+    SlotRule { name: s.name.clone(), kind: s.kind.clone(), optional: s.optional }
+}
+
+/// Counted from the outermost word, which a deeper one does not change.
+priv fn Around.key(a: Around, of: Ref) -> (u64, u64) { (a.rules.len() - 1 - of.up, of.slot) }
+
+priv fn Reader.hole(mut r: Reader, lang: Language, mut around: Around, in_text: bool) -> Bit fails { Problem } {
+    let at = r.at
+    r.at += 1
+    if !in_text && r.lit("each ") { return r.each(lang, around, at)? }
+    if !in_text && r.lit("if ") { return r.choice(lang, around, at)? }
+    if !in_text && r.lit("else") { fail Problem { at, say: "this `$$else` follows no `$$if`" } }
+    let (hit, big, up) = r.named(lang, around, at)?
+    let .Some(of) = hit else { return .Word { up, big, quoted: in_text } }
+    let s = around.slot(lang, of)
+    if s.optional && !(s.kind is .Flag) && !around.sure.contains(around.key(of)) { fail Problem { at, say: "`${s.name}` may be missing: read it inside `$$if ${s.name} { … }`" } }
+    match s.kind {
+        .Name => {}
+        .Nodes(group) => {
+            if in_text { fail Problem { at, say: "`${s.name}` is a block, which does not go in a text" } }
+            r.needs.push((group.clone(), r.kind.clone(), at))
+            return .All { of }
+        }
+        .Exp => if big { fail Problem { at, say: "`${s.name}` is a value, and only a name has a capital" } },
+        _ => if in_text || big { fail Problem { at, say: "`${s.name}` does not go here: only a name or a value goes in a text or has a capital" } },
+    }
+    .Slot { of, big, quoted: in_text }
+}
+
+/// `$each field in body [with ","] { … }`
+priv fn Reader.each(mut r: Reader, lang: Language, around: Around, at: u64) -> Bit fails { Problem } {
+    r.space()
+    let word_at = r.at
+    let word = if r.lit("=") { "=" } else { r.word() }
+    r.space()
+    if !r.lit("in ") { fail Problem { at: r.at, say: "a block is gone through as `$$each WORD in SLOT { … }`" } }
+    r.space()
+    let slot_at = r.at
+    let (hit, _, _) = r.named(lang, around, slot_at)?
+    let .Some(of) = hit else { fail Problem { at: slot_at, say: "a word is not a block" } }
+    let s = around.slot(lang, of)
+    let .Nodes(group) = s.kind else { fail Problem { at: slot_at, say: "`${s.name}` is not a block" } }
+    let rule = lang.only(word, group, word_at)?
+    r.space()
+    let with = ""
+    if r.lit("with ") {
+        r.space()
+        let a = r.at
+        if a >= r.end || r.src.byte(a) != '"' { fail Problem { at: a, say: "what goes between is a text, as in `with \", \"`" } }
+        r.at = text_end(r.src, a)?
+        with = unescape(r.src[a + 1..r.at - 1].clone())
+    }
+    let inner = Around { rules: around.rules.clone(), sure: around.sure.clone() }
+    inner.rules.push(rule)
+    // A block that may be missing is gone through as an empty one.
+    .Each { of, rule, with, bits: r.block(lang, inner)? }
+}
+
+/// `$if required { … }`, `$if !label { … }` or `$if of == int { … } $else { … }`
+priv fn Reader.choice(mut r: Reader, lang: Language, around: Around, at: u64) -> Bit fails { Problem } {
+    r.space()
+    let not = r.lit("!")
+    let slot_at = r.at
+    let (hit, _, _) = r.named(lang, around, slot_at)?
+    let .Some(of) = hit else { fail Problem { at: slot_at, say: "`$$if` asks about a slot" } }
+    let s = around.slot(lang, of)
+    r.space()
+    let equals: Option<str> = .None
+    if r.lit("==") || r.lit("!=") {
+        not = r.src.byte(r.at - 2) == '!'
+        let open = r.src.find_from("{", r.at) ?? r.end
+        equals = .Some(tight(r.src[r.at..std.num.min(open, r.end)].clone()).clone())
+        r.at = std.num.min(open, r.end)
+        if s.kind is .Nodes(_) || s.kind is .Params || s.kind is .Attrs { fail Problem { at: slot_at, say: "`${s.name}` holds more than one thing, so it equals nothing" } }
+    } else if !s.optional {
+        fail Problem { at: slot_at, say: "`${s.name}` is always there: ask what it is, as `$$if ${s.name} == …`" }
+    }
+    let sure = Around { rules: around.rules.clone(), sure: around.sure.clone() }
+    let none = Around { rules: around.rules.clone(), sure: around.sure.clone() }
+    if s.optional { if not { none.sure.push(around.key(of)) } else { sure.sure.push(around.key(of)) } }
+    let yes = r.block(lang, sure)?
+    let no: Vec<Bit> = []
+    let back = r.at
+    r.space()
+    if r.lit("$$else") {
+        r.space()
+        if r.src.byte(std.num.min(r.at, r.src.len() - 1)) == '$' {
+            let next = r.at
+            r.at += 1
+            if !r.lit("if ") { fail Problem { at: next, say: "after `$$else` comes a block or `$$if`" } }
+            no.push(r.choice(lang, none, next)?)
+        } else {
+            no = r.block(lang, none)?
+        }
+    } else {
+        r.at = back
+    }
+    .If { of, not, equals, yes, no }
+}
+
+/// A text with no spaces, to compare what was written and not how.
+priv fn tight(s: str) -> str { s.replace(" ", "").replace("\n", "") }
+
+// ── Writing ─────────────────────────────────────────────────────────────────
+
+/// Where a run of what was written came from. `exact` is a copy of the source, byte for byte; what is not was
+/// written by the language, at `by`, for the word at `src`.
+@derive(Copy)
+pub struct From { at: u64, src: u64, exact: bool, by: u64 }
+
+pub struct Written { kind: str, text: str, from: Vec<From> }
+
+priv fn Written.keep(mut w: Written, t: Tree, a: u64, b: u64) {
+    w.from.push(From { at: w.text.len(), src: a, exact: true, by: 0 })
+    w.text.push(t.src[a..b])
+}
+
+priv fn Written.add(mut w: Written, s: str, src: u64, by: u64) {
+    if s.is_empty() { return }
+    w.from.push(From { at: w.text.len(), src, exact: false, by })
+    w.text.push(s)
+}
+
+/// What a source in a language of one's own is written as: one text for each kind, in the order they are first said.
+/// The types and functions written in the source itself go first.
+pub fn Language.written(lang: Language, t: Tree) -> Vec<Written> {
+    let out: Vec<Written> = []
+    for w in lang.writes {
+        if lang.rules[w.rule].group != lang.start || out.any({ x => x.kind == w.kind }) { continue }
+        let one = Written { kind: w.kind.clone(), text: "", from: [] }
+        for i in 0..t.top.len() {
+            let n = t.nodes[t.top[i]]
+            if n.rule >= lang.own {
+                if out.is_empty() && lang.rules[n.rule].word != "import" {
+                    let end = if i + 1 < t.top.len() { t.nodes[t.top[i + 1]].word.a } else { t.src.len() }
+                    one.keep(t, n.word.a, end)
+                    one.add("\n", n.word.a, 0)
+                }
+                continue
+            }
+            t.write_node(lang, t.top[i], [], mut one)
+            one.add("\n", n.word.a, 0)
+        }
+        out.push(move one)
+    }
+    out
+}
+
+priv fn Tree.write_node(t: Tree, lang: Language, id: u64, above: Vec<u64>, mut w: Written) {
+    for x in lang.writes {
+        if x.rule != t.nodes[id].rule || x.kind != w.kind { continue }
+        // What a word writes sees that word and no further out, as it is written once for wherever the word is.
+        t.write(lang, x.bits, [id], mut w)
+    }
+}
+
+priv fn Tree.held(t: Tree, nodes: Vec<u64>, of: Ref) -> Value { t.slots[t.nodes[nodes[nodes.len() - 1 - of.up]].first + of.slot] }
+
+priv fn Tree.write(t: Tree, lang: Language, bits: Vec<Bit>, nodes: Vec<u64>, mut w: Written) {
+    let here = t.nodes[nodes[nodes.len() - 1]].word.a
+    for b in bits {
+        match b {
+            .Plain { text, at } => w.add(text, here, at),
+            .Word { up, big, .. } => {
+                let s = t.nodes[nodes[nodes.len() - 1 - up]].word
+                if big { w.add(upper(t.text(s)), s.a, 0) } else { w.keep(t, s.a, s.b) }
+            }
+            .Slot { of, big, quoted } => match t.held(nodes, of) {
+                .Name(s) => if big { w.add(upper(t.text(s)), s.a, of.at) } else { w.keep(t, s.a, s.b) },
+                .Exp(e) => if quoted { t.write_quoted(e, of.at, mut w) } else { t.write_exp(e, of.at, mut w) },
+                .Type(y) => t.write_type(y, here, of.at, mut w),
+                .Params { first, count } => for i in 0..count {
+                    let x = t.params[first + i]
+                    if i > 0 { w.add(", ", here, of.at) }
+                    w.keep(t, x.name.a, x.name.b)
+                    w.add(": ", here, of.at)
+                    t.write_type(x.of, x.name.a, of.at, mut w)
+                },
+                .Attrs { first, count } => for i in 0..count {
+                    let x = t.attrs[first + i]
+                    if i > 0 { w.add(" ", here, of.at) }
+                    w.keep(t, x.name.a, x.name.b)
+                    w.add("=", here, of.at)
+                    t.write_exp(x.value, of.at, mut w)
+                },
+                .Set => w.add("true", here, of.at),
+                .Missing => w.add("false", here, of.at),
+                _ => {}
+            },
+            .All { of } => if t.held(nodes, of) is .Nodes { first, count } {
+                for i in 0..count {
+                    t.write_node(lang, t.ids[first + i], nodes, mut w)
+                    w.add("\n", here, of.at)
+                }
+            },
+            .Each { of, rule, with, bits: inner } => if t.held(nodes, of) is .Nodes { first, count } {
+                let some = false
+                let between = if with.is_empty() { "\n" } else { with.clone() }
+                for i in 0..count {
+                    let id = t.ids[first + i]
+                    if t.nodes[id].rule != rule { continue }
+                    if some { w.add(between, here, of.at) }
+                    some = true
+                    let deeper = nodes.clone()
+                    deeper.push(id)
+                    t.write(lang, inner, deeper, mut w)
+                }
+            },
+            .If { of, not, equals, yes, no } => {
+                let v = t.held(nodes, of)
+                let is_ = match equals {
+                    .None => !(v is .Missing),
+                    .Some(want) => {
+                        let one = Written { kind: "", text: "", from: [] }
+                        match v {
+                            .Name(s) => one.keep(t, s.a, s.b),
+                            .Exp(e) => t.write_exp(e, 0, mut one),
+                            .Type(y) => t.write_type(y, 0, 0, mut one),
+                            .Set => one.add("true", 0, 0),
+                            _ => {}
+                        }
+                        tight(one.text) == want
+                    }
+                }
+                t.write(lang, if is_ != not { yes } else { no }, nodes, mut w)
+            }
+        }
+    }
+}
+
+priv fn Tree.write_type(t: Tree, y: u64, here: u64, by: u64, mut w: Written) {
+    match t.types[y] {
+        .Named(s) => w.keep(t, s.a, s.b),
+        .List(of) => {
+            w.add("[", here, by)
+            t.write_type(of, here, by, mut w)
+            w.add("]", here, by)
+        }
+        .Maybe(of) => {
+            t.write_type(of, here, by, mut w)
+            w.add("?", here, by)
+        }
+    }
+}
+
+/// A value inside a text: its own words when it is one, or else a hole.
+priv fn Tree.write_quoted(t: Tree, e: u64, by: u64, mut w: Written) {
+    match t.exps[e].ex {
+        .Lit => w.keep(t, t.exps[e].at.a, t.exps[e].at.b),
+        .Say { first, count } => for i in 0..count { t.write_quoted(t.ids[first + i], by, mut w) },
+        _ => {
+            w.add("{", t.exps[e].at.a, by)
+            t.write_exp(e, by, mut w)
+            w.add("}", t.exps[e].at.a, by)
+        }
+    }
+}
+
+/// A value as it was written, with parentheses round any that has an operator, so what stands beside it takes no part of it.
+priv fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
+    let x = t.exps[e]
+    let a = x.at.a
+    let round = x.ex is .Two { .. } || x.ex is .Pick { .. } || x.ex is .Not(_) || x.ex is .Minus(_)
+    if round { w.add("(", a, by) }
+    match x.ex {
+        .Yes | .No | .Int | .Num | .Name => w.keep(t, x.at.a, x.at.b),
+        .Lit => {
+            w.add("\"", a, by)
+            w.keep(t, x.at.a, x.at.b)
+            w.add("\"", a, by)
+        }
+        .Say { first, count } => {
+            w.add("\"", a, by)
+            for i in 0..count { t.write_quoted(t.ids[first + i], by, mut w) }
+            w.add("\"", a, by)
+        }
+        .Field { of, name } => {
+            t.write_exp(of, by, mut w)
+            w.add(".", name.a, by)
+            w.keep(t, name.a, name.b)
+        }
+        .Not(of) => {
+            w.add("!", a, by)
+            t.write_exp(of, by, mut w)
+        }
+        .Minus(of) => {
+            w.add("-", a, by)
+            t.write_exp(of, by, mut w)
+        }
+        .Two { op, a: left, b: right } => {
+            t.write_exp(left, by, mut w)
+            w.add(" ${op.sign()} ", a, by)
+            t.write_exp(right, by, mut w)
+        }
+        .Pick { when, yes, no } => {
+            t.write_exp(when, by, mut w)
+            w.add(" ? ", a, by)
+            t.write_exp(yes, by, mut w)
+            w.add(" : ", a, by)
+            t.write_exp(no, by, mut w)
+        }
+        .Call { first, count } => {
+            w.keep(t, x.at.a, x.at.b)
+            w.add("(", a, by)
+            for i in 0..count {
+                if i > 0 { w.add(", ", a, by) }
+                t.write_exp(t.ids[first + i], by, mut w)
+            }
+            w.add(")", a, by)
+        }
+        .Make { first, count } => {
+            w.keep(t, x.at.a, x.at.b)
+            w.add(" {", a, by)
+            for i in 0..count {
+                let one = t.attrs[first + i]
+                w.add(" ", a, by)
+                w.keep(t, one.name.a, one.name.b)
+                w.add(" = ", a, by)
+                t.write_exp(one.value, by, mut w)
+            }
+            w.add(" }", a, by)
+        }
+    }
+    if round { w.add(")", a, by) }
+}
+
+/// Where something in what was written came from.
+pub fn origin(from: Vec<From>, at: u64) -> Option<From> {
+    let hit: Option<From> = .None
+    for f in from {
+        if f.at > at { break }
+        hit = .Some(if f.exact { From { at: f.at, src: f.src + at - f.at, exact: true, by: 0 } } else { From { at: f.at, src: f.src, exact: false, by: if f.by == 0 { 0 } else { f.by + at - f.at } } })
+    }
+    hit
+}

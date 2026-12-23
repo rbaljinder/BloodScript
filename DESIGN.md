@@ -31,6 +31,23 @@ everywhere:
 A language is a list of words (`const RULES` in `rules.blood` is ten lines), a checker over the tree and a writer. What a type is,
 what `a.b ?? c` means and how one file imports another is in `code.blood` once, for all of them.
 
+## A language of one's own
+
+`form.lang.bs` is a language's words and, for each, a template of what it is written as in the languages here. A file in it is
+parsed by the kit, written out as text, and that text goes to the page's or the model's own checker. So a new language has types,
+errors and both writers without a line of compiler, and is as fast, as it is gone by the time Blood sees anything.
+
+**Why a template and not a program.** The first sketch had a writer in Blood that was handed the tree. It would have to be compiled
+and run in the middle of a compile, which `gen/` could do and a `blood` that reads `.bs` could not without running strange code
+inside the compiler. A template is only read. It cannot loop for ever or touch a file, and gives the same answer every time.
+
+**Where a mistake is.** Every run of text written out keeps where it came from: copied from the file, byte for byte, or put there by
+a line of the language. The checkers work on the text and know nothing of this; the place is looked up when there is something to
+say. A value with an operator is written in parentheses, so a template cannot take half of it.
+
+**What is not promised.** Names in a template and in a file are in one scope, on purpose: `component $Name(it: $of)` is how a file's
+expression gets to say `it`. So a language should say which names it gives.
+
 ## Two ways into the compiler
 
 **`gen/`** works with the `blood` that is installed. `bs` writes `gen/shop.model.blood` when it has changed, runs `blood`, and
@@ -86,9 +103,9 @@ the HTML is what it would have drawn, so a test writes random pages and compares
 
 ## Still to do
 
-1. **A language of your own that compiles.** `form.lang` for the words and `form.writer.bs` for what they mean: the tree handed to the
-   writer as typed Blood, its answer built with the app. The four here would then have no special place.
-2. Forms: fields, their checks and their messages from one description, shown again when they do not hold.
+1. Forms that are shown again, with what was typed and what is wrong with it, when their checks do not hold. The words can be a
+   language of one's own, as `examples/desk` begins to; the page and the route need the means.
+2. Languages shared between apps, as a package.
 3. Sign-in, sessions and who may do what.
 4. Kafka with TLS, SASL and compression.
 5. Migrations beyond adding.

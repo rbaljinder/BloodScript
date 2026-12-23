@@ -17,6 +17,8 @@ const USAGE: str = """
     bs page PAGE.page.bs DIR    write a page as Blood and as React, into DIR
 
     For a language of your own:
+    bs check NAME.lang.bs       say what is wrong with the language, or nothing
+    bs expand FILE.NAME.bs      print what a file in it is written as
     bs language                 print the page language, as an example of one
     bs tree WORDS.lang FILE     parse FILE with a language of your own, as JSON
     bs types WORDS.lang         the TypeScript types of that JSON
@@ -79,9 +81,13 @@ pub fn main() -> u8 {
             } else if verb == "types" && n == 2 {
                 std.sys.Stdio.write_out(Language.read(read(file)?)?.types())?
             } else if verb == "tree" && n == 3 {
-                let lang = Language.read(read(file)?)?
+                let lang = if kind_of(file) == "lang" { read_language(file)? } else { Language.read(read(file)?)? }
                 file = args[2].clone()
                 std.sys.Stdio.write_out(lang.parse(read(file)?)?.json(lang))?
+            } else if verb == "check" && n == 2 && kind_of(file) == "lang" {
+                let _ = read_language(file)?
+            } else if verb == "expand" && n == 2 {
+                std.sys.Stdio.write_out(expansion(file)?)?
             } else if verb == "check" && n == 2 {
                 let files = Files {}
                 let _ = files.read(file)?
@@ -96,9 +102,14 @@ pub fn main() -> u8 {
                 std.sys.Fs.make_dir_all("$dir/blood")?
                 for x in files.done {
                     if x.file == file { std.sys.write_text("$dir/blood/${x.name}.blood", x.code.blood(x.name, x.file))? } else { std.sys.write_text("$dir/blood/${x.name}.blood", blood_of(x))? }
-                    if x.kind != "page" { continue }
-                    std.sys.write_text("$dir/${x.name}.js", x.code.react(x.file))?
-                    std.sys.write_text("$dir/${x.name}.d.ts", x.code.react_types(x.file))?
+                    // A language of one's own may write its page after its model.
+                    let parts: Vec<bs.code.Brought> = [y.clone() for y in x.also]
+                    parts.push(x.clone())
+                    for y in parts {
+                        if y.kind != "page" { continue }
+                        std.sys.write_text("$dir/${x.name}.js", y.code.react(x.file))?
+                        std.sys.write_text("$dir/${x.name}.d.ts", y.code.react_types(x.file))?
+                    }
                 }
                 std.sys.write_text("$dir/${files.done[at].name}.json", files.done[at].code.manifest())?
             } else {

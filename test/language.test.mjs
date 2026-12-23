@@ -8,8 +8,8 @@ import { compiler } from '../bs.mjs';
 import { ROOT, work } from './fixtures.mjs';
 
 const bs = compiler();
-const FORM = join(ROOT, 'examples/form.lang');
-const LEAD = join(ROOT, 'examples/lead.form');
+const FORM = join(ROOT, 'test/languages/form.lang');
+const LEAD = join(ROOT, 'test/languages/lead.form');
 const run = (...args) => spawnSync(bs, args, { encoding: 'utf8' });
 
 test('a source of the language is a tree', () => {

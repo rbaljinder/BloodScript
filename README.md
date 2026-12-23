@@ -189,32 +189,85 @@ rest is mistri's own work around the page: reading, the row policy, and the data
 
 ## A language of your own
 
-For a DSL with words of its own rather than Blood's, list the words. The kit parses its sources, places every mistake, and
-writes the tree as JSON with TypeScript types for it.
+When an app keeps saying the same kind of thing, give it words. [`examples/desk`](examples/desk) has a language for forms, and
+this is `contact.form.bs` in it:
+
+```
+form contact "Write to us" {
+  note "We answer within a day."
+  field name: text "Your name"
+  field order: int "Order number"
+  field message: text "What happened?"
+  field phone: text? "Phone, if you would rather talk"
+}
+```
+
+That is a table, a query, a change, the page that asks and the page that shows, all typed. The app's routes import it as they
+would a model: `contact_save(it.name, it.order, it.message, it.phone)` with a field misspelled does not compile.
+
+What the words mean is in one file beside it, **`form.lang.bs`**. First the words, then what each is written as in the languages
+above (shortened here):
 
 ```
 language form
 start top
 
-// A form.
-top form = name:name body:{part}
+// What is asked, under a title.
+top form = name:name title:expr body:{part}
 
-// One thing asked.
-part field = name:name ":" of:type [required when:expr]
-part = value:expr
+// One question.
+part field = name:name ":" of:type label:expr
+
+write form as model {
+  table $Name { $each field in body { $name: $of } }
+  query ${name}_all() -> [$Name] { from $Name  sort id down  limit 200 }
+}
+
+write form as page {
+  component ${Name}Form(action: text) {
+    form method="post" action=action { h2 { = $title } $body button { "Send" } }
+  }
+}
+
+write field as page {
+  label {
+    $label
+    $if of == int { input type="number" name="$name" required=true }
+    $else { input name="$name" required=true }
+  }
+}
 ```
 
-A line is `GROUP WORD = what follows`. A slot is `name:KIND`, where a kind is `name`, `expr`, `type`, `params`, `attrs` or
-a block `{group}`; `[…]` is optional; anything else is written as it stands. The word `_` is any word, and a line with no
-word is a statement that is only a value.
+There is nothing to register and nothing to build first: a file named `X.form.bs` is read with the nearest `form.lang.bs`, in its
+folder or one above, up to the app's own.
+
+**The words.** A line is `GROUP WORD = what follows`, and the comment over it is its description. A slot is `name:KIND`, where a kind
+is `name`, `expr`, `type`, `params`, `attrs` or a block `{group}`; `[…]` is optional; anything else is written as it stands. The word
+`_` is any word, and a line with no word is a statement that is only a value. `import`, `type`, `use` and `fn` are in every
+language already.
+
+**What they are written as.** `write WORD as page`, `model`, `rules` or `route`, in the order they need each other. Inside:
+
+| | |
+|---|---|
+| `$name`, `${name}_all` | what the slot holds; `$Name` for a name with a capital |
+| `"Dear $name"` | the same in a text, where a value becomes a hole |
+| `$body` | every statement of a block, each as its own word is written |
+| `$each field in body with ", " { … }` | the statements of one word, with what goes between |
+| `$form.name` | a slot of the word outside, inside a `$each` |
+| `$if label { … } $else { … }` | whether an optional slot is there |
+| `$if of == int { … } $else $if … ` | what a slot holds |
+| `$word` | the word itself, where the word is `_` |
+
+What is written is then checked like any page or model. A mistake in what the file says is placed in the file. One in what the
+language says is placed in the language when it can be seen there, and otherwise in the file with the line of the language that
+wrote it: `contact.form.bs:1:1: there is no element h22; did you mean h2? (page written by form.lang.bs:30)`.
 
 ```sh
-bs tree examples/form.lang examples/lead.form   # the tree, as JSON
-bs types examples/form.lang                      # its TypeScript types
+bs expand contact.form.bs                    # what it is written as, to read
+bs check form.lang.bs                        # what is wrong with the language itself
+bs tree form.lang.bs contact.form.bs         # the tree, as JSON, for tools
 ```
-
-What the tree means is then yours to write, in any language. The page language is that, in Blood: `compiler/page.blood`
-checks the tree, `page_blood.blood` and `react.blood` write it out.
 
 ## Scripts
 
@@ -298,6 +351,8 @@ Some suites want something to run against, and are skipped without it:
   another site is refused.
 - **Pages** have no hooks or state of their own, no `select`, `textarea`, `pre`, custom elements or raw HTML, and are drawn whole,
   not streamed.
-- **A language of your own** ends at its tree: it does not compile into an app yet.
+- **A language of your own** is written as the languages here, and not as Blood: for what they cannot say, `use` a Blood function. It
+  repeats and chooses, and does not calculate. What a word is written as is typed only once a file uses the word. One file gives a
+  model or routes, not both.
 - `int` is 64 bits in Blood and a double in JavaScript, so sums past 2^53 differ in a page's React twin.
 - The compiler stops at the first mistake. Nothing but Linux has been tried.

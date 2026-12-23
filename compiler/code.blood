@@ -70,7 +70,8 @@ pub struct Local { name: str, ty: u64, place: str }
 
 /// A file another one imports, already read.
 /// `said` is its Blood, when that was written while it was checked.
-pub struct Brought { file: str, name: str, kind: str, code: Code, said: str }
+/// `also` is what else the same file was written as, when its language writes more than one kind.
+pub struct Brought { file: str, name: str, kind: str, code: Code, said: str, also: Vec<Brought> = [] }
 
 pub struct Code {
     lang: bs.Language
@@ -137,7 +138,12 @@ pub fn Code.func(p: Code, name: str) -> Option<u64> {
 }
 pub fn Code.slot(p: Code, node: u64, i: u64) -> bs.Value { p.tree.slots[p.tree.nodes[node].first + i] }
 /// Says which line of the source what follows was written from, for what Blood says of it.
-pub fn Code.mark(p: Code, at: u64) -> str { "//# ${bs.line_of(p.tree.src, at)}\n" }
+pub fn Code.mark(p: Code, at: u64) -> str { "//# ${p.line(at)}\n" }
+
+pub fn Code.line(p: Code, at: u64) -> u64 {
+    if bs.origin(p.tree.from, at) is .Some(f) { return bs.line_of(p.tree.source, f.src) }
+    bs.line_of(p.tree.src, at)
+}
 
 pub fn Code.word(p: Code, node: u64) -> str {
     let r = p.tree.nodes[node].rule
@@ -216,7 +222,7 @@ pub fn Code.begin(lang: bs.Language, tree: bs.Tree, from: Vec<Brought>) -> Code 
     let p = Code { lang: lang.clone(), tree: tree.clone(), tys: [.Text, .Int, .Num, .Bool, .Action] }
     let tops = p.tree.top.clone()
     let at = imports(lang, tree)?
-    for i in 0..from.len() { p.bring(from[i], at[i].1)? }
+    for i in 0..from.len() { p.bring(from[i], if i < at.len() { at[i].1 } else { 0 })? }
     let r = p.records.len()
     // The types' names first, then their fields: a type may name one written later.
     for n in tops {
@@ -351,6 +357,7 @@ fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
         let params = p.carry_all(c, x.params, to)
         p.comps.push(Comp { name: x.name.clone(), params, slots: x.slots, at, path: "${from.name}.${x.name}", module: from.name.clone() })
     }
+    for x in from.also { p.bring(x, at)? }
 }
 
 fn Code.carry_all(mut p: Code, from: Code, fields: Vec<Field>, to: Vec<u64>) -> Vec<Field> {

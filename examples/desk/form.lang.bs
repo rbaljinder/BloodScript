@@ -1,0 +1,53 @@
+// Forms. Each is a table that keeps what was sent, a page that asks for it, and a page that shows it.
+language form
+start top
+
+// What is asked, under a title.
+top form = name:name title:expr body:{part}
+
+// One question.
+part field = name:name ":" of:type label:expr
+
+// Something said between the questions.
+part note = says:expr
+
+write form as model {
+  table $Name { $each field in body { $name: $of } }
+
+  // What a browser sends.
+  type ${Name}Sent { $each field in body { $name: $of } }
+
+  query ${name}_all() -> [$Name] { from $Name  sort id down  limit 200 }
+
+  change ${name}_save($each field in body with ", " { new_$name: $of }) -> int {
+    add $Name { $each field in body { $name = new_$name } }
+  }
+}
+
+write form as page {
+  component ${Name}Form(action: text) {
+    form class="ask" method="post" action=action {
+      h2 { = $title }
+      $body
+      button { "Send" }
+    }
+  }
+
+  component ${Name}List(rows: [$Name]) {
+    table {
+      thead { tr { $each field in body { th { = $label } } } }
+      tbody { each row in rows by row.id { tr { $each field in body { td { = row.$name $if of == text? { ?? "" } } } } } }
+    }
+  }
+}
+
+write field as page {
+  label {
+    $label
+    $if of == int { input type="number" name="$name" required=true }
+    $else $if of == text? { input name="$name" }
+    $else { input name="$name" required=true }
+  }
+}
+
+write note as page { p { = $says } }

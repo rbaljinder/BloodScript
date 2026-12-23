@@ -1,0 +1,6 @@
+gen/
+*.db*
+inbox/
+outbox/
+receipts/
+dead/

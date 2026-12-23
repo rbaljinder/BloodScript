@@ -1,0 +1,37 @@
+import "contact.form.bs"
+import "callback.form.bs"
+
+serve "/assets" from "public"
+
+route ask {
+  from get "/"
+  answer ContactForm action="/contact" titled "Write to us" styled "/assets/site.css"
+}
+
+route sent {
+  from post "/contact" as it: ContactSent
+  let id = contact_save(it.name, it.order, it.message, it.phone)
+  to queue "sent" with id
+  go "/inbox"
+}
+
+route inbox {
+  from get "/inbox"
+  answer ContactList rows=contact_all() titled "Inbox" styled "/assets/site.css"
+}
+
+route call {
+  from get "/call"
+  answer CallbackForm action="/call" titled "Ask for a call" styled "/assets/site.css"
+}
+
+route called {
+  from post "/call" as it: CallbackSent
+  do callback_save(it.phone)
+  go "/"
+}
+
+route told {
+  from queue "sent" as id: int
+  log "message {id} is waiting for an answer"
+}

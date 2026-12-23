@@ -87,6 +87,9 @@ pub struct Tree {
     params: Vec<Param> = []
     ids: Vec<u64> = []
     top: Vec<u64> = []
+    /// When this was written by a language of one's own: the source it was written from, and which part came from where.
+    source: str = ""
+    from: Vec<From> = []
 }
 
 pub enum SlotKind { Name, Exp, Type, Params, Attrs, Flag, Nodes(str) }
@@ -103,7 +106,8 @@ pub enum Part {
 
 pub struct Rule { group: str, word: str, doc: str, parts: Vec<Part>, slots: Vec<SlotRule> }
 
-pub struct Language { name: str, start: str, rules: Vec<Rule> }
+/// `own` is how many of the rules are the language's, before those every typed language shares.
+pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writing> = [], own: u64 = 0 }
 
 // ── Reading text ────────────────────────────────────────────────────────────
 
@@ -270,7 +274,8 @@ pub fn Problem.show(p: Problem, file: str, src: str) -> str {
 // ── A language's own source ─────────────────────────────────────────────────
 
 /// Reads a `.lang`: `language NAME`, `start GROUP`, then one line per word.
-pub fn Language.read(src: str) -> Language fails { Problem } {
+pub fn Language.read(whole: str) -> Language fails { Problem } {
+    let (src, writings) = take_writings(whole)?
     let lang = Language { name: "", start: "", rules: [] }
     let doc = ""
     let at: u64 = 0
@@ -298,13 +303,28 @@ pub fn Language.read(src: str) -> Language fails { Problem } {
             }
         }
     }
+    lang.own = lang.rules.len()
+    read_writings(mut lang, whole, writings)?
     lang
+}
+
+/// Adds the words every typed language has, `import` and `type` and the rest, but for those this one has itself.
+pub fn Language.share(mut lang: Language, words: str) fails { Problem } {
+    let more = Language.read(words)?
+    for r in more.rules {
+        let top = r.group == more.start
+        if top && lang.rule(lang.start, r.word).is_some() { continue }
+        let slots = [SlotRule { name: s.name.clone(), kind: if s.kind is .Nodes(g) { SlotKind.Nodes("shared $g") } else { s.kind.clone() }, optional: s.optional } for s in r.slots]
+        lang.rules.push(Rule { group: if top { lang.start.clone() } else { "shared ${r.group}" }, word: r.word.clone(), doc: r.doc.clone(), parts: r.parts.clone(), slots })
+    }
 }
 
 priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fails { Problem } {
     let toks = lex(src, from, to)?
-    let said: Vec<str> = [src[t.at.a..t.at.b].clone() for t in toks]
     let n = toks.len() - 1
+    // What follows is read by looking a few tokens on, which a line cut short may not have.
+    for _ in 0..4 { toks.push(toks[n]) }
+    let said: Vec<str> = [src[t.at.a..t.at.b].clone() for t in toks]
     if n == 2 && said[0] == "language" {
         lang.name = said[1].clone()
         return

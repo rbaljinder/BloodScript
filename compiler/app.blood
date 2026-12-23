@@ -33,7 +33,7 @@ priv fn sources(root: str) -> Vec<str> needs { std.sys.Fs } fails { Stop } {
             if x.name.starts_with(".") || x.name == "gen" || x.name == "node_modules" { continue }
             if x.kind is .Dir {
                 if !(std.sys.Fs.exists("$root$dir${x.name}/package.blood") ?? false) { dirs.push("$dir${x.name}/") }
-            } else if bs.KINDS.contains(" ${bs.kind_of(x.name)} ") {
+            } else if !bs.kind_of(x.name).is_empty() {
                 out.push("$dir${x.name}")
             }
         }
@@ -60,6 +60,10 @@ pub fn generate(home: str) -> Made needs { std.sys.Fs } fails { Stop } {
     let files = bs.Files {}
     let said: Vec<str> = []
     for path in sources(root_)? {
+        if bs.kind_of(path) == "lang" {
+            try { let _ = bs.read_language("$root_$path")? } catch { bs.Wrong { say } => said.push(say) }
+            continue
+        }
         let _ = try { files.read("$root_$path")? } catch {
             bs.Wrong { say } => {
                 if !said.contains(say) { said.push(say) }

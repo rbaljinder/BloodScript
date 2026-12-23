@@ -49,7 +49,7 @@ priv fn gather_parts(x: Script, file: str, home: str) -> Vec<Part> needs { std.s
         if path.ends_with(".blood") {
             let src = try { std.sys.Fs.read_text(path)? } catch { _ => fail bs.Problem { at: one.at, say: "cannot read ${one.path}" } }
             parts.push(Part { name: "${bs.stem(path)}.lib.blood", text: src })
-        } else if bs.KINDS.contains(" ${bs.kind_of(path)} ") {
+        } else if bs.is_source(path) {
             if !(std.sys.Fs.exists(path) ?? false) { fail bs.Problem { at: one.at, say: "cannot read ${one.path}" } }
             let _ = try { files.read(path)? } catch { bs.Wrong { say } => fail bs.Problem { at: one.at, say } }
         } else {

@@ -1,0 +1,7 @@
+form contact "Write to us" {
+  note "We answer within a day."
+  field name: text "Your name"
+  field order: int "Order number"
+  field message: text "What happened?"
+  field phone: text? "Phone, if you would rather talk"
+}
