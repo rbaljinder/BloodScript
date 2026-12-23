@@ -72,7 +72,7 @@ route one {
 route incoming {
   from queue "incoming" as order: Incoming
   retry 3 "1s"
-  failed { to folder "dead" }
+  failed { to files "dead" }
 
   filter order.total > 0
   let by = carrier(Parcel { country = order.country  total = order.total })
@@ -80,7 +80,7 @@ route incoming {
   let who = known ? known.id : register(order.name, order.email)
   let id = place(who, order.country, order.total, by, order.lines)
   split line in order.lines { to queue "stock" with line }
-  to folder "outbox/{by}" with id
+  to files "outbox/{by}" with id
 }
 ```
 
@@ -139,7 +139,7 @@ and drop the old in the next. Nothing goes back by itself: take a copy first.
 |---|---|---|
 | the web | `get "/orders/{id}"`, `post`, `put`, `patch`, `delete` | `http "https://…"` |
 | this app | `queue "stock"`, `topic "paid"`, `timer "1h"` | `queue "stock" … after "10m"`, `topic "paid"` |
-| files | `folder "inbox"` | `folder "outbox/{by}"` |
+| files | `files "inbox"` | `files "outbox/{by}"` |
 | Kafka | `kafka "orders-in"` | `kafka "orders-out" with order key=order.code` |
 | Amazon SQS | `sqs "jobs"` | `sqs "jobs"`, and `.fifo` queues by `key` |
 
@@ -163,7 +163,39 @@ api "/api" for me {
 }
 ```
 
-[`examples/workshop`](examples/workshop) is a whole app in it: bookings, quotes, parts, staff, an API, and what is done afterwards.
+[`examples/workshop`](examples/workshop) is a whole app in it: bookings, quotes, parts, staff, an API, and what happens by itself, as flows:
+
+```
+flow ready from topic "finished" as id: int retry 5 after "1m"
+  -> given job = card(id)
+  -> files "texts/{job.bike.customer.phone}" with "Your {job.bike.what} is ready."
+  failed -> files "look-at-these" with id
+
+flow report from topic "finished" as id: int
+  -> gather until 20 or "1d" as ids
+  -> files "reports" with ids
+
+flow paid from files "payments" as it: Payment
+  -> once by it.reference for "90d"
+  -> filter pay(it.job) == 0
+  -> files "look-at-these" with it
+```
+
+**What Camel and Spring Integration have names for**, as steps of a route:
+
+| | |
+|---|---|
+| message filter, content-based router, splitter | `filter`, `choose`, `split` |
+| aggregator | `gather by order.city until 20 or "10m" as orders`: what follows has them all, as a list |
+| idempotent consumer | `once by payment.reference for "90d"`: for what may come twice, as from Kafka and SQS |
+| publish and subscribe, wire tap | `to topic`, which each route that reads it has for itself, and any number of `to` in one route |
+| transactional outbox | every `to`: it is sent if what the route did is kept, and only then |
+| dead letter channel, redelivery | `failed { … }` and `retry 5 "1m"`, each time after twice as long |
+| correlation identifier | `message.correlation`, shared by all that came of one thing arriving |
+| delayer, polling consumer | `to queue … after "10m"`, `from timer "1h"` |
+
+A gathered message is in the database until the rest have come, and a key is known for as long as you say, so neither is lost with a
+worker. There is no circuit breaker, throttle or resequencer yet.
 
 **A form that is not right** comes back as it was typed. A `check` names what was asked and says what is wrong when it does not hold,
 and `wrong` answers when any does not, or when what came cannot be read at all:
@@ -356,7 +388,7 @@ There is nothing to register and nothing to build first: a file named `X.form.bs
 folder or one above, up to the app's own.
 
 **The words.** A line is `GROUP WORD = what follows`, and the comment over it is its description. A slot is `name:KIND`, where a kind
-is `name`, `expr`, `type`, `params`, `attrs` or a block `{group}`; `[…]` is optional; anything else is written as it stands. The word
+is `name`, `expr`, `type`, `params`, `attrs` or a block `{group}`, which `name:->{group}` lets be written along arrows too, `-> one -> two`; `[…]` is optional; anything else is written as it stands. The word
 `_` is any word, and a line with no word is a statement that is only a value. `import`, `type`, `use` and `fn` are in every
 language already.
 

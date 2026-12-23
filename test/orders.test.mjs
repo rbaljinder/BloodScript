@@ -66,7 +66,7 @@ test('an order by a file is the same order, and a bad file is set aside', async 
   renameSync(join(cwd, 'part'), join(cwd, 'inbox/a.json'));
   writeFileSync(join(cwd, 'inbox/b.json'), '{"name":1}');
   assert.deepEqual(await until('the file', () => file('outbox/courier')), ['2']);
-  assert.match(said, /order 2 from folder, by courier/);
+  assert.match(said, /order 2 from files, by courier/);
   await until('the refusal', () => /inbox .*b\.json.*this is no Incoming/.test(said));
   assert.deepEqual(readdirSync(join(cwd, 'inbox')), ['.done']);
 });

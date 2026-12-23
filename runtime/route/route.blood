@@ -75,6 +75,28 @@ pub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {
                 bs.data.Col { name: "route", kind: .Text }
             ]
         }
+        // Those that wait for more, as one row that grows, so two workers cannot each miss the other's.
+        bs.data.Table {
+            name: "bs_gather"
+            cols: [
+                bs.data.Col { name: "id", kind: .Id }
+                bs.data.Col { name: "key", kind: .Text, unique: true }
+                bs.data.Col { name: "queue", kind: .Text }
+                bs.data.Col { name: "first", kind: .Text }
+                bs.data.Col { name: "correlation", kind: .Text }
+                bs.data.Col { name: "times", kind: .Int }
+                bs.data.Col { name: "due", kind: .Int, indexed: true }
+                bs.data.Col { name: "body", kind: .Text }
+            ]
+        }
+        bs.data.Table {
+            name: "bs_once"
+            cols: [
+                bs.data.Col { name: "id", kind: .Id }
+                bs.data.Col { name: "key", kind: .Text, unique: true }
+                bs.data.Col { name: "due", kind: .Int, indexed: true }
+            ]
+        }
     ], [])?
 }
 
@@ -176,6 +198,44 @@ pub fn retry_failed() -> i64 needs { sql.Db, std.sys.Clock } fails { sql.Error }
 /// Forgets what was done long ago. Until then a second copy of a message is known for one.
 pub fn sweep(days: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
     let _ = bs.data.run("DELETE FROM \"bs_message\" WHERE \"state\" = 'done' AND \"made\" < ?", [sql.int(now() - days * 86400000)])?
+    let _ = bs.data.run("DELETE FROM \"bs_once\" WHERE \"due\" < ?", [sql.int(now())])?
+}
+
+/// Whether a route has seen nothing by this key, for `ms` from now. It is kept with what the route does, so one that
+/// fails and is tried again is still the first.
+pub fn first(route: str, key: str, ms: i64) -> bool needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let at = now()
+    bs.data.run(
+        "INSERT INTO \"bs_once\" (\"key\", \"due\") VALUES (?, ?) ON CONFLICT (\"key\") DO UPDATE SET \"due\" = excluded.\"due\" WHERE \"bs_once\".\"due\" <= ?",
+        [sql.text("$route $key"), sql.int(at + ms), sql.int(at)],
+    )? > 0
+}
+
+/// Keeps a message until there are `most` by its key, or the first has waited `ms`. Then they go to `queue` as one list.
+pub fn gather(queue: str, by: str, m: Message, most: i64, ms: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let key = "$queue $by"
+    let got = bs.data.rows(
+        "INSERT INTO \"bs_gather\" (\"key\", \"queue\", \"first\", \"correlation\", \"times\", \"due\", \"body\") VALUES (?, ?, ?, ?, 1, ?, ?) ON CONFLICT (\"key\") DO UPDATE SET \"times\" = \"bs_gather\".\"times\" + 1, \"body\" = \"bs_gather\".\"body\" || ',' || excluded.\"body\" RETURNING \"times\"",
+        [sql.text(key), sql.text(queue), sql.text(m.id), sql.text(m.correlation), sql.int(now() + ms), sql.text(m.body)],
+    )?
+    let times: i64 = if got.is_empty() { 0 } else { sql.FromVal.from_val(got[0].vals[0])? }
+    if times >= most { together(queue, "\"key\" = ?", sql.text(key))? }
+}
+
+/// Whether any in `queue` have waited long enough.
+pub fn gathered(queue: str) -> bool needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    !bs.data.rows("SELECT \"id\" FROM \"bs_gather\" WHERE \"queue\" = ? AND \"due\" <= ? LIMIT 1", [sql.text(queue), sql.int(now())])?.is_empty()
+}
+
+pub fn hand_on(queue: str) needs { sql.Db, std.sys.Clock } fails { sql.Error } { together(queue, "\"due\" <= ?", sql.int(now()))? }
+
+priv fn together(queue: str, which: str, held: sql.Val) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    for r in bs.data.rows("DELETE FROM \"bs_gather\" WHERE \"queue\" = ? AND $which RETURNING \"first\", \"correlation\", \"body\"", [sql.text(queue), held.clone()])? {
+        let first: str = sql.FromVal.from_val(r.vals[0])?
+        let correlation: str = sql.FromVal.from_val(r.vals[1])?
+        let body: str = sql.FromVal.from_val(r.vals[2])?
+        let _ = put("$queue $first", queue, "", "[$body]", [], correlation, now())?
+    }
 }
 
 pub fn why(e: sql.Error) -> Failed { Failed { say: "the database said ${std.text.show(e)}" } }
@@ -192,7 +252,7 @@ pub fn timer(route: str, every: i64) needs { sql.Db, std.sys.Clock } fails { sql
 
 /// Each file in a folder as a message, then moved to `.done`. A file still being written is left until it has
 /// lain a second; one written aside and moved in is taken whole.
-pub fn folder(route: str, dir: str) needs { sql.Db, std.sys.Clock, std.sys.Fs } fails { sql.Error } {
+pub fn files(route: str, dir: str) needs { sql.Db, std.sys.Clock, std.sys.Fs } fails { sql.Error } {
     for f in std.sys.Fs.list(dir) ?? [] {
         if f.name.starts_with(".") || !(f.kind is .File) { continue }
         let path = "$dir/${f.name}"
@@ -204,7 +264,7 @@ pub fn folder(route: str, dir: str) needs { sql.Db, std.sys.Clock, std.sys.Fs } 
             ""
         } }
         if place == ".done" {
-            let key = "folder:$route:${f.name}:${digest(text)}"
+            let key = "files:$route:${f.name}:${digest(text)}"
             let _ = put(key, "route:$route", "", text, [Header { name: "file", value: f.name.clone() }], key, now())?
         }
         let _ = (try {
@@ -215,7 +275,7 @@ pub fn folder(route: str, dir: str) needs { sql.Db, std.sys.Clock, std.sys.Fs } 
 }
 
 /// Writes a message as a file, whole or not at all, under a name it always has.
-pub fn to_folder(m: Message) needs { std.sys.Fs } fails { Failed } {
+pub fn to_files(m: Message) needs { std.sys.Fs } fails { Failed } {
     let name = "${digest(m.id)}.json"
     try {
         std.sys.Fs.make_dir_all(m.to)?

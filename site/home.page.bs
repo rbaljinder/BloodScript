@@ -25,7 +25,7 @@ component Piece(name: text, now: text) {
   li { h3 { = name } p { slot } p class="now" { = now } }
 }
 
-component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: [Line], api: [Line], booking: [Line], quote: [Line], later: [Line], finished: [Line], lines: text, size: text) {
+component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: [Line], api: [Line], booking: [Line], quote: [Line], later: [Line], finished: [Line], twice: [Line], lines: text, size: text) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { "BloodScript" }
@@ -84,8 +84,9 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
       div class="steps" {
         div { div { h3 { "A page that asks" } p { "Until the phone number is right, the page comes back as it was typed, with the reason beside it." } } Code lines=booking label="The booking form, from front.web.bs" }
         div { div { h3 { "What staff do with it" } p { "The rules say what comes off the price. The text to the customer waits its turn in a queue." } } Code lines=quote label="Sending a price, from front.web.bs" }
-        div { div { h3 { "And afterwards" } p { "It is kept in one step with the change that asked for it, so neither happens without the other." } } Code lines=later label="Texting a price, from front.web.bs" }
-        div { div { h3 { "Two who listen for one thing" } p { "The customer hears that it is ready, five tries if need be, and the invoice is written." } } Code lines=finished label="When a repair is finished, from front.web.bs" }
+        div { div { h3 { "What happens by itself" } p { "A flow starts where something arrives, and takes a step for each arrow. Each is kept with what it changed, so neither happens without the other." } } Code lines=later label="Texting a price, from front.web.bs" }
+        div { div { h3 { "Three who listen for one thing" } p { "The customer is told, with five tries if need be. The invoice is written. The report waits for twenty, or for a day." } } Code lines=finished label="When a repair is finished, from front.web.bs" }
+        div { div { h3 { "Told twice, done once" } p { "Queues, brokers and banks repeat themselves. The second time, this stops at the first step." } } Code lines=twice label="Taking payments, from front.web.bs" }
       }
       figure {
         img src="bench.png" width="1520" height="800" alt="The workshop’s bench: three repairs, two of them marked Today because the rules found a brake and a fork" loading="lazy"
@@ -167,7 +168,7 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
         Piece name="BloodScript" now="Being separated now" { "The engine: words, types, expressions, imports, errors, and writing Blood. It knows nothing of data, pages or the web." }
         Piece name="html" now="Works, as page" { "Components with typed props, drawn on the server. React can take the page over in the browser, if you want it to." }
         Piece name="orm" now="Works, as model" { "Tables, typed queries, changes, and a database that is brought to the model when the program starts." }
-        Piece name="integration" now="Works, in route" { "Queues, topics, files and timers, with retries, an outbox, and Kafka or SQS when you need them." }
+        Piece name="integration" now="Works, in route" { "Flows from queues, topics, files and timers. The patterns Camel and Spring Integration are known for, with an outbox under them, and Kafka or SQS when you need them." }
         Piece name="Bloodwork" now="After the others" { "A small framework that knows the other three: web routes, forms, sign-in, limits, and an app to start from." }
       }
     }

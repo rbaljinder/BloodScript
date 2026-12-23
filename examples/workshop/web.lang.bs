@@ -24,13 +24,9 @@ top api = at:expr [for who:expr] calls:{call}
 // what is answered. Nothing found is 404, and a change with nothing to say is 204.
 call _ = at:expr [asks:params] [for who:expr] ["->" gives:expr] [body:{step}]
 
-// What is waiting in a queue, for one; on a topic, for each who listens; and in a folder.
-top queue = at:expr it:name ":" of:type body:{step}
-top topic = at:expr name:name it:name ":" of:type body:{step}
-top folder = at:expr it:name ":" of:type body:{step}
-
-// What is done every so often.
-top every = span:expr name:name body:{step}
+// What happens by itself: where it starts, then a step for each arrow. One that fails is tried again, and when that
+// does not help it goes where `failed` says.
+top flow = name:name [from by:name at:expr as it:name ":" of:type] [every span:expr] [retry times:expr after wait:expr] steps:->{step} [failed lost:->{step}]
 
 step check = field:name ":" test:expr "else" say:expr
 step limit = field:name by whose:expr to times:expr per span:expr
@@ -44,9 +40,22 @@ step to = by:name at:expr [with value:expr] [after wait:expr]
 step choose = cases:{case}
 case when = test:expr body:{step}
 case otherwise = body:{step}
-step split = item:name in list:expr body:{step}
-step retry = times:expr every:expr
-step failed = body:{step}
+
+// For each of a list: all that follows, or what stands in braces.
+step each = item:name in list:expr body:->{step}
+
+// Of those that say the same, only the first goes on.
+step once = by key:expr for long:expr
+
+// Waits for so many, or for so long after the first, and goes on with them all.
+step gather = until most:expr or long:expr as all:name
+
+// Where it goes: to a queue or a topic of this app, as files in a folder, or to another program.
+step queue = at:expr [with value:expr] [after wait:expr]
+step topic = at:expr [with value:expr] [after wait:expr]
+step files = at:expr [with value:expr]
+step http = at:expr [with value:expr]
+
 step log = what:expr
 step reply = value:expr
 step missing =
@@ -125,10 +134,15 @@ write api as route {
   }
 }
 
-write queue as route { route queue_${at} { from queue $at as $it: $of  $body } }
-write topic as route { route $name { from topic $at as $it: $of  $body } }
-write folder as route { route folder_${at} { from folder $at as $it: $of  $body } }
-write every as route { route $name { from timer $span  $body } }
+write flow as route {
+  route $name {
+    $if by { $if at { $if it { $if of { from $by $at as $it: $of } } } }
+    $if span { from timer $span }
+    $if times { $if wait { retry $times $wait } }
+    $if lost { failed { $lost } }
+    $steps
+  }
+}
 
 write check as route { check $field: $test else $say }
 write limit as route { limit $field by $whose to $times per $span }
@@ -141,9 +155,13 @@ write to as route { to $by $at $if value { with $value } $if wait { after $wait 
 write choose as route { choose { $cases } }
 write when as route { when $test { $body } }
 write otherwise as route { otherwise { $body } }
-write split as route { split $item in $list { $body } }
-write retry as route { retry $times $every }
-write failed as route { failed { $body } }
+write each as route { split $item in $list { $body } }
+write once as route { once by $key for $long }
+write gather as route { gather until $most or $long as $all }
+write queue as route { to queue $at $if value { with $value } $if wait { after $wait } }
+write topic as route { to topic $at $if value { with $value } $if wait { after $wait } }
+write files as route { to files $at $if value { with $value } }
+write http as route { to http $at $if value { with $value } }
 write log as route { log $what }
 write reply as route { reply $value }
 write missing as route { missing }

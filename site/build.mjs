@@ -85,15 +85,16 @@ try {
   const web = read(join(ROOT, 'examples/workshop/front.web.bs')).split('\n');
   const piece = (name, start, end) => {
     const a = web.findIndex((x) => x.startsWith(start));
-    const b = web.findIndex((x, i) => i >= a && x.startsWith(end));
+    const b = web.findIndex((x, i) => i >= a && (end ? x.startsWith(end) : !web[i + 1]));
     if (a < 0 || b < a) throw new Error(`front.web.bs has no ${start}`);
-    put(name, `${a + 1}\n${web.slice(a, b + 1).join('\n')}\n`);
+    put(name, `${a + 1}\n${web.slice(a, name === 'finished' ? b + 3 : b + 1).join('\n')}\n`);
   };
   piece('api', 'api "/api"', '}');
   piece('form', 'form "/"', 'page "/thanks"');
   piece('quote', 'post "/jobs/{id}/quote"', '}');
-  piece('later', 'queue "quoted"', '}');
-  piece('finished', 'topic "finished" ready', 'topic "finished" bill');
+  piece('later', 'flow price');
+  piece('finished', 'flow ready', 'flow report');
+  piece('twice', '// The bank');
   put('lines', String(web.length - 1));
 
   put('contact.form', read(join(ROOT, 'examples/desk/contact.form.bs')));

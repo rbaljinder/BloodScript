@@ -41,9 +41,14 @@ fn run(args: Vec<str>) needs { sql.Db, std.sys.Clock, std.sys.Fs, std.sys.Random
             line("${bs.route.put(key, "queue:${args[2]}", "", args[4], [], "c-$key", 0)?}")
         }
         "fill" => for i in 0..std.num.parse_i64(args[2]) ?? 0 { let _ = bs.route.put("many-$i", "queue:many", "", "$i", [], "many", 0)? },
+        "notes" => for i in 0..std.num.parse_i64(args[3]) ?? 0 { let _ = bs.route.put("note-${args[2]}-$i", "queue:${args[2]}", "", "{\"who\":\"w${i % 7}\",\"n\":${if args[2] == "notes" { 1 } else { i }}}", [], "c$i", 0)? },
         "once" => till_routes.once()?,
         // What is waiting for its time, or was being handled when its worker died, is due now.
-        "wait" => { let _ = bs.data.run("UPDATE \"bs_message\" SET \"due\" = 0 WHERE \"state\" = 'ready'", [])? }
+        "wait" => {
+            let _ = bs.data.run("UPDATE \"bs_message\" SET \"due\" = 0 WHERE \"state\" = 'ready'", [])?
+            let _ = bs.data.run("UPDATE \"bs_gather\" SET \"due\" = 0", [])?
+            let _ = bs.data.run("UPDATE \"bs_once\" SET \"due\" = 0", [])?
+        }
         "again" => line("${bs.route.retry_failed()?}"),
         _ => {
             for s in till.all()? { line("sale ${s.code} ${s.amount}") }

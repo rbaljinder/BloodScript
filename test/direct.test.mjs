@@ -92,7 +92,7 @@ pub fn main() -> u8 {
     const file = join(app, 'inbox/one.json');
     writeFileSync(file, JSON.stringify({ name: 'Ada', email: 'a@x', country: 'IN', total: 900, lines: [{ sku: 'tea', count: 2 }] }));
     utimesSync(file, 1e9, 1e9);
-    assert.match((await run(app, join(app, 'app'), ['--once'])).all, /order 1 from folder, by post/);
+    assert.match((await run(app, join(app, 'app'), ['--once'])).all, /order 1 from files, by post/);
     assert.equal(readdirSync(join(app, 'outbox/post')).length, 1);
 
     const routes = readFileSync(join(app, 'orders.route.bs'), 'utf8');

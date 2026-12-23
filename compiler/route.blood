@@ -17,7 +17,7 @@ pub const ROUTE: str = """
     // What is done with one message. Its first step says where they come from.
     top route = name:name body:{step}
 
-    // `get`, `post`, `put`, `patch` and `delete` take a path, `folder` and `queue` a name, `topic` what others send there, `timer` how often,
+    // `get`, `post`, `put`, `patch` and `delete` take a path, `files` a folder, `queue` a name, `topic` what others send there, `timer` how often,
     // `kafka` a topic of its brokers and `sqs` a queue of its account. What a request has in it is one thing with
     // `as it: ItsType`, or each by its own name with `takes (id: int)`.
     step from = by:name at:expr [as message:name ":" of:type] [takes asks:params]
@@ -44,6 +44,13 @@ pub const ROUTE: str = """
     // said beside the field it names. Whoever is signed in by it starts again from nothing.
     step limit = field:name [by whose:expr] to times:expr per span:expr ["else" say:expr]
 
+    // Of messages that say the same, only the first goes on, for as long as is said: Kafka and SQS may bring one twice.
+    step once = by key:expr for long:expr
+
+    // Waits for more: until there are so many, or for so long after the first, those `by` one key together. What
+    // follows has them all, as a list.
+    step gather = [by key:expr] until most:expr or long:expr as all:name
+
     // Goes no further unless it holds.
     step filter = test:expr
     step let = name:name "=" value:expr
@@ -56,7 +63,7 @@ pub const ROUTE: str = """
     step do = what:expr
     step log = what:expr
 
-    // Sends, once what this route does is kept: to a `queue`, a `topic`, a `folder`, a `kafka` topic, an
+    // Sends, once what this route does is kept: to a `queue`, a `topic`, as `files` in a folder, a `kafka` topic, an
     // `sqs` queue, or an address by `http`.
     step to = by:name at:expr [with value:expr] [after wait:expr] headers:attrs
 
@@ -67,21 +74,21 @@ pub const ROUTE: str = """
     step go = at:expr
     """
 
-const SOURCES: str = " get post put patch delete folder queue topic timer kafka sqs "
+const SOURCES: str = " get post put patch delete files queue topic timer kafka sqs "
 const VERBS: str = " get post put patch delete "
 
 fn is_web(by: str) -> bool { listed(VERBS, by) }
 
 /// Words that say something of the whole route, and are no step of it.
-const APART: str = " from retry failed wrong "
-const TARGETS: str = " queue topic folder http kafka sqs "
+const APART: str = " from gather retry failed wrong "
+const TARGETS: str = " queue topic files http kafka sqs "
 
 /// What a route's Blood may use.
 const REACH: str = "sql.Db, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio"
 
 /// A route as read: `by` and `at` its source, and `parts` the names in a web path. What it asks is one `message`,
 /// or `loose` when each thing goes by its own name.
-pub struct Route { name: str, by: str, at: str, node: u64, message: str, of: u64, parts: Vec<str>, tries: str, wait: u64, headers: Vec<str> = [], loose: bool = false }
+pub struct Route { name: str, by: str, at: str, node: u64, message: str, of: u64, parts: Vec<str>, tries: str, wait: u64, headers: Vec<str> = [], loose: bool = false, gathers: Option<u64> = .None, one: str = "", one_of: u64 = 0 }
 
 /// Who is signed in: the name they go by, the query that finds them, where whoever is not is sent, and for how long.
 pub struct Who { name: str, by: u64, of: u64, to: str, long: u64, at: u64 }
@@ -156,6 +163,13 @@ pub fn Code.routes_of(mut p: Code) fails { bs.Problem } {
                 if p.taken(f.name) || listed(" message said wrong ", f.name) || p.who is .Some(w) && w.name == f.name { fail wrong(p.tree.nodes[r.node].word.a, "`${f.name}` is already something here, so what is asked goes by another name") }
                 scope.push(Local { name: f.name.clone(), ty: f.ty, place: blood_name(f.name) })
             }
+        } else if r.gathers is .Some(g) {
+            // The key is asked of each as it comes, and the rest of them all.
+            if p.slot(g, 0) is .Exp(e) {
+                p.check(e, [scope[0].clone(), Local { name: r.one.clone(), ty: r.one_of, place: blood_name(r.one) }])?
+                if p.ty[e] != TEXT && p.ty[e] != INT { fail wrong(p.tree.exps[e].at.a, "one is known by a text or an int, and this is ${p.ty_name(p.ty[e])}") }
+            }
+            scope.push(Local { name: r.message.clone(), ty: r.of, place: blood_name(r.message) })
         } else if !r.message.is_empty() { scope.push(Local { name: r.message.clone(), ty: r.of, place: blood_name(r.message) }) }
         let .Nodes { first, count } = p.slot(r.node, 1) else { continue }
         let web = is_web(r.by)
@@ -276,6 +290,21 @@ fn Code.route(mut p: Code, n: u64) fails { bs.Problem } {
             r.tries = p.tree.text(p.tree.exps[t].at)
             r.wait = p.span(p.exp_slot(x, 1))?
         }
+        if word == "gather" {
+            if i != 1 { fail wrong(at, "`gather` comes right after `from`: the rest is done with all of them") }
+            if is_web(r.by) || r.message.is_empty() { fail wrong(at, if is_web(r.by) { "whoever asked is waiting, so a request is not gathered" } else { "a ${r.by} brings nothing to gather" }) }
+            let t = p.exp_slot(x, 1)
+            if !(p.tree.exps[t].ex is .Int) || p.tree.text(p.tree.exps[t].at) == "0" { fail wrong(p.tree.exps[t].at.a, "how many is a number, from 1") }
+            let _ = p.span(p.exp_slot(x, 2))?
+            let .Name(all) = p.slot(x, 3) else { continue }
+            plain_name(p.tree.text(all), all.a)?
+            if p.tree.text(all) == "message" { fail wrong(all.a, "`message` is what is known of the message itself: its `id`, `correlation` and `tries`") }
+            r.gathers = .Some(x)
+            r.one = r.message.clone()
+            r.one_of = r.of
+            r.message = p.tree.text(all)
+            r.of = p.intern(.List(r.of))
+        }
         if word != "from" { continue }
         if i != 0 { fail wrong(at, "a route comes from one place, said first") }
         let .Name(by) = p.slot(x, 0) else { continue }
@@ -389,6 +418,15 @@ fn Code.steps(mut p: Code, first: u64, count: u64, given: Vec<Local>, r: u64, wi
         if listed(" do to choose split enter leave ", word) { done = true }
         if route.by == "get" && listed(" do to enter leave ", word) { fail wrong(at, "a `get` changes nothing, as a browser may ask again or ahead: use `post`") }
         match word {
+            "once" => {
+                if web { fail wrong(at, "`once` is for a message, which may come twice: a request is one of its own") }
+                if within != .Route { fail wrong(at, "`once` stands in the route itself") }
+                if done { fail wrong(at, "`once` comes before anything is done") }
+                let e = p.exp_slot(n, 0)
+                p.check(e, scope)?
+                if p.ty[e] != TEXT && p.ty[e] != INT { fail wrong(p.tree.exps[e].at.a, "one is known by a text or an int, and this is ${p.ty_name(p.ty[e])}") }
+                let _ = p.span(p.exp_slot(n, 1))?
+            }
             "filter" => {
                 let e = p.exp_slot(n, 0)
                 p.check(e, scope)?
@@ -639,6 +677,7 @@ fn Code.write_steps(p: Code, mut w: Steps, first: u64, count: u64, pad: str) {
         }
         w.out.push(p.mark(p.tree.nodes[n].word.a))
         match word {
+            "once" => w.out.push("${pad}if !bs.route.first(\"${w.space}.${w.r.name}\", ${p.as_text(p.exp_slot(n, 0))}, ${p.span(p.exp_slot(n, 1)) ?? 0})? { ${w.turn} }\n"),
             "filter" => {
                 let e = p.exp_slot(n, 0)
                 let stop = if w.web && w.turn == "return" { w.back("bs.web.plain(404, \"There is nothing here.\")") } else { w.turn.clone() }
@@ -804,7 +843,7 @@ fn Code.write_send(p: Code, mut w: Steps, n: u64, pad: str) {
     let wait = if p.slot(n, 3) is .Exp(e) { p.span(e) ?? 0 } else { 0 }
     let at = p.exp_slot(n, 1)
     // A folder named by what a message says stays one folder down from what the route says.
-    let to = if p.tree.text(by) == "folder" { p.pieces(at) } else { p.value(at, .Lent) }
+    let to = if p.tree.text(by) == "files" { p.pieces(at) } else { p.value(at, .Lent) }
     w.out.push("${pad}bs.route.send(mut out_, \"${p.tree.text(by)}\", $to, std.json.encode($what), [${std.text.join(headers, ", ")}], $wait)?\n")
 }
 
@@ -909,6 +948,11 @@ pub fn Code.routes_blood(p: Code, space: str, file: str) -> str {
             out.push("\n${at}priv fn ${r.name}_(ask_: bs.web.Ask, message: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    let out_ = message.sending()\n${if w.sets { "    let set_ = \"\"\n" } else { "" }}${p.write_who(r)}$read${w.out}}\n")
         } else {
             out.push("\n${at}priv fn ${r.name}_(message: bs.route.Message) $needs $FAILS {\n    let out_ = message.sending()\n$read${w.out}}\n")
+            if r.gathers is .Some(g) {
+                let key = if p.slot(g, 0) is .Exp(e) { p.as_text(e) } else { "\"\"" }
+                let most = p.tree.text(p.tree.exps[p.exp_slot(g, 1)].at)
+                out.push("\n${p.mark(p.tree.nodes[g].word.a)}priv fn ${r.name}_one_(message: bs.route.Message) $needs $FAILS {\n    let ${blood_name(r.one)} = message.read<${p.blood_ty(r.one_of)}>(\"${p.ty_name(r.one_of)}\")?\n    bs.route.gather(\"all:$space.${r.name}\", $key, message, $most, ${p.span(p.exp_slot(g, 2)) ?? 0})?\n}\n")
+            }
         }
         for i in 0..count {
             let n = p.tree.ids[first + i]
@@ -938,7 +982,7 @@ pub fn Code.routes_blood(p: Code, space: str, file: str) -> str {
         let queue = if r.by == "queue" { "queue:${r.at}" } else { "route:$space.${r.name}" }
         let q = text_literal(queue)
         queues.push(q.clone())
-        if r.by == "folder" { takes.push("    bs.route.folder(\"$space.${r.name}\", ${text_literal(r.at)})?\n") }
+        if r.by == "files" { takes.push("    bs.route.files(\"$space.${r.name}\", ${text_literal(r.at)})?\n") }
         if r.by == "timer" { takes.push("    bs.route.timer(\"$space.${r.name}\", ${r.wait})?\n") }
         if r.by == "kafka" || r.by == "sqs" {
             // One that cannot be reached holds up no other.
@@ -946,8 +990,15 @@ pub fn Code.routes_blood(p: Code, space: str, file: str) -> str {
             takes.push("    try { bs.${r.by}.take(\"$space.${r.name}\", ${text_literal(r.at)})? } catch { $bad => std.sys.Stdio.eprintln(\"${r.name}: $$say\"), e => std.sys.Stdio.eprintln(\"${r.name}: $${bs.route.why(e).say}\") }\n")
         }
         if r.by == "topic" { topics.push("(${text_literal(r.at)}, \"$space.${r.name}\")") }
-        runs.push("        $q => ${r.name}_(message)?,\n")
         policy.push("        $q => (${r.tries}, ${if r.by == "timer" { 1000u64 } else { r.wait }}),\n")
+        if r.gathers.is_some() {
+            runs.push("        $q => ${r.name}_one_(message)?,\n")
+            q = text_literal("all:$space.${r.name}")
+            queues.push(q.clone())
+            takes.push("    if bs.route.gathered($q)? { sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { bs.route.hand_on($q)? } })? }\n")
+            policy.push("        $q => (${r.tries}, ${r.wait}),\n")
+        }
+        runs.push("        $q => ${r.name}_(message)?,\n")
         if out.contains("fn ${r.name}_failed_(") { fails_.push("        $q => ${r.name}_failed_(message)?,\n") }
     }
     out.push("\npriv fn queues_() -> Vec<str> { [${std.text.join(queues, ", ")}] }\n\npriv fn outs_() -> Vec<str> { [${std.text.join(["\"out:$x\"" for x in outs], ", ")}] }\n")
@@ -956,7 +1007,7 @@ pub fn Code.routes_blood(p: Code, space: str, file: str) -> str {
     out.push("\npriv fn handle_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$runs        _ => {}\n    }\n}\n")
     out.push("\npriv fn handle_failed_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$fails_        _ => {}\n    }\n}\n")
     let sends = ""
-    for x in outs { sends.push("        \"out:$x\" => ${if x == "folder" { "bs.route.to_folder" } else if x == "http" { "bs.web.post" } else { "bs.$x.send" }}(message)?,\n") }
+    for x in outs { sends.push("        \"out:$x\" => ${if x == "files" { "bs.route.to_files" } else if x == "http" { "bs.web.post" } else { "bs.$x.send" }}(message)?,\n") }
     out.push("\npriv fn deliver_(message: bs.route.Message) $needs fails { bs.route.Failed } {\n    match message.queue {\n$sends        _ => {}\n    }\n}\n")
     out.push("\npriv fn policy_(queue: str) -> (i64, i64) {\n    match queue {\n$policy        _ => (12, 2000),\n    }\n}\n")
     out.push(WORKER.replace("SWEEP", if p.counts() { "\n                bs.web.sweep()?" } else { "" }).replace("NEEDS", needs).replace("TASKS", needs.replace(" }", ", std.tasks.Tasks }")))

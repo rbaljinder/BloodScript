@@ -43,14 +43,14 @@ route api {
 }
 
 route inbox {
-  from folder "inbox" as order: Incoming
-  to queue "incoming" source="folder"
+  from files "inbox" as order: Incoming
+  to queue "incoming" source="files"
 }
 
 route incoming {
   from queue "incoming" as order: Incoming
   retry 3 "1s"
-  failed { to folder "dead" }
+  failed { to files "dead" }
 
   filter order.total > 0
   let by = carrier(Parcel { country = order.country  total = order.total })
@@ -59,7 +59,7 @@ route incoming {
   let id = place(who, order.country, order.total, by, order.lines)
   log "order {id} from {header("source") ?? "the api"}, by {by}"
   split line in order.lines { to queue "stock" with line }
-  to folder "outbox/{by}" with id
+  to files "outbox/{by}" with id
 }
 
 route stock {
@@ -72,7 +72,7 @@ route stock {
 
 route receipt {
   from topic "paid" as id: int
-  to folder "receipts" with "Order {id} is paid"
+  to files "receipts" with "Order {id} is paid"
 }
 
 route thanks {

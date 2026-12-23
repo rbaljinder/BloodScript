@@ -86,10 +86,22 @@ test('a repair goes from booked to billed', async () => {
     assert.deepEqual((await api('GET', '/jobs'))[1], []);
     assert.equal((await api('GET', '/jobs?only=done'))[1].length, 1);
 
-    // A delivery is a file in a folder.
-    mkdirSync(join(app, 'deliveries'), { recursive: true });
-    writeFileSync(join(app, 'box.tmp'), JSON.stringify([{ sku: 'pad', count: 7 }]));
-    renameSync(join(app, 'box.tmp'), join(app, 'deliveries/box.json'));
+    // The bank tells of one payment twice, in two files, and of one for no job.
+    const drop = (folder, name, what) => {
+      mkdirSync(join(app, folder), { recursive: true });
+      writeFileSync(join(app, 'a.tmp'), JSON.stringify(what));
+      renameSync(join(app, 'a.tmp'), join(app, folder, name));
+    };
+    const odd = () => (existsSync(join(app, 'look-at-these')) ? readdirSync(join(app, 'look-at-these')) : []);
+    drop('payments', '1.json', { reference: 'x1', job: 1 });
+    drop('payments', '2.json', { job: 1, reference: 'x1' });
+    drop('payments', '3.json', { reference: 'x2', job: 99 });
+    await until(() => odd().length > 0);
+    assert.deepEqual(JSON.parse(readFileSync(join(app, 'look-at-these', odd()[0]), 'utf8')), { reference: 'x2', job: 99 });
+    assert.equal((await api('GET', '/jobs/1'))[1].paid, true);
+
+    // A delivery is a file too.
+    drop('deliveries', 'box.json', [{ sku: 'pad', count: 7 }]);
     let left = 0;
     for (let i = 0; left !== 10 && i < 60; i++) {
       left = (await api('GET', '/parts/pad'))[1].left;

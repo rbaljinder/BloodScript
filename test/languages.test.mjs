@@ -92,7 +92,7 @@ const kept = (body, from) =>
   by(body, from).replace('type Ask', 'type Kept { id: int  key: secret }\nuse kept(id: int) -> Kept from "x.kept"\ntype Ask');
 const ROUTE = [
   ['route a { log "x" }', '1:7: a route starts with `from`'],
-  [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post put patch delete folder queue topic timer kafka sqs'],
+  [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post put patch delete files queue topic timer kafka sqs'],
   // What is asked by its own names.
   [from('reply id', 'put "/{id}" takes (id: int)'), ''],
   [from('reply pay(id)', 'delete "/{id}" takes (id: int)'), ''],
@@ -104,6 +104,16 @@ const ROUTE = [
   [from('check idd: id > 0 else "x"  reply 1', 'post "/" takes (id: int)'), '5:9: what is asked has no `idd`; did you mean id?'],
   [from('wrong { reply id }  reply 1', 'post "/" takes (id: int)'), '5:17: there is no `id` here'],
   [from('log "x"', 'queue "q" takes (id: int)'), '4:3: `takes` is for what a request asks: a message is one thing, as `from queue "q" as it: ItsType`'],
+  // What comes twice, and what waits for more.
+  [from('once by it.id for "7d"'), ''],
+  [from('once by it for "7d"'), '5:11: one is known by a text or an int, and this is Ask'],
+  [from('do forget(1)  once by it.id for "7d"'), '5:17: `once` comes before anything is done'],
+  [from('once by 1 for "7d"  reply 1', ASK), '5:3: `once` is for a message, which may come twice: a request is one of its own'],
+  [from('gather by it.id until 5 or "1h" as all  log "{len(all)}"'), ''],
+  [from('gather until 5 or "1h" as all  log "{it.id}"'), '5:40: there is no `it` here'],
+  [from('log "x"  gather until 5 or "1h" as all'), '5:12: `gather` comes right after `from`: the rest is done with all of them'],
+  [from('gather until 5 or "1h" as all  reply 1', ASK), '5:3: whoever asked is waiting, so a request is not gathered'],
+  [from('gather until 5 or "1h" as all', 'timer "1h"'), '5:3: a timer brings nothing to gather'],
   [from('log "x"', 'queue "q"'), '4:3: say what arrives, as `from queue "q" as it: ItsType`'],
   [from('do pay(it.id)', 'get "/{id}" as it: Ask'), '5:3: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
   // A change that answers is one too, wherever it is asked.
@@ -126,7 +136,7 @@ const ROUTE = [
   [from('let x = forget(it.id)'), '5:11: `forget` answers with nothing: `do forget(…)`'],
   [from('split x in it.id { }'), '5:14: `split` goes through a list, and this is int'],
   [from('to queue "z" with it after "soon"'), '5:31: how long is written as a text: "30s", "10m", "1h" or "1d"'],
-  [from('to kew "z" with it'), '5:6: nothing is sent to `kew`: it is one of queue topic folder http kafka sqs'],
+  [from('to kew "z" with it'), '5:6: nothing is sent to `kew`: it is one of queue topic files http kafka sqs'],
   [from('log "x"', 'timer "1h" as it: Ask'), '4:22: a timer brings nothing with it'],
   [
     `${from('log "x"')}\nroute b { from queue "q" as it: Ask }`,

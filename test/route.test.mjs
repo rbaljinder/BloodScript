@@ -142,4 +142,54 @@ for (const kind of ['sqlite', 'postgres']) {
     assert.equal(seen.length, 400);
     assert.equal(new Set(seen).size, 400);
   });
+
+  test(`${kind}: of those that say the same, one is handled, until it is long ago`, { skip }, () => {
+    const { say } = fresh();
+    const note = (key, who, n) => say('put', 'notes', key, JSON.stringify({ who, n }));
+    note('a', 'ada', 1);
+    note('b', 'ada', 1);
+    note('c', 'ada', 2);
+    say('once');
+    const seen = () => say('show').filter((l) => l.startsWith('once:'));
+    assert.deepEqual(seen(), ['once: ada 1', 'once: ada 2']);
+    note('d', 'ada', 1);
+    say('once');
+    assert.equal(seen().length, 2);
+    say('wait');
+    note('e', 'ada', 1);
+    say('once');
+    assert.deepEqual(seen(), ['once: ada 1', 'once: ada 1', 'once: ada 2']);
+  });
+
+  test(`${kind}: messages wait for each other, three at a time or for so long`, { skip }, () => {
+    const { say } = fresh();
+    const note = (key, who, n) => say('put', 'batch', key, JSON.stringify({ who, n }));
+    for (const n of [1, 2, 3, 4]) note(`a${n}`, 'ada', n);
+    note('b1', 'bo', 1);
+    say('once');
+    const seen = () => say('show').filter((l) => l.startsWith('batch'));
+    assert.deepEqual(seen(), ['batch: 3 of no header c-a1', 'batched: ada 1', 'batched: ada 2', 'batched: ada 3']);
+    say('once');
+    assert.equal(seen().length, 4, 'the fourth waits');
+    say('wait');
+    say('once');
+    assert.deepEqual(
+      seen().filter((l) => /1 of|ada 4|bo/.test(l)),
+      ['batch: 1 of no header c-a4', 'batch: 1 of no header c-b1', 'batched: ada 4', 'batched: bo 1'],
+    );
+  });
+
+  test(`${kind}: side by side, each is handled once and none is left out`, { skip }, async () => {
+    const { db, cwd, say } = fresh();
+    say('notes', 'notes', '70');
+    say('notes', 'batch', '147');
+    const all = await Promise.all([1, 2, 3, 4].map(() => promisify(execFile)(app, [db, 'once'], { cwd })));
+    for (const r of all) assert.equal(r.stderr, '');
+    const show = say('show');
+    assert.equal(show.filter((l) => l.startsWith('once:')).length, 7);
+    const batched = show.filter((l) => l.startsWith('batched:'));
+    assert.equal(batched.length, 147);
+    assert.equal(new Set(batched).size, 147);
+    assert.equal(show.filter((l) => l.startsWith('batch: 3 of')).length, 49);
+  });
 }

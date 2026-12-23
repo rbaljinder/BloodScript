@@ -96,7 +96,8 @@ pub struct Tree {
 
 pub enum SlotKind { Name, Exp, Type, Params, Attrs, Flag, Nodes(str) }
 
-pub struct SlotRule { name: str, kind: SlotKind, optional: bool }
+/// `chain` when a block may be written along arrows, `-> one -> two`, and not only in braces: `steps:->{step}`.
+pub struct SlotRule { name: str, kind: SlotKind, optional: bool, chain: bool = false }
 
 pub enum Part {
     Literal(str)
@@ -317,7 +318,7 @@ pub fn Language.share(mut lang: Language, words: str) fails { Problem } {
     for r in more.rules {
         let top = r.group == more.start
         if top && lang.rule(lang.start, r.word).is_some() { continue }
-        let slots = [SlotRule { name: s.name.clone(), kind: if s.kind is .Nodes(g) { SlotKind.Nodes("shared $g") } else { s.kind.clone() }, optional: s.optional } for s in r.slots]
+        let slots = [SlotRule { name: s.name.clone(), kind: if s.kind is .Nodes(g) { SlotKind.Nodes("shared $g") } else { s.kind.clone() }, optional: s.optional, chain: s.chain } for s in r.slots]
         lang.rules.push(Rule { group: if top { lang.start.clone() } else { "shared ${r.group}" }, word: r.word.clone(), doc: r.doc.clone(), parts: r.parts.clone(), slots })
     }
 }
@@ -359,7 +360,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
         if word == "[" {
             let next = said[i + 1].clone()
             // An optional run is taken by looking at one token, so it opens with a word, a ( or a block.
-            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params")
+            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params" || said[i + 3] == "->")
             if toks[i + 1].kind == .Word && said[i + 2] == ":" && !block || next == "[" {
                 fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark, params or a {block}" }
             }
@@ -379,6 +380,11 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
             let kind: SlotKind = .Name
             let k = said[i + 2].clone()
             i += 3
+            let chain = k == "->" && said[i] == "{"
+            if chain {
+                k = "{"
+                i += 1
+            }
             if k == "{" {
                 kind = .Nodes(said[i].clone())
                 if said[i + 1] != "}" { fail Problem { at: toks[i].at.a, say: "a block is written {GROUP}" } }
@@ -401,7 +407,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                 if s.name == word { fail Problem { at: t.at.a, say: "`$word` is already a slot of this word" } }
             }
             rule.parts.push(.Slot(rule.slots.len()))
-            rule.slots.push(SlotRule { name: word, kind, optional: !open.is_empty() })
+            rule.slots.push(SlotRule { name: word, kind, optional: !open.is_empty(), chain })
         } else {
             rule.parts.push(.Literal(word))
             i += 1
@@ -508,6 +514,8 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
                 slots[s] = if lang.rules[r].slots[s].kind is .Flag {
                     p.pos += 1
                     Value.Set
+                } else if lang.rules[r].slots[s].chain && p.is("->") {
+                    p.chain(lang, lang.rules[r].slots[s].kind)?
                 } else {
                     p.slot(lang, lang.rules[r].slots[s].kind, after_word)?
                 }
@@ -539,11 +547,21 @@ priv fn Parser.starts(p: Parser, rule: Rule, i: u64) -> bool {
             .Flag => p.is(rule.slots[s].name) && p.pos > 0 && !p.tree.src[p.toks[p.pos - 1].at.b..p.peek().at.a].contains("\n"),
             .Attrs => true,
             .Params => p.is("("),
-            _ => p.is("{"),
+            _ => p.is("{") || rule.slots[s].chain && p.is("->"),
         },
         .Open(_) => false,
         .Close => false,
     }
+}
+
+/// `-> one -> two -> three`. One that takes a chain itself, as `each` may, has all that follows it.
+priv fn Parser.chain(mut p: Parser, lang: Language, kind: SlotKind) -> Value fails { Problem } {
+    let .Nodes(group) = kind else { return .Missing }
+    let mine: Vec<u64> = []
+    while p.take("->") { mine.push(p.statement(lang, group)?) }
+    let first = p.tree.ids.len()
+    for x in mine { p.tree.ids.push(x) }
+    .Nodes { first, count: mine.len() }
 }
 
 priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: bool) -> Value fails { Problem } {

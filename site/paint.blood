@@ -1,10 +1,10 @@
 /// Code as the page shows it: lines, each a row of pieces with a colour.
 namespace paint
 
-const WORDS: str = " import type table query change rules route component use fn when then otherwise because from where sort limit add update drop each in if else to with let choose split retry failed filter log do serve form field note write as language start top part first all namespace pub priv struct return for needs fails provide mut is "
+const WORDS: str = " import type table query change rules route component use fn when then otherwise because from where sort limit add update drop each in if else to with let choose split retry failed filter log do serve form field note write as language start top part first all namespace pub priv struct return for needs fails provide mut is until after or "
 
-/// Words that are only words at the start of a line: elsewhere they are names.
-const FIRST: str = " api get post put patch delete page queue topic folder every signin check given limit reply go missing answer allow model rules route "
+/// Words that are only words at the start of a line or after an arrow: elsewhere they are names.
+const FIRST: str = " api get post put patch delete page queue topic files http flow every signin check given once gather limit reply go missing answer allow model rules route "
 
 pub fn lines(text: str, first: i64) -> Vec<home.Line> {
     let out: Vec<home.Line> = []
@@ -18,6 +18,7 @@ pub fn lines(text: str, first: i64) -> Vec<home.Line> {
     out
 }
 
+priv fn leads(before: str) -> bool { before.trim().is_empty() || before.trim().ends_with("->") }
 priv fn letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 128 }
 priv fn digit(c: u8) -> bool { c >= '0' && c <= '9' }
 
@@ -38,7 +39,7 @@ priv fn bits(s: str) -> Vec<home.Bit> {
             i += 1
             while i < s.len() && (letter(s.byte(i)) || digit(s.byte(i))) { i += 1 }
             let word = s[from..i]
-            kind = if c == '$' { "slot" } else if c >= 'A' && c <= 'Z' { "type" } else if i < s.len() && s.byte(i) == '(' { "plain" } else if WORDS.contains(" $word ") || s[0..from].trim().is_empty() && FIRST.contains(" $word ") { "word" } else { "plain" }
+            kind = if c == '$' { "slot" } else if c >= 'A' && c <= 'Z' { "type" } else if i < s.len() && s.byte(i) == '(' { "plain" } else if WORDS.contains(" $word ") || leads(s[0..from]) && FIRST.contains(" $word ") { "word" } else { "plain" }
         } else if digit(c) {
             while i < s.len() && (letter(s.byte(i)) || digit(s.byte(i))) { i += 1 }
             kind = "number"

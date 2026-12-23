@@ -13,6 +13,7 @@ table Job {
   state: text = "new" indexed      // new, quoted, agreed, declined or done
   labour: int = 0
   taken_off: int = 0
+  paid: bool = false
   lines: [Line]
 }
 
@@ -26,7 +27,8 @@ type Owner { id: int  name: text  phone: text }
 type Ridden { what: text  customer: Owner }
 type Piece { sku: text  name: text }
 type Used { id: int  count: int  cost: int  part: Piece }
-type Card { id: int  fault: text  urgent: bool  state: text  labour: int  taken_off: int  bike: Ridden  lines: [Used] }
+type Card { id: int  fault: text  urgent: bool  state: text  labour: int  taken_off: int  paid: bool
+  bike: Ridden  lines: [Used] }
 
 query person(who: int) -> Person? { from Person  where id == who }
 query by_email(address: text) -> Person? { from Person  where email == address }
@@ -68,6 +70,7 @@ change answered(which: int, says: text) -> int { update Job { state = says } whe
 change finish(which: int) -> int { update Job { state = "done" } where id == which && state == "agreed" }
 
 change sell(code: text, called: text, cents: int) -> int { add Part { sku = code  name = called  price = cents } }
+change pay(which: int) -> int { update Job { paid = true } where id == which && state == "done" }
 change ordered(piece: int) { update Part { coming = true } where id == piece }
 change stock(code: text, many: int) -> int { update Part { left = left + many  coming = false } where sku == code }
 

@@ -35,3 +35,13 @@ route late { from queue "late" as code: text  do see(code, "late") }
 route dead { from queue "dead" as order: Order  do see("{order.code} {message.correlation}", "dead") }
 route many { from queue "many" as n: int  do see("{n}", "many") }
 route tick { from timer "1d"  do see("tick", "tick") }
+
+// Of three that say the same, one; and of what comes, three at a time or what there is after a while, by who it is of.
+type Note { who: text  n: int }
+route once_each { from queue "notes" as it: Note  once by "{it.who} {it.n}" for "1h"  do see("{it.who} {it.n}", "once") }
+route batch {
+  from queue "batch" as it: Note
+  gather by it.who until 3 or "1h" as all
+  do see("{len(all)} of {header("x") ?? "no header"} {message.correlation}", "batch")
+  split one in all { do see("{one.who} {one.n}", "batched") }
+}
