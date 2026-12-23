@@ -1,0 +1,80 @@
+/** How often one may ask, over a real database, by two processes at once. */
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import test from 'node:test';
+import { compiler } from '../bs.mjs';
+import { ROOT, work } from './fixtures.mjs';
+
+const app = join(ROOT, 'test/apps/gate');
+const pg = process.env.BS_TEST_PG;
+
+test('one who guesses is stopped, whichever process they ask', async (t) => {
+  const built = spawnSync(compiler(), ['build', '--dev', '-o', 'gen/app'], { cwd: app, encoding: 'utf8' });
+  assert.equal(built.status, 0, built.stdout + built.stderr);
+  for (const kind of ['SQLite', 'Postgres']) {
+    const skip = kind === 'Postgres' && !pg && 'BS_TEST_PG names no server';
+    await t.test(kind, { skip }, async () => {
+      const psql = (...args) => assert.equal(spawnSync('psql', [pg, '-qc', ...args], { encoding: 'utf8' }).stderr, '');
+      const name = `bs_gate_${process.pid}`;
+      let db = join(work('gate'), `${process.pid}.db`);
+      if (kind === 'Postgres') {
+        psql(`create database ${name}`);
+        const url = new URL(pg);
+        url.pathname = name;
+        db = url.href;
+      }
+      const port = 40000 + (process.pid % 10000) + (kind === 'SQLite' ? 0 : 10000);
+      const running = [];
+      try {
+        for (const own of [port, port + 1]) {
+          const one = spawn(join(app, 'gen/app'), { env: { ...process.env, PORT: String(own), DATABASE: db } });
+          running.push(one);
+          let said = '';
+          one.stderr.on('data', (d) => (said += d));
+          for (let i = 0; !said.includes('http:'); i++) {
+            assert.ok(i < 100, said);
+            await new Promise((go) => setTimeout(go, 100));
+          }
+        }
+        let turn = 0;
+        const ask = async (path, body, cookie = '') => {
+          const answer = await fetch(`http://127.0.0.1:${port + (turn++ % 2)}${path}`, {
+            method: 'POST',
+            body: JSON.stringify(body),
+            headers: { 'content-type': 'application/json', cookie },
+          });
+          return { status: answer.status, text: await answer.text(), headers: answer.headers };
+        };
+        const ada = await ask('/hire', { email: 'ada@x', password: 'right' });
+        assert.deepEqual(JSON.parse(ada.text), [{ id: 1, email: 'ada@x' }]);
+        const cookie = ada.headers.get('set-cookie').split(';')[0];
+
+        const guesses = await Promise.all(Array.from({ length: 9 }, () => ask('/sign-in', { email: 'ada@x', password: 'wrong' })));
+        assert.deepEqual(guesses.map((g) => g.status).sort(), [422, 422, 422, 429, 429, 429, 429, 429, 429]);
+        const late = await ask('/sign-in', { email: 'ada@x', password: 'right' });
+        assert.equal(late.status, 429);
+        assert.deepEqual(JSON.parse(late.text), { email: 'Too many tries. Wait a while, and try again.', password: null });
+        assert.ok(Number(late.headers.get('retry-after')) > 3500);
+
+        // Who was already in still is, and is counted by who they are.
+        const change = (old) => ask('/change', { old, new: 'x' }, cookie);
+        assert.equal((await change('right')).text, '"changed"');
+        assert.equal((await change('wrong')).status, 404);
+        const more = await change('right');
+        assert.deepEqual([more.status, more.text], [429, 'Later.']);
+
+        // All of them together, and only for as long as was said.
+        const notes = async (many) =>
+          (await Promise.all(Array.from({ length: many }, () => ask('/note', { says: 'hi' })))).map((n) => n.status);
+        const said = await notes(60);
+        assert.ok(said.includes(429) && said.filter((s) => s === 200).length >= 20, String(said));
+        await new Promise((go) => setTimeout(go, 1100));
+        assert.deepEqual(await notes(3), [200, 200, 200]);
+      } finally {
+        for (const one of running) one.kill('SIGKILL');
+        if (kind === 'Postgres') psql(`drop database ${name} with (force)`);
+      }
+    });
+  }
+});

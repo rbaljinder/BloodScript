@@ -130,6 +130,15 @@ pub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {
                 bs.data.Col { name: "due", kind: .Int, indexed: true }
             ]
         }
+        bs.data.Table {
+            name: "bs_try"
+            cols: [
+                bs.data.Col { name: "id", kind: .Id }
+                bs.data.Col { name: "key", kind: .Text, unique: true }
+                bs.data.Col { name: "times", kind: .Int }
+                bs.data.Col { name: "due", kind: .Int, indexed: true }
+            ]
+        }
     ], [])?
 }
 
@@ -154,6 +163,35 @@ pub fn leave(ask: Ask, everywhere: bool) -> str needs { sql.Db, std.sys.Clock } 
     if everywhere && who(ask)? is .Some(id) { let _ = bs.data.run("DELETE FROM \"bs_session\" WHERE \"who\" = ?", [sql.int(id)])? }
     let _ = bs.data.run("DELETE FROM \"bs_session\" WHERE \"key\" = ?", [sql.text(hashed(ask.token))])?
     set_cookie(ask, "", 0)
+}
+
+// ── How often ───────────────────────────────────────────────────────────────
+
+/// What one is counted under: a hash, so the count of an address nobody here has does not say who tried it. An address
+/// with other capitals or a space beside it is the same one.
+pub fn key(what: str, by: str) -> str { hashed("$what ${std.text.ascii_lower_str(by.trim())}") }
+
+/// Counts one more under the last of `keys`. How many ms are left to wait when that is more than `most` in `ms`,
+/// counted from the first; and 0 when it is not. In one statement, so of many at once none is missed.
+pub fn over(keys: Vec<str>, most: i64, ms: i64) -> i64 needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let at = bs.route.now()
+    let got = bs.data.rows(
+        "INSERT INTO \"bs_try\" (\"key\", \"times\", \"due\") VALUES (?, 1, ?) ON CONFLICT (\"key\") DO UPDATE SET \"times\" = CASE WHEN \"bs_try\".\"due\" <= ? THEN 1 ELSE \"bs_try\".\"times\" + 1 END, \"due\" = CASE WHEN \"bs_try\".\"due\" <= ? THEN excluded.\"due\" ELSE \"bs_try\".\"due\" END RETURNING \"times\", \"due\""
+        [sql.text(keys[keys.len() - 1]), sql.int(at + ms), sql.int(at), sql.int(at)]
+    )?
+    let times: i64 = sql.FromVal.from_val(got[0].vals[0])?
+    let due: i64 = sql.FromVal.from_val(got[0].vals[1])?
+    if times > most { due - at } else { 0 }
+}
+
+/// Forgets what was counted: they are who they said.
+pub fn forgive(keys: Vec<str>) needs { sql.Db } fails { sql.Error } { for k in keys { let _ = bs.data.run("DELETE FROM \"bs_try\" WHERE \"key\" = ?", [sql.text(k)])? } }
+
+pub fn later(ms: i64, move r: http.Response) -> http.Response { (move r).with_header("Retry-After", "${(ms + 999) / 1000}") }
+
+/// Drops what nobody waits for any more.
+pub fn sweep() needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    for table in ["bs_try", "bs_session"] { let _ = bs.data.run("DELETE FROM \"$table\" WHERE \"due\" <= ?", [sql.int(bs.route.now())])? }
 }
 
 /// An answer that has the browser keep, or forget, a session.
@@ -184,8 +222,8 @@ pub fn secret(password: str) -> str needs { std.sys.Random } fails { bs.route.Fa
 
 /// Whether this is the password a secret was made of. It takes as long when there is no secret, so that how long it
 /// takes does not say who is known here.
-pub fn matches(password: str, secret: str) -> bool {
-    let parts: Vec<str> = [x.clone() for x in secret.split("$$")]
+pub fn matches(password: str, secret: Option<str>) -> bool {
+    let parts: Vec<str> = [x.clone() for x in (secret ?? "").split("$$")]
     let cost: Vec<u32> = [MEMORY, ROUNDS, 1]
     let salt: Vec<u8> = Vec<u8>.filled(16, 0u8)
     let want: Vec<u8> = Vec<u8>.filled(32, 0u8)

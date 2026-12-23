@@ -154,7 +154,7 @@ fn Code.columns(mut p: Code, t: u64) fails { bs.Problem } {
             let .Name(g) = p.slot(c, 0) else { continue }
             let .Type(of) = p.slot(c, 1) else { continue }
             let ty = p.type_of(of)?
-            if p.base(ty) > BOOL { fail wrong(g.a, "what is dropped held a text, an int, a number or a bool; what pointed at a row was an int, `${p.tree.text(g)}_id`") }
+            if p.base(ty) > BOOL && p.base(ty) != SECRET { fail wrong(g.a, "what is dropped held a text, an int, a number or a bool; what pointed at a row was an int, `${p.tree.text(g)}_id`") }
             if p.tables[t].gone.any({ x => x.name == p.tree.text(g) }) { fail wrong(g.a, "`${p.tree.text(g)}` is dropped twice") }
             p.tables[t].gone.push(Field { name: p.tree.text(g), ty })
             continue

@@ -29,6 +29,8 @@ pub enum Ty {
     Bool
     /// A browser's handler: the server never sees one.
     Action
+    /// What is kept of a password. Nothing is done with one but keep it and hold a password to it.
+    Secret
     List(u64)
     Maybe(u64)
     Record(u64)
@@ -39,6 +41,7 @@ pub const INT: u64 = 1
 pub const NUM: u64 = 2
 pub const BOOL: u64 = 3
 pub const ACTION: u64 = 4
+pub const SECRET: u64 = 5
 
 pub struct Field { name: str, ty: u64 }
 /// `path` is what Blood calls it: empty for one written here.
@@ -125,10 +128,30 @@ pub fn Code.ty_name(p: Code, t: u64) -> str {
         .Num => "number",
         .Bool => "bool",
         .Action => "action",
+        .Secret => "secret",
         .List(of) => "[${p.ty_name(of)}]",
         .Maybe(of) => "${p.ty_name(of)}?",
         .Record(r) => p.records[r].name.clone(),
     }
+}
+
+/// Where a value of this type has a secret in it, however deep: `Person.secret`, or empty when it has none.
+fn Code.secret_in(p: Code, t: u64) -> str {
+    let seen: Vec<u64> = []
+    let left: Vec<(u64, str)> = [(t, p.ty_name(p.base(t)))]
+    while (try left.pop()).ok() is .Some(one) {
+        match p.tys[one.0] {
+            .Secret => return one.1.clone(),
+            .List(of) | .Maybe(of) => left.push((of, one.1.clone())),
+            .Record(r) => {
+                if seen.contains(r) { continue }
+                seen.push(r)
+                for f in p.records[r].fields { left.push((f.ty, "${p.records[r].name}.${f.name}")) }
+            }
+            _ => {}
+        }
+    }
+    ""
 }
 
 /// The type inside an optional, or the type itself.
@@ -157,7 +180,7 @@ fn Code.type_of(mut p: Code, id: u64) -> u64 fails { bs.Problem } {
     match p.tree.types[id] {
         .Named(s) => {
             let name = p.tree.text(s)
-            let known: Vec<str> = ["text", "int", "number", "bool", "action"]
+            let known: Vec<str> = ["text", "int", "number", "bool", "action", "secret"]
             for i in 0..known.len() { if known[i] == name { return i } }
             for i in 0..p.records.len() {
                 if p.records[i].name == name { return p.intern(.Record(i)) }
@@ -221,7 +244,7 @@ pub fn imports(lang: bs.Language, tree: bs.Tree) -> Vec<(str, u64)> fails { bs.P
 
 /// Reads the words every language shares: imports, then types, then functions. `from` is the imports, in order.
 pub fn Code.begin(lang: bs.Language, tree: bs.Tree, from: Vec<Brought>) -> Code fails { bs.Problem } {
-    let p = Code { lang: lang.clone(), tree: tree.clone(), tys: [.Text, .Int, .Num, .Bool, .Action] }
+    let p = Code { lang: lang.clone(), tree: tree.clone(), tys: [.Text, .Int, .Num, .Bool, .Action, .Secret] }
     let tops = p.tree.top.clone()
     let at = imports(lang, tree)?
     for i in 0..from.len() { p.bring(from[i], if i < at.len() { at[i].1 } else { 0 })? }

@@ -101,6 +101,29 @@ test('a form asks, keeps and shows, from what it says it asks', async () => {
     goes(await get('/inbox', entered), '/sign-in');
     assert.equal((await get('/inbox', ada)).status, 200);
 
+    // Whoever guesses is stopped after ten, though the eleventh be right, and it says the same of an address nobody has.
+    // All at once is no way around it, nor are other capitals, and it holds up nobody else.
+    const guess = async (email, password) => (await post('/sign-in', { email, password })).status;
+    for (const who of ['bo@x', 'no@y']) {
+      const guesses = await Promise.all(Array.from({ length: 14 }, (_, i) => guess(i % 2 ? who.toUpperCase() : ` ${who}`, 'x')));
+      assert.deepEqual(guesses.sort(), [...Array(10).fill(422), ...Array(4).fill(429)], who);
+    }
+    const late = await post('/sign-in', bo);
+    assert.equal(late.status, 429);
+    assert.ok(Number(late.headers.get('retry-after')) > 800 && Number(late.headers.get('retry-after')) <= 900);
+    assert.match(await late.text(), /value="bo@x"\/>.*<strong class="wrong">That is too many tries\./);
+    assert.equal(late.headers.get('set-cookie'), null);
+    // Who gets in starts from nothing, so ten wrong in a year are not held against them.
+    for (let i = 0; i < 3; i++) {
+      for (let k = 0; k < 5; k++) assert.equal(await guess('ada@x', 'x'), 422);
+      assert.equal(await guess('ada@x', 'correct horse'), 303);
+    }
+    // Once the time is over it is counted anew.
+    const counts = new DatabaseSync(join(app, 'app.db'));
+    counts.exec('pragma busy_timeout = 5000; update bs_try set due = 1');
+    counts.close();
+    assert.equal(await guess('bo@x', bo.password), 303);
+
     // What the database has of either is of no use to whoever reads it, and other programs know the password by it.
     const db = new DatabaseSync(join(app, 'app.db'), { readOnly: true });
     const all = db.prepare('select key from bs_session').all();

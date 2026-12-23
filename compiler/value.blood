@@ -31,7 +31,7 @@ fn text_literal(s: str) -> str {
 
 fn Code.blood_ty(p: Code, t: u64) -> str {
     match p.tys[t] {
-        .Text => "str",
+        .Text | .Secret => "str",
         .Int => "i64",
         .Num => "f64",
         .Bool => "bool",

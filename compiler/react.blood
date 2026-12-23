@@ -190,7 +190,7 @@ pub fn Code.react(p: Code, file: str) -> str {
 
 fn Code.ts(p: Code, t: u64) -> str {
     match p.tys[t] {
-        .Text => "string",
+        .Text | .Secret => "string",
         .Int | .Num => "number",
         .Bool => "boolean",
         .Action => "(...args: any[]) => unknown",

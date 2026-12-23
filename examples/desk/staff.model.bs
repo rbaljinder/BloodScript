@@ -1,9 +1,9 @@
-// Who works here. `secret` is what is kept of a password, which is never the password.
+// Who works here. A `secret` is what is kept of a password, and goes nowhere from here.
 table Person {
   email: text unique
   name: text
   lead: bool = false
-  secret: text
+  secret: secret
 }
 
 query person(who: int) -> Person? { from Person  where id == who }
@@ -11,7 +11,7 @@ query by_email(address: text) -> Person? { from Person  where email == address }
 query people() -> [Person] { from Person  sort name }
 query how_many() -> int { from Person  count }
 
-change hire(address: text, called: text, leads: bool, kept: text) -> int {
+change hire(address: text, called: text, leads: bool, kept: secret) -> int {
   add Person { email = address  name = called  lead = leads  secret = kept }
 }
-change set_secret(who: int, kept: text) { update Person { secret = kept } where id == who }
+change set_secret(who: int, kept: secret) { update Person { secret = kept } where id == who }

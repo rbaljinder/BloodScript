@@ -14,11 +14,12 @@ const say = (source) => {
   const { stderr } = spawnSync(bs, ['check', file], { encoding: 'utf8' });
   return stderr.split('\n')[0].replace(`${file}:`, '');
 };
-const body = (nodes, takes = 't: text, m: text?, n: int, xs: [text], v: V, go: action?') =>
+const body = (nodes, takes = 't: text, m: text?, n: int, xs: [text], v: V, go: action?, k: secret') =>
   say(`type V { id: int  note: text? }\ncomponent C(${takes}) {\n${nodes}\n}`);
 
 const CASES = [
   ['p { t }', '3:5: `t` is a value: write `= t` to draw it'],
+  ['= k', '3:3: a page draws a text or a number, and this is secret'],
   ['= title', '3:3: there is no `title` here'],
   ['= v.nite', '3:5: V has no `nite`; did you mean note?'],
   ['= "{m}"', '3:5: a text holds a text or a number, and this is text?: say what stands in with `??`'],
@@ -78,6 +79,8 @@ test('a model that says what it was', () => {
     ['a: int from b\ndrop b: text', '2:13: expected int here, and this is text'],
     ['a: int from b\ndrop b: int?', '2:13: expected int here, and this is int?'],
     ['a: int from b ?? 0\ndrop b: int?', ''],
+    ['a: secret\ndrop b: secret?', ''],
+    ['a: secret = "x"', '2:14: expected secret here, and this is text'],
     ['a: text\ndrop a: text', '3:6: `a` is a column here still'],
     ['a: text\ndrop b: text\ndrop b: text', '4:6: `b` is dropped twice'],
     ['a: text', '5:6: there is a table `T` here still', '\ndrop T'],

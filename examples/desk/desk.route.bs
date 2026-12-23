@@ -73,9 +73,10 @@ route sign_in {
 route signed_in {
   from post "/sign-in" as it: SignIn
   allow anyone
+  limit password by it.email to 10 per "15m" else "That is too many tries. Wait a quarter of an hour, and try again."
   let found = by_email(it.email)
   // The same words whether it is the address or the password, so neither says who works here.
-  check password: matches(it.password, found?.secret ?? "") else "That is not the address and password of anybody here."
+  check password: matches(it.password, found?.secret) else "That is not the address and password of anybody here."
   check password: found else "That is not the address and password of anybody here."
   wrong { answer SignIn said=said wrong=wrong titled "Sign in" styled "/assets/site.css" }
   enter found.id

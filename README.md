@@ -178,8 +178,9 @@ route staff  { from get "/people"  allow me.lead   answer People me=me rows=peop
 route signed_in {
   from post "/sign-in" as it: SignIn
   allow anyone                                      // here `me` may be missing
+  limit password by it.email to 10 per "15m" else "That is too many tries. Try again in a quarter of an hour."
   let found = by_email(it.email)
-  check password: matches(it.password, found?.secret ?? "") else "That is not the address and password of anybody here."
+  check password: matches(it.password, found?.secret) else "That is not the address and password of anybody here."
   check password: found else "That is not the address and password of anybody here."
   wrong { answer SignIn said=said wrong=wrong titled "Sign in" }
   enter found.id
@@ -191,8 +192,17 @@ route signed_out { from post "/sign-out"  allow anyone  leave here  go "/sign-in
 
 The first `allow` is asked before anything of the request is read; a later one may ask of what was found, as `allow order.owner_id == me.id`.
 Whoever is not signed in is sent to sign in, or told so with a 401 when it is no person asking for a page; whoever may not gets a 403.
-`secret(password)` is what to keep of a password (Argon2id, as other programs write it), and `matches` takes as long whether or not
-there is one. The browser has a random token and the database only its hash. Behind a proxy that says `X-Forwarded-Proto: https` the cookie is
+
+A column of the type `secret` holds what is kept of a password: `secret(password)` makes one (Argon2id, as other programs write it), and
+`matches` holds a password to it, taking as long when there is none. Nothing else can be done with it. A page that draws one, or a `reply`, `to` or
+`log` with one anywhere inside what it is given, does not compile. Blood code sees it as a `str`, and has to mind it itself.
+
+`limit` counts how often a route is asked, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
+answer is a 429 with `Retry-After`, through `wrong` when there is one, and nothing after the `limit` is done. Whoever is signed in by the route is counted
+anew. A route that uses `matches` has to have one. The count is by address and not by where they are, so somebody who knows an address can
+keep its owner from signing in while they go on; whoever is in already stays in.
+
+The browser has a random token and the database only its hash. Behind a proxy that says `X-Forwarded-Proto: https` the cookie is
 `__Host-` and `Secure`. Files under `serve` are for anyone. [`examples/desk`](examples/desk) does all of this.
 
 **What it promises.** Everything goes through a table in the app's own database. A message is handled in one transaction with
@@ -246,7 +256,7 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 `= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`, `slot` (the block a
 component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `action`,
-`[T]`, `T?` and the ones a page declares. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed` and `group`.
+`secret`, `[T]`, `T?` and the ones a page declares. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed` and `group`.
 What a `select` or a `textarea` holds is its `value`, as in React.
 
 ```sh
@@ -435,8 +445,8 @@ Some suites want something to run against, and are skipped without it:
 - **SQS** is tested against ElasticMQ and AWS's published way of signing, not against AWS.
 - **The web server** listens on this machine alone, for a proxy to stand before. No uploads. A post from
   another site is refused.
-- **Signing in** does not count wrong guesses, reset a forgotten password by mail, or bring somebody back to where they were going.
-  Answer an API with a type that leaves `secret` out: `reply person(1)` would send the hash.
+- **Signing in** does not reset a forgotten password by mail, or bring somebody back to where they were going. One password tried on many
+  addresses is only counted by a `limit` without `by`.
 - **Pages** have no hooks or state of their own, no `pre`, custom elements or raw HTML, and are drawn whole,
   not streamed.
 - **A language of your own** is written as the languages here, and not as Blood: for what they cannot say, `use` a Blood function. It

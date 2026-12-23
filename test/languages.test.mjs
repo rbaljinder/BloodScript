@@ -87,6 +87,9 @@ const from = (body, by = 'queue "q" as it: Ask') => `${HEAD}route a {\n  from ${
 const ASK = 'post "/" as it: Ask';
 const IN = `${HEAD.replace('type', 'session me from order to "/in"\ntype')}route in { from get "/in"  allow anyone  reply 1 }\n`;
 const by = (body, from = ASK) => `${IN}route a {\n  from ${from}\n  ${body}\n}`;
+// A route where there is something with a secret in it, and one that knows a password.
+const kept = (body, from) =>
+  by(body, from).replace('type Ask', 'type Kept { id: int  key: secret }\nuse kept(id: int) -> Kept from "x.kept"\ntype Ask');
 const ROUTE = [
   ['route a { log "x" }', '1:7: a route starts with `from`'],
   [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post folder queue topic timer kafka sqs'],
@@ -142,6 +145,39 @@ const ROUTE = [
   [
     by('allow me  reply 1').replace('from order', 'from pay'),
     '2:17: `pay` has to answer who has an id, as `query pay(id: int) -> Person?`',
+  ],
+  [kept('allow me  reply kept(1)'), '9:19: `Kept.key` is a secret, and would be sent with this: send a type that has the rest'],
+  [kept('allow me  reply kept(1).key'), '9:19: a secret is not for sending'],
+  [
+    kept('allow me  to queue "q" with kept(1)  reply 1'),
+    '9:31: `Kept.key` is a secret, and would be sent with this: send a type that has the rest',
+  ],
+  [kept('allow me  log "{kept(1).key}"  reply 1'), '9:19: a text holds a text or a number, and this is secret'],
+  [kept('allow me  reply kept(1).key == secret("x")'), '9:19: only texts, numbers and bools are compared, and this is secret'],
+  [kept('allow me  reply len(kept(1).key)'), '9:19: `len` counts a list, or the characters of a text, and this is secret'],
+  [
+    kept('allow me  reply 1', 'post "/x" as it: Kept'),
+    '8:21: a secret does not come from outside, and `Kept.key` is one: ask for a text, and keep `secret(…)` of it',
+  ],
+  [
+    kept('allow me  reply matches("x", kept(1).key)'),
+    '9:19: `matches` tells whether a password is right, so say first how often one may try: `limit password by it.email to 10 per "15m"`',
+  ],
+  [kept('allow me  limit id by it.id to 3 per "1h"  reply matches("x", kept(1).key)'), ''],
+  [by('allow me  limit id to 3 per "1h"  limit id by it.id to 1 per "1m" else "Later."  reply 1'), ''],
+  [from('limit id to 3 per "1h"  reply 1', ASK), ''],
+  [by('allow me  limit it by it.id to 3 per "1h"  reply 1'), '7:19: Ask has no `it`; did you mean id?'],
+  [by('allow me  limit id by me to 3 per "1h"  reply 1'), '7:25: one is known by a text or an int, and this is Order'],
+  [by('allow me  limit id to 0 per "1h"  reply 1'), '7:25: how often is a number, from 1'],
+  [by('allow me  limit id to 3 per "soon"  reply 1'), '7:32: how long is written as a text: "30s", "10m", "1h" or "1d"'],
+  [by('allow me  let x = 1  limit id to 3 per "1h"  reply 1'), '7:24: `limit` comes before what it limits, right after `allow`'],
+  [
+    by('limit id to 3 per "1h"  allow me  reply 1'),
+    '5:1: say first who may use `a`: `allow anyone`, `allow me`, or what has to hold of me',
+  ],
+  [
+    by('allow me  limit id to 3 per "1h"  reply 1', 'get "/x" as it: Ask'),
+    '7:13: how often is counted, and only a `post` changes anything',
   ],
   [from('allow me  reply 1', ASK), '5:3: nothing says who is signed in: add `session me from person to "/sign-in"`'],
   [from('to queue "z" with Ask { }'), '5:21: Ask needs `id`: int'],

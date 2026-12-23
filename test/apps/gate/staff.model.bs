@@ -1,0 +1,7 @@
+table Person { email: text unique  secret: secret }
+type Shown { id: int  email: text }
+
+query person(who: int) -> Person? { from Person  where id == who }
+query by_email(address: text) -> Person? { from Person  where email == address }
+query shown() -> [Shown] { from Person  sort id }
+change hire(address: text, kept: secret) -> int { add Person { email = address  secret = kept } }

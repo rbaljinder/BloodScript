@@ -84,6 +84,10 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
 - **Who may is the first thing a route says.** The usual hole is the route somebody forgot, so a file with a `session` has none that
   says nothing. `me` is a row of the app's own, by a query of its own, looked up for each request, so who was let go or lost a right
   loses it at once. Under `allow anyone` it is a value that may be missing, and the types hold a route to that.
+- **A secret is a type, and not a rule to remember.** What is kept of a password can be kept and held to a password. No other word takes one,
+  so there is no list of places to look through when one is added: what sends asks whether there is a secret anywhere inside.
+- **Guesses are counted in the database,** before the password is looked at and in one statement, so asking many times at once, or each time
+  another process, is no way round. An address nobody has is counted like any other, so a limit does not say who is known.
 - **Kafka without a consumer group.** Where a route has read to is a row, moved in the transaction that keeps what was read. That is
   more exact than a group's offsets. The price is that every process reads every partition, and the table
   drops what a neighbour had first.
