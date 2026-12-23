@@ -106,7 +106,7 @@ Forecourt fixture all 60 vehicles, the Vehicles list and the Dealers list come o
 | the whole request, a vehicle | 50.7 ms | 51.8 ms |
 | the whole request, the list | 43.1 ms | 42.1 ms |
 
-**Drawing is not what a visitor waits for**: it is 2% of the request at most, and the difference is lost in the noise. The
+**Drawing is not what a visitor waits for**: it is under 3% of the request, and the difference is lost in the noise. The
 rest is mistri's own work around the page: reading, the row policy, and the data the client starts from.
 
 ## A language of your own
