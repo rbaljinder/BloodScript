@@ -11,7 +11,9 @@ namespace bs.rules
 
 /// One thing that is asked of, and the values that tell its cases apart. A text is its place among those written out, and -1
 /// for any other; what holds or not is 1 or 0.
-struct Asked { name: str, whole: bool = false, marks: Vec<f64> = [], texts: Vec<str> = [], points: Vec<f64> = [] }
+///
+/// `sure` when it may be any of them, whatever the rest is: what a value is that somebody hands in, and not what is worked out.
+struct Asked { name: str, sure: bool = true, day: bool = false, whole: bool = false, marks: Vec<f64> = [], texts: Vec<str> = [], points: Vec<f64> = [] }
 
 /// How a test asks: `of` is the place of an `Asked`.
 enum Asks {
@@ -22,7 +24,8 @@ enum Asks {
     Held { of: u64, op: bs.Op, to: f64 }
 }
 
-struct Cases { p: bs.code.Code, asked: Vec<Asked> = [], asks: Vec<Asks> = [] }
+/// `it` is what the cell that is read is a test of, and `given` whether that is handed in as it is.
+struct Cases { p: bs.code.Code, asked: Vec<Asked> = [], asks: Vec<Asks> = [], it: str = "", given: bool = true }
 
 /// More than this are not gone through, and then nothing is said.
 const MOST: u64 = 200000
@@ -31,15 +34,27 @@ const MOST: u64 = 200000
 fn dead(p: bs.code.Code, tests: Vec<u64>, all: bool) -> Option<u64> {
     let c = Cases { p: p.clone() }
     let tops: Vec<u64> = [c.read(e) for e in tests]
+    c.unreached(tops, all)
+}
+
+/// How many cases there are, or nothing when they are too many.
+fn Cases.count(mut c: Cases) -> Option<u64> {
     let many: u64 = 1
     for i in 0..c.asked.len() {
         c.asked[i].points = points(c.asked[i])
         many = many * c.asked[i].points.len()
         if many > MOST { return Option<u64>.None }
     }
+    .Some(many)
+}
+
+/// The first of `tops` that can never be the one to hold.
+fn Cases.unreached(whole: Cases, tops: Vec<u64>, all: bool) -> Option<u64> {
+    let c = whole.clone()
+    let .Some(many) = c.count() else { return Option<u64>.None }
     let at: Vec<u64> = [0u64 for _ in 0..c.asked.len()]
-    let seen: Vec<bool> = [false for _ in tests]
-    let left = tests.len()
+    let seen: Vec<bool> = [false for _ in tops]
+    let left = tops.len()
     for _ in 0..many {
         for i in 0..tops.len() {
             if !c.holds(tops[i], at) { continue }
@@ -50,14 +65,134 @@ fn dead(p: bs.code.Code, tests: Vec<u64>, all: bool) -> Option<u64> {
             if !all { break }
         }
         if left == 0 { return Option<u64>.None }
-        for i in 0..at.len() {
-            at[i] += 1
-            if at[i] < c.asked[i].points.len() { break }
-            at[i] = 0
-        }
+        c.next(mut at)
     }
     for i in 0..seen.len() { if !seen[i] { return .Some(i) } }
     .None
+}
+
+/// The case after this one.
+fn Cases.next(c: Cases, mut at: Vec<u64>) {
+    for i in 0..at.len() {
+        at[i] += 1
+        if at[i] < c.asked[i].points.len() { return }
+        at[i] = 0
+    }
+}
+
+/// What a table has no row for: nothing, a case there surely is, or one that there may be, both as they are said.
+enum Gap { None, Sure(str), Maybe(str) }
+
+/// Whether some case is left that none of `tops` holds for. What is worked out may never be what a gap needs of it, so
+/// one is sure only if it is there whatever that comes to.
+fn Cases.gap(whole: Cases, tops: Vec<u64>, columns: Vec<str>) -> Gap {
+    let c = whole.clone()
+    let .Some(many) = c.count() else { return Gap.Maybe("") }
+    let step: Vec<u64> = []
+    let sure: u64 = 1
+    for a in c.asked {
+        step.push(if a.sure { sure } else { 0 })
+        if a.sure { sure = sure * a.points.len() }
+    }
+    let met: Vec<bool> = [false for _ in 0..sure]
+    let open: Vec<Vec<u64>> = []
+    let at: Vec<u64> = [0u64 for _ in 0..c.asked.len()]
+    for _ in 0..many {
+        if tops.any({ x => c.holds(x, at) }) {
+            let key: u64 = 0
+            for i in 0..at.len() { key += at[i] * step[i] }
+            met[key] = true
+        } else { open.push(at.clone()) }
+        c.next(mut at)
+    }
+    if open.is_empty() { return Gap.None }
+    let real: Vec<Vec<u64>> = []
+    for x in open {
+        let key: u64 = 0
+        for i in 0..x.len() { key += x[i] * step[i] }
+        if !met[key] { real.push(x.clone()) }
+    }
+    let of = if real.is_empty() { open } else { real.clone() }
+    // One that people meet, if there is any: few amounts are below nothing.
+    let best = of.find({ x => !c.below(x) }).clone() ?? of[0].clone()
+    if real.is_empty() { return Gap.Maybe(c.told(best, [], columns)) }
+    // What makes no difference to it is not told.
+    let any: Vec<u64> = []
+    for back in 0..c.asked.len() {
+        any.push(c.asked.len() - 1 - back)
+        if !c.none(tops, best, any) { let _ = (try any.pop()).ok() }
+    }
+    .Sure(c.told(best, any, columns))
+}
+
+/// Whether nothing holds for a case, whatever those of `any` are in it.
+fn Cases.none(c: Cases, tops: Vec<u64>, case: Vec<u64>, any: Vec<u64>) -> bool {
+    let at = case.clone()
+    for i in any { at[i] = 0 }
+    while true {
+        if tops.any({ x => c.holds(x, at) }) { return false }
+        let done = for i in any {
+            at[i] += 1
+            if at[i] < c.asked[i].points.len() { break false }
+            at[i] = 0
+        } else { true }
+        if done { return true }
+    }
+    true
+}
+
+fn Cases.below(c: Cases, at: Vec<u64>) -> bool {
+    for i in 0..at.len() { if !c.asked[i].marks.is_empty() && c.asked[i].points[at[i]] < 0.0 { return true } }
+    false
+}
+
+/// A case in words, `total is 100 and country is "IN"`, but for what may be `any`.
+fn Cases.told(c: Cases, at: Vec<u64>, any: Vec<u64>, columns: Vec<str>) -> str {
+    let out: Vec<str> = []
+    for name in columns {
+        let there = c.asked.find_index({ a => a.name == "? $name there" }).filter({ i => !any.contains(i) })
+        if there is .Some(i) && c.asked[i].points[at[i]] == 0.0 {
+            out.push("`$name` is missing")
+            continue
+        }
+        if c.asked.find_index({ a => a.name == "? $name" }).filter({ i => !any.contains(i) }) is .Some(i) {
+            out.push("`$name` is ${if c.asked[i].points[at[i]] == 1.0 { "true" } else { "false" }}")
+        } else if c.asked.find_index({ a => a.name == name }).filter({ i => !any.contains(i) }) is .Some(i) {
+            let n = c.asked[i].points[at[i]]
+            out.push("`$name` is ${if !c.asked[i].texts.is_empty() {
+                if n < 0.0 { "${if c.asked[i].texts.len() == 1 { "not" } else { "none of" }} ${std.text.join(["\"$x\"" for x in c.asked[i].texts], ", ")}" } else { "\"${c.asked[i].texts[n.to_u64()]}\"" }
+            } else if c.asked[i].day { std.time.format_date(std.time.civil_from_days(n.to_i64())) } else if n == n.trunc() { "${n.to_i64()}" } else { "$n" }}")
+        } else if there.is_some() { out.push("`$name` is there") }
+    }
+    std.text.join(out, " and ")
+}
+
+/// A row, which holds when every cell of it does.
+fn Cases.row(mut c: Cases, columns: Vec<Column>, cells: Vec<u64>) -> u64 {
+    let out = c.push(.Always(true))
+    for j in 0..cells.len() {
+        c.it = columns[j].say.clone()
+        c.given = columns[j].given
+        let x = if columns[j].maybe && !(c.p.tree.exps[cells[j]].ex is .Yes) {
+            let of = c.place("? ${c.it} there")
+            c.asked[of].points = [0.0, 1.0]
+            let there = c.push(.Held { of, op: .Eq, to: 1.0 })
+            if c.p.tree.exps[cells[j]].ex is .Not(_) { c.push(.Not(there)) } else {
+                let is = c.read(cells[j])
+                c.push(.And { a: there, b: is })
+            }
+        } else { c.read(cells[j]) }
+        out = c.push(.And { a: out, b: x })
+    }
+    c.it = ""
+    c.given = true
+    out
+}
+
+/// What is asked of, by its name: a cell tests what its column is.
+fn Cases.path(c: Cases, e: u64) -> str {
+    let at = c.p.tree.exps[e].at
+    if c.p.tree.exps[e].ex is .Name && at.a == at.b { c.it.clone() } else { c.p.path(e) }
 }
 
 /// A value for each place something may lie in: at each mark, between two, and past the ends.
@@ -88,23 +223,31 @@ fn Cases.push(mut c: Cases, move x: Asks) -> u64 {
 /// The thing asked of by this name, there or made.
 fn Cases.place(mut c: Cases, name: str) -> u64 {
     if c.asked.find_index({ a => a.name == name }) is .Some(i) { return i }
-    c.asked.push(Asked { name: name.clone() })
+    c.asked.push(Asked { name: name.clone(), sure: c.given })
     c.asked.len() - 1
 }
 
 /// Something that holds or does not, whatever the rest is.
 fn Cases.either(mut c: Cases, e: u64) -> u64 {
-    let w = bs.Written { kind: "", text: "", from: [] }
-    c.p.tree.write_exp(e, 0, mut w)
-    let of = c.place("? ${w.text}")
+    let path = c.path(e)
+    let of = c.place("? ${if path.is_empty() { "${c.it}${written(c.p, e)}" } else { path }}")
+    if path.is_empty() { c.asked[of].sure = false }
     c.asked[of].points = [0.0, 1.0]
     c.push(.Held { of, op: .Eq, to: 1.0 })
 }
 
-/// A number as it is written out, if this is one.
+/// A value as whoever wrote it did.
+fn written(p: bs.code.Code, e: u64) -> str {
+    let w = bs.Written { kind: "", text: "", from: [] }
+    p.tree.write_exp(e, 0, mut w)
+    w.text
+}
+
+/// A number as it is written out, if this is one, and a day as how many there were before it.
 fn Cases.number(c: Cases, e: u64) -> Option<f64> {
     match c.p.tree.exps[e].ex {
         .Int | .Num => (try std.num.parse_f64(c.p.tree.text(c.p.tree.exps[e].at))).ok(),
+        .Call { first, .. } if c.p.ty[e] == bs.code.DAY && c.p.tree.exps[c.p.tree.ids[first]].ex is .Lit => if bs.code.written_day(c.p.literal(c.p.tree.ids[first])) is .Some(n) { .Some(n.to_f64()) } else { Option<f64>.None },
         .Minus(a) => if c.number(a) is .Some(n) { .Some(0.0 - n) } else { Option<f64>.None },
         _ => Option<f64>.None,
     }
@@ -129,13 +272,18 @@ fn Cases.read(mut c: Cases, e: u64) -> u64 {
             }
             .Eq | .Ne | .Lt | .Le | .Gt | .Ge => {
                 // `100 < sum` is `sum > 100`.
-                let (left, right, way) = if c.p.path(a).is_empty() { (b, a, turned(op)) } else { (a, b, op) }
-                let name = c.p.path(left)
+                let (left, right, way) = if c.path(a).is_empty() { (b, a, turned(op)) } else { (a, b, op) }
+                let name = c.path(left)
                 let ty = c.p.ty[left]
                 if name.is_empty() { return c.either(e) }
-                if (ty == bs.code.INT || ty == bs.code.NUM) && c.number(right) is .Some(n) {
+                if (op is .Eq | .Ne) && (c.p.tree.exps[right].ex is .Yes | .No) {
+                    let is = c.read(left)
+                    return if (op == .Eq) == (c.p.tree.exps[right].ex is .Yes) { is } else { c.push(.Not(is)) }
+                }
+                if (ty == bs.code.INT || ty == bs.code.NUM || ty == bs.code.DAY) && c.number(right) is .Some(n) {
                     let of = c.place(name)
-                    c.asked[of].whole = ty == bs.code.INT && (n - n.trunc()) == 0.0 && (c.asked[of].marks.is_empty() || c.asked[of].whole)
+                    c.asked[of].day = ty == bs.code.DAY
+                    c.asked[of].whole = ty != bs.code.NUM && (n - n.trunc()) == 0.0 && (c.asked[of].marks.is_empty() || c.asked[of].whole)
                     c.asked[of].marks.push(n)
                     return c.push(.Held { of, op: way, to: n })
                 }
