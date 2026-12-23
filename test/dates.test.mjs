@@ -277,9 +277,9 @@ async function library(app, port, db) {
     assert.deepEqual(await keep('GET', '/loans?on=2023-02-29'), [400, { error: `\`on\` is ${day}` }]);
     assert.deepEqual(await keep('GET', '/loans?since=2024-01-01'), [400, { error: '`since` is a time, as 2026-12-23T16:48Z' }]);
     const [bad, why] = await keep('POST', '/loans', { book: 1, who: 'Ed', until: 20240301 });
-    assert.equal(bad, 400);
-    assert.deepEqual(why, { error: `\`until\` is ${day}` });
-    assert.equal((await keep('POST', '/remind', { loan: 1 }))[0], 400);
+    assert.equal(bad, 422);
+    assert.deepEqual(why, { error: 'This is a day, as 2026-12-23.', wrong: { until: 'This is a day, as 2026-12-23.' } });
+    assert.equal((await keep('POST', '/remind', { loan: 1 }))[0], 422);
 
     // A message has them as they were, to the millisecond.
     const from = Date.now();

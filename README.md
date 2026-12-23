@@ -575,7 +575,7 @@ rules fine(due: day, today: day) -> int {
   otherwise days(due, today) * 50 because "It was due on {due}, {days(due, today)} days ago."
 }
 
-// front.web.bs
+// front.route.bs
 form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() {
   check until: until > today() else "A day after {today()}."
   do lend_since(1, who, since ?? now(), until)
@@ -594,7 +594,7 @@ form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() 
 
 - **For a reader** they are `23 Dec 2026` and `23 Dec 2026, 16:48`, in a text or drawn on a page. **For a program** they are `2026-12-23` and
   `2026-12-23T16:48:05.000Z`: in JSON, in a queue, and as an attribute, so `input type="date" value=due` and `time dateTime=at` work.
-- **Coming in**, by a path, a query, a form or JSON, they are read from the same, and what cannot be read is a 400, or is said beside its field.
+- **Coming in**, by a path, a query, a form or JSON, they are read from the same, and what cannot be read is a 400 of an address, and of a form or JSON is said beside its field.
   What `<input type="date">` and `datetime-local` send is read as it comes. A time may say its zone, `+09:00`; one that says none is in UTC.
 - **`now()` and `today()` are not for rules, pages or a `fn`**: those answer the same for the same, which is what makes a rule one you can test and a
   page one that React draws again as it was. Take the day in, as `today: day`, and let whoever calls say it.
