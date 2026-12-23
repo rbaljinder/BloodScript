@@ -99,7 +99,7 @@ pub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {
             bs.data.Col { name: "key", kind: .Text, unique: true }
             bs.data.Col { name: "at", kind: .Int }
         ]
-    }])?
+    }], [])?
 }
 
 priv fn keep(route: str, topic: str, part: i64, old: i64, got: Vec<Record>, next: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {

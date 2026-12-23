@@ -108,10 +108,30 @@ door, so `bs` is the way to start.
 
 - `table`, `query` and `change` over SQLite or Postgres 16. A `[Line]` in what a query answers is fetched for all rows at
   once, not once for each.
-- Starting makes tables and adds columns. What would lose or guess data (a column of another type, a new one with nothing to
-  put in it) stops the start and says why. There is no other migration yet.
+- `prepare()` brings the database to the model when the app starts: all of it, or none of it and why.
 - A change is all or nothing, and one inside another is part of it.
 - A table of another file cannot be queried from this one yet; its queries and changes can be called.
+
+**When a model changes**, tables, columns and indexes that are new are made. Anything that could lose something is said in the model:
+
+```
+table Person was Customer {
+  full: text from "{first} {last}"      // worked out from the rest of the row, for the rows already there
+  mail: text unique was email           // the same column by another name
+  drop first: text                      // what is in it is given up
+  drop last: text
+}
+
+drop Fax
+```
+
+These lines may stay as long as you like: where there is nothing left to do they do nothing, so a new database, last month's and
+today's all end up the same. A table or column the model does not mention is left alone. What only a person can decide (a column of
+another type, a new one with nothing to put in it, two rows with the same in what is now `unique`) stops the start and says so.
+`unprepared()` answers with the SQL that `prepare()` would run, to read before you ship.
+
+A program of before a rename or a `drop` cannot use the database after it. With two versions running at once, add the new column in one release
+and drop the old in the next. Nothing goes back by itself: take a copy first.
 
 ## Routes
 

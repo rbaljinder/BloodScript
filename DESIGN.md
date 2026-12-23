@@ -104,7 +104,13 @@ from top to bottom, and it always ends.
 ## Models
 
 A `query` is SQL written at compile time, with every value a parameter. Conditions that need Blood are refused rather than run on
-rows after the fact. The start compares the tables with the model and only ever adds.
+rows after the fact.
+
+There are no migration files. The model says what is, and beside it what was: `mail: text was email`, `drop nick: text?`. The start
+compares that with the tables it finds, so there is no list of what has run to fall out of step with them, and a database that
+skipped a year of releases takes the same road as one that did not. The price is that a step which is not the shape of a row (moving
+lines to a table of their own, say) is a program you write. A comparison alone cannot tell a rename from a drop and an add, which is why it
+never guesses: without the word, nothing is lost.
 
 ## Pages
 
@@ -114,4 +120,3 @@ the HTML is what it would have drawn, so a test writes random pages and compares
 ## Still to do
 
 1. Languages shared between apps, as a package.
-2. Migrations beyond adding.

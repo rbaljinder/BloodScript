@@ -26,11 +26,12 @@ const until = async (what, ask) => {
   assert.fail(`${what} did not happen:\n${said}`);
 };
 const page = async (path) => (await fetch(site + path)).text();
-const file = (dir) =>
-  existsSync(join(cwd, dir)) &&
-  readdirSync(join(cwd, dir))
-    .filter((f) => !f.startsWith('.'))
-    .map((f) => readFileSync(join(cwd, dir, f), 'utf8'));
+/** What the files of a folder hold, once there is one: the folder is there a moment before its first file. */
+const file = (dir) => {
+  if (!existsSync(join(cwd, dir))) return;
+  const names = readdirSync(join(cwd, dir)).filter((f) => !f.startsWith('.'));
+  if (names.length) return names.map((f) => readFileSync(join(cwd, dir, f), 'utf8'));
+};
 
 before(async () => {
   const built = spawnSync(compiler(), ['build', '--dev', '-o', 'gen/app'], { cwd: app, encoding: 'utf8' });

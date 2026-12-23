@@ -75,7 +75,7 @@ pub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {
                 bs.data.Col { name: "route", kind: .Text }
             ]
         }
-    ])?
+    ], [])?
 }
 
 /// Puts a message in the table, unless it is there. Whether it was new.
