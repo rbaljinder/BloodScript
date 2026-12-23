@@ -74,13 +74,7 @@ try {
   ];
   const REFUSED = [
     ['store', 'api.web.bs', 'api "/v1" for me {', 'api "/v1" {', 'Forget to say who may use it'],
-    [
-      'store',
-      'api.web.bs',
-      '(id: int)      -> order(id, me.id)',
-      '(id: int)      -> ship(id)',
-      'Change something when all they did was look',
-    ],
+    ['store', 'api.web.bs', 'for me.staff -> waiting()', 'for me.staff -> ship(1)', 'Change something when all they did was look'],
     [
       'store',
       'api.web.bs',

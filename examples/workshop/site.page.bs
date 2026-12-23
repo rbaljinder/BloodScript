@@ -14,13 +14,13 @@ component Ask(label: text, name: text, type: text?, value: text?, wrong: text?) 
   }
 }
 
-component Book(said: BookNotes?, wrong: BookNotes?) {
+component Book(typed: BookNotes?, wrong: BookNotes?) {
   form class="card" method="post" action="/" {
     h1 { "Book a repair" }
-    Ask label="Your name" name="name" value=said?.name wrong=wrong?.name
-    Ask label="Phone" name="phone" type="tel" value=said?.phone wrong=wrong?.phone
-    Ask label="Your bike" name="bike" value=said?.bike wrong=wrong?.bike
-    Ask label="What is wrong with it?" name="fault" value=said?.fault wrong=wrong?.fault
+    Ask label="Your name" name="name" value=typed?.name wrong=wrong?.name
+    Ask label="Phone" name="phone" type="tel" value=typed?.phone wrong=wrong?.phone
+    Ask label="Your bike" name="bike" value=typed?.bike wrong=wrong?.bike
+    Ask label="What is wrong with it?" name="fault" value=typed?.fault wrong=wrong?.fault
     button { "Book" }
   }
 }
@@ -110,13 +110,13 @@ component Parts(me: Person, parts: [Part]) {
 
 type HireNotes { email: text?  name: text?  password: text? }
 
-component People(me: Person, rows: [Person], said: HireNotes?, wrong: HireNotes?) {
+component People(me: Person, rows: [Person], typed: HireNotes?, wrong: HireNotes?) {
   Room me=me {
     h1 { "People" }
     ul { each one in rows by one.id { li { = one.name  if one.lead { " (lead)" } } } }
     form method="post" action="/people" {
-      Ask label="E-mail" name="email" type="email" value=said?.email wrong=wrong?.email
-      Ask label="Name" name="name" value=said?.name wrong=wrong?.name
+      Ask label="E-mail" name="email" type="email" value=typed?.email wrong=wrong?.email
+      Ask label="Name" name="name" value=typed?.name wrong=wrong?.name
       Ask label="Password" name="password" type="password" wrong=wrong?.password
       button { "Add" }
     }

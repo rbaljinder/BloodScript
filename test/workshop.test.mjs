@@ -68,8 +68,9 @@ test('a repair goes from booked to billed', async () => {
     assert.deepEqual(await api('POST', '/parts', { sku: 'pad', name: 'Brake pad', price: 1250 }), [201, 1]);
     const [status, why] = await api('POST', '/parts', { sku: 'pad', name: 'Again', price: 0 });
     assert.deepEqual([status, why.wrong], [422, { sku: 'There is a part with that number.', price: 'A price is in cents, from 1.' }]);
-    assert.deepEqual(await api('PATCH', '/parts/pad', { more: 5 }), [200, 1]);
+    assert.deepEqual(await api('PATCH', '/parts/pad', { more: 5 }), [200, true]);
     assert.equal((await api('GET', '/parts/pad'))[1].left, 5);
+    assert.deepEqual(await api('PATCH', '/parts/nothing', { more: 5 }), [200, false]);
     assert.equal((await api('GET', '/parts/nothing'))[0], 404);
     assert.equal((await api('GET', '/jobs/9'))[0], 404);
     assert.deepEqual(await api('GET', '/jobs/x'), [400, { error: '`id` is a whole number' }]);
@@ -88,7 +89,9 @@ test('a repair goes from booked to billed', async () => {
       texts().some((t) => t.includes('comes to 55.05.')),
       texts().join('\n'),
     );
-    assert.equal((await post('/jobs/1/parts', { sku: 'pad', count: '1' })).status, 404);
+    const late = await post('/jobs/1/parts', { sku: 'pad', count: '1' });
+    assert.equal(late.status, 422);
+    assert.match(late.text, /The price of this is out already\./);
     await post('/jobs/1/done');
     assert.equal((await api('GET', '/jobs/1'))[1].state, 'quoted', 'nothing is done before they agree');
     await post('/jobs/1/answer', { says: 'agreed' });

@@ -6,27 +6,27 @@ type SignIn { email: text  password: text }
 type Change { old: text  new: text }
 type Note { says: text }
 
-route home { from get "/"  allow anyone  reply me ? me.email : "nobody" }
+route home { from get "/"  for anyone  reply me ? me.email : "nobody" }
 
-route hired { from post "/hire" as it: SignIn  allow anyone  enter hire(it.email, secret(it.password))  reply shown() }
+route hired { from post "/hire" as it: SignIn  for anyone  signin hire(it.email, secret(it.password))  reply shown() }
 
 route signed_in {
   from post "/sign-in" as it: SignIn
-  allow anyone
-  limit email by it.email to 3 per "1h"
+  for anyone
+  limit 3 per 1h by it.email on email
   let found = by_email(it.email)
   check password: matches(it.password, found?.secret) else "No."
   check password: found else "No."
   wrong { reply wrong }
-  enter found.id
+  signin found.id
   reply "in"
 }
 
 // By who they are, and with nothing said of a form.
 route changed {
   from post "/change" as it: Change
-  allow me
-  limit old by me.id to 2 per "1h" else "Later."
+  for me
+  limit 2 per 1h by me.id on old else "Later."
   filter matches(it.old, me.secret)
   reply "changed"
 }
@@ -34,7 +34,7 @@ route changed {
 // For all of them together.
 route noted {
   from post "/note" as it: Note
-  allow anyone
-  limit says to 20 per "1s" else "Not so fast."
+  for anyone
+  limit 20 per 1s on says else "Not so fast."
   reply len(it.says)
 }

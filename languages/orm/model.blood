@@ -59,7 +59,7 @@ pub const MODEL: str = """
     step where = test:expr
 
     // A field of the answer that is worked out.
-    step take = name:name "=" value:expr
+    step let = name:name "=" value:expr
 
     // The order; `down` puts the greatest first.
     step sort = by:expr [down:flag]
@@ -68,13 +68,17 @@ pub const MODEL: str = """
     step count =
     step sum = of:expr
 
-    // Changes made together: all of them, or none.
+    // Changes made together: all of them, or none. It answers with nothing, with an `int`, the id of the row it adds, or
+    // with a `bool`, whether it changed anything.
     top change = name:name params:params ["->" result:type] body:{act}
 
     // Adds a row; `as` names its id for what follows.
     act add = table:name [as id:name] body:{set}
-    act update = table:name body:{set} where test:expr
-    act remove = table:name where test:expr
+
+    // `else stop`, on the first of them, has nothing else be done when there is no such row. The answer is then `false`,
+    // or missing where that is an `int?`.
+    act update = table:name body:{set} where test:expr [else stop:flag]
+    act remove = table:name where test:expr [else stop:flag]
 
     // The changes inside, for every item of a list.
     act each = item:name in list:expr body:{act}
@@ -147,7 +151,17 @@ fn Model.read(mut p: Model) fails { bs.Problem } {
         let params = p.c.fields_of(first, count)?
         if p.c.tree.text(s) == "prepare" || p.c.tree.text(s) == "unprepared" { fail bs.code.wrong(s.a, "`${p.c.tree.text(s)}` is what ${if p.c.tree.text(s) == "prepare" { "brings a database up to the model" } else { "says what `prepare` would do" }}") }
         let result = if p.c.slot(n, 2) is .Type(t) { p.c.type_of(t)? } else { bs.code.BOOL }
-        if w == "change" && result != bs.code.INT && p.c.slot(n, 2) is .Type(_) { fail bs.code.wrong(s.a, "a change answers with an int, the id of the first row it adds or how many it changed, or with nothing") }
+        if w == "change" && p.c.slot(n, 2) is .Type(_) {
+            let .Nodes { first: a, count: c } = p.c.slot(n, 3) else { continue }
+            let adds = p.first_add(a, c).is_some()
+            let stops = p.stops(a, c)
+            let name = p.c.tree.text(s)
+            let wide = p.c.is_maybe(result) && p.c.base(result) == bs.code.INT
+            if result != bs.code.BOOL && result != bs.code.INT && !wide { fail bs.code.wrong(s.a, "a change answers with a bool, whether it changed anything, with an int, the id of the row it adds, or with nothing") }
+            if result != bs.code.BOOL && !adds { fail bs.code.wrong(s.a, "an int is the id of the row a change adds, and `$name` adds none: `-> bool` tells whether it changed anything") }
+            if result == bs.code.INT && stops { fail bs.code.wrong(s.a, "`$name` may stop, and then there is no id: `-> int?`") }
+            if wide && !stops { fail bs.code.wrong(s.a, "`$name` always adds its row, so the id is never missing: `-> int`") }
+        }
         p.c.add_func(s, bs.code.Func { name: p.c.tree.text(s), params, result, effect: if w == "query" { .Reaches } else { .Changes }, caller: "a route", written: true, quiet: !(p.c.slot(n, 2) is .Type(_)) })?
     }
     p.c.bodies()?
@@ -484,7 +498,7 @@ fn Model.plan(p: Model, mut w: Lists, mut q: Sql, mut n: Plan, table: u64, prefi
         let at_row = p.c.records[t.row].fields.find_index({ x => x.name == f.name })
         let .Some(i) = at_row else {
             let known: Vec<str> = [x.name.clone() for x in p.c.records[t.row].fields]
-            fail bs.code.wrong(n.at, "${rec.name} has `${f.name}`, and ${t.name} has nothing of that name${bs.near(f.name, known)}: work it out with `take ${f.name} = …`")
+            fail bs.code.wrong(n.at, "${rec.name} has `${f.name}`, and ${t.name} has nothing of that name${bs.near(f.name, known)}: work it out with `let ${f.name} = …`")
         }
         let have = p.c.records[t.row].fields[i].ty
         match p.c.tys[p.c.base(have)] {
@@ -592,7 +606,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         let s = p.c.tree.ids[first + i]
         let word = p.c.word(s)
         let here = p.c.tree.nodes[s].word.a
-        let e = p.c.exp_slot(s, if word == "take" { 1 } else { 0 })
+        let e = p.c.exp_slot(s, if word == "let" { 1 } else { 0 })
         if word == "from" { continue }
         if word == "count" {
             counted = true
@@ -602,7 +616,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         if word == "where" {
             p.c.condition(e)?
             tests.push(e)
-        } else if word == "take" {
+        } else if word == "let" {
             let .Name(x) = p.c.slot(s, 0) else { continue }
             plan.takes.push((p.c.tree.text(x), e))
         } else if word == "sort" {
@@ -634,7 +648,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let lists = p.c.records[r].fields.any({ x => p.c.tys[x.ty] is .List(_) })
     if lists { plan.cols.push(id.clone()) }
     let read = p.plan(mut w, mut q, mut plan, t, "", r)?
-    for x in plan.takes { if !p.c.records[r].fields.any({ y => y.name == x.0 }) { fail bs.code.wrong(p.c.tree.exps[x.1].at.a, "${p.c.records[r].name} has no `${x.0}` to take") } }
+    for x in plan.takes { if !p.c.records[r].fields.any({ y => y.name == x.0 }) { fail bs.code.wrong(p.c.tree.exps[x.1].at.a, "${p.c.records[r].name} has no `${x.0}`") } }
     let test_ = p.where_sql(mut q, tests)?
     let by: Vec<str> = []
     for s in sorts { by.push("${p.sql(mut q, s.0)?}${if s.1 { " DESC" } else { "" }}") }
@@ -688,7 +702,19 @@ fn Model.sets(mut p: Model, t: u64, n: u64, slot: u64, scope: Vec<bs.code.Local>
     out
 }
 
-fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option<u64>, given: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+/// Whether a change may stop at its first, when there is no such row.
+fn Model.stops(p: Model, first: u64, count: u64) -> bool {
+    if count == 0 { return false }
+    let n = p.c.tree.ids[first]
+    match p.c.word(n) {
+        "update" => p.c.slot(n, 3) is .Set,
+        "remove" => p.c.slot(n, 2) is .Set,
+        _ => false,
+    }
+}
+
+/// `stop` is what a change answers when it stops: one that answers with nothing cannot say so, and one inside an `each` has none.
+fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option<u64>, stop: str, given: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
     let scope = given.clone()
     for i in 0..count {
         let n = p.c.tree.ids[first + i]
@@ -706,7 +732,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             inner.push(bs.code.Local { name: name.clone(), ty: of, place: bs.code.blood_name(name) })
             let .Nodes { first: a, count: c } = p.c.slot(n, 2) else { continue }
             out.push("${pad}for ${bs.code.blood_name(name)} in ${p.c.value(list, .Lent)} {\n")
-            p.acts(mut out, a, c, answer, inner, "$pad    ")?
+            p.acts(mut out, a, c, answer, "", inner, "$pad    ")?
             out.push("$pad}\n")
             continue
         }
@@ -770,6 +796,12 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
         if !q.joins.is_empty() { test_ = "${dq(sql_)}.\"id\" IN (SELECT ${dq(sql_)}.\"id\" FROM ${dq(sql_)}${q.joined()} WHERE $test_)" }
         let says = if word == "update" { "UPDATE ${dq(sql_)} SET $set_ WHERE $test_" } else { "DELETE FROM ${dq(sql_)} WHERE $test_" }
         out.push("${pad}count_ += bs.data.run(${told(says)}, ${q.given()})?\n")
+        if p.c.slot(n, if word == "update" { 3 } else { 2 }) is .Set {
+            // What was done before it would stay done.
+            if i > 0 || pad != "    " { fail bs.code.wrong(at, "`else stop` is said of the first thing a change does: what comes before would be done already") }
+            if stop.is_empty() { fail bs.code.wrong(at, "whoever calls this has to know that it stopped: have the change answer with `-> bool`") }
+            out.push("${pad}if count_ == 0 { return $stop }\n")
+        }
     }
 }
 
@@ -800,10 +832,14 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let gives = p.c.slot(n, 2) is .Type(_)
         let acts = ""
         let scope = p.c.scope_of(p.c.funcs[f].params.clone(), s.a)?
-        p.acts(mut acts, first, count, if gives { p.first_add(first, count) } else { Option<u64>.None }, scope, "    ")?
-        let result = if gives { " -> i64" } else { "" }
+        let result_ = p.c.funcs[f].result
+        let row = p.first_add(first, count)
+        let stop = if !gives { "" } else if result_ == bs.code.BOOL { "false" } else { ".None" }
+        p.acts(mut acts, first, count, if gives && result_ != bs.code.BOOL { row } else { Option<u64>.None }, stop, scope, "    ")?
+        let result = if gives { " -> ${p.c.blood_ty(result_)}" } else { "" }
         let names: Vec<str> = [bs.code.blood_name(x.name) for x in p.c.funcs[f].params]
-        let last = if gives { if p.first_add(first, count).is_some() { "    done_\n" } else { "    count_\n" } } else { "" }
+        // One that got past its `else stop`, or that adds a row, has changed something.
+        let last = if !gives { "" } else if result_ == bs.code.INT { "    done_\n" } else if result_ != bs.code.BOOL { "    .Some(done_)\n" } else if row.is_some() || p.stops(first, count) { "    true\n" } else { "    count_ > 0\n" }
         body.push("$head($params)$result$DB {\n    sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${p.c.funcs[f].name}_in_(${std.text.join(names, ", ")})? } })?\n}\n")
         body.push("\npriv fn ${p.c.funcs[f].name}_in_($params)$result$DB {\n    let done_: i64 = 0\n    let count_: i64 = 0\n$acts$last}\n")
     }

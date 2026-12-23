@@ -115,7 +115,7 @@ pub fn main() -> u8 {
   file('parcel.scale.bs', source);
   file(
     'parcels.rules.bs',
-    'import "parcel.scale.bs"\nrules by(n: int) -> text first {\n  when size(n) == "large" then "freight"\n  otherwise size(n)\n}\n',
+    'import "parcel.scale.bs"\nrules by(n: int) -> text {\n  when size(n) == "large" then "freight"\n  otherwise size(n)\n}\n',
   );
   file('package.blood', 'Package { name: "app", entry: "app.main" }\n');
   file(
@@ -133,7 +133,7 @@ pub fn main() -> u8 {
   // A type it adds: what has one hands it to what takes one, in any file, and only its own files may name it.
   const typed = (more) => `use weigh(of: int) -> weight from "app.weigh"\nuse heavy(w: weight) -> bool from "app.heavy"\n${more}${source}`;
   const rule = (test, more = '') =>
-    `import "parcel.scale.bs"\n${more}rules by(n: int) -> text first { when ${test} then "freight" otherwise size(n) }\n`;
+    `import "parcel.scale.bs"\n${more}rules by(n: int) -> text { when ${test} then "freight" otherwise size(n) }\n`;
   const main = 'namespace app\npub fn weigh(n: i64) -> i64 { n * 2 }\npub fn heavy(w: i64) -> bool { w > 50 }\n';
   file(
     'main.blood',

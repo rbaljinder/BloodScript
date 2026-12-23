@@ -113,7 +113,7 @@ try {
     assert.equal(a.status, 200);
     assert.deepEqual(JSON.parse(a.text), JSON.parse(b.text), path);
   }
-  for (const one of [bs, node]) assert.equal((await ask(one.at, 'PATCH', '/api/parts/sku9', '{"more":1}')).text, '1');
+  for (const one of [bs, node]) assert.equal((await ask(one.at, 'PATCH', '/api/parts/sku9', '{"more":1}')).text, 'true');
   assert.equal(JSON.parse((await ask(bs.at, 'GET', '/api/jobs')).text).length, 20);
 
   const bare = await start(join(dir, 'bare/bare'), []);

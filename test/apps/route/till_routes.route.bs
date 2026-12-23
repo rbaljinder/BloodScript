@@ -9,15 +9,15 @@ task price(code: text) -> int from "till_app.price"
 
 route orders {
   from queue "orders" as order: Order
-  retry 3 "1s"
+  retry 3 after 1s
   failed { do see("gave up on {order.code}", "orders")  to queue "dead" with order }
 
   filter order.amount > 0
   let extra = price(order.code)
   do sell(order.code, order.amount + extra)
   to topic "sold" with Done { code = order.code  amount = order.amount + extra } trace="t-{order.code}"
-  to queue "late" with order.code after "1h"
-  split line in order.lines {
+  to queue "late" with order.code after 1h
+  each line in order.lines {
     filter line.count > 0
     choose {
       when line.count > 9 { do see("many {line.sku}", "split") }
@@ -34,14 +34,14 @@ route second { from topic "sold" as it: Done  filter it.amount > 100  do see(it.
 route late { from queue "late" as code: text  do see(code, "late") }
 route dead { from queue "dead" as order: Order  do see("{order.code} {message.correlation}", "dead") }
 route many { from queue "many" as n: int  do see("{n}", "many") }
-route tick { from timer "1d"  do see("tick", "tick") }
+route tick { from timer 1d  do see("tick", "tick") }
 
 // Of three that say the same, one; and of what comes, three at a time or what there is after a while, by who it is of.
 type Note { who: text  n: int }
-route once_each { from queue "notes" as it: Note  once by "{it.who} {it.n}" for "1h"  do see("{it.who} {it.n}", "once") }
+route once_each { from queue "notes" as it: Note  once by "{it.who} {it.n}" for 1h  do see("{it.who} {it.n}", "once") }
 route batch {
   from queue "batch" as it: Note
-  gather by it.who until 3 or "1h" as all
+  gather by it.who until 3 or 1h as all
   do see("{len(all)} of {header("x") ?? "no header"} {message.correlation}", "batch")
-  split one in all { do see("{one.who} {one.n}", "batched") }
+  each one in all { do see("{one.who} {one.n}", "batched") }
 }

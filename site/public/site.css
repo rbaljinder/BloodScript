@@ -65,6 +65,7 @@ nav .mark { margin-right: auto; padding-block: 0; align-self: center }
 .pair .two { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) }
 .about { max-width: 62ch; margin-bottom: 22px }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px }
+.two + .two { margin-top: 48px }
 .pair h3, .own h3 { margin-bottom: 10px }
 .under { margin-top: 28px; max-width: 72ch; color: var(--soft) }
 

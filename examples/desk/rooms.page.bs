@@ -15,20 +15,20 @@ component Ask(label: text, name: text, type: text, value: text?, wrong: text?) {
 
 component Thanks() { p { "Thank you. We answer within a day." } }
 
-component SignIn(said: SignNotes?, wrong: SignNotes?) {
+component SignIn(typed: SignNotes?, wrong: SignNotes?) {
   form method="post" action="/sign-in" {
     h2 { "Sign in" }
-    Ask label="E-mail" name="email" type="email" value=said?.email wrong=wrong?.email
+    Ask label="E-mail" name="email" type="email" value=typed?.email wrong=wrong?.email
     Ask label="Password" name="password" type="password" wrong=wrong?.password
     button { "Sign in" }
   }
 }
 
-component Hire(title: text, to: text, said: HireNotes?, wrong: HireNotes?) {
+component Hire(title: text, to: text, typed: HireNotes?, wrong: HireNotes?) {
   form method="post" action=to {
     h2 { = title }
-    Ask label="E-mail" name="email" type="email" value=said?.email wrong=wrong?.email
-    Ask label="Name" name="name" type="text" value=said?.name wrong=wrong?.name
+    Ask label="E-mail" name="email" type="email" value=typed?.email wrong=wrong?.email
+    Ask label="Name" name="name" type="text" value=typed?.name wrong=wrong?.name
     Ask label="Password" name="password" type="password" wrong=wrong?.password
     button { "Add" }
   }
@@ -45,9 +45,9 @@ component Room(me: Person) {
 
 component Inbox(me: Person, rows: [Contact]) { Room me=me { ContactList rows=rows } }
 
-component People(me: Person, rows: [Person], said: HireNotes?, wrong: HireNotes?) {
+component People(me: Person, rows: [Person], typed: HireNotes?, wrong: HireNotes?) {
   Room me=me {
     ul { each one in rows by one.id { li { = one.name  if one.lead { " (lead)" } } } }
-    Hire title="Add somebody" to="/people" said=said wrong=wrong
+    Hire title="Add somebody" to="/people" typed=typed wrong=wrong
   }
 }

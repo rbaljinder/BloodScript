@@ -5,7 +5,7 @@ import "site.page.bs"
 type Incoming { name: text  email: text  country: text  total: int  lines: [Item] }
 type Which { id: int }
 
-serve "/assets" from "public"
+serve "public" at "/assets"
 
 // ── Pages ──
 
@@ -26,7 +26,7 @@ route one {
 route paid {
   from post "/orders/{id}/pay" as ask: Which
   let changed = pay(ask.id)
-  choose { when changed > 0 { to topic "paid" with ask.id } }
+  choose { when changed { to topic "paid" with ask.id } }
   go "/orders/{ask.id}"
 }
 
@@ -49,7 +49,7 @@ route inbox {
 
 route incoming {
   from queue "incoming" as order: Incoming
-  retry 3 "1s"
+  retry 3 after 1s
   failed { to files "dead" }
 
   filter order.total > 0
@@ -58,7 +58,7 @@ route incoming {
   let who = known ? known.id : register(order.name, order.email)
   let id = place(who, order.country, order.total, by, order.lines)
   log "order {id} from {header("source") ?? "the api"}, by {by}"
-  split line in order.lines { to queue "stock" with line }
+  each line in order.lines { to queue "stock" with line }
   to files "outbox/{by}" with id
 }
 

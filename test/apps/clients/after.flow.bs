@@ -2,6 +2,6 @@ import "customers.resource.bs"
 
 type Raise { id: int  limit: int }
 
-flow raising from queue "raise" as it: Raise retry 3 after "1s"
+flow raising from queue "raise" as it: Raise retry 3 after 1s
   -> let now = raise(it.id, it.limit)
   -> log "the bank gives {it.id} {now.limit ?? 0}"

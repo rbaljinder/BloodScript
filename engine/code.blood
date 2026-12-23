@@ -233,7 +233,7 @@ fn Code.named(p: Code, s: bs.Span) -> Ty fails { bs.Problem } {
         if p.records[i].name == name { return .Record(i) }
         known.push(p.records[i].name.clone())
     }
-    fail wrong(s.a, "there is no type `$name`${bs.near(name, known)}")
+    fail wrong(s.a, "there is no type `$name`${bs.other_type(name, known)}")
 }
 
 /// The type written at `id`, by its place in `tys`.
@@ -287,7 +287,7 @@ pub fn Code.path_text(p: Code, e: u64) -> str fails { bs.Problem } {
 /// How long a text such as `10m` says, in milliseconds.
 pub fn Code.span(p: Code, e: u64) -> u64 fails { bs.Problem } {
     let x = p.tree.exps[e]
-    let s = if x.ex is .Lit { p.literal(e) } else { "" }
+    let s = if p.tree.long(e) { p.literal(e) } else { "" }
     let n = if s.len() >= 2 { std.num.parse_u64(s[0..s.len() - 1]) ?? 0 } else { 0u64 }
     if n > 0 {
         let one: u64 = match s[s.len() - 1..s.len()] {
@@ -299,7 +299,7 @@ pub fn Code.span(p: Code, e: u64) -> u64 fails { bs.Problem } {
         }
         if one > 0 { return n * one }
     }
-    fail wrong(x.at.a, "how long is written as a text: \"30s\", \"10m\", \"1h\" or \"1d\"")
+    fail wrong(x.at.a, "how long is written with no quotes: 30s, 10m, 1h or 1d")
 }
 
 /// What a function reaches by, when slot `i` of `n` says so: `post.Mailer`, or several with commas between.
@@ -430,7 +430,8 @@ pub fn Code.add_func(mut p: Code, s: bs.Span, move f: Func) fails { bs.Problem }
 /// The name a type or a piece is given at `s`, when it may have it.
 pub fn Code.type_name(p: Code, s: bs.Span) -> str fails { bs.Problem } {
     let name = p.tree.text(s)
-    if !big(name) || listed(PRELUDE, name) || name.contains("_") { fail wrong(s.a, "a name here starts with a capital, and `$name` ${if big(name) { "is taken" } else { "does not" }}") }
+    if listed(PRELUDE, name) { fail wrong(s.a, "`$name` is what Blood calls one of its own: this goes by another name") }
+    if !big(name) || name.contains("_") { fail wrong(s.a, "a name here starts with a capital and has no `_`, and `$name` ${if big(name) { "has one" } else { "does not" }}") }
     for r in p.records { if r.name == name { fail wrong(s.a, "there is already a type `${r.name}`") } }
     name
 }
@@ -700,7 +701,7 @@ priv fn Code.check_make(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
     let at = p.tree.exps[e].at.a
     let name = p.tree.text(p.tree.exps[e].at)
     let found = p.records.find_index({ r => r.name == name && !r.hidden })
-    let .Some(r) = found else { fail wrong(at, "there is no type `$name`${bs.near(name, [x.name.clone() for x in p.records])}") }
+    let .Some(r) = found else { fail wrong(at, "there is no type `$name`${bs.other_type(name, [x.name.clone() for x in p.records])}") }
     let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
     let given: Vec<str> = []
     for i in 0..count {
@@ -851,4 +852,3 @@ pub fn Code.known(mut p: Code, when: u64, scope: Vec<Local>) -> Vec<Local> {
     }
     inner
 }
-

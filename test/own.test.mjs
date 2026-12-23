@@ -30,7 +30,7 @@ const wrong = (file, from, to, check = 'contact.form.bs') => {
 test('a mistake in a file is placed in it', () => {
   for (const [from, to, says] of [
     ['field order', 'feild order', '4:3: `feild` is not a word here; did you mean field? (field, note)'],
-    ['order: int', 'order: itn', '4:16: there is no type `itn`'],
+    ['order: int', 'order: itn', '4:16: there is no type `itn`: there are text, int, number, bool, and those a file or its imports have'],
     ['field order', 'field name', '4:9: `name` is already a field of ContactSent'],
     ['field order', 'field id', '4:9: `id` is already a field of Contact'],
     ['"We answer within a day."', 'wen(1)', '2:8: there is no function `wen`; did you mean len?'],
@@ -86,7 +86,7 @@ test('a file whose language is nowhere, and one in a folder below it', () => {
 test('a source may have types, functions and imports beside its own words', () => {
   const dir = work('own-more');
   const put = (name, text) => writeFileSync(join(dir, name), text);
-  put('tax.rules.bs', 'rules tax(sum: int) -> int first {\n  when sum > 100 then sum - 100\n  otherwise 0\n}\n');
+  put('tax.rules.bs', 'rules tax(sum: int) -> int {\n  when sum > 100 then sum - 100\n  otherwise 0\n}\n');
   put(
     'price.lang.bs',
     `language price
@@ -176,14 +176,14 @@ price total Basket = it.sum + tax(it.sum) named "a \\"$5\\"" {
   note "{it.name} at {it.sum / 4}, {it.sum > 5 ? "dear" : "cheap"}"
 }
 `;
-  put('tax.rules.bs', 'rules tax(sum: int) -> int first {\n  when sum > 100 then sum - 100\n  otherwise 0\n}\n');
+  put('tax.rules.bs', 'rules tax(sum: int) -> int {\n  when sum > 100 then sum - 100\n  otherwise 0\n}\n');
   put('price.lang.bs', lang);
   put('shop.price.bs', source);
   put('package.blood', 'Package { name: "shoptill", entry: "shoptill.main" }\n');
   // What a template wrote is Blood, so a file that imports the source reaches it as it reaches any Blood.
   put(
     'till.rules.bs',
-    'import "shop.price.bs"\nuse total(it: Basket) -> int from "shop.total"\nrules size(b: Basket) -> text first {\n  when total(b) > 100 then "big"\n  otherwise "small"\n}\n',
+    'import "shop.price.bs"\nuse total(it: Basket) -> int from "shop.total"\nrules size(b: Basket) -> text {\n  when total(b) > 100 then "big"\n  otherwise "small"\n}\n',
   );
   put(
     'main.blood',

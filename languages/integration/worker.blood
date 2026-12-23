@@ -85,17 +85,17 @@ pub fn Flows.openings(p: Flows, n: u64, pad: str) -> Vec<Opening> {
 }
 
 fn Flows.write_send(p: Flows, n: u64, r: Flow, pad: str) -> str {
-    let (kind, _, k) = p.sent(n)
+    let kind = p.sent(n).0
     let headers: Vec<str> = []
-    if p.c.slot(n, k + 3) is .Attrs { first, count } {
+    if p.c.slot(n, 4) is .Attrs { first, count } {
         for i in 0..count {
             let a = p.c.tree.attrs[first + i]
             headers.push("bs.route.Header { name: \"${p.c.tree.text(a.name)}\", value: ${p.c.value(a.value, .Kept)} }")
         }
     }
-    let what = if p.c.slot(n, k + 1) is .Exp(e) { p.c.value(e, .Kept) } else { "${bs.code.blood_name(r.message)}.clone()" }
-    let wait = if p.c.slot(n, k + 2) is .Exp(e) { p.span(e) ?? 0 } else { 0 }
-    let at = p.c.exp_slot(n, k)
+    let what = if p.c.slot(n, 2) is .Exp(e) { p.c.value(e, .Kept) } else { "${bs.code.blood_name(r.message)}.clone()" }
+    let wait = if p.c.slot(n, 3) is .Exp(e) { p.span(e) ?? 0 } else { 0 }
+    let at = p.c.exp_slot(n, 1)
     // A place on the disk named by what a message says stays inside what the flow says.
     let to = if kind == "files" { p.pieces(at) } else { p.c.value(at, .Lent) }
     "${pad}bs.route.send(mut out_, \"$kind\", $to, std.json.encode($what), [${std.text.join(headers, ", ")}], $wait)?\n"

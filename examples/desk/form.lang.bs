@@ -28,7 +28,7 @@ write form as page {
   // A text for each question: what was typed, or what is wrong with it.
   type ${Name}Notes { $each field in body { $name: text? } }
 
-  component ${Name}Form(action: text, said: ${Name}Notes?, wrong: ${Name}Notes?) {
+  component ${Name}Form(action: text, typed: ${Name}Notes?, wrong: ${Name}Notes?) {
     form class="ask" method="post" action=action {
       h2 { = $title }
       $body
@@ -47,9 +47,9 @@ write form as page {
 write field as page {
   label {
     $label
-    $if of == int { input type="number" name="$name" required=true value=said?.$name }
-    $else $if of == text? { input name="$name" value=said?.$name }
-    $else { input name="$name" required=true value=said?.$name }
+    $if of == int { input type="number" name="$name" required=true value=typed?.$name }
+    $else $if of == text? { input name="$name" value=typed?.$name }
+    $else { input name="$name" required=true value=typed?.$name }
     if wrong?.$name { strong class="wrong" { = wrong?.$name } }
   }
 }

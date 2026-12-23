@@ -18,8 +18,9 @@ form "/people" "People" (email: text, name: text, password: text) for me.lead ->
 
 post "/jobs/{id}/parts" (id: int, sku: text, count: int) for me {
   given job = card(id)
-  filter job.state == "new" && count > 0
   given found = part(sku)
+  check id: job.state == "new" else "The price of this is out already."
+  check count: count > 0 && count <= found.left else "There are {found.left} left."
   do use_part(id, found.id, count, found.price)
   go "/jobs/{id}"
 }
@@ -27,17 +28,17 @@ post "/jobs/{id}/parts" (id: int, sku: text, count: int) for me {
 post "/jobs/{id}/quote" (id: int, labour: int) for me {
   given job = card(id)
   let off = discount(parts_cost(id), labour, visits(job.bike.customer.id))
-  if quote(id, labour, off) > 0 { to queue "quoted" with id }
+  if quote(id, labour, off) { to queue "quoted" with id }
   go "/bench"
 }
 
 post "/jobs/{id}/answer" (id: int, says: text) for me {
-  filter says == "agreed" || says == "declined"
+  check says: says == "agreed" || says == "declined" else "It is agreed or it is declined."
   do answered(id, says)
   go "/jobs/{id}"
 }
 
 post "/jobs/{id}/done" (id: int) for me {
-  if finish(id) > 0 { to topic "finished" with id }
+  if finish(id) { to topic "finished" with id }
   go "/bench"
 }

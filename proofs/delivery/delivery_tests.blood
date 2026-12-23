@@ -16,7 +16,7 @@ fn run(plan: Plan) -> (str, i64) needs { sql.Db, http.Client, World, bs.http.Key
         till.prepare()?
         after.prepare()?
         let id = till.owe(100)?
-        if plan.warm { let _ = bank.rate("", id)? }
+        if plan.warm { let _ = (try bank.rate("", id)).ok() }
         let out = bs.route.Sending { id: "test", correlation: "test" }
         sql.tx_write({ t => provide { sql.InTx(t.id()) } { bs.route.send(mut out, "queue", "pay", "$id", [], 0)? } })?
         for _ in 0..TURNS {
@@ -32,7 +32,6 @@ fn run(plan: Plan) -> (str, i64) needs { sql.Db, http.Client, World, bs.http.Key
         let wrong = if charges.len() > 1 { "charged ${charges.len()} times: ${std.text.join(charges, " and ")}" } else if left > 0 { "$left messages are never over" } else if paid > 1 { "settled $paid times" } else if paid == 1 && charges.is_empty() { "settled, and nothing was charged" } else if paid != told { "settled $paid times and told $told" } else if paid + lost != 1 { "settled $paid times and given up $lost" } else { "" }
         (wrong, World.steps())
     } catch {
-        bs.route.Failed { say, .. } => ("the run itself broke: $say", 0),
         bs.data.Unfit { say } => ("the run itself broke: $say", 0),
         e => ("the run itself broke: ${bs.route.why(e).say}", 0),
     }
@@ -56,7 +55,12 @@ test "stopped at every step" {
         let bad: Vec<str> = []
         for stumbles in [0i64, 1, 9] { for warm in [false, true] { for moves in [false, true] {
             let steps: i64 = 0
-            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } { steps = run(Plan { stumbles, warm, moves }).1 } }
+            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } {
+                let (wrong, took) = run(Plan { stumbles, warm, moves })
+                assert wrong == ""
+                assert took > 20
+                steps = took
+            } }
             for stop in 0..steps {
                 for after in [false, true] {
                     let plan = Plan { stop, after, stumbles, warm, moves }
@@ -74,6 +78,7 @@ test "stopped at every step" {
         for i in 0..std.num.min(bad.len(), 6) { std.sys.Stdio.eprintln(bad[i]) }
         if bad.len() > 6 { std.sys.Stdio.eprintln(bad[bad.len() - 1]) }
         assert bad.is_empty()
+        assert runs > 10000
     }
 }
 
@@ -83,7 +88,12 @@ test "taken over by another worker at every step" {
         let bad: Vec<str> = []
         for stumbles in [0i64, 1, 9] { for warm in [false, true] { for moves in [false, true] {
             let steps: i64 = 0
-            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } { steps = run(Plan { stumbles, warm, moves }).1 } }
+            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } {
+                let (wrong, took) = run(Plan { stumbles, warm, moves })
+                assert wrong == ""
+                assert took > 20
+                steps = took
+            } }
             for other in 0..steps {
                     let plan = Plan { other, stumbles, warm, moves }
                     provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } {
@@ -99,6 +109,7 @@ test "taken over by another worker at every step" {
         for i in 0..std.num.min(bad.len(), 6) { std.sys.Stdio.eprintln(bad[i]) }
         if bad.len() > 6 { std.sys.Stdio.eprintln(bad[bad.len() - 1]) }
         assert bad.is_empty()
+        assert runs > 5000
     }
 }
 
@@ -108,7 +119,12 @@ test "with a bank that is down, or takes the money and is not heard" {
         let bad: Vec<str> = []
         for stumbles in [0i64, 1, 9] { for warm in [false, true] { for moves in [false, true] {
             let steps: i64 = 0
-            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } { steps = run(Plan { stumbles, warm, moves }).1 } }
+            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } {
+                let (wrong, took) = run(Plan { stumbles, warm, moves })
+                assert wrong == ""
+                assert took > 20
+                steps = took
+            } }
             for n in 0i64..6 {
                 for lost in [false, true] {
                     let plan = if lost { Plan { unheard: n, stumbles, warm, moves } } else { Plan { down: n, stumbles, warm, moves } }
@@ -126,5 +142,6 @@ test "with a bank that is down, or takes the money and is not heard" {
         for i in 0..std.num.min(bad.len(), 6) { std.sys.Stdio.eprintln(bad[i]) }
         if bad.len() > 6 { std.sys.Stdio.eprintln(bad[bad.len() - 1]) }
         assert bad.is_empty()
+        assert runs == 144
     }
 }

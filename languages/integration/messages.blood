@@ -19,7 +19,7 @@ pub const NEXT: str = "bs.route.next(mut out_)"
 const PARTS: str = "app"
 
 /// Steps with steps inside.
-pub const NESTED: str = " choose split if each "
+pub const NESTED: str = " choose if each "
 
 /// The type a password is kept as goes by this name, whichever language adds it.
 const SECRET: str = "secret"
@@ -265,23 +265,21 @@ fn Flows.holds(mut p: Flows, e: u64, scope: Vec<bs.code.Local>) -> Vec<bs.code.L
     p.c.known(e, scope)
 }
 
-/// A step that sends, whether it is `to queue "x"` or `queue "x"`: its kind, where that is said, and its first slot.
-fn Flows.sent(p: Flows, n: u64) -> (str, u64, u64) {
-    if p.c.word(n) == "to" && p.c.slot(n, 0) is .Name(by) { (p.c.tree.text(by), by.a, 1u64) } else { (p.c.word(n), p.c.tree.nodes[n].word.a, 0u64) }
-}
+/// The kind of place a `to` sends to, and where that is said.
+fn Flows.sent(p: Flows, n: u64) -> (str, u64) { if p.c.slot(n, 0) is .Name(by) { (p.c.tree.text(by), by.a) } else { ("", 0u64) } }
 
 fn Flows.sends(mut p: Flows, n: u64, scope: Vec<bs.code.Local>, r: Flow) fails { bs.Problem } {
-    let (kind, by, k) = p.sent(n)
+    let (kind, by) = p.sent(n)
     if !bs.code.listed(TARGETS, kind) { fail bs.code.wrong(by, "nothing is sent to `$kind`${bs.near(kind, ["$x" for x in TARGETS.trim().split(" ")])}: it is one of ${TARGETS.trim()}") }
-    let at = p.c.exp_slot(n, k)
+    let at = p.c.exp_slot(n, 1)
     p.c.check(at, scope)?
     p.c.fits(at, bs.code.TEXT)?
-    if p.c.slot(n, k + 1) is .Exp(e) {
+    if p.c.slot(n, 2) is .Exp(e) {
         p.c.check(e, scope)?
         p.sendable(e)?
-    } else if r.message.is_empty() || r.loose { fail bs.code.wrong(by, "say what is sent: `${if k == 1 { "to " } else { "" }}$kind … with …`") }
-    if p.c.slot(n, k + 2) is .Exp(e) { let _ = p.span(e)? }
-    let .Attrs { first, count } = p.c.slot(n, k + 3) else { return }
+    } else if r.message.is_empty() || r.loose { fail bs.code.wrong(by, "say what is sent: `to $kind … with …`") }
+    if p.c.slot(n, 3) is .Exp(e) { let _ = p.span(e)? }
+    let .Attrs { first, count } = p.c.slot(n, 4) else { return }
     for i in 0..count {
         let a = p.c.tree.attrs[first + i]
         p.c.check(a.value, scope)?
@@ -301,7 +299,7 @@ pub fn Flows.sendable(p: Flows, e: u64) fails { bs.Problem } {
 pub fn Flows.part(p: Flows, more: Vec<str>) -> Part {
     let outs: Vec<str> = []
     for i in 0..p.c.tree.nodes.len() {
-        if p.c.word(i) != "to" && !bs.code.listed(TARGETS, p.c.word(i)) { continue }
+        if p.c.word(i) != "to" { continue }
         let kind = p.sent(i).0
         if kind != "queue" && kind != "topic" && !outs.contains(kind) { outs.push(kind) }
     }

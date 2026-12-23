@@ -1,6 +1,6 @@
 use percent(cents: int, of: int) -> int from "money.percent"
 
-rules discount(sum: int, paid_before: int) -> int first {
+rules discount(sum: int, paid_before: int) -> int {
   when sum >= 50000      then percent(sum, 10) because "a tenth off a large order"
   when paid_before >= 10 then percent(sum, 5)  because "a twentieth off for a regular"
   otherwise 0

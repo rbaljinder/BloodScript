@@ -1,4 +1,4 @@
-/// `resource customers at "/customers"`: the routes of all that a resource has, written out in the route language, so they are typed
+/// `serve customers at "/customers"`: the routes of all that a resource has, written out in the route language, so they are typed
 /// and run as any are and a mistake in one is told at that line.
 ///
 /// Which route a call is comes from what it is. One is found by the param that the first `read` of one takes, and whatever takes
@@ -9,8 +9,8 @@
 ///     read   past(id: int) -> [Invoice]             GET    /customers/{id}/past
 ///     add    join(name: text) -> int                POST   /customers           201, and the new one
 ///     change rename(id: int, name: text)            PATCH  /customers/{id}      the one, as it is then
-///     drop   forget(id: int)                        DELETE /customers/{id}      204
-///     write  invite(id: int)                        POST   /customers/{id}/invite
+///     remove forget(id: int)                        DELETE /customers/{id}      204
+///     do     invite(id: int)                        POST   /customers/{id}/invite
 ///
 /// The list is the first `read` that answers with one, which may tell less of each than the one does. Before anything about
 /// one is read or done the one is asked for. So what is not there, or not there for whoever asks, is 404 for all of it.
@@ -19,19 +19,29 @@ namespace bs.bloodwork
 /// What another file gives that is served whole. Its marks are its calls, `add join`, and its param what it is of.
 const RESOURCE: str = "resource"
 
+/// The word that serves one. What it serves is a name, where the files of a folder are a text.
+const SERVES: str = "serve"
+
+/// The resource that a line serves, if it does.
+fn served_at(p: bs.code.Code, n: u64) -> Option<bs.Span> {
+    if p.word(n) != SERVES { return Option<bs.Span>.None }
+    let e = p.exp_slot(n, 0)
+    if p.tree.exps[e].ex is .Name { .Some(p.tree.exps[e].at) } else { Option<bs.Span>.None }
+}
+
 /// A resource being served: its line, and what is given there.
 struct Served { p: bs.code.Code, node: u64, at: u64, path: str, given: Vec<(str, u64)>, out: bs.Written, key: str = "", one: Option<u64> = .None }
 
 fn served(p: bs.code.Code) -> std.Result<Option<bs.Written>, bs.Problem> {
     try {
-        if !p.tree.top.any({ n => p.word(n) == RESOURCE }) { return .Ok(Option<bs.Written>.None) }
+        if !p.tree.top.any({ n => served_at(p, n).is_some() }) { return .Ok(Option<bs.Written>.None) }
         let out = bs.Written { kind: "", text: "", from: [] }
         let t = p.tree
         for i in 0..t.top.len() {
             let n = t.top[i]
             let from = t.nodes[n].word.a
             let end = if i + 1 < t.top.len() { t.nodes[t.top[i + 1]].word.a } else { t.src.len() }
-            if p.word(n) != RESOURCE {
+            if served_at(p, n).is_none() {
                 out.keep(t, from, end)
                 out.add("\n", from, 0)
                 continue
@@ -47,7 +57,7 @@ fn served(p: bs.code.Code) -> std.Result<Option<bs.Written>, bs.Problem> {
 fn Served.say(mut s: Served, text: str) { s.out.add(text, s.at, 0) }
 
 fn Served.serve(mut s: Served) fails { bs.Problem } {
-    let .Name(of) = s.p.slot(s.node, 0) else { return }
+    let .Some(of) = served_at(s.p, s.node) else { return }
     let name = s.p.tree.text(of)
     let .Some(k) = s.p.piece(RESOURCE, name) else { fail bs.code.wrong(of.a, "there is no resource `$name`${bs.near(name, [x.name.clone() for x in s.p.pieces if x.role == RESOURCE])}: import the file that has it") }
     s.at = of.a
@@ -84,16 +94,16 @@ fn Served.serve(mut s: Served) fails { bs.Problem } {
     for c in calls {
         let (word, f) = c
         let about = s.one.is_some() && s.p.funcs[f].params.any({ x => x.name == s.key })
-        if s.one.is_none() && (word == "change" || word == "drop") { fail bs.code.wrong(of.a, "`$name` has a `$word`, and nothing says which one: `read one(id: int) -> ${if of_ is .Some(x) { s.p.ty_name(x) } else { "Its" }}?`") }
-        if !about && (word == "change" || word == "drop") { fail bs.code.wrong(of.a, "`${s.p.funcs[f].name}` is a `$word`, and does not take the `${s.key}` that one is found by: have it take that, or say it as a `write`") }
+        if s.one.is_none() && (word == "change" || word == "remove") { fail bs.code.wrong(of.a, "`$name` has a `$word`, and nothing says which one: `read one(id: int) -> ${if of_ is .Some(x) { s.p.ty_name(x) } else { "Its" }}?`") }
+        if !about && (word == "change" || word == "remove") { fail bs.code.wrong(of.a, "`${s.p.funcs[f].name}` is a `$word`, and does not take the `${s.key}` that one is found by: have it take that, or say it as a `do`") }
         let whole = !listed && word == "read" && !about && s.p.tys[s.p.funcs[f].result] is .List(x) && s.p.tys[x] is .Record(_)
         if whole { listed = true }
-        let own = whole || s.one == .Some(f) || word == "add" || word == "change" || word == "drop"
+        let own = whole || s.one == .Some(f) || word == "add" || word == "change" || word == "remove"
         let at = "${s.path}${if about { "/{${s.key}}" } else { "" }}${if own { "" } else { "/${s.p.funcs[f].name.replace("_", "-")}" }}"
         let by = match word {
             "read" => "get",
             "change" => "patch",
-            "drop" => "delete",
+            "remove" => "delete",
             _ => "post",
         }
         if s.has(by, at) { continue }
@@ -166,9 +176,9 @@ fn Served.call(mut s: Served, f: u64) {
 fn Served.route(mut s: Served, name: str, word: str, f: u64, by: str, at: str, about: bool) {
     let asks: Vec<str> = ["${x.name}: ${s.p.ty_name(x.ty)}" for x in s.p.funcs[f].params if !s.gives(x.name)]
     s.say("route served_${name}_${s.p.funcs[f].name}${s.node} { from $by \"$at\" ")
-    if !asks.is_empty() { s.say("takes (${std.text.join(asks, ", ")}) ") }
+    if !asks.is_empty() { s.say("(${std.text.join(asks, ", ")}) ") }
     if s.p.slot(s.node, 2) is .Exp(w) {
-        s.say("allow ")
+        s.say("for ")
         s.p.tree.write_exp(w, 0, mut s.out)
         s.say(" ")
     }
@@ -179,7 +189,7 @@ fn Served.route(mut s: Served, name: str, word: str, f: u64, by: str, at: str, a
         s.call(one)
         s.say(" ")
     }
-    if word == "change" || word == "write" && quiet && about {
+    if word == "change" || word == "do" && quiet && about {
         s.say("do ")
         s.call(f)
         s.say(" reply ")

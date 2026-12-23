@@ -12,5 +12,5 @@ resource orders of Full {
 }
 
 resource payments {
-  write charge(order: int, card: text, cents: int)    from bank.post "/charges"
+  do    charge(order: int, card: text, cents: int)    from bank.post "/charges"
 }

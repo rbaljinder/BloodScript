@@ -40,14 +40,14 @@ pub const WORDS: str = """
     // `keep` has what an API answered stand for so long. With a name and no more, it is the function of that name, as it is.
     call read = name:name [params:params "->" result:type from what:expr [path:text] [keep long:expr]]
 
-    // Changes something. What the path has no place for goes in a body of JSON, with an `Idempotency-Key`, the same however
+    // Does something with one, or with none in particular. What the path has no place for goes in a body of JSON, with an `Idempotency-Key`, the same however
     // often it is tried.
-    call write = name:name [params:params ["->" result:type] from what:expr [path:text]]
+    call do = name:name [params:params ["->" result:type] from what:expr [path:text]]
 
-    // A `write` that makes a new one, changes one or removes one, which whoever serves the resource wants to know.
+    // Makes a new one, changes one or removes one, which whoever serves the resource wants to know.
     call add = name:name [params:params ["->" result:type] from what:expr [path:text]]
     call change = name:name [params:params ["->" result:type] from what:expr [path:text]]
-    call drop = name:name [params:params from what:expr [path:text]]
+    call remove = name:name [params:params from what:expr [path:text]]
     """
 
 /// What a resource is to a file that imports it, beside its functions: a piece of this role. Its one param is what it is
@@ -132,7 +132,7 @@ fn read(mut p: bs.code.Code) -> Vec<Call> fails { bs.Problem } {
         for i in 0..count {
             let call = p.tree.ids[first + i]
             let word = p.word(call)
-            if bs.code.listed(" add change drop ", word) && marks.any({ m => m.starts_with("$word ") }) { fail bs.code.wrong(p.tree.nodes[call].word.a, "a resource has one `$word`: another way to do it is a `write`") }
+            if bs.code.listed(" add change remove ", word) && marks.any({ m => m.starts_with("$word ") }) { fail bs.code.wrong(p.tree.nodes[call].word.a, "a resource has one `$word`: another way to do it is a `do`") }
             let .Name(x) = p.slot(call, 0) else { continue }
             if p.slot(call, 1) is .Missing { as_it_is(mut p, x, word)? } else { out.push(read_call(mut p, call, here, sources)?) }
             marks.push("$word ${p.tree.text(x)}")
@@ -152,7 +152,7 @@ fn as_it_is(mut p: bs.code.Code, s: bs.Span, word: str) fails { bs.Problem } {
 
 /// Holds a call to doing what its word says.
 fn changes(p: bs.code.Code, i: u64, at: u64, word: str) fails { bs.Problem } {
-    if word == "read" && p.funcs[i].effect == .Changes { fail bs.code.wrong(at, "a `read` changes nothing, and `${p.funcs[i].name}` does: it is a `write`") }
+    if word == "read" && p.funcs[i].effect == .Changes { fail bs.code.wrong(at, "a `read` changes nothing, and `${p.funcs[i].name}` does: it is a `do`") }
     // What reaches by a service of the app does so for its effect, or it may: only whoever wrote it knows.
     if word != "read" && p.funcs[i].effect != .Changes && p.funcs[i].needs.is_empty() { fail bs.code.wrong(at, "`${p.funcs[i].name}` changes nothing: this is a `read`") }
 }
@@ -166,8 +166,8 @@ fn read_call(mut p: bs.code.Code, n: u64, here: Source, sources: Vec<Source>) ->
     let at = p.tree.nodes[n].word.a
     let .Name(s) = p.slot(n, 0) else { fail bs.code.wrong(at, "this has no name") }
     let .Params { first, count } = p.slot(n, 1) else { fail bs.code.wrong(at, "this takes nothing") }
-    // A `drop` has nothing to give, so it has no slot for a result.
-    let k: u64 = if word == "drop" { 2 } else { 3 }
+    // A `remove` has nothing to give, so it has no slot for a result.
+    let k: u64 = if word == "remove" { 2 } else { 3 }
     let params = p.fields_of(first, count)?
     let gives = k == 3 && p.slot(n, 2) is .Type(_)
     let result = if k == 3 && p.slot(n, 2) is .Type(t) { p.type_of(t)? } else { bs.code.BOOL }
@@ -180,6 +180,8 @@ fn read_call(mut p: bs.code.Code, n: u64, here: Source, sources: Vec<Source>) ->
         if p.tree.exps[what].ex is .Name && bs.code.listed(VERBS, p.tree.text(p.tree.exps[what].at)) { fail bs.code.wrong(what_at, "`${p.tree.text(p.tree.exps[what].at)}` takes a path: `from ${p.tree.text(p.tree.exps[what].at)} \"/…\"`") }
         if keep > 0 { fail bs.code.wrong(p.tree.exps[p.exp_slot(n, k + 2)].at.a, "`keep` is for what an API answers: what is the app's own is always as it is now") }
         own(mut p, what, mut func, word)?
+        let read_ = names_in(p, what)
+        unused(p, func, read_, s.a)?
         p.add_func(s, func)?
         return Call { func: p.funcs.len() - 1, gives, from: .Own(what) }
     }
@@ -216,7 +218,7 @@ fn read_call(mut p: bs.code.Code, n: u64, here: Source, sources: Vec<Source>) ->
         _ => fail bs.code.wrong(p.tree.exps[path].at.a, "only a source is asked with a text"),
     }
     let ways: Vec<str> = if reads { ["get"] } else { ["post", "put", "patch", "delete"] }
-    if !ways.contains(by) { fail bs.code.wrong(what_at, if reads { "a `read` is `from get`: what changes something is a `write`" } else if by == "get" { "a `$word` is not `from get`, which changes nothing: this is a `read`" } else { "one asks by `post`, `put`, `patch` or `delete`, not `$by`${bs.near(by, ways)}" }) }
+    if !ways.contains(by) { fail bs.code.wrong(what_at, if reads { "a `read` is `from get`: what changes something is a `do`" } else if by == "get" { "a `$word` is not `from get`, which changes nothing: this is a `read`" } else { "one asks by `post`, `put`, `patch` or `delete`, not `$by`${bs.near(by, ways)}" }) }
     let from = asked(p, far, by, path, func, s, keep)?
     func.needs = "$NEEDS${if far.key.is_empty() { "" } else { KEYS }}"
     func.keyed = true
@@ -234,7 +236,7 @@ fn own(mut p: bs.code.Code, e: u64, mut f: bs.code.Func, word: str) fails { bs.P
         changes(p, i, at, word)?
     }
     p.may = if word == "read" { .Reaches } else { .Changes }
-    p.still = "a `read` changes nothing, and this does: it is a `write`"
+    p.still = "a `read` changes nothing, and this does: it is a `do`"
     p.hands = "key_"
     p.doing = f.quiet
     p.check(e, scope)?
@@ -249,16 +251,34 @@ fn own(mut p: bs.code.Code, e: u64, mut f: bs.code.Func, word: str) fails { bs.P
     f.needs = std.text.join(needs, ", ")
 }
 
+/// Holds a call to using all that it takes. Whoever serves it takes what it asks for as what it goes by: one that takes `who` and
+/// does nothing with it would be served as if it were held to them.
+fn unused(p: bs.code.Code, f: bs.code.Func, read_: Vec<str>, at: u64) fails { bs.Problem } {
+    for x in f.params { if !read_.contains(x.name) { fail bs.code.wrong(at, "`${f.name}` takes `${x.name}` and does nothing with it") } }
+}
+
+/// The names read in an expression.
+fn names_in(p: bs.code.Code, e: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for x in under(p, e) { if p.tree.exps[x].ex is .Name { out.push(p.tree.text(p.tree.exps[x].at)) } }
+    out
+}
+
 /// The functions called in an expression.
 fn called(p: bs.code.Code, e: u64) -> Vec<u64> {
     let out: Vec<u64> = []
+    for x in under(p, e) { if p.tree.exps[x].ex is .Call { .. } && p.func(p.tree.text(p.tree.exps[x].at)) is .Some(f) { out.push(f) } }
+    out
+}
+
+/// An expression and all that is in it.
+fn under(p: bs.code.Code, e: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
     let left: Vec<u64> = [e]
     while (try left.pop()).ok() is .Some(x) {
+        out.push(x)
         match p.tree.exps[x].ex {
-            .Call { first, count } => {
-                if p.func(p.tree.text(p.tree.exps[x].at)) is .Some(f) { out.push(f) }
-                for i in 0..count { left.push(p.tree.ids[first + i]) }
-            }
+            .Call { first, count } => for i in 0..count { left.push(p.tree.ids[first + i]) },
             .Say { first, count } => for i in 0..count { left.push(p.tree.ids[first + i]) },
             .Make { first, count } => for i in 0..count { left.push(p.tree.attrs[first + i].value) },
             .Field { of, .. } | .Reach { of, .. } | .Not(of) | .Minus(of) => left.push(of),
@@ -314,6 +334,9 @@ fn base(mut p: bs.code.Code, of: str, path: u64, f: bs.code.Func, s: bs.Span, re
     if p.tys[row] is .Record(r) {
         for x in p.records[r].fields { if !is_plain(p, x.ty) { fail bs.code.wrong(s.a, "a column has a text, a number or a bool, and `${p.records[r].name}.${x.name}` is ${p.ty_name(x.ty)}") } }
     } else if !is_plain(p, row) { fail bs.code.wrong(s.a, "a database answers with rows of a type, or with one column, and this is ${p.ty_name(f.result)}") }
+    let read_: Vec<str> = []
+    for x in given { for y in names_in(p, x) { read_.push(y.clone()) } }
+    unused(p, f, read_, s.a)?
     .Base { of: of.clone(), parts, given }
 }
 

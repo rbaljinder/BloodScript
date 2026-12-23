@@ -13,7 +13,7 @@ query order_of(which: int, who: int) -> Kept? { from Order  where id == which &&
 
 change join_in(called: text, address: text, works: bool, kept: secret) -> int { add Person { name = called  email = address  staff = works  secret = kept } }
 change set_name(which: int, to: text) { update Person { name = to } where id == which }
-change set_place(which: int, to: text) -> int { update Order { place = to } where id == which }
+change set_place(which: int, to: text) -> bool { update Order { place = to } where id == which }
 change set_state(which: int, to: text) { update Order { state = to } where id == which }
 change open(who: int, to: text) -> int { add Order { by = who  place = to } }
 change remove(which: int) { remove Order where id == which }

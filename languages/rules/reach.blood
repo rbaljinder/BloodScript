@@ -1,0 +1,186 @@
+/// Whether each rule can ever be the one that answers.
+///
+/// A rule that the ones above it take everything from is dead, and whoever wrote it thinks that it is not. So it is a mistake.
+///
+/// A test is taken apart into what it asks: how a number stands to one that is written out, whether a text is one that is
+/// written out, and whether something holds. A number is then no more than where it lies among those it is held to, and a text
+/// which of them it is or none. So there are few cases, and every one of them is gone through. What else a test may ask, a
+/// function or two values held to each other, is taken to come out either way whatever the rest is. There may be fewer cases
+/// than that, never more: a rule that is told of is dead, and one of that kind may be dead and not be told of.
+namespace bs.rules
+
+/// One thing that is asked of, and the values that tell its cases apart. A text is its place among those written out, and -1
+/// for any other; what holds or not is 1 or 0.
+struct Asked { name: str, whole: bool = false, marks: Vec<f64> = [], texts: Vec<str> = [], points: Vec<f64> = [] }
+
+/// How a test asks: `of` is the place of an `Asked`.
+enum Asks {
+    Always(bool)
+    Not(u64)
+    And { a: u64, b: u64 }
+    Or { a: u64, b: u64 }
+    Held { of: u64, op: bs.Op, to: f64 }
+}
+
+struct Cases { p: bs.code.Code, asked: Vec<Asked> = [], asks: Vec<Asks> = [] }
+
+/// More than this are not gone through, and then nothing is said.
+const MOST: u64 = 200000
+
+/// The first of `tests` that can never be the one to hold, those before it having been asked. With `all` each is on its own.
+fn dead(p: bs.code.Code, tests: Vec<u64>, all: bool) -> Option<u64> {
+    let c = Cases { p: p.clone() }
+    let tops: Vec<u64> = [c.read(e) for e in tests]
+    let many: u64 = 1
+    for i in 0..c.asked.len() {
+        c.asked[i].points = points(c.asked[i])
+        many = many * c.asked[i].points.len()
+        if many > MOST { return Option<u64>.None }
+    }
+    let at: Vec<u64> = [0u64 for _ in 0..c.asked.len()]
+    let seen: Vec<bool> = [false for _ in tests]
+    let left = tests.len()
+    for _ in 0..many {
+        for i in 0..tops.len() {
+            if !c.holds(tops[i], at) { continue }
+            if !seen[i] {
+                seen[i] = true
+                left -= 1
+            }
+            if !all { break }
+        }
+        if left == 0 { return Option<u64>.None }
+        for i in 0..at.len() {
+            at[i] += 1
+            if at[i] < c.asked[i].points.len() { break }
+            at[i] = 0
+        }
+    }
+    for i in 0..seen.len() { if !seen[i] { return .Some(i) } }
+    .None
+}
+
+/// A value for each place something may lie in: at each mark, between two, and past the ends.
+fn points(a: Asked) -> Vec<f64> {
+    if !a.points.is_empty() { return a.points.clone() }
+    if !a.texts.is_empty() {
+        let out: Vec<f64> = [-1.0]
+        for i in 0..a.texts.len() { out.push(i.to_f64()) }
+        return out
+    }
+    let marks = a.marks.clone()
+    marks.sort_by({ x, y => if x < y { .Less } else if x > y { .Greater } else { .Equal } })
+    let out: Vec<f64> = [marks[0] - 1.0]
+    for i in 0..marks.len() {
+        if i > 0 && marks[i] == marks[i - 1] { continue }
+        if i > 0 && (!a.whole || marks[i] - marks[i - 1] > 1.0) { out.push(if a.whole { marks[i - 1] + 1.0 } else { (marks[i - 1] + marks[i]) / 2.0 }) }
+        out.push(marks[i])
+    }
+    out.push(marks[marks.len() - 1] + 1.0)
+    out
+}
+
+fn Cases.push(mut c: Cases, move x: Asks) -> u64 {
+    c.asks.push(move x)
+    c.asks.len() - 1
+}
+
+/// The thing asked of by this name, there or made.
+fn Cases.place(mut c: Cases, name: str) -> u64 {
+    if c.asked.find_index({ a => a.name == name }) is .Some(i) { return i }
+    c.asked.push(Asked { name: name.clone() })
+    c.asked.len() - 1
+}
+
+/// Something that holds or does not, whatever the rest is.
+fn Cases.either(mut c: Cases, e: u64) -> u64 {
+    let w = bs.Written { kind: "", text: "", from: [] }
+    c.p.tree.write_exp(e, 0, mut w)
+    let of = c.place("? ${w.text}")
+    c.asked[of].points = [0.0, 1.0]
+    c.push(.Held { of, op: .Eq, to: 1.0 })
+}
+
+/// A number as it is written out, if this is one.
+fn Cases.number(c: Cases, e: u64) -> Option<f64> {
+    match c.p.tree.exps[e].ex {
+        .Int | .Num => (try std.num.parse_f64(c.p.tree.text(c.p.tree.exps[e].at))).ok(),
+        .Minus(a) => if c.number(a) is .Some(n) { .Some(0.0 - n) } else { Option<f64>.None },
+        _ => Option<f64>.None,
+    }
+}
+
+fn Cases.read(mut c: Cases, e: u64) -> u64 {
+    match c.p.tree.exps[e].ex {
+        .Yes => c.push(.Always(true)),
+        .No => c.push(.Always(false)),
+        .Not(a) => {
+            let x = c.read(a)
+            c.push(.Not(x))
+        }
+        .Two { op, a, b } => match op {
+            .And => {
+                let (x, y) = (c.read(a), c.read(b))
+                c.push(.And { a: x, b: y })
+            }
+            .Or => {
+                let (x, y) = (c.read(a), c.read(b))
+                c.push(.Or { a: x, b: y })
+            }
+            .Eq | .Ne | .Lt | .Le | .Gt | .Ge => {
+                // `100 < sum` is `sum > 100`.
+                let (left, right, way) = if c.p.path(a).is_empty() { (b, a, turned(op)) } else { (a, b, op) }
+                let name = c.p.path(left)
+                let ty = c.p.ty[left]
+                if name.is_empty() { return c.either(e) }
+                if (ty == bs.code.INT || ty == bs.code.NUM) && c.number(right) is .Some(n) {
+                    let of = c.place(name)
+                    c.asked[of].whole = ty == bs.code.INT && (n - n.trunc()) == 0.0 && (c.asked[of].marks.is_empty() || c.asked[of].whole)
+                    c.asked[of].marks.push(n)
+                    return c.push(.Held { of, op: way, to: n })
+                }
+                if ty == bs.code.TEXT && c.p.tree.exps[right].ex is .Lit && (op == .Eq || op == .Ne) {
+                    let of = c.place(name)
+                    let said = c.p.literal(right)
+                    if !c.asked[of].texts.contains(said) { c.asked[of].texts.push(said.clone()) }
+                    let i = c.asked[of].texts.find_index({ x => x == said }) ?? 0
+                    return c.push(.Held { of, op: way, to: i.to_f64() })
+                }
+                c.either(e)
+            }
+            _ => c.either(e),
+        },
+        _ => c.either(e),
+    }
+}
+
+fn turned(op: bs.Op) -> bs.Op {
+    match op {
+        .Lt => .Gt,
+        .Le => .Ge,
+        .Gt => .Lt,
+        .Ge => .Le,
+        _ => op,
+    }
+}
+
+fn Cases.holds(c: Cases, x: u64, at: Vec<u64>) -> bool {
+    match c.asks[x] {
+        .Always(is) => is,
+        .Not(a) => !c.holds(a, at),
+        .And { a, b } => c.holds(a, at) && c.holds(b, at),
+        .Or { a, b } => c.holds(a, at) || c.holds(b, at),
+        .Held { of, op, to } => {
+            let n = c.asked[of].points[at[of]]
+            match op {
+                .Eq => n == to,
+                .Ne => n != to,
+                .Lt => n < to,
+                .Le => n <= to,
+                .Gt => n > to,
+                .Ge => n >= to,
+                _ => true,
+            }
+        }
+    }
+}

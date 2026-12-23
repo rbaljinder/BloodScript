@@ -5,13 +5,13 @@ import "bank.resource.bs"
 task stumble(bill: int) from "delivery.stumble" needs "delivery.World"
 
 // What is charged hangs on a rate that is another each time it is asked for, which is the worst there is.
-flow pay from queue "pay" as id: int retry 4 after "1s"
+flow pay from queue "pay" as id: int retry 4 after 1s
   -> given owed = bill(id)
   -> do charge(id, owed.cents * rate(id))
   -> do settle(id)
-  -> topic "paid" with id
+  -> to topic "paid" with id
   -> do stumble(id)
   failed -> do lose(id)
 
-flow thanks from topic "paid" as id: int retry 4 after "1s"
+flow thanks from topic "paid" as id: int retry 4 after 1s
   -> do tell(id)

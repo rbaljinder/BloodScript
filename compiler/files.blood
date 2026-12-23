@@ -159,7 +159,7 @@ pub fn expansion(all: Vec<Dsl>, path: str) -> str needs { std.sys.Fs, std.sys.En
 
 /// What was written, with what its own language then writes out of it once its imports are known. While something in it is
 /// wrong they are not, and it is shown as it is.
-fn unfolded(all: Vec<Dsl>, path: str, w: Written) -> str needs { std.sys.Fs } {
+fn unfolded(all: Vec<Dsl>, path: str, w: Written) -> str needs { std.sys.Fs, std.sys.Env } {
     if !all.any({ d => d.name == w.kind && d.unfold.is_some() }) { return w.text.clone() }
     let files = Files {}
     let .Some(i) = (try files.read(all, path)).ok() else { return w.text.clone() }

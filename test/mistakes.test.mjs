@@ -56,7 +56,7 @@ component List(cars: [Car]) {
     said(
       dir,
       'post.rules.bs',
-      'type Parcel { country: text  total: int }\n\nrules carrier(p: Parcel) -> text first {\n  when p.contry == "NO" then "post"\n  otherwise "dhl"\n}\n\nrules fee(sum: int) -> int first {\n  when sume > 100 then 0\n  otherwise 1\n}\n\nrules tip(cents: int) -> int first {\n  otherwise "ten"\n}\n',
+      'type Parcel { country: text  total: int }\n\nrules carrier(p: Parcel) -> text {\n  when p.contry == "NO" then "post"\n  otherwise "dhl"\n}\n\nrules fee(sum: int) -> int {\n  when sume > 100 then 0\n  otherwise 1\n}\n\nrules tip(cents: int) -> int {\n  otherwise "ten"\n}\n',
     ),
     [
       '4: Parcel has no `contry`; did you mean country?',
@@ -68,7 +68,7 @@ component List(cars: [Car]) {
     said(
       dir,
       'shop.model.bs',
-      'table Car {\n  make: text\n  price: intt\n}\n\nquery cars(brand: text) -> [Car] { from Car  where make == brnd }\nquery count_of() -> int { from Car  count }\nchange sell(which: int) -> int { remove Car where id == wich }\n',
+      'table Car {\n  make: text\n  price: intt\n}\n\nquery cars(brand: text) -> [Car] { from Car  where make == brnd }\nquery count_of() -> int { from Car  count }\nchange sell(which: int) -> bool { remove Car where id == wich }\n',
     ),
     [
       '3: there is no type `intt`; did you mean int?',
@@ -80,7 +80,7 @@ component List(cars: [Car]) {
     said(
       dir,
       'api.route.bs',
-      'type Ask { name: text  size: int }\n\nroute hello { from get "/hello/{name}" takes (name: text)  reply "Hi {nmae}" }\n\nroute ask {\n  from post "/ask" as it: Ask\n  check size: it.sze > 0 else "No."\n  reply it.name\n}\n',
+      'type Ask { name: text  size: int }\n\nroute hello { from get "/hello/{name}" (name: text)  reply "Hi {nmae}" }\n\nroute ask {\n  from post "/ask" as it: Ask\n  check size: it.sze > 0 else "No."\n  reply it.name\n}\n',
     ),
     ['3: there is no `nmae` here; did you mean name?', '7: Ask has no `sze`; did you mean size?'],
   );
@@ -88,7 +88,7 @@ component List(cars: [Car]) {
     said(
       dir,
       'after.flow.bs',
-      'type Order { code: text  total: int }\n\nflow big from topic "sold" as it: Order\n  -> filter it.totl > 100\n  -> queue "big" with it\n\nflow small from topic "sold" as order: Order\n  -> filter ordr.total < 10\n  -> queue "small" with order\n',
+      'type Order { code: text  total: int }\n\nflow big from topic "sold" as it: Order\n  -> filter it.totl > 100\n  -> to queue "big" with it\n\nflow small from topic "sold" as order: Order\n  -> filter ordr.total < 10\n  -> to queue "small" with order\n',
     ),
     ['4: Order has no `totl`; did you mean total?', '8: there is no `ordr` here; did you mean order?'],
   );
@@ -127,7 +127,7 @@ test('an app says what is wrong with each of its files, and nothing of a file th
     'car.page.bs',
     'type Car { make: text }\ncomponent Card(car: Car) { p { = car.mkae } }\ncomponent Two(car: Car) { p { = caar.make } }\n',
   );
-  put('fee.rules.bs', 'rules fee(sum: int) -> int first {\n  when sume > 100 then 0\n  otherwise 1\n}\n');
+  put('fee.rules.bs', 'rules fee(sum: int) -> int {\n  when sume > 100 then 0\n  otherwise 1\n}\n');
   put('list.page.bs', 'import "car.page.bs"\ncomponent List(cars: [Car]) { each car in cars { Card car=car } }\n');
   const { status, stderr } = spawnSync(compiler(), ['check'], { cwd: dir, encoding: 'utf8' });
   assert.equal(status, 1);

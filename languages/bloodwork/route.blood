@@ -8,6 +8,7 @@ namespace bs.bloodwork
 pub fn language() -> bs.Dsl {
     let runtime = bs.integration.runtimes()
     runtime.push(bs.Runtime { name: "web", file: "web/web.blood", needs: ["route"] })
+    runtime.push(bs.Runtime { name: "lane", file: "lane/lane.blood", needs: ["web"] })
     // The type is the one a model has: `secret(…)` makes what a column of it keeps.
     bs.Dsl { name: "route", words: ROUTE, compile: route_made, unfold: .Some(served), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }], templates: [bs.Template { name: "web", text: WEB_WORDS }], runtime }
 }
@@ -37,12 +38,10 @@ pub const ROUTE: str = """
     // A function written in Blood that reaches outside: it needs what a route has, and fails with `bs.route.Failed`.
     top task = name:name params:params ["->" result:type] from path:expr [needs service:expr]
 
-    // The files of a folder, served as they are.
-    top serve = at:expr from folder:expr
-
-    // Serves all of a resource: what it has many of, one by its id, and what is done with one. A param given here is not
-    // asked for, so `who=me.id` keeps each to their own. A route written out for the same address stands in place of this.
-    top resource = of:name at at:expr [allow who:expr] given:attrs
+    // The files of a folder, `serve "public" at "/assets"`, or all of a resource, `serve orders at "/orders" for me who=me.id`:
+    // what it has many of, one by its id, and what is done with one. A param given here is not asked for, so `who=me.id` keeps
+    // each to their own. A route written out for the same address stands in place of this.
+    top serve = what:expr at at:expr [for who:expr] given:attrs
 
     // Who is signed in: what the query `by` answers for the id their session keeps. Whoever is not is sent `to`.
     top session = as:name from by:name to to:expr [for long:expr]
@@ -52,30 +51,30 @@ pub const ROUTE: str = """
 
     // `get`, `post`, `put`, `patch` and `delete` take a path, `files` a folder, `queue` a name, `topic` what others send there, `timer` how often,
     // `kafka` a topic of its brokers and `sqs` a queue of its account. What a request has in it is one thing with
-    // `as it: ItsType`, or each by its own name with `takes (id: int)`.
-    step from = by:name at:expr [as message:name ":" of:type] [takes asks:params]
+    // `as it: ItsType`, or each by its own name with `(id: int)`.
+    step from = by:name at:expr [as message:name ":" of:type] [asks:params]
 
     // How often a message is tried, how long after the first time, and what is done when it is given up.
-    step retry = times:expr every:expr
+    step retry = times:expr after wait:expr
     step failed = body:{step}
 
-    // Who may use a web route. Where there is a `session` it is the first thing said: `anyone`, whoever is signed in
+    // Who a web route is for. Where there is a `session` it is the first thing said: `anyone`, whoever is signed in
     // by the session's name, or what has to hold of them.
-    step allow = who:expr
+    step for = who:expr
 
-    // Signs in whoever has this id, or out: `here`, or `everywhere`.
-    step enter = id:expr
-    step leave = how:name
+    // Signs in whoever has this id, or out: in this browser, or `everywhere`.
+    step signin = id:expr
+    step signout = [everywhere:flag]
 
     // A web route says what each thing asked has to be, and the words when it is not. Checks that stand together
     // are all tried, those of one field until one fails. `wrong` answers when any does, or when what came
-    // cannot be read: `said.name` is what was typed, and `wrong.name` what is wrong with it, if anything.
+    // cannot be read: `typed.name` is what was typed, and `wrong.name` what is wrong with it, if anything.
     step check = field:name ":" test:expr "else" say:expr
     step wrong = body:{step}
 
-    // How often one may ask, `by` what they say or are, or all of them together, and the words when it is more. It is
-    // said beside the field it names. Whoever is signed in by it starts again from nothing.
-    step limit = field:name [by whose:expr] to times:expr per span:expr ["else" say:expr]
+    // How often one may ask, `by` what they say or are, or all of them together, and the words when it is more, which are
+    // told beside the field that it is `on`. Whoever is signed in by it starts again from nothing.
+    step limit = times:expr per span:expr [by whose:expr] on field:name ["else" say:expr]
 
     // Of messages that say the same, only the first goes on, for as long as is said: Kafka and SQS may bring one twice.
     step once = by key:expr for long:expr
@@ -90,7 +89,7 @@ pub const ROUTE: str = """
     step choose = cases:{case}
     case when = test:expr body:{step}
     case otherwise = body:{step}
-    step split = item:name in list:expr body:{step}
+    step each = item:name in list:expr body:{step}
 
     // A change to the data, or a task.
     step do = what:expr
@@ -133,9 +132,10 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
     for n in tops { if p.f.c.word(n) == "session" { p.session(n)? } }
     for n in tops {
         if p.f.c.word(n) == "serve" {
-            let at = p.f.written(p.f.c.exp_slot(n, 0), "an address")?
-            if !at.starts_with("/") || at.len() < 2 || at.ends_with("/") { fail bs.code.wrong(p.f.c.tree.exps[p.f.c.exp_slot(n, 0)].at.a, "files are served under an address such as \"/assets\"") }
-            let _ = p.f.written(p.f.c.exp_slot(n, 1), "a folder")?
+            let _ = p.f.written(p.f.c.exp_slot(n, 0), "a folder")?
+            let at = p.f.written(p.f.c.exp_slot(n, 1), "an address")?
+            if !at.starts_with("/") || at.len() < 2 || at.ends_with("/") { fail bs.code.wrong(p.f.c.tree.exps[p.f.c.exp_slot(n, 1)].at.a, "files are served at an address such as \"/assets\"") }
+            if p.f.c.slot(n, 2) is .Exp(e) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "the files of a folder are for anyone") }
         }
         if p.f.c.word(n) == "route" { p.route(n)? }
     }
@@ -145,7 +145,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         let scope = p.f.start(r)?
         if r.loose && p.f.c.tys[r.of] is .Record(x) {
             for f in p.f.c.records[x].fields {
-                if p.f.c.taken(f.name) || bs.code.listed(" message said wrong ", f.name) || p.who is .Some(w) && w.name == f.name { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "`${f.name}` is already something here, so what is asked goes by another name") }
+                if p.f.c.taken(f.name) || bs.code.listed(" message typed wrong ", f.name) || p.who is .Some(w) && w.name == f.name { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "`${f.name}` is already something here, so what is asked goes by another name") }
                 scope.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: bs.code.blood_name(f.name) })
             }
         }
@@ -169,7 +169,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         p.f.c.may = .Changes
         p.f.c.apart = ""
         if web && p.limits(r).is_empty() && p.guessed(r) is .Some(e) {
-            fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`matches` tells whether a password is right, so say first how often one may try: `limit password by it.email to 10 per \"15m\"`")
+            fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`matches` tells whether a password is right, so say first how often one may try: `limit 10 per 15m by it.email on password`")
         }
         if sure { continue }
         if web { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "`${r.name}` may end without an answer: end it with `answer`, `reply`, `go` or `missing`") }
@@ -219,10 +219,12 @@ fn Routes.known(mut p: Routes, move w: Who) {
 
 /// Has this file and those it imports be one app, and holds them to one session.
 fn Routes.join(mut p: Routes) fails { bs.Problem } {
-    // Beside its routes: the session people are known by, whether it keeps count of anybody, and the folders it serves.
+    // Beside its routes: the session people are known by, whether it keeps count of anybody, the folders it serves, and
+    // which of its routes may ask somebody else.
     let more: Vec<str> = ["session\t${if p.who is .Some(w) { "${if w.space.is_empty() { p.f.space.clone() } else { w.space.clone() }}.${w.name}" } else { "" }}"]
     if p.counts() { more.push("counts") }
-    for n in p.f.c.tree.top { if p.f.c.word(n) == "serve" { more.push("serve\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}\t${p.f.c.literal(p.f.c.exp_slot(n, 1))}") } }
+    for n in p.f.c.tree.top { if p.f.c.word(n) == "serve" { more.push("serve\t${p.f.c.literal(p.f.c.exp_slot(n, 1))}\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } }
+    for x in p.asks_far() { more.push("far\t$x") }
     p.f.join(more)?
     // Where people sign in, no file may have routes that say nothing of who may use them.
     let session = p.session_name()
@@ -233,6 +235,20 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
         let at = if q.space == p.f.space { p.f.c.tree.nodes[r.node].word.a } else { 0 }
         fail bs.code.wrong(at, "people sign in to this app, by `$session`, and `${q.space}.${r.name}` does not say who may use it: have `${q.space}` import the file with the session")
     }
+}
+
+/// The routes that may ask somebody else, by name: those with a call of it anywhere in them.
+fn Routes.asks_far(p: Routes) -> Vec<str> {
+    let t = p.f.c.tree
+    let calls: Vec<u64> = [e.at.a for e in t.exps if e.ex is .Call { .. } && p.f.c.func(t.text(e.at)) is .Some(f) && p.f.c.funcs[f].keyed]
+    let out: Vec<str> = []
+    for i in 0..t.top.len() {
+        let from = t.nodes[t.top[i]].word.a
+        let end = if i + 1 < t.top.len() { t.nodes[t.top[i + 1]].word.a } else { t.src.len() }
+        if !calls.any({ x => x >= from && x < end }) { continue }
+        if p.f.flows.find({ r => r.node == t.top[i] }) is .Some(r) && is_web(r.by) { out.push(r.name.clone()) }
+    }
+    out
 }
 
 /// The session a file knows people by, `who.me`, or nothing.
@@ -262,7 +278,7 @@ fn Routes.allows(p: Routes, r: bs.integration.Flow) -> Option<u64> {
     for i in 0..count {
         let n = p.f.c.tree.ids[first + i]
         if bs.code.listed(APART, p.f.c.word(n)) { continue }
-        return if p.f.c.word(n) == "allow" { Option<u64>.Some(p.f.c.exp_slot(n, 0)) } else { Option<u64>.None }
+        return if p.f.c.word(n) == "for" { Option<u64>.Some(p.f.c.exp_slot(n, 0)) } else { Option<u64>.None }
     }
     Option<u64>.None
 }
@@ -292,7 +308,7 @@ fn Routes.allowed(mut p: Routes, e: u64, scope: Vec<bs.code.Local>) fails { bs.P
     let .Some(w) = p.who else { return }
     if p.f.c.path(e) == ANYONE { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`anyone` is said first or not at all") }
     p.f.c.check(e, scope)?
-    if p.f.c.path(e) != w.name && p.f.c.ty[e] != bs.code.BOOL { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`allow` takes `anyone`, `${w.name}`, or what has to hold, and this is ${p.f.c.ty_name(p.f.c.ty[e])}") }
+    if p.f.c.path(e) != w.name && p.f.c.ty[e] != bs.code.BOOL { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`for` takes `anyone`, `${w.name}`, or what has to hold, and this is ${p.f.c.ty_name(p.f.c.ty[e])}") }
 }
 
 /// Where steps stand: some words belong in one place alone.
@@ -324,7 +340,7 @@ fn Routes.route(mut p: Routes, n: u64) fails { bs.Problem } {
         if !bs.code.listed("$VERBS${bs.integration.SOURCES}", r.by) { fail bs.code.wrong(by.a, "nothing arrives from `${r.by}`${bs.near(r.by, ["$k" for k in "$VERBS${bs.integration.SOURCES}".split(" ") if !k.is_empty()])}: it is one of ${VERBS.trim()} ${bs.integration.SOURCES.trim()}") }
         let e = p.f.c.exp_slot(x, 1)
         if !is_web(r.by) {
-            if p.f.c.slot(x, 4) is .Params { .. } { fail bs.code.wrong(at, "`takes` is for what a request asks: a message is one thing, as `from ${r.by} \"${p.f.written(e, "where from")?}\" as it: ItsType`") }
+            if p.f.c.slot(x, 4) is .Params { .. } { fail bs.code.wrong(at, "`(…)` is for what a request asks: a message is one thing, as `from ${r.by} \"${p.f.written(e, "where from")?}\" as it: ItsType`") }
             p.f.source(mut r, e, p.f.c.slot(x, 2), p.f.c.slot(x, 3), at)?
             continue
         }
@@ -422,9 +438,9 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
             answered = true
             continue
         }
-        if within == .Wrong && bs.code.listed(" do to enter leave ", word) { fail bs.code.wrong(at, "what was sent is not right, so nothing is done with it") }
-        if bs.code.listed(" do to choose split enter leave ", word) { done = true }
-        if route.by == "get" && bs.code.listed(" do to enter leave ", word) { fail bs.code.wrong(at, STILL) }
+        if within == .Wrong && bs.code.listed(" do to signin signout ", word) { fail bs.code.wrong(at, "what was sent is not right, so nothing is done with it") }
+        if bs.code.listed(" do to choose each signin signout ", word) { done = true }
+        if route.by == "get" && bs.code.listed(" do to signin signout ", word) { fail bs.code.wrong(at, STILL) }
         match word {
             "check" => {
                 if !web { fail bs.code.wrong(at, "nobody waits to be told what is wrong: `check` is for a request, and `filter` for the rest") }
@@ -439,6 +455,8 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
                     if p.f.c.slot(x, 0) is .Name(o) && p.f.c.tree.text(o) == p.f.c.tree.text(s) { inner = p.f.c.known(checks[j], inner) }
                 }
                 let e = p.f.c.exp_slot(n, 1)
+                // One check after it may fail, and what this did would stand.
+                if p.changes(e) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "a check asks and changes nothing, as another beside it may fail: do this after the checks") }
                 p.f.c.check(e, inner)?
                 p.f.c.condition(e)?
                 p.f.c.check(p.f.c.exp_slot(n, 2), inner)?
@@ -448,40 +466,40 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
             "limit" => {
                 if route.by == "get" { fail bs.code.wrong(at, "how often is counted, and a `get` changes nothing") }
                 if within != .Route { fail bs.code.wrong(at, "`limit` stands in the route itself") }
-                for j in 0..i { if !bs.code.listed("$APART allow limit ", p.f.c.word(p.f.c.tree.ids[first + j])) { fail bs.code.wrong(at, "`limit` comes before what it limits, right after `allow`") } }
-                let .Name(s) = p.f.c.slot(n, 0) else { continue }
+                for j in 0..i { if !bs.code.listed("$APART for limit ", p.f.c.word(p.f.c.tree.ids[first + j])) { fail bs.code.wrong(at, "`limit` comes before what it limits, right after `for`") } }
+                let .Name(s) = p.f.c.slot(n, 3) else { continue }
                 let _ = p.asked(route, p.f.c.tree.text(s), s.a)?
-                if p.f.c.slot(n, 1) is .Exp(e) {
+                if p.f.c.slot(n, 2) is .Exp(e) {
                     p.f.c.check(e, scope)?
                     p.f.key(e)?
                 }
-                let _ = p.f.times(p.f.c.exp_slot(n, 2), "how often")?
-                let _ = p.f.span(p.f.c.exp_slot(n, 3))?
+                let _ = p.f.times(p.f.c.exp_slot(n, 0), "how often")?
+                let _ = p.f.span(p.f.c.exp_slot(n, 1))?
                 if p.f.c.slot(n, 4) is .Exp(e) {
                     p.f.c.check(e, scope)?
                     p.f.c.fits(e, bs.code.TEXT)?
                 }
             }
-            "allow" => {
+            "for" => {
                 let e = p.f.c.exp_slot(n, 0)
-                if !web || p.who.is_none() { fail bs.code.wrong(at, if web { "nothing says who is signed in: add `session me from person to \"/sign-in\"`" } else { "nobody asks for this: `allow` is for a request" }) }
-                if within != .Route { fail bs.code.wrong(at, "`allow` stands in the route itself") }
+                if !web || p.who.is_none() { fail bs.code.wrong(at, if web { "nothing says who is signed in: add `session me from person to \"/sign-in\"`" } else { "nobody asks for this: `for` is for a request" }) }
+                if within != .Route { fail bs.code.wrong(at, "`for` stands in the route itself") }
                 if done { fail bs.code.wrong(at, "who may is asked before anything is done") }
                 // The first was typed with less in scope, before the rest.
                 if p.allows(route) != .Some(e) { p.allowed(e, scope)? }
             }
-            "enter" | "leave" => {
+            "signin" | "signout" => {
                 if p.who.is_none() || !web { fail bs.code.wrong(at, if web { "nothing says who is signed in: add `session me from person to \"/sign-in\"`" } else { "nobody is there to sign in: `$word` is for `post`" }) }
                 if within == .Split { fail bs.code.wrong(at, "one signs in or out once, and this would for each") }
-                if word == "enter" {
+                if word == "signin" {
                     p.f.c.check(p.f.c.exp_slot(n, 0), scope)?
                     p.f.c.fits(p.f.c.exp_slot(n, 0), bs.code.INT)?
-                } else if p.f.c.slot(n, 0) is .Name(s) && !bs.code.listed(" here everywhere ", p.f.c.tree.text(s)) { fail bs.code.wrong(s.a, "one leaves `here`, in this browser, or `everywhere`") }
+                }
             }
-            "choose" | "split" => {
+            "choose" | "each" => {
                 let all = true
                 let inside = p.f.blocks(n, scope)?
-                for b in inside.all { if !p.steps(b.first, b.count, b.scope, r, if word == "split" { .Split } else { within })? { all = false } }
+                for b in inside.all { if !p.steps(b.first, b.count, b.scope, r, if word == "each" { .Split } else { within })? { all = false } }
                 answered = all && inside.whole && web
             }
             _ => {
@@ -497,7 +515,28 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
     answered
 }
 
-/// Whether a name holds what was asked, which `wrong` has as `said`, since it may not be of its type.
+/// Whether a value calls a change, however deep in it.
+fn Routes.changes(p: Routes, e: u64) -> bool {
+    let from = p.f.c.tree.exps[e].at
+    match p.f.c.tree.exps[e].ex {
+        .Call { first, count } => {
+            if p.f.c.func(p.f.c.tree.text(from)) is .Some(f) && p.f.c.funcs[f].effect == .Changes { return true }
+            for i in 0..count { if p.changes(p.f.c.tree.ids[first + i]) { return true } }
+            false
+        }
+        .Say { first, count } => {
+            for i in 0..count { if p.changes(p.f.c.tree.ids[first + i]) { return true } }
+            false
+        }
+        .Two { a, b, .. } => p.changes(a) || p.changes(b),
+        .Pick { when, yes, no } => p.changes(when) || p.changes(yes) || p.changes(no),
+        .Not(a) | .Minus(a) => p.changes(a),
+        .Field { of, .. } | .Reach { of, .. } => p.changes(of),
+        _ => false,
+    }
+}
+
+/// Whether a name holds what was asked, which `wrong` has as `typed`, since it may not be of its type.
 fn Routes.of_asked(p: Routes, r: bs.integration.Flow, name: str) -> bool {
     if r.loose && p.f.c.tys[r.of] is .Record(x) { return p.f.c.records[x].fields.any({ f => f.name == name }) }
     name == r.message
@@ -520,7 +559,7 @@ fn Routes.wrongs(mut p: Routes, n: u64, given: Vec<bs.code.Local>, r: u64) fails
     let .Nodes { first, count } = p.f.c.slot(n, 0) else { return }
     let maybe = p.f.c.intern(.Maybe(bs.code.TEXT))
     let scope = given.clone()
-    for part in [("said", bs.code.TEXT), ("wrong", maybe)] {
+    for part in [("typed", bs.code.TEXT), ("wrong", maybe)] {
         let fields: Vec<bs.code.Field> = [bs.code.Field { name: f.name.clone(), ty: part.1 } for f in p.f.c.records[x].fields]
         p.f.c.records.push(bs.code.Record { name: wrongs_type(route.name, part.0), path: "", fields, at, loose: true })
         let ty = p.f.c.intern(.Record(p.f.c.records.len() - 1))
@@ -529,8 +568,8 @@ fn Routes.wrongs(mut p: Routes, n: u64, given: Vec<bs.code.Local>, r: u64) fails
     if !p.steps(first, count, scope, r, .Wrong)? { fail bs.code.wrong(at, "`wrong` may end without an answer: end it with `answer`, `reply`, `go` or `missing`") }
 }
 
-/// The type of `said` or `wrong` in one route.
-fn wrongs_type(route: str, part: str) -> str { "${if part == "said" { "Said" } else { "Wrong" }}_${route}" }
+/// The type of `typed` or `wrong` in one route.
+fn wrongs_type(route: str, part: str) -> str { "${if part == "typed" { "Typed" } else { "Wrong" }}_${route}" }
 
 /// Whether this calls something that answers with nothing.
 fn Routes.is_quiet(p: Routes, e: u64) -> bool { p.f.c.tree.exps[e].ex is .Call { .. } && p.f.c.func(p.f.c.tree.text(p.f.c.tree.exps[e].at)) is .Some(f) && p.f.c.funcs[f].quiet }
@@ -597,22 +636,22 @@ fn Routes.write_steps(p: Routes, mut w: Steps, first: u64, count: u64, pad: str)
         }
         w.out.push(p.f.c.mark(p.f.c.tree.nodes[n].word.a))
         match word {
-            "allow" => {
+            "for" => {
                 let e = p.f.c.exp_slot(n, 0)
                 if p.allows(w.r) != .Some(e) && p.who is .Some(who) && p.f.c.path(e) != who.name { w.out.push("${pad}if !(${p.f.c.condition_of(e)}) { return bs.web.plain(403, \"This is not yours to use.\") }\n") }
             }
-            "enter" => if p.who is .Some(who) { w.out.push("${pad}set_ = bs.web.enter(ask_, ${p.f.c.value(p.f.c.exp_slot(n, 0), .Lent)}, ${who.long})?\n${if p.limits(w.r).is_empty() { "" } else { "${pad}bs.web.forgive(tried_)?\n" }}") },
+            "signin" => if p.who is .Some(who) { w.out.push("${pad}set_ = bs.web.enter(ask_, ${p.f.c.value(p.f.c.exp_slot(n, 0), .Lent)}, ${who.long})?\n${if p.limits(w.r).is_empty() { "" } else { "${pad}bs.web.forgive(tried_)?\n" }}") },
             "limit" => {
-                let .Name(s) = p.f.c.slot(n, 0) else { continue }
-                let by = if p.f.c.slot(n, 1) is .Exp(e) { p.f.c.as_text(e) } else { "\"\"" }
+                let .Name(s) = p.f.c.slot(n, 3) else { continue }
+                let by = if p.f.c.slot(n, 2) is .Exp(e) { p.f.c.as_text(e) } else { "\"\"" }
                 let say = if p.f.c.slot(n, 4) is .Exp(e) { p.f.c.value(e, .Kept) } else { "\"Too many tries. Wait a while, and try again.\"" }
-                let ms = p.f.span(p.f.c.exp_slot(n, 3)) ?? 0
+                let ms = p.f.span(p.f.c.exp_slot(n, 1)) ?? 0
                 if p.limits(w.r)[0] == n { w.out.push("${pad}let tried_: Vec<str> = []\n") }
                 let answer = if p.has_wrong(w.r) { "${w.r.name}_wrong_(ask_, [bs.web.Wrong { name: ${bs.code.text_literal(p.f.c.tree.text(s))}, say: $say }], message, 429${p.me()})?" } else { "bs.web.plain(429, $say)" }
-                w.out.push("${pad}tried_.push(bs.web.key(\"${p.f.space}.${w.r.name}.${p.f.c.tree.text(s)}\", $by))\n${pad}let wait_ = bs.web.over(tried_, ${p.f.c.tree.text(p.f.c.tree.exps[p.f.c.exp_slot(n, 2)].at)}, $ms)?\n${pad}if wait_ > 0 { return bs.web.later(wait_, $answer) }\n")
+                w.out.push("${pad}tried_.push(bs.web.key(\"${p.f.space}.${w.r.name}.${p.f.c.tree.text(s)}\", $by))\n${pad}let wait_ = bs.web.over(tried_, ${p.f.c.tree.text(p.f.c.tree.exps[p.f.c.exp_slot(n, 0)].at)}, $ms)?\n${pad}if wait_ > 0 { return bs.web.later(wait_, $answer) }\n")
             }
-            "leave" => w.out.push("${pad}set_ = bs.web.leave(ask_, ${p.f.c.slot(n, 0) is .Name(s) && p.f.c.tree.text(s) == "everywhere"})?\n"),
-            "choose" | "split" => {
+            "signout" => w.out.push("${pad}set_ = bs.web.leave(ask_, ${p.f.c.slot(n, 0) is .Set})?\n"),
+            "choose" | "each" => {
                 let was = w.turn.clone()
                 for o in p.f.openings(n, pad) {
                     w.out.push(o.before)
@@ -675,7 +714,7 @@ fn Routes.signs(p: Routes, first: u64, count: u64) -> bool {
     for i in 0..count {
         let n = p.f.c.tree.ids[first + i]
         let word = p.f.c.word(n)
-        if word == "enter" || word == "leave" { return true }
+        if word == "signin" || word == "signout" { return true }
         if word == "choose" && p.f.c.slot(n, 0) is .Nodes { first: a, count: c } {
             for j in 0..c {
                 let x = p.f.c.tree.ids[a + j]
@@ -726,7 +765,7 @@ fn Routes.write_wrong(p: Routes, r: bs.integration.Flow, n: u64, needs: str) -> 
         me = ", ${bs.code.blood_name(who.name)}: ${if open { "Option<${p.f.c.blood_ty(who.of)}>" } else { p.f.c.blood_ty(who.of) }}"
     }
     let out = "\n${p.f.c.mark(p.f.c.tree.nodes[n].word.a)}priv fn ${r.name}_wrong_(ask_: bs.web.Ask, bad_: Vec<bs.web.Wrong>, message: bs.route.Message, code_: i64$me) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n"
-    out.push("    let said = ${wrongs_type(r.name, "said")} { ${std.text.join(said, ", ")} }\n    let wrong = ${wrongs_type(r.name, "wrong")} { ${std.text.join(why, ", ")} }\n${if w.out.contains(bs.integration.NEXT) { "    let out_ = message.sending()\n" } else { "" }}${w.out}}\n")
+    out.push("    let typed = ${wrongs_type(r.name, "typed")} { ${std.text.join(said, ", ")} }\n    let wrong = ${wrongs_type(r.name, "wrong")} { ${std.text.join(why, ", ")} }\n${if w.out.contains(bs.integration.NEXT) { "    let out_ = message.sending()\n" } else { "" }}${w.out}}\n")
     out
 }
 
@@ -761,6 +800,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     let webs: Vec<(str, bs.integration.Line)> = []
     let serves: Vec<(str, str)> = []
     let names: Vec<str> = []
+    let far: Vec<str> = []
     let counts = false
     for q in p.f.parts {
         for r in q.lines { if is_web(r.by) { webs.push((q.space.clone(), r.clone())) } }
@@ -769,6 +809,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
             if x == "counts" { counts = true }
             let y: Vec<str> = ["$z" for z in x.split("\t")]
             if y[0] == "serve" { serves.push((y[1].clone(), y[2].clone())) }
+            if y[0] == "far" { far.push("${q.space}.${y[1]}") }
         }
     }
     let needs = p.f.needs()
@@ -818,16 +859,17 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     }
 
     out.push(p.f.worker(if counts { "    bs.web.prepare()?\n" } else { "" }, if counts { "\n                bs.web.sweep()?" } else { "" }))
-    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, needs, names) })
+    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, needs, names) })
     out
 }
 
-fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, needs: str, names: Vec<str>) -> str {
+fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, needs: str, names: Vec<str>) -> str {
     let adds = ""
     let runs = ""
     for i in 0..webs.len() {
         let (part, r) = webs[i].clone()
-        adds.push("        b_.add(.${bs.upper(r.by)}, ${bs.code.text_literal(r.at)}, $i)?\n")
+        // One that may ask far is waited for apart from all that do not.
+        adds.push("        b_.${if far.contains("$part.${r.name}") { "add_with_plan" } else { "add" }}(.${bs.upper(r.by)}, ${bs.code.text_literal(r.at)}, $i${if far.contains("$part.${r.name}") { ", http.BodyPlan.Worker {}" } else { "" }})?\n")
         let parts: Vec<str> = [bs.code.text_literal(x) for x in bs.integration.words(r.more)]
         let run = "${if part == space { "" } else { "$part." }}${r.name}_(bs.web.ask(req_, [${std.text.join(parts, ", ")}])?, message)?"
         // What is drawn for one person is not kept for another.
@@ -842,10 +884,10 @@ fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>
     }
     let out = "\npriv fn respond_(mut req_: http.Request, message: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    match req_.route_id() {\n$runs        _ => bs.web.plain(404, \"There is nothing here.\"),\n    }\n}\n"
     out.push("\npriv layer Site_: http.App $needs {\n    fn routes(mut b_: http.RouterBuilder) fails { http.RouteConflict } {\n$adds    }\n")
-    let far = p.f.far()
-    out.push(WEB.replace("RESPOND", if far { "asked_" } else { "respond_" }).replace("NAMES", "[${std.text.join([bs.code.text_literal(x) for x in names], ", ")}]"))
-    if far { out.push(ASKED.replace("NEEDS", needs)) }
-    out.push(SERVE.replace("NEEDS", needs.replace(", std.sys.Net", "").replace(" }", ", std.sys.Net, std.sys.Poll, std.tasks.Tasks }")).replace("SPACE", space))
+    let asks = p.f.far()
+    out.push(WEB.replace("RESPOND", if asks { "asked_" } else { "respond_" }).replace("NAMES", "[${std.text.join([bs.code.text_literal(x) for x in names], ", ")}]"))
+    if asks { out.push(ASKED.replace("NEEDS", needs)) }
+    out.push(SERVE.replace("SERVES", if far.is_empty() { "bs.web.serve" } else { "bs.lane.serve" }).replace("NEEDS", needs.replace(", std.sys.Net", "").replace(" }", ", std.sys.Net, std.sys.Poll, std.tasks.Tasks }")).replace("SPACE", space))
     out
 }
 
@@ -891,7 +933,8 @@ priv fn asked_(mut req_: http.Request, message: bs.route.Message) -> http.Respon
 const SERVE: str = """
 
 /// Serves on this machine's own address until it is stopped, and handles messages beside that. It works on `at_once`
-/// requests at a time, for which the database it is given is to have as many connections.
+/// requests at a time, for which the database it is given is to have as many connections. A route that asks somebody else
+/// is not one of those, and holds no connection while it waits.
 pub fn run(port: u16, at_once: u64 = 1) NEEDS fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
     prepare()?
     let more_: std.sync.Channel<bool> = std.sync.Channel.new<bool>(1)
@@ -900,7 +943,7 @@ pub fn run(port: u16, at_once: u64 = 1) NEEDS fails { sql.Error, bs.data.Unfit, 
     let wrong_: Option<bs.route.Failed> = provide { Site_ } {
         scope {
             let worker_ = fork { work(more_) }
-            let wrong_ = bs.web.serve(port, at_once, more_)
+            let wrong_ = SERVES(port, at_once, more_)
             std.tasks.Task.join(move worker_)
             wrong_
         }

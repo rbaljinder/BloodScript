@@ -7,7 +7,7 @@ import "shop.model.bs"
 import "judge.rules.bs"
 import "site.page.bs"
 
-serve "/assets" from "public"
+serve "public" at "/assets"
 
 form "/" "Book a repair" (name: text, phone: text, bike: text, fault: text) for anyone -> Book {
   check phone: len(trim(phone)) > 5 else "We need a number we can text."

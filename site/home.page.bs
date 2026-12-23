@@ -151,6 +151,20 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
       }
       div class="two" {
         div {
+          h3 { "Checked in every case, not in some" }
+          ul {
+            li { "A message is handled once. In a payment stopped at each of its steps, taken over by another worker, or asked of a bank that is away, nobody is charged twice and nothing is lost" }
+            li { "What is somebody’s stays theirs. Of 1,920 small resources, each served for whoever asks, not one that compiles leaves the asker out" }
+            li { "Rules always answer, and one that never could is refused. 6,200 sets of them were held to every answer there is" }
+          }
+        }
+        div {
+          h3 { "Taken at their word" }
+          p { "Blood’s compiler, the database, and a bank that does the same for a key it has seen. Writing the first proof found a payment that could be charged twice, when its price changed between two tries. It is mended, and the proof finds it if it comes back." }
+        }
+      }
+      div class="two" {
+        div {
           h3 { "Runs, with tests" }
           ul {
             li { "Pages, rules, models, flows and routes, and languages of your own" }
@@ -158,6 +172,7 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
             li { "Databases that follow the model when it changes, or stop and say why" }
             li { "Forms that come back as they were typed, sign-in, keys for programs, APIs, and who may use a route" }
             li { "Languages that write Blood, or that have Blood code of their own built into a " code { "bs" } }
+            li { "A language of your own, given to other apps as a package" }
             li { "The patched compiler, held to the same programs as " code { "bs" } }
           }
         }
@@ -165,8 +180,8 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
           h3 { "Not yet" }
           ul {
             li { "Anything but Linux and Blood 0.0.19" }
-            li { "More than one mistake at a time from a file" }
-            li { "Sharing a " code { ".lang.bs" } " file as a package" }
+            li { "A type for a date or a time" }
+            li { "Resetting a forgotten password, uploads, and pages sent as they are drawn" }
           }
         }
       }

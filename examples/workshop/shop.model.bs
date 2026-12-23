@@ -58,21 +58,22 @@ change book(who: int, ride: text, wrong: text, soon: bool) -> int {
   add Job { bike = it  fault = wrong  urgent = soon }
 }
 
-change use_part(which: int, piece: int, many: int, each: int) {
+// Nothing of it is done when there are not so many left.
+change use_part(which: int, piece: int, many: int, each: int) -> bool {
+  update Part { left = left - many } where id == piece && left >= many else stop
   add Line { job = which  part = piece  count = many  cost = each * many }
-  update Part { left = left - many } where id == piece
 }
 
-change quote(which: int, work: int, off: int) -> int {
+change quote(which: int, work: int, off: int) -> bool {
   update Job { state = "quoted"  labour = work  taken_off = off } where id == which && state == "new"
 }
-change answered(which: int, says: text) -> int { update Job { state = says } where id == which && state == "quoted" }
-change finish(which: int) -> int { update Job { state = "done" } where id == which && state == "agreed" }
+change answered(which: int, says: text) -> bool { update Job { state = says } where id == which && state == "quoted" }
+change finish(which: int) -> bool { update Job { state = "done" } where id == which && state == "agreed" }
 
 change sell(code: text, called: text, cents: int) -> int { add Part { sku = code  name = called  price = cents } }
-change pay(which: int) -> int { update Job { paid = true } where id == which && state == "done" }
+change pay(which: int) -> bool { update Job { paid = true } where id == which && state == "done" }
 change ordered(piece: int) { update Part { coming = true } where id == piece }
-change stock(code: text, many: int) -> int { update Part { left = left + many  coming = false } where sku == code }
+change stock(code: text, many: int) -> bool { update Part { left = left + many  coming = false } where sku == code }
 
 change hire(address: text, called: text, leads: bool, kept: secret) -> int {
   add Person { email = address  name = called  lead = leads  secret = kept }

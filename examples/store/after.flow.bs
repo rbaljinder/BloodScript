@@ -7,9 +7,11 @@ task tell(to: text, say: text) from "post.tell" needs "post.Mailer"
 type Charge { order: int  card: text  cents: int }
 
 // The bank is given the same key with each try, so it takes the money once. What it never takes is for somebody to look at.
-flow collect from queue "charge" as it: Charge retry 5 after "30s"
+flow collect from queue "charge" as it: Charge retry 5 after 30s
   -> do charge(it.order, it.card, it.cents)
-  failed -> files "look-at-these" with it
+  -> do paid(it.order)
+  -> to topic "paid" with it.order
+  failed -> do unpaid(it.order) -> to files "look-at-these" with it
 
 flow receipt from topic "paid" as id: int
   -> given order = sold(id)
@@ -21,5 +23,5 @@ flow sent from topic "shipped" as id: int
 
 // Once a day, or sooner when there are many.
 flow daily from topic "paid" as id: int
-  -> gather until 100 or "1d" as ids
-  -> files "reports" with ids
+  -> gather until 100 or 1d as ids
+  -> to files "reports" with ids

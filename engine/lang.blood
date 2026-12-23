@@ -15,7 +15,8 @@ pub struct Span { a: u64, b: u64 }
 pub struct Problem { at: u64, say: str }
 
 @derive(Copy, Eq)
-pub enum TokKind { End, Word, Int, Num, Text, Mark }
+/// `Long` is how long something is, `15m`: a text to whoever reads the tree, with no quotes round it.
+pub enum TokKind { End, Word, Int, Num, Text, Long, Mark }
 
 @derive(Copy)
 pub struct Tok { kind: TokKind, at: Span }
@@ -173,6 +174,11 @@ pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } {
                 kind = .Num
                 i += 1
                 while i < to && digit(src.byte(i)) { i += 1 }
+            }
+            if kind == .Int && i < to && "smhd".contains(src[i..src.floor_char_boundary(i + 1)]) && (i + 1 == to || !(letter(src.byte(i + 1)) || digit(src.byte(i + 1)))) {
+                i += 1
+                out.push(Tok { kind: .Long, at: Span { a, b: i } })
+                continue
             }
             if i < to && letter(src.byte(i)) { fail Problem { at: a, say: "a name cannot start with a digit" } }
             if i - a > 1 && c == '0' && kind == .Int { fail Problem { at: a, say: "a number has no leading zero" } }
@@ -499,6 +505,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
         for x in lang.rules {
             if x.group == group && x.word != "_" { words.push(if x.word == "=" { "a text" } else { x.word.clone() }) }
         }
+        if p.is(",") { fail Problem { at: t.at.a, say: "what stands in { } is told apart by itself: there is no `,` between" } }
         fail Problem { at: t.at.a, say: "`${p.said()}` is not a word here${near(p.said(), words)} (${std.text.join(words, ", ")})" }
     }
     let slots: Vec<Value> = []
@@ -519,7 +526,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             }
             .Slot(s) => {
                 slots[s] = if lang.rules[r].slots[s].kind is .Flag {
-                    p.pos += 1
+                    p.want(lang.rules[r].slots[s].name)?
                     Value.Set
                 } else if lang.rules[r].slots[s].chain && p.is("->") {
                     p.chain(lang, lang.rules[r].slots[s].kind)?
@@ -718,6 +725,10 @@ priv fn Parser.unary(mut p: Parser) -> u64 fails { Problem } {
         .Text => {
             p.pos += 1
             left = p.say(t.at)?
+        }
+        .Long => {
+            p.pos += 1
+            left = p.add(.Lit, t.at.a, t.at.b)
         }
         .Word => {
             p.pos += 1
@@ -1028,4 +1039,19 @@ pub fn Language.types(lang: Language) -> str {
     }
     out.push("export type ${upper(lang.name)}Tree = ${upper(lang.start)}[];\n")
     out
+}
+
+/// What to write for a type there is not: the one of another language's name, one that is near, or what there is.
+pub fn other_type(name: str, known: Vec<str>) -> str {
+    let ours = match name {
+        "string" | "str" | "String" | "varchar" | "uuid" => "text",
+        "integer" | "Int" | "i64" | "long" | "bigint" => "int",
+        "float" | "double" | "decimal" | "f64" | "real" => "number",
+        "boolean" | "Bool" => "bool",
+        "time" | "date" | "day" | "datetime" | "timestamp" | "DateTime" => return ": there is none for a date or a time yet",
+        _ => "",
+    }
+    if !ours.is_empty() { return ": it is `$ours` here" }
+    let close = near(name, known)
+    if close.is_empty() { ": there are text, int, number, bool, and those a file or its imports have" } else { close }
 }

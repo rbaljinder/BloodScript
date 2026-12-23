@@ -595,6 +595,12 @@ priv fn Tree.write_quoted(t: Tree, e: u64, by: u64, mut w: Written) {
     }
 }
 
+/// Whether a text is how long something is, `15m`, which has no quotes.
+pub fn Tree.long(t: Tree, e: u64) -> bool {
+    let at = t.exps[e].at
+    t.exps[e].ex is .Lit && at.a < at.b && digit(t.src.byte(at.a)) && (at.a == 0 || t.src.byte(at.a - 1) != '"' && t.src.byte(at.a - 1) != '}')
+}
+
 /// A value as it was written, with parentheses round any that has an operator, so what stands beside it takes no part of it.
 pub fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
     let x = t.exps[e]
@@ -603,7 +609,7 @@ pub fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
     if round { w.add("(", a, by) }
     match x.ex {
         .Yes | .No | .Int | .Num | .Name => w.keep(t, x.at.a, x.at.b),
-        .Lit => {
+        .Lit => if t.long(e) { w.keep(t, a, x.at.b) } else {
             w.add("\"", a, by)
             w.keep(t, x.at.a, x.at.b)
             w.add("\"", a, by)

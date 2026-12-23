@@ -46,21 +46,17 @@ pub const FLOW: str = """
     case when = test:expr body:{step}
     case otherwise = body:{step}
 
-    // For each of a list: all that follows, or what stands in braces.
-    step each = item:name in list:expr body:->{step}
+    // For each of a list.
+    step each = item:name in list:expr body:{step}
 
     // A change to the data, or a task.
     step do = what:expr
     step log = what:expr
 
     // Where it goes, once what the flow does is kept, `with` something else than what arrived, `after` a while, and
-    // with headers: a queue or a topic of this app, files, another program, or a broker.
-    step queue = at:expr [with value:expr] [after wait:expr] headers:attrs
-    step topic = at:expr [with value:expr] [after wait:expr] headers:attrs
-    step files = at:expr [with value:expr] [after wait:expr] headers:attrs
-    step http = at:expr [with value:expr] [after wait:expr] headers:attrs
-    step kafka = at:expr [with value:expr] [after wait:expr] headers:attrs
-    step sqs = at:expr [with value:expr] [after wait:expr] headers:attrs
+    // with headers: a `queue` or a `topic` of this app, `files` in a folder, another program by `http`, or a broker, by
+    // `kafka` or `sqs`.
+    step to = by:name at:expr [with value:expr] [after wait:expr] headers:attrs
     """
 
 /// Where steps stand: some words belong in one place alone.
@@ -86,7 +82,7 @@ fn Flows.flow(mut p: Flows, n: u64) fails { bs.Problem } {
     if p.c.slot(n, 1) is .Name(by) {
         r.by = p.c.tree.text(by)
         if p.c.slot(n, 5) is .Exp(e) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "a flow starts from one thing: `from ${r.by}`, or `every` so often") }
-        if r.by == "timer" { fail bs.code.wrong(by.a, "what is done from time to time says how often: `flow ${r.name} every \"1h\"`") }
+        if r.by == "timer" { fail bs.code.wrong(by.a, "what is done from time to time says how often: `flow ${r.name} every 1h`") }
         if !bs.code.listed(SOURCES, r.by) {
             let all = ["$k" for k in SOURCES.trim().split(" ") if k != "timer"]
             fail bs.code.wrong(by.a, "nothing arrives from `${r.by}`${bs.near(r.by, all)}: it is one of ${std.text.join(all, " ")}")
@@ -96,7 +92,7 @@ fn Flows.flow(mut p: Flows, n: u64) fails { bs.Problem } {
         r.by = "timer"
         r.at = p.written(e, "how often")?
         r.every = p.span(e)?
-    } else { fail bs.code.wrong(s.a, "say where `${r.name}` starts: `from queue \"${r.name}\" as it: ItsType`, or `every \"1h\"`") }
+    } else { fail bs.code.wrong(s.a, "say where `${r.name}` starts: `from queue \"${r.name}\" as it: ItsType`, or `every 1h`") }
     if p.c.slot(n, 6) is .Exp(times) && p.c.slot(n, 7) is .Exp(wait) {
         r.tries = p.times(times, "how often")?
         r.wait = p.span(wait)?
@@ -126,7 +122,7 @@ fn Flows.steps(mut p: Flows, first: u64, count: u64, given: Vec<bs.code.Local>, 
             for b in p.blocks(n, scope)?.all { p.steps(b.first, b.count, b.scope, r, if within == .Flow { .Inside } else { within })? }
             continue
         }
-        if word == "do" || bs.code.listed(TARGETS, word) { done = true }
+        if word == "do" || word == "to" { done = true }
         p.step(n, mut scope, r)?
     }
 }

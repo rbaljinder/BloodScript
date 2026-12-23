@@ -188,20 +188,20 @@ pub fn main() -> u8 {
   });
 
   await t.test('says every file that is wrong, and where', () => {
-    put('a.rules.bs', 'rules a(n: int) -> text first { otherwise 1 }\n');
-    put('b.rules.bs', 'rules b(n: int) -> text first { otherwise m }\n');
+    put('a.rules.bs', 'rules a(n: int) -> text { otherwise 1 }\n');
+    put('b.rules.bs', 'rules b(n: int) -> text { otherwise m }\n');
     const { status, all } = run(app, bs, ['check']);
     assert.equal(status, 1);
-    assert.match(all, /a\.rules\.bs:1:43: expected text here, and this is int/);
-    assert.match(all, /b\.rules\.bs:1:43: there is no `m` here/);
-    put('a.rules.bs', 'rules a(n: int) -> text first { otherwise "x" }\n');
+    assert.match(all, /a\.rules\.bs:1:37: expected text here, and this is int/);
+    assert.match(all, /b\.rules\.bs:1:37: there is no `m` here/);
+    put('a.rules.bs', 'rules a(n: int) -> text { otherwise "x" }\n');
     put('b.rules.bs', '');
   });
 
   await t.test("puts Blood's own complaint on the line that was written", () => {
     put(
       'b.rules.bs',
-      '\nuse worth(order: int) -> text from "ship.worth"\n\nrules b(n: int) -> text first {\n  when n > 1 then worth(n)\n  otherwise ""\n}\n',
+      '\nuse worth(order: int) -> text from "ship.worth"\n\nrules b(n: int) -> text {\n  when n > 1 then worth(n)\n  otherwise ""\n}\n',
     );
     const { status, all } = run(app, bs, ['check']);
     assert.equal(status, 1);

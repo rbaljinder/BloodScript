@@ -15,13 +15,13 @@ type Whole { who: Customer  card: Card?  past: [Invoice]  spent: int }
 resource customers of Customer {
   read   customers(like: text?) -> [Customer]  from search(like ?? "")
   read   customer(id: int) -> Customer?        from customer_by(id)
-  read   card(id: int) -> Card?                from bank.get "/customers/{id}/card" keep "1h"
+  read   card(id: int) -> Card?                from bank.get "/customers/{id}/card" keep 1h
   read   past(id: int) -> [Invoice]            from old "SELECT id, cents, paid, note FROM invoice WHERE customer = {id} ORDER BY id"
   read   spent(id: int) -> int                 from old "SELECT coalesce(sum(cents), 0) FROM invoice WHERE customer = {id} AND paid"
   read   last(id: int) -> Invoice?             from old "SELECT * FROM invoice WHERE customer = {id} ORDER BY id DESC LIMIT 1"
   read   whole(id: int) -> Whole               from Whole { who = customer(id) ?? Customer { id = id  name = "somebody"  email = "" }  card = card(id)  past = past(id)  spent = spent(id) }
   change rename(id: int, name: text)           from set_name(id, name)
-  write  raise(id: int, limit: int) -> Card    from bank.post "/customers/{id}/limit"
+  do     raise(id: int, limit: int) -> Card    from bank.post "/customers/{id}/limit"
 }
 
 resource orders of Kept {
@@ -30,6 +30,6 @@ resource orders of Kept {
   read   charged(id: int) -> int?                  from bank.get "/orders/{id}"
   add    begin(who: int, place: text) -> int       from open(who, place)
   change move(id: int, place: text)                from set_place(id, place)
-  drop   cancel(id: int)                           from remove(id)
-  write  send_off(id: int)                         from set_state(id, "sent")
+  remove cancel(id: int)                           from remove(id)
+  do     send_off(id: int)                         from set_state(id, "sent")
 }

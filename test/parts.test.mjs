@@ -11,7 +11,7 @@ const bs = compiler();
 const MODEL = 'table Person { name: text }\nquery person(who: int) -> Person? { from Person  where id == who }\n';
 const WHO = `import "shop.model.bs"
 session me from person to "/in"
-route sign_in { from get "/in"  allow anyone  missing }
+route sign_in { from get "/in"  for anyone  missing }
 `;
 const says = (files, at = 'app.route.bs') => {
   const dir = work('parts');
@@ -21,14 +21,14 @@ const says = (files, at = 'app.route.bs') => {
   const { stderr } = spawnSync(bs, ['check', join(dir, at)], { encoding: 'utf8' });
   return stderr.split('\n')[0].replaceAll(`${dir}/`, '');
 };
-const open = (name, from) => `route ${name} { from ${from}  allow anyone  missing }\n`;
+const open = (name, from) => `route ${name} { from ${from}  for anyone  missing }\n`;
 const bare = (name, from) => `route ${name} { from ${from}  missing }\n`;
 
 test('files import each other’s routes, and one reached twice is there once', () => {
   assert.equal(
     says({
       'app.route.bs': `import "a.route.bs"\nimport "b.route.bs"\nimport "who.route.bs"\n${open('home', 'get "/"')}`,
-      'a.route.bs': `import "who.route.bs"\nroute mine { from get "/a"  allow me  reply me.name }\n`,
+      'a.route.bs': `import "who.route.bs"\nroute mine { from get "/a"  for me  reply me.name }\n`,
       'b.route.bs': `import "who.route.bs"\nimport "c.route.bs"\n${open('b', 'get "/b"')}`,
       'c.route.bs': 'route told { from topic "t" as it: int  log "c" }\nroute kept { from queue "q" as it: int  log "c" }\n',
     }),

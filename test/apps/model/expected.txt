@@ -7,7 +7,7 @@ search: [2]
 search all: 3
 search one: 2 0
 owed: 1000
-pay: 1 0
+pay: true false
 owed: 100
 missing notes: 3
 save: true
@@ -19,5 +19,5 @@ mean: [{"total":900.0},{"total":1500.0}]
 labels: [{"id":2,"says":"noted ring twice","big":true,"customer":{"id":2,"name":"Bob's \"shop\""}},{"id":3,"says":"order 3 of Ada","big":false,"customer":{"id":1,"name":"Ada"}}]
 twice: -1
 all or none: -1 true
-forget: 6
+forget: true
 left: 1 1 0

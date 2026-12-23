@@ -155,12 +155,12 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
 - **A worker has a message for a minute.** If it dies the message is due again. If it is only slow, another takes over, and the
   first cannot finish: marking done asks that the count of tries is still its own.
 - **Three workers in a process**: taking in, handling, delivering. A broker that does not answer holds up neither of the others.
-- **A form that is not right is answered by a function of its own.** `said` and `wrong` are types made from the type that is asked, so
+- **A form that is not right is answered by a function of its own.** `typed` and `wrong` are types made from the type that is asked, so
   a misspelt field is an error, and each goes to a component whose type has the same names. Whatever cannot be read is told first,
   all at once, since a check needs values to look at.
 - **Who may is the first thing a route says.** The usual hole is the route somebody forgot, so a file with a `session` has none that
   says nothing. `me` is a row of the app's own, by a query of its own, looked up for each request, so who was let go or lost a right
-  loses it at once. Under `allow anyone` it is a value that may be missing, and the types hold a route to that.
+  loses it at once. Under `for anyone` it is a value that may be missing, and the types hold a route to that.
 - **A secret is a type, and not a rule to remember.** What is kept of a password can be kept and held to a password. No other word takes one,
   so there is no list of places to look through when one is added: what sends asks whether there is a secret anywhere inside.
 - **Guesses are counted in the database,** before the password is looked at and in one statement, so asking many times at once, or each time

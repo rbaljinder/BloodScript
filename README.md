@@ -29,13 +29,13 @@ type Card { id: int  country: text  total: int  paid: bool  carrier: text?  cust
 
 query order(which: int) -> Card? { from Order  where id == which }
 
-change pay(which: int) -> int { update Order { paid = true } where id == which && !paid }
+change pay(which: int) -> bool { update Order { paid = true } where id == which && !paid }
 ```
 
 **`carrier.rules.bs`**: a decision, read from top to bottom.
 
 ```
-rules carrier(parcel: Parcel) -> text first {
+rules carrier(parcel: Parcel) -> text {
   when parcel.total > 100000 then "courier" because "worth more than 1,000"
   when parcel.country == "IN" then "post"
   otherwise "freight" because "nothing nearer fits"
@@ -71,7 +71,7 @@ route one {
 
 route incoming {
   from queue "incoming" as order: Incoming
-  retry 3 "1s"
+  retry 3 after 1s
   failed { to files "dead" }
 
   filter order.total > 0
@@ -79,7 +79,7 @@ route incoming {
   let known = customer(order.email)
   let who = known ? known.id : register(order.name, order.email)
   let id = place(who, order.country, order.total, by, order.lines)
-  split line in order.lines { to queue "stock" with line }
+  each line in order.lines { to queue "stock" with line }
   to files "outbox/{by}" with id
 }
 ```
@@ -122,7 +122,16 @@ door, so `bs` is the way to start.
 - `table`, `query` and `change` over SQLite or Postgres 16. A `[Line]` in what a query answers is fetched for all rows at
   once, not once for each.
 - `prepare()` brings the database to the model when the app starts: all of it, or none of it and why.
-- A change is all or nothing, and one inside another is part of it.
+- A change is all or nothing, and one inside another is part of it. It answers with the id of the row it adds, `-> int`, or with whether it
+  changed anything, `-> bool`. Where the rest must not be done unless the first of it was, that one says so:
+
+  ```
+  change put(which: int, what: int, many: int, cents: int) -> bool {
+    update Product { left = left - many } where id == what && left >= many else stop
+    add Line { order = which  product = what  count = many  cost = cents }
+  }
+  ```
+- There is no type for a date or a time yet: `created: text`, or an `int`, until there is.
 - A table of another file cannot be queried from this one yet; its queries and changes can be called.
 
 **When a model changes**, tables, columns and indexes that are new are made. Anything that could lose something is said in the model:
@@ -154,28 +163,28 @@ What happens by itself. A flow starts where something arrives, and takes a step 
 ```
 import "shop.model.bs"
 
-flow ready from topic "finished" as id: int retry 5 after "1m"
+flow ready from topic "finished" as id: int retry 5 after 1m
   -> given job = card(id)
-  -> files "texts/{job.bike.customer.phone}" with "Your {job.bike.what} is ready."
-  failed -> files "look-at-these" with id
+  -> to files "texts/{job.bike.customer.phone}" with "Your {job.bike.what} is ready."
+  failed -> to files "look-at-these" with id
 
 flow report from topic "finished" as id: int
-  -> gather until 20 or "1d" as ids
-  -> files "reports" with ids
+  -> gather until 20 or 1d as ids
+  -> to files "reports" with ids
 
 flow paid from files "payments" as it: Payment
-  -> once by it.reference for "90d"
-  -> filter pay(it.job) == 0
-  -> files "look-at-these" with it
+  -> once by it.reference for 90d
+  -> filter !pay(it.job)
+  -> to files "look-at-these" with it
 ```
 
 | | starts `from` | goes to |
 |---|---|---|
-| this app | `queue "stock"`, `topic "paid"`, or `every "1h"` | `queue "stock" with line after "10m"`, `topic "paid"` |
-| files | `files "inbox"` | `files "outbox/{by}"` |
-| Kafka | `kafka "orders-in"` | `kafka "orders-out" with order key=order.code` |
-| Amazon SQS | `sqs "jobs"` | `sqs "jobs"`, and `.fifo` queues by `key` |
-| another program | | `http "https://…"` |
+| this app | `queue "stock"`, `topic "paid"`, or `every 1h` | `to queue "stock" with line after 10m`, `to topic "paid"` |
+| files | `files "inbox"` | `to files "outbox/{by}"` |
+| Kafka | `kafka "orders-in"` | `to kafka "orders-out" with order key=order.code` |
+| Amazon SQS | `sqs "jobs"` | `to sqs "jobs"`, and `.fifo` queues by `key` |
+| another program | | `to http "https://…"` |
 
 Between them: `let`, `given` for what the rest cannot do without, `filter`, `if`, `choose`, `each`, `do` a change or a `task` (a Blood
 function that reaches outside), and `log`. A flow sends as often as it likes, and goes on after. What it sends is what arrived, unless it says
@@ -187,13 +196,13 @@ function that reaches outside), and `log`. A flow sends as often as it likes, an
 |---|---|
 | message filter, content-based router, splitter | `filter`, `choose`, `each` |
 | content enricher | `let` and `given`, from a query, a rule or a `task` |
-| aggregator | `gather by order.city until 20 or "10m" as orders`: what follows has them all, as a list |
-| idempotent consumer | `once by payment.reference for "90d"`: for what may come twice, as from Kafka and SQS |
+| aggregator | `gather by order.city until 20 or 10m as orders`: what follows has them all, as a list |
+| idempotent consumer | `once by payment.reference for 90d`: for what may come twice, as from Kafka and SQS |
 | publish and subscribe, wire tap | `topic`, which each flow that reads it has for itself, and sending anywhere on the way |
 | transactional outbox | everything sent: it goes if what the flow did is kept, and only then |
-| dead letter channel, redelivery | `failed -> …` and `retry 5 after "1m"`, each time after twice as long |
+| dead letter channel, redelivery | `failed -> …` and `retry 5 after 1m`, each time after twice as long |
 | correlation identifier | `message.correlation`, shared by all that came of one thing arriving |
-| delayer, polling consumer | `queue … after "10m"`, `every "1h"` |
+| delayer, polling consumer | `to queue … after 10m`, `every 1h` |
 
 A gathered message is in the database until the rest have come, and a key is known for as long as you say, so neither is lost with a
 worker. There is no circuit breaker, throttle or resequencer yet.
@@ -275,7 +284,7 @@ and no route or flow is touched.
 | `… from person(id)` | a query, a change, a rule, a function of Blood, or a value made of several |
 | `… from bank.get "/cards/{id}"` | an API, by `get`, `post`, `put`, `patch` or `delete` |
 | `… from old "SELECT … WHERE customer = {id}"` | another database, which is only read |
-| `… from bank.get "/cards/{id}" keep "1h"` | an API, asked once an hour for each address |
+| `… from bank.get "/cards/{id}" keep 1h` | an API, asked once an hour for each address |
 
 Several places at once are a record like any other:
 
@@ -284,14 +293,14 @@ source old                                 // no address: a database that `main`
 
 resource customers of Customer {
   read   customer(id: int) -> Customer?    from customer_by(id)
-  read   card(id: int) -> Card?            from bank.get "/customers/{id}/card" keep "1h"
+  read   card(id: int) -> Card?            from bank.get "/customers/{id}/card" keep 1h
   read   past(id: int) -> [Invoice]        from old "SELECT id, cents, paid FROM invoice WHERE customer = {id}"
   read   whole(id: int) -> Whole?          from Whole { who = customer(id)  card = card(id)  past = past(id) }
   change rename(id: int, name: text)       from set_name(id, name)
 }
 ```
 
-With an API, what is in the path goes there. The rest of a `read` goes after a `?`, and of a `write` in a body of JSON; what is missing is left
+With an API, what is in the path goes there. The rest of a `read` goes after a `?`, and of any other in a body of JSON; what is missing is left
 out. Of a database, columns are read by their names, and `{id}` is always a value and never part of the SQL. Either answer is held to its type,
 and what it has besides is left. A 404, or no row, is what may be missing, being missing.
 
@@ -304,8 +313,8 @@ and what it has besides is left. A 404, or no row, is what may be missing, being
 | any other `read` with that `id` | `GET /orders/{id}/payment` | |
 | `add` | `POST /orders` | 201 and the new one |
 | `change` | `PATCH /orders/{id}` | the one, as it is then |
-| `drop` | `DELETE /orders/{id}` | 204 |
-| `write` | `POST /orders/{id}/send-off` | |
+| `remove` | `DELETE /orders/{id}` | 204 |
+| `do` | `POST /orders/{id}/send-off` | |
 
 Everything about one asks for the one first. What is given on the line, `who=me.id`, is not asked of anybody, and holds each to their own: a call
 that neither takes it nor is about one that does would open what is somebody else's, so it stops the build. `for me.staff` says who may, as on any
@@ -318,9 +327,11 @@ route. A route written out for the same address stands in place of the one serve
 - **What a flow was answered is kept**, for thirty days, with the message it was asked for. When a later step fails and the flow is tried again they are
   not asked again: one charge, however often what follows it fails. Should the app die between their answer and keeping it, or they take over a minute,
   they are asked again with the same `Idempotency-Key`, and it is theirs to know it.
-- **A `write` to an API is made from a flow.** A request that charged a card and then failed could not take it back, so one is refused there, with the way
+- **What is asked again is what was asked before.** When a price has changed since, they may have done it at the old one, so it is not asked at the
+  new one: the message is given up, to `failed`, for a person to look at.
+- **What changes something at an API is asked from a flow.** A request that charged a card and then failed could not take it back, so one is refused there, with the way
   out: send to a `queue`. A `read` may be anywhere a query may.
-- **`keep`** has all of the app's copies share an answer. A 404 is not kept, and a `write` to the same source forgets all that is kept of it.
+- **`keep`** has all of the app's copies share an answer. A 404 is not kept, and a change at the same source forgets all that is kept of it.
 - **Whoever is away** is asked again as the flow's `retry` says. What they refuse, any 4xx but 408, 425 and 429, is given up at once, to `failed`.
 
 `key` is a name and never the key. `main` provides them from the environment, and an app that lacks one does not start; a test provides
@@ -367,9 +378,9 @@ api "/v1" for me {
 | `serve orders at "/orders" who=me.id` | in an `api`, all that a [resource](#resources) has |
 | `signin me from person by_email at "/sign-in" then "/"` | a session, the page that asks for it, and signing out |
 | `keys "/v1/keys" for me` | keys for programs, which act as whoever made them |
-| `serve "/assets" from "public"` | files as they are |
+| `serve "public" at "/assets"` | files as they are |
 
-In braces go `check`, `limit`, `let`, `given`, `if`, `choose`, `each`, `do`, `queue`, `topic`, `files`, `http`, `log`, and at the end
+In braces go `check`, `limit`, `let`, `given`, `if`, `choose`, `each`, `do`, `to`, `log`, and at the end
 `reply`, `created`, `go` or `missing`. `bs language web` prints them all, with what each is written as: routes, which the next part is
 about, and which a `.route.bs` file may have when a line does not say enough. For words of your own, save that as `web.lang.bs` beside
 your files and change it: the nearest one is used.
@@ -420,10 +431,10 @@ somebody far away, others wait for: hand it to a `queue`, and let a flow do it.
 ## Routes
 
 What is asked over the web: `from get "/orders/{id}"`, `post`, `put`, `patch` or `delete`. A route may also take from all that a flow does,
-with the steps in braces in place of arrows, `split` for `each`, `retry 5 "1m"`, and `to queue "stock"` for `queue "stock"`.
+with the steps in braces in place of arrows.
 
 A web route ends in `answer` a page, `reply` JSON, `go` or `missing`, and one that might not is an error. `bs check` holds a
-`get` to changing nothing. What is asked is one thing with `as it: ItsType`, or each by its own name with `takes (id: int)`. A
+`get` to changing nothing. What is asked is one thing with `as it: ItsType`, or each by its own name with `(id: int)`. A
 `reply` of something that may be missing and is, is 404; of a change that answers with nothing, 204.
 
 **An app's routes stand in as many files as it likes.** A file imports another, and what is in that one is part of the app too, its
@@ -449,14 +460,14 @@ route sent {
   from post "/contact" as it: ContactSent
   check name: len(trim(it.name)) > 0 else "Say who you are."
   check order: it.order > 0 else "Order numbers start at 1."
-  wrong { answer ContactForm action="/contact" said=said wrong=wrong titled "Write to us" }
+  wrong { answer ContactForm action="/contact" typed=typed wrong=wrong titled "Write to us" }
 
   let id = contact_save(it.name, it.order, it.message, it.phone)
   go "/inbox"
 }
 ```
 
-In `wrong`, `said.name` is what was typed and `wrong.name` what is wrong with it, if anything. Either goes whole to a component that
+In `wrong`, `typed.name` is what was typed and `wrong.name` what is wrong with it, if anything. Either goes whole to a component that
 takes a type of the same names, and without a `wrong` a caller is told all of it as a 422. All checks that stand together are tried, those of one field until one fails;
 they come before anything is done, and after `check phone: it.phone else "…"` the phone is there. [`examples/desk`](examples/desk) has two such forms.
 
@@ -464,27 +475,27 @@ they come before anything is done, and after `check phone: it.phone else "…"` 
 use it, or it does not compile:
 
 ```
-session me from person to "/sign-in" for "30d"      // person(id: int) -> Person? is a query of the app's own
+session me from person to "/sign-in" for 30d      // person(id: int) -> Person? is a query of the app's own
 
-route inbox  { from get "/inbox"   allow me        answer Inbox me=me rows=contact_all() }
-route staff  { from get "/people"  allow me.lead   answer People me=me rows=people() }
+route inbox  { from get "/inbox"   for me        answer Inbox me=me rows=contact_all() }
+route staff  { from get "/people"  for me.lead   answer People me=me rows=people() }
 
 route signed_in {
   from post "/sign-in" as it: SignIn
-  allow anyone                                      // here `me` may be missing
-  limit password by it.email to 10 per "15m" else "That is too many tries. Try again in a quarter of an hour."
+  for anyone                                      // here `me` may be missing
+  limit 10 per 15m by it.email on password else "That is too many tries. Try again in a quarter of an hour."
   let found = by_email(it.email)
   check password: matches(it.password, found?.secret) else "That is not the address and password of anybody here."
   check password: found else "That is not the address and password of anybody here."
-  wrong { answer SignIn said=said wrong=wrong titled "Sign in" }
-  enter found.id
+  wrong { answer SignIn typed=typed wrong=wrong titled "Sign in" }
+  signin found.id
   go "/inbox"
 }
 
-route signed_out { from post "/sign-out"  allow anyone  leave here  go "/sign-in" }     // or `leave everywhere`
+route signed_out { from post "/sign-out"  for anyone  signout  go "/sign-in" }     // or `signout everywhere`
 ```
 
-The first `allow` is asked before anything of the request is read; a later one may ask of what was found, as `allow order.owner_id == me.id`.
+The first `for` is asked before anything of the request is read; a later one may ask of what was found, as `for order.owner_id == me.id`.
 Whoever is not signed in is sent to sign in, or told so with a 401 when it is no person asking for a page; whoever may not gets a 403.
 
 A column of the type `secret` holds what is kept of a password: `secret(password)` makes one (Argon2id, as other programs write it), and
@@ -790,6 +801,12 @@ API by hand in Node, a process for each core, over the same file ([`bench/node.m
 Each answer is three queries at least: the session, the person, and what was asked for. What decides the rest:
 
 - **`run(port, at_once)`** works on so many requests at a time, and on one unless told. The starter gives a request to each core.
+  A route that may ask another program through a `resource` is not one of them while it waits: 32 such requests are worked on at once,
+  128 more wait for their turn, and past that one is answered 503 with `Retry-After`. No other request waits for them, on whatever
+  connection, though requests on one connection are answered in order. What Blood of your own waits for, called as a `task` or a
+  service, is not known to be slow, and does hold up its one of `at_once`.
+  Blood serves an app with such a route by epoll and not by io_uring, which costs its other requests some 15 µs each: a third fewer
+  of the shortest reads a second. An app without one is served as it was.
 - **`readers`** are SQLite's connections that only read. Without as many as requests at once those wait for each other, and three
   cores answer less than one. The starter opens two for each core.
 - **Changes** are made one at a time, as SQLite has it. On Postgres they are not.
@@ -801,6 +818,24 @@ Each answer is three queries at least: the session, the person, and what was ask
 
 `node site/build.mjs` makes bloodscript.dev, a page written in BloodScript, into `site/www`, which any host of plain files can serve.
 Every sample and message on it is read from this repository when it is built, and a mistake that is no longer found stops the build.
+
+## What is proven
+
+[`proofs/`](proofs) goes through every case, where a test has some.
+
+- **A message is handled once.** `proofs/protocol` is a model of two workers, a bank and a machine that may stop between any two steps, and
+  Blood's own `pkg/verify` visits every state it can come to: nothing is charged or settled twice, nothing is both settled and given up, and
+  every message ends in one of the two. `proofs/delivery` is no model but the Blood that is written and what runs under it: a payment
+  stopped before and after each step, taken over at each by another worker, and asked of a bank that fails at each question.
+- **What is somebody's stays theirs.** `test/theirs.test.mjs` writes every resource of up to three calls, 1,920 of them, and serves each with
+  `who=me.id`. In each that compiles, every address hands on who is asking, or has asked for the one as theirs first. A call that takes `who` and
+  does nothing with it is refused; that a query keeps to it is yours to see to.
+- **Rules always answer, and none is dead.** `test/rules.test.mjs` writes 6,200 sets of rules and holds each to every kind of thing it may be asked. The ones
+  refused were those with a rule that is never the answer, and no others.
+- **Taken at their word**: Blood's compiler, the database, and a bank that does the same for a key it has seen.
+
+`npm run proofs` runs the first, and `npm test` the others. Writing them found a payment that could be charged twice, when its price changed between
+two tries, and a call that took `who` and forgot it. [DESIGN.md](DESIGN.md) has the rest.
 
 ## What it does not do
 

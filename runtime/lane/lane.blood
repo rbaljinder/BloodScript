@@ -1,0 +1,166 @@
+/// Serving an app whose routes ask somebody else, who may be slow to answer.
+///
+/// Whatever serves a connection works on one request at a time, and has other connections that would wait with it. So a
+/// route that may ask far is handed to one of many that do nothing but wait, and what serves goes on. The answer is
+/// written by whatever had the connection, so requests on one connection are answered in the order they came.
+///
+/// Whoever waits holds no connection to the database: between two questions there is none open, and while somebody else is
+/// asked there is no transaction (`runtime/http/http.blood`).
+namespace bs.lane
+
+/// How many are asked for at once. More than there are cores, since all they do is wait.
+const AT_ONCE: u64 = 32
+
+/// How many more may wait for their turn. Past that one is told at once to come back, before all of them are answered too late.
+const WAITING: u64 = 128
+const PLACES: u64 = AT_ONCE + WAITING
+
+/// What an answer may be at most: as good as anything, for no other route is held to less.
+const LARGEST: u64 = 1073741824
+
+/// A route's turn being waited for, or had. `place` is one of all there are, and is given back when it is over.
+priv linear struct Asked { priv job: http.OffloadJob<http.Outcome>, priv place: http.OffloadPermit, priv req: http.Request }
+
+/// What hands a request on for one listener, whose own `mine` has the answers it has not taken yet. There is one line for all
+/// listeners, so none waits while a place is free, and one count of `places`, so how many may wait does not hang on which
+/// of them had a connection.
+priv layer Line(line: std.sync.Channel<Asked>, places: http.OffloadGate, mine: std.sync.Mutex<Option<http.OffloadQueue<http.Outcome>>>): http.WorkerLane {
+    fn is_active() -> bool { true }
+    fn is_closed() -> bool { false }
+    fn max_response_bytes() -> u64 { LARGEST }
+    fn claim_reactor(_id: u64, move wake: http.OffloadWake) -> bool {
+        let made: Option<http.OffloadQueue<http.Outcome>> = .Some(http.OffloadQueue.with_wake<http.Outcome>(http.OffloadOptions { max_in_flight: 2 * PLACES }, move wake))
+        let had = std.sync.Mutex.with<Option<http.OffloadQueue<http.Outcome>>, Option<http.OffloadQueue<http.Outcome>>>(mine, |mut q| std.mem.replace<Option<http.OffloadQueue<http.Outcome>>>(mut q, move made))
+        let_go(move had)
+        true
+    }
+    fn release_reactor(_id: u64) {
+        let had = std.sync.Mutex.with<Option<http.OffloadQueue<http.Outcome>>, Option<http.OffloadQueue<http.Outcome>>>(mine, |mut q| std.mem.replace<Option<http.OffloadQueue<http.Outcome>>>(mut q, Option.None))
+        let_go(move had)
+    }
+    fn try_submit(_id: u64, conn: http.ConnId, _meta: http.RequestMeta, move req: http.Request, move _body: http.CompletedBody) -> std.Result<(), (http.Overloaded, http.Request)> {
+        let place = match (try places.try_acquire()) {
+            .Ok(place) => move place,
+            .Err(full) => return .Err((full, move req)),
+        }
+        let job = std.sync.Mutex.with<Option<http.OffloadQueue<http.Outcome>>, Option<http.OffloadJob<http.Outcome>>>(mine, |mut q| match q {
+            .Some(open) => match (try open.try_submit(conn)) {
+                .Ok(job) => Option.Some(move job),
+                .Err(_) => Option.None,
+            },
+            .None => Option.None,
+        })
+        let .Some(job) = move job else {
+            place.release()
+            return .Err((full(), move req))
+        }
+        match line.try_send(Asked { job, place, req }) {
+            .Ok(_) => .Ok(()),
+            .Err(.Full { item } | .Closed { item }) => .Err((full(), gone(move item))),
+        }
+    }
+    fn drain_into(_id: u64, mut out: Vec<http.OffloadResult<http.Outcome>>) -> u64 {
+        std.sync.Mutex.with<Option<http.OffloadQueue<http.Outcome>>, u64>(mine, |mut q| match q {
+            .Some(open) => open.drain_into(mut out),
+            .None => 0,
+        })
+    }
+    fn in_flight() -> u64 {
+        std.sync.Mutex.with<Option<http.OffloadQueue<http.Outcome>>, u64>(mine, |mut q| match q {
+            .Some(open) => open.in_flight(),
+            .None => 0,
+        })
+    }
+}
+
+priv fn full() -> http.Overloaded { http.Overloaded { in_flight: PLACES, max_in_flight: PLACES, retry_after_secs: .Some(1) } }
+
+priv fn let_go(move had: Option<http.OffloadQueue<http.Outcome>>) {
+    if move had is .Some(q) { q.release() }
+}
+
+priv layer Until(more: std.sync.Channel<bool>): http.Ticker {
+    fn on_tick(_ms: u64) -> http.TickAction { if more.is_closed() { http.TickAction.Stop } else { http.TickAction.Continue } }
+}
+
+/// Answers one after another of those that ask far, until there are to be no more.
+priv fn asking(line: std.sync.Channel<Asked>) needs { http.App } {
+    loop {
+        let next: Option<Asked> = try { Option.Some(line.recv()?) } catch { std.sync.ChannelClosed { .. } => Option.None }
+        let .Some(one) = move next else { return }
+        let Asked { job, place, req } = move one
+        let answer = http.App.handle(mut req)
+        place.release()
+        // Whoever asked may have gone.
+        let _ = job.complete(http.Outcome.Reply(move answer))
+    }
+}
+
+priv fn answering(listener: std.os.Fd, more: std.sync.Channel<bool>, line: std.sync.Channel<Asked>, places: http.OffloadGate, mine: std.sync.Mutex<Option<http.OffloadQueue<http.Outcome>>>) needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError, http.RouteConflict } {
+    provide { Line(line, places, mine), Until(more), http.Exchange.FromApp, http.SseHub.None, http.PipeLane.None } { http.serve_exchange_on(listener, http.ServeOptions { tick_ms: .Some(500) })? }
+}
+
+/// `bs.web.serve`'s, with the routes that ask far set apart.
+priv fn in_turn(port: u16, more: std.sync.Channel<bool>, line: std.sync.Channel<Asked>, places: http.OffloadGate, shared: bool) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let mine: std.sync.Mutex<Option<http.OffloadQueue<http.Outcome>>> = std.sync.Mutex.new<Option<http.OffloadQueue<http.Outcome>>>(Option.None)
+    defer let_go(std.sync.Mutex.into_inner<Option<http.OffloadQueue<http.Outcome>>>(move mine))
+    try {
+        let listener = if shared { http.listen_reuseport_on(http.LOOPBACK, port)? } else { http.listen(port)? }
+        defer { std.sys.Net.close(move listener) ?? () }
+        answering(listener, more, line, places, mine)?
+        Option<bs.route.Failed>.None
+    } catch {
+        std.sys.IoError { .. } => .Some(bs.route.Failed { say: "port $port cannot be listened on" }),
+        e => .Some(bs.route.Failed { say: "two routes take the same address: ${std.text.show(e)}" }),
+    }
+}
+
+/// What `bs.web.serve` does, for an app with routes that ask far: they wait for each other only when there are more than
+/// `AT_ONCE` of them, and nothing else waits for them. When `more` is closed those under way have a few seconds to be answered.
+pub fn serve(port: u16, at_once: u64, more: std.sync.Channel<bool>) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.tasks.Tasks } {
+    // The threads there can be, but for a few that handle messages.
+    let most = std.tasks.Tasks.carrier_limit()
+    let count = if most > 8 { std.num.max(std.num.min(at_once, most - 8), 1) } else { 1 }
+    // Where there cannot be a thread more, what asks far is waited for by what serves.
+    if most < count + 9 { return bs.web.serve(port, at_once, more) }
+    defer more.close()
+    // Listeners that share a port would share it with another copy of the app too, and nobody would be told.
+    let free = count == 1 || (try {
+        let alone = http.listen(port)?
+        std.sys.Net.close(move alone) ?? ()
+        true
+    } catch { _ => false })
+    if !free { return .Some(bs.route.Failed { say: "port $port cannot be listened on" }) }
+    let line: std.sync.Channel<Asked> = std.sync.Channel.new<Asked>(PLACES)
+    defer std.sync.Channel.close_drain<Asked>(move line, { move one => let _ = gone(move one) })
+    let places = http.OffloadGate.new(http.OffloadOptions { max_in_flight: PLACES })
+    defer places.release()
+    scope {
+        let tasks: Vec<std.tasks.Task<(), std.tasks.NoError>> = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
+        for _ in 0..std.num.min(AT_ONCE, most - 8 - count) {
+            let one: std.tasks.Task<(), std.tasks.NoError> = fork { asking(line) }
+            tasks.push_linear(move one)
+        }
+        let others: Vec<std.tasks.Task<(), std.tasks.NoError>> = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
+        for _ in 1..count {
+            let one: std.tasks.Task<(), std.tasks.NoError> = fork { let _ = in_turn(port, more, line, places, true) }
+            others.push_linear(move one)
+        }
+        let wrong = in_turn(port, more, line, places, count > 1)
+        more.close()
+        for one in move others { std.tasks.Task.join_ok<()>(move one) }
+        // Nobody is left to be answered, so whatever had not begun is not begun.
+        while line.try_recv() is .Ok(one) { let _ = gone(move one) }
+        line.close()
+        for one in move tasks { std.tasks.Task.join_ok<()>(move one) }
+        wrong
+    }
+}
+
+/// Gives up what had not begun. The request, for whoever still has something to say to it.
+priv fn gone(move one: Asked) -> http.Request {
+    let Asked { job, place, req } = move one
+    job.cancel()
+    place.release()
+    move req
+}

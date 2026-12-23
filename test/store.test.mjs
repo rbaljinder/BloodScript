@@ -79,14 +79,18 @@ test('an order goes from open to shipped', async () => {
     assert.deepEqual(paid.map((x) => x[0]).sort(), [200, 422, 422, 422]);
     // Four desks and two lamps, and a tenth off.
     const due = ((4 * 45000 + 2 * 4900) * 9) / 10;
-    assert.deepEqual(await call('GET', '/orders?state=paid'), [200, [{ id: 1, state: 'paid', total: due }]]);
-    assert.match((await call('POST', '/orders/1/lines', { sku: 'lamp', count: 1 }))[1].wrong.id, /^This order is paid\./);
+    // Until the bank has answered it is not paid, and nobody is told that it is.
+    assert.deepEqual(await call('GET', '/orders?state=paying'), [200, [{ id: 1, state: 'paying', total: due }]]);
+    assert.match((await call('POST', '/orders/1/lines', { sku: 'lamp', count: 1 }))[1].wrong.id, /^This order is paying\./);
+    assert.deepEqual([notes(), (await call('POST', '/orders/1/ship'))[1]], [[], []]);
     const late = await ask('POST', '/v1/orders/1/pay', { card: 'tok_1' });
     assert.deepEqual([late.status, late.again], [429, '3600']);
 
     // Who takes the money was down. The charge comes again, the same one, and no second.
     await until(() => charges.length === 2);
     assert.deepEqual(charges[1], charges[0]);
+    await until(() => notes().length === 1);
+    assert.deepEqual(await call('GET', '/orders?state=paid'), [200, [{ id: 1, state: 'paid', total: due }]]);
     assert.deepEqual(await call('GET', '/orders/1/payment'), [200, { order: 1, cents: due, settled: true }]);
     assert.deepEqual(charges[0][1], { order: 1, card: 'tok_1', cents: due });
     assert.deepEqual(

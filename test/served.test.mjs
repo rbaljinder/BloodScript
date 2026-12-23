@@ -62,7 +62,10 @@ test('a resource is served in a line, whatever is behind it', async (t) => {
       }
       Object.assign(there.state, { limit: 5000, down: false });
       const port = 31000 + (process.pid % 9000) + (kind === 'SQLite' ? 0 : 1);
-      const server = spawn(join(app, 'gen/app'), { cwd, env: { ...process.env, PORT: `${port}`, DATABASE: db, OLD: 'old.db', BANK_KEY: 'b1' } });
+      const server = spawn(join(app, 'gen/app'), {
+        cwd,
+        env: { ...process.env, PORT: `${port}`, DATABASE: db, OLD: 'old.db', BANK_KEY: 'b1' },
+      });
       let said = '';
       server.stderr.on('data', (d) => (said += d));
       const until = async (what) => {
@@ -73,11 +76,19 @@ test('a resource is served in a line, whatever is behind it', async (t) => {
       };
       const at = `http://127.0.0.1:${port}`;
       const signed = async (email) => {
-        const answer = await fetch(`${at}/sign-in`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ email, password: 'correct horse' }) });
+        const answer = await fetch(`${at}/sign-in`, {
+          method: 'POST',
+          redirect: 'manual',
+          body: new URLSearchParams({ email, password: 'correct horse' }),
+        });
         assert.equal(answer.status, 303);
         const cookie = answer.headers.getSetCookie()[0].split(';')[0];
         return async (method, path, body) => {
-          const got = await fetch(at + path, { method, body: body && JSON.stringify(body), headers: { cookie, accept: 'application/json', 'content-type': 'application/json' } });
+          const got = await fetch(at + path, {
+            method,
+            body: body && JSON.stringify(body),
+            headers: { cookie, accept: 'application/json', 'content-type': 'application/json' },
+          });
           const text = await got.text();
           return [got.status, text && JSON.parse(text)];
         };
@@ -146,7 +157,10 @@ test('a resource is served in a line, whatever is behind it', async (t) => {
         assert.deepEqual(await bo('GET', '/v1/orders/1/charged'), [200, 1200]);
         assert.deepEqual(await bo('PATCH', '/v1/orders/1', { place: 'Bergen' }), [200, { ...made, place: 'Bergen' }]);
         assert.deepEqual(await bo('POST', '/v1/orders/1/send-off', {}), [200, { ...made, place: 'Bergen', state: 'sent' }]);
-        assert.deepEqual((await bo('GET', '/v1/orders?state=sent'))[1].map((x) => x.id), [1]);
+        assert.deepEqual(
+          (await bo('GET', '/v1/orders?state=sent'))[1].map((x) => x.id),
+          [1],
+        );
         assert.deepEqual(await bo('DELETE', '/v1/orders/1'), [204, '']);
         assert.equal((await bo('GET', '/v1/orders/1'))[0], 404);
 
@@ -168,7 +182,10 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
   const say = async (body, web, kind = 'web') => {
     const dir = work('served');
     writeFileSync(join(dir, 'shop.model.bs'), shop);
-    writeFileSync(join(dir, 'a.resource.bs'), body.startsWith('import') ? body : `import "shop.model.bs"\nsource bank at "https://b.example"\nsource old\n${body}\n`);
+    writeFileSync(
+      join(dir, 'a.resource.bs'),
+      body.startsWith('import') ? body : `import "shop.model.bs"\nsource bank at "https://b.example"\nsource old\n${body}\n`,
+    );
     if (web) writeFileSync(join(dir, `f.${kind}.bs`), `import "a.resource.bs"\n${web}\n`);
     return (await run(['check', web ? `f.${kind}.bs` : 'a.resource.bs'], dir)).split('\n')[0];
   };
@@ -179,32 +196,52 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
   const cases = [
     [say(read('read x(id: int) -> Kept? from customer_by(id)')), /^a\.resource\.bs:6:\d+: expected Kept\? here, and this is Customer\?/],
     [say(read('read x(id: int) from remove(id)')), /expected `->` here/],
-    [say(read('read x(id: int) -> int from open(id, "x")')), /a `read` changes nothing, and this does: it is a `write`/],
-    [say(read('write x(id: int) from customer_by(id)')), /`customer_by` changes nothing: this is a `read`/],
-    [say(read('write x(id: int) -> int from 1')), /a `write` is one call of what changes something/],
-    [say(read('drop a(id: int) from remove(id)\n  drop b(id: int) from remove(id)')), /a resource has one `drop`: another way to do it is a `write`/],
+    [say(read('read x(id: int) -> int from open(id, "x")')), /a `read` changes nothing, and this does: it is a `do`/],
+    [say(read('do x(id: int) from customer_by(id)')), /`customer_by` changes nothing: this is a `read`/],
+    [say(read('read x(id: int) -> int from 3')), /^a\.resource\.bs:6:8: `x` takes `id` and does nothing with it/],
+    [say(read('read x(id: int) -> int from old "SELECT 1"')), /`x` takes `id` and does nothing with it/],
+    [say(read('do x(id: int) -> int from 1')), /a `do` is one call of what changes something/],
+    [
+      say(read('remove a(id: int) from remove(id)\n  remove b(id: int) from remove(id)')),
+      /a resource has one `remove`: another way to do it is a `do`/,
+    ],
     [say(read('read x(id: int) -> int from get "/x/{id}"')), /`get` of whom\? Say it as `bank\.get "\/…"`/],
     [say(read('read x(id: int) -> int from bnk.get "/x/{id}"')), /there is no source `bnk`; did you mean bank\?/],
     [say(read('read x(id: int) -> int from bank "/x/{id}"')), /say how `bank` is asked: `bank\.get "\/…"`/],
     [say(read('read x(id: int) -> int from old.get "/x"')), /`old` is a database, which is asked in SQL/],
     [say(read('read x(id: int) -> int from old "DELETE FROM a"')), /`old` is another's database, which is only read/],
-    [say(read('write x(id: int) from old "SELECT 1"')), /which is only read/],
+    [say(read('do x(id: int) from old "SELECT 1"')), /which is only read/],
     [say(read('read x(id: int) -> [int] from old "SELECT a FROM b WHERE c = ?"')), /written in its place, as "… WHERE id = \{id\}"/],
-    [say(read('read x(id: int) -> [Person] from old "SELECT 1"')), /a column has a text, a number or a bool, and `Person\.secret` is secret/],
+    [
+      say(read('read x(id: int) -> [Person] from old "SELECT 1"')),
+      /a column has a text, a number or a bool, and `Person\.secret` is secret/,
+    ],
     [say(read('read x(id: int) -> int from old "SELECT {idd}"')), /there is no `idd` here; did you mean id\?/],
-    [say(read('read x(id: int) -> Customer? from customer_by(id) keep "1h"')), /`keep` is for what an API answers/],
-    [say(read('read x(id: int) -> int from bank.get "/x" keep "soon"')), /how long is written as a text/],
+    [say(read('read x(id: int) -> Customer? from customer_by(id) keep 1h')), /`keep` is for what an API answers/],
+    [say(read('read x(id: int) -> int from bank.get "/x" keep "soon"')), /how long is written with no quotes/],
     [say(read('read again(id: int) -> Customer? from again(id)')), /there is no function `again`/],
     [say(one, 'api "/v" { serve c at "/c" }'), /^$/],
     [say(one, 'api "/v" { serve d at "/c" }'), /^f\.web\.bs:2:18: there is no resource `d`; did you mean c\?/],
     [say(one, 'api "/v" { serve c at "c/" }'), /a resource is served under an address such as "\/customers"/],
     [say(one, 'api "/v" { serve c at "/c" whom=1 }'), /nothing `c` has takes a `whom`/],
     [say(one, 'api "/v" { serve c at "/c" id="1" }'), /^f\.web\.bs:2:\d+: expected int here, and this is text/],
-    [say(read('write told(id: int) from bank.post "/x"'), 'api "/v" { serve c at "/c" }'), /^f\.web\.bs:2:18: `told` changes what is somebody else's.*send to a `queue`/],
-    [say(read('write told(id: int) from bank.post "/x"'), 'api "/v" { serve c at "/c"  post "/c/{which}/told" (which: int) { reply 1 } }'), /^$/],
-    [say(read('read person_(id: int) -> int from 1')), /a name neither starts nor ends with `_`/],
-    [say('resource c {\n  drop gone(id: int) from remove(id)\n}', 'api "/v" { serve c at "/c" }'), /has a `drop`, and nothing says which one/],
-    [say(read('drop gone(what: int) from remove(what)'), 'api "/v" { serve c at "/c" }'), /`gone` is a `drop`, and does not take the `id`/],
+    [
+      say(read('do told(id: int) from bank.post "/x"'), 'api "/v" { serve c at "/c" }'),
+      /^f\.web\.bs:2:18: `told` changes what is somebody else's.*send to a `queue`/,
+    ],
+    [
+      say(read('do told(id: int) from bank.post "/x"'), 'api "/v" { serve c at "/c"  post "/c/{which}/told" (which: int) { reply 1 } }'),
+      /^$/,
+    ],
+    [say(read('read person_(id: int) -> int from id')), /a name neither starts nor ends with `_`/],
+    [
+      say('resource c {\n  remove gone(id: int) from remove(id)\n}', 'api "/v" { serve c at "/c" }'),
+      /has a `remove`, and nothing says which one/,
+    ],
+    [
+      say(read('remove gone(what: int) from remove(what)'), 'api "/v" { serve c at "/c" }'),
+      /`gone` is a `remove`, and does not take the `id`/,
+    ],
     // What is held to whoever asks is held to them in all of it: a name that differs does not open the rest.
     [
       say(mine('read charged(id: int) -> int? from bank.get "/o/{id}"'), HELD),
@@ -214,19 +251,31 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
     [say(mine('read states() -> int from 3'), HELD), /`states` takes no `who`/],
     [say(mine('read states() -> int from 3'), HELD.replace(' }', '  get "/o/states" -> states() }')), /^$/],
     // A function that is here already is one of a resource's by its name.
-    [say('resource c of Customer {\n  read search\n  read customer_by\n  change set_name\n  drop remove\n}', 'api "/v" { serve c at "/c" }'), /^$/],
+    [
+      say(
+        'resource c of Customer {\n  read search\n  read customer_by\n  change set_name\n  remove remove\n}',
+        'api "/v" { serve c at "/c" }',
+      ),
+      /^$/,
+    ],
     [say(read('read serch')), /^a\.resource\.bs:6:\d+: there is no function `serch` here to take as it is; did you mean search\?/],
-    [say(read('read remove')), /a `read` changes nothing, and `remove` does: it is a `write`/],
-    [say(read('drop customer_by')), /`customer_by` changes nothing: this is a `read`/],
+    [say(read('read remove')), /a `read` changes nothing, and `remove` does: it is a `do`/],
+    [say(read('remove customer_by')), /`customer_by` changes nothing: this is a `read`/],
     // What comes by two files is one.
     [say(one, 'import "shop.model.bs"\napi "/v" { get "/c" (id: int) -> customer_by(id) }'), /^$/],
-    [say(read('read whole(id: int) -> Person? from person(id)'), 'api "/v" { serve c at "/c" }'), /`Person\.secret` is a secret, and would be sent with this/],
+    [
+      say(read('read whole(id: int) -> Person? from person(id)'), 'api "/v" { serve c at "/c" }'),
+      /`Person\.secret` is a secret, and would be sent with this/,
+    ],
   ];
   for (const [i, [said, says]] of cases.entries()) assert.match(await said, says, `case ${i}`);
 
   // What a line stands for can be read.
   const shown = await run(['expand', 'front.web.bs'], APP);
-  assert.match(shown, /from patch "\/v1\/orders\/\{id\}" takes \(id: int, place: text\) allow me filter order\(id, me\.id\) do move\(id, place\) reply order\(id, me\.id\)/);
-  assert.match(shown, /from post "\/v1\/orders" takes \(place: text\) allow me reply order\(begin\(me\.id, place\), me\.id\) status 201/);
+  assert.match(
+    shown,
+    /from patch "\/v1\/orders\/\{id\}" \(id: int, place: text\) for me filter order\(id, me\.id\) do move\(id, place\) reply order\(id, me\.id\)/,
+  );
+  assert.match(shown, /from post "\/v1\/orders" \(place: text\) for me reply order\(begin\(me\.id, place\), me\.id\) status 201/);
   assert.equal(shown.match(/from post "\/v1\/customers\/\{id\}\/raise"/g).length, 1);
 });

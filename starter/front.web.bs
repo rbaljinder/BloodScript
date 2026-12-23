@@ -3,7 +3,7 @@ import "notes.model.bs"
 import "site.page.bs"
 import "after.flow.bs"
 
-serve "/assets" from "public"
+serve "public" at "/assets"
 
 page "/" "Notes" -> Notes notes=notes()
 

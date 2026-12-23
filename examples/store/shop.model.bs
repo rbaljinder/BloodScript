@@ -45,8 +45,13 @@ change join_in(address: text, called: text, works: bool, kept: secret) -> int { 
 change list(code: text, called: text, cents: int) -> int { add Product { sku = code  name = called  price = cents } }
 change unpack(crates: [Crate]) { each c in crates { update Product { left = left + c.count } where sku == c.sku } }
 change open(who: int, where_to: text) -> int { add Order { by = who  ship_to = where_to } }
-// Nothing when there are not so many left, however many ask at once.
-change take(what: int, many: int) -> int { update Product { left = left - many } where id == what && left >= many }
-change put(which: int, what: int, many: int, cents: int) { add Line { order = which  product = what  count = many  cost = cents } }
-change pay(which: int, sum: int) -> int { update Order { state = "paid"  total = sum } where id == which && state == "open" }
-change ship(which: int) -> int { update Order { state = "shipped" } where id == which && state == "paid" }
+// Nothing of it is done when there are not so many left, however many ask at once.
+change put(which: int, what: int, many: int, cents: int) -> bool {
+  update Product { left = left - many } where id == what && left >= many else stop
+  add Line { order = which  product = what  count = many  cost = cents }
+}
+// An order is open, then paying until the bank has answered, then paid, or open again.
+change pay(which: int, sum: int) -> bool { update Order { state = "paying"  total = sum } where id == which && state == "open" }
+change paid(which: int) -> bool { update Order { state = "paid" } where id == which && state == "paying" }
+change unpaid(which: int) -> bool { update Order { state = "open" } where id == which && state == "paying" }
+change ship(which: int) -> bool { update Order { state = "shipped" } where id == which && state == "paid" }

@@ -70,7 +70,7 @@ test('keys are for whoever is signed in', () => {
 });
 
 test('a function that reaches by a service of the app says so, and all who have it do', () => {
-  put('post.flow.bs', 'task tell(to: text) from "post.tell" needs "post.Mailer"\nflow a every "1h" -> do tell("x")\n');
+  put('post.flow.bs', 'task tell(to: text) from "post.tell" needs "post.Mailer"\nflow a every 1h -> do tell("x")\n');
   put(
     'rate.web.bs',
     'use rate(of: text) -> number? from "bank.rate" needs "bank.Rates, post.Mailer"\napi "/rates" { get "/{of}" (of: text) -> rate(of) }\n',

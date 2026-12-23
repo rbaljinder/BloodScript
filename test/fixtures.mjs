@@ -45,7 +45,7 @@ export async function store(bs, app) {
     writeFileSync(join(app, name), text.replace(was, is));
   };
   put('orders.resource.bs', 'https://payments.example', `http://127.0.0.1:${bank.address().port}`);
-  put('after.flow.bs', '"30s"', '"1s"');
+  put('after.flow.bs', '30s', '1s');
   put('main.blood', 'ClientFetchConfig {}', 'ClientFetchConfig { allow_http: true, allow_private_ips: true }');
   const built = spawnSync(bs, ['build', '--dev', '-o', 'gen/app'], { cwd: app, encoding: 'utf8' });
   if (built.status !== 0) {

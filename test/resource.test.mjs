@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { Agent, createServer, request } from 'node:http';
+import { connect } from 'node:net';
 import { basename, join } from 'node:path';
 import test from 'node:test';
 import { compiler } from '../bs.mjs';
@@ -10,11 +11,11 @@ import { ROOT, work } from './fixtures.mjs';
 
 const pg = process.env.BS_TEST_PG;
 
-/** Whoever has the cards. `seen` is all that was asked of them, and `slow` how long they take. */
+/** Whoever has the cards. `seen` is all that was asked of them, `slow` how long they take, and `most` how many they had at once. */
 const bank = async () => {
   const seen = [];
   const taken = new Map();
-  const state = { slow: 0, down: 0, refuse: 0 };
+  const state = { slow: 0, down: 0, refuse: 0, now: 0, most: 0 };
   const cards = [
     { id: 'c/1', owner: 'Ada & co', limit: 5000, colour: 'red' },
     { id: 'c2', owner: 'Bo', limit: null },
@@ -29,7 +30,10 @@ const bank = async () => {
       answer.statusCode = status;
       answer.end(what === undefined ? '' : JSON.stringify(what));
     };
+    state.now += 1;
+    state.most = Math.max(state.most, state.now);
     if (state.slow) await new Promise((go) => setTimeout(go, state.slow));
+    state.now -= 1;
     if (state.down > 0) {
       state.down -= 1;
       return say(503);
@@ -59,6 +63,86 @@ const bank = async () => {
   await new Promise((go) => server.listen(0, '127.0.0.1', go));
   return { seen, taken, state, server, port: server.address().port };
 };
+
+/** One request by the connections of `agent`, or by one of its own: its status, headers and body, and how long it took. */
+const one = (port, agent, method, path, body) =>
+  new Promise((go, no) => {
+    const from = performance.now();
+    const headers = { 'content-type': 'application/json' };
+    const asked = request({ host: '127.0.0.1', port, agent, method, path: `/api${path}`, headers }, async (answer) => {
+      let text = '';
+      for await (const d of answer) text += d;
+      go({ status: answer.statusCode, headers: answer.headers, text, took: performance.now() - from, reused: asked.reusedSocket });
+    });
+    asked.on('error', no);
+    asked.end(body && JSON.stringify(body));
+  });
+
+/** What asks the bank waits for it, and nothing else does, whichever connection it comes by. */
+async function meanwhile(port, there) {
+  const kept = new Agent({ keepAlive: true, maxSockets: 20 });
+  const note = (agent, i) => (i % 2 ? one(port, agent, 'POST', '/notes', { body: `note ${i}` }) : one(port, agent, 'GET', '/notes'));
+  const twenty = [...Array(20).keys()];
+  try {
+    for (let round = 0; round < 3; round++) {
+      there.state.slow = 0;
+      await Promise.all(twenty.map((i) => note(kept, i)));
+      there.state.slow = 1500;
+      const far = [0, 1, 2, 3, 4, 5].map((i) =>
+        i % 2 ? one(port, false, 'POST', '/sales', { card_id: 'c2', cents: 100 }) : one(port, false, 'GET', '/cards/c2'),
+      );
+      await new Promise((go) => setTimeout(go, 200));
+      const others = await Promise.all([...twenty.map((i) => note(kept, i)), ...twenty.map((i) => note(false, i))]);
+      assert.deepEqual([...new Set(others.map((x) => x.status))].sort(), [200, 201]);
+      assert.equal(others.filter((x) => x.reused).length, 20);
+      const late = others.filter((x) => x.took > 800).map((x) => Math.round(x.took));
+      assert.deepEqual(late, [], `round ${round}: ${late.length} of 40 waited for the bank`);
+      for (const x of await Promise.all(far)) {
+        assert.ok(x.status === 200 || x.status === 201, `${x.status} ${x.text}`);
+        assert.ok(x.took > 1400 && x.took < 2600, `asking the bank took ${x.took} ms`);
+      }
+    }
+
+    // On one connection what is asked is answered in that order, the slow first.
+    there.state.slow = 400;
+    const said = await new Promise((go, no) => {
+      const line = connect(port, '127.0.0.1');
+      let text = '';
+      line.on('error', no);
+      line.on('data', (d) => (text += d));
+      line.on('close', () => go(text));
+      const get = (path, more = '') => `GET /api${path} HTTP/1.1\r\nhost: x\r\n${more}\r\n`;
+      line.write(get('/cards/c2') + get('/notes') + get('/cards/c3') + get('/rate/EUR', 'connection: close\r\n'));
+    });
+    assert.equal(said.split('HTTP/1.1 200').length, 5, said);
+    const order = [/"id":"c2"/, /\r\n\r\n\d+HTTP/, /"id":"c3"/, /\r\n\r\n1\.25$/].map((x) => said.search(x));
+    assert.ok(
+      order.every((x, i) => x > (order[i - 1] ?? 0)),
+      `${order} in ${said}`,
+    );
+
+    // 32 are asked for at once and 128 wait their turn. Whoever comes then is told to come back, and nobody else waits for any of them.
+    // (What is still to be paid for the sales above is asked for by the worker, beside these.)
+    there.state.slow = 1000;
+    there.state.most = there.state.now;
+    const many = [...Array(200)].map(() => one(port, false, 'GET', '/cards/c2'));
+    await new Promise((go) => setTimeout(go, 500));
+    const others = await Promise.all(twenty.map((i) => note(i % 3 ? kept : false, i)));
+    assert.ok(
+      others.every((x) => x.took < 800),
+      `${others.map((x) => Math.round(x.took))}`,
+    );
+    const all = await Promise.all(many);
+    const [had, not] = [200, 503].map((s) => all.filter((x) => x.status === s));
+    assert.equal(had.length + not.length, 200);
+    assert.ok(had.length >= 160 && not.length > 0, `${had.length} answered, ${not.length} told to come back`);
+    assert.ok(not.every((x) => x.headers['retry-after'] === '1'));
+    assert.ok(there.state.most <= 33, `${there.state.most} asked for at once`);
+  } finally {
+    there.state.slow = 0;
+    kept.destroy();
+  }
+}
 
 test('what somebody else keeps is read and changed as if it were ours', async (t) => {
   const there = await bank();
@@ -190,6 +274,8 @@ test('what somebody else keeps is read and changed as if it were ours', async (t
         await ask('POST', '/drop', { id: 'c3' });
         await until(() => there.seen.some((x) => x.by === 'DELETE' && x.at === '/v1/cards/c3'));
         assert.equal(there.seen.filter((x) => x.by === 'DELETE').length, 2);
+
+        await meanwhile(port, there);
       } finally {
         server.kill('SIGKILL');
       }
@@ -208,8 +294,8 @@ test('and what cannot be is refused where it is written', () => {
   assert.equal(one('read t(id: text) -> T? from get "/t/{id}"'), '');
   for (const [said, says] of [
     [one('read t() -> T from post "/t"'), /^a\.resource\.bs:3:22: a `read` is `from get`/],
-    [one('write t() -> T from get "/t"'), /a `write` is not `from get`/],
-    [one('write t() from pots "/t"'), /not `pots`; did you mean post\?/],
+    [one('do t() -> T from get "/t"'), /a `do` is not `from get`/],
+    [one('do t() from pots "/t"'), /not `pots`; did you mean post\?/],
     [one('read t(id: text) -> T from get "/t/{idd}"'), /^a\.resource\.bs:3:39: `t` takes no `idd`; did you mean id\?/],
     [one('read t(ids: [text]) -> T from get "/t"'), /`ids` goes after a `\?`, where there is room for a text/],
     [one('read t(ids: [text]) -> T from get "/t/{ids}"'), /a path has a text or an int in it/],
@@ -221,7 +307,7 @@ test('and what cannot be is refused where it is written', () => {
 
   writeFileSync(
     join(dir, 'b.resource.bs'),
-    'resource b at "https://b.example" {\n  read who(id: int) -> text? from get "/{id}"\n  write pay(sum: int) from post "/pay"\n}\n',
+    'resource b at "https://b.example" {\n  read who(id: int) -> text? from get "/{id}"\n  do pay(sum: int) from post "/pay"\n}\n',
   );
   const over = 'import "b.resource.bs"\n';
   assert.match(

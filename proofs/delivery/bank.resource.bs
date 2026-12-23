@@ -1,6 +1,6 @@
 source bank at "https://bank.example" key "BANK_KEY"
 
 resource till {
-  read  rate(of: int) -> int               from bank.get "/rates/{of}" keep "1m"
-  write charge(bill: int, cents: int)      from bank.post "/charges"
+  read  rate(of: int) -> int               from bank.get "/rates/{of}" keep 1m
+  do    charge(bill: int, cents: int)      from bank.post "/charges"
 }

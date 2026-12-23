@@ -42,27 +42,24 @@ api "/v1" for me {
     check id: mine.state == "open" else "This order is {mine.state}."
     check sku: found else "There is no such product."
     check count: count > 0 && count <= left else "There are {left} left."
-    if take(found.id, count) > 0 { do put(id, found.id, count, found.price * count) }
+    do put(id, found.id, count, found.price * count)
     reply order(id, me.id)
   }
 
   post "/orders/{id}/pay" (id: int, card: text) {
-    limit card by me.id to 5 per "1h"
+    limit 5 per 1h by me.id on card else "That is too many tries. Wait an hour."
     given mine = order(id, me.id)
     check id: mine.state == "open" && len(mine.lines) > 0 else "There is nothing to pay."
     let sum = costs(id)
     let due = sum - discount(sum, paid_before(me.id))
-    if pay(id, due) > 0 {
-      to queue "charge" with Charge { order = id  card = card  cents = due }
-      to topic "paid" with id
-    }
+    if pay(id, due) { to queue "charge" with Charge { order = id  card = card  cents = due } }
     reply order(id, me.id)
   }
 
   // For the warehouse.
   get  "/waiting"          for me.staff -> waiting()
   post "/orders/{id}/ship" (id: int) for me.staff {
-    if ship(id) > 0 { to topic "shipped" with id }
+    if ship(id) { to topic "shipped" with id }
     reply waiting()
   }
 }

@@ -34,6 +34,6 @@ change place(who: int, land: text, sum: int, by: text, items: [Item]) -> int {
   each item in items { add Line { order = placed  sku = item.sku  count = item.count } }
 }
 change register(called: text, address: text) -> int { add Customer { name = called  email = address } }
-change pay(which: int) -> int { update Order { paid = true } where id == which && !paid }
+change pay(which: int) -> bool { update Order { paid = true } where id == which && !paid }
 change stocked(what: text) { add Stock { sku = what } }
 change take(what: text, many: int) { update Stock { left = left - many } where sku == what }
