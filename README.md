@@ -93,7 +93,8 @@ that shows it.
 
 **From Blood** each file is a namespace, called what the file is without its `.bs`: `shop.model.order(7)?`, `carrier.rules.carrier(parcel)`,
 `site.page.OneProps { order }.html()`, `orders.route.run()?`. So `books.model.bs`, `books.rules.bs` and `books.page.bs` may stand side by side.
-In a `.bs` file that imports another its names go by themselves, `order(7)`.
+In a `.bs` file that imports another its names go by themselves, `order(7)`. A name of your own may be one that every file has a function
+of, as `join` or `max`: it is then yours in the files that import it.
 
 **And the other way.** A type or a function written in Blood is named where it is used, with as much of it as is read:
 
@@ -140,7 +141,9 @@ door, so `bs` is the way to start.
   ```
 - A column may be a [`day` or a `time`](#days-and-times), and start from what the clock says: `added: day = today()`.
 - What is passed in may be called what a column is. The column is then `Order.id`, held to `id`, and in `{ email = email }` the first is the
-  column. Anywhere a bare `id` could be either it is refused, as is `id == id`. `sort Order.total` and the like may always be written out.
+  column; so is a bare `tone` beside `Order.tone` what is passed in. Anywhere else a bare `id` could be either it is refused, as is `id == id`. `sort Order.total` and the like may always be written out.
+- A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
+  is a time as long after another as a column says, and `round`, `min`, `max` and `customer?.name` work in a query too.
 - A table of another file cannot be queried from this one yet; its queries and changes can be called.
 
 **When a model changes**, tables, columns and indexes that are new are made. Anything that could lose something is said in the model:
@@ -468,8 +471,20 @@ form "/" "Write to us" (name: text, order: int, message: text, phone: text?) for
 
 The page is given `typed` and `wrong` beside what the line gives it: `typed.name` is what was typed and `wrong.name` what is wrong with it, if
 anything. It takes them by a type of the same names, `component ContactForm(action: text, typed: Sent?, wrong: Sent?)`. All checks that stand
-together are tried, those of one field until one fails; they come before anything is done, and after `check phone: phone else "…"` the phone is
-there. [`examples/desk`](examples/desk) has several such forms.
+together are tried, those of one field until one fails, and after `check phone: phone else "…"` the phone is there.
+A change that says whether it did anything is a check too, and one that fails after something was done undoes that:
+
+```
+form "/events/{id}" "{event.title}" (id: int, name: text, many: int) for anyone
+  given event = event(id) -> Buy event=event {
+  check name: len(trim(name)) > 0 else "Who is it?"
+  do join(id, name)
+  check many: do take(id, many) else "There are not so many left."      // nobody has joined then
+  go "/events/{id}"
+}
+```
+
+What the address names is there for the page, for what is typed again and for what is wrong with it. [`examples/desk`](examples/desk) has several such forms.
 
 **Who may use what** is part of the line. Once a file has a `signin` or a `session`, or imports one, everything in it says who may use it, or it does not
 compile:
@@ -536,8 +551,10 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 `= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`, `slot` (the block a
 component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `day`, `time`, `action`,
-`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed` and `group`, and
-those of [days and times](#days-and-times). What a `select` or a `textarea` holds is its `value`, as in React.
+`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed`, `group`, `round`, `min` and `max`, and
+those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int` again, a half going away from nothing.
+After `if x && x > 3`, or on the other side of `!x ||`, a value that may be missing is there. What a `select` or a `textarea` holds is its
+`value`, as in React, or say `option value="2" selected=(many == 2)` and `textarea { = about }`.
 
 ```sh
 node bs.mjs build examples/listing.page.bs --with examples/shop.blood --native
@@ -593,6 +610,7 @@ form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() 
 |---|---|
 | `now()`, `today()` | what the clock says |
 | `now() - 30m`, `due + 7d` | moved, by `s`, `m`, `h` or `d`. A day is moved by whole days |
+| `at + minutes * 1m`, `due - n * 7d` | moved by as many as a value says |
 | `day(at)`, `day("2026-12-23")` | the day a time is on, and one that is written out, which has to be one there is |
 | `days(from, to)` | how many days lie between two days, as an `int`. `to - from` is refused |
 | `<`, `==`, `sort` | a day with a day, and a time with a time |
@@ -607,7 +625,7 @@ form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() 
 - **In a database** they are `date` and `timestamptz` in Postgres, and in SQLite texts that sort as they should.
 - **In Blood** they are `bs.time.Day` and `bs.time.Time`: `bs.time.on(2026, 12, 23)?`, `d.date()` for a `std.time.Date` and `t.stamp()` for a
   `std.time.Timestamp`, and `bs.time.day_of` and `bs.time.at` back.
-- Not there: a number of days from a value (`due + n`), how long lies between two times other than in days, and any zone but UTC.
+- Not there: how long lies between two times other than in days, and any zone but UTC.
 
 ## A language of your own
 
