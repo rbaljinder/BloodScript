@@ -8,7 +8,7 @@ import { compiler } from '../bs.mjs';
 import { work } from './fixtures.mjs';
 
 const bs = compiler();
-const file = join(work('refusals'), 'page.bs');
+const file = join(work('refusals'), 'page.page.bs');
 const say = (source) => {
   writeFileSync(file, source);
   const { stderr } = spawnSync(bs, ['check', file], { encoding: 'utf8' });
@@ -18,6 +18,7 @@ const body = (nodes, takes = 't: text, m: text?, n: int, xs: [text], v: V, go: a
   say(`type V { id: int  note: text? }\ncomponent C(${takes}) {\n${nodes}\n}`);
 
 const CASES = [
+  ['p { t }', '3:5: `t` is a value: write `= t` to draw it'],
   ['= title', '3:3: there is no `title` here'],
   ['= v.nite', '3:5: V has no `nite`; did you mean note?'],
   ['= "{m}"', '3:5: a text holds a text or a number, and this is text?: say what stands in with `??`'],

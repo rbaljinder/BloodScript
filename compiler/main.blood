@@ -60,7 +60,7 @@ pub fn main() -> u8 {
         }
         try {
             if verb == "language" && n == 1 {
-                std.sys.Stdio.write_out(bs.page_lang.LANG)?
+                std.sys.Stdio.write_out(words_of("page"))?
             } else if verb == "types" && n == 2 {
                 std.sys.Stdio.write_out(Language.read(read(file)?)?.types())?
             } else if verb == "tree" && n == 3 {
@@ -68,17 +68,20 @@ pub fn main() -> u8 {
                 file = args[2].clone()
                 std.sys.Stdio.write_out(lang.parse(read(file)?)?.json(lang))?
             } else if verb == "check" && n == 2 {
-                let _ = bs.page_lang.Page.read(read(file)?)?
+                let files = Files {}
+                let _ = files.read(file)?
             } else if verb == "page" && n == 3 {
-                let page = bs.page_lang.Page.read(read(file)?)?
-                let name = stem(file)
-                if !is_name(name) { fail Problem { at: 0, say: "a page's file is named in small letters, digits and `_`: Blood takes its name from it" } }
+                let files = Files {}
+                let at = files.read(file)?
                 let dir = args[2].clone()
-                std.sys.Fs.make_dir_all(dir)?
-                std.sys.write_text("$dir/$name.blood", page.blood(name, file))?
-                std.sys.write_text("$dir/$name.js", page.react(file))?
-                std.sys.write_text("$dir/$name.d.ts", page.react_types(file))?
-                std.sys.write_text("$dir/$name.json", page.manifest())?
+                std.sys.Fs.make_dir_all("$dir/blood")?
+                for x in files.done {
+                    if x.file == file { std.sys.write_text("$dir/blood/${x.name}.blood", x.code.blood(x.name, x.file))? } else { std.sys.write_text("$dir/blood/${x.name}.blood", blood_of(x))? }
+                    if x.kind != "page" { continue }
+                    std.sys.write_text("$dir/${x.name}.js", x.code.react(x.file))?
+                    std.sys.write_text("$dir/${x.name}.d.ts", x.code.react_types(x.file))?
+                }
+                std.sys.write_text("$dir/${files.done[at].name}.json", files.done[at].code.manifest())?
             } else {
                 std.sys.Stdio.eprintln(USAGE)
                 return 2
@@ -88,6 +91,10 @@ pub fn main() -> u8 {
             Problem { at, say } => {
                 let src = std.sys.Fs.read_text(file) ?? ""
                 std.sys.Stdio.eprintln(Problem { at, say }.show(file, src).trim())
+                1
+            }
+            Wrong { say } => {
+                std.sys.Stdio.eprintln(say)
                 1
             }
             std.sys.IoError { .. } => {

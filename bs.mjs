@@ -67,8 +67,6 @@ export function build(page, { withFiles = [], out, native = false } = {}) {
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
   execFileSync(compiler(), ['page', page, dir], { stdio: ['ignore', 'inherit', 'inherit'] });
-  cpSync(join(dir, `${name}.blood`), join(work, `${name}.blood`));
-  rmSync(join(dir, `${name}.blood`));
   cpSync(join(HERE, 'runtime', 'page.blood'), join(work, 'bs_page.blood'));
   for (const file of withFiles) cpSync(file, join(work, basename(file)));
   writeFileSync(

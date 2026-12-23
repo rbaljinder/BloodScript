@@ -1,0 +1,6 @@
+import "carrier.rules.bs"
+
+component Label(order: Order) {
+  p class="label" { "Order {order.id} by {carrier(order)}" }
+  if len(papers(order)) > 0 { ul { each paper in papers(order) by paper { li { = paper } } } }
+}

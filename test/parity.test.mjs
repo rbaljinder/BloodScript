@@ -22,7 +22,7 @@ test('random pages draw what React draws', async () => {
   // Beside the repository's node_modules, where the React written here finds its runtime.
   mkdirSync(join(HERE, '..', 'dist'), { recursive: true });
   const work = mkdtempSync(join(HERE, '..', 'dist', 'parity-'));
-  const source = join(work, 'random.bs');
+  const source = join(work, 'random.page.bs');
   writeFileSync(source, page(seed, PAGES));
   build(source, { out: work });
   const drawn = await loadPage(readFileSync(join(work, 'random.wasm')), JSON.parse(readFileSync(join(work, 'random.json'), 'utf8')));

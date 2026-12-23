@@ -1,6 +1,6 @@
 /// Writes a checked page as the React components that take it over in the browser, and their types.
 /// It calls `react/jsx-runtime` itself, so a host needs no JSX step.
-namespace bs.page_lang
+namespace bs.code
 
 const JS_WORDS: str = " arguments await break case catch class const continue debugger default delete do else enum eval export extends finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw try typeof undefined NaN Infinity var void while with yield "
 
@@ -9,7 +9,7 @@ fn js_name(s: str) -> str { if listed(JS_WORDS, s) { "${s}$$" } else { s.clone()
 
 fn js_text(s: str) -> str { bs.quoted(s).replace("\u{2028}", "\\u2028").replace("\u{2029}", "\\u2029") }
 
-fn Page.js(p: Page, e: u64) -> str {
+fn Code.js(p: Code, e: u64) -> str {
     let x = p.tree.exps[e]
     match x.ex {
         .Yes => "true",
@@ -39,15 +39,17 @@ fn Page.js(p: Page, e: u64) -> str {
             if name == "len" { return "${args[0]}.length" }
             if name == "join" { return "${args[0]}.join(${args[1]})" }
             if name == "fixed" { return "(${args[0]}).toFixed(${args[1]})" }
+            if name == "has" { return "${args[0]}.includes(${args[1]})" }
+            if name == "starts" { return "${args[0]}.startsWith(${args[1]})" }
             if name == "group" { return "$$group(${args[0]})" }
             "${js_name(name)}(${std.text.join(args, ", ")})"
         }
     }
 }
 
-fn Page.js_when(p: Page, e: u64) -> str { if p.is_maybe(p.ty[e]) { "(${p.js(e)} != null)" } else { p.js(e) } }
+fn Code.js_when(p: Code, e: u64) -> str { if p.is_maybe(p.ty[e]) { "(${p.js(e)} != null)" } else { p.js(e) } }
 
-fn Page.js_nodes(p: Page, first: u64, count: u64) -> Vec<str> {
+fn Code.js_nodes(p: Code, first: u64, count: u64) -> Vec<str> {
     let out: Vec<str> = []
     for i in 0..count { out.push(p.js_node(p.tree.ids[first + i])) }
     out
@@ -83,7 +85,7 @@ fn js_made(of: str, props: Vec<str>, nodes: Vec<str>) -> str {
     "${if nodes.len() > 1 { "$$jsxs" } else { "$$jsx" }}($of, ${if all.is_empty() { "{}" } else { "{ ${std.text.join(all, ", ")} }" }})"
 }
 
-fn Page.js_node(p: Page, n: u64) -> str {
+fn Code.js_node(p: Code, n: u64) -> str {
     let w = p.word(n)
     if w == "=" { return p.js(p.exp_slot(n, 0)) }
     if w == "slot" { return "$$slot" }
@@ -129,11 +131,25 @@ fn Page.js_node(p: Page, n: u64) -> str {
     js_made(if big(tag) { tag.clone() } else { js_text(tag) }, props, nodes)
 }
 
-pub fn Page.react(p: Page, file: str) -> str {
+/// What this page has from others, from their twins beside it.
+fn Code.js_imports(p: Code, mut out: str) {
+    let from: Vec<str> = []
+    for f in p.funcs { if !f.module.is_empty() && !from.contains(f.module) { from.push(f.module.clone()) } }
+    for c in p.comps { if !c.module.is_empty() && !from.contains(c.module) { from.push(c.module.clone()) } }
+    for m in from {
+        let names: Vec<str> = [js_name(f.name) for f in p.funcs if f.module == m]
+        for c in p.comps { if c.module == m { names.push(c.name.clone()) } }
+        out.push("import { ${std.text.join(names, ", ")} } from './$m.js';\n")
+    }
+}
+
+pub fn Code.react(p: Code, file: str) -> str {
     let out = "// Written by BloodScript from $file. Edit that, not this.\nimport { Fragment as $$Fragment, jsx as $$jsx, jsxs as $$jsxs } from 'react/jsx-runtime';\n"
+    p.js_imports(mut out)
     if p.tree.src.contains("group(") { out.push("\nconst $$group = (n) => String(n).replace(/\\B(?=(\\d{3})+$$)/g, ',');\n") }
     let used: u64 = 0
     for f in p.funcs {
+        if !f.module.is_empty() || f.acts { continue }
         let args: Vec<str> = [js_name(x.name) for x in f.params]
         if f.path.is_empty() {
             out.push("\nexport function ${js_name(f.name)}(${std.text.join(args, ", ")}) {\n  return ${p.js(f.value)};\n}\n")
@@ -148,6 +164,7 @@ pub fn Page.react(p: Page, file: str) -> str {
         used += 1
     }
     for c in p.comps {
+        if !c.path.is_empty() { continue }
         let taken: Vec<str> = []
         for x in c.params {
             let local = js_name(x.name)
@@ -160,7 +177,7 @@ pub fn Page.react(p: Page, file: str) -> str {
     out
 }
 
-fn Page.ts(p: Page, t: u64) -> str {
+fn Code.ts(p: Code, t: u64) -> str {
     match p.tys[t] {
         .Text => "string",
         .Int | .Num => "number",
@@ -172,19 +189,19 @@ fn Page.ts(p: Page, t: u64) -> str {
     }
 }
 
-fn Page.ts_fields(p: Page, fields: Vec<Field>) -> str {
+fn Code.ts_fields(p: Code, fields: Vec<Field>) -> str {
     let out = ""
     for f in fields { out.push("  ${f.name}${if p.is_maybe(f.ty) { "?" } else { "" }}: ${p.ts(f.ty)};\n") }
     out
 }
 
-pub fn Page.react_types(p: Page, file: str) -> str {
+pub fn Code.react_types(p: Code, file: str) -> str {
     let out = "// Written by BloodScript from $file. Edit that, not this.\nimport type { ReactElement, ReactNode } from 'react';\n"
     for r in p.records { out.push("\nexport interface ${r.name} {\n${p.ts_fields(r.fields)}}\n") }
     let used = false
     for f in p.funcs {
         if !f.path.is_empty() {
-            used = true
+            used = used || f.called()
             continue
         }
         let args: Vec<str> = ["${js_name(x.name)}: ${p.ts(x.ty)}" for x in f.params]
@@ -192,13 +209,14 @@ pub fn Page.react_types(p: Page, file: str) -> str {
     }
     if used { out.push("\nexport function connect(module: { call(which: number, args: object): unknown }): void;\n") }
     for c in p.comps {
+        if !c.path.is_empty() { continue }
         out.push("\nexport interface ${c.name}Props {\n${p.ts_fields(c.params)}${if c.slots { "  children?: ReactNode;\n" } else { "" }}}\nexport function ${c.name}(props: ${c.name}Props): ReactElement;\n")
     }
     out
 }
 
 /// What a host needs to know of a compiled page.
-pub fn Page.manifest(p: Page) -> str {
-    let names: Vec<str> = [bs.quoted(c.name) for c in p.comps]
+pub fn Code.manifest(p: Code) -> str {
+    let names: Vec<str> = [bs.quoted(c.name) for c in p.comps if c.path.is_empty()]
     "{ \"components\": [${std.text.join(names, ", ")}] }\n"
 }

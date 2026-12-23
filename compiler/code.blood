@@ -1,0 +1,602 @@
+/// What every typed language here shares: shapes of data, functions, imports, and expressions with types.
+///
+/// A language's own words are read by the kit (`lang.blood`). `Code.begin` then reads the words below, which
+/// each of these languages has, and types every expression the language hands to `Code.check`.
+namespace bs.code
+
+/// Words every typed language starts from. A language's own follow them.
+pub const SHARED: str = """
+    // What another file beside this one has: its types, and its functions.
+    top import = path:expr
+
+    // A shape of data. `from` names a struct Blood already has, and the shape says what of it is read.
+    top type = name:name [from path:expr] fields:{field}
+    field _ = ":" of:type
+
+    // A function written in Blood, by its full name.
+    top use = name:name params:params "->" result:type from path:expr
+
+    // A function of one expression.
+    top fn = name:name params:params "->" result:type "=" value:expr
+
+    """
+
+@derive(Copy, Eq)
+pub enum Ty {
+    Text
+    Int
+    Num
+    Bool
+    /// A browser's handler: the server never sees one.
+    Action
+    List(u64)
+    Maybe(u64)
+    Record(u64)
+}
+
+pub const TEXT: u64 = 0
+pub const INT: u64 = 1
+pub const NUM: u64 = 2
+pub const BOOL: u64 = 3
+pub const ACTION: u64 = 4
+
+pub struct Field { name: str, ty: u64 }
+/// `path` is what Blood calls it: empty for one written here.
+pub struct Record { name: str, path: str, fields: Vec<Field>, at: u64, doc: str = "" }
+
+/// A function an expression may call. `module` is the page it came from, whose React twin has it too.
+pub struct Func {
+    name: str
+    params: Vec<Field>
+    result: u64
+    value: u64 = 0
+    path: str = ""
+    at: u64 = 0
+    /// It reads or changes something outside, and may fail: only a route calls it.
+    acts: bool = false
+    mine: bool = true
+    module: str = ""
+    /// Its body is a language's own words, not an expression.
+    written: bool = false
+}
+
+/// A component: `path` and `module` as a function's.
+pub struct Comp { name: str, params: Vec<Field>, first: u64 = 0, count: u64 = 0, slots: bool, at: u64 = 0, path: str = "", module: str = "" }
+
+/// A name in scope: a local, or the path of an optional value a condition has shown is there.
+pub struct Local { name: str, ty: u64, place: str }
+
+/// A file another one imports, already read.
+pub struct Brought { file: str, name: str, kind: str, code: Code }
+
+pub struct Code {
+    lang: bs.Language
+    tree: bs.Tree
+    tys: Vec<Ty> = []
+    records: Vec<Record> = []
+    funcs: Vec<Func> = []
+    comps: Vec<Comp> = []
+    /// By expression: its type, how Blood reaches it (names and fields), and the local a condition on it binds.
+    ty: Vec<u64> = []
+    place: Vec<str> = []
+    bound: Vec<str> = []
+    /// Whether an expression here may call what reaches outside.
+    may_act: bool = false
+}
+
+pub const BUILTINS: str = " len join fixed group has starts "
+fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
+
+const BLOOD_WORDS: str = " _ all as assert break buf bundle catch const continue copy default defer dyn else ensures enum errdefer extern fail fails false fn for fork from if impl in is layer let linear loop match move mut namespace needs priv prop provide pub quote race race_ok recur region requires return scope self service shareable simd struct test trait true try type view where while with_timeout async await and or not use static unsafe package "
+const PRELUDE: str = " Vec Option Result Map Set Box Ordering Shared Mutex Atomic NotFound Out Tape Eq Ord Hash Show Default Copy Clone Discard Storable Self "
+
+fn listed(list: str, word: str) -> bool { list.contains(" $word ") }
+
+/// A script's name as Blood spells it.
+pub fn blood_name(s: str) -> str { if listed(BLOOD_WORDS, s) { "r#$s" } else { s.clone() } }
+
+pub fn big(s: str) -> bool { !s.is_empty() && s.byte(0) >= 'A' && s.byte(0) <= 'Z' }
+
+// ── Checking ────────────────────────────────────────────────────────────────
+
+fn wrong(at: u64, say: str) -> bs.Problem { bs.Problem { at, say: say.clone() } }
+
+pub fn Code.intern(mut p: Code, t: Ty) -> u64 {
+    for i in 0..p.tys.len() { if p.tys[i] == t { return i } }
+    p.tys.push(t)
+    p.tys.len() - 1
+}
+
+pub fn Code.ty_name(p: Code, t: u64) -> str {
+    match p.tys[t] {
+        .Text => "text",
+        .Int => "int",
+        .Num => "number",
+        .Bool => "bool",
+        .Action => "action",
+        .List(of) => "[${p.ty_name(of)}]",
+        .Maybe(of) => "${p.ty_name(of)}?",
+        .Record(r) => p.records[r].name.clone(),
+    }
+}
+
+/// The type inside an optional, or the type itself.
+pub fn Code.base(p: Code, t: u64) -> u64 { if p.tys[t] is .Maybe(of) { of } else { t } }
+pub fn Code.is_maybe(p: Code, t: u64) -> bool { p.tys[t] is .Maybe(_) }
+pub fn Code.func(p: Code, name: str) -> Option<u64> {
+    for i in 0..p.funcs.len() { if p.funcs[i].name == name { return .Some(i) } }
+    .None
+}
+pub fn Code.slot(p: Code, node: u64, i: u64) -> bs.Value { p.tree.slots[p.tree.nodes[node].first + i] }
+/// Says which line of the source what follows was written from, for what Blood says of it.
+pub fn Code.mark(p: Code, at: u64) -> str { "//# ${bs.line_of(p.tree.src, at)}\n" }
+
+pub fn Code.word(p: Code, node: u64) -> str {
+    let r = p.tree.nodes[node].rule
+    if p.lang.rules[r].word == "_" { "_" } else { p.lang.rules[r].word.clone() }
+}
+pub fn Code.exp_slot(p: Code, node: u64, i: u64) -> u64 { if p.slot(node, i) is .Exp(e) { e } else { 0 } }
+
+fn Code.type_of(mut p: Code, id: u64) -> u64 fails { bs.Problem } {
+    match p.tree.types[id] {
+        .Named(s) => {
+            let name = p.tree.text(s)
+            let known: Vec<str> = ["text", "int", "number", "bool", "action"]
+            for i in 0..known.len() { if known[i] == name { return i } }
+            for i in 0..p.records.len() {
+                if p.records[i].name == name { return p.intern(.Record(i)) }
+                known.push(p.records[i].name.clone())
+            }
+            fail wrong(s.a, "there is no type `$name`${bs.near(name, known)}")
+        }
+        .List(of) => {
+            let t = p.type_of(of)?
+            if t == ACTION { fail wrong(0, "an action is a prop of its own, never in a list") }
+            p.intern(.List(t))
+        }
+        .Maybe(of) => {
+            let t = p.type_of(of)?
+            p.intern(.Maybe(t))
+        }
+    }
+}
+
+fn Code.fields_of(mut p: Code, first: u64, count: u64) -> Vec<Field> fails { bs.Problem } {
+    let out: Vec<Field> = []
+    for i in 0..count {
+        let x = p.tree.params[first + i]
+        let name = p.tree.text(x.name)
+        plain_name(name, x.name.a)?
+        for y in out { if y.name == name { fail wrong(x.name.a, "`$name` is already here") } }
+        out.push(Field { name, ty: p.type_of(x.of)? })
+    }
+    out
+}
+
+/// Names the writers keep for themselves end in `_`.
+fn plain_name(name: str, at: u64) fails { bs.Problem } {
+    if name.byte(0) == '_' || name.byte(name.len() - 1) == '_' { fail wrong(at, "a name neither starts nor ends with `_`") }
+    if name == "true" || name == "false" || name == "children" { fail wrong(at, "`$name` is taken") }
+}
+
+fn Code.path_text(p: Code, e: u64) -> str fails { bs.Problem } {
+    let x = p.tree.exps[e]
+    let s = p.tree.text(x.at)
+    if !(x.ex is .Lit) || s.is_empty() { fail wrong(x.at.a, "a Blood name is written as a text, such as \"shop.money\"") }
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if !(c == '.' || c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { fail wrong(x.at.a, "`$s` is not the name of something in Blood") }
+    }
+    s
+}
+
+/// The files a source imports, by what it wrote, and where.
+pub fn imports(lang: bs.Language, tree: bs.Tree) -> Vec<(str, u64)> fails { bs.Problem } {
+    let out: Vec<(str, u64)> = []
+    for n in tree.top {
+        if lang.rules[tree.nodes[n].rule].word != "import" { continue }
+        let .Exp(e) = tree.slots[tree.nodes[n].first] else { continue }
+        let x = tree.exps[e]
+        if !(x.ex is .Lit) || x.at.a == x.at.b { fail wrong(x.at.a, "an import names one file: `import \"shop.model.bs\"`") }
+        out.push((tree.text(x.at), x.at.a))
+    }
+    out
+}
+
+/// Reads the words every language shares: imports, then types, then functions. `from` is the imports, in order.
+pub fn Code.begin(lang: bs.Language, tree: bs.Tree, from: Vec<Brought>) -> Code fails { bs.Problem } {
+    let p = Code { lang: lang.clone(), tree: tree.clone(), tys: [.Text, .Int, .Num, .Bool, .Action] }
+    let tops = p.tree.top.clone()
+    let at = imports(lang, tree)?
+    for i in 0..from.len() { p.bring(from[i], at[i].1)? }
+    let r = p.records.len()
+    // The types' names first, then their fields: a type may name one written later.
+    for n in tops {
+        if p.word(n) != "type" { continue }
+        let .Name(s) = p.slot(n, 0) else { continue }
+        let path = if p.slot(n, 1) is .Exp(e) { p.path_text(e)? } else { "" }
+        let name = p.type_name(s)?
+        p.records.push(Record { name, path, fields: [], at: s.a })
+    }
+    for n in tops {
+        if p.word(n) != "type" { continue }
+        let .Nodes { first, count } = p.slot(n, 2) else { continue }
+        for i in 0..count {
+            let f = p.tree.ids[first + i]
+            let word = p.tree.nodes[f].word
+            let name = p.field_name(word, r)?
+            let .Type(t) = p.slot(f, 0) else { continue }
+            let ty = p.type_of(t)?
+            if p.base(ty) == ACTION { fail wrong(word.a, "an action is a prop of its own, never part of a type") }
+            p.records[r].fields.push(Field { name, ty })
+        }
+        r += 1
+    }
+    for i in 0..p.records.len() {
+        if p.holds(i, i, 0) { fail wrong(p.records[i].at, "`${p.records[i].name}` holds itself; put the inner one in a list") }
+    }
+    for _ in 0..p.tree.exps.len() {
+        p.ty.push(TEXT)
+        p.place.push("")
+        p.bound.push("")
+    }
+    p
+}
+
+/// Takes the functions written here, their bodies not yet read: they may call what the language's own words make.
+pub fn Code.functions(mut p: Code) fails { bs.Problem } {
+    for n in p.tree.top.clone() {
+        let w = p.word(n)
+        if w != "use" && w != "fn" { continue }
+        let .Name(s) = p.slot(n, 0) else { continue }
+        let .Params { first, count } = p.slot(n, 1) else { continue }
+        let params = p.fields_of(first, count)?
+        let .Type(t) = p.slot(n, 2) else { continue }
+        let result = p.type_of(t)?
+        if p.base(result) == ACTION { fail wrong(s.a, "a function returns no action") }
+        let e = p.exp_slot(n, 3)
+        let path = if w == "use" { p.path_text(e)? } else { "" }
+        p.add_func(s, Func { name: p.tree.text(s), params, result, value: e, path })?
+    }
+}
+
+/// Types the bodies of the functions written here.
+pub fn Code.bodies(mut p: Code) fails { bs.Problem } {
+    for i in 0..p.funcs.len() {
+        if !p.funcs[i].path.is_empty() || p.funcs[i].written { continue }
+        let scope = p.scope_of(p.funcs[i].params.clone(), 0)?
+        let e = p.funcs[i].value
+        p.check(e, scope)?
+        let want = p.funcs[i].result
+        p.fits(e, want)?
+    }
+}
+
+pub fn Code.add_func(mut p: Code, s: bs.Span, move f: Func) fails { bs.Problem } {
+    plain_name(f.name, s.a)?
+    if big(f.name) { fail wrong(s.a, "a function's name starts with a small letter") }
+    if p.func(f.name).is_some() || is_builtin(f.name) || f.name == "main" { fail wrong(s.a, "there is already a function `${f.name}`") }
+    for x in f.params { if p.base(x.ty) == ACTION { fail wrong(s.a, "a function takes no action") } }
+    f.at = s.a
+    p.funcs.push(move f)
+}
+
+/// The name a type or component is given at `s`, when it may have it.
+pub fn Code.type_name(p: Code, s: bs.Span) -> str fails { bs.Problem } {
+    let name = p.tree.text(s)
+    if !big(name) || listed(PRELUDE, name) || name.contains("_") { fail wrong(s.a, "a name here starts with a capital, and `$name` ${if big(name) { "is taken" } else { "does not" }}") }
+    for r in p.records { if r.name == name || name == "${r.name}Props" { fail wrong(s.a, "there is already a type `${r.name}`") } }
+    name
+}
+
+pub fn Code.field_name(p: Code, at: bs.Span, r: u64) -> str fails { bs.Problem } {
+    let name = p.tree.text(at)
+    plain_name(name, at.a)?
+    if name.contains("-") || name.contains(".") { fail wrong(at.a, "a field's name is one word, with no dash or dot") }
+    for x in p.records[r].fields { if x.name == name { fail wrong(at.a, "`$name` is already a field of ${p.records[r].name}") } }
+    name
+}
+
+/// Everything `from` has to give: its types, the functions written in it, and its components.
+fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
+    let c = from.code
+    let to: Vec<u64> = []
+    let fresh: Vec<u64> = []
+    for r in c.records {
+        let path = if r.path.is_empty() { "${from.name}.${r.name}" } else { r.path.clone() }
+        let have = p.records.find_index({ x => x.name == r.name })
+        if have is .Some(i) {
+            if p.records[i].path != path { fail wrong(at, "`${r.name}` here would be both ${p.records[i].path} and $path") }
+            to.push(i)
+            fresh.push(0)
+            continue
+        }
+        to.push(p.records.len())
+        fresh.push(1)
+        p.records.push(Record { name: r.name.clone(), path, fields: [], at, doc: r.doc.clone() })
+    }
+    for i in 0..c.records.len() {
+        if fresh[i] == 0 { continue }
+        let fields = p.carry_all(c, c.records[i].fields, to)
+        p.records[to[i]].fields = fields
+    }
+    for f in c.funcs {
+        if !f.mine { continue }
+        if p.func(f.name).is_some() { fail wrong(at, "there is already a function `${f.name}`") }
+        let params = p.carry_all(c, f.params, to)
+        let result = p.carry(c, f.result, to)
+        let own = f.path.is_empty()
+        p.funcs.push(Func {
+            name: f.name.clone(), params, result, at, acts: f.acts, mine: false,
+            path: if own { "${from.name}.${blood_name(f.name)}" } else { f.path.clone() },
+            module: if own && from.kind == "page" { from.name.clone() } else { "" },
+        })
+    }
+    for x in c.comps {
+        if !x.path.is_empty() { continue }
+        if p.comp(x.name).is_some() { fail wrong(at, "there is already a component `${x.name}`") }
+        let params = p.carry_all(c, x.params, to)
+        p.comps.push(Comp { name: x.name.clone(), params, slots: x.slots, at, path: "${from.name}.${x.name}", module: from.name.clone() })
+    }
+}
+
+fn Code.carry_all(mut p: Code, from: Code, fields: Vec<Field>, to: Vec<u64>) -> Vec<Field> {
+    let out: Vec<Field> = []
+    for f in fields {
+        let ty = p.carry(from, f.ty, to)
+        out.push(Field { name: f.name.clone(), ty })
+    }
+    out
+}
+
+/// A type of another file, as one of this one's.
+fn Code.carry(mut p: Code, from: Code, t: u64, to: Vec<u64>) -> u64 {
+    match from.tys[t] {
+        .List(of) => {
+            let inner = p.carry(from, of, to)
+            p.intern(.List(inner))
+        }
+        .Maybe(of) => {
+            let inner = p.carry(from, of, to)
+            p.intern(.Maybe(inner))
+        }
+        .Record(r) => p.intern(.Record(to[r])),
+        _ => t,
+    }
+}
+
+fn Code.scope_of(p: Code, params: Vec<Field>, at: u64) -> Vec<Local> fails { bs.Problem } {
+    let out: Vec<Local> = []
+    for x in params {
+        if p.func(x.name).is_some() || is_builtin(x.name) { fail wrong(at, "`${x.name}` is already a function") }
+        out.push(Local { name: x.name.clone(), ty: x.ty, place: blood_name(x.name) })
+    }
+    out
+}
+
+/// Whether record `r` holds `goal` without a list between them, which has no size.
+fn Code.holds(p: Code, r: u64, goal: u64, depth: u64) -> bool {
+    if depth > p.records.len() { return false }
+    for f in p.records[r].fields {
+        if p.tys[p.base(f.ty)] is .Record(x) && (x == goal || p.holds(x, goal, depth + 1)) { return true }
+    }
+    false
+}
+
+/// `vehicle.note` for a name or a field of one, else nothing.
+fn Code.path(p: Code, e: u64) -> str {
+    match p.tree.exps[e].ex {
+        .Name => p.tree.text(p.tree.exps[e].at),
+        .Field { of, name } => {
+            let base = p.path(of)
+            if base.is_empty() { "" } else { "$base.${p.tree.text(name)}" }
+        }
+        _ => "",
+    }
+}
+
+fn find(scope: Vec<Local>, path: str) -> Option<u64> {
+    let root = path[0..path.find(".") ?? path.len()].clone()
+    let i = scope.len()
+    while i > 0 {
+        i -= 1
+        if scope[i].name == path { return .Some(i) }
+        // A nearer local of the same name hides what was known of the farther one.
+        if scope[i].name == root { return .None }
+    }
+    .None
+}
+
+fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
+    let at = p.tree.exps[e].at.a
+    let path = p.path(e)
+    if !path.is_empty() {
+        if find(scope, path) is .Some(i) {
+            p.ty[e] = scope[i].ty
+            p.place[e] = scope[i].place.clone()
+            return
+        }
+    }
+    let ty = match p.tree.exps[e].ex {
+        .Yes | .No => BOOL,
+        .Int => INT,
+        .Num => NUM,
+        .Lit => TEXT,
+        .Say { first, count } => {
+            for i in 0..count {
+                let x = p.tree.ids[first + i]
+                p.check(x, scope)?
+                if p.ty[x] != TEXT && p.ty[x] != INT && p.ty[x] != NUM {
+                    fail wrong(p.tree.exps[x].at.a, "a text holds a text or a number, and this is ${p.ty_name(p.ty[x])}${if p.is_maybe(p.ty[x]) { ": say what stands in with `??`" } else { "" }}")
+                }
+            }
+            TEXT
+        }
+        .Name => {
+            let known: Vec<str> = [l.name.clone() for l in scope]
+            fail wrong(at, "there is no `$path` here${bs.near(path, known)}")
+        }
+        .Field { of, name } => {
+            p.check(of, scope)?
+            let word = p.tree.text(name)
+            match p.tys[p.ty[of]] {
+                .Record(r) => {
+                    let found: Option<u64> = .None
+                    for i in 0..p.records[r].fields.len() { if p.records[r].fields[i].name == word { found = .Some(i) } }
+                    let .Some(i) = found else {
+                        let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
+                        fail wrong(name.a, "${p.records[r].name} has no `$word`${bs.near(word, known)}")
+                    }
+                    if !p.place[of].is_empty() { p.place[e] = "${p.place[of]}.${blood_name(word)}" }
+                    p.records[r].fields[i].ty
+                }
+                .Maybe(_) => fail wrong(at, "`${p.tree.text(p.tree.exps[of].at)}` may be missing: read it inside `if`"),
+                _ => fail wrong(name.a, "${p.ty_name(p.ty[of])} has no fields"),
+            }
+        }
+        .Not(of) => {
+            p.check(of, scope)?
+            p.condition(of)?
+            BOOL
+        }
+        .Minus(of) => {
+            p.check(of, scope)?
+            p.number(of)?
+            p.ty[of]
+        }
+        .Pick { when, yes, no } => {
+            p.check(when, scope)?
+            p.condition(when)?
+            p.check(yes, p.known(when, scope))?
+            p.check(no, scope)?
+            p.same(yes, no)?
+        }
+        .Two { op, a, b } => {
+            p.check(a, scope)?
+            p.check(b, scope)?
+            match op {
+                .And | .Or => {
+                    p.condition(a)?
+                    p.condition(b)?
+                    BOOL
+                }
+                .Else => {
+                    if !p.is_maybe(p.ty[a]) { fail wrong(at, "this is never missing, so `??` has nothing to do") }
+                    let inner = p.base(p.ty[a])
+                    p.fits(b, inner)?
+                    inner
+                }
+                .Eq | .Ne => {
+                    let t = p.same(a, b)?
+                    if t > BOOL { fail wrong(at, "only texts, numbers and bools are compared, and this is ${p.ty_name(t)}${if p.is_maybe(t) { ": say what stands in with `??`" } else { "" }}") }
+                    BOOL
+                }
+                .Lt | .Le | .Gt | .Ge => {
+                    p.number(a)?
+                    p.number(b)?
+                    BOOL
+                }
+                .Div => {
+                    p.number(a)?
+                    p.number(b)?
+                    NUM
+                }
+                .Rem => {
+                    if p.ty[a] != INT || p.ty[b] != INT { fail wrong(at, "`%` is for ints") }
+                    INT
+                }
+                _ => {
+                    if p.ty[a] == TEXT || p.ty[b] == TEXT { fail wrong(at, "texts are put together in one: \"{a} {b}\"") }
+                    p.number(a)?
+                    p.number(b)?
+                    if p.ty[a] == NUM || p.ty[b] == NUM { NUM } else { INT }
+                }
+            }
+        }
+        .Call { first, count } => p.check_call(e, first, count, scope)?,
+    }
+    p.ty[e] = ty
+}
+
+fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<Local>) -> u64 fails { bs.Problem } {
+    let at = p.tree.exps[e].at.a
+    let name = p.tree.text(p.tree.exps[e].at)
+    for i in 0..count { p.check(p.tree.ids[first + i], scope)? }
+    let wants: u64 = if name == "len" || name == "group" { 1 } else { 2 }
+    if is_builtin(name) {
+        if count != wants { fail wrong(at, "`$name` takes $wants, and this gives $count") }
+        let a = p.tree.ids[first]
+        if name == "len" {
+            if !(p.tys[p.ty[a]] is .List(_)) { fail wrong(at, "`len` counts a list, and this is ${p.ty_name(p.ty[a])}") }
+            return INT
+        }
+        if name == "group" {
+            p.fits(a, INT)?
+            return TEXT
+        }
+        let b = p.tree.ids[first + 1]
+        if name == "has" || name == "starts" {
+            p.fits(a, TEXT)?
+            p.fits(b, TEXT)?
+            return BOOL
+        }
+        if name == "join" {
+            let texts = p.intern(.List(TEXT))
+            p.fits(a, texts)?
+            p.fits(b, TEXT)?
+            return TEXT
+        }
+        p.number(a)?
+        if !(p.tree.exps[b].ex is .Int) || (std.num.parse_u64(p.tree.text(p.tree.exps[b].at)) ?? 99) > 18 { fail wrong(p.tree.exps[b].at.a, "`fixed` takes how many digits, written out, up to 18") }
+        return TEXT
+    }
+    let .Some(f) = p.func(name) else {
+        let known: Vec<str> = [x.name.clone() for x in p.funcs]
+        for b in BUILTINS.trim().split(" ") { known.push(b.clone()) }
+        fail wrong(at, "there is no function `$name`${bs.near(name, known)}")
+    }
+    if p.funcs[f].acts && !p.may_act { fail wrong(at, "`$name` reaches outside, and only a route calls such a function: pass in what it answers") }
+    if count != p.funcs[f].params.len() { fail wrong(at, "`$name` takes ${p.funcs[f].params.len()}, and this gives $count") }
+    for i in 0..count {
+        let want = p.funcs[f].params[i].ty
+        p.fits(p.tree.ids[first + i], want)?
+    }
+    p.funcs[f].result
+}
+
+fn Code.number(p: Code, e: u64) fails { bs.Problem } {
+    if p.ty[e] != INT && p.ty[e] != NUM { fail wrong(p.tree.exps[e].at.a, "expected a number here, and this is ${p.ty_name(p.ty[e])}${if p.is_maybe(p.ty[e]) { ": say what stands in with `??`" } else { "" }}") }
+}
+
+/// A condition is a bool, or an optional value asked whether it is there.
+fn Code.condition(p: Code, e: u64) fails { bs.Problem } {
+    if p.ty[e] != BOOL && !p.is_maybe(p.ty[e]) || p.base(p.ty[e]) == BOOL && p.is_maybe(p.ty[e]) {
+        fail wrong(p.tree.exps[e].at.a, "a condition is a bool or a value that may be missing, and this is ${p.ty_name(p.ty[e])}${if p.is_maybe(p.ty[e]) { ": write `?? false`" } else { "" }}")
+    }
+}
+
+pub fn Code.fits_ty(p: Code, have: u64, want: u64) -> bool {
+    have == want || (have == INT && want == NUM) || (p.is_maybe(want) && p.fits_ty(have, p.base(want)))
+}
+
+fn Code.fits(p: Code, e: u64, want: u64) fails { bs.Problem } {
+    if !p.fits_ty(p.ty[e], want) { fail wrong(p.tree.exps[e].at.a, "expected ${p.ty_name(want)} here, and this is ${p.ty_name(p.ty[e])}${if p.is_maybe(p.ty[e]) && !p.is_maybe(want) { ": say what stands in with `??`" } else { "" }}") }
+}
+
+fn Code.same(p: Code, a: u64, b: u64) -> u64 fails { bs.Problem } {
+    if p.fits_ty(p.ty[a], p.ty[b]) { return p.ty[b] }
+    if p.fits_ty(p.ty[b], p.ty[a]) { return p.ty[a] }
+    fail wrong(p.tree.exps[b].at.a, "this is ${p.ty_name(p.ty[b])}, and what it is set against is ${p.ty_name(p.ty[a])}")
+}
+
+/// The scope where `when` holds: an optional value it names is there, under a name of its own.
+fn Code.known(mut p: Code, when: u64, scope: Vec<Local>) -> Vec<Local> {
+    let inner = scope.clone()
+    let path = p.path(when)
+    if p.is_maybe(p.ty[when]) && !path.is_empty() {
+        p.bound[when] = "known${when}_"
+        inner.push(Local { name: path, ty: p.base(p.ty[when]), place: p.bound[when].clone() })
+    }
+    inner
+}
+

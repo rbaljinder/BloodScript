@@ -68,6 +68,8 @@ pub enum Value {
     Params { first: u64, count: u64 }
     Attrs { first: u64, count: u64 }
     Nodes { first: u64, count: u64 }
+    /// The flag is there.
+    Set
 }
 
 @derive(Copy)
@@ -85,7 +87,7 @@ pub struct Tree {
     top: Vec<u64> = []
 }
 
-pub enum SlotKind { Name, Exp, Type, Params, Attrs, Nodes(str) }
+pub enum SlotKind { Name, Exp, Type, Params, Attrs, Flag, Nodes(str) }
 
 pub struct SlotRule { name: str, kind: SlotKind, optional: bool }
 
@@ -235,6 +237,13 @@ pub fn near(word: str, known: Vec<str>) -> str {
     if best.is_empty() { "" } else { "; did you mean $best?" }
 }
 
+/// The line `at` is on, from 1.
+pub fn line_of(src: str, at: u64) -> u64 {
+    let line: u64 = 1
+    for i in 0..std.num.min(at, src.len()) { if src.byte(i) == '\n' { line += 1 } }
+    line
+}
+
 /// `file:line:col: what`, the line, and a caret under the place.
 pub fn Problem.show(p: Problem, file: str, src: str) -> str {
     let line: u64 = 1
@@ -325,7 +334,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
         if word == "[" {
             let next = said[i + 1].clone()
             // An optional run is taken by looking at one token, so it opens with a word or a block.
-            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs")
+            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag")
             if toks[i + 1].kind == .Word && said[i + 2] == ":" && !block || next == "[" {
                 fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark or a {block}" }
             }
@@ -357,8 +366,11 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                 kind = .Params
             } else if k == "attrs" {
                 kind = .Attrs
+            } else if k == "flag" {
+                if open.is_empty() { fail Problem { at: t.at.a, say: "a flag is there or not, so it is written [$word:flag]" } }
+                kind = .Flag
             } else if k != "name" {
-                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, an expr, a type, params, attrs or a {group}${near(k, ["name", "expr", "type", "params", "attrs"])}" }
+                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, an expr, a type, params, attrs, a flag or a {group}${near(k, ["name", "expr", "type", "params", "attrs", "flag"])}" }
             }
             for s in rule.slots {
                 if s.name == word { fail Problem { at: t.at.a, say: "`$word` is already a slot of this word" } }
@@ -468,7 +480,12 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
                 after_word = true
             }
             .Slot(s) => {
-                slots[s] = p.slot(lang, lang.rules[r].slots[s].kind, after_word)?
+                slots[s] = if lang.rules[r].slots[s].kind is .Flag {
+                    p.pos += 1
+                    Value.Set
+                } else {
+                    p.slot(lang, lang.rules[r].slots[s].kind, after_word)?
+                }
                 after_word = false
             }
         }
@@ -492,7 +509,12 @@ pub fn Language.rule(lang: Language, group: str, word: str) -> Option<u64> {
 priv fn Parser.starts(p: Parser, rule: Rule, i: u64) -> bool {
     match rule.parts[i] {
         .Literal(w) => p.is(w),
-        .Slot(s) => rule.slots[s].kind is .Attrs || p.is("{"),
+        // A flag stands on the line it is about, so a statement of the same name may start the next.
+        .Slot(s) => match rule.slots[s].kind {
+            .Flag => p.is(rule.slots[s].name) && p.pos > 0 && !p.tree.src[p.toks[p.pos - 1].at.b..p.peek().at.a].contains("\n"),
+            .Attrs => true,
+            _ => p.is("{"),
+        },
         .Open(_) => false,
         .Close => false,
     }
@@ -502,6 +524,7 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
     match kind {
         .Name => .Name(p.name()?),
         .Exp => .Exp(p.expr(0)?),
+        .Flag => .Set,
         .Type => .Type(p.type_ex()?),
         .Params => {
             p.want("(")?
@@ -742,6 +765,7 @@ priv fn Tree.node_json(t: Tree, lang: Language, id: u64, mut out: str) {
         out.push(",${quoted(lang.rules[n.rule].slots[i].name)}:")
         match v {
             .Missing => {}
+            .Set => out.push("true"),
             .Name(s) => out.push(quoted(t.text(s))),
             .Exp(e) => t.exp_json(e, mut out),
             .Type(y) => t.type_json(y, mut out),
@@ -854,7 +878,7 @@ priv fn Tree.exps_json(t: Tree, first: u64, count: u64, mut out: str) {
     out.push("]}")
 }
 
-priv fn upper(s: str) -> str {
+pub fn upper(s: str) -> str {
     let out = std.bytes.Bytes.new()
     let start = true
     for i in 0..s.len() {
@@ -901,6 +925,7 @@ pub fn Language.types(lang: Language) -> str {
                 let of = match s.kind {
                     .Name => "string",
                     .Exp => "Expr",
+                    .Flag => "true",
                     .Type => "Type",
                     .Params => "{ name: string; type: Type }[]",
                     .Attrs => "{ name: string; value: Expr }[]",

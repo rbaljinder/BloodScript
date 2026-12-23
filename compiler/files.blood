@@ -1,0 +1,91 @@
+/// Reading `.bs` files: what language each is in, and the files it imports first.
+namespace bs
+
+/// The languages here, by the word before `.bs` in a file's name.
+pub const KINDS: str = " page rules "
+
+/// `carrier.rules.bs` is of the kind `rules`; `hello.bs`, a script, has none.
+pub fn kind_of(path: str) -> str {
+    if !path.ends_with(".bs") { return "" }
+    let name = path[0..path.len() - 3]
+    let from: u64 = 0
+    for i in 0..name.len() { if name.byte(i) == '/' || name.byte(i) == '.' { from = i + 1 } }
+    if from == 0 || name.byte(from - 1) == '/' { "" } else { name[from..name.len()].clone() }
+}
+
+/// The folder a path is in, with its slash.
+pub fn folder(path: str) -> str {
+    let to: u64 = 0
+    for i in 0..path.len() { if path.byte(i) == '/' { to = i + 1 } }
+    path[0..to].clone()
+}
+
+/// `dir/` and `../a/./b` as one path, so a file is one file however it is reached.
+pub fn joined(dir: str, path: str) -> str {
+    let whole = if path.starts_with("/") { path.clone() } else { "$dir$path" }
+    let out: Vec<str> = []
+    for part in whole.split("/") {
+        if part == "." { continue }
+        if part == ".." && !out.is_empty() && out[out.len() - 1] != ".." && !out[out.len() - 1].is_empty() {
+            let _ = (try out.pop()).ok()
+            continue
+        }
+        out.push("$part")
+    }
+    std.text.join(out, "/")
+}
+
+/// A mistake in some file, already said with its place.
+pub struct Wrong { say: str }
+
+pub fn wrong_in(p: Problem, file: str, src: str) -> Wrong { Wrong { say: p.show(file, src).trim().clone() } }
+
+/// The words of one of the languages here.
+pub fn words_of(kind: str) -> str {
+    let own = if kind == "page" { bs.code.PAGE } else { bs.code.RULES }
+    "language $kind\nstart top\n\n${bs.code.SHARED}\n$own"
+}
+
+/// Every file read so far, what a file imports before the file itself.
+pub struct Files { done: Vec<bs.code.Brought> = [], open: Vec<str> = [] }
+
+pub fn Files.find(f: Files, path: str) -> Option<u64> { f.done.find_index({ x => x.file == path }) }
+
+/// Reads and types a file and all it imports.
+pub fn Files.read(mut f: Files, path: str) -> u64 needs { std.sys.Fs } fails { Wrong } {
+    if f.find(path) is .Some(i) { return i }
+    let src = try { std.sys.Fs.read_text(path)? } catch { _ => fail Wrong { say: "$path: cannot read this file" } }
+    let kind = kind_of(path)
+    if !KINDS.contains(" $kind ") { fail Wrong { say: "$path: the name says what a file is written in, as `stock.page.bs` does; the languages here are$KINDS" } }
+    let name = stem(path)
+    if !is_name(name) { fail Wrong { say: "$path: a file is named in small letters, digits and `_`: Blood takes its name from it" } }
+    for x in f.done { if x.name == name && x.file != path { fail Wrong { say: "$path: `$name` is already the name of ${x.file}" } } }
+    f.open.push(path.clone())
+    let code = try {
+        let lang = Language.read(words_of(kind))?
+        let tree = lang.parse(src)?
+        let from: Vec<bs.code.Brought> = []
+        for one in bs.code.imports(lang, tree)? {
+            let to = joined(folder(path), one.0)
+            if !KINDS.contains(" ${kind_of(to)} ") { fail Problem { at: one.1, say: "import a file written in one of these languages:$KINDS" } }
+            if f.open.contains(to) { fail Problem { at: one.1, say: "${one.0} imports this file, itself or through another" } }
+            if !(std.sys.Fs.exists(to) ?? false) { fail Problem { at: one.1, say: "there is no ${one.0}" } }
+            let i = f.read(to)?
+            from.push(f.done[i].clone())
+        }
+        let code = bs.code.Code.begin(lang, tree, from)?
+        if kind == "page" { code.page()? } else { code.rules()? }
+        move code
+    } catch {
+        Problem { at, say } => fail wrong_in(Problem { at, say }, path, src),
+        Wrong { say } => fail Wrong { say },
+    }
+    let _ = (try f.open.pop()).ok()
+    f.done.push(bs.code.Brought { file: path.clone(), name, kind, code: move code })
+    f.done.len() - 1
+}
+
+/// One file as Blood.
+pub fn blood_of(x: bs.code.Brought) -> str {
+    if x.kind == "page" { x.code.blood_library(x.name, x.file) } else { x.code.rules_blood(x.name, x.file) }
+}

@@ -13,13 +13,6 @@ priv fn put(path: str, text: str) needs { std.sys.Fs } fails { bs.Problem } {
     try { std.sys.write_text(path, text)? } catch { _ => fail io(path) }
 }
 
-/// The folder a path is in, with its slash.
-priv fn folder(path: str) -> str {
-    let to: u64 = 0
-    for i in 0..path.len() { if path.byte(i) == '/' { to = i + 1 } }
-    path[0..to].clone()
-}
-
 /// Per person, never a shared `/tmp`: what is in here is run.
 priv fn cache() -> str needs { std.sys.Env } fails { bs.Problem } {
     let set = std.sys.Env.var("XDG_CACHE_HOME") ?? ""
@@ -32,7 +25,7 @@ priv fn cache() -> str needs { std.sys.Env } fails { bs.Problem } {
 /// The prelude and the page runtime, beside this program's own source.
 priv fn home() -> str needs { std.sys.Env, std.sys.Process } {
     if std.sys.Env.var("BLOODSCRIPT_HOME") is .Some(set) { return set }
-    "${folder(std.sys.Process.self_path() ?? "")}.."
+    "${bs.folder(std.sys.Process.self_path() ?? "")}.."
 }
 
 priv fn blood() -> str needs { std.sys.Env, std.sys.Fs } {
@@ -50,20 +43,23 @@ priv fn gather_parts(x: Script, file: str, home: str) -> Vec<Part> needs { std.s
         Part { name: "body.blood", text: x.body.clone() },
         Part { name: "prelude.blood", text: text_of("$home/prelude/script.blood")? },
     ]
-    let paged = false
+    let files = bs.Files {}
     for one in x.imports {
-        let path = if one.path.starts_with("/") { one.path.clone() } else { "${folder(file)}${one.path}" }
-        let src = try { std.sys.Fs.read_text(path)? } catch { _ => fail bs.Problem { at: one.at, say: "cannot read ${one.path}" } }
-        let name = bs.stem(path)
-        if path.ends_with(".page.bs") {
-            let page = try { bs.page_lang.Page.read(src)? } catch { bs.Problem { at, say } => fail bs.Problem { at: one.at, say: bs.Problem { at, say }.show(path, src).trim().clone() } }
-            parts.push(Part { name: "$name.page.blood", text: page.blood_library(name, path) })
-            paged = true
-        } else if path.ends_with(".blood") {
-            parts.push(Part { name: "$name.lib.blood", text: src })
+        let path = bs.joined(bs.folder(file), one.path)
+        if path.ends_with(".blood") {
+            let src = try { std.sys.Fs.read_text(path)? } catch { _ => fail bs.Problem { at: one.at, say: "cannot read ${one.path}" } }
+            parts.push(Part { name: "${bs.stem(path)}.lib.blood", text: src })
+        } else if bs.KINDS.contains(" ${bs.kind_of(path)} ") {
+            if !(std.sys.Fs.exists(path) ?? false) { fail bs.Problem { at: one.at, say: "cannot read ${one.path}" } }
+            let _ = try { files.read(path)? } catch { bs.Wrong { say } => fail bs.Problem { at: one.at, say } }
         } else {
-            fail bs.Problem { at: one.at, say: "a script imports `.blood` and `.page.bs` files" }
+            fail bs.Problem { at: one.at, say: "a script imports `.blood` files and those of the languages here:${bs.KINDS}" }
         }
+    }
+    let paged = false
+    for one in files.done {
+        parts.push(Part { name: "${one.name}.${one.kind}.blood", text: bs.blood_of(one) })
+        if one.kind == "page" { paged = true }
     }
     if paged { parts.push(Part { name: "bs_page.blood", text: text_of("$home/runtime/page.blood")? }) }
     parts

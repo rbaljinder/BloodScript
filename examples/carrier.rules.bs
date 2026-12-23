@@ -1,0 +1,13 @@
+type Order { id: int  country: text  total: int  fragile: bool }
+
+// How an order goes out.
+rules carrier(order: Order) -> text first {
+  when order.fragile && order.total > 50000 then "courier" because "fragile, and worth {order.total}"
+  when order.country == "IN" then "post"
+  otherwise "freight" because "nothing nearer fits"
+}
+
+rules papers(order: Order) -> [text] all {
+  when order.country != "IN" then "customs form" because "it leaves the country"
+  when order.total > 50000 then "insurance"
+}

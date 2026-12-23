@@ -77,8 +77,8 @@ test('a page longer than the room it was given comes back whole', () => {
 
 test('a trap costs one drawing, not the page', async () => {
   const at = work('sum');
-  writeFileSync(join(at, 'sum.bs'), 'component Product(a: int, b: int) { p { = a * b } }');
-  build(join(at, 'sum.bs'), { out: at });
+  writeFileSync(join(at, 'sum.page.bs'), 'component Product(a: int, b: int) { p { = a * b } }');
+  build(join(at, 'sum.page.bs'), { out: at });
   const sum = await loadPage(readFileSync(join(at, 'sum.wasm')), JSON.parse(readFileSync(join(at, 'sum.json'), 'utf8')));
   assert.throws(() => sum.draw('Product', { a: Number.MAX_SAFE_INTEGER, b: 4096 }), WebAssembly.RuntimeError);
   assert.equal(sum.draw('Product', { a: 6, b: 7 }), '<p>42</p>');

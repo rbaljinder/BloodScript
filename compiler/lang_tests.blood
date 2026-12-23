@@ -20,7 +20,7 @@ test "a mistake is placed, and a near word is offered" {
 }
 
 test "a language's own mistakes are placed too" {
-    assert said("language a\nstart top\ntop x = y:nmae\n", "") == "31: a slot holds a name, an expr, a type, params, attrs or a {group}; did you mean name?"
+    assert said("language a\nstart top\ntop x = y:nmae\n", "") == "31: a slot holds a name, an expr, a type, params, attrs, a flag or a {group}; did you mean name?"
     assert said("language a\nstart top\ntop x = b:{nod}\ntop y = c:{node}\nnode z =\n", "") == "31: no word is in the group `nod`; did you mean node?"
 }
 
@@ -39,4 +39,13 @@ test "a language writes the types of its tree" {
     let ts = try { Language.read(FORM)?.types() } catch { Problem { .. } => "refused" }
     assert ts.contains("/** One thing asked. */\nexport interface PartField {\n  word: \"field\";")
     assert ts.contains("  when?: Expr;") && ts.contains("export type Part = PartField | PartText;")
+}
+
+test "a flag is there when its word is on the same line" {
+    let words = "language t\nstart top\ntop table = name:name body:{column}\ncolumn _ = \":\" of:type [unique:flag] [indexed:flag]\n"
+    let got = said(words, "table a {\n  email: text unique\n  unique: bool\n  note: text indexed }")
+    assert got.contains("\"word\":\"email\",\"at\":12,\"of\":\"text\",\"unique\":true}")
+    assert got.contains("\"word\":\"unique\",\"at\":33,\"of\":\"bool\"}")
+    assert got.contains("\"of\":\"text\",\"indexed\":true}")
+    assert said("language a\nstart top\ntop x = y:flag\n", "") == "29: a flag is there or not, so it is written [y:flag]"
 }
