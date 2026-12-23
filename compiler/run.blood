@@ -59,7 +59,8 @@ priv fn gather_parts(all: Vec<bs.Dsl>, x: Script, file: str, home: str) -> Vec<P
             fail bs.Problem { at: one.at, say: "a script imports `.blood` files and those of the languages here:${bs.names_of(all)}" }
         }
     }
-    let whole = ""
+    // A script may call the runtimes itself: `bs.time.on(2026, 12, 23)`.
+    let whole = "${x.decls}${x.body}"
     for one in files.done {
         let text = bs.blood_of(one)
         whole.push(text)

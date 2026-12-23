@@ -35,6 +35,8 @@ pub fn Code.blood_ty(p: Code, t: u64) -> str {
         .Int => "i64",
         .Num => "f64",
         .Bool => "bool",
+        .Day => "bs.time.Day",
+        .Time => "bs.time.Time",
         .Own(i) => if p.owns[i].blood.is_empty() { "()" } else { p.owns[i].blood.clone() },
         .List(of) => "Vec<${p.blood_ty(of)}>",
         .Maybe(of) => "Option<${p.blood_ty(of)}>",
@@ -42,7 +44,7 @@ pub fn Code.blood_ty(p: Code, t: u64) -> str {
     }
 }
 
-pub fn Code.plain(p: Code, t: u64) -> bool { p.tys[t] is .Int | .Num | .Bool }
+pub fn Code.plain(p: Code, t: u64) -> bool { p.tys[t] is .Int | .Num | .Bool | .Day | .Time }
 
 pub fn Code.literal(p: Code, e: u64) -> str { bs.unescape(p.tree.text(p.tree.exps[e].at)) }
 
@@ -98,6 +100,7 @@ pub fn Code.value(p: Code, e: u64, hold: Hold) -> str {
             let args: Vec<str> = []
             if name == "len" && p.ty[p.tree.ids[first]] == TEXT { return "bs.text.length(${p.value(p.tree.ids[first], .Lent)})" }
             if name == "len" { return "${p.value(p.tree.ids[first], .Lent)}.len().to_i64()" }
+            if name == "day" && p.tree.exps[p.tree.ids[first]].ex is .Lit { return blood_day(p.literal(p.tree.ids[first])) }
             if name == "fixed" {
                 return "bs.text.fixed(${p.give(p.tree.ids[first], NUM, .Lent)}, ${p.tree.text(p.tree.exps[p.tree.ids[first + 1]].at)}u64)"
             }
@@ -110,7 +113,7 @@ pub fn Code.value(p: Code, e: u64, hold: Hold) -> str {
                 let want = if p.func(name) is .Some(f) { p.funcs[f].params[i].ty } else { p.ty[y] }
                 args.push(p.give(y, want, .Lent))
             }
-            let called = if name == "join" { "std.text.join" } else if name == "group" { "bs.text.group" } else if name == "trim" { "bs.text.trim" } else { blood_name(name) }
+            let called = if name == "join" { "std.text.join" } else if name == "group" { "bs.text.group" } else if name == "trim" { "bs.text.trim" } else if is_builtin(name) { "bs.time.$name" } else { blood_name(name) }
             if p.func(name) is .Some(f) && !p.funcs[f].path.is_empty() { called = p.funcs[f].path.clone() }
             let acts = if p.func(name) is .Some(f) { p.funcs[f].acts() && !p.funcs[f].sure } else { false }
             "$called(${std.text.join(args, ", ")})${if acts { "?" } else { "" }}"
@@ -122,12 +125,18 @@ priv fn Code.two(p: Code, e: u64, op: bs.Op, a: u64, b: u64) -> str {
     match op {
         .And | .Or => "(${p.condition_of(a)} ${op.sign()} ${p.condition_of(b)})",
         .Else => "(if ${p.value(a, .Lent)} is .Some(some${a}_) { some${a}_${if p.plain(p.ty[e]) { "" } else { ".clone()" }} } else { ${p.give(b, p.ty[e], .Kept)} })",
+        .Add | .Sub if p.dated(p.ty[a]) => "bs.time.moved(${p.value(a, .Lent)}, ${p.later(op, b)})",
         _ => {
             let t = if op == .Div || p.ty[a] == NUM || p.ty[b] == NUM { NUM } else { p.ty[a] }
             "(${p.give(a, t, .Lent)} ${op.sign()} ${p.give(b, t, .Lent)})"
         }
     }
 }
+
+/// How many milliseconds `+ 7d` is, or `- 7d`.
+priv fn Code.later(p: Code, op: bs.Op, b: u64) -> str { "${if op == .Sub { "-" } else { "" }}${p.span(b) ?? 0}i64" }
+
+fn blood_day(s: str) -> str { "bs.time.Day { n: ${written_day(s) ?? 0}i64 }" }
 
 /// A value where `want` is asked for: an int given as a number, a value given as one that may be missing.
 pub fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
@@ -148,7 +157,7 @@ pub fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
 
 pub fn Code.as_text(p: Code, e: u64) -> str {
     let v = p.value(e, .Lent)
-    if p.ty[e] == INT { "\"$${$v}\"" } else if p.ty[e] == NUM { "bs.text.num($v)" } else { v }
+    if p.ty[e] == INT { "\"$${$v}\"" } else if p.ty[e] == NUM { "bs.text.num($v)" } else if p.dated(p.ty[e]) { "bs.time.shown($v)" } else { v }
 }
 
 /// A condition as a bool.
@@ -240,6 +249,7 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
         .Pick { when, yes, no } => "(if ${p.unchecked(when, false)?} { ${p.unchecked(yes, false)?} } else { ${p.unchecked(no, false)?} })",
         .Two { op, a, b } => {
             let left = p.unchecked(a, false)?
+            if (op is .Add | .Sub) && p.tree.long(b) { return "bs.time.moved($left, ${p.later(op, b)})" }
             let right = p.unchecked(b, false)?
             if op == .Div { "(bs.text.number($left) / bs.text.number($right))" } else if op == .Else { "($left.clone() ?? $right)" } else { "($left ${op.sign()} $right)" }
         }
@@ -249,12 +259,15 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
             for i in 0..count { args.push(p.unchecked(p.tree.ids[first + i], false)?) }
             if is_builtin(name) {
                 if count != takes(name) { fail wrong(x.at.a, "`$name` takes ${takes(name)}, and this gives $count") }
+                if name == "day" && p.tree.exps[p.tree.ids[first]].ex is .Lit && written_day(p.literal(p.tree.ids[first])) is .None { fail p.no_day(p.tree.ids[first]) }
                 return match name {
                     "len" => "bs.text.count(${args[0]})",
                     "fixed" => "bs.text.fixed(bs.text.number(${args[0]}), ${p.tree.text(p.tree.exps[p.tree.ids[first + 1]].at)}u64)",
                     "has" => "${args[0]}.contains(${args[1]})",
                     "starts" => "${args[0]}.starts_with(${args[1]})",
                     "join" => "std.text.join(${args[0]}, ${args[1]})",
+                    "day" if p.tree.exps[p.tree.ids[first]].ex is .Lit => blood_day(p.literal(p.tree.ids[first])),
+                    "now" | "today" | "day" | "days" | "format" => "bs.time.$name(${std.text.join(args, ", ")})",
                     _ => "bs.text.$name(${args[0]})",
                 }
             }

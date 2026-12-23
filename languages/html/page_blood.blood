@@ -116,7 +116,7 @@ fn Page.pour_say(p: Page, mut d: Draw, e: u64, first: u64, count: u64, into: Int
     let solid = false
     for i in 0..count {
         let y = p.c.tree.ids[first + i]
-        if p.c.ty[y] == bs.code.INT || p.c.ty[y] == bs.code.NUM || (p.c.tree.exps[y].ex is .Lit) { solid = true }
+        if p.c.ty[y] != bs.code.TEXT || (p.c.tree.exps[y].ex is .Lit) { solid = true }
     }
     if into is .Text {
         // With nothing certain in it the text may come out empty, which draws nothing at all.
@@ -140,7 +140,7 @@ fn Page.pour_say(p: Page, mut d: Draw, e: u64, first: u64, count: u64, into: Int
             continue
         }
         d.flush()
-        let v = p.c.value(y, .Lent)
+        let v = if p.c.dated(p.c.ty[y]) { p.c.as_text(y) } else { p.c.value(y, .Lent) }
         d.line(if p.c.ty[y] == bs.code.INT { "o_.raw_int($v)" } else if p.c.ty[y] == bs.code.NUM { "o_.raw_num($v)" } else { "o_.raw($v)" })
         // `put` says what the page ends in; a piece after the last one has to say it here.
         if i + 1 == count && (into is .Text) { d.line("o_.text = true") }
@@ -148,8 +148,17 @@ fn Page.pour_say(p: Page, mut d: Draw, e: u64, first: u64, count: u64, into: Int
     if into is .Attr { .. } { d.pend.push("\"") }
 }
 
+/// A day or a time as a browser reads it. A field for a time takes one without a zone.
+fn machine(ty: u64, v: str, tag: str) -> str { "bs.time.${if ty == bs.code.TIME && tag == "input" { "field" } else { "iso" }}($v)" }
+
 /// One value, already in hand as `v`.
 fn Page.leaf(p: Page, mut d: Draw, v: str, ty: u64, into: Into) {
+    if p.c.dated(ty) {
+        // For a reader where it is drawn, and for the browser in an attribute: `value`, `min` and `dateTime` take no other.
+        p.leaf(mut d, if into is .Attr { tag, .. } { machine(ty, v, tag) } else { "bs.time.shown($v)" }, bs.code.TEXT, into)
+        if into is .Text { d.text = .Yes }
+        return
+    }
     match into {
         .Text => {
             d.flush()
@@ -334,7 +343,7 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
     }
     if tag == "option" && held is .Some(e) {
         d.flush()
-        d.line("o_.option(${p.c.as_text(e)})")
+        d.line("o_.option(${if p.c.dated(p.c.ty[e]) { machine(p.c.ty[e], p.c.value(e, .Lent), tag) } else { p.c.as_text(e) }})")
     }
     d.pend.push(">")
     if tag == "picture" {
@@ -346,7 +355,7 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
         let maybe = p.c.is_maybe(p.c.ty[e])
         let v = if maybe { "some${e}_" } else { p.c.value(e, .Lent) }
         let of = p.c.base(p.c.ty[e])
-        let said = if of == bs.code.INT { "\"$${$v}\"" } else if of == bs.code.NUM { "bs.text.num($v)" } else { v }
+        let said = if of == bs.code.INT { "\"$${$v}\"" } else if of == bs.code.NUM { "bs.text.num($v)" } else if p.c.dated(of) { machine(of, v, tag) } else { v }
         let line = "o_.${if tag == "select" { "choose" } else { "area" }}($said)"
         d.line(if maybe { "if ${p.c.value(e, .Lent)} is .Some(some${e}_) { $line }" } else { line })
     }

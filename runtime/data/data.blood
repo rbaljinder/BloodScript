@@ -44,6 +44,24 @@ pub fn run(s: str, args: Vec<sql.Val>) -> i64 needs { sql.Db } fails { sql.Error
     }
 }
 
+/// A day or a time, which a database answers with as a text.
+pub fn dated<T: std.Json>(v: sql.Val) -> Option<T> fails { sql.Error } {
+    match v {
+        .Null => Option<T>.None,
+        .Text(s) => .Some(try { std.json.decode<T>(std.json.encode(s))? } catch { _ => fail sql.Error.Decode }),
+        _ => fail sql.Error.Decode,
+    }
+}
+
+/// The same from a column that always has one.
+pub fn sure<T: std.Json>(v: sql.Val) -> T fails { sql.Error } {
+    let .Some(x) = dated<T>(v)? else { fail sql.Error.Decode }
+    x
+}
+
+/// What is said to a SQLite and to a Postgres, where the two have no words in common.
+pub fn by(sqlite: str, postgres: str) -> str needs { sql.Db } { if sql.Db.dialect() is .Postgres { postgres.clone() } else { sqlite.clone() } }
+
 /// The keys from `at` that go in one statement: a database takes only so many values at once.
 pub fn part(keys: Vec<i64>, at: u64) -> Vec<sql.Val> { [sql.int(k) for k in keys[at..std.num.min(at + 500, keys.len())]] }
 
@@ -60,7 +78,7 @@ pub fn places(keys: Vec<i64>) -> Map<i64, u64> {
 }
 
 @derive(Copy, Eq)
-pub enum Kind { Id, Int, Num, Text, Bool }
+pub enum Kind { Id, Int, Num, Text, Bool, Day, Time }
 
 /// A column as the model has it. `start` is what one is when nothing is said, spelled in SQL; `to`, the table it points at;
 /// `was`, its name before; and `how`, given `with`, what goes in the rows already there when it is new.
@@ -82,6 +100,9 @@ priv fn spelled(kind: Kind) -> str needs { sql.Db } {
         .Num => if pg { "DOUBLE PRECISION" } else { "REAL" },
         .Text => "TEXT",
         .Bool => "BOOLEAN",
+        // SQLite has neither, and keeps the text it is given. That one is written so that it sorts as what it says does.
+        .Day => "DATE",
+        .Time => if pg { "TIMESTAMPTZ(3)" } else { "TIMESTAMP" },
     }
 }
 
@@ -100,6 +121,8 @@ priv fn kind_in(said: str) -> Option<Kind> {
         "real" | "double precision" | "double" | "float" => .Some(.Num),
         "text" | "character varying" | "varchar" => .Some(.Text),
         "boolean" | "bool" => .Some(.Bool),
+        "date" => .Some(.Day),
+        "timestamp" | "timestamp with time zone" => .Some(.Time),
         _ => .None,
     }
 }
@@ -202,7 +225,7 @@ priv fn table(mut p: Plan, t: Table, now: str, have: Vec<Has>) needs { sql.Db } 
             if !c.maybe && c.start.is_empty() {
                 if c.how.is_empty() { fail Unfit { say: "$at is new, and the rows already there need something in it: give it a value to start from, say what it was or what it is worked out `from`, or let it be missing" } }
                 // Something has to stand there until it is worked out.
-                new.start = match c.kind { .Text => "''", .Bool => "FALSE", _ => "0" }
+                new.start = match c.kind { .Text => "''", .Bool => "FALSE", .Day => "'1970-01-01'", .Time => "'1970-01-01T00:00:00.000Z'", _ => "0" }
             }
             p.fresh.push(Step { says: "ALTER TABLE ${quoted(t.name)} ADD COLUMN ${column(new)}" })
             if !c.how.is_empty() { p.fills.push(Step { says: "UPDATE ${quoted(t.name)} SET ${quoted(c.name)} = ${c.how}", with: c.with.clone() }) }

@@ -1048,10 +1048,11 @@ pub fn other_type(name: str, known: Vec<str>) -> str {
         "integer" | "Int" | "i64" | "long" | "bigint" => "int",
         "float" | "double" | "decimal" | "f64" | "real" => "number",
         "boolean" | "Bool" => "bool",
-        "time" | "date" | "day" | "datetime" | "timestamp" | "DateTime" => return ": there is none for a date or a time yet",
+        "date" | "Date" | "Day" => "day",
+        "datetime" | "timestamp" | "timestamptz" | "instant" | "DateTime" | "Instant" | "Time" => "time",
         _ => "",
     }
     if !ours.is_empty() { return ": it is `$ours` here" }
     let close = near(name, known)
-    if close.is_empty() { ": there are text, int, number, bool, and those a file or its imports have" } else { close }
+    if close.is_empty() { ": there are text, int, number, bool, day, time, and those a file or its imports have" } else { close }
 }

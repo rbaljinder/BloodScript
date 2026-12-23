@@ -28,7 +28,7 @@ everywhere:
               each line kept on its line                        fold.blood     │
                                 │                                              │
                             Blood source ◄─────────────────────────────────────┘
-                                │                 runtime/: text, page, data, route, http, web, kafka, sqs
+                                │              runtime/: text, time, page, data, route, http, web, kafka, sqs
                            blood build
 ```
 
@@ -212,6 +212,21 @@ One that only reads has no transaction, and asks there and then.
 
 The engine's part is small and knows nothing of HTTP: a function may be `keyed`, and is then given first whatever the calling language `hands` it.
 A language that has no such thing hands it an empty text. That is how a flow, which came before resources did, calls one without knowing.
+
+## Days and times
+
+`day` is a count of days and `time` one of milliseconds, both from 1970 and in UTC. Milliseconds are what a browser, JSON and a database column
+here all keep, so a time is the same after any of them; the finer ones Blood has would be lost on the first way round.
+
+**The clock is a fact, and is handed in.** `now()` is an error in a `fn`, a rule and a page. A rule that asks the clock cannot be tested for next
+week, and a page that does is drawn differently by React a moment later. Whoever starts something may ask: a route, a flow, a query, a change. An
+engine flag says which languages those are, and Blood says the rest: a function that asks `needs { std.sys.Clock }`.
+
+**One answer in both databases.** Postgres has types for these and SQLite has texts, so a few things (`due + 7d`, the day of a time, days between)
+are SQL of two kinds. Both are written at compile time and the open database picks. How a day is spelled for a reader is not asked of either.
+
+**A type in the engine, where it might have been one a language adds.** A model, a route, a flow and a page have to mean the same by it, and so
+does the language somebody writes tomorrow.
 
 ## Rules
 

@@ -70,6 +70,7 @@ pub fn Flows.key(p: Flows, e: u64) fails { bs.Problem } {
 /// of Blood that reaches outside.
 pub fn Flows.begin(mut p: Flows) fails { bs.Problem } {
     p.c.may = .Changes
+    p.c.clock = true
     p.c.does = "do"
     p.c.hands = NEXT
     p.c.records.push(bs.code.Record {

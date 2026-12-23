@@ -234,7 +234,7 @@ fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) 
         let rule = try { attr_rule(tag, p.c.tree.text(a.name))? } catch { Refused { say } => fail bs.code.wrong(a.name.a, say) }
         let t = p.c.base(p.c.ty[a.value])
         let ok = match rule {
-            .Text(_) => t == bs.code.TEXT || t == bs.code.INT || t == bs.code.NUM,
+            .Text(_) => p.c.shown(t),
             // A number would need its unit guessed, as React guesses `px`.
             .Url(_) | .Style(_) => t == bs.code.TEXT,
             .Flag(_) => p.c.ty[a.value] == bs.code.BOOL,
@@ -246,6 +246,12 @@ fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) 
         if !ok {
             let want = match rule { .Text(_) => "a text or a number", .Url(_) | .Style(_) => "a text", .Flag(_) => "a bool", .Either(_) => "a bool or a text", .Said(_) => "a text, a number or a bool", .Count(_) | .Number(_) => "a number", .Handler => "an action" }
             fail bs.code.wrong(p.c.tree.exps[a.value].at.a, "`${p.c.tree.text(a.name)}` takes $want, and this is ${p.c.ty_name(p.c.ty[a.value])}")
+        }
+        if (rule is .Url(_)) && p.c.tree.exps[a.value].ex is .Say { first: from, count: many } {
+            for j in 0..many {
+                let x = p.c.tree.ids[from + j]
+                if p.c.dated(p.c.ty[x]) { fail bs.code.wrong(p.c.tree.exps[x].at.a, "in a text ${p.c.ty_name(p.c.ty[x])} is spelled for a reader, which is no part of an address: write `format(…, \"YYYY-MM-DD\")`") }
+            }
         }
         given.push(name)
     }

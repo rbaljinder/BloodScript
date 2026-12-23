@@ -23,6 +23,7 @@ pub fn language() -> bs.Dsl {
 fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
     try {
         let p = Model { c: move code }
+        p.c.clock = true
         p.read()?
         let blood = p.blood(space, file)?
         bs.code.Made { code: p.c, blood }
@@ -216,7 +217,8 @@ fn Model.columns(mut p: Model, t: u64) fails { bs.Problem } {
         if !was.is_empty() && how.is_some() { fail bs.code.wrong(s.a, "`$name` is what `$was` was, or worked out from the rest: not both") }
         if p.c.slot(c, 2) is .Name(b) && !(p.c.tys[ty] is .List(_)) { fail bs.code.wrong(b.a, "`by` says which column a list comes from, and `$name` is no list") }
         if start is .Some(e) {
-            if !(p.c.tree.exps[e].ex is .Yes | .No | .Int | .Num | .Lit) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "a column starts from a plain value: a text, a number, true or false") }
+            // A day and a time start from what is worked out when the row is added: `now()`, `today() + 21d`.
+            if !(p.c.tree.exps[e].ex is .Yes | .No | .Int | .Num | .Lit) && !p.c.dated(p.c.base(ty)) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "a column starts from a plain value: a text, a number, true or false") }
             p.c.check(e, [])?
             p.c.fits(e, ty)?
         }
@@ -330,7 +332,14 @@ fn Model.touches(p: Model, e: u64) -> bool {
 
 fn Model.bind(p: Model, v: str, ty: u64) -> str {
     if p.c.is_maybe(ty) { return "(if ({ let held_: ${p.c.blood_ty(ty)} = $v; held_ }) is .Some(some_) { ${p.bind("some_", p.c.base(ty))} } else { sql.null() })" }
-    "sql.${if ty == bs.code.INT { "int" } else if ty == bs.code.NUM { "real" } else if ty == bs.code.BOOL { "bool" } else { "text" }}($v)"
+    "sql.${if ty == bs.code.INT { "int" } else if ty == bs.code.NUM { "real" } else if ty == bs.code.BOOL { "bool" } else { "text" }}(${if p.c.dated(ty) { "bs.time.iso($v)" } else { v }})"
+}
+
+/// A value read from place `i` of a row.
+fn Model.from(p: Model, i: u64, ty: u64) -> str {
+    let of = p.c.base(ty)
+    if !p.c.dated(of) { return "sql.FromVal.from_val(r_.vals[$i])?" }
+    "bs.data.${if p.c.is_maybe(ty) { "dated" } else { "sure" }}<${p.c.blood_ty(of)}>(r_.vals[$i])?"
 }
 
 /// The table and alias `customer.town` is read from, joined when it is not yet, and the name left.
@@ -392,6 +401,13 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             "(CASE WHEN $test_ THEN $then ELSE ${p.sql_as(mut q, no, p.c.ty[e])?} END)"
         }
         .Two { op, a, b } => match op {
+            .Add | .Sub if p.c.dated(p.c.ty[a]) => {
+                let of = p.sql(mut q, a)?
+                let far = (p.c.span(b)? / 1000).to_i64()
+                if op == .Sub { far = -far }
+                if p.c.ty[a] == bs.code.DAY { return either("date($of, '${far / 86400} days')", "(CAST($of AS DATE) + (${far / 86400}))") }
+                either("strftime('%Y-%m-%dT%H:%M:%fZ', $of, '$far seconds')", "($of + interval '$far seconds')")
+            }
             .And => "(${p.sql_when(mut q, a)?} AND ${p.sql_when(mut q, b)?})",
             .Or => "(${p.sql_when(mut q, a)?} OR ${p.sql_when(mut q, b)?})",
             .Else => "COALESCE(${p.sql(mut q, a)?}, ${p.sql_as(mut q, b, p.c.ty[e])?})",
@@ -410,6 +426,7 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             for i in 0..count {
                 let y = p.c.tree.ids[first + i]
                 if p.c.ty[y] == bs.code.NUM { fail bs.code.wrong(p.c.tree.exps[y].at.a, "a number is spelled in Blood, not in the database") }
+                if p.c.dated(p.c.ty[y]) { fail bs.code.wrong(p.c.tree.exps[y].at.a, "${p.c.ty_name(p.c.ty[y])} is spelled in Blood, not in the database: ask for it, and spell it where it is used") }
                 let one = p.sql(mut q, y)?
                 parts.push(if p.c.ty[y] == bs.code.INT { "CAST($one AS TEXT)" } else { one })
             }
@@ -429,6 +446,16 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
                 for m in p.tables[at].many {
                     if m.name == last { return "(SELECT count(*) FROM ${dq(p.tables[m.table].sql)} AS \"one\" WHERE \"one\".${dq(m.back)} = ${dq(alias)}.\"id\")" }
                 }
+            }
+            if name == "day" {
+                let of = p.sql(mut q, a)?
+                return either("substr($of, 1, 10)", "CAST($of AT TIME ZONE 'UTC' AS DATE)")
+            }
+            if name == "days" {
+                let from = p.sql(mut q, a)?
+                let to = p.sql(mut q, p.c.tree.ids[first + 1])?
+                // Taken the wrong way round and turned, so that what is given stands in the order it was written.
+                return either("CAST(-(julianday($from) - julianday($to)) AS INTEGER)", "CAST(-(CAST($from AS DATE) - CAST($to AS DATE)) AS BIGINT)")
             }
             // Put this way because the two databases have no common name for it.
             if name == "has" {
@@ -472,8 +499,27 @@ fn Sql.joined(q: Sql) -> str { std.text.join([j.1.clone() for j in q.joins], "")
 
 fn Sql.given(q: Sql) -> str { "[${std.text.join(q.args, ", ")}]" }
 
+/// SQL that is one thing to SQLite and another to Postgres, both with the same `?` in the same order. It goes on inside whatever
+/// it is part of until the whole is written, and `told` then writes the whole for each.
+fn either(sqlite: str, postgres: str) -> str { "\u{1}$sqlite\u{2}$postgres\u{3}" }
+
+/// What `s` is to one of the two.
+fn said_to(s: str, postgres: bool) -> str {
+    let out = std.bytes.Bytes.new()
+    // For each `either` this is inside of, whether it is in the half that counts.
+    let within: Vec<bool> = []
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c == 1 { within.push(!postgres) } else if c == 2 {
+            let _ = (try within.pop()).ok()
+            within.push(postgres)
+        } else if c == 3 { let _ = (try within.pop()).ok() } else if within.all({ x => x }) { out.push_byte(c) }
+    }
+    out.to_str() ?? ""
+}
+
 /// SQL as a Blood text.
-fn told(s: str) -> str { bs.code.text_literal(s) }
+fn told(s: str) -> str { if s.contains("\u{1}") { "bs.data.by(${bs.code.text_literal(said_to(s, false))}, ${bs.code.text_literal(said_to(s, true))})" } else { bs.code.text_literal(s) } }
 
 // ── What a query selects ────────────────────────────────────────────────────
 
@@ -492,7 +538,7 @@ fn Model.plan(p: Model, mut w: Lists, mut q: Sql, mut n: Plan, table: u64, prefi
             let e = n.takes[i].1
             p.c.fits(e, f.ty)?
             n.cols.push(p.sql_as(mut q, e, f.ty)?)
-            read.push("$name: sql.FromVal.from_val(r_.vals[${n.cols.len() - 1}])?")
+            read.push("$name: ${p.from(n.cols.len() - 1, f.ty)}")
             continue
         }
         let at_row = p.c.records[t.row].fields.find_index({ x => x.name == f.name })
@@ -527,7 +573,7 @@ fn Model.plan(p: Model, mut w: Lists, mut q: Sql, mut n: Plan, table: u64, prefi
                 if !p.c.fits_ty(have, f.ty) { fail bs.code.wrong(n.at, "`${f.name}` is ${p.c.ty_name(have)} in ${t.name}, and ${rec.name} wants ${p.c.ty_name(f.ty)}") }
                 let col = p.column_sql(mut q, path)
                 n.cols.push(if p.c.base(f.ty) == bs.code.NUM && p.c.base(have) == bs.code.INT { "CAST($col AS DOUBLE PRECISION)" } else { col })
-                read.push("$name: sql.FromVal.from_val(r_.vals[${n.cols.len() - 1}])?")
+                read.push("$name: ${p.from(n.cols.len() - 1, f.ty)}")
             }
         }
     }
@@ -755,8 +801,9 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             // Said here, as an older database may start one from something else, or from nothing.
             for i in 0..p.tables[t].cols.len() {
                 if p.tables[t].cols[i].start is .Some(e) && !sets.any({ x => x.0 == i }) {
-                    cols.push(dq(p.tables[t].cols[i].sql))
-                    vals.push(p.start_sql(e))
+                    let c = p.tables[t].cols[i]
+                    cols.push(dq(c.sql))
+                    vals.push(if p.c.dated(p.c.base(c.ty)) { p.sql_as(mut q, e, c.ty)? } else { p.start_sql(e) })
                 }
             }
             let says = if cols.is_empty() { "INSERT INTO ${dq(sql_)} DEFAULT VALUES RETURNING \"id\"" } else { "INSERT INTO ${dq(sql_)} (${std.text.join(cols, ", ")}) VALUES (${std.text.join(vals, ", ")}) RETURNING \"id\"" }
@@ -811,6 +858,10 @@ fn Model.first_add(p: Model, first: u64, count: u64) -> Option<u64> {
     .None
 }
 
+/// What a function with this body needs and may fail with: the clock too, once it asks what time it is.
+fn db(body: str) -> str { " needs { ${needs(body)} } fails { sql.Error }" }
+fn needs(body: str) -> str { if asks_clock(body) { "sql.Db, std.sys.Clock" } else { "sql.Db" } }
+fn asks_clock(blood: str) -> bool { blood.contains("bs.time.now()") || blood.contains("bs.time.today()") }
 const DB: str = " needs { sql.Db } fails { sql.Error }"
 
 fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } {
@@ -825,7 +876,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let params = p.c.blood_params(p.c.funcs[f].params)
         if word == "query" {
             let said = p.query(mut w, n, f)?
-            body.push("$head($params) -> ${p.c.blood_ty(p.c.funcs[f].result)}$DB {\n$said}\n")
+            body.push("$head($params) -> ${p.c.blood_ty(p.c.funcs[f].result)}${db(said)} {\n$said}\n")
             continue
         }
         let .Nodes { first, count } = p.c.slot(n, 3) else { continue }
@@ -840,8 +891,8 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let names: Vec<str> = [bs.code.blood_name(x.name) for x in p.c.funcs[f].params]
         // One that got past its `else stop`, or that adds a row, has changed something.
         let last = if !gives { "" } else if result_ == bs.code.INT { "    done_\n" } else if result_ != bs.code.BOOL { "    .Some(done_)\n" } else if row.is_some() || p.stops(first, count) { "    true\n" } else { "    count_ > 0\n" }
-        body.push("$head($params)$result$DB {\n    sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${p.c.funcs[f].name}_in_(${std.text.join(names, ", ")})? } })?\n}\n")
-        body.push("\npriv fn ${p.c.funcs[f].name}_in_($params)$result$DB {\n    let done_: i64 = 0\n    let count_: i64 = 0\n$acts$last}\n")
+        body.push("$head($params)$result${db(acts)} {\n    sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${p.c.funcs[f].name}_in_(${std.text.join(names, ", ")})? } })?\n}\n")
+        body.push("\npriv fn ${p.c.funcs[f].name}_in_($params)$result${db(acts)} {\n    let done_: i64 = 0\n    let count_: i64 = 0\n$acts$last}\n")
     }
     let out = p.c.opening(space, file)
     for t in 0..p.tables.len() { p.table_blood(mut out, t) }
@@ -850,12 +901,17 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let cols: Vec<str> = ["bs.data.Col { name: \"id\", kind: .Id }"]
         for c in p.tables[t].cols {
             let of = p.c.base(c.ty)
-            let kind = if of == bs.code.INT { ".Int" } else if of == bs.code.NUM { ".Num" } else if of == bs.code.BOOL { ".Bool" } else { ".Text" }
+            let kind = if of == bs.code.INT { ".Int" } else if of == bs.code.NUM { ".Num" } else if of == bs.code.BOOL { ".Bool" } else if of == bs.code.DAY { ".Day" } else if of == bs.code.TIME { ".Time" } else { ".Text" }
             let more = ""
             if p.c.is_maybe(c.ty) { more.push(", maybe: true") }
             if c.unique { more.push(", unique: true") }
             if c.indexed { more.push(", indexed: true") }
-            if c.start is .Some(e) { more.push(", start: ${told(p.start_sql(e))}") }
+            if c.start is .Some(e) {
+                if !p.c.dated(of) { more.push(", start: ${told(p.start_sql(e))}") } else if c.how.is_none() {
+                    // What it starts from is worked out here, and the rows already there are given what that is now.
+                    more.push(", how: \"?\", with: [${p.bind(p.c.give(e, c.ty, .Lent), c.ty)}]")
+                }
+            }
             if c.to is .Some(to) { more.push(", to: \"${p.tables[to].sql}\"") }
             if !c.was.is_empty() { more.push(", was: \"${c.was}\"") }
             if c.how is .Some(e) {
@@ -870,9 +926,11 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
     }
     let gone: Vec<str> = []
     for n in p.c.tree.top { if p.c.word(n) == "drop" && p.c.slot(n, 0) is .Name(s) { gone.push("\"${snake(p.c.tree.text(s))}\"") } }
-    out.push("\npriv fn tables_() -> Vec<bs.data.Table> {\n    [\n${std.text.join(made, ",\n")}\n    ]\n}\n")
-    out.push("\n/// Makes what the model has and the database lacks, and drops and renames what the model says to.\npub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } { bs.data.fit(tables_(), [${std.text.join(gone, ", ")}])? }\n")
-    out.push("\n/// What `prepare` would do to the database as it is, as SQL.\npub fn unprepared() -> Vec<str> needs { sql.Db } fails { sql.Error, bs.data.Unfit } { bs.data.steps(tables_(), [${std.text.join(gone, ", ")}])? }\n")
+    let all = std.text.join(made, ",\n")
+    let asks = if all.contains("bs.data.by(") { "needs { ${needs(all)} } " } else if asks_clock(all) { "needs { std.sys.Clock } " } else { "" }
+    out.push("\npriv fn tables_() -> Vec<bs.data.Table> $asks{\n    [\n$all\n    ]\n}\n")
+    out.push("\n/// Makes what the model has and the database lacks, and drops and renames what the model says to.\npub fn prepare() needs { ${needs(all)} } fails { sql.Error, bs.data.Unfit } { bs.data.fit(tables_(), [${std.text.join(gone, ", ")}])? }\n")
+    out.push("\n/// What `prepare` would do to the database as it is, as SQL.\npub fn unprepared() -> Vec<str> needs { ${needs(all)} } fails { sql.Error, bs.data.Unfit } { bs.data.steps(tables_(), [${std.text.join(gone, ", ")}])? }\n")
     for s in w.said { out.push(s) }
     out.push(body)
     out
@@ -903,11 +961,13 @@ fn Model.table_blood(p: Model, mut out: str, t: u64) {
         let field = bs.code.blood_name(c.sql)
         cols.push(dq(c.sql))
         into.push(dq(c.sql))
-        read.push("$field: sql.FromVal.from_val(r_.vals[${cols.len() - 1}])?")
-        let start = if c.start is .Some(e) { " = ${p.c.give(e, c.ty, .Kept)}" } else if p.c.is_maybe(c.ty) { " = .None" } else { "" }
-        fresh.push("    pub $field: ${p.c.blood_ty(c.ty)}$start,\n")
+        read.push("$field: ${p.from(cols.len() - 1, c.ty)}")
+        let start = if c.start is .Some(e) { p.c.give(e, c.ty, .Kept) } else if p.c.is_maybe(c.ty) { ".None" } else { "" }
+        // What the clock says is not known until the row is added, so until then nothing is said.
+        let later = asks_clock(start)
+        fresh.push("    pub $field: ${if later { "Option<${p.c.blood_ty(p.c.base(c.ty))}> = .None" } else { "${p.c.blood_ty(c.ty)}${if start.is_empty() { "" } else { " = $start" }}" }},\n")
         set_.push("${dq(c.sql)} = ?")
-        added.push(p.bind("new_.$field", c.ty))
+        added.push(if later { p.bind("(new_.$field ?? ${if c.start is .Some(e) { p.c.give(e, p.c.base(c.ty), .Kept) } else { "" }})", p.c.base(c.ty)) } else { p.bind("new_.$field", c.ty) })
         saved.push(p.bind("row_.$field", c.ty))
     }
     saved.push("sql.int(row_.id)")
@@ -917,7 +977,7 @@ fn Model.table_blood(p: Model, mut out: str, t: u64) {
     out.push("\npub fn $name.get(id: i64) -> Option<$name>$DB {\n    for r_ in bs.data.rows(${told("$all WHERE \"id\" = ?")}, [sql.int(id)])? { return .Some(read_${x.sql}_(r_)?) }\n    Option<$name>.None\n}\n")
     out.push("\npub fn $name.all() -> Vec<$name>$DB {\n    let out_: Vec<$name> = []\n    for r_ in bs.data.rows(${told("$all ORDER BY \"id\"")}, [])? { out_.push(read_${x.sql}_(r_)?) }\n    out_\n}\n")
     let says = if into.is_empty() { "INSERT INTO $from DEFAULT VALUES RETURNING \"id\"" } else { "INSERT INTO $from (${std.text.join(into, ", ")}) VALUES (${std.text.join(["?" for _ in into], ", ")}) RETURNING \"id\"" }
-    out.push("\npub fn $name.add(new_: New$name) -> i64$DB { bs.data.added(${told(says)}, [${std.text.join(added, ", ")}])? }\n")
+    out.push("\npub fn $name.add(new_: New$name) -> i64${db(std.text.join(added, ""))} { bs.data.added(${told(says)}, [${std.text.join(added, ", ")}])? }\n")
     if !set_.is_empty() { out.push("\n/// Writes a row back; whether there still was one.\npub fn $name.save(row_: $name) -> bool$DB { bs.data.run(${told("UPDATE $from SET ${std.text.join(set_, ", ")} WHERE \"id\" = ?")}, [${std.text.join(saved, ", ")}])? > 0 }\n") }
     out.push("\npub fn $name.remove(id: i64) -> bool$DB { bs.data.run(${told("DELETE FROM $from WHERE \"id\" = ?")}, [sql.int(id)])? > 0 }\n")
 }

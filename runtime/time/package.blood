@@ -1,0 +1,7 @@
+/// Days and times as every BloodScript file means them. `bs` copies it into each app that uses it.
+Package {
+    name: "bloodscript-time"
+    src: "."
+    deps: [Dep { name: "bloodscript-text" }]
+    caps: [.Clock]
+}

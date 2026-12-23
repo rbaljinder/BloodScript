@@ -21,7 +21,7 @@ fn Page.js(p: Page, e: u64) -> str {
         .Reach { of, name } => "${p.js(of)}?.${p.c.tree.text(name)}",
         .Say { first, count } => {
             let parts: Vec<str> = ["\"\""]
-            for i in 0..count { parts.push(p.js(p.c.tree.ids[first + i])) }
+            for i in 0..count { parts.push(p.js_drawn(p.c.tree.ids[first + i])) }
             "(${std.text.join(parts, " + ")})"
         }
         .Not(of) => "!${p.js_when(of)}",
@@ -31,6 +31,7 @@ fn Page.js(p: Page, e: u64) -> str {
             .And | .Or => "(${p.js_when(a)} ${op.sign()} ${p.js_when(b)})",
             .Eq => "(${p.js(a)} === ${p.js(b)})",
             .Ne => "(${p.js(a)} !== ${p.js(b)})",
+            .Add | .Sub if p.c.dated(p.c.ty[a]) => "$$moved(${p.js(a)}, ${if op == .Sub { "-" } else { "" }}${p.c.span(b) ?? 0})",
             _ => "(${p.js(a)} ${op.sign()} ${p.js(b)})",
         },
         .Make { first, count } => {
@@ -53,9 +54,23 @@ fn Page.js(p: Page, e: u64) -> str {
             if name == "has" { return "${args[0]}.includes(${args[1]})" }
             if name == "starts" { return "${args[0]}.startsWith(${args[1]})" }
             if name == "group" { return "$$group(${args[0]})" }
+            if name == "day" && p.c.tree.exps[p.c.tree.ids[first]].ex is .Lit { return args[0].clone() }
+            if name == "day" { return "${args[0]}.slice(0, 10)" }
+            if name == "days" || name == "format" { return "$$$name(${args[0]}, ${args[1]})" }
             "${js_name(name)}(${std.text.join(args, ", ")})"
         }
     }
+}
+
+/// A value where a reader sees it. A day and a time are the texts JSON has for them until then, which sort as they should.
+fn Page.js_drawn(p: Page, e: u64) -> str {
+    if p.c.dated(p.c.base(p.c.ty[e])) { "$$shown(${p.js(e)})" } else { p.js(e) }
+}
+
+/// An attribute's value. A browser's field for a time takes one with no zone.
+fn Page.js_attr(p: Page, tag: str, e: u64) -> str {
+    if tag != "input" || p.c.base(p.c.ty[e]) != bs.code.TIME { return p.js(e) }
+    if p.c.is_maybe(p.c.ty[e]) { "${p.js(e)}?.slice(0, 16)" } else { "${p.js(e)}.slice(0, 16)" }
 }
 
 fn Page.js_when(p: Page, e: u64) -> str { if p.c.is_maybe(p.c.ty[e]) { "(${p.js(e)} != null)" } else { p.js(e) } }
@@ -98,7 +113,7 @@ fn js_made(of: str, props: Vec<str>, nodes: Vec<str>) -> str {
 
 fn Page.js_node(p: Page, n: u64) -> str {
     let w = p.c.word(n)
-    if w == "=" { return p.js(p.c.exp_slot(n, 0)) }
+    if w == "=" { return p.js_drawn(p.c.exp_slot(n, 0)) }
     if w == "slot" { return "$$slot" }
     if w == "if" {
         let yes = if p.c.slot(n, 1) is .Nodes { first, count } { js_one(p.js_nodes(first, count)) } else { "null" }
@@ -135,7 +150,7 @@ fn Page.js_node(p: Page, n: u64) -> str {
                 continue
             }
             let name = if bs.code.big(tag) { p.c.tree.text(a.name) } else { react_attr(p.c.tree.text(a.name)) }
-            props.push("${if name.contains("-") { js_text(name) } else { name }}: ${p.js(a.value)}")
+            props.push("${if name.contains("-") { js_text(name) } else { name }}: ${p.js_attr(tag, a.value)}")
         }
     }
     let nodes = if p.c.slot(n, 1) is .Nodes { first, count } { p.js_nodes(first, count) } else { [] }
@@ -158,6 +173,7 @@ pub fn Page.react(p: Page, file: str) -> str {
     let out = "// Written by BloodScript from $file. Edit that, not this.\nimport { Fragment as $$Fragment, jsx as $$jsx, jsxs as $$jsxs } from 'react/jsx-runtime';\n"
     p.js_imports(mut out)
     if p.c.tree.src.contains("group(") { out.push("\nconst $$group = (n) => String(n).replace(/\\B(?=(\\d{3})+$$)/g, ',');\n") }
+    let dated = out.len()
     let used: u64 = 0
     for f in p.c.funcs {
         if !f.module.is_empty() || f.acts() { continue }
@@ -186,12 +202,41 @@ pub fn Page.react(p: Page, file: str) -> str {
         let nodes = if p.c.slot(c.node, 2) is .Nodes { first, count } { p.js_nodes(first, count) } else { [] }
         out.push("\nexport function ${c.name}($from) {\n  return ${js_one(nodes)};\n}\n")
     }
+    let said = out[dated..out.len()].clone()
+    if ["$$shown(", "$$format(", "$$days(", "$$moved("].any({ x => said.contains(x) }) { out = "${out[0..dated]}$DATES$said" }
     out
 }
 
+/// What `bs.time` does for the server, for a day and a time as JSON has them.
+const DATES: str = """
+
+    const $$MONTHS = 'January February March April May June July August September October November December'.split(' ');
+    const $$WEEK = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ');
+    const $$parts = {
+      YYYY: (x) => x.slice(0, 4),
+      MMMM: (x) => $$MONTHS[x.slice(5, 7) - 1],
+      MMM: (x) => $$MONTHS[x.slice(5, 7) - 1].slice(0, 3),
+      MM: (x) => x.slice(5, 7),
+      DD: (x) => x.slice(8, 10),
+      D: (x) => String(+x.slice(8, 10)),
+      dddd: (x) => $$WEEK[new Date(x).getUTCDay()],
+      ddd: (x) => $$WEEK[new Date(x).getUTCDay()].slice(0, 3),
+      HH: (x) => x.slice(11, 13),
+      mm: (x) => x.slice(14, 16),
+      ss: (x) => x.slice(17, 19),
+    };
+    const $$format = (x, how) => how.replace(/([A-Za-z])\\1*/g, (part) => $$parts[part]?.(x) ?? part);
+    const $$shown = (x) => x && $$format(x, x.length > 10 ? 'D MMM YYYY, HH:mm' : 'D MMM YYYY');
+    const $$days = (from, to) => (Date.parse(to) - Date.parse(from)) / 86400000;
+    const $$moved = (x, ms) => new Date(Math.min(253402300799999, Math.max(-62135596800000, Date.parse(x) + ms))).toISOString().slice(0, x.length);
+
+    """
+
+
 fn Page.ts(p: Page, t: u64) -> str {
     match p.c.tys[t] {
-        .Text => "string",
+        // A day and a time are as JSON has them, `2026-12-23` and `2026-12-23T16:48:00.000Z`.
+        .Text | .Day | .Time => "string",
         .Int | .Num => "number",
         .Bool => "boolean",
         .Own(i) => match p.c.owns[i].blood {

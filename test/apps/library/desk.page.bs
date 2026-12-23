@@ -1,0 +1,28 @@
+import "library.model.bs"
+import "fines.rules.bs"
+
+component Desk(loans: [Loan], today: day, now: time) {
+  h1 { "Loans on " = today }
+  p { "As of {format(now, "HH:mm")}, " time dateTime=now { = now } }
+  ul {
+    each l in loans by l.id {
+      li class=(l.due < today ? "late" : "") {
+        = l.who ", since " = l.out ", due " = format(l.due, "dddd D MMMM YYYY")
+        if l.back { ", back " = l.back } else { ", costs " = fine(l.due, today) }
+      }
+    }
+  }
+}
+
+// `until` is a `<input type="date">`, whose own text is how a day is written.
+component Lend(typed: LendTyped?, wrong: LendWrong?, today: day) {
+  form method="post" action="/lend" {
+    input name="who" value=(typed ? typed.who : "")
+    input name="until" type="date" min=today value=(typed ? typed.until : format(today + 21d, "YYYY-MM-DD"))
+    if wrong?.until { p class="wrong" { = wrong?.until } }
+    input name="since" type="datetime-local"
+    button { "Lend" }
+  }
+}
+type LendTyped { who: text  until: text }
+type LendWrong { until: text? }

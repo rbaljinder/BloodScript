@@ -158,7 +158,7 @@ fn changes(p: bs.code.Code, i: u64, at: u64, word: str) fails { bs.Problem } {
 }
 
 /// Whether one value goes in a path, after a `?` or in a column.
-fn is_plain(p: bs.code.Code, t: u64) -> bool { p.tys[p.base(t)] is .Text | .Int | .Num | .Bool }
+fn is_plain(p: bs.code.Code, t: u64) -> bool { p.tys[p.base(t)] is .Text | .Int | .Num | .Bool | .Day | .Time }
 
 fn read_call(mut p: bs.code.Code, n: u64, here: Source, sources: Vec<Source>) -> Call fails { bs.Problem } {
     let word = p.word(n)
@@ -236,12 +236,14 @@ fn own(mut p: bs.code.Code, e: u64, mut f: bs.code.Func, word: str) fails { bs.P
         changes(p, i, at, word)?
     }
     p.may = if word == "read" { .Reaches } else { .Changes }
+    p.clock = true
     p.still = "a `read` changes nothing, and this does: it is a `do`"
     p.hands = "key_"
     p.doing = f.quiet
     p.check(e, scope)?
     p.doing = false
     p.may = .None
+    p.clock = false
     if !f.quiet { p.fits(e, f.result)? }
     let needs: Vec<str> = ["$x" for x in REACH.split(", ")]
     for i in called(p, e) {
@@ -352,7 +354,7 @@ fn asked(p: bs.code.Code, far: Source, by: str, path: u64, f: bs.code.Func, s: b
         if !(p.tree.exps[x].ex is .Name) { fail bs.code.wrong(from, "a path holds names, as in \"/orders/{id}\"") }
         let name = p.tree.text(p.tree.exps[x].at)
         let .Some(i) = f.params.find_index({ y => y.name == name }) else { fail bs.code.wrong(from, "`${f.name}` takes no `$name`${bs.near(name, [y.name.clone() for y in f.params])}") }
-        if f.params[i].ty != bs.code.TEXT && f.params[i].ty != bs.code.INT { fail bs.code.wrong(from, "a path has a text or an int in it, and `$name` is ${p.ty_name(f.params[i].ty)}") }
+        if f.params[i].ty != bs.code.TEXT && f.params[i].ty != bs.code.INT && !p.dated(f.params[i].ty) { fail bs.code.wrong(from, "a path has a text or an int in it, and `$name` is ${p.ty_name(f.params[i].ty)}") }
         names.push(i)
     }
     if !parts[0].starts_with("/") || parts.any({ x => x.contains("?") }) { fail bs.code.wrong(here, "a path starts with `/` and has no `?`: what the path has no place for goes after one by itself") }
@@ -395,7 +397,10 @@ fn far_blood(p: bs.code.Code, c: Call, f: bs.code.Func, of: Source, by: str, par
     let out = "    let ask_ = bs.http.Ask { of: ${bs.code.text_literal(of.name)}, by: \"${std.text.ascii_upper_str(by.clone())}\", at: ${bs.code.text_literal(of.at)}, secret: ${if of.key.is_empty() { "\"\"" } else { "bs.http.key(${bs.code.text_literal(of.name)}, ${bs.code.text_literal(of.key)})?" }}, header: ${bs.code.text_literal(of.header)}${if keep > 0 { ", keep: $keep" } else { "" }} }\n"
     for i in 0..parts.len() {
         if !parts[i].is_empty() { out.push("    ask_.at.push(${bs.code.text_literal(parts[i])})\n") }
-        if i < names.len() { out.push("    ask_.place(\"$${${bs.code.blood_name(f.params[names[i]].name)}}\")\n") }
+        if i < names.len() {
+            let x = f.params[names[i]]
+            out.push("    ask_.place(${in_address(p, bs.code.blood_name(x.name), x.ty)})\n")
+        }
     }
     for i in 0..f.params.len() {
         if names.contains(i) { continue }
@@ -403,7 +408,7 @@ fn far_blood(p: bs.code.Code, c: Call, f: bs.code.Func, of: Source, by: str, par
         let name = bs.code.blood_name(x.name)
         let maybe = p.is_maybe(x.ty)
         let value = if maybe { "x_" } else { name.clone() }
-        let says = if by == "get" { "ask_.asks(\"${x.name}\", \"$${$value}\")" } else { "ask_.says(\"${x.name}\", std.json.encode($value))" }
+        let says = if by == "get" { "ask_.asks(\"${x.name}\", ${in_address(p, value, p.base(x.ty))})" } else { "ask_.says(\"${x.name}\", std.json.encode($value))" }
         out.push("    ${if maybe { "if $name is .Some(x_) { $says }" } else { says }}\n")
     }
     let ty = p.blood_ty(p.base(f.result))
@@ -427,13 +432,13 @@ fn base_blood(p: bs.code.Code, f: bs.code.Func, of: str, parts: Vec<str>, given:
         _ => p.base(f.result),
     }
     let ty = p.blood_ty(row)
-    let one = "sql.FromVal.from_val(r_.vals[0])?"
+    let one = read_val(p, "0", row)
     if p.tys[row] is .Record(r) {
         let fields: Vec<str> = []
         for i in 0..p.records[r].fields.len() {
             let x = p.records[r].fields[i]
             out.push("    let at${i}_ = bs.base.place(\"$of\", got_, \"${x.name}\")?\n")
-            fields.push("${bs.code.blood_name(x.name)}: sql.FromVal.from_val(r_.vals[at${i}_])?")
+            fields.push("${bs.code.blood_name(x.name)}: ${read_val(p, "at${i}_", x.ty)}")
         }
         one = "$ty { ${std.text.join(fields, ", ")} }"
     }
@@ -442,8 +447,18 @@ fn base_blood(p: bs.code.Code, f: bs.code.Func, of: str, parts: Vec<str>, given:
     out
 }
 
+/// A value as an address has it: a day as `2026-12-23`.
+fn in_address(p: bs.code.Code, v: str, ty: u64) -> str { if p.dated(ty) { "bs.time.iso($v)" } else { "\"$${$v}\"" } }
+
+/// What is at place `i` of a row, as a value of its type.
+fn read_val(p: bs.code.Code, i: str, ty: u64) -> str {
+    let of = p.base(ty)
+    if !p.dated(of) { return "sql.FromVal.from_val(r_.vals[$i])?" }
+    "bs.data.${if p.is_maybe(ty) { "dated" } else { "sure" }}<${p.blood_ty(of)}>(r_.vals[$i])?"
+}
+
 /// A value as one a database is given.
 fn bind(p: bs.code.Code, v: str, ty: u64) -> str {
     if p.is_maybe(ty) { return "(if $v is .Some(some_) { ${bind(p, "some_", p.base(ty))} } else { sql.null() })" }
-    "sql.${if ty == bs.code.INT { "int" } else if ty == bs.code.NUM { "real" } else if ty == bs.code.BOOL { "bool" } else { "text" }}($v)"
+    "sql.${if ty == bs.code.INT { "int" } else if ty == bs.code.NUM { "real" } else if ty == bs.code.BOOL { "bool" } else { "text" }}(${if p.dated(ty) { "bs.time.iso($v)" } else { v }})"
 }

@@ -1,0 +1,40 @@
+import "library.model.bs"
+import "after.flow.bs"
+import "desk.page.bs"
+import "past.resource.bs"
+
+page "/" "Loans" (since: time?, on: day?) -> Desk loans=lent(since, on) today=today() now=now()
+
+form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() {
+  check until: until > today() else "A day after {today()}."
+  check until: until <= today() + 60d else "By {format(today() + 60d, "D MMMM")} at the latest."
+  do lend_since(1, who, since ?? now(), until)
+  go "/"
+}
+
+api "/api" {
+  post "/books" (name: text) { created buy(name) }
+  post "/loans" (book: int, who: text, until: day?) { created card(lend(book, who, until)) }
+  post "/loans/since" (book: int, who: text, out: time, until: day) { created card(lend_since(book, who, out, until)) }
+  get "/loans" (since: time?, on: day?) -> lent(since, on)
+  get "/loans/{id}" (id: int) -> card(id)
+  post "/loans/{id}/renew" (id: int, most: day) -> renew(id, most)
+  post "/loans/{id}/back" (id: int, at: time?) { do give_back(id, at)  reply card(id) }
+  get "/late/{at}" (at: day) -> late(at)
+  get "/recent" -> recent()
+  get "/short" (most: int) -> short(most)
+  post "/remind" (loan: int, due: day, again: day?) {
+    to queue "reminders" with Reminder { loan = loan  due = due  at = now()  again = again }
+    reply true status 202
+  }
+  get "/notes" -> notes()
+  get "/today" -> today()
+  get "/past/overdue" (at: day) -> overdue(at)
+  get "/past/since" (from: time, on: day?) -> since(from, on)
+  get "/past/before" (at: day) -> before(at)
+  get "/past/first" -> first()
+  post "/past/lend" (book: int, who: text, at: time) {
+    to queue "elsewhere" with Elsewhere { book = book  who = who  at = at  until = day(at) + 14d }
+    reply day(at) + 14d status 202
+  }
+}

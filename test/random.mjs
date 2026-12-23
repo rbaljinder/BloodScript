@@ -10,6 +10,15 @@ const WORDS = ['', 'a', '<b>', '"q"', "it's", '&amp;', 'naïve ☂', '\n', ' x '
 const NUMBERS = [0, -0, 1, -1, 0.1, 2.5, 1e21, 1e-7, 123456789.125, -0.001, 1.005, 1234567, 0.5, 1.5, 1e300, 5e-324, 99.995];
 const URLS = ['', '/a', '/b?x=1&y=2', 'javascript:alert(1)', ' java\nscript:x', 'https://x.test/"', 'data:image/png;base64,AA'];
 
+const DAYS = ['2024-02-29', '0001-01-01', '9999-12-31', '1969-12-31', '2026-12-23', '1900-03-01'];
+const TIMES = [
+  '2026-12-23T16:48:05.123Z',
+  '1970-01-01T00:00:00.000Z',
+  '1969-12-31T23:59:59.999Z',
+  '9999-12-31T23:59:59.999Z',
+  '2024-02-29T09:05:00.000Z',
+];
+
 export const props = (r) => ({
   t: r.pick(WORDS),
   u: r.pick(URLS),
@@ -20,6 +29,10 @@ export const props = (r) => ({
   mn: r.pick([undefined, null, 0, 7]),
   list: Array.from({ length: r.upTo(4) }, () => ({ name: r.pick(WORDS), size: r.upTo(3), note: r.pick([undefined, null, 'n', '']) })),
   words: Array.from({ length: r.upTo(4) }, () => r.pick(WORDS)),
+  d: r.pick(DAYS),
+  ts: r.pick(TIMES),
+  md: r.pick([undefined, null, ...DAYS]),
+  mat: r.pick([undefined, null, ...TIMES]),
   mi: r.pick([undefined, null, { name: r.pick(WORDS), size: r.upTo(3), note: r.pick([undefined, null, 'n', '']) }]),
 });
 
@@ -44,14 +57,18 @@ export function page(seed, count) {
       () => 'join(words, ", ")',
       () => 'twice(t)',
       () => 'trim(t)',
+      () => r.pick(['"{d}"', '"{ts}{t}"', '"{(md ?? d)}"']),
+      () => `format(${r.pick(['d', 'ts', 'day(ts) - 400d'])}, ${r.pick(['"dddd D MMMM YYYY"', '"ddd DD.MM, MMM"', '"YYYY-MM-DDT"'])})`,
+      () => 'format(ts + 90s, "HH:mm:ss, D")',
       () => (d > 0 ? `(${bool(d - 1, item)} ? ${text(d - 1, item)} : ${text(d - 1, item)})` : 't'),
     ])();
-  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n']);
+  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))']);
   const number = () => r.pick(['f', '2.5', 'n / 2', 'f + n', '-f', '(mn ?? 1)']);
   const bool = (d, item) =>
     r.pick([
       () => 'b',
       () => 'true',
+      () => r.pick(['d < day(ts)', 'd + 7d >= (md ?? d)', 'ts - 30m == ts', 'day("2024-02-29") == d', '!md']),
       () => `${int(item)} > ${int(item)}`,
       () => `${number()} <= ${int(item)}`,
       () => `t ${r.pick(['==', '!='])} ${text(0, item)}`,
@@ -62,14 +79,14 @@ export function page(seed, count) {
     const all = {
       class: () => text(1, item),
       id: () => r.pick([text(1, item), int(item), number()]),
-      title: () => r.pick(['mt', 'mi?.note', text(1, item)]),
+      title: () => r.pick(['mt', 'd', 'mat', 'mi?.note', text(1, item)]),
       hidden: () => bool(1, item),
       tabIndex: () => int(item),
       'aria-hidden': () => bool(1, item),
       'style.color': () => r.pick(['mt', text(1, item)]),
       'style.background-color': () => r.pick(['u', '"\u00a0red\ufeff "', 'mt']),
       'style.width': () => '"{n}px"',
-      'data-x': () => r.pick([text(1, item), number(), 'mn', bool(0, item)]),
+      'data-x': () => r.pick([text(1, item), number(), 'mn', bool(0, item), 'ts', 'md', 'd + 1d']),
       draggable: () => bool(0, item),
       ...(tag === 'a' && { href: () => r.pick(['u', '"/x/{n}"', 'mt']), download: () => r.pick(['b', 'mt', 't']) }),
       ...(tag === 'img' && {
@@ -86,13 +103,17 @@ export function page(seed, count) {
         name: () => text(0, item),
         type: () => r.pick(['"text"', '"checkbox"']),
         checked: () => bool(0, item),
-        value: () => r.pick(['t', 'n', 'mt', 'mi?.name']),
+        value: () => r.pick(['t', 'n', 'mt', 'mi?.name', 'd', 'ts', 'md', 'mat']),
         size: () => int(item),
         required: () => bool(0, item),
         readOnly: () => 'true',
       }),
-      ...(tag === 'textarea' && { value: () => r.pick(['t', 'n', 'mt', '"\\n{t}"']), rows: () => int(item), required: () => 'b' }),
-      ...(tag === 'select' && { value: () => r.pick(['t', 'n', 'mt', 'mn', 'f']), name: () => 't' }),
+      ...(tag === 'textarea' && {
+        value: () => r.pick(['t', 'n', 'mt', 'd', 'mat', '"\\n{t}"']),
+        rows: () => int(item),
+        required: () => 'b',
+      }),
+      ...(tag === 'select' && { value: () => r.pick(['t', 'n', 'mt', 'mn', 'f', 'd', 'md']), name: () => 't' }),
       ...(tag === 'button' && {
         name: () => 't',
         value: () => 't',
@@ -116,7 +137,7 @@ export function page(seed, count) {
   const nodes = (d, item) => Array.from({ length: r.upTo(d > 0 ? 5 : 3) }, () => node(d, item)).join('\n');
   const node = (d, item) => {
     const drawn = () =>
-      `= ${r.pick([() => text(1, item), () => text(1, item), () => int(item), number, () => 'mt', () => 'mn', () => r.pick(['mi?.name', 'mi?.size', 'mi?.note']), () => (item ? 'it.note' : 't')])()}`;
+      `= ${r.pick([() => text(1, item), () => text(1, item), () => int(item), number, () => 'mt', () => 'mn', () => r.pick(['d', 'ts', 'md', 'mat', 'day(ts)', 'd - 31d', 'ts + 1h']), () => r.pick(['mi?.name', 'mi?.size', 'mi?.note']), () => (item ? 'it.note' : 't')])()}`;
     if (d === 0) return drawn();
     return r.pick([
       drawn,
@@ -134,7 +155,7 @@ export function page(seed, count) {
       () => `if mt { = mt\n"{mt}{t}"\nb title=mt { = mt } } else { ${nodes(d - 1, item)} }`,
       () => `textarea${attributes('textarea', item)}`,
       () =>
-        `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', '""'])}${attributes('option', item)} { ${drawn()} }`).join('\n')}\neach one, at in list { option value=one.name { = one.name = at } }\n}`,
+        `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', 'd', '""'])}${attributes('option', item)} { ${drawn()} }`).join('\n')}\neach one, at in list { option value=one.name { = one.name = at } }\n}`,
       () => `if mi?.${r.pick(['name', 'note', 'size'])} { ${node(d - 1, item)} } else { ${node(0, item)} }`,
       () => `if mn { = mn + 1 }`,
       () => `each it, at in list by "{at}" {\n${nodes(d - 1, true)}\n}`,
@@ -144,7 +165,8 @@ export function page(seed, count) {
       () => `Bare n=${r.pick(['n', 'f', '2'])}`,
     ])();
   };
-  const TAKES = 't: text, u: text, n: int, f: number, b: bool, mt: text?, mn: int?, list: [Item], words: [text], mi: Item?';
+  const TAKES =
+    't: text, u: text, n: int, f: number, b: bool, mt: text?, mn: int?, list: [Item], words: [text], mi: Item?, d: day, ts: time, md: day?, mat: time?';
   return `type Item { name: text  size: int  note: text? }
 fn twice(of: text) -> text = "{of}{of}"
 component Frame(label: text, tone: text?) { = label

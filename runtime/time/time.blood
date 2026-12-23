@@ -1,0 +1,220 @@
+/// Days and times as every BloodScript file means them: `day` and `time`, and what the engine writes for `now()`,
+/// `today()`, `day(…)`, `days(…)`, `format(…)` and `+ 7d`. All of it is in UTC.
+///
+/// In Blood of one's own a day is made with `bs.time.on(2026, 12, 23)` or `bs.time.day_of(date)` and read with
+/// `d.date()`; a time is made with `bs.time.at(stamp)` and read with `t.stamp()`.
+namespace bs.time
+
+/// A date, as how many days after 1970-01-01 it is.
+@derive(Copy, Eq, Ord, Hash)
+pub struct Day { n: i64 }
+
+/// An instant, as how many milliseconds after 1970 began. No finer, since that is what a browser and JSON keep, and one
+/// that has been in a database is then still the same.
+@derive(Copy, Eq, Ord, Hash)
+pub struct Time { ms: i64 }
+
+const DAY: i64 = 86400000
+/// 0001-01-01 and 9999-12-31: past these a year has no four digits, and what is written out no longer sorts right.
+const FIRST: i64 = -719162
+const LAST: i64 = 2932896
+
+fn held(n: i64, low: i64, high: i64) -> i64 { if n < low { low } else if n > high { high } else { n } }
+
+pub fn day_of(d: std.time.Date) -> Day { Day { n: held(std.time.days_from_civil(d), FIRST, LAST) } }
+
+/// The day of a year, a month from 1 and a day from 1.
+pub fn on(year: i64, month: i64, day: i64) -> Day fails { std.Malformed } { parse_day("${wide(year, 4)}-${wide(month, 2)}-${wide(day, 2)}")? }
+
+pub fn Day.date(d: Day) -> std.time.Date { std.time.civil_from_days(held(d.n, FIRST, LAST)) }
+
+pub fn at(t: std.time.Timestamp) -> Time { Time { ms: std.i64.div_floor(t.ns, 1000000) } }
+
+/// The same as Blood has it, which goes from 1677 to 2262: one past that is the nearest there is.
+pub fn Time.stamp(t: Time) -> std.time.Timestamp { std.time.Timestamp { ns: held(t.ms, -9223372036854, 9223372036853) * 1000000 } }
+
+pub fn now() -> Time needs { std.sys.Clock } { at(std.sys.Clock.wall()) }
+pub fn today() -> Day needs { std.sys.Clock } { day(now()) }
+
+/// The day a time is on.
+pub fn day(t: Time) -> Day { Day { n: held(std.i64.div_floor(t.ms, DAY), FIRST, LAST) } }
+
+/// How many days from the one to the other: less than none when the other is before it.
+pub fn days(from: Day, to: Day) -> i64 { to.n - from.n }
+
+// ── As text ─────────────────────────────────────────────────────────────────
+
+fn wide(n: i64, digits: u64) -> str {
+    let s = "$n"
+    while s.len() < digits { s = "0$s" }
+    s
+}
+
+const MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const WEEK: [str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+/// One part of a day and the milliseconds after it began, by the letters that ask for it.
+fn part(day: Day, ms: i64, by: str) -> str {
+    let d = day.date()
+    let month = d.month.to_u64()
+    match by {
+        "YYYY" => wide(d.year.to_i64(), 4),
+        "MMMM" => MONTHS[month - 1].clone(),
+        "MMM" => MONTHS[month - 1][0..3].clone(),
+        "MM" => wide(month.to_i64(), 2),
+        "DD" => wide(d.day.to_u64().to_i64(), 2),
+        "D" => "${d.day.to_u64()}",
+        // 1970 began on a Thursday.
+        "dddd" => WEEK[std.i64.rem_floor(day.n + 3, 7).to_u64()].clone(),
+        "ddd" => WEEK[std.i64.rem_floor(day.n + 3, 7).to_u64()][0..3].clone(),
+        "HH" => wide(ms / 3600000, 2),
+        "mm" => wide(ms / 60000 % 60, 2),
+        "ss" => wide(ms / 1000 % 60, 2),
+        _ => "$by",
+    }
+}
+
+fn spell(day: Day, ms: i64, how: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < how.len() {
+        let j = i + 1
+        while j < how.len() && how.byte(j) == how.byte(i) { j += 1 }
+        out.push(part(day, ms, how[i..j]))
+        i = j
+    }
+    out
+}
+
+/// What a day and a time have in common, for whatever is written the same for both.
+pub trait Dated {
+    /// The day it is on, and how many milliseconds of it have gone.
+    fn split(x: Self) -> (Day, i64)
+    /// As JSON, a database and a browser's own fields have it.
+    fn iso(x: Self) -> str
+    /// As a text and a page have it when nothing else is said.
+    fn shown(x: Self) -> str
+    /// The same, so many milliseconds later.
+    fn moved(x: Self, ms: i64) -> Self
+}
+
+impl Dated for Day {
+    fn split(x: Day) -> (Day, i64) { (x, 0) }
+    fn iso(x: Day) -> str { std.time.format_date(x.date()) }
+    fn shown(x: Day) -> str { spell(x, 0, "D MMM YYYY") }
+    fn moved(x: Day, ms: i64) -> Day { Day { n: held(x.n + ms / DAY, FIRST, LAST) } }
+}
+
+impl Dated for Time {
+    fn split(x: Time) -> (Day, i64) { (day(x), std.i64.rem_floor(x.ms, DAY)) }
+    fn iso(x: Time) -> str {
+        let (d, ms) = x.split()
+        "${d.iso()}T${spell(d, ms, "HH:mm:ss")}.${wide(ms % 1000, 3)}Z"
+    }
+    fn shown(x: Time) -> str { format(x, "D MMM YYYY, HH:mm") }
+    fn moved(x: Time, ms: i64) -> Time { Time { ms: held(x.ms + ms, FIRST * DAY, LAST * DAY + DAY - 1) } }
+}
+
+pub fn iso<T: Dated>(x: T) -> str { x.iso() }
+pub fn shown<T: Dated>(x: T) -> str { x.shown() }
+pub fn moved<T: Dated>(x: T, ms: i64) -> T { x.moved(ms) }
+
+/// `format(due, "D MMMM YYYY")`: the letters are parts of it, and whatever else there is stands as it is.
+pub fn format<T: Dated>(x: T, how: str) -> str {
+    let (d, ms) = x.split()
+    spell(d, ms, how)
+}
+
+/// As a browser's field for a time wants it, which knows no zone.
+pub fn field(t: Time) -> str { format(t, "YYYY-MM-DDTHH:mm") }
+
+impl bs.text.Said for Day { fn as_said(x: Day) -> str { x.shown() } }
+impl bs.text.Said for Time { fn as_said(x: Time) -> str { x.shown() } }
+
+// ── From text ───────────────────────────────────────────────────────────────
+
+/// `2026-12-23`, and nothing else.
+pub fn parse_day(s: str) -> Day fails { std.Malformed } {
+    let n = std.time.days_from_civil(std.time.parse_date(s)?)
+    if n < FIRST { fail std.Malformed { at: 0 } }
+    Day { n }
+}
+
+/// The two digits at `i`, less than `under`.
+fn two(s: str, i: u64, under: i64) -> i64 fails { std.Malformed } {
+    if i + 2 > s.len() { fail std.Malformed { at: i } }
+    let (a, b) = (s.byte(i), s.byte(i + 1))
+    if a < '0' || a > '9' || b < '0' || b > '9' { fail std.Malformed { at: i } }
+    let n = (a - '0').to_i64() * 10 + (b - '0').to_i64()
+    if n >= under { fail std.Malformed { at: i } }
+    n
+}
+
+/// `2026-12-23T16:48:05.123Z`, with what may be left out left out: the seconds and what is finer, and the zone, which is
+/// UTC when none is said, as a browser's field says none. A database puts a space where the `T` is and `+00` for `Z`.
+pub fn parse_time(s: str) -> Time fails { std.Malformed } {
+    if s.len() < 16 || (s.byte(10) != 'T' && s.byte(10) != ' ') || s.byte(13) != ':' { fail std.Malformed { at: 10 } }
+    let ms = parse_day(s[0..10])?.n * DAY + two(s, 11, 24)? * 3600000 + two(s, 14, 60)? * 60000
+    let i: u64 = 16
+    if i < s.len() && s.byte(i) == ':' {
+        ms += two(s, i + 1, 60)? * 1000
+        i += 3
+        if i < s.len() && s.byte(i) == '.' {
+            let one: i64 = 100
+            i += 1
+            let from = i
+            while i < s.len() && s.byte(i) >= '0' && s.byte(i) <= '9' {
+                ms += (s.byte(i) - '0').to_i64() * one
+                one = one / 10
+                i += 1
+            }
+            if i == from { fail std.Malformed { at: i } }
+        }
+    }
+    if i < s.len() && s.byte(i) == 'Z' {
+        i += 1
+    } else if i < s.len() && (s.byte(i) == '+' || s.byte(i) == '-') {
+        let east: i64 = if s.byte(i) == '+' { 1 } else { -1 }
+        let off = two(s, i + 1, 24)? * 3600000
+        i += 3
+        if i < s.len() {
+            if s.byte(i) == ':' { i += 1 }
+            off += two(s, i, 60)? * 60000
+            i += 2
+            // Before there were zones a town's own clock was off by seconds too.
+            if i < s.len() && s.byte(i) == ':' {
+                off += two(s, i + 1, 60)? * 1000
+                i += 3
+            }
+        }
+        ms -= east * off
+    }
+    if i != s.len() || ms < FIRST * DAY || ms >= (LAST + 1) * DAY { fail std.Malformed { at: i } }
+    Time { ms }
+}
+
+fn read_day(bytes: [u8], mut at: u64) -> Day fails { std.json.Bad } {
+    let from = at
+    let s = std.json.get_str(bytes, mut at)?
+    try { parse_day(s)? } catch { _ => fail std.json.Bad { at: from, field: .None, expected: "a day, as 2026-12-23", found: .Str } }
+}
+
+impl std.Json for Day {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.json.put_str(mut out, mut at, x.iso()) }
+    fn from_json(bytes: [u8], mut at: u64) -> Day fails { std.json.Bad } { read_day(bytes, mut at)? }
+    fn from_json_at(bytes: [u8], mut at: u64, _depth: u64) -> Day fails { std.json.Bad } { read_day(bytes, mut at)? }
+    fn absent() -> Day fails { std.json.Bad } { fail std.json.Bad { at: 0, field: .None, expected: "a day, as 2026-12-23", found: .Missing } }
+}
+
+fn read_time(bytes: [u8], mut at: u64) -> Time fails { std.json.Bad } {
+    let from = at
+    let s = std.json.get_str(bytes, mut at)?
+    try { parse_time(s)? } catch { _ => fail std.json.Bad { at: from, field: .None, expected: "a time, as 2026-12-23T16:48:00Z", found: .Str } }
+}
+
+impl std.Json for Time {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.json.put_str(mut out, mut at, x.iso()) }
+    fn from_json(bytes: [u8], mut at: u64) -> Time fails { std.json.Bad } { read_time(bytes, mut at)? }
+    fn from_json_at(bytes: [u8], mut at: u64, _depth: u64) -> Time fails { std.json.Bad } { read_time(bytes, mut at)? }
+    fn absent() -> Time fails { std.json.Bad } { fail std.json.Bad { at: 0, field: .None, expected: "a time, as 2026-12-23T16:48:00Z", found: .Missing } }
+}
