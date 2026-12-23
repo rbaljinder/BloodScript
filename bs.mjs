@@ -74,7 +74,8 @@ function blood(args, cwd) {
 
 /** @returns {{ dir: string, name: string }} */
 export function build(page, { withFiles = [], out, native = false } = {}) {
-  const name = basename(page).replace(/\..*$/, '');
+  // `listing.page.bs` is `listing.page` to Blood, and `listing` to whoever loads it.
+  const [name, kind] = basename(page).split('.');
   const dir = resolve(out ?? join(HERE, 'dist', name));
   const work = join(dir, 'blood');
   // Only what a build before this one wrote.
@@ -86,10 +87,10 @@ export function build(page, { withFiles = [], out, native = false } = {}) {
   for (const file of withFiles) cpSync(file, join(work, basename(file)));
   writeFileSync(
     join(work, 'package.blood'),
-    `Package {\n    name: "${name}"\n    src: "."\n    entry: "${name}.main"\n    ffi: Ffi { symbols: ["bs_*"] }\n}\n`,
+    `Package {\n    name: "${name}"\n    src: "."\n    entry: "${name}.${kind}.main"\n    ffi: Ffi { symbols: ["bs_*"] }\n}\n`,
   );
-  blood(['build', name, '--cdylib', '--target', 'wasm32-unknown-unknown', '-o', join(dir, `${name}.wasm`)], work);
-  if (native) blood(['build', `${name}.main`, '-o', join(dir, name)], work);
+  blood(['build', `${name}.${kind}`, '--cdylib', '--target', 'wasm32-unknown-unknown', '-o', join(dir, `${name}.wasm`)], work);
+  if (native) blood(['build', `${name}.${kind}.main`, '-o', join(dir, name)], work);
   return { dir, name };
 }
 

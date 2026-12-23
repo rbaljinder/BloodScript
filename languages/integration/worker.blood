@@ -49,8 +49,8 @@ pub fn Flows.write_step(p: Flows, n: u64, r: Flow, stop: str, pad: str) -> str {
             let e = p.c.exp_slot(n, 0)
             if p.c.bound[e].is_empty() { "${pad}if !(${p.c.condition_of(e)}) { $stop }\n" } else { "${pad}let .Some(${p.c.bound[e]}) = ${p.c.value(e, .Kept)} else { $stop }\n" }
         }
-        "let" => if p.c.slot(n, 0) is .Name(s) { "${pad}let ${bs.code.blood_name(p.c.tree.text(s))} = ${p.c.value(p.c.exp_slot(n, 1), .Kept)}\n" } else { "" },
-        "given" => if p.c.slot(n, 0) is .Name(s) { "${pad}let .Some(${bs.code.blood_name(p.c.tree.text(s))}) = ${p.c.value(p.c.exp_slot(n, 1), .Kept)} else { $stop }\n" } else { "" },
+        "let" => if p.c.slot(n, 0) is .Name(s) { "${pad}let ${p.c.local(p.c.tree.text(s))} = ${p.c.value(p.c.exp_slot(n, 1), .Kept)}\n" } else { "" },
+        "given" => if p.c.slot(n, 0) is .Name(s) { "${pad}let .Some(${p.c.local(p.c.tree.text(s))}) = ${p.c.value(p.c.exp_slot(n, 1), .Kept)} else { $stop }\n" } else { "" },
         "do" => "${pad}let _ = ${p.c.value(p.c.exp_slot(n, 0), .Lent)}\n",
         "log" => "${pad}let log_ = ${p.c.value(p.c.exp_slot(n, 0), .Lent)}\n${pad}std.sys.Stdio.eprintln(\"${r.name} $${message.correlation}: $${log_}\")\n",
         _ => p.write_send(n, r, pad),
@@ -78,7 +78,7 @@ pub fn Flows.openings(p: Flows, n: u64, pad: str) -> Vec<Opening> {
         _ => {
             let .Name(s) = p.c.slot(n, 0) else { return out }
             let .Nodes { first, count } = p.c.slot(n, 2) else { return out }
-            out.push(Opening { before: "${pad}for ${bs.code.blood_name(p.c.tree.text(s))} in ${p.c.value(p.c.exp_slot(n, 1), .Lent)} {\n", first, count, after: "$pad}\n", each: true })
+            out.push(Opening { before: "${pad}for ${p.c.local(p.c.tree.text(s))} in ${p.c.value(p.c.exp_slot(n, 1), .Lent)} {\n", first, count, after: "$pad}\n", each: true })
         }
     }
     out
@@ -93,7 +93,7 @@ fn Flows.write_send(p: Flows, n: u64, r: Flow, pad: str) -> str {
             headers.push("bs.route.Header { name: \"${p.c.tree.text(a.name)}\", value: ${p.c.value(a.value, .Kept)} }")
         }
     }
-    let what = if p.c.slot(n, 2) is .Exp(e) { p.c.value(e, .Kept) } else { "${bs.code.blood_name(r.message)}.clone()" }
+    let what = if p.c.slot(n, 2) is .Exp(e) { p.c.value(e, .Kept) } else { "${p.c.local(r.message)}.clone()" }
     let wait = if p.c.slot(n, 3) is .Exp(e) { p.span(e) ?? 0 } else { 0 }
     let at = p.c.exp_slot(n, 1)
     // A place on the disk named by what a message says stays inside what the flow says.
@@ -149,12 +149,12 @@ pub fn Flows.needs(p: Flows) -> str {
 /// One as the functions a worker calls: `body` is its steps, and `lost` those for when it is given up.
 pub fn Flows.write(p: Flows, r: Flow, body: str, lost: str) -> str {
     let needs = p.needs()
-    let read = if r.message.is_empty() { "" } else { "    let ${bs.code.blood_name(r.message)} = message.read<${p.c.blood_ty(r.of)}>(\"${p.c.ty_name(r.of)}\")?\n" }
+    let read = if r.message.is_empty() { "" } else { "    let ${p.c.local(r.message)} = message.read<${p.c.blood_ty(r.of)}>(\"${p.c.ty_name(r.of)}\")?\n" }
     let out = "\n${p.c.mark(p.c.tree.nodes[r.node].word.a)}pub fn ${r.name}_(message: bs.route.Message) $needs $FAILS {\n    let out_ = message.sending()\n$read$body}\n"
     if r.gathers is .Some(g) {
         let key = if p.c.slot(g, 0) is .Exp(e) { p.c.as_text(e) } else { "\"\"" }
         let most = p.c.tree.text(p.c.tree.exps[p.c.exp_slot(g, 1)].at)
-        out.push("\n${p.c.mark(p.c.tree.nodes[g].word.a)}pub fn ${r.name}_one_(message: bs.route.Message) $needs $FAILS {\n    let ${bs.code.blood_name(r.one)} = message.read<${p.c.blood_ty(r.one_of)}>(\"${p.c.ty_name(r.one_of)}\")?\n    bs.route.gather(\"all:${p.space}.${r.name}\", $key, message, $most, ${p.span(p.c.exp_slot(g, 2)) ?? 0})?\n}\n")
+        out.push("\n${p.c.mark(p.c.tree.nodes[g].word.a)}pub fn ${r.name}_one_(message: bs.route.Message) $needs $FAILS {\n    let ${p.c.local(r.one)} = message.read<${p.c.blood_ty(r.one_of)}>(\"${p.c.ty_name(r.one_of)}\")?\n    bs.route.gather(\"all:${p.space}.${r.name}\", $key, message, $most, ${p.span(p.c.exp_slot(g, 2)) ?? 0})?\n}\n")
     }
     if r.lost is .Some(x) {
         let at = p.c.mark(x.2)

@@ -52,7 +52,7 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
           }
         }
       }
-      p class="under" { "The query, the page and the route all know that " code { "order.total" } " is an " code { "int" } ". Ordinary Blood calls them, as " code { "shop.order(7)?" } ", and they call Blood, with " code { "use" } "." }
+      p class="under" { "The query, the page and the route all know that " code { "order.total" } " is an " code { "int" } ". Ordinary Blood calls them, as " code { "shop.model.order(7)?" } ", and they call Blood, with " code { "use" } "." }
     }
 
     section id="app" class="app" {

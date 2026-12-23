@@ -41,11 +41,11 @@ test('an address or a queue is one route’s, whatever file it is in', () => {
     says({ 'app.route.bs': `import "a.route.bs"\nroute here { from ${a} }\n`, 'a.route.bs': `route there { from ${b} }\n` });
   assert.equal(
     both('get "/x"  missing', 'get "/x"  missing'),
-    'app.route.bs:2:1: `a.there` takes from get "/x" already, and a message goes to one route',
+    'app.route.bs:2:1: `a.route.there` takes from get "/x" already, and a message goes to one route',
   );
   assert.match(
     both('queue "x" as it: int  log "1"', 'queue "x" as it: int  log "2"'),
-    /^app\.route\.bs:2:1: `a\.there` takes from queue "x" already.*send to a `topic`/,
+    /^app\.route\.bs:2:1: `a\.route\.there` takes from queue "x" already.*send to a `topic`/,
   );
   assert.equal(both('topic "x" as it: int  log "1"', 'topic "x" as it: int  log "2"'), '');
   assert.equal(both('get "/x"  missing', 'post "/x"  missing'), '');
@@ -55,24 +55,24 @@ test('an address or a queue is one route’s, whatever file it is in', () => {
       'a.route.bs': bare('one', 'get "/x"'),
       'b.route.bs': bare('two', 'get "/x"'),
     }),
-    'app.route.bs:2:9: `b.two` and `a.one` both take from get "/x", and a message goes to one route',
+    'app.route.bs:2:9: `b.route.two` and `a.route.one` both take from get "/x", and a message goes to one route',
   );
 });
 
 test('where people sign in, every file says who may use its routes', () => {
   const app = (more) => `import "a.route.bs"\nimport "who.route.bs"\n${more}`;
   const want =
-    /people sign in to this app, by `who\.me`, and `a\.secrets` does not say who may use it: have `a` import the file with the session$/;
+    /people sign in to this app, by `who\.route\.me`, and `a\.route\.secrets` does not say who may use it: have `a\.route` import the file with the session$/;
   assert.match(says({ 'app.route.bs': app(open('home', 'get "/"')), 'a.route.bs': bare('secrets', 'get "/a"') }), want);
   // However far down it is, and when the file that has them all has no route of its own.
   assert.match(
     says({ 'app.route.bs': app(''), 'a.route.bs': 'import "b.route.bs"\n', 'b.route.bs': bare('secrets', 'get "/a"') }),
-    /`b\.secrets` does not say/,
+    /`b\.route\.secrets` does not say/,
   );
   // The same when it is the first file that forgot, and only what it imports knows of the session.
   assert.match(
     says({ 'app.route.bs': `import "a.route.bs"\n${bare('home', 'get "/"')}`, 'a.route.bs': 'import "who.route.bs"\n' }),
-    /^app\.route\.bs:2:1: .*`app\.home` does not say/,
+    /^app\.route\.bs:2:1: .*`app\.route\.home` does not say/,
   );
   // One that imports it is held to it as ever.
   assert.match(
@@ -96,6 +96,6 @@ test('an app has one session', () => {
     says({
       'app.route.bs': `import "who.route.bs"\n${other.replace('import "shop.model.bs"\n', 'import "shop.model.bs"\n').replace('sign_in', 'other')}`,
     }),
-    /^app\.route\.bs:3:1: there is one `session` in an app, and `who` has it/,
+    /^app\.route\.bs:3:1: there is one `session` in an app, and `who\.route` has it/,
   );
 });

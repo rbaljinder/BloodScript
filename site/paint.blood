@@ -6,11 +6,11 @@ const WORDS: str = " import type table query change rules route component use fn
 /// Words that are only words at the start of a line or after an arrow: elsewhere they are names.
 const FIRST: str = " api get post put patch delete page queue topic files http flow every remove check given once gather limit reply created keys source resource read write go missing answer allow model rules route "
 
-pub fn lines(text: str, first: i64) -> Vec<parts.Line> {
-    let out: Vec<parts.Line> = []
+pub fn lines(text: str, first: i64) -> Vec<parts.page.Line> {
+    let out: Vec<parts.page.Line> = []
     let n = first
     for raw in text.split("\n") {
-        out.push(parts.Line { n, bits: bits(raw) })
+        out.push(parts.page.Line { n, bits: bits(raw) })
         n += 1
     }
     // A file ends with a line break, and what follows it is no line.
@@ -22,8 +22,8 @@ priv fn leads(before: str) -> bool { before.trim().is_empty() || before.trim().e
 priv fn letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 128 }
 priv fn digit(c: u8) -> bool { c >= '0' && c <= '9' }
 
-priv fn bits(s: str) -> Vec<parts.Bit> {
-    let out: Vec<parts.Bit> = []
+priv fn bits(s: str) -> Vec<parts.page.Bit> {
+    let out: Vec<parts.page.Bit> = []
     let i: u64 = 0
     while i < s.len() {
         let from = i
@@ -46,7 +46,7 @@ priv fn bits(s: str) -> Vec<parts.Bit> {
         } else {
             while i < s.len() && !letter(s.byte(i)) && !digit(s.byte(i)) && s.byte(i) != '"' && s.byte(i) != '$' && !(s.byte(i) == '/' && i + 1 < s.len() && s.byte(i + 1) == '/') { i += 1 }
         }
-        out.push(parts.Bit { kind, text: "${s[from..i]}" })
+        out.push(parts.page.Bit { kind, text: "${s[from..i]}" })
     }
     out
 }

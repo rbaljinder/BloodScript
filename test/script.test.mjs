@@ -101,7 +101,7 @@ test('a script imports rules that count and trim, and is told a model is for an 
     join(dir, 'tidy.rules.bs'),
     'rules tidy(name: text) -> text {\n  when len(name) > 3 then trim(name)\n  otherwise "short"\n}\n',
   );
-  const { stdout, stderr } = script('#!/usr/bin/env bs\nimport "tidy.rules.bs"\nsay(tidy.tidy("  Ada L "))\n');
+  const { stdout, stderr } = script('#!/usr/bin/env bs\nimport "tidy.rules.bs"\nsay(tidy.rules.tidy("  Ada L "))\n');
   assert.equal(stderr, '');
   assert.equal(stdout, 'Ada L\n');
   writeFileSync(join(dir, 'kept.model.bs'), 'table Note { body: text }\n');

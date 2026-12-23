@@ -146,7 +146,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         if r.loose && p.f.c.tys[r.of] is .Record(x) {
             for f in p.f.c.records[x].fields {
                 if p.f.c.taken(f.name) || bs.code.listed(" message typed wrong ", f.name) || p.who is .Some(w) && w.name == f.name { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "`${f.name}` is already something here, so what is asked goes by another name") }
-                scope.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: bs.code.blood_name(f.name) })
+                scope.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: p.f.c.local(f.name) })
             }
         }
         let .Nodes { first, count } = p.f.c.slot(r.node, 1) else { continue }
@@ -155,7 +155,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         p.f.c.apart = if web { APART_FROM } else { "" }
         if web && p.who is .Some(w) {
             let .Some(a) = p.allows(r) else { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "nothing says who may use `${r.name}`: anyone, ${w.name}, or whoever something holds of, as `${w.name}.…`") }
-            let me = bs.code.Local { name: w.name.clone(), ty: w.of, place: bs.code.blood_name(w.name) }
+            let me = bs.code.Local { name: w.name.clone(), ty: w.of, place: p.f.c.local(w.name) }
             if p.f.c.path(a) == ANYONE {
                 me.ty = p.f.c.intern(.Maybe(w.of))
             } else {
@@ -563,7 +563,7 @@ fn Routes.wrongs(mut p: Routes, n: u64, given: Vec<bs.code.Local>, r: u64) fails
         let fields: Vec<bs.code.Field> = [bs.code.Field { name: f.name.clone(), ty: part.1 } for f in p.f.c.records[x].fields]
         p.f.c.records.push(bs.code.Record { name: wrongs_type(route.name, part.0), path: "", fields, at, loose: true })
         let ty = p.f.c.intern(.Record(p.f.c.records.len() - 1))
-        scope.push(bs.code.Local { name: part.0.clone(), ty, place: part.0.clone() })
+        scope.push(bs.code.Local { name: part.0.clone(), ty, place: p.f.c.local(part.0) })
     }
     if !p.steps(first, count, scope, r, .Wrong)? { fail bs.code.wrong(at, "`wrong` may end without an answer: end it with `answer`, `reply`, `go` or `missing`") }
 }
@@ -707,7 +707,7 @@ fn Routes.write_checks(p: Routes, mut w: Steps, all: Vec<u64>, pad: str) {
 }
 
 /// Who is signed in, as one more thing to pass on.
-fn Routes.me(p: Routes) -> str { if p.who is .Some(w) { ", ${bs.code.blood_name(w.name)}" } else { "" } }
+fn Routes.me(p: Routes) -> str { if p.who is .Some(w) { ", ${p.f.c.local(w.name)}" } else { "" } }
 
 /// Whether a step of a route signs somebody in or out, however deep it stands.
 fn Routes.signs(p: Routes, first: u64, count: u64) -> bool {
@@ -729,7 +729,7 @@ fn Routes.signs(p: Routes, first: u64, count: u64) -> bool {
 fn Routes.write_who(p: Routes, r: bs.integration.Flow) -> str {
     let .Some(w) = p.who else { return "" }
     let .Some(e) = p.allows(r) else { return "" }
-    let me = bs.code.blood_name(w.name)
+    let me = p.f.c.local(w.name)
     let who_ = if w.space.is_empty() { "who_" } else { "${w.space}.who_" }
     let at = p.f.c.mark(p.f.c.tree.exps[e].at.a)
     if p.f.c.path(e) == ANYONE { return "$at    let $me = ${who_}(ask_)?\n" }
@@ -762,10 +762,10 @@ fn Routes.write_wrong(p: Routes, r: bs.integration.Flow, n: u64, needs: str) -> 
     let me = ""
     if p.who is .Some(who) {
         let open = p.allows(r) is .Some(a) && p.f.c.path(a) == ANYONE
-        me = ", ${bs.code.blood_name(who.name)}: ${if open { "Option<${p.f.c.blood_ty(who.of)}>" } else { p.f.c.blood_ty(who.of) }}"
+        me = ", ${p.f.c.local(who.name)}: ${if open { "Option<${p.f.c.blood_ty(who.of)}>" } else { p.f.c.blood_ty(who.of) }}"
     }
     let out = "\n${p.f.c.mark(p.f.c.tree.nodes[n].word.a)}priv fn ${r.name}_wrong_(ask_: bs.web.Ask, bad_: Vec<bs.web.Wrong>, message: bs.route.Message, code_: i64$me) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n"
-    out.push("    let typed = ${wrongs_type(r.name, "typed")} { ${std.text.join(said, ", ")} }\n    let wrong = ${wrongs_type(r.name, "wrong")} { ${std.text.join(why, ", ")} }\n${if w.out.contains(bs.integration.NEXT) { "    let out_ = message.sending()\n" } else { "" }}${w.out}}\n")
+    out.push("    let ${p.f.c.local("typed")} = ${wrongs_type(r.name, "typed")} { ${std.text.join(said, ", ")} }\n    let ${p.f.c.local("wrong")} = ${wrongs_type(r.name, "wrong")} { ${std.text.join(why, ", ")} }\n${if w.out.contains(bs.integration.NEXT) { "    let out_ = message.sending()\n" } else { "" }}${w.out}}\n")
     out
 }
 
@@ -839,10 +839,10 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
                 if !read.is_empty() { read = "    let unread_: Vec<bs.web.Wrong> = []\n$read    if !unread_.is_empty() { return ${r.name}_wrong_(ask_, unread_, message, 422${p.me()})? }\n" }
             }
             if r.loose {
-                for f in p.f.c.records[x].fields { read.push("    let ${bs.code.blood_name(f.name)} = ${p.read_field(f)}\n") }
+                for f in p.f.c.records[x].fields { read.push("    let ${p.f.c.local(f.name)} = ${p.read_field(f)}\n") }
             } else {
                 let fields: Vec<str> = ["${bs.code.blood_name(f.name)}: ${p.read_field(f)}" for f in p.f.c.records[x].fields]
-                read.push("    let ${bs.code.blood_name(r.message)} = ${p.f.c.blood_ty(r.of)} { ${std.text.join(fields, ", ")} }\n")
+                read.push("    let ${p.f.c.local(r.message)} = ${p.f.c.blood_ty(r.of)} { ${std.text.join(fields, ", ")} }\n")
             }
         }
         out.push("\n${at}pub fn ${r.name}_(ask_: bs.web.Ask, message: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    let out_ = message.sending()\n${if r.by == "get" && w.out.contains(bs.integration.NEXT) { "    out_.id = \"\"\n" } else { "" }}${if w.sets { "    let set_ = \"\"\n" } else { "" }}${p.write_who(r)}$read${w.out}}\n")

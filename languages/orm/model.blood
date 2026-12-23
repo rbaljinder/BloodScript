@@ -85,6 +85,21 @@ pub const MODEL: str = """
 
     // What a column becomes.
     set _ = "=" value:expr
+
+    // What is written here for words that other ways to ask a database have.
+    instead desc, descending: "`sort title down` puts the greatest first"
+    instead asc, ascending: "`sort title` puts the least first"
+    instead order, orderby: "write `sort title`, or `sort title down` for the greatest first"
+    instead select: "what is read is the fields of what the query answers with: `query books() -> [Book] { from Book }`"
+    instead insert, create, into: "write `add Book { title = title }`"
+    instead delete: "write `remove Book where Book.id == id`"
+    instead set: "write `update Book { title = title } where Book.id == id`"
+    instead filter, having: "write `where`"
+    instead offset: "write `skip`"
+    instead take, top, first: "write `limit 5`; a query that answers with `Book?` gives the first"
+    instead like, contains: "write `where has(title, part)`"
+    instead join, inner, left: "a row is reached by the column that points there, as `Order.customer.name`"
+    instead avg, average, min, max: "a query may answer with a `count` or a `sum`; for the most, `sort total down` and `limit 1`"
     """
 
 /// `to` is the table a column points at, by its place among the tables.
@@ -372,7 +387,7 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
     match x.ex {
         .Name | .Field { .. } => {
             if p.c.tys[p.c.base(p.c.ty[e])] is .List(_) { fail bs.code.wrong(x.at.a, "in a query, rows that point here are only counted: `len(${p.c.path(e)})`") }
-            p.column_sql(mut q, p.c.path(e))
+            p.column_sql(mut q, p.own(q.table, p.c.path(e)))
         }
         .Reach { of, .. } => fail bs.code.wrong(x.at.a, "in a query, what may be missing is read inside a condition: `row ? row.name : …`"),
         .Not(of) => "(NOT ${p.sql_when(mut q, of)?})",
@@ -425,7 +440,7 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
                 return "trim($whole, ?)"
             }
             if name == "len" {
-                let (at, alias, last) = p.reach(mut q, p.c.path(a))
+                let (at, alias, last) = p.reach(mut q, p.own(q.table, p.c.path(a)))
                 for m in p.tables[at].many {
                     if m.name == last { return "(SELECT count(*) FROM ${dq(p.tables[m.table].sql)} AS \"one\" WHERE \"one\".${dq(m.back)} = ${dq(alias)}.\"id\")" }
                 }
@@ -568,14 +583,67 @@ fn fill(lists: Vec<(str, u64)>, of: str) -> str {
     out
 }
 
-/// What an expression of a query sees: the columns of its table, then what it was given.
-fn Model.row_scope(p: Model, table: u64, f: u64) -> Vec<bs.code.Local> fails { bs.Problem } {
-    let out = p.c.scope_of(p.c.funcs[f].params.clone(), p.c.funcs[f].at)?
+/// What an expression of a statement sees: what is `given`, and the columns of its table, each as `Order.total` and, where
+/// nothing given has the name, as `total`.
+struct Row { table: u64, scope: Vec<bs.code.Local>, shared: Vec<str> }
+
+fn Model.row(p: Model, table: u64, given: Vec<bs.code.Local>) -> Row {
+    let out = Row { table, scope: given.clone(), shared: [] }
     for x in p.c.records[p.tables[table].row].fields {
-        if out.any({ l => l.name == x.name }) { fail bs.code.wrong(p.c.funcs[f].at, "`${x.name}` is a column of ${p.tables[table].name} too: give what is passed in another name") }
-        out.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: "#${x.name}" })
+        let place = "#${x.name}"
+        if given.any({ l => l.name == x.name }) { out.shared.push(x.name.clone()) } else { out.scope.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: place.clone() }) }
+        out.scope.push(bs.code.Local { name: "${p.tables[table].name}.${x.name}", ty: x.ty, place })
     }
     out
+}
+
+/// `Order.customer.name` as the row has it, `customer.name`; any other path as it is.
+fn Model.own(p: Model, table: u64, path: str) -> str {
+    let mine = "${p.tables[table].name}."
+    if path.starts_with(mine) { path[mine.len()..path.len()].clone() } else { path.clone() }
+}
+
+fn root_of(path: str) -> str { path[0..path.find(".") ?? path.len()].clone() }
+
+/// Types an expression over a row.
+fn Model.check(mut p: Model, e: u64, row: Row) fails { bs.Problem } {
+    p.clear(e, row)?
+    p.c.check(e, row.scope)?
+}
+
+/// Holds an expression to saying which it means where a column and something given have one name: the column goes by its
+/// table's name too, and what is given stands by itself against such a column and nowhere else.
+fn Model.clear(p: Model, e: u64, row: Row) fails { bs.Problem } {
+    let path = p.c.path(e)
+    if !path.is_empty() {
+        let root = root_of(path)
+        if row.shared.contains(root) { fail p.both(e, root, row) }
+        if p.table(root) is .Some(t) && t != row.table { fail bs.code.wrong(p.c.tree.exps[e].at.a, "the rows here are of ${p.tables[row.table].name}: `$path` is reached by the column that points there") }
+        return
+    }
+    match p.c.tree.exps[e].ex {
+        .Not(of) | .Minus(of) | .Field { of, .. } | .Reach { of, .. } => p.clear(of, row)?,
+        .Pick { when, yes, no } => for x in [when, yes, no] { p.clear(x, row)? },
+        .Make { first, count } => for i in 0..count { p.clear(p.c.tree.attrs[first + i].value, row)? },
+        .Say { first, count } | .Call { first, count } => for i in 0..count { p.clear(p.c.tree.ids[first + i], row)? },
+        .Two { op, a, b } => {
+            let compares = op == .Eq || op == .Ne || op == .Lt || op == .Le || op == .Gt || op == .Ge
+            for (x, y) in [(a, b), (b, a)] {
+                let given = row.shared.contains(root_of(p.c.path(x)))
+                let named = p.c.path(y).contains(".") && bs.code.big(p.c.path(y))
+                if !(compares && given && named) { p.clear(x, row)? }
+            }
+            let (one, other) = (p.own(row.table, p.c.path(a)), p.own(row.table, p.c.path(b)))
+            let named = row.shared.contains(root_of(one)) && (one == p.c.path(a)) != (other == p.c.path(b))
+            if compares && !one.is_empty() && one == other && !named { fail bs.code.wrong(p.c.tree.exps[e].at.a, "this holds `$one` to itself, which says nothing of a row: pass in what it is held to") }
+        }
+        _ => {}
+    }
+}
+
+fn Model.both(p: Model, e: u64, name: str, row: Row) -> bs.Problem {
+    let table = p.tables[row.table].name.clone()
+    bs.code.wrong(p.c.tree.exps[e].at.a, "`$name` is a column of $table and what is passed in as well: the column is `$table.$name`, as in `$table.$name == $name`, or give what is passed in another name")
 }
 
 fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Problem } {
@@ -594,7 +662,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         if p.c.word(s) == "from" && p.c.slot(s, 0) is .Name(x) { table = .Some(p.table_at(x)?) }
     }
     let .Some(t) = table else { fail bs.code.wrong(at, "`${p.c.funcs[f].name}` does not say what it asks: add `from` and a table") }
-    let scope = p.row_scope(t, f)?
+    let row = p.row(t, p.c.scope_of(p.c.funcs[f].params.clone(), at)?)
     let plan = Plan { at }
     let tests: Vec<u64> = []
     let sorts: Vec<(u64, bool)> = []
@@ -612,7 +680,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
             counted = true
             continue
         }
-        p.c.check(e, scope)?
+        p.check(e, row)?
         if word == "where" {
             p.c.condition(e)?
             tests.push(e)
@@ -678,7 +746,7 @@ fn Model.where_sql(p: Model, mut q: Sql, tests: Vec<u64>) -> str fails { bs.Prob
 // ── Changes ─────────────────────────────────────────────────────────────────
 
 /// The columns a change gives, and what each becomes.
-fn Model.sets(mut p: Model, t: u64, n: u64, slot: u64, scope: Vec<bs.code.Local>) -> Vec<(u64, u64)> fails { bs.Problem } {
+fn Model.sets(mut p: Model, t: u64, n: u64, slot: u64, row: Row) -> Vec<(u64, u64)> fails { bs.Problem } {
     let .Nodes { first, count } = p.c.slot(n, slot) else { return [] }
     let out: Vec<(u64, u64)> = []
     for i in 0..count {
@@ -691,7 +759,10 @@ fn Model.sets(mut p: Model, t: u64, n: u64, slot: u64, scope: Vec<bs.code.Local>
         }
         if out.any({ x => x.0 == c }) { fail bs.code.wrong(at, "`$name` is given twice") }
         let e = p.c.exp_slot(s, 0)
-        p.c.check(e, scope)?
+        // Here a name alone is what is given: a column that becomes itself is none.
+        if !row.shared.contains(p.c.path(e)) { p.clear(e, row)? }
+        p.c.check(e, row.scope)?
+        if p.c.place[e] == "#$name" { fail bs.code.wrong(p.c.tree.exps[e].at.a, "`$name` becomes what it is already: nothing passed in here is called `$name`") }
         if p.tables[t].cols[c].to is .Some(to) && p.c.tys[p.c.base(p.c.ty[e])] is .Record(_) {
             fail bs.code.wrong(p.c.tree.exps[e].at.a, "`$name` points at a ${p.tables[to].name} by its id, an int")
         }
@@ -729,9 +800,9 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             let name = p.c.tree.text(s)
             p.c.plain_name(name, s.a)?
             let inner = scope.clone()
-            inner.push(bs.code.Local { name: name.clone(), ty: of, place: bs.code.blood_name(name) })
+            inner.push(bs.code.Local { name: name.clone(), ty: of, place: p.c.local(name) })
             let .Nodes { first: a, count: c } = p.c.slot(n, 2) else { continue }
-            out.push("${pad}for ${bs.code.blood_name(name)} in ${p.c.value(list, .Lent)} {\n")
+            out.push("${pad}for ${p.c.local(name)} in ${p.c.value(list, .Lent)} {\n")
             p.acts(mut out, a, c, answer, "", inner, "$pad    ")?
             out.push("$pad}\n")
             continue
@@ -740,7 +811,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
         let t = p.table_at(s)?
         let sql_ = p.tables[t].sql.clone()
         if word == "add" {
-            let sets = p.sets(t, n, 2, scope)?
+            let sets = p.sets(t, n, 2, Row { table: t, scope: scope.clone(), shared: [] })?
             for i in 0..p.tables[t].cols.len() {
                 let c = p.tables[t].cols[i]
                 if c.start.is_none() && !p.c.is_maybe(c.ty) && !sets.any({ x => x.0 == i }) { fail bs.code.wrong(at, "a new ${p.tables[t].name} needs `${c.name}`") }
@@ -761,26 +832,22 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             }
             let says = if cols.is_empty() { "INSERT INTO ${dq(sql_)} DEFAULT VALUES RETURNING \"id\"" } else { "INSERT INTO ${dq(sql_)} (${std.text.join(cols, ", ")}) VALUES (${std.text.join(vals, ", ")}) RETURNING \"id\"" }
             let named = p.c.slot(n, 1)
-            let id = if named is .Name(x) { "let ${bs.code.blood_name(p.c.tree.text(x))}" } else { "let _" }
+            let id = if named is .Name(x) { "let ${p.c.local(p.c.tree.text(x))}" } else { "let _" }
             if answer == .Some(n) { id = "done_" }
             out.push("${pad}$id = bs.data.added(${told(says)}, ${q.given()})?\n")
             if named is .Name(as_) {
                 let name = p.c.tree.text(as_)
                 p.c.plain_name(name, as_.a)?
                 if scope.any({ l => l.name == name }) { fail bs.code.wrong(as_.a, "`$name` is already here") }
-                scope.push(bs.code.Local { name: name.clone(), ty: bs.code.INT, place: if answer == .Some(n) { "done_" } else { bs.code.blood_name(name) } })
+                scope.push(bs.code.Local { name: name.clone(), ty: bs.code.INT, place: if answer == .Some(n) { "done_" } else { p.c.local(name) } })
             }
             continue
         }
-        let inner = scope.clone()
-        for x in p.c.records[p.tables[t].row].fields {
-            if inner.any({ l => l.name == x.name }) { fail bs.code.wrong(at, "`${x.name}` is a column of ${p.tables[t].name} too: give what is passed in another name") }
-            inner.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: "#${x.name}" })
-        }
+        let row = p.row(t, scope)
         let q = Sql { table: t }
         let set_ = ""
         if word == "update" {
-            let sets = p.sets(t, n, 1, inner)?
+            let sets = p.sets(t, n, 1, row)?
             if sets.is_empty() { fail bs.code.wrong(at, "this update changes nothing") }
             let parts: Vec<str> = []
             for x in sets {
@@ -790,7 +857,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             set_ = std.text.join(parts, ", ")
         }
         let e = p.c.exp_slot(n, if word == "update" { 2 } else { 1 })
-        p.c.check(e, inner)?
+        p.check(e, row)?
         p.c.condition(e)?
         let test_ = p.sql_when(mut q, e)?
         if !q.joins.is_empty() { test_ = "${dq(sql_)}.\"id\" IN (SELECT ${dq(sql_)}.\"id\" FROM ${dq(sql_)}${q.joined()} WHERE $test_)" }
@@ -837,7 +904,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let stop = if !gives { "" } else if result_ == bs.code.BOOL { "false" } else { ".None" }
         p.acts(mut acts, first, count, if gives && result_ != bs.code.BOOL { row } else { Option<u64>.None }, stop, scope, "    ")?
         let result = if gives { " -> ${p.c.blood_ty(result_)}" } else { "" }
-        let names: Vec<str> = [bs.code.blood_name(x.name) for x in p.c.funcs[f].params]
+        let names: Vec<str> = [p.c.local(x.name) for x in p.c.funcs[f].params]
         // One that got past its `else stop`, or that adds a row, has changed something.
         let last = if !gives { "" } else if result_ == bs.code.INT { "    done_\n" } else if result_ != bs.code.BOOL { "    .Some(done_)\n" } else if row.is_some() || p.stops(first, count) { "    true\n" } else { "    count_ > 0\n" }
         body.push("$head($params)$result$DB {\n    sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${p.c.funcs[f].name}_in_(${std.text.join(names, ", ")})? } })?\n}\n")

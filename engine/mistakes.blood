@@ -309,7 +309,7 @@ priv fn shape_of(say: str) -> str {
     out[0..end].clone()
 }
 
-priv fn Language.has_word(lang: Language, word: str) -> bool { lang.rules.any({ r => r.word == word }) }
+fn Language.has_word(lang: Language, word: str) -> bool { lang.rules.any({ r => r.word == word }) }
 
 /// What the statements in `s` made and used.
 priv fn Tree.gone(t: Tree, lang: Language, s: Span) -> Gone {

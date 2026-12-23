@@ -82,7 +82,8 @@ test('writes to and takes from a broker as a route does', () => {
       .split('\n')
       .filter((l) => !l.startsWith('//'))
       .join('\n')
-      .replace(/^.*Written by.*$/m, '');
+      .replace(/^.*Written by.*$/m, '')
+      .replace(/\bsame\.(flow|route)\b/g, 'same');
   const flow = blood(
     'same.flow.bs',
     'flow a from kafka "in" as it: int -> filter it > 0 -> to sqs "out" with it key="{it}" -> to kafka "out" after 1m\nflow b from sqs "in" as it: int retry 2 after 1m -> to http "https://example.com/{it}" with it\n',
@@ -91,7 +92,7 @@ test('writes to and takes from a broker as a route does', () => {
     'same.route.bs',
     'route a { from kafka "in" as it: int  filter it > 0  to sqs "out" with it key="{it}"  to kafka "out" after 1m }\nroute b { from sqs "in" as it: int  retry 2 after 1m  to http "https://example.com/{it}" with it }\n',
   );
-  assert.match(flow, /bs\.kafka\.take\("same\.a", "in"\)/);
+  assert.match(flow, /bs\.kafka\.take\("same\.flow\.a", "in"\)/);
   assert.equal(plain(flow), plain(route));
 });
 
@@ -100,8 +101,8 @@ test('takes how often it runs for one thing, and how soon it tries again for ano
     blood('t.flow.bs', 'flow t every 1h retry 7 after 30s -> log "x"'),
     blood('t.route.bs', 'route t { from timer 1h  retry 7 after 30s  log "x" }'),
   ]) {
-    assert.match(said, /bs\.route\.timer\("t\.t", 3600000\)/);
-    assert.match(said, /"route:t\.t" => \(7, 30000\)/);
+    assert.match(said, /bs\.route\.timer\("t\.(flow|route)\.t", 3600000\)/);
+    assert.match(said, /"route:t\.(flow|route)\.t" => \(7, 30000\)/);
   }
 });
 
@@ -109,16 +110,16 @@ test('is one app with the routes of a file that imports it, and not the other wa
   put('later.flow.bs', 'flow sent from topic "sent" as id: int -> log "{id}"\nflow q from queue "q" as id: int -> log "{id}"\n');
   assert.match(
     blood('front.route.bs', 'import "later.flow.bs" route a { from post "/a"  to topic "sent" with 1  missing }'),
-    /"route:later\.sent" => later\.sent_\(message\)\?/,
+    /"route:later\.flow\.sent" => later\.flow\.sent_\(message\)\?/,
   );
   assert.equal(
     blood('front.route.bs', 'import "later.flow.bs" route b { from queue "q" as it: int  log "x" }'),
-    'front.route.bs:1:24: `later.q` takes from queue "q" already, and a message goes to one route: send to a `topic` for each to have it',
+    'front.route.bs:1:24: `later.flow.q` takes from queue "q" already, and a message goes to one route: send to a `topic` for each to have it',
   );
   put('web.route.bs', 'route a { from post "/a"  missing }');
   assert.match(
     blood('back.flow.bs', 'import "web.route.bs" flow b every 1h -> log "x"'),
-    /`web\.a` takes from `post`, which no flow does: have `web` import this file instead/,
+    /`web\.route\.a` takes from `post`, which no flow does: have `web\.route` import this file instead/,
   );
 });
 
@@ -141,7 +142,7 @@ flow write from queue "lines" as line: text -> to files "out" with line
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         try {
-            provide { sql.sqlite.Open("post.db", sql.sqlite.OpenOptions {}) } { post.run()? }
+            provide { sql.sqlite.Open("post.db", sql.sqlite.OpenOptions {}) } { post.flow.run()? }
             0
         } catch { _ => 1 }
     }

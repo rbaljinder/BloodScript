@@ -2,7 +2,7 @@
 // with it, a failure is tried again and then given up, and a worker that dies loses nothing.
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,8 @@ const apps = Object.fromEntries(
     if (how === 'flow') {
       rmSync(join(at, 'till_routes.route.bs'));
       cpSync(join(root, 'test/apps/flow/till_routes.flow.bs'), join(at, 'till_routes.flow.bs'));
+      const main = join(at, 'main.blood');
+      writeFileSync(main, readFileSync(main, 'utf8').replaceAll('till_routes.route.', 'till_routes.flow.'));
     }
     const built = spawnSync(join(root, '.build/bs'), ['build', '--dev', '-o', 'gen/app'], { cwd: at, encoding: 'utf8' });
     assert.equal(built.status, 0, built.stdout + built.stderr);
@@ -73,9 +75,9 @@ for (const [how, kind] of ['sqlite', 'postgres'].flatMap((k) => [
       'split: tea',
       'tick: tick',
       'done queue:orders 3',
-      'done route:till_routes.first 2',
-      'done route:till_routes.second 2',
-      'done route:till_routes.tick 1',
+      `done route:till_routes.${how}.first 2`,
+      `done route:till_routes.${how}.second 2`,
+      `done route:till_routes.${how}.tick 1`,
       'ready queue:late 2',
     ];
     assert.deepEqual(say('show'), want);
@@ -93,7 +95,7 @@ for (const [how, kind] of ['sqlite', 'postgres'].flatMap((k) => [
     const { say } = fresh();
     say('put', 'orders', 'k', order('flaky', 1, ['tea', 1]));
     say('once');
-    assert.deepEqual(say('show'), ['tick: tick', 'done route:till_routes.tick 1', 'ready queue:orders 1'], 'no sale, no message');
+    assert.deepEqual(say('show'), ['tick: tick', `done route:till_routes.${how}.tick 1`, 'ready queue:orders 1'], 'no sale, no message');
     say('wait');
     say('once');
     const after = say('show');

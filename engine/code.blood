@@ -129,6 +129,8 @@ pub struct Code {
     apart: str = ""
     /// Names the language keeps for itself.
     kept: Vec<str> = []
+    /// What the Blood names called from here start with, `shop` for `shop.model.order`: a value of that name would hide them.
+    roots: Vec<str> = ["std", "bs", "sql", "http"]
 }
 
 pub const BUILTINS: str = " len join fixed group has starts trim "
@@ -270,7 +272,8 @@ pub fn Code.fields_of(mut p: Code, first: u64, count: u64) -> Vec<Field> fails {
 /// Whether a name may be given at all. Names the writers keep for themselves end in `_`.
 pub fn Code.plain_name(p: Code, name: str, at: u64) fails { bs.Problem } {
     if name.byte(0) == '_' || name.byte(name.len() - 1) == '_' { fail wrong(at, "a name neither starts nor ends with `_`") }
-    if name == "true" || name == "false" || p.kept.contains(name) { fail wrong(at, "`$name` is taken") }
+    if name == "true" || name == "false" { fail wrong(at, "`$name` is a value, and names nothing else") }
+    if p.kept.contains(name) { fail wrong(at, "`$name` is taken: `${p.lang.name}` has a meaning for it") }
 }
 
 pub fn Code.path_text(p: Code, e: u64) -> str fails { bs.Problem } {
@@ -381,8 +384,22 @@ pub fn Code.begin(lang: bs.Language, tree: bs.Tree, from: Vec<Brought>, kept: Ve
         p.place.push("")
         p.bound.push("")
     }
+    for x in from { p.root(x.name) }
+    for x in p.records.clone() { p.root(x.path) }
+    for x in p.funcs.clone() { p.root(x.path) }
+    // What is written in Blood is named by a text, whatever word it follows.
+    for x in p.tree.exps.clone() { if x.ex is .Lit { p.root(p.tree.text(x.at)) } }
     p
 }
+
+priv fn Code.root(mut p: Code, path: str) {
+    let end = path.find(".") ?? return
+    let one = path[0..end].clone()
+    if !one.is_empty() && !p.roots.contains(one) { p.roots.push(one) }
+}
+
+/// What Blood calls a value that has a name here. A name that ends in `_` is never one of the source's own.
+pub fn Code.local(p: Code, name: str) -> str { if p.roots.contains(name) { "${name}_v_" } else { blood_name(name) } }
 
 /// Takes the functions written here, their bodies not yet read: they may call what the language's own words make.
 pub fn Code.functions(mut p: Code) fails { bs.Problem } {
@@ -421,7 +438,13 @@ pub fn Code.bodies(mut p: Code) fails { bs.Problem } {
 pub fn Code.add_func(mut p: Code, s: bs.Span, move f: Func) fails { bs.Problem } {
     p.plain_name(f.name, s.a)?
     if big(f.name) { fail wrong(s.a, "a function's name starts with a small letter") }
-    if p.func(f.name).is_some() || is_builtin(f.name) || f.name == "main" { fail wrong(s.a, "there is already a function `${f.name}`") }
+    if f.name == "main" { fail wrong(s.a, "there is already a function `main`: a program starts with it") }
+    if p.func(f.name) is .Some(i) && !p.funcs[i].mine && !f.path.is_empty() && p.funcs[i].path == f.path && p.funcs[i].result == f.result && [x.ty for x in p.funcs[i].params] == [x.ty for x in f.params] {
+        // What is said again here of the Blood that a file brought is the same.
+        p.funcs[i].mine = true
+        return
+    }
+    if p.func(f.name).is_some() || is_builtin(f.name) { fail wrong(s.a, "there is already a function `${f.name}`${p.whose(f.name)}") }
     for x in f.params { if p.unseen(x.ty) { fail wrong(s.a, "a function takes no `${p.ty_name(p.base(x.ty))}`") } }
     f.at = s.a
     p.funcs.push(move f)
@@ -432,8 +455,22 @@ pub fn Code.type_name(p: Code, s: bs.Span) -> str fails { bs.Problem } {
     let name = p.tree.text(s)
     if listed(PRELUDE, name) { fail wrong(s.a, "`$name` is what Blood calls one of its own: this goes by another name") }
     if !big(name) || name.contains("_") { fail wrong(s.a, "a name here starts with a capital and has no `_`, and `$name` ${if big(name) { "has one" } else { "does not" }}") }
-    for r in p.records { if r.name == name { fail wrong(s.a, "there is already a type `${r.name}`") } }
+    for r in p.records { if r.name == name { fail wrong(s.a, "there is already a type `${r.name}`${if r.path.is_empty() { ", on line ${p.line(r.at)}" } else { from_of(r.path) }}") } }
     name
+}
+
+/// Whose the function of that name is, for whoever would give it to something else.
+pub fn Code.whose(p: Code, name: str) -> str {
+    if is_builtin(name) { return ", which every file has" }
+    let .Some(i) = p.func(name) else { return "" }
+    if p.funcs[i].mine && p.funcs[i].at > 0 { ", on line ${p.line(p.funcs[i].at)}" } else { from_of(p.funcs[i].path) }
+}
+
+/// Where Blood has a thing, by its whole name.
+priv fn from_of(path: str) -> str {
+    let end: u64 = 0
+    for i in 0..path.len() { if path.byte(i) == '.' { end = i } }
+    if end == 0 || path.starts_with("bs.") { "" } else { ", which is of `${path[0..end]}`" }
 }
 
 pub fn Code.field_name(p: Code, at: bs.Span, r: u64) -> str fails { bs.Problem } {
@@ -479,7 +516,7 @@ priv fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
         if p.func(f.name) is .Some(i) {
             // One that comes by two files is the same one.
             if p.funcs[i].path == path { continue }
-            fail wrong(at, "there is already a function `${f.name}`")
+            fail wrong(at, "there is already a function `${f.name}`${p.whose(f.name)}, and ${bs.space_of(from.file)} has one too")
         }
         let params = p.carry_all(c, f.params, to)
         let result = p.carry(c, f.result, to)
@@ -491,7 +528,7 @@ priv fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
     }
     for x in c.pieces {
         if !x.path.is_empty() { continue }
-        if p.piece(x.role, x.name).is_some() { fail wrong(at, "there is already a ${x.role} `${x.name}`") }
+        if p.piece(x.role, x.name).is_some() { fail wrong(at, "there is already a ${x.role} `${x.name}`, and ${bs.space_of(from.file)} has one too") }
         let params = p.carry_all(c, x.params, to)
         p.pieces.push(Piece { name: x.name.clone(), role: x.role.clone(), params, marks: x.marks.clone(), at, path: "${from.name}.${x.name}", module: from.name.clone() })
     }
@@ -532,8 +569,8 @@ priv fn Code.carry(mut p: Code, from: Code, t: u64, to: Vec<u64>) -> u64 {
 pub fn Code.scope_of(p: Code, params: Vec<Field>, at: u64) -> Vec<Local> fails { bs.Problem } {
     let out: Vec<Local> = []
     for x in params {
-        if p.taken(x.name) { fail wrong(at, "`${x.name}` is already a function") }
-        out.push(Local { name: x.name.clone(), ty: x.ty, place: blood_name(x.name) })
+        if p.taken(x.name) { fail wrong(at, "`${x.name}` is already a function${p.whose(x.name)}") }
+        out.push(Local { name: x.name.clone(), ty: x.ty, place: p.local(x.name) })
     }
     out
 }
@@ -602,7 +639,8 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
         }
         .Name => {
             let known: Vec<str> = [l.name.clone() for l in scope]
-            fail wrong(at, "there is no `$path` here${bs.near(path, known)}")
+            let ours = p.lang.elsewhere(path)
+            fail wrong(at, "there is no `$path` here${if ours.is_empty() { bs.near(path, known) } else { ": $ours" }}")
         }
         .Field { of, name } => {
             p.check(of, scope)?
@@ -619,7 +657,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                     p.records[r].fields[i].ty
                 }
                 .Maybe(_) => fail wrong(at, "`${p.tree.text(p.tree.exps[of].at)}` may be missing: read it inside `if`, or as `?.$word`"),
-                _ => fail wrong(name.a, "${p.ty_name(p.ty[of])} has no fields"),
+                _ => fail wrong(name.a, "${p.ty_name(p.ty[of])} has no fields${if word == "length" || word == "len" || word == "size" { ": how many there are is `len(${if p.path(of).is_empty() { "…" } else { p.path(of) }})`" } else { "" }}"),
             }
         }
         .Reach { of, name } => {
@@ -726,7 +764,16 @@ pub fn takes(name: str) -> u64 { if name == "len" || name == "group" || name == 
 fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
     let known: Vec<str> = [x.name.clone() for x in p.funcs]
     for b in BUILTINS.trim().split(" ") { known.push(b.clone()) }
-    wrong(at, "there is no function `$name`${bs.near(name, known)}")
+    let ours = match name {
+        "length" | "size" | "count" | "strlen" => "write `len(x)`",
+        "contains" | "includes" => "write `has(whole, part)`",
+        "startsWith" | "starts_with" | "startswith" => "write `starts(whole, part)`",
+        "round" | "toFixed" => "write `fixed(n, 2)`, which gives a text",
+        "strip" => "write `trim(x)`",
+        "concat" | "str" | "string" | "format" | "toString" => "texts are put together in one: \"{a} {b}\"",
+        _ => p.lang.elsewhere(name),
+    }
+    wrong(at, "there is no function `$name`${if ours.is_empty() { bs.near(name, known) } else { ": $ours" }}")
 }
 
 priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<Local>) -> u64 fails { bs.Problem } {

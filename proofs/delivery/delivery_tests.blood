@@ -13,21 +13,21 @@ fn answers() -> http.ClientStubConfig {
 /// What is wrong at the end of a run, and how many steps it took.
 fn run(plan: Plan) -> (str, i64) needs { sql.Db, http.Client, World, bs.http.Keys, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
     try {
-        till.prepare()?
-        after.prepare()?
-        let id = till.owe(100)?
-        if plan.warm { let _ = (try bank.rate("", id)).ok() }
+        till.model.prepare()?
+        after.flow.prepare()?
+        let id = till.model.owe(100)?
+        if plan.warm { let _ = (try bank.resource.rate("", id)).ok() }
         let out = bs.route.Sending { id: "test", correlation: "test" }
         sql.tx_write({ t => provide { sql.InTx(t.id()) } { bs.route.send(mut out, "queue", "pay", "$id", [], 0)? } })?
         for _ in 0..TURNS {
             World.dead(false)
-            provide { Machine, Wire } { let _ = (try after.once()).ok() }
+            provide { Machine, Wire } { let _ = (try after.flow.once()).ok() }
             World.pass(61000)
-            if plan.moves { till.raise(id)? }
+            if plan.moves { till.model.raise(id)? }
         }
         World.dead(false)
         let left = bs.data.rows("SELECT \"id\" FROM \"bs_message\" WHERE \"state\" = 'ready'", [])?.len()
-        let (paid, told, lost) = (till.times(id)?, till.told(id)?, till.lost(id)?)
+        let (paid, told, lost) = (till.model.times(id)?, till.model.told(id)?, till.model.lost(id)?)
         let charges = World.charges()
         let wrong = if charges.len() > 1 { "charged ${charges.len()} times: ${std.text.join(charges, " and ")}" } else if left > 0 { "$left messages are never over" } else if paid > 1 { "settled $paid times" } else if paid == 1 && charges.is_empty() { "settled, and nothing was charged" } else if paid != told { "settled $paid times and told $told" } else if paid + lost != 1 { "settled $paid times and given up $lost" } else { "" }
         (wrong, World.steps())

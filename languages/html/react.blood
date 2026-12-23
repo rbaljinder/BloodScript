@@ -150,7 +150,7 @@ fn Page.js_imports(p: Page, mut out: str) {
     for m in from {
         let names: Vec<str> = [js_name(f.name) for f in p.c.funcs if f.module == m]
         for c in p.c.pieces { if c.module == m { names.push(c.name.clone()) } }
-        out.push("import { ${std.text.join(names, ", ")} } from './$m.js';\n")
+        out.push("import { ${std.text.join(names, ", ")} } from './${bs.stem(m)}.js';\n")
     }
 }
 

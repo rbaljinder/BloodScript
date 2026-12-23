@@ -1,6 +1,6 @@
 namespace app
 
 pub fn main() -> u8 fails { std.sys.IoError } {
-    provide { std.sys.Host } { std.sys.Stdio.write_out("${till.paid("Ada", 120)}\n${till.paid("Grace Hopper", 1200)}\n${till.shut()}\n")? }
+    provide { std.sys.Host } { std.sys.Stdio.write_out("${till.notice.paid("Ada", 120)}\n${till.notice.paid("Grace Hopper", 1200)}\n${till.notice.shut()}\n")? }
     0
 }

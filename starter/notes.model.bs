@@ -6,5 +6,5 @@ table Note {
 
 query notes() -> [Note] { from Note  sort id down  limit 100 }
 
-change write(what: text) -> int { add Note { body = what } }
-change finish(which: int) -> bool { update Note { done = true } where id == which && !done }
+change write(body: text) -> int { add Note { body = body } }
+change finish(id: int) -> bool { update Note { done = true } where Note.id == id && !done }

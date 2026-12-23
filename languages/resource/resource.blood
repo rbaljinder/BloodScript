@@ -395,12 +395,12 @@ fn far_blood(p: bs.code.Code, c: Call, f: bs.code.Func, of: Source, by: str, par
     let out = "    let ask_ = bs.http.Ask { of: ${bs.code.text_literal(of.name)}, by: \"${std.text.ascii_upper_str(by.clone())}\", at: ${bs.code.text_literal(of.at)}, secret: ${if of.key.is_empty() { "\"\"" } else { "bs.http.key(${bs.code.text_literal(of.name)}, ${bs.code.text_literal(of.key)})?" }}, header: ${bs.code.text_literal(of.header)}${if keep > 0 { ", keep: $keep" } else { "" }} }\n"
     for i in 0..parts.len() {
         if !parts[i].is_empty() { out.push("    ask_.at.push(${bs.code.text_literal(parts[i])})\n") }
-        if i < names.len() { out.push("    ask_.place(\"$${${bs.code.blood_name(f.params[names[i]].name)}}\")\n") }
+        if i < names.len() { out.push("    ask_.place(\"$${${p.local(f.params[names[i]].name)}}\")\n") }
     }
     for i in 0..f.params.len() {
         if names.contains(i) { continue }
         let x = f.params[i]
-        let name = bs.code.blood_name(x.name)
+        let name = p.local(x.name)
         let maybe = p.is_maybe(x.ty)
         let value = if maybe { "x_" } else { name.clone() }
         let says = if by == "get" { "ask_.asks(\"${x.name}\", \"$${$value}\")" } else { "ask_.says(\"${x.name}\", std.json.encode($value))" }

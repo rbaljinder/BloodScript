@@ -5,55 +5,55 @@ priv fn show(what: str, v: str) needs { std.sys.Stdio } { std.sys.Stdio.write_ou
 priv fn json<T: std.Json>(v: T) -> str { std.json.encode(v) }
 
 fn steps() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
-    shop.prepare()?
-    shop.prepare()?
-    let ada = shop.Customer.add(shop.NewCustomer { name: "Ada", email: "ada@x" })?
-    let bob = shop.Customer.add(shop.NewCustomer { name: "Bob's \"shop\"", email: "bob@x" })?
-    let first = shop.place(ada, [shop.NewItem { sku: "tea", count: 2 }, shop.NewItem { sku: "cup", count: 1 }], 900)?
-    let second = shop.place(bob, [], 1500)?
-    let _ = shop.place(ada, [shop.NewItem { sku: "pot", count: 1 }], 100)?
+    shop.model.prepare()?
+    shop.model.prepare()?
+    let ada = shop.model.Customer.add(shop.model.NewCustomer { name: "Ada", email: "ada@x" })?
+    let bob = shop.model.Customer.add(shop.model.NewCustomer { name: "Bob's \"shop\"", email: "bob@x" })?
+    let first = shop.model.place(ada, [shop.model.NewItem { sku: "tea", count: 2 }, shop.model.NewItem { sku: "cup", count: 1 }], 900)?
+    let second = shop.model.place(bob, [], 1500)?
+    let _ = shop.model.place(ada, [shop.model.NewItem { sku: "pot", count: 1 }], 100)?
     show("ids", "$ada $bob $first $second")
-    show("unpaid", json(shop.unpaid(500)?))
-    show("card", json(shop.card(first)?))
-    show("none", json(shop.card(99)?))
-    show("by email", json(shop.by_email("bob@x")?))
-    show("search", json([o.id for o in shop.search("Bob's", .None)?]))
-    show("search all", "${shop.search("", .None)?.len()}")
-    show("search one", "${shop.search("", .Some("Ada"))?.len()} ${shop.search("Bob", .Some("Ada"))?.len()}")
-    show("owed", "${shop.owed(ada)?}")
-    show("pay", "${shop.pay(first)?} ${shop.pay(first)?}")
-    show("owed", "${shop.owed(ada)?}")
-    show("missing notes", "${shop.unsaid()?}")
-    if shop.Order.get(second)? is .Some(o) {
+    show("unpaid", json(shop.model.unpaid(500)?))
+    show("card", json(shop.model.card(first)?))
+    show("none", json(shop.model.card(99)?))
+    show("by email", json(shop.model.by_email("bob@x")?))
+    show("search", json([o.id for o in shop.model.search("Bob's", .None)?]))
+    show("search all", "${shop.model.search("", .None)?.len()}")
+    show("search one", "${shop.model.search("", .Some("Ada"))?.len()} ${shop.model.search("Bob", .Some("Ada"))?.len()}")
+    show("owed", "${shop.model.owed(ada)?}")
+    show("pay", "${shop.model.pay(first)?} ${shop.model.pay(first)?}")
+    show("owed", "${shop.model.owed(ada)?}")
+    show("missing notes", "${shop.model.unsaid()?}")
+    if shop.model.Order.get(second)? is .Some(o) {
         let kept = o.clone()
         kept.note = .Some("ring twice")
-        show("save", "${shop.Order.save(kept)?}")
+        show("save", "${shop.model.Order.save(kept)?}")
     }
-    show("noted", json(shop.Order.get(second)?))
-    show("missing notes", "${shop.unsaid()?}")
-    show("long", json([c.name.clone() for c in shop.long(11, " x ")?]))
-    show("long", "${shop.long(12, "x")?.len()} ${shop.long(1, " \n")?.len()}")
-    show("mean", json(shop.mean()?))
-    show("labels", json(shop.labels(1)?))
-    let twice = try { shop.Customer.add(shop.NewCustomer { name: "Again", email: "ada@x" })? } catch {
+    show("noted", json(shop.model.Order.get(second)?))
+    show("missing notes", "${shop.model.unsaid()?}")
+    show("long", json([c.name.clone() for c in shop.model.long(11, " x ")?]))
+    show("long", "${shop.model.long(12, "x")?.len()} ${shop.model.long(1, " \n")?.len()}")
+    show("mean", json(shop.model.mean()?))
+    show("labels", json(shop.model.labels(1)?))
+    let twice = try { shop.model.Customer.add(shop.model.NewCustomer { name: "Again", email: "ada@x" })? } catch {
         sql.Error.UniqueViolation => -1i64,
         _ => -2i64,
     }
     show("twice", "$twice")
     // The second line points at nothing, so the order before it is taken back too.
-    let before = shop.Order.all()?.len()
-    let half = try { shop.broken(ada)? } catch { _ => -1i64 }
-    show("all or none", "$half ${shop.Order.all()?.len() == before}")
-    show("forget", "${shop.forget("ada@x")?}")
-    show("left", "${shop.Customer.all()?.len()} ${shop.Order.all()?.len()} ${shop.Line.all()?.len()}")
+    let before = shop.model.Order.all()?.len()
+    let half = try { shop.model.broken(ada)? } catch { _ => -1i64 }
+    show("all or none", "$half ${shop.model.Order.all()?.len() == before}")
+    show("forget", "${shop.model.forget("ada@x")?}")
+    show("left", "${shop.model.Customer.all()?.len()} ${shop.model.Order.all()?.len()} ${shop.model.Line.all()?.len()}")
 }
 
 /// The database as an earlier model left it, then this one's.
 fn grow(older: str) needs { sql.Db, std.sys.Stdio } fails { sql.Error } {
     sql.exec_script(older)?
     try {
-        shop.prepare()?
-        show("grown", json(shop.Customer.all()?))
+        shop.model.prepare()?
+        show("grown", json(shop.model.Customer.all()?))
     } catch {
         bs.data.Unfit { say } => show("unfit", say),
         _ => show("unfit", "an error"),

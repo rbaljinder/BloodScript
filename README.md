@@ -27,9 +27,9 @@ table Order {
 
 type Card { id: int  country: text  total: int  paid: bool  carrier: text?  customer: Buyer  lines: [Item] }
 
-query order(which: int) -> Card? { from Order  where id == which }
+query order(id: int) -> Card? { from Order  where Order.id == id }
 
-change pay(which: int) -> bool { update Order { paid = true } where id == which && !paid }
+change pay(id: int) -> bool { update Order { paid = true } where Order.id == id && !paid }
 ```
 
 **`carrier.rules.bs`**: a decision, read from top to bottom.
@@ -85,8 +85,11 @@ route incoming {
 ```
 
 One set of types and expressions runs through all four, so a column that is renamed is an error at its place in the page
-that shows it. Each is ordinary Blood once compiled: Blood code calls `shop.order(7)?`, `carrier.carrier(parcel)` or
-`site.OneProps { order }.html()`.
+that shows it.
+
+**From Blood** each file is a namespace, called what the file is without its `.bs`: `shop.model.order(7)?`, `carrier.rules.carrier(parcel)`,
+`site.page.OneProps { order }.html()`, `orders.route.run()?`. So `books.model.bs`, `books.rules.bs` and `books.page.bs` may stand side by side.
+In a `.bs` file that imports another its names go by themselves, `order(7)`.
 
 **And the other way.** A type or a function written in Blood is named where it is used, with as much of it as is read:
 
@@ -126,11 +129,13 @@ door, so `bs` is the way to start.
   changed anything, `-> bool`. Where the rest must not be done unless the first of it was, that one says so:
 
   ```
-  change put(which: int, what: int, many: int, cents: int) -> bool {
-    update Product { left = left - many } where id == what && left >= many else stop
-    add Line { order = which  product = what  count = many  cost = cents }
+  change put(id: int, what: int, count: int, cost: int) -> bool {
+    update Product { left = left - count } where Product.id == what && left >= count else stop
+    add Line { order = id  product = what  count = count  cost = cost }
   }
   ```
+- What is passed in may be called what a column is. The column is then `Order.id`, held to `id`, and in `{ email = email }` the first is the
+  column. Anywhere a bare `id` could be either it is refused, as is `id == id`. `sort Order.total` and the like may always be written out.
 - There is no type for a date or a time yet: `created: text`, or an `int`, until there is.
 - A table of another file cannot be queried from this one yet; its queries and changes can be called.
 
@@ -207,7 +212,7 @@ function that reaches outside), and `log`. A flow sends as often as it likes, an
 A gathered message is in the database until the rest have come, and a key is known for as long as you say, so neither is lost with a
 worker. There is no circuit breaker, throttle or resequencer yet.
 
-An app may be flows and nothing else: `flows.run()` goes on, and `flows.once()` handles what is waiting and returns. Or a file of routes
+An app may be flows and nothing else: `after.flow.run()` goes on, and `after.flow.once()` handles what is waiting and returns. Or a file of routes
 imports them, and they run beside its pages.
 
 **What it promises.** Everything goes through a table in the app's own database. A message is handled in one transaction with
@@ -231,7 +236,7 @@ provide { bs.kafka.Lib, bs.kafka.With([
     ("sasl.mechanism", "SCRAM-SHA-512"),
     ("sasl.username", name),
     ("sasl.password", secret),
-]) } { orders.run()? }
+]) } { orders.route.run()? }
 ```
 
 It needs `librdkafka` with its headers (`apt-get install librdkafka-dev`) and a few lines in `package.blood`, which `bs` gives you
@@ -341,7 +346,7 @@ others with `bs.http.With([("PAYMENTS_KEY", "…")])`. Another database is opene
 let keys = bs.http.from_env(["PAYMENTS_KEY"])?
 provide { sql.sqlite.Open("old.db", …) } {
   provide { bs.base.As("old"), bs.http.With(keys) } {
-    provide { sql.pg.Pooled(pool) } { api.run(port, cores)? }
+    provide { sql.pg.Pooled(pool) } { api.web.run(port, cores)? }
   }
 }
 ```
@@ -420,7 +425,7 @@ flow receipt from topic "paid" as id: int
 The need goes up through every file that has this one, to the app's `run`. `main` provides it one way, and does not compile without:
 
 ```
-provide { …, post.Folder("receipts") } { … api.run(port, cores)? }
+provide { …, post.Folder("receipts") } { … api.web.run(port, cores)? }
 ```
 
 A test provides another, which keeps the letters to be read: [`examples/store/after_tests.blood`](examples/store/after_tests.blood), run with
@@ -615,7 +620,15 @@ folder or one above, up to the app's own.
 **The words.** A line is `GROUP WORD = what follows`, and the comment over it is its description. A slot is `name:KIND`, where a kind
 is `name`, `expr`, `type`, `params`, `attrs` or a block `{group}`, which `name:->{group}` lets be written along arrows too, `-> one -> two`; `[…]` is optional; anything else is written as it stands. The word
 `_` is any word, and a line with no word is a statement that is only a value. `import`, `type`, `use` and `fn` are in every
-language already.
+language already. Between the fields of a `type` or a `table`, and the `key = value` pairs of a row, a comma may stand or not.
+
+What somebody would write from habit can be answered with what is written here, in a line of its own:
+
+```
+instead input, textbox: "a field is its name and its type: `email: text \"Your email\"`"
+```
+
+`and`, `null`, `string`, `for` and the like are answered so in every language.
 
 **What they are written as.** `write WORD as page`, `model`, `rules`, `flow` or `route`, in the order they need each other, or
 `write WORD as blood`, which is for what none of them says. Inside:
@@ -652,11 +665,11 @@ write price as blood {
 write over as blood { if sum > $limit { sum += $adds } }
 ```
 
-`price total Basket = it.sum + tax(it.sum) { over 100 twice(len(it.name)) }` is then `shop.total` for any Blood in the app. A type is
+`price total Basket = it.sum + tax(it.sum) { over 100 twice(len(it.name)) }` in `shop.price.bs` is then `shop.price.total` for any Blood in the app. A type is
 written as Blood's, and a value as Blood that means what it does elsewhere: `len` counts characters, `/` gives a number. A function or
 a type that is not there is said with its column. The rest Blood types itself, once the app is built or checked, and what it says is
 said of the line in your file. Blood's own holes have two `$`: `"$$sum of $name"`. A `.bs` file that imports this one has its types
-and `fn`s; it reaches what the template wrote by `use total(it: Basket) -> int from "shop.total"`.
+and `fn`s; it reaches what the template wrote by `use total(it: Basket) -> int from "shop.price.total"`.
 
 ```sh
 bs expand contact.form.bs                    # what it is written as, to read

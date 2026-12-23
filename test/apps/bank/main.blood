@@ -32,8 +32,8 @@ pub fn main() -> u8 {
 }
 
 fn serve(port: u16) needs { std.sys.Host, std.tasks.Tasks, sql.Db, http.Client, bs.http.Keys } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
-    till.prepare()?
-    front.run(port, 4)?
+    till.model.prepare()?
+    front.web.run(port, 4)?
 }
 
 fn gone(say: str) -> u8 needs { std.sys.Stdio } {

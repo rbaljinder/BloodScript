@@ -4,16 +4,16 @@ table Order  { by: Person  place: text  state: text = "open" }
 type Customer { id: int  name: text  email: text }
 type Kept { id: int  place: text  state: text }
 
-query person(who: int) -> Person? { from Person  where id == who }
-query by_email(address: text) -> Person? { from Person  where email == address }
-query customer_by(which: int) -> Customer? { from Person  where id == which }
+query person(id: int) -> Person? { from Person  where Person.id == id }
+query by_email(email: text) -> Person? { from Person  where Person.email == email }
+query customer_by(id: int) -> Customer? { from Person  where Person.id == id }
 query search(like: text) -> [Customer] { from Person  where has(name, like)  sort id }
 query orders_of(who: int, only: text?) -> [Kept] { from Order  where by.id == who  where only ? state == only : true  sort id }
-query order_of(which: int, who: int) -> Kept? { from Order  where id == which && by.id == who }
+query order_of(id: int, who: int) -> Kept? { from Order  where Order.id == id && by.id == who }
 
-change join_in(called: text, address: text, works: bool, kept: secret) -> int { add Person { name = called  email = address  staff = works  secret = kept } }
-change set_name(which: int, to: text) { update Person { name = to } where id == which }
-change set_place(which: int, to: text) -> bool { update Order { place = to } where id == which }
-change set_state(which: int, to: text) { update Order { state = to } where id == which }
-change open(who: int, to: text) -> int { add Order { by = who  place = to } }
-change remove(which: int) { remove Order where id == which }
+change join_in(name: text, email: text, staff: bool, secret: secret) -> int { add Person { name = name  email = email  staff = staff  secret = secret } }
+change set_name(id: int, name: text) { update Person { name = name } where Person.id == id }
+change set_place(id: int, place: text) -> bool { update Order { place = place } where Order.id == id }
+change set_state(id: int, state: text) { update Order { state = state } where Order.id == id }
+change open(by: int, place: text) -> int { add Order { by = by  place = place } }
+change remove(id: int) { remove Order where Order.id == id }

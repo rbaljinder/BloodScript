@@ -41,7 +41,7 @@ pub struct Template { name: str, text: str }
 @derive(Eq)
 pub struct Own { name: str, blood: str = "", stays: bool = false }
 
-/// `say` is what the command does, for its help. `make` has a file as typed, its name, its path, and whether it is the
+/// `say` is what the command does, for its help. `make` has a file as typed, its name without its kind, its path, and whether it is the
 /// file that was asked for and not one it imports. It answers with files, each a path in DIR and what is in it.
 pub struct Forms { say: str, make: fn(bs.code.Code, str, str, bool) -> Vec<(str, str)> }
 
@@ -56,6 +56,26 @@ pub struct Runtime {
     c: Vec<str> = []
     asks: Option<Ask> = .None
 }
+
+/// `carrier.rules.bs` is of the kind `rules`; `hello.bs`, a script, has none.
+pub fn kind_of(path: str) -> str {
+    if !path.ends_with(".bs") { return "" }
+    let name = path[0..path.len() - 3]
+    let from: u64 = 0
+    for i in 0..name.len() { if name.byte(i) == '/' || name.byte(i) == '.' { from = i + 1 } }
+    if from == 0 || name.byte(from - 1) == '/' { "" } else { name[from..name.len()].clone() }
+}
+
+/// `pages/listing.page.bs` is `listing`, and so is `listing.page`.
+pub fn stem(path: str) -> str {
+    let from: u64 = 0
+    for i in 0..path.len() { if path.byte(i) == '/' { from = i + 1 } }
+    let to = path.find_from(".", from) ?? path.len()
+    path[from..to].clone()
+}
+
+/// What Blood calls a file: `listing.page` for `pages/listing.page.bs`, so `books.model.bs` and `books.page.bs` are two.
+pub fn space_of(path: str) -> str { "${stem(path)}.${kind_of(path)}" }
 
 /// What an app's `package.blood` has to have in it for a runtime, and what is said when it has not.
 pub struct Ask {

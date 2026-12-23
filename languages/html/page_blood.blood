@@ -243,9 +243,9 @@ fn Page.draw_each(p: Page, mut d: Draw, n: u64) {
         d.depth += 1
         from = "list${n}_"
     }
-    let index = if p.c.slot(n, 1) is .Name(s) { bs.code.blood_name(p.c.tree.text(s)) } else { "" }
+    let index = if p.c.slot(n, 1) is .Name(s) { p.c.local(p.c.tree.text(s)) } else { "" }
     if !index.is_empty() { d.line("let count${n}_: i64 = 0") }
-    let item = if p.c.slot(n, 0) is .Name(s) { bs.code.blood_name(p.c.tree.text(s)) } else { "_" }
+    let item = if p.c.slot(n, 0) is .Name(s) { p.c.local(p.c.tree.text(s)) } else { "_" }
     d.line("for $item in $from {")
     d.depth += 1
     if !index.is_empty() {

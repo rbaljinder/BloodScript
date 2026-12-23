@@ -25,15 +25,15 @@ type Item { sku: text  count: int }
 type Card { id: int  country: text  total: int  paid: bool  carrier: text?  customer: Buyer  lines: [Item] }
 
 query orders() -> [Card] { from Order  sort id down  limit 50 }
-query order(which: int) -> Card? { from Order  where id == which }
-query customer(address: text) -> Customer? { where email == address }
-query stock(what: text) -> Stock? { where sku == what }
+query order(id: int) -> Card? { from Order  where Order.id == id }
+query customer(email: text) -> Customer? { where Customer.email == email }
+query stock(sku: text) -> Stock? { where Stock.sku == sku }
 
-change place(who: int, land: text, sum: int, by: text, items: [Item]) -> int {
-  add Order as placed { customer = who  country = land  total = sum  carrier = by }
+change place(who: int, country: text, total: int, carrier: text, items: [Item]) -> int {
+  add Order as placed { customer = who  country = country  total = total  carrier = carrier }
   each item in items { add Line { order = placed  sku = item.sku  count = item.count } }
 }
-change register(called: text, address: text) -> int { add Customer { name = called  email = address } }
-change pay(which: int) -> bool { update Order { paid = true } where id == which && !paid }
-change stocked(what: text) { add Stock { sku = what } }
-change take(what: text, many: int) { update Stock { left = left - many } where sku == what }
+change register(name: text, email: text) -> int { add Customer { name = name  email = email } }
+change pay(id: int) -> bool { update Order { paid = true } where Order.id == id && !paid }
+change stocked(sku: text) { add Stock { sku = sku } }
+change take(sku: text, count: int) { update Stock { left = left - count } where Stock.sku == sku }

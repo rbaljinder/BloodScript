@@ -6,16 +6,16 @@ fn show(what: str, v: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$w
 fn steps(older: str) needs { sql.Db, std.sys.Stdio } fails { sql.Error } {
     if !older.is_empty() { sql.exec_script(older)? }
     try {
-        for s in people.unprepared()? { show("would", s) }
-        people.prepare()?
-        show("left", "${people.unprepared()?.len()}")
-        show("people", std.json.encode(people.all()?))
-        show("visits", std.json.encode(people.visits()?))
-        show("under", "${people.under("ada@x")?}")
-        let one = people.Person.add(people.NewPerson { full: "New", mail: "new@x" })?
-        people.admit("Plain", "plain@x")?
-        show("added", "${people.Person.get(one)? is .Some(_)} ${std.text.join(["${p.years}" for p in people.all()?], " ")}")
-        let twice = try { people.Person.add(people.NewPerson { full: "Again", mail: "new@x" })? } catch { _ => -1i64 }
+        for s in people.model.unprepared()? { show("would", s) }
+        people.model.prepare()?
+        show("left", "${people.model.unprepared()?.len()}")
+        show("people", std.json.encode(people.model.all()?))
+        show("visits", std.json.encode(people.model.visits()?))
+        show("under", "${people.model.under("ada@x")?}")
+        let one = people.model.Person.add(people.model.NewPerson { full: "New", mail: "new@x" })?
+        people.model.admit("Plain", "plain@x")?
+        show("added", "${people.model.Person.get(one)? is .Some(_)} ${std.text.join(["${p.years}" for p in people.model.all()?], " ")}")
+        let twice = try { people.model.Person.add(people.model.NewPerson { full: "Again", mail: "new@x" })? } catch { _ => -1i64 }
         show("twice", "$twice")
     } catch {
         bs.data.Unfit { say } => {
