@@ -1,0 +1,99 @@
+/** What a file is called, and what that makes it to the others and to Blood. */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { compiler } from '../bs.mjs';
+import { ROOT, work } from './fixtures.mjs';
+
+const bs = compiler();
+const put = (dir, files) => {
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+};
+const said = (dir, ...words) => {
+  const { status, stdout, stderr } = spawnSync(bs, words, { cwd: dir, encoding: 'utf8' });
+  return { status, all: stdout + stderr };
+};
+
+test('files of several kinds share a name, and a value has it too', () => {
+  const dir = work('one-name');
+  for (const f of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'starter', f), join(dir, f));
+  put(dir, {
+    'books.model.bs': `table Book { title: text, price: int }
+query books() -> [Book] { from Book  sort Book.title }
+query book(id: int) -> Book? { from Book  where Book.id == id }
+change add_book(title: text, price: int) -> int { add Book { title = title, price = price } }
+`,
+    'books.rules.bs': `import "books.model.bs"
+rules shelf(book: Book) -> text {
+  when book.price > 1000 then "glass"
+  otherwise "open"
+}
+`,
+    'books.page.bs': `import "books.model.bs"
+import "books.rules.bs"
+component Shelf(books: [Book]) { ul { each book in books by book.id { li { "{book.title}: {shelf(book)}" } } } }
+`,
+    'books.flow.bs': `import "books.model.bs"
+flow dusted from queue "dust" as id: int -> given books = book(id) -> log books.title
+`,
+    // Blood of the app's own under the same first name, and locals that have it as well.
+    'books.blood': 'namespace books\n\npub fn loud(books: str) -> str { "$books!" }\n',
+    'more.rules.bs': 'use loud(books: text) -> text from "books.loud"\nfn heard(books: text) -> text = loud(loud(books))\n',
+    'main.blood': `namespace app
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            provide { sql.sqlite.Open("books.db", sql.sqlite.OpenOptions { trusted: true }) } { shown()? }
+            0
+        } catch { _ => 1 }
+    }
+}
+
+fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
+    books.model.prepare()?
+    let id = books.model.add_book("Emma", 1200)?
+    books.model.add_book("Ada", 900)?
+    let all = books.model.books()?
+    std.sys.Stdio.eprintln(books.page.ShelfProps { books: all.clone() }.html().to_str() ?? "")
+    if books.model.book(id)? is .Some(b) { std.sys.Stdio.eprintln("\${books.rules.shelf(b)} \${more.rules.heard(b.title)}") }
+}
+`,
+  });
+  const ran = said(dir, 'run');
+  assert.equal(ran.status, 0, ran.all);
+  assert.match(ran.all, /<li>Ada: open<\/li><li>Emma: glass<\/li>/);
+  assert.match(ran.all, /^glass Emma!!$/m);
+  for (const kind of ['model', 'rules', 'page', 'flow'])
+    assert.match(readFileSync(join(dir, `gen/books.${kind}.blood`), 'utf8'), new RegExp(`^namespace books\\.${kind};?`, 'm'));
+  // What goes wrong in one of them is said of that one.
+  writeFileSync(join(dir, 'books.rules.bs'), 'import "books.model.bs"\nrules shelf(book: Book) -> text { otherwise book.titel }\n');
+  assert.match(said(dir, 'check').all, /^books\.rules\.bs:2:\d+: Book has no `titel`; did you mean title\?/m);
+});
+
+test('two files that would be one namespace are refused by both names', () => {
+  const dir = work('two-of-one');
+  for (const f of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'starter', f), join(dir, f));
+  put(dir, {
+    'shop.rules.bs': 'fn a() -> int = 1\n',
+    'old/shop.rules.bs': 'fn b() -> int = 1\n',
+    'main.blood': 'namespace app\n\npub fn main() { }\n',
+  });
+  const { status, all } = said(dir, 'check');
+  assert.notEqual(status, 0);
+  assert.match(all, /shop\.rules\.bs: this and (old\/)?shop\.rules\.bs would both be `shop\.rules`: give one of them another name/);
+});
+
+test('a file may be called what is known of what arrived', () => {
+  const dir = work('message-name');
+  put(dir, {
+    'message.rules.bs': 'fn a() -> int = 1\n',
+    'late.flow.bs': 'import "message.rules.bs"\nflow b every 1h -> log "{a()} {message.correlation}"\n',
+  });
+  assert.match(said(dir, 'blood', 'late.flow.bs').all, /message\.rules\.a\(\)/);
+});

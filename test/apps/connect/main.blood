@@ -17,7 +17,7 @@ pub fn main() -> u8 {
         }
         try {
             provide { sql.sqlite.Open("wires.db", sql.sqlite.OpenOptions {}), bs.kafka.With(settings), bs.kafka.Lib, bs.sqs.As(account) } {
-                if word == "once" { wires.once()? } else { wires.run()? }
+                if word == "once" { wires.flow.once()? } else { wires.flow.run()? }
             }
             0
         } catch {

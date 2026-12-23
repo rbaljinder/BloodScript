@@ -13,9 +13,9 @@ pub fn main() -> u8 {
         try {
             let keys = bs.http.from_env(["PAYMENTS_KEY"])?
             provide { bs.http.With(keys), sql.sqlite.Open(std.sys.Env.var("DATABASE") ?? "app.db", sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } {
-                shop.prepare()?
-                if shop.people()?.is_empty() { first()? }
-                api.run(port, cores)?
+                shop.model.prepare()?
+                if shop.model.people()?.is_empty() { first()? }
+                api.route.run(port, cores)?
             }
             0
         } catch {
@@ -29,7 +29,7 @@ pub fn main() -> u8 {
 fn first() needs { sql.Db, std.sys.Env, std.sys.Random } fails { sql.Error, bs.route.Failed } {
     let .Some(email) = std.sys.Env.var("LEAD") else { return }
     let .Some(password) = std.sys.Env.var("PASSWORD") else { return }
-    let _ = shop.join_in(email, "Ada", true, bs.web.secret(password)?)?
+    let _ = shop.model.join_in(email, "Ada", true, bs.web.secret(password)?)?
 }
 
 fn gone(say: str) -> u8 needs { std.sys.Stdio } {

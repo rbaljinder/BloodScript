@@ -53,7 +53,7 @@ fn forms_of(all: Vec<Dsl>, x: bs.code.Brought, asked: bool) -> Vec<(str, str)> {
         let make = f.make
         let made: Vec<(str, str)> = []
         // Copied to be kept, as what a compile answers with is.
-        for one in make(x.code, x.name, x.file, asked) { made.push((one.0.clone(), one.1.clone())) }
+        for one in make(x.code, stem(x.file), x.file, asked) { made.push((one.0.clone(), one.1.clone())) }
         return made
     }
     []
@@ -133,13 +133,18 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
             if files.done[at].kind != verb && !files.done[at].also.any({ y => y.kind == verb }) { fail Wrong { say: "$file: nothing in this is written in `$verb`" } }
             let dir = args[2].clone()
             std.sys.Fs.make_dir_all("$dir/blood")?
+            let wrote: Vec<(str, str)> = []
             for x in files.done {
                 std.sys.write_text("$dir/blood/${x.name}.blood", blood_of(x))?
                 // A language of one's own may write its page after its model.
                 let parts: Vec<bs.code.Brought> = [x.clone()]
                 for y in x.also { parts.push(y.clone()) }
                 for i in 0..parts.len() {
-                    for made in forms_of(all, parts[i], x.file == file && i == 0) { std.sys.write_text("$dir/${made.0}", made.1)? }
+                    for made in forms_of(all, parts[i], x.file == file && i == 0) {
+                        for y in wrote { if y.0 == made.0 && y.1 != x.file { fail Wrong { say: "${x.file}: this and ${y.1} would both be written as ${made.0}: give one of them another name" } } }
+                        wrote.push((made.0.clone(), x.file.clone()))
+                        std.sys.write_text("$dir/${made.0}", made.1)?
+                    }
                 }
             }
         } else {

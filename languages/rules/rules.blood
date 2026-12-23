@@ -26,6 +26,8 @@ const WORDS: str = """
 
     // What is answered when nothing above holds.
     rule otherwise = answer:expr [because why:expr]
+
+    instead if, case, switch, match: "write `when total > 100 then 5`, and `otherwise` last"
     """
 
 /// `carrier_why` answers with a `CarrierWhy`.

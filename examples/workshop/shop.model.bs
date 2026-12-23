@@ -30,12 +30,12 @@ type Used { id: int  count: int  cost: int  part: Piece }
 type Card { id: int  fault: text  urgent: bool  state: text  labour: int  taken_off: int  paid: bool
   bike: Ridden  lines: [Used] }
 
-query person(who: int) -> Person? { from Person  where id == who }
-query by_email(address: text) -> Person? { from Person  where email == address }
+query person(id: int) -> Person? { from Person  where Person.id == id }
+query by_email(email: text) -> Person? { from Person  where Person.email == email }
 query people() -> [Person] { from Person  sort name }
 
-query customer(number: text) -> Customer? { from Customer  where phone == number }
-query card(which: int) -> Card? { from Job  where id == which }
+query customer(phone: text) -> Customer? { from Customer  where Customer.phone == phone }
+query card(id: int) -> Card? { from Job  where Job.id == id }
 query parts_cost(which: int) -> int { from Line  where job.id == which  sum cost }
 query visits(who: int) -> int { from Job  where bike.customer.id == who && state == "done"  count }
 
@@ -48,33 +48,33 @@ query board(only: text?) -> [Card] {
 }
 
 query parts() -> [Part] { from Part  sort name }
-query part(code: text) -> Part? { from Part  where sku == code }
+query part(sku: text) -> Part? { from Part  where Part.sku == sku }
 query running_out() -> [Part] { from Part  where left < least && !coming }
 
-change meet(number: text, called: text) -> int { add Customer { phone = number  name = called } }
+change meet(phone: text, name: text) -> int { add Customer { phone = phone  name = name } }
 
-change book(who: int, ride: text, wrong: text, soon: bool) -> int {
-  add Bike as it { customer = who  what = ride }
-  add Job { bike = it  fault = wrong  urgent = soon }
+change book(who: int, what: text, fault: text, urgent: bool) -> int {
+  add Bike as it { customer = who  what = what }
+  add Job { bike = it  fault = fault  urgent = urgent }
 }
 
 // Nothing of it is done when there are not so many left.
-change use_part(which: int, piece: int, many: int, each: int) -> bool {
-  update Part { left = left - many } where id == piece && left >= many else stop
-  add Line { job = which  part = piece  count = many  cost = each * many }
+change use_part(job: int, piece: int, count: int, each: int) -> bool {
+  update Part { left = left - count } where id == piece && left >= count else stop
+  add Line { job = job  part = piece  count = count  cost = each * count }
 }
 
-change quote(which: int, work: int, off: int) -> bool {
-  update Job { state = "quoted"  labour = work  taken_off = off } where id == which && state == "new"
+change quote(id: int, labour: int, taken_off: int) -> bool {
+  update Job { state = "quoted"  labour = labour  taken_off = taken_off } where Job.id == id && state == "new"
 }
-change answered(which: int, says: text) -> bool { update Job { state = says } where id == which && state == "quoted" }
-change finish(which: int) -> bool { update Job { state = "done" } where id == which && state == "agreed" }
+change answered(id: int, says: text) -> bool { update Job { state = says } where Job.id == id && state == "quoted" }
+change finish(id: int) -> bool { update Job { state = "done" } where Job.id == id && state == "agreed" }
 
-change sell(code: text, called: text, cents: int) -> int { add Part { sku = code  name = called  price = cents } }
-change pay(which: int) -> bool { update Job { paid = true } where id == which && state == "done" }
-change ordered(piece: int) { update Part { coming = true } where id == piece }
-change stock(code: text, many: int) -> bool { update Part { left = left + many  coming = false } where sku == code }
+change sell(sku: text, name: text, price: int) -> int { add Part { sku = sku  name = name  price = price } }
+change pay(id: int) -> bool { update Job { paid = true } where Job.id == id && state == "done" }
+change ordered(id: int) { update Part { coming = true } where Part.id == id }
+change stock(sku: text, count: int) -> bool { update Part { left = left + count  coming = false } where Part.sku == sku }
 
-change hire(address: text, called: text, leads: bool, kept: secret) -> int {
-  add Person { email = address  name = called  lead = leads  secret = kept }
+change hire(email: text, name: text, lead: bool, secret: secret) -> int {
+  add Person { email = email  name = name  lead = lead  secret = secret }
 }

@@ -29,13 +29,13 @@ query unpaid(least: int) -> [Card] {
   limit 20
 }
 
-query card(which: int) -> Card? {
+query card(id: int) -> Card? {
   from Order
-  where id == which
+  where Order.id == id
   let size = len(lines)
 }
 
-query by_email(address: text) -> Customer? { where email == address }
+query by_email(email: text) -> Customer? { where Customer.email == email }
 
 // Whose orders, when that is asked, and whose they are not.
 query search(word: text, only: text?) -> [Order] {
@@ -51,7 +51,7 @@ change place(who: int, items: [NewItem], total: int) -> int {
   each item in items { add Line { order = order  sku = item.sku  count = item.count } }
 }
 
-change pay(which: int) -> bool { update Order { paid = true } where id == which && !paid }
+change pay(id: int) -> bool { update Order { paid = true } where Order.id == id && !paid }
 
 change forget(address: text) -> bool {
   remove Line where order.customer.email == address

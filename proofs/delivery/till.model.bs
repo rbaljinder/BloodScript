@@ -2,13 +2,13 @@ table Bill { cents: int  times: int }
 table Told { bill: int }
 table Lost { bill: int }
 
-query bill(which: int) -> Bill? { from Bill  where id == which }
-query times(which: int) -> int { from Bill  where id == which  sum times }
-query told(which: int) -> int { from Told  where bill == which  count }
-query lost(which: int) -> int { from Lost  where bill == which  count }
+query bill(id: int) -> Bill? { from Bill  where Bill.id == id }
+query times(id: int) -> int { from Bill  where Bill.id == id  sum times }
+query told(id: int) -> int { from Told  where Told.bill == id  count }
+query lost(id: int) -> int { from Lost  where Lost.bill == id  count }
 
-change owe(sum: int) -> int { add Bill { cents = sum  times = 0 } }
-change raise(which: int) { update Bill { cents = cents + 1 } where id == which }
-change settle(which: int) { update Bill { times = times + 1 } where id == which }
-change tell(which: int) { add Told { bill = which } }
-change lose(which: int) { add Lost { bill = which } }
+change owe(cents: int) -> int { add Bill { cents = cents  times = 0 } }
+change raise(id: int) { update Bill { cents = cents + 1 } where Bill.id == id }
+change settle(id: int) { update Bill { times = times + 1 } where Bill.id == id }
+change tell(id: int) { add Told { bill = id } }
+change lose(id: int) { add Lost { bill = id } }

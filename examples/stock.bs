@@ -5,10 +5,10 @@ import "directory.page.bs"
 
 if args.len() != 1 { stop("usage: stock.bs VEHICLES.json")? }
 
-let all = std.json.decode<Vec<directory.Item>>(read(args[0])?)?
-let open: Vec<directory.Item> = [v.clone() for v in all if !v.sold]
+let all = std.json.decode<Vec<directory.page.Item>>(read(args[0])?)?
+let open: Vec<directory.page.Item> = [v.clone() for v in all if !v.sold]
 let total: i64 = 0
 for v in open { total += v.price }
 
-let page = directory.DirectoryProps { title: "On the lot, ${shop.money(total * 100, "USD")} in all", items: open }.html()
+let page = directory.page.DirectoryProps { title: "On the lot, ${shop.money(total * 100, "USD")} in all", items: open }.html()
 say("<!doctype html><title>Stock</title>${page.to_str()?}")

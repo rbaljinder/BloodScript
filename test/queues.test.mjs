@@ -60,9 +60,9 @@ for (const kind of ['sqlite', 'postgres']) {
       'split: tea',
       'tick: tick',
       'done queue:orders 3',
-      'done route:till_routes.first 2',
-      'done route:till_routes.second 2',
-      'done route:till_routes.tick 1',
+      `done route:till_routes.${how}.first 2`,
+      `done route:till_routes.${how}.second 2`,
+      `done route:till_routes.${how}.tick 1`,
       'ready queue:late 2',
     ];
     assert.deepEqual(say('show'), want);
@@ -80,7 +80,7 @@ for (const kind of ['sqlite', 'postgres']) {
     const { say } = fresh();
     say('put', 'orders', 'k', order('flaky', 1, ['tea', 1]));
     say('once');
-    assert.deepEqual(say('show'), ['tick: tick', 'done route:till_routes.tick 1', 'ready queue:orders 1'], 'no sale, no message');
+    assert.deepEqual(say('show'), ['tick: tick', `done route:till_routes.${how}.tick 1`, 'ready queue:orders 1'], 'no sale, no message');
     say('wait');
     say('once');
     const after = say('show');

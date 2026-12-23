@@ -109,7 +109,7 @@ test('in from Kafka, out to Kafka, SQS and HTTP, each once', { skip }, async () 
   assert.deepEqual(mine((await app(cwd)).stderr), [], 'nothing is read twice');
   const sent = got.filter((g) => g.of === `${run}-c`);
   assert.equal(sent.length, 1);
-  assert.match(sent[0].id, /^kafka:wires\.arrives:orders-in:\d:\d+\.3$/);
+  assert.match(sent[0].id, /^kafka:wires\.route\.arrives:orders-in:\d:\d+\.3$/);
   // Kafka's own client reads what was written, with its key and headers.
   const seen = await tool('kafka-console-consumer', [
     '--topic',
@@ -188,7 +188,7 @@ test('what was rolled back in Kafka is not read, and what follows it is', { skip
       .sort(),
     ['after', 'kept', 'last'].map((c) => `${run}-${c} from nowhere`),
   );
-  assert.doesNotMatch(said.stderr, /wires\.arrives .*this is no Order/);
+  assert.doesNotMatch(said.stderr, /wires\.route\.arrives .*this is no Order/);
   await produce([`source:x\tk\t${order('later')}`]);
   assert.match((await app(cwd)).stderr, new RegExp(`${run}-later from x`));
 });

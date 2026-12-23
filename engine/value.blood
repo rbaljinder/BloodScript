@@ -174,7 +174,7 @@ pub fn Code.when(p: Code, e: u64) -> str {
 pub fn Code.blood_params(p: Code, params: Vec<Field>) -> str {
     let out: Vec<str> = []
     for x in params {
-        if !p.unseen(x.ty) { out.push("${blood_name(x.name)}: ${p.blood_ty(x.ty)}") }
+        if !p.unseen(x.ty) { out.push("${p.local(x.name)}: ${p.blood_ty(x.ty)}") }
     }
     std.text.join(out, ", ")
 }

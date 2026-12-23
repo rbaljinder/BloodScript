@@ -111,7 +111,7 @@ write price as page { component $Name(it: $of) { p { "$name: {$name(it)}" } } }
   assert.equal(stderr, '');
   assert.equal(stdout.match(/^namespace /gm).length, 1);
   assert.equal(stdout.match(/pub struct Basket /g).length, 1);
-  assert.match(stdout, /tax\.tax\(/);
+  assert.match(stdout, /tax\.rules\.tax\(/);
 });
 
 test('a page of one has its React twin', () => {
@@ -187,16 +187,16 @@ price total Basket = it.sum + tax(it.sum) named "a \\"$5\\"" {
   // What a template wrote is Blood, so a file that imports the source reaches it as it reaches any Blood.
   put(
     'till.rules.bs',
-    'import "shop.price.bs"\nuse total(it: Basket) -> int from "shop.total"\nrules size(b: Basket) -> text {\n  when total(b) > 100 then "big"\n  otherwise "small"\n}\n',
+    'import "shop.price.bs"\nuse total(it: Basket) -> int from "shop.price.total"\nrules size(b: Basket) -> text {\n  when total(b) > 100 then "big"\n  otherwise "small"\n}\n',
   );
   put(
     'main.blood',
     `namespace shoptill
 pub fn main() -> u8 {
     provide { std.sys.Host } {
-        for b in [shop.Basket { sum: 120, name: "naïve" }, shop.Basket { sum: 50, name: "tea" }] {
-            let line = shop.total_line(b)
-            std.sys.Stdio.eprintln("$\{line.sum} $\{line.said} $\{shop.total_named} $\{till.size(b)}")
+        for b in [shop.price.Basket { sum: 120, name: "naïve" }, shop.price.Basket { sum: 50, name: "tea" }] {
+            let line = shop.price.total_line(b)
+            std.sys.Stdio.eprintln("$\{line.sum} $\{line.said} $\{shop.price.total_named} $\{till.rules.size(b)}")
         }
     }
     0

@@ -3,11 +3,11 @@ namespace brochure
 
 pub fn main() -> u8 {
     provide { std.sys.Host } {
-        let car = listing.Vehicle {
+        let car = listing.page.Vehicle {
             id: 1, title: "Leaf", year: 2021, priceCents: 990000, currency: "EUR", mileage: 21000,
             rating: .None, note: .None, features: ["Electric"], photos: [],
         }
-        let page = listing.ListingProps { vehicle: car, saved: false }.html()
+        let page = listing.page.ListingProps { vehicle: car, saved: false }.html()
         try {
             std.sys.Stdio.write_out("<!doctype html><title>Stock</title>")?
             std.sys.Stdio.write_out(page.view_of())?

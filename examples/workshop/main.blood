@@ -10,9 +10,9 @@ pub fn main() -> u8 {
         let cores = std.tasks.Tasks.width()
         try {
             provide { sql.sqlite.Open(std.sys.Env.var("DATABASE") ?? "app.db", sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } {
-                shop.prepare()?
-                if shop.people()?.is_empty() { first()? }
-                front.run(port, cores)?
+                shop.model.prepare()?
+                if shop.model.people()?.is_empty() { first()? }
+                front.route.run(port, cores)?
             }
             0
         } catch {
@@ -26,7 +26,7 @@ pub fn main() -> u8 {
 fn first() needs { sql.Db, std.sys.Env, std.sys.Random } fails { sql.Error, bs.route.Failed } {
     let .Some(email) = std.sys.Env.var("LEAD") else { return }
     let .Some(password) = std.sys.Env.var("PASSWORD") else { return }
-    let _ = shop.hire(email, "Ada", true, bs.web.secret(password)?)?
+    let _ = shop.model.hire(email, "Ada", true, bs.web.secret(password)?)?
 }
 
 fn gone(say: str) -> u8 needs { std.sys.Stdio } {

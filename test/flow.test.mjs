@@ -81,26 +81,26 @@ test('writes to and takes from a broker', () => {
     'same.flow.bs',
     'flow a from kafka "in" as it: int -> given it > 0 -> to sqs "out" with it key="{it}" -> to kafka "out" after 1m\nflow b from sqs "in" as it: int retry 2 after 1m -> to http "https://example.com/{it}" with it\n',
   );
-  assert.match(flow, /bs\.kafka\.take\("same\.a", "in"\)/);
+  assert.match(flow, /bs\.kafka\.take\("same\.flow\.a", "in"\)/);
   assert.match(flow, /"out:http" => bs\.http\.send\(message_\)\?/);
 });
 
 test('takes how often it runs for one thing, and how soon it tries again for another', () => {
   const said = blood('t.flow.bs', 'flow t every 1h retry 7 after 30s -> log "x"');
-  assert.match(said, /bs\.route\.timer\("t\.t", 3600000\)/);
-  assert.match(said, /"route:t\.t" => \(7, 30000\)/);
+  assert.match(said, /bs\.route\.timer\("t\.flow\.t", 3600000\)/);
+  assert.match(said, /"route:t\.flow\.t" => \(7, 30000\)/);
 });
 
 test('is one app with the routes of a file that imports it, and not the other way about', () => {
   put('later.flow.bs', 'flow sent from topic "sent" as id: int -> log "{id}"\nflow q from queue "q" as id: int -> log "{id}"\n');
   assert.match(
     blood('front.route.bs', 'import "later.flow.bs" post "/a" { to topic "sent" with 1  missing }'),
-    /"route:later\.sent" => later\.sent_\(message_\)\?/,
+    /"route:later\.flow\.sent" => later\.flow\.sent_\(message_\)\?/,
   );
   put('front.route.bs', 'post "/a" { missing }');
   assert.match(
     blood('back.flow.bs', 'import "front.route.bs" flow b every 1h -> log "x"'),
-    /`front\.post_a` takes from `post`, which no flow does: have `front` import this file instead/,
+    /`front\.route\.post_a` takes from `post`, which no flow does: have `front\.route` import this file instead/,
   );
 });
 
@@ -123,7 +123,7 @@ flow write from queue "lines" as line: text -> to files "out" with line
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         try {
-            provide { sql.sqlite.Open("post.db", sql.sqlite.OpenOptions {}) } { post.run()? }
+            provide { sql.sqlite.Open("post.db", sql.sqlite.OpenOptions {}) } { post.flow.run()? }
             0
         } catch { _ => 1 }
     }

@@ -14,13 +14,13 @@ priv layer Kept: post.Mailer, Letters {
 
 test "whoever ordered is told that it is paid" {
     provide { std.sys.Host, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {}), Kept, bs.http.With([]), sql.sqlite.Memory } {
-        shop.prepare()?
-        api.prepare()?
-        let ada = shop.join_in("ada@x", "Ada", false, "none")?
-        let order = shop.open(ada, "12 Mill Lane, York")?
+        shop.model.prepare()?
+        api.route.prepare()?
+        let ada = shop.model.join_in("ada@x", "Ada", false, "none")?
+        let order = shop.model.open(ada, "12 Mill Lane, York")?
         let out = bs.route.Sending { id: "test", correlation: "test" }
         sql.tx_write({ t => provide { sql.InTx(t.id()) } { bs.route.send(mut out, "topic", "paid", "$order", [], 0)? } })?
-        api.once()?
+        api.route.once()?
         assert Letters.all() == ["ada@x: Order 1 is paid."]
     }
 }

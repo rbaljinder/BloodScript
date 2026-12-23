@@ -33,8 +33,8 @@ pub fn main() -> u8 {
 }
 
 fn run(args: Vec<str>) needs { sql.Db, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
-    till.prepare()?
-    till_routes.prepare()?
+    till.model.prepare()?
+    till_routes.flow.prepare()?
     match args[1] {
         "put" => {
             let key = args[3]
@@ -42,7 +42,7 @@ fn run(args: Vec<str>) needs { sql.Db, std.sys.Clock, std.sys.Fs, std.sys.Random
         }
         "fill" => for i in 0..std.num.parse_i64(args[2]) ?? 0 { let _ = bs.route.put("many-$i", "queue:many", "", "$i", [], "many", 0)? },
         "notes" => for i in 0..std.num.parse_i64(args[3]) ?? 0 { let _ = bs.route.put("note-${args[2]}-$i", "queue:${args[2]}", "", "{\"who\":\"w${i % 7}\",\"n\":${if args[2] == "notes" { 1 } else { i }}}", [], "c$i", 0)? },
-        "once" => till_routes.once()?,
+        "once" => till_routes.flow.once()?,
         // What is waiting for its time, or was being handled when its worker died, is due now.
         "wait" => {
             let _ = bs.data.run("UPDATE \"bs_message\" SET \"due\" = 0 WHERE \"state\" = 'ready'", [])?
@@ -51,8 +51,8 @@ fn run(args: Vec<str>) needs { sql.Db, std.sys.Clock, std.sys.Fs, std.sys.Random
         }
         "again" => line("${bs.route.retry_failed()?}"),
         _ => {
-            for s in till.all()? { line("sale ${s.code} ${s.amount}") }
-            for s in till.seen()? { line("${s.who}: ${s.what}") }
+            for s in till.model.all()? { line("sale ${s.code} ${s.amount}") }
+            for s in till.model.seen()? { line("${s.who}: ${s.what}") }
             for r in bs.data.rows("SELECT \"state\", \"queue\", CAST(COUNT(*) AS BIGINT) FROM \"bs_message\" GROUP BY \"state\", \"queue\" ORDER BY \"state\", \"queue\"", [])? {
                 let state: str = sql.FromVal.from_val(r.vals[0])?
                 let queue: str = sql.FromVal.from_val(r.vals[1])?

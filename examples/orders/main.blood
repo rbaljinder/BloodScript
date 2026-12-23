@@ -32,8 +32,8 @@ fn shop_open(path: str, port: u16, once: bool) needs { std.sys.Host, std.tasks.T
         try {
             provide { sql.sqlite.Open(path, sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } {
                 open = true
-                shop.prepare()?
-                if once { orders.once()? } else { orders.run(port, cores)? }
+                shop.model.prepare()?
+                if once { orders.route.once()? } else { orders.route.run(port, cores)? }
             }
             return
         } catch {

@@ -32,10 +32,10 @@ describe('blood compiles .bs files itself', options, () => {
     put(
       'main.blood',
       `namespace ship
-pub fn worth(order: carrier.Order) -> i64 { order.total }
+pub fn worth(order: carrier.rules.Order) -> i64 { order.total }
 pub fn main() -> u8 {
-    let o = carrier.Order { id: 7, country: "SG", total: 60000, fragile: true }
-    provide { std.sys.Host } { std.sys.Stdio.eprintln(label.LabelProps { order: o }.html().to_str() ?? "") }
+    let o = carrier.rules.Order { id: 7, country: "SG", total: 60000, fragile: true }
+    provide { std.sys.Host } { std.sys.Stdio.eprintln(label.page.LabelProps { order: o }.html().to_str() ?? "") }
     0
 }
 `,

@@ -30,12 +30,13 @@ fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Ma
 }
 
 /// The page drawn in a browser, and of the one that was asked for the Blood a host calls and what it needs to know of it.
-fn forms(code: bs.code.Code, space: str, file: str, asked: bool) -> Vec<(str, str)> {
+fn forms(code: bs.code.Code, name: str, file: str, asked: bool) -> Vec<(str, str)> {
     let p = Page { c: code.clone() }
-    let out: Vec<(str, str)> = [("$space.js", p.react(file)), ("$space.d.ts", p.react_types(file))]
+    let out: Vec<(str, str)> = [("$name.js", p.react(file)), ("$name.d.ts", p.react_types(file))]
     if asked {
+        let space = bs.space_of(file)
         out.push(("blood/$space.blood", p.blood(space, file)))
-        out.push(("$space.json", p.manifest()))
+        out.push(("$name.json", p.manifest()))
     }
     out
 }
@@ -196,8 +197,8 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
             let .Name(s) = p.c.slot(n, i) else { continue }
             let name = p.c.tree.text(s)
             p.c.plain_name(name, s.a)?
-            if p.c.taken(name) { fail bs.code.wrong(s.a, "`$name` is already a function") }
-            inner.push(bs.code.Local { name: name.clone(), ty: if i == 0 { of } else { bs.code.INT }, place: bs.code.blood_name(name) })
+            if p.c.taken(name) { fail bs.code.wrong(s.a, "`$name` is already a function${p.c.whose(name)}") }
+            inner.push(bs.code.Local { name: name.clone(), ty: if i == 0 { of } else { bs.code.INT }, place: p.c.local(name) })
         }
         if p.c.slot(n, 3) is .Exp(k) {
             p.c.check(k, inner)?
@@ -222,7 +223,7 @@ fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) 
     let at = p.c.tree.nodes[n].word.a
     if bs.code.listed(NOT_YET, tag) || tag.contains("-") || tag.contains("_") { fail bs.code.wrong(at, "a page does not draw `$tag` yet") }
     if !bs.code.listed(TAGS, tag) && bs.code.find(scope, tag).is_some() { fail bs.code.wrong(at, "`$tag` is a value: write `= $tag` to draw it") }
-    if !bs.code.listed(TAGS, tag) { fail bs.code.wrong(at, "there is no element `$tag`${bs.near(tag, "if each slot $TAGS".split(" "))}") }
+    if !bs.code.listed(TAGS, tag) { fail bs.code.wrong(at, "there is no element `$tag`${if !p.c.lang.elsewhere(tag).is_empty() { ": ${p.c.lang.elsewhere(tag)}" } else { bs.near(tag, "if each slot $TAGS".split(" ")) }}") }
     if is_void(tag) && !(p.c.slot(n, 1) is .Missing) { fail bs.code.wrong(at, "`$tag` holds nothing") }
     let .Attrs { first, count } = p.c.slot(n, 0) else { return }
     let given: Vec<str> = []

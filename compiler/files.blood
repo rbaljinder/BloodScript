@@ -2,23 +2,6 @@
 /// told, as it is to the engine.
 namespace bs
 
-/// `carrier.rules.bs` is of the kind `rules`; `hello.bs`, a script, has none.
-pub fn kind_of(path: str) -> str {
-    if !path.ends_with(".bs") { return "" }
-    let name = path[0..path.len() - 3]
-    let from: u64 = 0
-    for i in 0..name.len() { if name.byte(i) == '/' || name.byte(i) == '.' { from = i + 1 } }
-    if from == 0 || name.byte(from - 1) == '/' { "" } else { name[from..name.len()].clone() }
-}
-
-/// `pages/listing.page.bs` is `listing`.
-fn stem(path: str) -> str {
-    let from: u64 = 0
-    for i in 0..path.len() { if path.byte(i) == '/' { from = i + 1 } }
-    let to = path.find_from(".", from) ?? path.len()
-    path[from..to].clone()
-}
-
 fn is_name(s: str) -> bool {
     for i in 0..s.len() {
         let c = s.byte(i)
@@ -231,9 +214,9 @@ pub fn Files.read(mut f: Files, all: Vec<Dsl>, path: str) -> u64 needs { std.sys
         let .Some(w) = words_for(all, path)? else { fail Wrong { say: "$path: there is no $kind.lang.bs beside it or above to say what `$kind` is${near(kind, ["$k" for k in kinds_of(all).trim().split(" ")])}${not_here(path)}" } }
         words = w
     }
-    let name = stem(path)
-    if !is_name(name) { fail Wrong { say: "$path: a file is named in small letters, digits and `_`: Blood takes its name from it" } }
-    for x in f.done { if x.name == name && x.file != path { fail Wrong { say: "$path: `$name` is already the name of ${x.file}" } } }
+    if !is_name(stem(path)) || !is_name(kind) { fail Wrong { say: "$path: a file is named in small letters, digits and `_`, and so is what it is written in: Blood takes its name from both" } }
+    let name = space_of(path)
+    for x in f.done { if x.name == name && x.file != path { fail Wrong { say: "$path: this and ${x.file} would both be `$name`: give one of them another name" } } }
     let lang = if here is .Some(d) { try { Language.read(all[d].source())? } catch { Problem { at, say } => fail wrong_in(Problem { at, say }, path, src) } } else { language_of(all, words)? }
     let one = Source { path: path.clone(), name, src, here, words, lang }
     f.open.push(path.clone())
@@ -320,7 +303,8 @@ fn expanded(all: Vec<Dsl>, lang: Language, tree: Tree, words: Words, name: str, 
         } catch { Problem { at, say } => {
             let .Some(o) = origin(places, at) else { fail Problem { at: 0, say } }
             if o.exact || o.by == 0 { fail Problem { at: o.src, say } }
-            fail Problem { at: o.src, say: "$say (${w.kind} written by ${words.from}:${line_of(words.text, o.by)})" }
+            // Whoever has the language as a file of their own is told which line of it wrote this.
+            fail Problem { at: o.src, say: if words.from.starts_with("`") { say } else { "$say (${w.kind} written by ${words.from}:${line_of(words.text, o.by)})" } }
         } }
         done.push(move one)
     }
@@ -329,8 +313,8 @@ fn expanded(all: Vec<Dsl>, lang: Language, tree: Tree, words: Words, name: str, 
     first
 }
 
-/// What a file's Blood is called: `shop.model.blood`, or for Blood a language of its own wrote, by that language.
-pub fn blood_file(x: bs.code.Brought) -> str { "${x.name}.${if x.kind == BLOOD { kind_of(x.file) } else { x.kind.clone() }}.blood" }
+/// What a file's Blood is called: `shop.model.blood` for `shop.model.bs`, as its namespace is `shop.model`.
+pub fn blood_file(x: bs.code.Brought) -> str { "${x.name}.blood" }
 
 /// One file as Blood.
 pub fn blood_of(x: bs.code.Brought) -> str {

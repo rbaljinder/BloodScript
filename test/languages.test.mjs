@@ -28,7 +28,10 @@ const RULES = [
     'rules a(n: int) -> [text] all {\n  otherwise "x"\n}',
     '2:3: `all` answers with an empty list when nothing holds, so it takes no `otherwise`',
   ],
-  ['rules a(n: int) -> text frist {\n  otherwise "x"\n}', '1:25: expected `{` here, and there is `frist`'],
+  [
+    'rules a(n: int) -> text frist {\n  otherwise "x"\n}',
+    '1:25: expected `{` here, and there is `frist`: it goes `rules name(…) -> result [all] {…}`',
+  ],
   ['import "nowhere.rules.bs"', '1:9: there is no nowhere.rules.bs'],
   ['import "bad.rules.bs"', '1:9: bad.rules.bs imports this file, itself or through another'],
 ];
@@ -41,6 +44,33 @@ const SHOP = `table Customer { name: text  orders: [Order] by customer }
 table Order { customer: Customer  payer: Customer?  total: int = 0  note: text? }
 `;
 const MODEL = [
+  // What is passed in may be called what a column is, where no one could take the one for the other.
+  ['query a(id: int) -> [Order] { where Order.id == id  sort Order.total down }', ''],
+  ['query a(id: int, total: int) -> [Order] { where id == Order.id && Order.total >= total }', ''],
+  ['query a(id: int) -> [Order] { from Order  where Order.customer.id == id && Order.id != id }', ''],
+  ['query a(n: int) -> [Order] { where Order.id == n && Order.total > 1 }', ''],
+  ['change a(id: int, note: text, total: int) -> bool { update Order { note = note, total = total } where Order.id == id }', ''],
+  ['change a(name: text) -> int { add Customer { name = name } }', ''],
+  ['change a(id: int) { remove Order where Order.id == id }', ''],
+  ['query a(id: int) -> [Order] { where id == id }', /`id` is a column of Order and what is passed in as well/],
+  ['query a(id: int) -> [Order] { where id == 1 }', /`id` is a column of Order and what is passed in as well/],
+  ['query a(id: int) -> [Order] { where total == id }', /`id` is a column of Order and what is passed in as well/],
+  ['query a(id: int) -> [Order] { where Order.id == id + 1 }', /`id` is a column of Order and what is passed in as well/],
+  ['query a(id: int) -> [Order] { where Order.total > 1  sort id }', /`id` is a column of Order and what is passed in as well/],
+  ['query a(n: int) -> [Order] { where Order.id == Order.id }', /this holds `id` to itself/],
+  ['query a(n: int) -> [Order] { where id == id }', /this holds `id` to itself/],
+  [
+    'change a(total: int) { update Order { total = total + 1 } where Order.id == 1 }',
+    /`total` is a column of Order and what is passed in as well/,
+  ],
+  [
+    'change a(id: int) { update Order { total = total } where Order.id == id }',
+    /`total` becomes what it is already: nothing passed in here is called `total`/,
+  ],
+  [
+    'query a(id: int) -> [Order] { where Customer.id == id }',
+    /the rows here are of Order: `Customer.id` is reached by the column that points there/,
+  ],
   ['query a() -> Order { limit 1 }', '3:7: there may be no such row, so this answers with `Order?`'],
   ['query a() -> [Order] { where totl > 1 }', '3:30: there is no `totl` here; did you mean total?'],
   ['query a() -> [Order] { where payer.name == "x" }', '3:30: `payer` may be missing: read it inside `if`, or as `?.name`'],
@@ -52,7 +82,10 @@ const MODEL = [
     'query a() -> [Order] { where (payer?.name ?? "") == "x" }',
     '3:31: in a query, what may be missing is read inside a condition: `row ? row.name : …`',
   ],
-  ['query a(total: int) -> [Order] { where total == total }', '3:7: `total` is a column of Order too: give what is passed in another name'],
+  [
+    'query a(total: int) -> [Order] { where total == total }',
+    '3:40: `total` is a column of Order and what is passed in as well: the column is `Order.total`, as in `Order.total == total`, or give what is passed in another name',
+  ],
   ['query a() -> int { count }', '3:7: `a` does not say what it asks: add `from` and a table'],
   [
     'type S { id: int  size: int }\nquery a() -> [S] { from Order }',
@@ -61,7 +94,10 @@ const MODEL = [
   ['type S { note: text }\nquery a() -> [S] { from Order }', '4:7: `note` is text? in Order, and S wants text'],
   ['change a() { add Order { total = 1 } }', '3:14: a new Order needs `customer`'],
   ['change a() { add Order { customer = 1  totl = 1 } }', '3:40: Order has no column `totl`; did you mean total?'],
-  ['change a() { update Order { total = 1 } }', '3:41: expected `where` here, and there is `}`'],
+  [
+    'change a() { update Order { total = 1 } }',
+    '3:41: expected `where` here, and there is `}`: it goes `update table {…} where test [else stop]`',
+  ],
   [
     'fn b(n: int) -> int = n\nquery a() -> [Order] { where b(total) > 1 }',
     '4:30: `b` is worked out in Blood, and what it is given is in the database: ask for the rows, then use it',
@@ -71,7 +107,11 @@ const MODEL = [
 ];
 
 test('models', () => {
-  for (const [source, wants] of MODEL) assert.equal(say('bad.model.bs', SHOP + source), wants, source);
+  for (const [source, wants] of MODEL) {
+    const is = say('bad.model.bs', SHOP + source);
+    if (wants instanceof RegExp) assert.match(is, wants, source);
+    else assert.equal(is, wants, source);
+  }
   assert.match(say('bad.model.bs', 'table A { bs: [B] }\ntable B { x: int }'), /B has no column that points at a A/);
   assert.match(
     say('bad.model.bs', 'table A { bs: [B] }\ntable B { x: A  y: A }'),

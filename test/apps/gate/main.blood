@@ -23,8 +23,8 @@ pub fn main() -> u8 {
 }
 
 fn serve(port: u16) needs { std.sys.Host, std.tasks.Tasks, sql.Db } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
-    staff.prepare()?
-    gate.run(port)?
+    staff.model.prepare()?
+    gate.route.run(port)?
 }
 
 fn gone(say: str) -> u8 needs { std.sys.Stdio } {

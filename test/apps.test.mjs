@@ -159,10 +159,10 @@ test('an app in small', async (t) => {
   put(
     'main.blood',
     `namespace ship
-pub fn worth(order: carrier.Order) -> i64 { order.total }
+pub fn worth(order: carrier.rules.Order) -> i64 { order.total }
 pub fn main() -> u8 {
-    let o = carrier.Order { id: 7, country: "SG", total: 60000, fragile: true }
-    provide { std.sys.Host } { std.sys.Stdio.eprintln(label.LabelProps { order: o }.html().to_str() ?? "") }
+    let o = carrier.rules.Order { id: 7, country: "SG", total: 60000, fragile: true }
+    provide { std.sys.Host } { std.sys.Stdio.eprintln(label.page.LabelProps { order: o }.html().to_str() ?? "") }
     0
 }
 `,
@@ -233,7 +233,10 @@ component Crates(all: [Crate]) { Widest big=widest(all)  ul { each c in all by c
     const main = readFileSync(join(app, 'main.blood'), 'utf8');
     const crate = (sku, width) =>
       `stock.Crate { sku: "${sku}", size: stock.Size { width: ${width}, name: "${sku} size" }, tags: [], weight: 1.5 }`;
-    put('main.blood', main.replace('label.LabelProps { order: o }', `crates.CratesProps { r#all: [${crate('a', 2)}, ${crate('b', 9)}] }`));
+    put(
+      'main.blood',
+      main.replace('label.page.LabelProps { order: o }', `crates.page.CratesProps { r#all: [${crate('a', 2)}, ${crate('b', 9)}] }`),
+    );
     const { status, all } = run(app, bs, ['run']);
     assert.equal(status, 0, all);
     assert.match(all, /<b>b 9<\/b><ul><li>a size<\/li><li>b size<\/li><\/ul>/);

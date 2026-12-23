@@ -120,7 +120,7 @@ pub fn main() -> u8 {
   file('package.blood', 'Package { name: "app", entry: "app.main" }\n');
   file(
     'main.blood',
-    'namespace app\npub fn main() -> u8 { provide { std.sys.Host } { for n in [9i64, 10, 99] { std.sys.Stdio.eprintln(parcels.by(n)) } }\n 0 }\n',
+    'namespace app\npub fn main() -> u8 { provide { std.sys.Host } { for n in [9i64, 10, 99] { std.sys.Stdio.eprintln(parcels.rules.by(n)) } }\n 0 }\n',
   );
   const built = bs('build', '--dev', '-o', 'gen/app');
   assert.equal(built.status, 0, built.stdout + built.stderr);
@@ -137,7 +137,7 @@ pub fn main() -> u8 {
   const main = 'namespace app\npub fn weigh(n: i64) -> i64 { n * 2 }\npub fn heavy(w: i64) -> bool { w > 50 }\n';
   file(
     'main.blood',
-    `${main}pub fn main() -> u8 { provide { std.sys.Host } { for n in [9i64, 30] { std.sys.Stdio.eprintln(parcels.by(n)) } }\n 0 }\n`,
+    `${main}pub fn main() -> u8 { provide { std.sys.Host } { for n in [9i64, 30] { std.sys.Stdio.eprintln(parcels.rules.by(n)) } }\n 0 }\n`,
   );
   file('parcel.scale.bs', typed(''));
   file('parcels.rules.bs', rule('heavy(weigh(n))'));

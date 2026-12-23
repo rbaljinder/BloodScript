@@ -116,8 +116,9 @@ pub enum Part {
 
 pub struct Rule { group: str, word: str, doc: str, parts: Vec<Part>, slots: Vec<SlotRule> }
 
-/// `own` is how many of the rules are the language's, before those every typed language shares.
-pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writing> = [], own: u64 = 0 }
+/// `own` is how many of the rules are the language's, before those every typed language shares. `instead` has words that
+/// people know from elsewhere, each with what is written here.
+pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writing> = [], own: u64 = 0, instead: Vec<(str, str)> = [] }
 
 // ── Reading text ────────────────────────────────────────────────────────────
 
@@ -164,6 +165,8 @@ pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } {
         let next: u8 = if i + 1 < to { src.byte(i + 1) } else { 0 }
         if c == ' ' || c == '\n' || c == '\t' || c == '\r' {
             i += 1
+        } else if c == '/' && next == '*' {
+            fail Problem { at: i, say: "a comment starts with `//` and ends with its line" }
         } else if c == '/' && next == '/' {
             while i < to && src.byte(i) != '\n' { i += 1 }
         } else if letter(c) {
@@ -197,7 +200,7 @@ pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } {
                 || (c == '?' && next == '.' && i + 2 < to && (letter(src.byte(i + 2)) || src.byte(i + 2) == '$'))
                 || ((c == '=' || c == '!' || c == '<' || c == '>') && next == '=') || (c == '-' && next == '>')
             if !two && !"(){}[],:=.?+-*/%!<>".contains(src[i..src.floor_char_boundary(i + 1)]) || c >= 128 {
-                fail Problem { at: i, say: "this character means nothing here" }
+                fail Problem { at: i, say: strange(c) }
             }
             let b = if two { i + 2 } else { i + 1 }
             out.push(Tok { kind: .Mark, at: Span { a: i, b } })
@@ -206,6 +209,17 @@ pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } {
     }
     out.push(Tok { kind: .End, at: Span { a: to, b: to } })
     out
+}
+
+priv fn strange(c: u8) -> str {
+    match c {
+        '\'' | '`' => "a text stands in \"double quotes\"",
+        ';' => "nothing ends with a `;` here: leave it out",
+        '#' => "a comment starts with `//`",
+        '&' => "both of two hold with `&&`",
+        '|' => "either of two holds with `||`",
+        _ => "this character means nothing here",
+    }
 }
 
 /// What a piece of text says, its escapes read.
@@ -352,6 +366,15 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
         lang.start = said[1].clone()
         return
     }
+    if said[0] == "instead" && said[2] != "=" {
+        // `instead desc, asc: "what is written here"`, of words that this language has not and people try.
+        let k: u64 = 1
+        while k + 1 < n && toks[k].kind == .Word && said[k + 1] == "," { k += 2 }
+        if k + 3 != n || toks[k].kind != .Word || said[k + 1] != ":" || toks[k + 2].kind != .Text { fail Problem { at: from, say: "words from elsewhere are told as `instead desc, asc: \"what is written here\"`" } }
+        let what = said[k + 2].clone()
+        for j in 1..k + 1 { if toks[j].kind == .Word { lang.instead.push((said[j].clone(), unescape(what[1..what.len() - 1].clone()))) } }
+        return
+    }
     if toks[0].kind != .Word { fail Problem { at: from, say: "a line is `GROUP WORD = what follows`" } }
     let rule = Rule { group: said[0].clone(), word: "", doc: doc.clone(), parts: [], slots: [] }
     let i: u64 = 1
@@ -439,7 +462,8 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
 /// How deep blocks and expressions may nest: past it the source is refused, before the stack is.
 priv const DEEPEST: u64 = 200
 
-priv struct Parser { toks: Vec<Tok>, pos: u64 = 0, depth: u64 = 0, tree: Tree }
+/// `valued` is where the last expression ended.
+priv struct Parser { toks: Vec<Tok>, pos: u64 = 0, depth: u64 = 0, valued: u64 = 0, tree: Tree }
 
 pub fn Language.parse(lang: Language, src: str) -> Tree fails { Problem } {
     let p = Parser { toks: lex(src, 0, src.len())?, tree: Tree { src: src.clone() } }
@@ -448,6 +472,63 @@ pub fn Language.parse(lang: Language, src: str) -> Tree fails { Problem } {
         p.tree.top.push(id)
     }
     p.tree
+}
+
+/// What to write for a word that is known from elsewhere, as the language says or as goes for all of them, or nothing.
+pub fn Language.elsewhere(lang: Language, word: str) -> str {
+    for x in lang.instead { if x.0 == word { return x.1.clone() } }
+    match word {
+        "and" | "AND" => "write `&&`",
+        "or" | "OR" => "write `||`",
+        "not" | "NOT" => "write `!x`",
+        "is" => "write `==`, or `!x` to ask whether `x` is missing",
+        "null" | "nil" | "none" | "None" | "NULL" | "undefined" => "`!x` asks whether `x` is missing, and what is missing is left out where it would be given",
+        "True" | "TRUE" => "write `true`",
+        "False" | "FALSE" => "write `false`",
+        "return" => "nothing is returned by a word: a `fn` answers with the one expression it is, `fn twice(n: int) -> int = n * 2`",
+        "var" | "const" | "val" => if lang.has_word("let") { "write `let`" } else { "what has a name is a `fn`: `fn twice(n: int) -> int = n * 2`" },
+        "function" | "def" | "func" | "fun" => "write `fn`: `fn twice(n: int) -> int = n * 2`",
+        "class" | "struct" | "interface" => "write `type`: `type Size { width: int }`",
+        "elif" | "elsif" | "elseif" => if !lang.has_word("when") { "write `else if`" } else { "write `when` again, and `otherwise` last" },
+        "else" | "default" => if lang.has_word("otherwise") && !lang.rules.any({ r => r.parts.any({ x => x is .Literal(w) && w == "else" }) }) { "write `otherwise`, the last of them" } else { "" },
+        "for" | "foreach" | "loop" if lang.has_word("each") => "write `each one in all { … }`",
+        "include" | "require" | "using" => "write `import \"shop.model.bs\"`",
+        "await" | "async" => "a call is waited for by itself",
+        _ => "",
+    }
+}
+
+/// A block of these holds pairs, `name: type` or `name = value`, which may have a `,` between them.
+priv fn Language.pairs(lang: Language, group: str) -> bool {
+    let .Some(r) = lang.rule(group, "_") else { return false }
+    !lang.rules[r].parts.is_empty() && lang.rules[r].parts[0] is .Literal(mark) && (mark == ":" || mark == "=")
+}
+
+/// How a word goes, for whoever left something out: `each item [, index] in list [by key] {…}`.
+priv fn Rule.shape(r: Rule) -> str {
+    let out = if r.word == "_" { "name" } else { r.word.clone() }
+    let opens = false
+    for x in r.parts {
+        if x is .Close {
+            out.push("]")
+            continue
+        }
+        let said = match x {
+            .Literal(w) => w.clone(),
+            .Slot(s) => match r.slots[s].kind {
+                .Nodes(_) => "{…}",
+                .Params => "(…)",
+                .Attrs => "name=…",
+                .Text => "\"…\"",
+                _ => r.slots[s].name.clone(),
+            },
+            _ => "[",
+        }
+        if !opens && !(said == ":" || said == "," || said == "(…)") { out.push(" ") }
+        out.push(said)
+        opens = said == "["
+    }
+    out
 }
 
 priv fn Parser.peek(p: Parser) -> Tok { p.toks[p.pos] }
@@ -464,8 +545,42 @@ priv fn Parser.take(mut p: Parser, mark: str) -> bool {
 priv fn Parser.found(p: Parser) -> str {
     if p.peek().kind == .End { "the source ends" } else { "there is `${p.said()}`" }
 }
-priv fn Parser.want(mut p: Parser, mark: str) fails { Problem } {
-    if !p.take(mark) { fail Problem { at: p.peek().at.a, say: "expected `$mark` here, and ${p.found()}" } }
+/// Whether token `i` is this and touches the one after it.
+priv fn Parser.touching(p: Parser, i: u64, mark: str) -> bool {
+    i + 1 < p.toks.len() && p.tree.src[p.toks[i].at.a..p.toks[i].at.b] == mark && p.toks[i].at.b == p.toks[i + 1].at.a
+}
+
+/// What is wrong here: `say`, or where it is how something is written elsewhere, how it is written here.
+priv fn Parser.off(p: Parser, lang: Language, say: str) -> Problem {
+    let t = p.peek()
+    let at = t.at.a
+    let valued = p.valued == p.pos && p.pos > 0
+    if p.is("=") && p.pos > 0 && (p.touching(p.pos - 1, "==") || p.touching(p.pos - 1, "!=")) { return Problem { at: p.toks[p.pos - 1].at.a, say: "two are the same with `==`, and are not with `!=`" } }
+    if p.is(">") && p.pos > 0 && p.touching(p.pos - 1, "<") { return Problem { at: p.toks[p.pos - 1].at.a, say: "two are not the same with `!=`" } }
+    if p.is("=") && p.touching(p.pos, "=") && p.toks[p.pos + 1].kind == .Mark && p.tree.src.byte(at + 1) == '>' { return Problem { at, say: "an arrow is written `->`" } }
+    if p.is("=") && valued { return Problem { at, say: "`=` gives a name its value: two are compared with `==`" } }
+    if valued && t.kind != .End && p.pos > 0 {
+        let last = p.toks[p.pos - 1]
+        let word = p.tree.text(last.at)
+        if last.kind == .Word && (word == "not" || word == "NOT" || word == "return" || word == "await") { return Problem { at: last.at.a, say: "there is no `$word` here: ${lang.elsewhere(word)}" } }
+        if p.is("(") && last.kind == .Word && p.pos > 1 && p.tree.text(p.toks[p.pos - 2].at) == "." { return Problem { at: last.at.a, say: "a function stands before what it is given: `$word(…)`" } }
+    }
+    if p.is("[") && p.pos > 0 && p.toks[p.pos - 1].kind == .Word && p.touching(p.pos, "[") && p.tree.text(p.toks[p.pos + 1].at) == "]" { return Problem { at, say: "a list is written `[${p.tree.text(p.toks[p.pos - 1].at)}]`" } }
+    if t.kind == .Word {
+        let word = p.said()
+        let ours = lang.elsewhere(word)
+        if !ours.is_empty() { return Problem { at, say: "there is no `$word` here: $ours" } }
+    }
+    Problem { at, say: say.clone() }
+}
+
+priv fn Parser.want(mut p: Parser, lang: Language, mark: str) fails { Problem } {
+    if p.take(mark) { return }
+    let last = if p.pos > 0 && p.toks[p.pos - 1].kind == .Word { p.tree.text(p.toks[p.pos - 1].at) } else { "" }
+    // The two marks that go between a name and what is said of it, each in the other's place.
+    if mark == "=" && p.is(":") && !last.is_empty() { fail Problem { at: p.peek().at.a, say: "what `$last` is given stands after a `=`: `$last = …`" } }
+    if mark == ":" && p.is("=") && !last.is_empty() { fail Problem { at: p.peek().at.a, say: "what `$last` is stands after a `:`: `$last: text`" } }
+    fail p.off(lang, "expected `$mark` here, and ${p.found()}")
 }
 priv fn Parser.name(mut p: Parser) -> Span fails { Problem } {
     let t = p.peek()
@@ -510,7 +625,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             if x.group == group && x.word != "_" { words.push(if x.word == "=" { "a text" } else { x.word.clone() }) }
         }
         if p.is(",") { fail Problem { at: t.at.a, say: "what stands in { } is told apart by itself: there is no `,` between" } }
-        fail Problem { at: t.at.a, say: "`${p.said()}` is not a word here${near(p.said(), words)} (${std.text.join(words, ", ")})" }
+        fail p.off(lang, "`${p.said()}` is not a word here${near(p.said(), words)} (${std.text.join(words, ", ")})")
     }
     let slots: Vec<Value> = []
     for _ in lang.rules[r].slots { slots.push(.Missing) }
@@ -525,15 +640,18 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             }
             .Close => {}
             .Literal(w) => {
-                p.want(w)?
+                if !p.is(w) && w != ":" && !(w == "=" && p.is(":")) { fail p.off(lang, "expected `$w` here, and ${p.found()}: it goes `${lang.rules[r].shape()}`") }
+                p.want(lang, w)?
                 after_word = true
             }
             .Slot(s) => {
                 slots[s] = if lang.rules[r].slots[s].kind is .Flag {
-                    p.want(lang.rules[r].slots[s].name)?
+                    p.want(lang, lang.rules[r].slots[s].name)?
                     Value.Set
                 } else if lang.rules[r].slots[s].chain && p.is("->") {
                     p.chain(lang, lang.rules[r].slots[s].kind)?
+                } else if p.lacks(lang.rules[r].slots[s].kind, after_word) is .Some(what) {
+                    fail p.off(lang, "expected $what here, and ${p.found()}: it goes `${lang.rules[r].shape()}`")
                 } else {
                     p.slot(lang, lang.rules[r].slots[s].kind, after_word)?
                 }
@@ -554,6 +672,18 @@ pub fn Language.rule(lang: Language, group: str, word: str) -> Option<u64> {
         if lang.rules[i].group == group && lang.rules[i].word == word { return .Some(i) }
     }
     .None
+}
+
+/// What a slot opens with, when that is not here.
+priv fn Parser.lacks(p: Parser, kind: SlotKind, after_word: bool) -> Option<str> {
+    let word = p.peek().kind == .Word
+    match kind {
+        .Name if !word => .Some("a name"),
+        .Params if !p.is("(") => .Some("`(`"),
+        .Nodes(_) if !p.is("{") && !(after_word && word) => .Some("`{`"),
+        .Text if p.peek().kind != .Text => .Some("a text"),
+        _ => .None,
+    }
 }
 
 /// Whether the optional run whose first part is `i` is here, from the next token alone.
@@ -591,25 +721,25 @@ priv fn Parser.chain(mut p: Parser, lang: Language, kind: SlotKind) -> Value fai
 priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: bool) -> Value fails { Problem } {
     match kind {
         .Name => .Name(p.name()?),
-        .Exp => .Exp(p.expr(0)?),
+        .Exp => .Exp(p.expr(lang)?),
         .Text => {
             let t = p.peek()
-            if t.kind != .Text { fail Problem { at: t.at.a, say: "expected a text here, and ${p.found()}" } }
+            if t.kind != .Text { fail p.off(lang, "expected a text here, and ${p.found()}") }
             p.pos += 1
-            .Exp(p.say(t.at)?)
+            .Exp(p.say(lang, t.at)?)
         }
         .Flag => .Set,
-        .Type => .Type(p.type_ex()?),
+        .Type => .Type(p.type_ex(lang)?),
         .Params => {
-            p.want("(")?
+            p.want(lang, "(")?
             let mine: Vec<Param> = []
             while !p.is(")") {
                 let name = p.name()?
-                p.want(":")?
-                mine.push(Param { name, of: p.type_ex()? })
+                p.want(lang, ":")?
+                mine.push(Param { name, of: p.type_ex(lang)? })
                 if !p.take(",") { break }
             }
-            p.want(")")?
+            p.want(lang, ")")?
             let first = p.tree.params.len()
             for x in mine { p.tree.params.push(x) }
             .Params { first, count: mine.len() }
@@ -623,7 +753,7 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
                     p.pos = back
                     break
                 }
-                mine.push(Attr { name, value: p.expr(0)? })
+                mine.push(Attr { name, value: p.expr(lang)? })
             }
             let first = p.tree.attrs.len()
             for x in mine { p.tree.attrs.push(x) }
@@ -636,10 +766,12 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
                 mine.push(p.statement(lang, group)?)
             } else {
                 let open = p.peek().at.a
-                p.want("{")?
+                p.want(lang, "{")?
+                let pairs = lang.pairs(group)
                 while !p.is("}") {
                     if p.peek().kind == .End { fail Problem { at: open, say: "this { has no closing }" } }
                     mine.push(p.statement(lang, group)?)
+                    if pairs { let _ = p.take(",") }
                 }
                 p.pos += 1
             }
@@ -650,12 +782,12 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
     }
 }
 
-priv fn Parser.type_ex(mut p: Parser) -> u64 fails { Problem } {
+priv fn Parser.type_ex(mut p: Parser, lang: Language) -> u64 fails { Problem } {
     p.deeper()?
     let made: TypeEx = .List(0)
     if p.take("[") {
-        made = .List(p.type_ex()?)
-        p.want("]")?
+        made = .List(p.type_ex(lang)?)
+        p.want(lang, "]")?
     } else {
         made = .Named(p.name()?)
     }
@@ -691,32 +823,38 @@ priv fn Parser.op(p: Parser) -> Option<(Op, u64)> {
     .None
 }
 
-priv fn Parser.expr(mut p: Parser, least: u64) -> u64 fails { Problem } {
+priv fn Parser.expr(mut p: Parser, lang: Language) -> u64 fails { Problem } {
+    let made = p.expr_from(lang, 0)?
+    p.valued = p.pos
+    made
+}
+
+priv fn Parser.expr_from(mut p: Parser, lang: Language, least: u64) -> u64 fails { Problem } {
     p.deeper()?
-    let left = p.unary()?
+    let left = p.unary(lang)?
     let a = p.tree.exps[left].at.a
     while p.op() is .Some(found) {
         if found.1 <= least { break }
         p.pos += 1
-        let right = p.expr(found.1)?
+        let right = p.expr_from(lang, found.1)?
         left = p.add(.Two { op: found.0, a: left, b: right }, a, p.tree.exps[right].at.b)
     }
     if least == 0 && p.take("?") {
-        let yes = p.expr(0)?
-        p.want(":")?
-        let no = p.expr(0)?
+        let yes = p.expr(lang)?
+        p.want(lang, ":")?
+        let no = p.expr(lang)?
         left = p.add(.Pick { when: left, yes, no }, a, p.tree.exps[no].at.b)
     }
     p.depth -= 1
     left
 }
 
-priv fn Parser.unary(mut p: Parser) -> u64 fails { Problem } {
+priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
     let t = p.peek()
     if p.is("!") || p.is("-") {
         p.deeper()?
         p.pos += 1
-        let of = p.unary()?
+        let of = p.unary(lang)?
         p.depth -= 1
         let b = p.tree.exps[of].at.b
         return if p.tree.src.byte(t.at.a) == '!' { p.add(.Not(of), t.at.a, b) } else { p.add(.Minus(of), t.at.a, b) }
@@ -724,7 +862,7 @@ priv fn Parser.unary(mut p: Parser) -> u64 fails { Problem } {
     if t.kind == .Word && p.said() == "do" && p.toks[p.pos + 1].kind == .Word {
         p.deeper()?
         p.pos += 1
-        let of = p.unary()?
+        let of = p.unary(lang)?
         p.depth -= 1
         if !(p.tree.exps[of].ex is .Call { .. }) { fail Problem { at: p.tree.exps[of].at.a, say: "after `do` comes a call, as in `do pay(id)`" } }
         return p.add(.Do(of), t.at.a, p.tree.exps[of].at.b)
@@ -741,7 +879,7 @@ priv fn Parser.unary(mut p: Parser) -> u64 fails { Problem } {
         }
         .Text => {
             p.pos += 1
-            left = p.say(t.at)?
+            left = p.say(lang, t.at)?
         }
         .Long => {
             p.pos += 1
@@ -758,10 +896,10 @@ priv fn Parser.unary(mut p: Parser) -> u64 fails { Problem } {
                 p.pos += 1
                 let args: Vec<u64> = []
                 while !p.is(")") {
-                    args.push(p.expr(0)?)
+                    args.push(p.expr(lang)?)
                     if !p.take(",") { break }
                 }
-                p.want(")")?
+                p.want(lang, ")")?
                 let first = p.tree.ids.len()
                 for x in args { p.tree.ids.push(x) }
                 left = p.add(.Call { first, count: args.len() }, t.at.a, t.at.b)
@@ -770,11 +908,11 @@ priv fn Parser.unary(mut p: Parser) -> u64 fails { Problem } {
                 let mine: Vec<Attr> = []
                 while !p.is("}") {
                     let name = p.name()?
-                    p.want("=")?
-                    mine.push(Attr { name, value: p.expr(0)? })
+                    p.want(lang, "=")?
+                    mine.push(Attr { name, value: p.expr(lang)? })
                     let _ = p.take(",")
                 }
-                p.want("}")?
+                p.want(lang, "}")?
                 let first = p.tree.attrs.len()
                 for a in mine { p.tree.attrs.push(a) }
                 left = p.add(.Make { first, count: mine.len() }, t.at.a, t.at.b)
@@ -783,9 +921,9 @@ priv fn Parser.unary(mut p: Parser) -> u64 fails { Problem } {
             }
         }
         _ => {
-            if !p.take("(") { fail Problem { at: t.at.a, say: "expected a value here, and ${p.found()}" } }
-            left = p.expr(0)?
-            p.want(")")?
+            if !p.take("(") { fail p.off(lang, "expected a value here, and ${p.found()}") }
+            left = p.expr(lang)?
+            p.want(lang, ")")?
         }
     }
     while p.is(".") || p.is("?.") {
@@ -798,7 +936,7 @@ priv fn Parser.unary(mut p: Parser) -> u64 fails { Problem } {
 }
 
 /// A text token: one plain piece, or pieces and the expressions in its holes.
-priv fn Parser.say(mut p: Parser, whole: Span) -> u64 fails { Problem } {
+priv fn Parser.say(mut p: Parser, lang: Language, whole: Span) -> u64 fails { Problem } {
     let end = whole.b - 1
     let i = whole.a + 1
     let from = i
@@ -814,8 +952,8 @@ priv fn Parser.say(mut p: Parser, whole: Span) -> u64 fails { Problem } {
             let outer = std.mem.replace(mut p.toks, move inside)
             let back = p.pos
             p.pos = 0
-            parts.push(p.expr(0)?)
-            if p.peek().kind != .End { fail Problem { at: p.peek().at.a, say: "expected the hole to close here, and ${p.found()}" } }
+            parts.push(p.expr(lang)?)
+            if p.peek().kind != .End { fail p.off(lang, "expected the hole to close here, and ${p.found()}") }
             p.toks = outer
             p.pos = back
             i = past
@@ -1065,13 +1203,14 @@ pub fn Language.types(lang: Language) -> str {
 
 /// What to write for a type there is not: the one of another language's name, one that is near, or what there is.
 pub fn other_type(name: str, known: Vec<str>) -> str {
-    let ours = match name {
-        "string" | "str" | "String" | "varchar" | "uuid" => "text",
-        "integer" | "Int" | "i64" | "long" | "bigint" => "int",
-        "float" | "double" | "decimal" | "f64" | "real" => "number",
-        "boolean" | "Bool" => "bool",
-        "date" | "Date" | "Day" => "day",
-        "datetime" | "timestamp" | "timestamptz" | "instant" | "DateTime" | "Instant" | "Time" => "time",
+    let ours = match std.text.ascii_lower_str(name) {
+        "string" | "str" | "text" | "char" | "varchar" | "uuid" => "text",
+        "integer" | "int" | "i64" | "int64" | "long" | "short" | "bigint" => "int",
+        "float" | "double" | "decimal" | "number" | "f64" | "float64" | "real" => "number",
+        "boolean" | "bool" => "bool",
+        "list" | "array" | "vec" => return ": a list is written `[text]`",
+        "date" | "day" => "day",
+        "time" | "datetime" | "timestamp" | "timestamptz" | "instant" => "time",
         _ => "",
     }
     if !ours.is_empty() { return ": it is `$ours` here" }

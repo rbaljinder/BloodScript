@@ -26,8 +26,8 @@ fn over(path: str, port: u16) needs { std.sys.Host, std.tasks.Tasks } fails { sq
         try {
             provide { sql.sqlite.Open(path, sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } {
                 open = true
-                notes.prepare()?
-                front.run(port, cores)?
+                notes.model.prepare()?
+                front.route.run(port, cores)?
             }
             return
         } catch {

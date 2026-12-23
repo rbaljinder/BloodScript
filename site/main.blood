@@ -5,7 +5,7 @@ pub fn main() -> u8 {
     provide { std.sys.Host } {
         try {
             if std.os.args()[0] == "bloodwork" {
-                std.sys.Stdio.write_out("${head("Bloodwork: a whole app, in a few short files", "A small framework for apps with a backend. Pages, forms, APIs, sign-in, data and background work in a line or a block each, checked together and built into one native program.", "bloodwork.html", "icon-bloodwork.svg")}${work()?.to_str() ?? ""}${FOOT}")?
+                std.sys.Stdio.write_out("${head("Bloodwork: a whole app, in a few short files", "A small framework for apps with a backend. Pages, forms, APIs, sign-in, data and background work in a line or a block each, checked together and built into one native program.", "bloodwork.html", "icon-bloodwork.page.svg")}${work()?.to_str() ?? ""}${FOOT}")?
             } else {
                 std.sys.Stdio.write_out("${head("BloodScript for Blood", "Small typed languages for pages, rules, models, flows and the web, and for your own words. They compile to Blood, into one native program.", "", "icon.svg")}${home_()?.to_str() ?? ""}${FOOT}")?
             }
@@ -20,22 +20,22 @@ pub fn main() -> u8 {
 }
 
 fn home_() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    let pairs: Vec<home.Pair> = []
+    let pairs: Vec<home.page.Pair> = []
     for one in read("list")?.trim().split("\n") {
         // name, file, first line, language's use
         let p = one.split("\t")
-        pairs.push(home.Pair {
+        pairs.push(home.page.Pair {
             name: "${p[0]}", file: "${p[1]}", about: "${p[3]}",
             source: paint.lines(read("${p[0]}.source")?, std.num.parse_i64(p[2]) ?? 1),
             blood: paint.lines(read("${p[0]}.written")?, std.num.parse_i64(p[2]) ?? 1),
         })
     }
-    let answers: Vec<parts.Answer> = []
+    let answers: Vec<parts.page.Answer> = []
     for one in read("answers")?.split("\n") {
         let p = one.split("\t")
-        answers.push(parts.Answer { asked: "${p[0]} ${p[1]}", sent: "${p[2]}", status: "${p[3]}", said: "${p[4]}" })
+        answers.push(parts.page.Answer { asked: "${p[0]} ${p[1]}", sent: "${p[2]}", status: "${p[3]}", said: "${p[4]}" })
     }
-    home.HomeProps {
+    home.page.HomeProps {
         pairs, slips: slips("slip")?, answers,
         words: paint.lines(read("form.lang")?, 1),
         form: paint.lines(read("contact.form")?, 1),
@@ -46,27 +46,27 @@ fn home_() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.
 }
 
 fn work() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    let speeds: Vec<parts.Speed> = []
+    let speeds: Vec<parts.page.Speed> = []
     for one in read("speed")?.split("\n") {
         let p = one.split("\t")
-        speeds.push(parts.Speed { what: "${p[0]}", ours: "${p[1]}", within: "${p[2]}", node: "${p[3]}", node_within: "${p[4]}" })
+        speeds.push(parts.page.Speed { what: "${p[0]}", ours: "${p[1]}", within: "${p[2]}", node: "${p[3]}", node_within: "${p[4]}" })
     }
-    let findings: Vec<bloodwork.Finding> = []
+    let findings: Vec<bloodwork.page.Finding> = []
     for one in read("findings")?.split("\n") {
         let p = one.split("\t")
-        findings.push(bloodwork.Finding { what: "${p[0]}", found: "${p[1]}", wanted: "${p[2]}" })
+        findings.push(bloodwork.page.Finding { what: "${p[0]}", found: "${p[1]}", wanted: "${p[2]}" })
     }
-    let moments: Vec<bloodwork.Moment> = []
+    let moments: Vec<bloodwork.page.Moment> = []
     for one in read("moments")?.split("\n") {
         let p = one.split("\t")
-        moments.push(bloodwork.Moment { at: "${p[0]}", what: "${p[1]}", said: "${p[2]}" })
+        moments.push(bloodwork.page.Moment { at: "${p[0]}", what: "${p[1]}", said: "${p[2]}" })
     }
-    let uses: Vec<bloodwork.Word> = []
+    let uses: Vec<bloodwork.page.Word> = []
     for one in read("uses")?.split("\n") {
         let p = one.split("\t")
-        uses.push(bloodwork.Word { code: paint.lines("${p[0]}", 1), about: "${p[1]}" })
+        uses.push(bloodwork.page.Word { code: paint.lines("${p[0]}", 1), about: "${p[1]}" })
     }
-    bloodwork.BloodworkProps {
+    bloodwork.page.BloodworkProps {
         findings, moments, slips: slips("refused")?, uses, speeds,
         pay: piece("pay")?, sums: piece("sums")?, collect: piece("collect")?, bank: piece("bank")?, receipt: piece("receipt")?, tested: piece("tested")?,
         front: piece("front")?, booking: piece("form")?, quote: piece("quote")?, later: piece("later")?, started: piece("started")?,
@@ -75,15 +75,15 @@ fn work() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.M
 }
 
 /// Four mistakes: what was done, then the compiler's words, `file:line:column: what`, and the line under them.
-fn slips(name: str) -> Vec<parts.Slip> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    let out: Vec<parts.Slip> = []
+fn slips(name: str) -> Vec<parts.page.Slip> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let out: Vec<parts.page.Slip> = []
     for i in 1..5 {
         let all = read("$name$i")?
         let cut = all.find("\n") ?? 0
         let rest = "${all[cut + 1..all.len()]}"
         let head = rest.find("\n") ?? 0
         let colon = rest.find(": ") ?? 0
-        out.push(parts.Slip {
+        out.push(parts.page.Slip {
             did: "${all[0..cut]}", file: "${rest[0..colon]}", said: "${rest[colon + 2..head]}",
             code: "${rest[head + 1..rest.len()].trim_end()}",
         })
@@ -92,7 +92,7 @@ fn slips(name: str) -> Vec<parts.Slip> needs { std.sys.Fs } fails { std.sys.IoEr
 }
 
 /// A piece of a file: the number of its first line, then the lines.
-fn piece(name: str) -> Vec<parts.Line> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+fn piece(name: str) -> Vec<parts.page.Line> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     let all = read(name)?
     let cut = all.find("\n") ?? 0
     paint.lines("${all[cut + 1..all.len()]}", std.num.parse_i64("${all[0..cut]}") ?? 1)

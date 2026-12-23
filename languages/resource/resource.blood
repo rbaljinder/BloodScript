@@ -400,13 +400,13 @@ fn far_blood(p: bs.code.Code, c: Call, f: bs.code.Func, of: Source, by: str, par
         if !parts[i].is_empty() { out.push("    ask_.at.push(${bs.code.text_literal(parts[i])})\n") }
         if i < names.len() {
             let x = f.params[names[i]]
-            out.push("    ask_.place(${in_address(p, bs.code.blood_name(x.name), x.ty)})\n")
+            out.push("    ask_.place(${in_address(p, p.local(x.name), x.ty)})\n")
         }
     }
     for i in 0..f.params.len() {
         if names.contains(i) { continue }
         let x = f.params[i]
-        let name = bs.code.blood_name(x.name)
+        let name = p.local(x.name)
         let maybe = p.is_maybe(x.ty)
         let value = if maybe { "x_" } else { name.clone() }
         let says = if by == "get" { "ask_.asks(\"${x.name}\", ${in_address(p, value, p.base(x.ty))})" } else { "ask_.says(\"${x.name}\", std.json.encode($value))" }

@@ -28,9 +28,9 @@ pub fn main() -> u8 {
 }
 
 fn serve(port: u16) needs { std.sys.Host, std.tasks.Tasks, sql.Db, http.Client, bs.http.Keys, bs.base.Bases } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
-    shop.prepare()?
-    if shop.search("")?.is_empty() { for name in ["Ada", "Bo"] { let _ = shop.join_in(name, "$name@x", name == "Ada", bs.web.secret("correct horse")?)? } }
-    front.run(port, 4)?
+    shop.model.prepare()?
+    if shop.model.search("")?.is_empty() { for name in ["Ada", "Bo"] { let _ = shop.model.join_in(name, "$name@x", name == "Ada", bs.web.secret("correct horse")?)? } }
+    front.route.run(port, 4)?
 }
 
 fn gone(say: str) -> u8 needs { std.sys.Stdio } {

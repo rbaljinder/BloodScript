@@ -23,11 +23,11 @@ pub fn main() -> u8 {
 }
 
 fn serve(port: u16) needs { std.sys.Host, std.tasks.Tasks, sql.Db, http.Client, bs.http.Keys, bs.base.Bases } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
-    library.prepare()?
+    library.model.prepare()?
     // Blood of one's own makes a day and reads one.
     let new = on(2026, 2, 28)
     std.sys.Stdio.eprintln("the day after ${new.shown()} is ${new.moved(86400000).iso()}, in ${new.date().year}")
-    front.run(port, 4)?
+    front.route.run(port, 4)?
 }
 
 fn on(year: i64, month: i64, day: i64) -> bs.time.Day { bs.time.on(year, month, day) ?? bs.time.Day { n: 0 } }

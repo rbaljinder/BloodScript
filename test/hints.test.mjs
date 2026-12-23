@@ -1,0 +1,198 @@
+/** What people write from other languages, and what each is told: one table, for every language here. */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { compiler } from '../bs.mjs';
+import { work } from './fixtures.mjs';
+
+const bs = compiler();
+const dir = work('hints');
+/** All that is said of a source, a line for each mistake. */
+const said = (kind, source) => {
+  const file = `one.${kind}.bs`;
+  writeFileSync(join(dir, file), source);
+  const { stderr } = spawnSync(bs, ['check', file], { cwd: dir, encoding: 'utf8' });
+  return stderr
+    .split('\n')
+    .filter((l) => l.startsWith(file))
+    .map((l) => l.slice(file.length + 1));
+};
+
+const BOOK = 'table Book { title: text, price: int, sold: bool, note: text? }\n';
+const asked = (steps) => `${BOOK}query q(cost: int) -> [Book] { ${steps} }`;
+const done = (acts) => `${BOOK}change q(cost: int) -> bool { ${acts} }`;
+const rule = (line) => `rules r(n: int, b: bool) -> int {\n  ${line}\n  otherwise 1\n}`;
+const drawn = (nodes) => `component A(xs: [text], b: bool) { ${nodes} }`;
+
+const FN = 'write `fn`: `fn twice(n: int) -> int = n * 2`';
+const EQUALS = '`=` gives a name its value: two are compared with `==`';
+const SAME = 'two are the same with `==`, and are not with `!=`';
+const COMMENT = 'a comment starts with `//`';
+const MISSING = '`!x` asks whether `x` is missing, and what is missing is left out where it would be given';
+const WHEN = 'write `when total > 100 then 5`, and `otherwise` last';
+const no = (word, instead) => `there is no \`${word}\` here: ${instead}`;
+
+const CASES = [
+  // Both, either, not, and the same.
+  ['model', asked('where price > cost and sold'), '2:51', no('and', 'write `&&`')],
+  ['rules', rule('when n > 1 and b then 2'), '2:14', no('and', 'write `&&`')],
+  ['page', drawn('if b and b { p }'), '1:41', no('and', 'write `&&`')],
+  ['flow', 'flow a from queue "x" as n: int -> given n > 1 and n < 3 -> log "x"', '1:48', no('and', 'write `&&`')],
+  ['rules', rule('when n > 1 & b then 2'), '2:14', 'both of two hold with `&&`'],
+  ['model', asked('where price > cost OR sold'), '2:51', no('OR', 'write `||`')],
+  ['model', asked('where not sold'), '2:38', no('not', 'write `!x`')],
+  ['rules', rule('when not (b) then 2'), '2:8', no('not', 'write `!x`')],
+  ['rules', rule('when not(b) then 2'), '2:8', 'there is no function `not`: write `!x`'],
+  ['model', asked('where price = cost'), '2:44', EQUALS],
+  ['rules', rule('when n = 1 then 2'), '2:10', EQUALS],
+  ['page', drawn('if b = true { p }'), '1:41', EQUALS],
+  ['flow', 'flow a from queue "x" as n: int -> given n = 1 -> log "x"', '1:44', EQUALS],
+  ['model', asked('where price === cost'), '2:44', SAME],
+  ['rules', rule('when n !== 1 then 2'), '2:10', SAME],
+  ['model', asked('where price <> cost'), '2:44', 'two are not the same with `!=`'],
+  ['rules', rule('when b is true then 2'), '2:10', no('is', 'write `==`, or `!x` to ask whether `x` is missing')],
+  // What is not there.
+  ['model', asked('where note == null'), '2:46', no('null', MISSING)],
+  ['rules', 'fn r(n: int) -> int? = nil', '1:24', no('nil', MISSING)],
+  ['page', drawn('if none { p }'), '1:39', no('none', MISSING)],
+  ['rules', 'fn r(n: int) -> int? = undefined', '1:24', no('undefined', MISSING)],
+  ['rules', 'fn r(n: int) -> bool = True', '1:24', no('True', 'write `true`')],
+  // SQL's own.
+  ['model', asked('sort price desc'), '2:43', no('desc', '`sort title down` puts the greatest first')],
+  ['model', asked('sort price asc'), '2:43', no('asc', '`sort title` puts the least first')],
+  ['model', asked('order by price'), '2:32', no('order', 'write `sort title`, or `sort title down` for the greatest first')],
+  ['model', asked('take 5'), '2:32', no('take', 'write `limit 5`; a query that answers with `Book?` gives the first')],
+  ['model', asked('select title'), '2:32', /^there is no `select` here: what is read is the fields of what the query answers with/],
+  ['model', asked('where title like "x"'), '2:44', no('like', 'write `where has(title, part)`')],
+  ['model', done('delete Book where price == cost'), '2:31', no('delete', 'write `remove Book where Book.id == id`')],
+  ['model', done('insert Book { title = "x" }'), '2:31', no('insert', 'write `add Book { title = title }`')],
+  ['model', done('update Book set price = 1 where sold'), '2:43', no('set', 'write `update Book { title = title } where Book.id == id`')],
+  // Types.
+  ['model', 'table A { x: string }', '1:14', 'there is no type `string`: it is `text` here'],
+  ['rules', 'fn r(n: str) -> int = 1', '1:9', 'there is no type `str`: it is `text` here'],
+  ['page', 'component A(n: String) { p }', '1:16', 'there is no type `String`: it is `text` here'],
+  ['model', 'table A { x: float }', '1:14', 'there is no type `float`: it is `number` here'],
+  ['model', 'table A { x: Decimal? }', '1:14', 'there is no type `Decimal`: it is `number` here'],
+  ['rules', 'fn r(n: double) -> int = 1', '1:9', 'there is no type `double`: it is `number` here'],
+  ['rules', 'fn r(n: Integer) -> int = 1', '1:9', 'there is no type `Integer`: it is `int` here'],
+  ['rules', 'fn r(n: long) -> int = 1', '1:9', 'there is no type `long`: it is `int` here'],
+  ['model', 'table A { x: boolean }', '1:14', 'there is no type `boolean`: it is `bool` here'],
+  ['model', 'table A { x: int[] }', '1:17', 'a list is written `[int]`'],
+  ['model', 'table A { x: money }', '1:14', /^there is no type `money`: there are text, int, number, bool/],
+  // Other words for what there is.
+  ['rules', rule('if n > 1 then 2'), '2:3', no('if', WHEN)],
+  ['rules', rule('when n > 1 then 2\n  elif n > 0 then 3'), '3:3', no('elif', 'write `when` again, and `otherwise` last')],
+  ['page', drawn('if b { p } elif b { p }'), '1:47', 'there is no element `elif`: write `else if`'],
+  ['rules', 'rules r(n: int) -> int {\n  when n > 1 then 2\n  else 3\n}', '3:3', no('else', 'write `otherwise`, the last of them')],
+  ['page', drawn('for x in xs { p }'), '1:36', 'there is no element `for`: write `each one in all { … }`'],
+  ['rules', 'fn r(n: int) -> int = return n', '1:23', /^there is no `return` here: nothing is returned by a word/],
+  ['rules', 'function r(n: int) -> int = n', '1:1', no('function', FN)],
+  ['page', 'def r(n: int) -> int = n', '1:1', no('def', FN)],
+  ['flow', 'var x = 1', '1:1', no('var', 'write `let`')],
+  ['rules', 'const x = 1', '1:1', no('const', 'what has a name is a `fn`: `fn twice(n: int) -> int = n * 2`')],
+  ['rules', 'struct A { n: int }', '1:1', no('struct', 'write `type`: `type Size { width: int }`')],
+  ['rules', 'include "a.rules.bs"', '1:1', no('include', 'write `import "shop.model.bs"`')],
+  // Functions.
+  ['rules', 'fn r(s: text) -> int = s.length', '1:26', 'text has no fields: how many there are is `len(s)`'],
+  ['rules', 'fn r(s: text) -> text = s.trim()', '1:27', 'a function stands before what it is given: `trim(…)`'],
+  ['rules', 'fn r(s: text) -> bool = contains(s, "x")', '1:25', 'there is no function `contains`: write `has(whole, part)`'],
+  // Marks.
+  ['model', asked("where title == 'x'"), '2:47', 'a text stands in "double quotes"'],
+  ['model', asked('where price == cost; limit 5'), '2:51', 'nothing ends with a `;` here: leave it out'],
+  ['rules', '# a\nfn r(n: int) -> int = n', '1:1', COMMENT],
+  ['rules', '/* a */', '1:1', `${COMMENT} and ends with its line`],
+  ['flow', 'flow a from queue "x" as n: int => log "x"', '1:33', 'an arrow is written `->`'],
+  ['model', done('add Book { title: "x" }'), '2:47', 'what `title` is given stands after a `=`: `title = …`'],
+  ['model', 'table A { x = int }', '1:13', 'what `x` is stands after a `:`: `x: text`'],
+  ['page', drawn('ul { li, li }'), '1:43', 'what stands in { } is told apart by itself: there is no `,` between'],
+  ['model', asked('where sold, limit 5'), '2:42', 'what stands in { } is told apart by itself: there is no `,` between'],
+  // Flows and routes.
+  ['flow', 'flow a from queue "x" as n: int -> filter n > 1 -> log "x"', '1:36', /^there is no `filter` here: write `given total > 0`/],
+  ['flow', 'flow a from queue "x" as n: int -> queue "b"', '1:36', no('queue', 'what goes somewhere goes `to` it: `to queue "stock"`')],
+  ['route', 'post "/a" { redirect "/" }', '1:13', no('redirect', 'write `go "/orders"`')],
+  ['route', 'post "/a" (n: int) { validate n > 1  go "/" }', '1:22', /^there is no `validate` here: write `check name: /],
+  ['route', 'get "/a" -> 1', '1:1', /^there is no `get` here: data for other programs goes in an `api`/],
+  // What is left out is shown by how the word goes.
+  ['page', drawn('each { p }'), '1:41', 'expected a name here, and there is `{`: it goes `each item [, index] in list [by key] {…}`'],
+  [
+    'page',
+    drawn('each x of xs { p }'),
+    '1:43',
+    'expected `in` here, and there is `of`: it goes `each item [, index] in list [by key] {…}`',
+  ],
+  ['page', 'component { p }', '1:11', 'expected a name here, and there is `{`: it goes `component name(…) {…}`'],
+  ['rules', rule('when n > 1 -> 2'), '2:14', 'expected `then` here, and there is `->`: it goes `when test then answer [because why]`'],
+  ['rules', 'fn r(n: int) -> int { n }', '1:21', 'expected `=` here, and there is `{`: it goes `fn name(…) -> result = value`'],
+  // Whose a name is that is taken.
+  [
+    'model',
+    `${BOOK}change join(n: int) { remove Book where price == n }`,
+    '2:8',
+    'there is already a function `join`, which every file has',
+  ],
+  ['rules', 'fn a() -> int = 1\nfn a() -> int = 2', '2:4', 'there is already a function `a`, on line 1'],
+  ['rules', 'fn main() -> int = 1', '1:4', 'there is already a function `main`: a program starts with it'],
+  ['rules', 'type A { n: int }\ntype A { n: int }', '2:6', 'there is already a type `A`, on line 1'],
+  ['rules', 'type Out { n: int }', '1:6', '`Out` is what Blood calls one of its own: this goes by another name'],
+  ['rules', 'fn a(true: int) -> int = 1', '1:6', '`true` is a value, and names nothing else'],
+];
+
+test('a word from elsewhere is told once, with what is written here', () => {
+  for (const [kind, source, at, want] of CASES) {
+    const [first, ...more] = said(kind, source);
+    const what = `${kind}: ${source}\n  says ${first}`;
+    assert.ok(first?.startsWith(`${at}: `), `${what}\n  not at ${at}`);
+    const say = first.slice(at.length + 2);
+    if (want instanceof RegExp) assert.match(say, want, what);
+    else assert.equal(say, want, what);
+    assert.deepEqual(more, [], what);
+  }
+});
+
+test('a name that comes with another file is said to be of it', () => {
+  writeFileSync(join(dir, 'clock.rules.bs'), 'type Day { n: int }\nfn today() -> int = 1\n');
+  writeFileSync(join(dir, 'late.rules.bs'), 'fn today() -> int = 2\n');
+  assert.deepEqual(said('rules', 'import "clock.rules.bs"\nfn today() -> int = 3'), [
+    '2:4: there is already a function `today`, which is of `clock.rules`',
+  ]);
+  assert.deepEqual(said('rules', 'import "clock.rules.bs"\ntype Day { n: int }'), [
+    '2:6: there is already a type `Day`, which is of `clock.rules`',
+  ]);
+  assert.deepEqual(said('rules', 'import "clock.rules.bs"\nimport "late.rules.bs"'), [
+    '2:9: there is already a function `today`, which is of `clock.rules`, and late.rules has one too',
+  ]);
+  // The same function of Blood may be told of in each file that calls it.
+  writeFileSync(join(dir, 'when.rules.bs'), 'use now(n: int) -> int from "clock.now"\nfn soon() -> int = now(1)\n');
+  assert.deepEqual(said('rules', 'import "when.rules.bs"\nuse now(n: int) -> int from "clock.now"\nfn late() -> int = now(2)'), []);
+  assert.deepEqual(said('rules', 'import "when.rules.bs"\nuse now(n: text) -> int from "clock.now"'), [
+    '2:5: there is already a function `now`, which is of `clock`',
+  ]);
+});
+
+test("a language of one's own has its own words from elsewhere, and nothing of ours is shown", () => {
+  mkdirSync(join(dir, 'own'), { recursive: true });
+  const put = (name, text) => writeFileSync(join(dir, 'own', name), text);
+  const check = (name) => spawnSync(bs, ['check', name], { cwd: join(dir, 'own'), encoding: 'utf8' }).stderr.split('\n')[0];
+  const lang = (more = '') => `language list
+start top
+top list = name:name body:{item}
+item one = says:expr
+${more}
+write list as page { component $Name() { ul { $body } } }
+write one as page { li { = $says } }
+`;
+  put('list.lang.bs', lang('instead item, entry: "write `one \\"milk\\"`"'));
+  put('buy.list.bs', 'list buy {\n  item "milk"\n}\n');
+  assert.equal(check('buy.list.bs'), 'buy.list.bs:2:3: there is no `item` here: write `one "milk"`');
+  // One that the language says is told before what goes for all.
+  put('list.lang.bs', lang('instead for: "there is one of each"'));
+  put('buy.list.bs', 'list buy {\n  for "milk"\n}\n');
+  assert.equal(check('buy.list.bs'), 'buy.list.bs:2:3: there is no `for` here: there is one of each');
+  put('list.lang.bs', lang('instead item "x"'));
+  assert.match(
+    check('list.lang.bs'),
+    /^list\.lang\.bs:5:\d+: words from elsewhere are told as `instead desc, asc: "what is written here"`/,
+  );
+});

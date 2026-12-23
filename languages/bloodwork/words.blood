@@ -52,7 +52,7 @@ pub const ROUTE_WORDS: str = """
     step let = name:name "=" value:expr
     // What the rest needs, `given job = card(id)` or `given job.open`: when it is not there, or does not hold, it is not found.
     step given = [name:name "="] value:expr
-    step if = test:expr body:{step}
+    step if = test:expr body:{step} [else other:{step}]
     step choose = cases:{case}
     case when = test:expr body:{step}
     case otherwise = body:{step}
@@ -75,6 +75,25 @@ pub const ROUTE_WORDS: str = """
     step created = value:expr
     step missing =
     step go = at:expr
+
+    // What is written here for words that other ways to make a site have.
+    instead get, put, patch, delete: "data for other programs goes in an `api`: `api \\"/v1\\" \\{ get \\"/orders\\" -> orders() }`"
+    instead route, router, endpoint, app, controller: "each address has a line: `page`, `form` or `post`, and calls for other programs in an `api`"
+    instead login, auth, authenticate: "write `signin me from person find by_email at \\"/sign-in\\" out \\"/sign-out\\" then \\"/\\"`"
+    instead logout: "write `signout`"
+    instead allow, guard, authorize, only: "who may stands in the line: `page \\"/bench\\" \\"Bench\\" for me.staff -> Bench`"
+    instead validate, require, assert, ensure: "write `check name: len(name) > 0 else \\"Say who you are.\\"`"
+    instead filter, where: "write `given total > 0`: when it does not hold it is not found"
+    instead redirect: "write `go \\"/orders\\"`"
+    instead answer, respond, send, json, response: "write `reply total`"
+    instead render, show, view: "a page is drawn by what stands after its arrow: `page \\"/\\" \\"Orders\\" -> Orders orders=orders()`"
+    instead notfound, abort, error, fail: "what is not there is `missing`, and what is wrong is said by a `check`"
+    instead queue, topic, publish, emit, enqueue: "what goes somewhere goes `to` it: `to queue \\"stock\\" with line`"
+    instead call, run, set: "what changes something is called with `do`: `do pay(id)`"
+    instead retry, once, gather: "that is for a flow: send it `to` a `queue`, and have a `flow` take it from there"
+    instead static, assets: "write `serve \\"public\\" at \\"/assets\\"`"
+    instead css, stylesheet: "write `style \\"/assets/site.css\\"`"
+    instead switch, match, case: "write `choose \\{ when a \\{ … } otherwise \\{ … } }`"
 
     write signin as page {
       component SignIn(wrong: text?) {
@@ -176,7 +195,7 @@ pub const ROUTE_WORDS: str = """
     write limit as web { limit $$times per $$span by $$whose on $$field $$if say { else $$say } }
     write let as web { let $$name = $$value }
     write given as web { given $$if name { $$name = } $$value }
-    write if as web { choose { when $$test { $$body } } }
+    write if as web { choose { when $$test { $$body } $$if other { otherwise { $$other } } } }
     write choose as web { choose { $$cases } }
     write when as web { when $$test { $$body } }
     write otherwise as web { otherwise { $$body } }
