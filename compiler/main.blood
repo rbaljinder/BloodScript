@@ -103,8 +103,12 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
             bs.app.begin(bs.script.home(), file)?
             std.sys.Stdio.write_out("cd $file && bs run\n")?
         } else if verb == "language" && n < 3 {
+            if n == 2 && template_of(all, file) is .Some(text) {
+                std.sys.Stdio.write_out(text)?
+                return 0
+            }
             let of = if n == 1 { Option.Some(0u64) } else { dsl_of(all, file) }
-            let .Some(i) = of else { fail Wrong { say: "there is no language `$file` here; there are${names_of(all)}" } }
+            let .Some(i) = of else { fail Wrong { say: "there is no language `$file` here; there are${kinds_of(all)}" } }
             std.sys.Stdio.write_out(all[i].source())?
         } else if verb == "types" && n == 2 {
             std.sys.Stdio.write_out(Language.read(read(file)?)?.types())?

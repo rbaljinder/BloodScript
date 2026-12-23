@@ -22,7 +22,7 @@ fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Ma
 
 pub const FLOW: str = """
     // A function written in Blood that reaches outside: it needs what a flow has, and fails with `bs.route.Failed`.
-    top task = name:name params:params ["->" result:type] from path:expr
+    top task = name:name params:params ["->" result:type] from path:expr [needs service:expr]
 
     // What happens by itself: where it starts, then a step for each arrow. It starts `from` something that arrives, a
     // `queue`, a `topic`, `files` where they are put, a `kafka` topic or an `sqs` queue; or `every` so often. One that

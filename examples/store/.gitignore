@@ -1,0 +1,5 @@
+gen/
+*.db*
+receipts/
+reports/
+look-at-these/

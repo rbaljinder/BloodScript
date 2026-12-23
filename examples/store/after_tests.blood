@@ -1,0 +1,26 @@
+/// What comes after an order, with nobody sent anything: the letters are kept here to be read.
+namespace store
+
+pub service Letters { fn all() -> Vec<str>; }
+
+priv layer Kept: post.Mailer, Letters {
+    let kept: std.sync.Mutex<Vec<str>> = std.sync.Mutex.new<Vec<str>>([])
+    fn send(to: str, say: str) -> bool {
+        kept.with(|mut all: Vec<str>| { all.push("$to: $say") })
+        true
+    }
+    fn all() -> Vec<str> { kept.with(|mut all: Vec<str>| -> Vec<str> { all.clone() }) }
+}
+
+test "whoever ordered is told that it is paid" {
+    provide { std.sys.Host, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {}), Kept, sql.sqlite.Memory } {
+        shop.prepare()?
+        api.prepare()?
+        let ada = shop.join_in("ada@x", "Ada", false, "none")?
+        let order = shop.open(ada, "12 Mill Lane, York")?
+        let out = bs.route.Sending { id: "test", correlation: "test" }
+        sql.tx_write({ t => provide { sql.InTx(t.id()) } { bs.route.send(mut out, "topic", "paid", "$order", [], 0)? } })?
+        api.once()?
+        assert Letters.all() == ["ada@x: Order 1 is paid."]
+    }
+}

@@ -14,8 +14,9 @@ pub const SHARED: str = """
     top type = name:name [from path:expr] fields:{field}
     field _ = ":" of:type
 
-    // A function written in Blood, by its full name.
-    top use = name:name params:params "->" result:type from path:expr
+    // A function written in Blood, by its full name. One that reaches outside says by which of the app's own services:
+    // `needs "post.Mailer"`, which whoever runs the app provides, and a test provides another way.
+    top use = name:name params:params "->" result:type from path:expr [needs service:expr]
 
     // A function of one expression.
     top fn = name:name params:params "->" result:type "=" value:expr
@@ -77,6 +78,9 @@ pub struct Func {
     written: bool = false
     /// It answers with nothing.
     quiet: bool = false
+    /// The services of the app it reaches by, as Blood lists them, and whether it answers whatever comes of it.
+    needs: str = ""
+    sure: bool = false
 }
 
 /// Something a file gives others that takes values by name and is no function: a page's component. `role` is what its
@@ -275,6 +279,35 @@ pub fn Code.path_text(p: Code, e: u64) -> str fails { bs.Problem } {
     s
 }
 
+/// What a function reaches by, when slot `i` of `n` says so: `post.Mailer`, or several with commas between.
+pub fn Code.needs_text(p: Code, n: u64, i: u64) -> str fails { bs.Problem } {
+    let .Exp(e) = p.slot(n, i) else { return "" }
+    let x = p.tree.exps[e]
+    let said = p.tree.text(x.at)
+    if !(x.ex is .Lit) { fail wrong(x.at.a, "a service is written as a text, such as \"post.Mailer\"") }
+    let out: Vec<str> = []
+    for one in said.split(",") {
+        let name = one.trim()
+        let from: u64 = 0
+        for k in 0..name.len() { if name.byte(k) == '.' { from = k + 1 } }
+        let good = from > 1 && big(name[from..name.len()])
+        for k in 0..name.len() {
+            let c = name.byte(k)
+            if !(c == '.' || c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { good = false }
+        }
+        if !good { fail wrong(x.at.a, "`$name` is not a service of Blood, which goes by its file and a capital: \"post.Mailer\"") }
+        out.push("$name")
+    }
+    std.text.join(out, ", ")
+}
+
+/// Every service that a function here, or one brought here, reaches by, once each.
+pub fn Code.needed(p: Code) -> Vec<str> {
+    let out: Vec<str> = []
+    for f in p.funcs { for x in f.needs.split(", ") { if !x.is_empty() && !out.any({ y => y == x }) { out.push("$x") } } }
+    out
+}
+
 /// The files a source imports, by what it wrote, and where.
 pub fn imports(lang: bs.Language, tree: bs.Tree) -> Vec<(str, u64)> fails { bs.Problem } {
     let out: Vec<(str, u64)> = []
@@ -341,12 +374,16 @@ pub fn Code.functions(mut p: Code) fails { bs.Problem } {
         if p.unseen(result) { fail wrong(s.a, "a function answers with no `${p.ty_name(p.base(result))}`") }
         let e = p.exp_slot(n, 3)
         let path = if w == "use" { p.path_text(e)? } else { "" }
-        p.add_func(s, Func { name: p.tree.text(s), params, result, value: e, path })?
+        let needs = if w == "use" { p.needs_text(n, 4)? } else { "" }
+        let acts = !needs.is_empty()
+        p.add_func(s, Func { name: p.tree.text(s), params, result, value: e, path, needs, sure: acts, effect: if acts { .Reaches } else { .None } })?
     }
 }
 
-/// Types the bodies of the functions written here.
+/// Types the bodies of the functions written here. Each is only an expression, whatever its language may do elsewhere.
 pub fn Code.bodies(mut p: Code) fails { bs.Problem } {
+    let may = p.may
+    p.may = .None
     for i in 0..p.funcs.len() {
         if !p.funcs[i].path.is_empty() || p.funcs[i].written { continue }
         let scope = p.scope_of(p.funcs[i].params.clone(), 0)?
@@ -355,6 +392,7 @@ pub fn Code.bodies(mut p: Code) fails { bs.Problem } {
         let want = p.funcs[i].result
         p.fits(e, want)?
     }
+    p.may = may
 }
 
 pub fn Code.add_func(mut p: Code, s: bs.Span, move f: Func) fails { bs.Problem } {
@@ -417,7 +455,7 @@ priv fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
         let result = p.carry(c, f.result, to)
         let own = f.path.is_empty()
         p.funcs.push(Func {
-            name: f.name.clone(), params, result, at, effect: f.effect, caller: f.caller.clone(), quiet: f.quiet, mine: false,
+            name: f.name.clone(), params, result, at, effect: f.effect, caller: f.caller.clone(), quiet: f.quiet, needs: f.needs.clone(), sure: f.sure, mine: false,
             path: if own { "${from.name}.${blood_name(f.name)}" } else { f.path.clone() },
             module: if own && f.twin { from.name.clone() } else { "" },
         })
@@ -699,7 +737,7 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
         return TEXT
     }
     let .Some(f) = p.func(name) else { fail p.no_function(at, name) }
-    if p.funcs[f].acts() && p.may == .None { fail wrong(at, "`$name` reaches outside, and only ${p.funcs[f].caller} calls such a function: pass in what it answers") }
+    if p.funcs[f].acts() && p.may == .None { fail wrong(at, "`$name` reaches outside, and ${if p.funcs[f].caller.is_empty() { "nothing here calls" } else { "only ${p.funcs[f].caller} calls" }} such a function: pass in what it answers") }
     if p.funcs[f].effect == .Changes && p.may == .Reaches { fail wrong(at, p.still) }
     if count != p.funcs[f].params.len() { fail wrong(at, "`$name` takes ${p.funcs[f].params.len()}, and this gives $count") }
     for i in 0..count {

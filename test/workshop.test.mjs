@@ -14,7 +14,10 @@ test('a repair goes from booked to billed', async () => {
   assert.equal(built.status, 0, built.stdout + built.stderr);
   const port = 40000 + (process.pid % 10000);
   const site = `http://127.0.0.1:${port}`;
-  const server = spawn(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: String(port), LEAD: 'ada@x', PASSWORD: 'correct horse' } });
+  const server = spawn(join(app, 'gen/app'), {
+    cwd: app,
+    env: { ...process.env, PORT: String(port), LEAD: 'ada@x', PASSWORD: 'correct horse' },
+  });
   let said = '';
   server.stderr.on('data', (d) => (said += d));
   const until = async (what) => {
@@ -34,8 +37,11 @@ test('a repair goes from booked to billed', async () => {
   };
   const post = (path, fields) => ask('POST', path, new URLSearchParams(fields));
   const api = async (method, path, body) => {
-    const got = await ask(method, `/api${path}`, body && JSON.stringify(body), { accept: 'application/json', 'content-type': 'application/json' });
-    return [got.status, got.status === 200 ? JSON.parse(got.text) : got.text];
+    const got = await ask(method, `/api${path}`, body && JSON.stringify(body), {
+      accept: 'application/json',
+      'content-type': 'application/json',
+    });
+    return [got.status, got.text ? JSON.parse(got.text) : got.text];
   };
   try {
     await until(() => /http:/.test(said));
@@ -59,22 +65,29 @@ test('a repair goes from booked to billed', async () => {
     assert.match((await ask('GET', '/bench')).text, /<li class="urgent"><a href="\/jobs\/1">Brompton<\/a>/);
 
     // A program adds a part and reads it back: made, refused, missing, and done with nothing to say.
-    assert.deepEqual(await api('POST', '/parts', { sku: 'pad', name: 'Brake pad', price: 1250 }), [200, 1]);
+    assert.deepEqual(await api('POST', '/parts', { sku: 'pad', name: 'Brake pad', price: 1250 }), [201, 1]);
     const [status, why] = await api('POST', '/parts', { sku: 'pad', name: 'Again', price: 0 });
-    assert.deepEqual([status, why], [400, 'sku: There is a part with that number.\nprice: A price is in cents, from 1.']);
+    assert.deepEqual([status, why.wrong], [422, { sku: 'There is a part with that number.', price: 'A price is in cents, from 1.' }]);
     assert.deepEqual(await api('PATCH', '/parts/pad', { more: 5 }), [200, 1]);
     assert.equal((await api('GET', '/parts/pad'))[1].left, 5);
     assert.equal((await api('GET', '/parts/nothing'))[0], 404);
     assert.equal((await api('GET', '/jobs/9'))[0], 404);
-    assert.deepEqual(await api('GET', '/jobs/x'), [400, '`id` is a whole number']);
-    assert.equal((await ask('PATCH', '/api/parts/pad', '{"more":1}', { origin: 'https://elsewhere.example', 'content-type': 'application/json' })).status, 403);
+    assert.deepEqual(await api('GET', '/jobs/x'), [400, { error: '`id` is a whole number' }]);
+    assert.equal(
+      (await ask('PATCH', '/api/parts/pad', '{"more":1}', { origin: 'https://elsewhere.example', 'content-type': 'application/json' }))
+        .status,
+      403,
+    );
 
     // Two pads, a price, and a customer who agrees.
     assert.equal((await post('/jobs/1/parts', { sku: 'pad', count: '2' })).to, '/jobs/1');
     assert.match((await ask('GET', '/jobs/1')).text, /2 × Brake pad: 25\.00/);
     assert.equal((await post('/jobs/1/quote', { labour: '3005' })).to, '/bench');
     await until(() => texts().length === 2);
-    assert.ok(texts().some((t) => t.includes('comes to 55.05.')), texts().join('\n'));
+    assert.ok(
+      texts().some((t) => t.includes('comes to 55.05.')),
+      texts().join('\n'),
+    );
     assert.equal((await post('/jobs/1/parts', { sku: 'pad', count: '1' })).status, 404);
     await post('/jobs/1/done');
     assert.equal((await api('GET', '/jobs/1'))[1].state, 'quoted', 'nothing is done before they agree');
@@ -115,7 +128,12 @@ test('a repair goes from booked to billed', async () => {
     assert.equal((await api('GET', '/parts/pad'))[1].left, 130);
 
     // What shares its port shares it with itself only: another copy of the app is told it cannot have it.
-    const other = spawnSync(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: String(port), DATABASE: 'other.db' }, encoding: 'utf8', timeout: 20_000 });
+    const other = spawnSync(join(app, 'gen/app'), {
+      cwd: app,
+      env: { ...process.env, PORT: String(port), DATABASE: 'other.db' },
+      encoding: 'utf8',
+      timeout: 20_000,
+    });
     assert.equal(other.status, 1, other.stderr);
     assert.match(other.stderr, /port \d+ cannot be listened on/);
 

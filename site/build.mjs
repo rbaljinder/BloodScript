@@ -122,7 +122,7 @@ try {
     await show('GET', '/v1/orders');
     await quietly('/sign-in', { email: 'ada@x', password: 'correct horse' });
     await quietly('/v1/products', { sku: 'lamp', name: 'Desk lamp', price: 4900 });
-    await quietly('/v1/products', { sku: 'desk', name: 'Oak desk', price: 45000 });
+    await show('POST', '/v1/products', { sku: 'desk', name: 'Oak desk', price: 45000 });
     await show('POST', '/v1/deliveries', { crates: [{ sku: 'desk', count: 'ten' }] });
     await quietly('/v1/deliveries', {
       crates: [
@@ -139,7 +139,7 @@ try {
     await show('GET', '/v1/orders/2');
     for (let i = 0; i < 4; i += 1) await ask('POST', '/v1/orders/1/pay', { card: 'tok_1' });
     await show('POST', '/v1/orders/1/pay', { card: 'tok_1' });
-    const wants = '401 400 200 400 200 404 429';
+    const wants = '401 201 400 200 422 200 404 429';
     const got = answers.map((x) => x.split('\t')[3]).join(' ');
     if (got !== wants) throw new Error(`the store answered ${got} and not ${wants}`);
     put('answers', answers.join('\n'));

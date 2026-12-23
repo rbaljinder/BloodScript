@@ -111,7 +111,7 @@ pub fn Code.value(p: Code, e: u64, hold: Hold) -> str {
             }
             let called = if name == "join" { "std.text.join" } else if name == "group" { "bs.text.group" } else if name == "trim" { "bs.text.trim" } else { blood_name(name) }
             if p.func(name) is .Some(f) && !p.funcs[f].path.is_empty() { called = p.funcs[f].path.clone() }
-            let acts = if p.func(name) is .Some(f) { p.funcs[f].acts() } else { false }
+            let acts = if p.func(name) is .Some(f) { p.funcs[f].acts() && !p.funcs[f].sure } else { false }
             "$called(${std.text.join(args, ", ")})${if acts { "?" } else { "" }}"
         }
     }
@@ -259,7 +259,7 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
             }
             let .Some(f) = p.func(name) else { fail p.no_function(x.at.a, name) }
             if count != p.funcs[f].params.len() { fail wrong(x.at.a, "`$name` takes ${p.funcs[f].params.len()}, and this gives $count") }
-            "${if p.funcs[f].path.is_empty() { blood_name(name) } else { p.funcs[f].path.clone() }}(${std.text.join(args, ", ")})${if p.funcs[f].acts() { "?" } else { "" }}"
+            "${if p.funcs[f].path.is_empty() { blood_name(name) } else { p.funcs[f].path.clone() }}(${std.text.join(args, ", ")})${if p.funcs[f].acts() && !p.funcs[f].sure { "?" } else { "" }}"
         }
         .Reach { .. } | .Make { .. } => fail wrong(x.at.a, "this is not written as Blood from here: put it in a `fn` of this file, and call that"),
     }

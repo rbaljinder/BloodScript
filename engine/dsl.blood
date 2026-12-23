@@ -20,9 +20,15 @@ pub struct Dsl {
     kept: Vec<str> = []
     /// Types a source of it may name, beside those every language has.
     types: Vec<Own> = []
+    /// Languages that are templates over this one, and come with it.
+    templates: Vec<Template> = []
     /// What a file of it can be written as besides Blood, on request: `bs NAME FILE DIR`.
     forms: Option<Forms> = .None
 }
+
+/// A language as a `.lang.bs` file has it: `text` is all of that file. An app that has a `NAME.lang.bs` of its own is given
+/// that one instead, so whoever wants other words copies these out and changes them.
+pub struct Template { name: str, text: str }
 
 /// A type that a language adds. The engine lets a value of it be handed on to what takes the same, and does nothing else
 /// with it. `blood` is what it is in Blood. Empty is for one that Blood never sees, as a browser's handler: that is
@@ -66,6 +72,18 @@ pub fn dsl_of(all: Vec<Dsl>, name: str) -> Option<u64> { all.find_index({ d => d
 
 /// Every name on the list, a space around each: ` page rules `.
 pub fn names_of(all: Vec<Dsl>) -> str { " ${std.text.join([d.name.clone() for d in all], " ")} " }
+
+/// The same with the templates, which a file may be in and no template is written as.
+pub fn kinds_of(all: Vec<Dsl>) -> str {
+    let out = names_of(all)
+    for d in all { for t in d.templates { out.push("${t.name} ") } }
+    out
+}
+
+pub fn template_of(all: Vec<Dsl>, name: str) -> Option<str> {
+    for d in all { for t in d.templates { if t.name == name { return .Some(t.text.clone()) } } }
+    Option<str>.None
+}
 
 /// The whole of a language's words, the shared ones first.
 pub fn Dsl.source(d: Dsl) -> str { "language ${d.name}\nstart top\n\n${bs.code.SHARED}\n${d.words}" }

@@ -1,0 +1,21 @@
+/// Telling customers things. A flow calls `tell` and knows no more: how a letter leaves is a service of this app, which
+/// `main` provides one way and a test another.
+namespace post
+
+pub shareable service Mailer { fn send(to: str, say: str) -> bool; }
+
+/// Fails when it cannot be sent, so the flow that asked tries again.
+pub fn tell(to: str, say: str) needs { Mailer } fails { bs.route.Failed } {
+    if !Mailer.send(to, say) { fail bs.route.Failed { say: "there is no sending to $to now" } }
+}
+
+/// Each letter as a file in a folder, for as long as nobody has a mail server.
+pub layer Folder(dir: str): Mailer needs { std.sys.Fs } {
+    fn send(to: str, say: str) -> bool {
+        try {
+            std.sys.Fs.make_dir_all(dir)?
+            std.sys.write_text("$dir/${bs.route.digest("$to $say")}.txt", "$to: $say\n")?
+            true
+        } catch { _ => false }
+    }
+}

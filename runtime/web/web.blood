@@ -2,9 +2,9 @@
 namespace bs.web
 
 /// What came with a request: the parts of its path, its query, and its body as a form or as JSON.
-/// `token` is what their browser keeps of a session, `page` whether it is a person asking for a page, and
-/// `safe` whether they came over HTTPS.
-pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value, token: str = "", page: bool = false, safe: bool = false }
+/// `token` is what their browser keeps of a session and `key` what a program has instead of one, `page` whether it is a
+/// person asking for a page, `reads` whether whatever asks can show one, and `safe` whether they came over HTTPS.
+pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value, token: str = "", key: str = "", page: bool = false, reads: bool = false, safe: bool = false }
 
 /// A request this route cannot take, and why: `beside` as it is said beside the field itself.
 pub struct Bad { say: str, beside: str = "" }
@@ -17,8 +17,29 @@ pub fn why(all: Vec<Wrong>, name: str) -> Option<str> {
     Option<str>.None
 }
 
-/// What is wrong, for whoever has no page to be told on.
-pub fn told(all: Vec<Wrong>) -> http.Response { plain(400, std.text.join(["${x.name}: ${x.say}" for x in all], "\n")) }
+/// What is wrong, for whoever has no page to be told on. A program is given each by the name it asked with.
+pub fn told(ask: Ask, all: Vec<Wrong>) -> http.Response {
+    if ask.reads { return plain(422, std.text.join(["${x.name}: ${x.say}" for x in all], "\n")) }
+    let each: Vec<str> = ["${std.json.encode(x.name)}:${std.json.encode(x.say)}" for x in all]
+    reply(422, "{\"error\":${std.json.encode(all[0].say)},\"wrong\":{${std.text.join(each, ",")}}}")
+}
+
+/// Whether what asks can show a page, as a browser does. `curl` and `fetch` do not say that they can.
+priv fn reads(req: http.Request) -> bool { std.text.ascii_lower_str(req.header("accept") ?? "").contains("text/html") }
+
+/// An answer as it leaves: with what it is known by, and with the reason as JSON when there is none for a program to read.
+pub fn sent(req: http.Request, correlation: str, move r: http.Response) -> http.Response {
+    let out = if r.status >= 400 && (r.content_type.is_empty() || r.content_type.starts_with("text/plain")) && !reads(req) {
+        let say = match r.body {
+            .Text(text) => text.trim().clone(),
+            _ => "",
+        }
+        let said = reply(r.status.to_i64(), "{\"error\":${std.json.encode(if say.is_empty() { "This cannot be done." } else { say })}}")
+        said.headers = r.headers.clone()
+        said
+    } else { r }
+    (move out).with_header("X-Correlation-Id", correlation).with_header("X-Content-Type-Options", "nosniff")
+}
 
 priv fn header_is(req: http.Request, name: str, start: str) -> bool { std.text.ascii_lower_str(req.header(name) ?? "").starts_with(start) }
 
@@ -35,8 +56,9 @@ pub fn ask(req: http.Request, names: Vec<str>) -> Ask fails { Bad } {
         }
     }
     let safe = header_is(req, "x-forwarded-proto", "https")
-    let page = req.method() is .Get && std.text.ascii_lower_str(req.header("accept") ?? "").contains("text/html")
-    Ask { path, given, body, token: cookie(req.header("cookie") ?? "", kept_as(safe)), page, safe }
+    let shows = reads(req)
+    let key = req.header("authorization") ?? ""
+    Ask { path, given, body, token: cookie(req.header("cookie") ?? "", kept_as(safe)), key: if std.text.ascii_lower_str(key).starts_with("bearer ") { key["bearer ".len()..key.len()].trim().clone() } else { "" }, page: req.method() is .Get && shows, reads: shows, safe }
 }
 
 /// A field as text: from the path, then the body, then the query.
@@ -131,6 +153,16 @@ pub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {
             ]
         }
         bs.data.Table {
+            name: "bs_key"
+            cols: [
+                bs.data.Col { name: "id", kind: .Id }
+                bs.data.Col { name: "key", kind: .Text, unique: true }
+                bs.data.Col { name: "who", kind: .Int, indexed: true }
+                bs.data.Col { name: "name", kind: .Text }
+                bs.data.Col { name: "made", kind: .Int }
+            ]
+        }
+        bs.data.Table {
             name: "bs_try"
             cols: [
                 bs.data.Col { name: "id", kind: .Id }
@@ -142,8 +174,32 @@ pub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {
     ], [])?
 }
 
-/// The id of whoever is signed in.
+/// A key a program has in place of somebody's session, as they see it: never the key itself.
+@derive(std.Json)
+pub struct Key { id: i64, name: str }
+
+/// A key for a program that acts as `who`, until it is dropped. It is told once: the database has only what it hashes to.
+pub fn new_key(who: i64, name: str) -> str needs { sql.Db, std.sys.Clock, std.sys.Random } fails { sql.Error, bs.route.Failed } {
+    let key = "key_${std.text.to_hex(random(32)?)}"
+    let _ = bs.data.run("INSERT INTO \"bs_key\" (\"key\", \"who\", \"name\", \"made\") VALUES (?, ?, ?, ?)", [sql.text(hashed(key)), sql.int(who), sql.text(name), sql.int(bs.route.now())])?
+    key
+}
+
+pub fn keys_of(who: i64) -> Vec<Key> needs { sql.Db } fails { sql.Error } {
+    [Key { id: sql.FromVal.from_val(r.vals[0])?, name: sql.FromVal.from_val(r.vals[1])? } for r in bs.data.rows("SELECT \"id\", \"name\" FROM \"bs_key\" WHERE \"who\" = ? ORDER BY \"id\"", [sql.int(who)])?]
+}
+
+/// Has a key of theirs open nothing any more. Whether there was one.
+pub fn drop_key(who: i64, id: i64) -> bool needs { sql.Db } fails { sql.Error } {
+    bs.data.run("DELETE FROM \"bs_key\" WHERE \"who\" = ? AND \"id\" = ?", [sql.int(who), sql.int(id)])? > 0
+}
+
+/// The id of whoever is signed in, or of whose key this is.
 pub fn who(ask: Ask) -> Option<i64> needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    if !ask.key.is_empty() {
+        let got = bs.data.rows("SELECT \"who\" FROM \"bs_key\" WHERE \"key\" = ?", [sql.text(hashed(ask.key))])?
+        return if got.is_empty() { Option<i64>.None } else { .Some(sql.FromVal.from_val(got[0].vals[0])?) }
+    }
     if ask.token.is_empty() { return Option<i64>.None }
     let got = bs.data.rows("SELECT \"who\" FROM \"bs_session\" WHERE \"key\" = ? AND \"due\" > ?", [sql.text(hashed(ask.token)), sql.int(bs.route.now())])?
     if got.is_empty() { return Option<i64>.None }

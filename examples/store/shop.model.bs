@@ -9,6 +9,7 @@ type Item  { sku: text  name: text  price: int  left: int }
 type Of    { sku: text  name: text }
 type Bit   { count: int  cost: int  product: Of }
 type Buyer { name: text  email: text }
+type Sold  { id: int  by: Buyer }
 type Full  { id: int  state: text  ship_to: text  total: int  by: Buyer  lines: [Bit] }
 type Brief { id: int  state: text  total: int }
 type Crate { sku: text  count: int }
@@ -35,6 +36,7 @@ query orders(who: int, only: text?) -> [Brief] {
   limit 50
 }
 query order(which: int, who: int) -> Full? { from Order  where id == which && by.id == who }
+query sold(which: int) -> Sold? { from Order  where id == which }
 query costs(which: int) -> int { from Line  where order.id == which  sum cost }
 query paid_before(who: int) -> int { from Order  where by.id == who && state == "paid"  count }
 query waiting() -> [Full] { from Order  where state == "paid"  sort id  limit 100 }

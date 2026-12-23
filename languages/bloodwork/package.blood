@@ -1,0 +1,8 @@
+/// Bloodwork, a small framework for apps on the web: routes, pages, forms, APIs and who is signed in, over the integration
+/// package and what models, pages and rules give whoever imports them.
+Package {
+    name: "bloodscript-bloodwork"
+    src: "."
+    deps: [Dep { name: "bloodscript-engine" }, Dep { name: "bloodscript-integration" }]
+    caps: []
+}

@@ -131,11 +131,16 @@ fn Flows.works(p: Flows) -> Vec<(str, Line)> {
 
 fn Flows.uses(p: Flows, kind: str) -> bool { p.outs().contains(kind) || p.works().any({ r => r.1.by == kind }) }
 
-/// What every function of the app needs.
+/// What every function of the app needs: what each app has, what its ways of sending take, and what its own functions
+/// reach by, which whoever runs it provides.
 pub fn Flows.needs(p: Flows) -> str {
-    let kafka = p.uses("kafka")
     let sqs = p.uses("sqs")
-    "needs { $REACH${if kafka { ", bs.kafka.Kafka, bs.kafka.Lib" } else { "" }}${if sqs { ", bs.sqs.Sqs" } else { "" }}${if sqs || p.outs().contains("http") { ", http.Client" } else { "" }} }"
+    let all = REACH.clone()
+    if p.uses("kafka") { all.push(", bs.kafka.Kafka, bs.kafka.Lib") }
+    if sqs { all.push(", bs.sqs.Sqs") }
+    if sqs || p.outs().contains("http") { all.push(", http.Client") }
+    for q in p.parts { for x in q.needs { if !", $all,".contains(", $x,") { all.push(", $x") } } }
+    "needs { $all }"
 }
 
 /// One as the functions a worker calls: `body` is its steps, and `lost` those for when it is given up.

@@ -22,7 +22,7 @@ mkdir "$src/pkg/bs"
 for name in "$here"/engine/*.blood "$here"/languages/*/*.blood "$here/runtime/text/text.blood"; do
   case "$name" in */package.blood | *_tests.blood) ;; *) cp "$name" "$src/pkg/bs/" ;; esac
 done
-for name in files languages route; do cp "$here/compiler/$name.blood" "$src/pkg/bs/"; done
+for name in files languages; do cp "$here/compiler/$name.blood" "$src/pkg/bs/"; done
 cp "$here/runtime/page/page.blood" "$src/pkg/bs/runtime_page.blood"
 printf '%s\n' "/// BloodScript's front end: .page.bs, .rules.bs and the rest, as Blood." 'Package { name: "bs" }' > "$src/pkg/bs/package.blood"
 cd "$src"

@@ -28,8 +28,9 @@ pub struct Flow { name: str, by: str = "", at: str = "", node: u64, message: str
 /// One as the app that has it needs it: enough to call it.
 pub struct Line { name: str, by: str, at: str, tries: str, wait: u64, every: u64, gathers: bool, fails: bool, more: str = "", node: u64 = 0 }
 
-/// What one file adds to an app that has it: its flows, the ways it sends, and the headers it asks for.
-pub struct Part { space: str, lines: Vec<Line> = [], outs: Vec<str> = [], names: Vec<str> = [], more: Vec<str> = [] }
+/// What one file adds to an app that has it: its flows, the ways it sends, the headers it asks for, and the services
+/// of the app that its functions reach by.
+pub struct Part { space: str, lines: Vec<Line> = [], outs: Vec<str> = [], names: Vec<str> = [], needs: Vec<str> = [], more: Vec<str> = [] }
 
 /// A file of them being read. `parts` is it and each file it imports, itself or through another: together they are one
 /// app. `noun` is what its language calls one.
@@ -89,6 +90,7 @@ pub fn Flows.begin(mut p: Flows) fails { bs.Problem } {
     })
     let _ = p.c.intern(.Record(p.c.records.len() - 1))
     p.c.functions()?
+    for i in 0..p.c.funcs.len() { if p.c.funcs[i].acts() && p.c.funcs[i].caller.is_empty() { p.c.funcs[i].caller = "a ${p.noun}" } }
     let maybe = p.c.intern(.Maybe(bs.code.TEXT))
     p.c.funcs.push(bs.code.Func { name: "header", params: [bs.code.Field { name: "name", ty: bs.code.TEXT }], result: maybe, path: "message.header", mine: false })
     for n in p.c.tree.top.clone() {
@@ -99,7 +101,7 @@ pub fn Flows.begin(mut p: Flows) fails { bs.Problem } {
         let gives = p.c.slot(n, 2) is .Type(_)
         let result = if p.c.slot(n, 2) is .Type(t) { p.c.type_of(t)? } else { bs.code.BOOL }
         let path = p.c.path_text(p.c.exp_slot(n, 3))?
-        p.c.add_func(s, bs.code.Func { name: p.c.tree.text(s), params, result, path, effect: .Reaches, caller: "a ${p.noun}", quiet: !gives })?
+        p.c.add_func(s, bs.code.Func { name: p.c.tree.text(s), params, result, path, effect: .Reaches, caller: "a ${p.noun}", quiet: !gives, needs: p.c.needs_text(n, 4)? })?
     }
     p.c.bodies()?
 }
@@ -319,7 +321,7 @@ pub fn Flows.part(p: Flows, more: Vec<str>) -> Part {
     for r in p.flows {
         lines.push(Line { name: r.name.clone(), by: r.by.clone(), at: r.at.clone(), tries: r.tries.clone(), wait: r.wait, every: r.every, gathers: r.gathers.is_some(), fails: r.lost.is_some(), more: r.more.clone(), node: r.node })
     }
-    Part { space: p.space.clone(), lines, outs, names: p.header_names(), more: more.clone() }
+    Part { space: p.space.clone(), lines, outs, names: p.header_names(), needs: p.c.needed(), more: more.clone() }
 }
 
 /// The headers asked for by name.
@@ -339,6 +341,7 @@ fn Part.marks(q: Part) -> Vec<str> {
     let out = ["part\t${q.space}\t${std.text.join(q.outs, " ")}"]
     for r in q.lines { out.push("line\t${r.name}\t${r.by}\t${r.tries}\t${r.wait}\t${r.every}\t${r.gathers}\t${r.fails}\t${r.more}\t${r.at}") }
     for x in q.names { out.push("header\t$x") }
+    for x in q.needs { out.push("needs\t$x") }
     for x in q.more { out.push("more\t$x") }
     out
 }
@@ -352,6 +355,7 @@ fn parts_of(marks: Vec<str>) -> Vec<Part> {
             "part" => out.push(Part { space: x[1].clone(), outs: words(x[2]) }),
             "line" => out[i - 1].lines.push(Line { name: x[1].clone(), by: x[2].clone(), tries: x[3].clone(), wait: std.num.parse_u64(x[4]) ?? 0, every: std.num.parse_u64(x[5]) ?? 0, gathers: x[6] == "true", fails: x[7] == "true", more: x[8].clone(), at: x[9].clone() }),
             "header" => out[i - 1].names.push(x[1].clone()),
+            "needs" => out[i - 1].needs.push(x[1].clone()),
             _ => out[i - 1].more.push(m["more\t".len()..m.len()].clone()),
         }
     }

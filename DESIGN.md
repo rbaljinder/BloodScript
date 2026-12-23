@@ -20,8 +20,8 @@ everywhere:
               shared types, functions, expressions, imports     code.blood     │
                                 │                                              │
                      a `bs.Dsl` for each language ◄── languages/: html, orm,   │
-                                │                      rules, integration      │
-                                │                     compiler/: route        │
+                                │                      rules, integration,     │
+                                │                      bloodwork              │
                                 │                     and anyone's             │
               values and types as Blood                         value.blood    │
               each line kept on its line                        fold.blood     │
@@ -52,8 +52,8 @@ one language is something any may say of itself:
 **A language is a package's worth.** One package can add nothing to another's types and see nothing that is `priv` in it, so what a language
 needs of the engine the engine has to offer, and that is marked `pub`. (Blood 0.0.19 lets the rest through too; none of ours uses it.)
 `rules` is a package over the engine alone, and has what a stranger's would. `html`, the page language, is one over the engine and what a
-page draws into, and `orm`, the model language, and `integration`, the flow language, are over the engine alone. None of the four knows of another. The route
-language is still in one package with the command line, but on the other side of the same wall from the engine.
+page draws into, and `orm`, the model language, and `integration`, the flow language, are over the engine alone. None of the four knows of another.
+`bloodwork` is the framework, and the one that does: over `integration` in Blood, and over pages by what its words are written as.
 
 **One language over another.** `integration` is two things: `flow`, and what any language of messages needs, which is reading where one comes
 from, checking a step, writing it, and the worker that runs them. Routes are the first to use the second. They have the web's words
@@ -61,6 +61,15 @@ themselves, and ask `integration` for the rest, which never asks back: what a ro
 the folders it serves) goes through it as texts it does not read. So a file of routes imports a file of flows and the two are one app, one worker and
 one check of who takes from which queue. A flow that is handed a route says that it cannot run one. The engine itself may touch nothing: it reads no files and
 has no capability.
+
+**A framework is words over words.** Bloodwork is two languages. `route` is a program: what a request has, who is signed in, and what is held
+of an answer. `web`, the one an app is written in, is a template over routes and pages (`languages/bloodwork/web.blood`), and nothing in it is out of
+reach of an app: `bs language web` prints it, and a `web.lang.bs` beside an app's files is used in its stead. Any `bs.Dsl` may come with
+templates so. The short words are therefore no second framework to keep right. What a line of an API cannot say, a route can, in the same app.
+
+**What an app reaches by is Blood's to hand out.** Blood has services, and `provide`. A `task` or a `use` says which of the app's own it needs, the
+need goes with a file to whoever imports it, and all of them are on the app's `run`. So there is no container, no name to look up while it
+runs and no app that starts with one missing: Blood refuses a `main` that does not provide it. A test provides another.
 
 **What is not settled.** The names a value is written with (`p.value`, `p.give`, `Hold`) are what grew here,
 and nobody else has tried them.
@@ -172,7 +181,6 @@ the HTML is what it would have drawn, so a test writes random pages and compares
 
 ## Still to do
 
-1. Bloodwork: the web's words as a package of their own, over html, orm and integration, with an app to start from. With it come services of an app's own. A route has its database, clock and the rest from what `main` provides, and a function
-   that needs a `Mailer` of the app's cannot be called from one yet. `use tell(…) -> bool from "post.tell" needs "post.Mailer"` is to
-   hand that need up to `main`, where a test provides another.
+1. Resources: what an app reads and writes that is somebody else's, an API over HTTP, said in a file of its own and called as a model's
+   queries and changes are, so that a route does not know which it has.
 2. Languages shared between apps, as a package.

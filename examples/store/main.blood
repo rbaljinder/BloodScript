@@ -1,11 +1,11 @@
 /// Serves the shop on http://127.0.0.1:8080, or the port `PORT` names, until it is stopped.
 ///
 /// Who runs it is made the first time, from `LEAD` and `PASSWORD`. `http.DnsLookup` and `http.ClientFetch` are how it reaches
-/// whoever takes the money: a test may provide others.
+/// whoever takes the money, and `post.Folder` how its letters leave: a test may provide others.
 namespace store
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {}) } {
+    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {}), post.Folder("receipts") } {
         let port = std.num.parse_u16(std.sys.Env.var("PORT") ?? "8080") ?? 8080
         // One request at a time for each core, and connections enough that they need not wait for each other's reading.
         let cores = std.tasks.Tasks.width()

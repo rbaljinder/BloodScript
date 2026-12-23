@@ -1,6 +1,0 @@
-namespace price
-
-@derive(std.Json) pub struct DiscountWhy { pub answer: i64, pub rule: i64, pub because: str, } pub fn discount(sum: i64, paid_before: i64) -> i64 {
-if (sum >= 50000i64) { return money.percent(sum, 10i64) }
-if (paid_before >= 10i64) { return money.percent(sum, 5i64) }
-0i64 } pub fn discount_why(sum: i64, paid_before: i64) -> DiscountWhy { if (sum >= 50000i64) { return DiscountWhy { answer: money.percent(sum, 10i64), rule: 1, because: "a tenth off a large order" } }; if (paid_before >= 10i64) { return DiscountWhy { answer: money.percent(sum, 5i64), rule: 2, because: "a twentieth off for a regular" } }; DiscountWhy { answer: 0i64, rule: 3, because: "" } }

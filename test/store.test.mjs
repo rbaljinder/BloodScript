@@ -4,15 +4,16 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { compiler } from '../bs.mjs';
-import { ROOT, store, work } from './fixtures.mjs';
+import { store, work } from './fixtures.mjs';
 
 test('an order goes from open to shipped', async () => {
   const app = work('store');
   const { ask, charges, until, close } = await store(compiler(), app);
   const call = async (method, path, body) => {
     const { status, text } = await ask(method, `/v1${path}`, body);
-    return [status, status === 200 ? JSON.parse(text) : text];
+    return [status, text ? JSON.parse(text) : text];
   };
+  const no = (field, say) => [422, { error: say, wrong: { [field]: say } }];
   const signIn = (email) => ask('POST', '/sign-in', { email, password: 'correct horse' });
   const notes = () =>
     existsSync(join(app, 'receipts')) ? readdirSync(join(app, 'receipts')).map((f) => readFileSync(join(app, 'receipts', f), 'utf8')) : [];
@@ -23,11 +24,14 @@ test('an order goes from open to shipped', async () => {
     assert.equal((await call('POST', '/deliveries', { crates: [] }))[0], 401);
 
     assert.equal((await signIn('ada@x')).status, 303);
-    assert.deepEqual(await call('POST', '/products', { sku: 'lamp', name: 'Desk lamp', price: 4900 }), [200, 1]);
-    assert.deepEqual(await call('POST', '/products', { sku: 'desk', name: 'Oak desk', price: 45000 }), [200, 2]);
+    assert.deepEqual(await call('POST', '/products', { sku: 'lamp', name: 'Desk lamp', price: 4900 }), [201, 1]);
+    assert.deepEqual(await call('POST', '/products', { sku: 'desk', name: 'Oak desk', price: 45000 }), [201, 2]);
     assert.deepEqual(await call('POST', '/products', { sku: 'desk', name: 'Again', price: 0 }), [
-      400,
-      'sku: There is a product with that number.\nprice: A price is in cents, from 1.',
+      422,
+      {
+        error: 'There is a product with that number.',
+        wrong: { sku: 'There is a product with that number.', price: 'A price is in cents, from 1.' },
+      },
     ]);
     // One body with many in it, or nothing of it.
     assert.deepEqual(
@@ -37,7 +41,7 @@ test('an order goes from open to shipped', async () => {
           { sku: 'desk', count: 'ten' },
         ],
       }),
-      [400, '`crates` is not of the shape this takes'],
+      [400, { error: '`crates` is not of the shape this takes' }],
     );
     assert.equal((await call('GET', '/products/lamp'))[1].left, 0);
     assert.equal(
@@ -58,12 +62,12 @@ test('an order goes from open to shipped', async () => {
     assert.deepEqual(await call('GET', '/products?under=100'), [200, []]);
     assert.deepEqual(await call('GET', '/products?page=2'), [200, []]);
 
-    assert.deepEqual(await call('POST', '/orders', { ship_to: 'x' }), [400, 'ship_to: Where does it go?']);
+    assert.deepEqual(await call('POST', '/orders', { ship_to: 'x' }), no('ship_to', 'Where does it go?'));
     assert.equal((await call('POST', '/orders', { ship_to: '12 Mill Lane, York' }))[1].id, 1);
-    assert.deepEqual(await call('POST', '/orders/1/pay', { card: 'tok_1' }), [400, 'id: There is nothing to pay.']);
+    assert.deepEqual(await call('POST', '/orders/1/pay', { card: 'tok_1' }), no('id', 'There is nothing to pay.'));
     await call('POST', '/orders/1/lines', { sku: 'lamp', count: 2 });
-    assert.match((await call('POST', '/orders/1/lines', { sku: 'sofa', count: 1 }))[1], /^sku: There is no such product\./);
-    assert.deepEqual(await call('POST', '/orders/1/lines', { sku: 'desk', count: 9 }), [400, 'count: There are 4 left.']);
+    assert.match((await call('POST', '/orders/1/lines', { sku: 'sofa', count: 1 }))[1].wrong.sku, /^There is no such product\./);
+    assert.deepEqual(await call('POST', '/orders/1/lines', { sku: 'desk', count: 9 }), no('count', 'There are 4 left.'));
     const full = await call('POST', '/orders/1/lines', { sku: 'desk', count: 1 });
     assert.deepEqual(full[1].lines[1], { count: 1, cost: 45000, product: { sku: 'desk', name: 'Oak desk' } });
 
@@ -72,11 +76,11 @@ test('an order goes from open to shipped', async () => {
     assert.equal(got.filter((x) => x[0] === 200).length, 3);
     assert.equal((await call('GET', '/products/desk'))[1].left, 0);
     const paid = await Promise.all(Array.from({ length: 4 }, () => call('POST', '/orders/1/pay', { card: 'tok_1' })));
-    assert.deepEqual(paid.map((x) => x[0]).sort(), [200, 400, 400, 400]);
+    assert.deepEqual(paid.map((x) => x[0]).sort(), [200, 422, 422, 422]);
     // Four desks and two lamps, and a tenth off.
     const due = ((4 * 45000 + 2 * 4900) * 9) / 10;
     assert.deepEqual(await call('GET', '/orders?state=paid'), [200, [{ id: 1, state: 'paid', total: due }]]);
-    assert.match((await call('POST', '/orders/1/lines', { sku: 'lamp', count: 1 }))[1], /^id: This order is paid\./);
+    assert.match((await call('POST', '/orders/1/lines', { sku: 'lamp', count: 1 }))[1].wrong.id, /^This order is paid\./);
     const late = await ask('POST', '/v1/orders/1/pay', { card: 'tok_1' });
     assert.deepEqual([late.status, late.again], [429, '3600']);
 
@@ -90,25 +94,40 @@ test('an order goes from open to shipped', async () => {
     );
     assert.deepEqual(await call('POST', '/orders/1/ship'), [200, []]);
     await until(() => notes().length === 2);
-    assert.deepEqual(notes().sort(), ['"Order 1 is on its way."', '"Order 1 is paid."']);
+    assert.deepEqual(notes().sort(), ['ada@x: Order 1 is on its way.\n', 'ada@x: Order 1 is paid.\n']);
     assert.equal(charges.length, 2);
 
-    // Somebody else, whose orders are their own.
+    // A program with a key is whoever made it, without signing in, until the key is dropped.
+    const [made, { key, name }] = await call('POST', '/keys', { name: 'the till' });
+    assert.deepEqual([made, name], [201, 'the till']);
+    assert.match(key, /^key_[0-9a-f]{64}$/);
+    assert.deepEqual(await call('POST', '/keys', { name: ' ' }), no('name', 'Say what it is for.'));
+    const till = (word) => ask('GET', '/v1/waiting', undefined, { cookie: '', authorization: `Bearer ${word}` });
+    assert.equal((await till(key)).status, 200);
+    const stranger = await till(`${key.slice(0, -1)}${key.endsWith('0') ? 1 : 0}`);
+    assert.deepEqual([stranger.status, JSON.parse(stranger.text)], [401, { error: 'Sign in first.' }]);
+    // A key that opens nothing is not saved by the session beside it.
+    assert.equal((await ask('GET', '/v1/waiting', undefined, { authorization: 'Bearer nothing' })).status, 401);
+    assert.deepEqual(await call('GET', '/keys'), [200, [{ id: 1, name: 'the till' }]]);
+    // What is not here is said as data too.
+    assert.deepEqual(await call('GET', '/orders/99'), [404, { error: 'There is nothing here.' }]);
+
+    // Somebody else, whose orders and keys are their own.
     const eve = { email: 'eve@x', name: 'Eve', password: 'correct horse' };
-    assert.deepEqual(await call('POST', '/people', { ...eve, password: 'short' }), [400, 'password: At least eight characters.']);
-    assert.deepEqual(await call('POST', '/people', eve), [200, 2]);
-    assert.equal((await call('POST', '/people', eve))[0], 400);
+    assert.deepEqual(await call('POST', '/people', { ...eve, password: 'short' }), no('password', 'At least eight characters.'));
+    assert.deepEqual(await call('POST', '/people', eve), [201, 2]);
+    assert.equal((await call('POST', '/people', eve))[0], 422);
     assert.equal((await signIn('eve@x')).status, 303);
     assert.equal((await call('GET', '/orders/1'))[0], 404);
     assert.equal((await call('POST', '/orders/1/lines', { sku: 'lamp', count: 1 }))[0], 404);
     assert.deepEqual(await call('GET', '/orders'), [200, []]);
     assert.equal((await call('GET', '/waiting'))[0], 403);
+    assert.equal((await call('DELETE', '/keys/1'))[0], 404);
+    assert.equal((await till(key)).status, 200);
+    assert.equal((await signIn('ada@x')).status, 303);
+    assert.deepEqual(await call('DELETE', '/keys/1'), [200, []]);
+    assert.equal((await till(key)).status, 401);
   } finally {
     close();
   }
-});
-
-test('its words are the words of the workshop', () => {
-  const words = (name) => readFileSync(join(ROOT, 'examples', name, 'web.lang.bs'), 'utf8');
-  assert.equal(words('store'), words('workshop'));
 });

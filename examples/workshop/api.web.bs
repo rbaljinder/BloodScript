@@ -10,7 +10,7 @@ api "/api" for me {
   post  "/parts"       (sku: text, name: text, price: int) for me.lead {
     check sku: !part(sku) else "There is a part with that number."
     check price: price > 0 else "A price is in cents, from 1."
-    reply sell(sku, name, price)
+    created sell(sku, name, price)
   }
   patch "/parts/{sku}" (sku: text, more: int) for me.lead -> stock(sku, more)
 }

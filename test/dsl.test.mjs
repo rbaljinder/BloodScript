@@ -1,7 +1,7 @@
 /** A language with Blood code of its own, from outside: a `bs` built with one more package has it as it has ours. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ROOT, work } from './fixtures.mjs';
@@ -102,7 +102,7 @@ pub fn main() -> u8 {
   );
   put(
     'workspace.blood',
-    'Workspace { members: ["engine", "languages/html", "languages/integration", "languages/orm", "languages/rules", "compiler", "runtime/page", "runtime/text", "scale", "mine"] }\n',
+    'Workspace { members: ["engine", "languages/bloodwork", "languages/html", "languages/integration", "languages/orm", "languages/rules", "compiler", "runtime/page", "runtime/text", "scale", "mine"] }\n',
   );
   const made = run(dir, process.env.BLOOD ?? 'blood', ['build', 'mine.main', '--dev', '-o', 'bs']);
   assert.equal(made.status, 0, made.stdout + made.stderr);
@@ -206,7 +206,14 @@ test('our own languages outside the compiler use only what the engine offers', (
   assert.ok(kept.length > 0);
   for (const dir of readdirSync(join(ROOT, 'languages'))) {
     const files = blood(`languages/${dir}`);
-    const own = files.flatMap((text) => names(text, '(?:pub |priv )?'));
+    // What another language offers it may use too, whatever the engine calls the like of its own.
+    const over = [...readFileSync(join(ROOT, `languages/${dir}/package.blood`), 'utf8').matchAll(/bloodscript-(\w+)/g)]
+      .map((m) => m[1])
+      .filter((x) => x !== dir && existsSync(join(ROOT, 'languages', x)));
+    const own = [
+      ...files.flatMap((text) => names(text, '(?:pub |priv )?')),
+      ...over.flatMap((x) => blood(`languages/${x}`)).flatMap((text) => names(text, 'pub ')),
+    ];
     for (const name of kept.filter((x) => !own.includes(x)))
       for (const text of files) assert.doesNotMatch(text, new RegExp(`\\.${name}\\(`), `languages/${dir} uses ${name}`);
   }

@@ -1,6 +1,6 @@
 # BloodScript
 
-Small typed languages for building apps in [Blood](https://github.com/anomalyco/blood). Pages, rules, models, flows and routes
+Small typed languages for building apps in [Blood](https://github.com/anomalyco/blood). Pages, rules, models, flows and what is asked over the web
 are `.bs` files beside your `.blood` files. They compile to Blood, with it, into one native program.
 
 ```sh
@@ -231,6 +231,85 @@ when they are missing. Where a flow has read to is kept in the app's database wi
 Several processes may share the work, on Postgres or on
 one machine's SQLite file.
 
+## Bloodwork
+
+The framework: what an app on the web is mostly made of, in a line each, in files such as `api.web.bs`. This is from
+[`examples/store`](examples/store), which is an API and nothing else:
+
+```
+signin me from person by_email at "/sign-in" then "/v1/orders"
+keys "/v1/keys" for me
+
+api "/v1" for me {
+  get  "/products"    (like: text?, under: int?, page: int?) for anyone -> products(like ?? "", under, page ?? 1)
+  get  "/orders/{id}" (id: int) -> order(id, me.id)
+  post "/products"    (sku: text, name: text, price: int) for me.staff {
+    check sku: !product(sku) else "There is a product with that number."
+    check price: price > 0 else "A price is in cents, from 1."
+    created list(sku, name, price)
+  }
+  post "/deliveries"  (crates: [Crate]) for me.staff -> unpack(crates)
+}
+```
+
+| | |
+|---|---|
+| `page "/bench" "The bench" for me -> Bench jobs=board("")` | a component at an address |
+| `form "/" "Book a repair" (name: text, …) for anyone -> Book { … }` | a page that asks, and what is done with what was typed |
+| `post "/jobs/{id}/done" (id: int) for me { … }` | what a button does |
+| `api "/v1" for me { get … post … }` | data for other programs, as JSON |
+| `signin me from person by_email at "/sign-in" then "/"` | a session, the page that asks for it, and signing out |
+| `keys "/v1/keys" for me` | keys for programs, which act as whoever made them |
+| `serve "/assets" from "public"` | files as they are |
+
+In braces go `check`, `limit`, `let`, `given`, `if`, `choose`, `each`, `do`, `queue`, `topic`, `files`, `http`, `log`, and at the end
+`reply`, `created`, `go` or `missing`. `bs language web` prints them all, with what each is written as: routes, which the next part is
+about, and which a `.route.bs` file may have when a line does not say enough. For words of your own, save that as `web.lang.bs` beside
+your files and change it: the nearest one is used.
+
+**What an API answers.** 200, or 201 for `created`, or what `status` says; 204 for a change with nothing to tell, 404 for something that
+is not there. What is wrong comes as JSON, each `check` by the name that was asked with:
+
+```
+422 {"error":"There is a product with that number.","wrong":{"sku":"There is a product with that number.","price":"A price is in cents, from 1."}}
+401 {"error":"Sign in first."}
+```
+
+Whatever says it takes `text/html`, as a browser does, is told in words instead.
+
+**A program signs in with a key.** `post "/v1/keys"` with a `name`, by somebody signed in, makes one and tells it that once: the database has
+only its hash. `Authorization: Bearer key_…` is then whoever made it, with all they may do, making keys included, until
+`delete "/v1/keys/ID"`. A key that is not one is a 401, whatever cookie is beside it.
+
+**Services of an app's own.** What reaches outside in the app's own way, a mailer or a till, is a service in Blood:
+
+```
+pub shareable service Mailer { fn send(to: str, say: str) -> bool; }        // post.blood
+
+pub fn tell(to: str, say: str) needs { Mailer } fails { bs.route.Failed } { … }
+```
+
+Whoever calls it says what it needs, and nothing else does:
+
+```
+task tell(to: text, say: text) from "post.tell" needs "post.Mailer"        // after.flow.bs
+
+flow receipt from topic "paid" as id: int
+  -> given order = sold(id)
+  -> do tell(order.by.email, "Order {id} is paid.")
+```
+
+The need goes up through every file that has this one, to the app's `run`. `main` provides it one way, and does not compile without:
+
+```
+provide { …, post.Folder("receipts") } { … api.run(port, cores)? }
+```
+
+A test provides another, which keeps the letters to be read: [`examples/store/after_tests.blood`](examples/store/after_tests.blood), run with
+`bs test`. A `task` may fail, and is then tried again as the rest of its flow is; for one that always answers write
+`use rate(of: text) -> number? from "post.rate" needs "post.Rates"`. Either takes several, with commas between. What a request asks of
+somebody far away, others wait for: hand it to a `queue`, and let a flow do it.
+
 ## Routes
 
 What is asked over the web: `from get "/orders/{id}"`, `post`, `put`, `patch` or `delete`. A route may also take from all that a flow does,
@@ -239,25 +318,6 @@ with the steps in braces in place of arrows, `split` for `each`, `retry 5 "1m"`,
 A web route ends in `answer` a page, `reply` JSON, `go` or `missing`, and one that might not is an error. `bs check` holds a
 `get` to changing nothing. What is asked is one thing with `as it: ItsType`, or each by its own name with `takes (id: int)`. A
 `reply` of something that may be missing and is, is 404; of a change that answers with nothing, 204.
-
-**An API in a line each** is a language of an app's own, [`examples/workshop/web.lang.bs`](examples/workshop/web.lang.bs), and what
-Bloodwork will start from:
-
-```
-api "/api" for me {
-  get   "/jobs"      (only: text?)  -> board(only)
-  get   "/jobs/{id}" (id: int)      -> card(id)
-  post  "/parts"     (sku: text, name: text, price: int) for me.lead {
-    check sku: !part(sku) else "There is a part with that number."
-    reply sell(sku, name, price)
-  }
-  patch "/parts/{sku}" (sku: text, more: int) for me.lead -> stock(sku, more)
-}
-```
-
-[`examples/store`](examples/store) is an API and nothing else, in the same words: a catalogue to search, customers, orders of their own,
-payment with a `limit` on it, stock for staff, and what follows a payment. [`test/store.test.mjs`](test/store.test.mjs) has twelve callers
-want the last three of something, and four pay one order at once.
 
 **An app's routes stand in as many files as it likes.** A file imports another, and what is in that one is part of the app too, its
 pages, its API and its flows, whatever it imports itself included:
@@ -290,7 +350,7 @@ route sent {
 ```
 
 In `wrong`, `said.name` is what was typed and `wrong.name` what is wrong with it, if anything. Either goes whole to a component that
-takes a type of the same names, and `reply wrong` tells a caller of an API. All checks that stand together are tried, those of one field until one fails;
+takes a type of the same names, and without a `wrong` a caller is told all of it as a 422. All checks that stand together are tried, those of one field until one fails;
 they come before anything is done, and after `check phone: it.phone else "…"` the phone is there. [`examples/desk`](examples/desk) has two such forms.
 
 **Who may use what** is part of the route. `session` says who is signed in, and from then on every web route in the file says who may

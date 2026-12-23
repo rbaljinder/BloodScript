@@ -63,7 +63,7 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
         assert.equal((await change('right')).text, '"changed"');
         assert.equal((await change('wrong')).status, 404);
         const more = await change('right');
-        assert.deepEqual([more.status, more.text], [429, 'Later.']);
+        assert.deepEqual([more.status, JSON.parse(more.text)], [429, { error: 'Later.' }]);
 
         // All of them together, and only for as long as was said.
         const notes = async (many) =>

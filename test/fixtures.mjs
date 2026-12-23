@@ -70,8 +70,8 @@ export async function store(bs, app) {
     bank.close();
   };
   let cookie = '';
-  const ask = async (method, path, body) => {
-    const headers = { accept: 'application/json', cookie, ...(body && { 'content-type': 'application/json' }) };
+  const ask = async (method, path, body, more) => {
+    const headers = { accept: 'application/json', cookie, ...(body && { 'content-type': 'application/json' }), ...more };
     const answer = await fetch(`http://127.0.0.1:${port}${path}`, {
       method,
       headers,

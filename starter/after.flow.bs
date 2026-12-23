@@ -1,0 +1,3 @@
+// What happens once a request has been answered: tried again if it fails, and never lost.
+flow told from topic "written" as id: int
+  -> log "note {id} was written"

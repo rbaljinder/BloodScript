@@ -116,7 +116,7 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer],
         img src="bench.png" width="1520" height="800" alt="The workshop’s bench: three repairs, two of them marked Today because the rules found a brake and a fork" loading="lazy"
         figcaption { "The same app, running. The rules put the brake and the fork first." }
       }
-      p class="under" { "These words are not built in. They are a file in the app, " code { "web.lang.bs" } ", that says what each is written as, and they are what Bloodwork will start from." }
+      p class="under" { "These are Bloodwork’s words, and none is out of your reach. " code { "bs language web" } " prints what each is written as. Save that beside your files as " code { "web.lang.bs" } ", change it, and yours are used." }
     }
 
     section id="speed" class="speed" {
@@ -205,15 +205,15 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer],
 
     section id="next" class="next" {
       div class="lead" {
-        h2 { "Next, ours become libraries" }
-        p { "The engine no longer knows its languages by name. Pages, models, rules and flows have moved out, into packages that use only what yours can. What is left is the web, and it becomes Bloodwork." }
+        h2 { "Five libraries over one engine" }
+        p { "The engine knows none of its languages by name. Pages, models, rules, flows and the web are packages that use only what yours can." }
       }
       ul class="pieces" {
-        Piece name="BloodScript" now="Works, with four languages outside it" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
+        Piece name="BloodScript" now="Works, and names no language" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
         Piece name="html" now="A package of its own" { "Components with typed props, drawn on the server. React can take the page over in the browser, if you want it to." }
         Piece name="orm" now="Works, as model" { "Tables, typed queries, changes, and a database that is brought to the model when the program starts." }
         Piece name="integration" now="Works, as flow" { "Flows from queues, topics, files and timers. The patterns Camel and Spring Integration are known for, with an outbox under them, and Kafka or SQS when you need them." }
-        Piece name="Bloodwork" now="Next" { "A small framework that knows the other three: web routes, forms, sign-in, limits, and an app to start from." }
+        Piece name="Bloodwork" now="Works, and bs new starts one" { "A small framework that knows the other three: pages, forms, APIs, sign-in, keys, limits, and services of your own that a test can replace." }
       }
     }
 
@@ -229,7 +229,7 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer],
             li { "Pages, rules, models, flows and routes, and languages of your own" }
             li { "SQLite and Postgres 16, Kafka through librdkafka, SQS against ElasticMQ" }
             li { "Databases that follow the model when it changes, or stop and say why" }
-            li { "Forms that come back as they were typed, sign-in, APIs, and who may use a route" }
+            li { "Forms that come back as they were typed, sign-in, keys for programs, APIs, and who may use a route" }
             li { "Languages that write Blood, or that have Blood code of their own built into a " code { "bs" } }
             li { "The patched compiler, held to the same programs as " code { "bs" } }
           }
@@ -240,7 +240,7 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer],
             li { "Anything but Linux and Blood 0.0.19" }
             li { "More than one mistake at a time from a file" }
             li { "Sharing a " code { ".lang.bs" } " file as a package" }
-            li { "Keys for programs to sign in with: an API knows who asks by their session" }
+            li { "Somebody else’s API, read and written like a table of your own" }
           }
         }
       }

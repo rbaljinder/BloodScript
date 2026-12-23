@@ -49,6 +49,16 @@ test('a new app runs, and does what it says', async () => {
     await until(/note 1 was written/);
     assert.match(await (await post('/notes/1/done', {})).text(), /<li class="done">milk/);
     assert.equal((await post('/notes', {})).status, 400);
+    const api = (body) =>
+      fetch(`${site}/api/notes`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
+    const made = await api({ body: 'bread' });
+    assert.deepEqual([made.status, await made.json()], [201, 2]);
+    const no = await api({ body: ' ' });
+    assert.deepEqual([no.status, (await no.json()).wrong], [422, { body: 'A note says something.' }]);
+    assert.deepEqual(
+      (await (await fetch(`${site}/api/notes`)).json()).map((n) => n.body),
+      ['bread', 'milk & <eggs>'],
+    );
     assert.equal((await fetch(`${site}/assets/site.css`)).status, 200);
   } finally {
     server.kill('SIGKILL');
