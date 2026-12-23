@@ -36,7 +36,7 @@ fn home_() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.
         answers.push(parts.page.Answer { asked: "${p[0]} ${p[1]}", sent: "${p[2]}", status: "${p[3]}", said: "${p[4]}" })
     }
     let told: Vec<str> = ["$x" for x in read("why")?.split("\t")]
-    let why = [parts.page.Answer { asked: told[0].clone(), sent: "", status: told[1].clone(), said: told[2].clone() }]
+    let why: Vec<parts.page.Answer> = [parts.page.Answer { asked: told[0].clone(), sent: "", status: "", said: told[1].clone() }]
     home.page.HomeProps {
         pairs, slips: slips("slip", 4)?, answers,
         words: paint.lines(read("form.lang")?, 1),

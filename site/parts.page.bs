@@ -39,7 +39,7 @@ component Answers(answers: [Answer]) {
     each a in answers by "{a.asked}{a.status}" {
       li {
         p { code { = a.asked } if len(a.sent) > 0 { " " code class="sent" { = a.sent } } }
-        p { b { = a.status } " " = a.said }
+        p { if len(a.status) > 0 { b { = a.status } " " } = a.said }
       }
     }
   }
