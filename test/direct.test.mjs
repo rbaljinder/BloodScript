@@ -1,7 +1,7 @@
 /** A `blood` that compiles `.bs` files itself, from `direct/build.sh`: the same app, with nothing generated. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ROOT, work } from './fixtures.mjs';
@@ -62,5 +62,35 @@ pub fn main() -> u8 {
     const { status, all } = run(app, blood, ['build', '--dev', '-o', 'app']);
     assert.equal(status, 0, all);
     assert.equal(run(app, join(app, 'app'), []).stdout, readFileSync(join(from, 'expected.txt'), 'utf8'));
+  });
+
+  await t.test('a whole app: pages, rules, a model and routes that import each other', () => {
+    const app = work('direct-orders');
+    const from = join(ROOT, 'examples/orders');
+    for (const name of [
+      'package.blood',
+      'package.lock',
+      'main.blood',
+      'shop.model.bs',
+      'carrier.rules.bs',
+      'site.page.bs',
+      'orders.route.bs',
+    ])
+      cpSync(join(from, name), join(app, name));
+    cpSync(join(ROOT, 'runtime/page.blood'), join(app, 'bs_page.blood'));
+    for (const part of ['data', 'route', 'web']) cpSync(join(ROOT, `runtime/${part}/${part}.blood`), join(app, `bs_${part}.blood`));
+    const { status, all } = run(app, blood, ['build', '--dev', '-o', 'app']);
+    assert.equal(status, 0, all);
+    assert.ok(!existsSync(join(app, 'gen')));
+    mkdirSync(join(app, 'inbox'));
+    const file = join(app, 'inbox/one.json');
+    writeFileSync(file, JSON.stringify({ name: 'Ada', email: 'a@x', country: 'IN', total: 900, lines: [{ sku: 'tea', count: 2 }] }));
+    utimesSync(file, 1e9, 1e9);
+    assert.match(run(app, join(app, 'app'), ['--once']).all, /order 1 from folder, by post/);
+    assert.equal(readdirSync(join(app, 'outbox/post')).length, 1);
+
+    const routes = readFileSync(join(app, 'orders.route.bs'), 'utf8');
+    writeFileSync(join(app, 'orders.route.bs'), routes.replace('let by = carrier(', 'let by = carier('));
+    assert.match(run(app, blood, ['check']).all, /orders\.route\.bs:\d+:\d+: there is no function `carier`; did you mean carrier\?/);
   });
 });

@@ -34,9 +34,9 @@ test('its types say what a tree holds', () => {
   assert.match(stdout, /export interface PartField \{\n {2}word: "field";[^}]*of: Type;\n {2}when\?: Expr;/);
 });
 
-test('the languages the design proposes are ones the kit reads', () => {
+test('languages of rules and routes, as someone might write their own', () => {
   const parsed = (words, file) => {
-    const { stdout, stderr } = run('tree', join(ROOT, 'design', words), join(ROOT, 'design', file));
+    const { stdout, stderr } = run('tree', join(ROOT, 'test/languages', words), join(ROOT, 'test/languages', file));
     assert.equal(stderr, '');
     return JSON.parse(stdout);
   };

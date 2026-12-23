@@ -1,53 +1,147 @@
 # BloodScript
 
-[Blood](https://github.com/anomalyco/blood) as a script. A `.bs` file is ordinary Blood with its statements left loose.
-It is compiled the first time it runs and started from a cache after that; nothing is interpreted.
+Small typed languages for building apps in [Blood](https://github.com/anomalyco/blood). Pages, rules, models and routes
+are `.bs` files beside your `.blood` files. They compile to Blood, with it, into one native program.
+
+```sh
+bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
+```
+
+Early, and moving. Blood is pre-alpha and changes without notice. This is built against **0.0.19**, on Linux.
+
+## An app
+
+Four files of [`examples/orders`](examples/orders), a shop's orders over one SQLite file.
+
+**`shop.model.bs`**: what is kept, and what is asked of it. The tables are made and grown to match when the app starts.
 
 ```
-#!/usr/bin/env bs
-// Greets whoever is named, or everyone.
-struct Tally { greeted: u64 }
-
-fn greet(name: str) { say("Hello, $name!") }
-
-fn all(names: [str]) -> Tally {
-    for name in names { greet(name) }
-    Tally { greeted: names.len() }
+table Order {
+  customer: Customer
+  country: text
+  total: int = 0
+  carrier: text?
+  paid: bool = false
+  lines: [Line]
 }
 
-let done = if args.is_empty() { all(["everyone"]) } else { all(args) }
-say("${done.greeted} greeted on ${sh"uname -s".text()?}")
+type Card { id: int  country: text  total: int  paid: bool  carrier: text?  customer: Buyer  lines: [Item] }
+
+query order(which: int) -> Card? { from Order  where id == which }
+
+change pay(which: int) -> int { update Order { paid = true } where id == which && !paid }
 ```
 
-How it is put together, and what is planned, is in [DESIGN.md](DESIGN.md).
+**`carrier.rules.bs`**: a decision, read from top to bottom.
 
-Early, and moving. Blood is pre-alpha and changes without notice. This was built against **0.0.19**.
+```
+rules carrier(parcel: Parcel) -> text first {
+  when parcel.total > 100000 then "courier" because "worth more than 1,000"
+  when parcel.country == "IN" then "post"
+  otherwise "freight" because "nothing nearer fits"
+}
+```
 
-## Scripts
+**`site.page.bs`**: what is drawn.
 
-All of Blood is there, typed and checked as it always is, without `main`, `provide`, or a `needs` on each function. A
-mistake is placed at its line in the script. Added to it:
+```
+component One(order: Card) {
+  Frame title="Order {order.id}" {
+    p { "For {order.customer.name}, to {order.country}, by {order.carrier ?? "nobody yet"}." }
+    ul { each line in order.lines by line.sku { li { "{line.count} × {line.sku}" } } }
+  }
+}
+```
 
-| | |
-|---|---|
-| `args` | the script's arguments |
-| `say(x)`, `input()?`, `read(path)?`, `write(path, text)?`, `env(name)` | output, what is piped in, files, the environment |
-| `sh"git push $branch".run()?` | runs a command; the script stops unless it ends with 0 |
-| `.text()?`, `.code()?` | what the command wrote, or how it ended |
-| `stop("why")?`, `return 3` | ends the script, saying why, or with a status |
-| `import "stock.blood"`, `import "listing.page.bs"` | Blood from another file, or a page |
+**`orders.route.bs`**: what arrives, what is done with it, and where it goes.
 
-No shell reads `sh"…"`: `$branch` is one argument whatever is in it. A pipe names its shell, `sh"sh -c 'ls | wc -l'"`.
+```
+import "shop.model.bs"
+import "carrier.rules.bs"
+import "site.page.bs"
 
-A new script is ready in about 1.4 s once Blood has compiled one on the machine (the very first takes several seconds),
-and starts in about 10 ms after that. Built scripts are kept in `~/.cache/bloodscript`, which can be deleted at any time.
+route one {
+  from get "/orders/{id}" as ask: Which
+  let found = order(ask.id)
+  choose {
+    when found { answer One order=found titled "Order {found.id}" }
+    otherwise { missing }
+  }
+}
 
-[`examples/outline.bs`](examples/outline.bs) makes a small DSL inside a script, from functions whose last argument is a
-block. [`examples/stock.bs`](examples/stock.bs) draws a page from a JSON file.
+route incoming {
+  from queue "incoming" as order: Incoming
+  retry 3 "1s"
+  failed { to folder "dead" }
+
+  filter order.total > 0
+  let by = carrier(Parcel { country = order.country  total = order.total })
+  let known = customer(order.email)
+  let who = known ? known.id : register(order.name, order.email)
+  let id = place(who, order.country, order.total, by, order.lines)
+  split line in order.lines { to queue "stock" with line }
+  to folder "outbox/{by}" with id
+}
+```
+
+One set of types and expressions runs through all four, so a column that is renamed is an error at its place in the page
+that shows it. Each is ordinary Blood once compiled: Blood code calls `shop.order(7)?`, `carrier.carrier(parcel)` or
+`site.OneProps { order }.html()`, and `use name(…) -> type from "pkg.fn"` calls Blood from any of them.
+
+## Building
+
+```sh
+bs check        # what is wrong, at its line in the .bs file, whether BloodScript or Blood found it
+bs run          # build, and run
+bs build -o app # what `blood build` does
+bs test
+```
+
+`bs` writes the Blood of each `.bs` file into `gen/`, which is not committed, and runs the installed `blood`. Code from line
+12 stands on line 12, so Blood's own errors name the line you wrote.
+
+**Without `gen/`.** `direct/build.sh` makes a `blood` that reads `.bs` files itself, from Blood's 0.0.19 source and a patch of
+some twenty lines. The same tests hold both to the same programs. It is a compiler of your own to keep until Blood has such a
+door, so `bs` is the way to start.
+
+## Models
+
+- `table`, `query` and `change` over SQLite or Postgres 16. A `[Line]` in what a query answers is fetched for all rows at
+  once, not once for each.
+- Starting makes tables and adds columns. What would lose or guess data (a column of another type, a new one with nothing to
+  put in it) stops the start and says why. There is no other migration yet.
+- A change is all or nothing, and one inside another is part of it.
+- A table of another file cannot be queried from this one yet; its queries and changes can be called.
+
+## Routes
+
+| | takes from | sends to |
+|---|---|---|
+| the web | `get "/orders/{id}"`, `post "/orders"` | `http "https://…"` |
+| this app | `queue "stock"`, `topic "paid"`, `timer "1h"` | `queue "stock" … after "10m"`, `topic "paid"` |
+| files | `folder "inbox"` | `folder "outbox/{by}"` |
+| Kafka | `kafka "orders-in"` | `kafka "orders-out" with order key=order.code` |
+| Amazon SQS | `sqs "jobs"` | `sqs "jobs"`, and `.fifo` queues by `key` |
+
+Steps are `filter`, `let`, `choose`, `split`, `do` a change or a `task` (a Blood function that reaches outside), `log` and `to`; a
+web route ends in `answer` a page, `reply` JSON, `go` or `missing`, and one that might not is an error. `bs check` holds a
+`get` to changing nothing.
+
+**What it promises.** Everything goes through a table in the app's own database. A message is handled in one transaction with
+the changes it makes *and the messages it sends*: the outbox pattern, with no way to send around it. So:
+
+- a crash or an error half way leaves nothing behind, and the message is tried again, waiting twice as long each time, until
+  `retry` gives it up to `failed`;
+- what leaves the app is sent **at least once**, under an id that stays the same (`Idempotency-Key` over HTTP,
+  `bs-message-id` in Kafka and SQS). A BloodScript app that reads it from Kafka or SQS drops the second by itself;
+  over HTTP, and for any other receiver, that is the receiver's to do;
+- `message.correlation` follows everything that came of one thing arriving, across queues, Kafka, SQS and HTTP, and
+  `header("name")` reads what came with it. A caller may start it with `X-Correlation-Id`.
+
+`app.once()` handles what is waiting and returns; `app.run()` goes on. Several processes may share the work, on Postgres or on
+one machine's SQLite file.
 
 ## Pages
-
-The page language is a DSL on top, as `build.gradle.kts` is on `.kts`: a file called `NAME.page.bs`.
 
 ```
 type Vehicle { id: int  title: text  priceCents: int  note: text? }
@@ -74,24 +168,8 @@ node bs.mjs build examples/listing.page.bs --with examples/shop.blood --native
 dist/listing/listing Listing < examples/listing.json      # the native binary
 ```
 
-`dist/listing/` then holds `listing.wasm`, `listing.js` and `listing.d.ts` (React), `listing.json` (what the host needs
-to know) and `blood/`, the Blood that was compiled.
-
-```js
-import { loadPage } from './host.mjs';
-const page = await loadPage(wasmBytes, manifest);
-const html = page.draw('Listing', props); // then hydrateRoot(root, <Listing {...props} />) in the browser
-```
-
-A page that calls Blood functions hands the module to its React twin once, `connect(page)`, before hydrating: the
-browser calls the same compiled function rather than a second copy of it.
-
-### With Blood
-
-- `use name(…) -> type from "pkg.fn"` calls a Blood function, and `type Name from "pkg.Struct" { … }` reads a Blood
-  struct (which derives `std.Json`). Blood's compiler checks that they are what the page says.
-- A component is a `pub fn` over a plain struct, and `dist/<page>/blood` is a Blood package. A Blood program depends
-  on it and calls `listing.ListingProps { … }.html()`: [`examples/brochure`](examples/brochure/brochure.blood).
+A page drawn by a route is HTML alone. The last two lines build one as WebAssembly too, with a React twin that takes the HTML
+over in the browser, for a host in JavaScript: `host.mjs` loads it. A test holds the two to each other byte for byte.
 
 ### In mistri
 
@@ -136,7 +214,48 @@ bs types examples/form.lang                      # its TypeScript types
 ```
 
 What the tree means is then yours to write, in any language. The page language is that, in Blood: `compiler/page.blood`
-checks the tree, `blood.blood` and `react.blood` write it out.
+checks the tree, `page_blood.blood` and `react.blood` write it out.
+
+## Scripts
+
+A `.bs` file with no kind in its name is ordinary Blood with its statements left loose. It is compiled the first time it runs
+and started from a cache after that.
+
+```
+#!/usr/bin/env bs
+// Greets whoever is named, or everyone.
+struct Tally { greeted: u64 }
+
+fn greet(name: str) { say("Hello, $name!") }
+
+fn all(names: [str]) -> Tally {
+    for name in names { greet(name) }
+    Tally { greeted: names.len() }
+}
+
+let done = if args.is_empty() { all(["everyone"]) } else { all(args) }
+say("${done.greeted} greeted on ${sh"uname -s".text()?}")
+```
+
+All of Blood is there, typed and checked as it always is, without `main`, `provide`, or a `needs` on each function. A
+mistake is placed at its line in the script. Added to it:
+
+| | |
+|---|---|
+| `args` | the script's arguments |
+| `say(x)`, `input()?`, `read(path)?`, `write(path, text)?`, `env(name)` | output, what is piped in, files, the environment |
+| `sh"git push $branch".run()?` | runs a command; the script stops unless it ends with 0 |
+| `.text()?`, `.code()?` | what the command wrote, or how it ended |
+| `stop("why")?`, `return 3` | ends the script, saying why, or with a status |
+| `import "stock.blood"`, `import "listing.page.bs"` | Blood from another file, or a page |
+
+No shell reads `sh"…"`: `$branch` is one argument whatever is in it. A pipe names its shell, `sh"sh -c 'ls | wc -l'"`.
+
+A new script is ready in about 1.4 s once Blood has compiled one on the machine (the very first takes several seconds),
+and starts in about 10 ms after that. Built scripts are kept in `~/.cache/bloodscript`, which can be deleted at any time.
+
+[`examples/outline.bs`](examples/outline.bs) makes a small DSL inside a script, from functions whose last argument is a
+block. [`examples/stock.bs`](examples/stock.bs) draws a page from a JSON file.
 
 ## Set up
 
@@ -158,22 +277,27 @@ for 16, but the WebAssembly it writes uses an LLVM 19 instruction flag. Running 
 npm ci
 npm test                                  # builds `bs`, then every suite
 npm run bench                             # against renderToString
-node integrations/mistri/bench.mjs        # in Forecourt
 ```
 
-`test/parity.test.mjs` holds pages to React: it writes 80 random pages, draws each 40 times over random props, and compares
-every byte with `renderToString` from the React twin. `BS_SEED` picks other pages. `test/forecourt.test.mjs` asks for Node 24
-and a built checkout of mistri beside this one (or where `MISTRI` says), and is skipped without them.
+Some suites want something to run against, and are skipped without it:
+
+| | |
+|---|---|
+| `BS_TEST_PG` | a Postgres address: models and routes on it as on SQLite |
+| `BS_TEST_KAFKA`, `BS_TEST_KAFKA_HOME`, `BS_TEST_SQS` | a Kafka, its tools, and an SQS or ElasticMQ address |
+| `BS_DIRECT` | a `blood` from `direct/build.sh` |
+| `MISTRI` | a built checkout of mistri, with Node 24 |
 
 ## What it does not do
 
-- **Scripts**: a function cannot use a `let` of the script around it, so pass it in. No Windows, and nothing but Linux has
-  been tried. A Blood import that disagrees with a page's `use` is reported against the Blood that was written, not the page.
-- **DSLs from a `.lang` file** end at the tree: a script cannot import one yet.
-- **Pages do not run a React component you already have.** A page is written in BloodScript, with no hooks and no state of
-  its own; state lives in the React component around it, which passes values and actions in.
-- No `select`, `textarea`, `pre`, `<head>` elements, custom elements or raw HTML. Each is refused by name.
-- No streaming and no Suspense: a page is drawn whole.
-- `int` is 64 bits in Blood and a double in JavaScript, so sums past 2^53 differ. One past 2^63 traps, which costs that
-  drawing; the host starts a fresh instance for the next.
-- The compiler stops at the first mistake.
+- **Blood is pre-alpha**, and its HTTP, TLS and SQL are young and not audited. This is for trying, not for customers' data.
+- **A cold build of an app with a web server takes most of a minute** or half that, once; after a change it is seconds.
+- **Kafka** has neither TLS nor passwords yet, and compressed records stop their partition with a message rather than being
+  passed over. **SQS** is tested against ElasticMQ and AWS's published way of signing, not against AWS.
+- **The web server** listens on this machine alone, for a proxy to stand before. No sessions, sign-in or uploads. A post from
+  another site is refused.
+- **Pages** have no hooks or state of their own, no `select`, `textarea`, `pre`, custom elements or raw HTML, and are drawn whole,
+  not streamed.
+- **A language of your own** ends at its tree: it does not compile into an app yet.
+- `int` is 64 bits in Blood and a double in JavaScript, so sums past 2^53 differ in a page's React twin.
+- The compiler stops at the first mistake. Nothing but Linux has been tried.

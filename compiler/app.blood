@@ -96,6 +96,23 @@ pub fn generate(home: str) -> Made needs { std.sys.Fs } fails { Stop } {
     made
 }
 
+/// Makes a folder with a small app in it, whole and running, to change into another.
+pub fn begin(home: str, name: str) needs { std.sys.Fs } fails { Stop } {
+    let bad = name.is_empty() || name.byte(0) < 'a'
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        bad = bad || !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')
+    }
+    if bad { fail Stop { say: "an app's name is of small letters, digits and _, and starts with a letter" } }
+    if std.sys.Fs.exists(name) ?? true { fail Stop { say: "there is already something called $name here" } }
+    try { std.sys.Fs.make_dir_all("$name/public")? } catch { _ => fail stop(name) }
+    for file in ["package.blood", "package.lock", "main.blood", "notes.model.bs", "site.page.bs", "web.route.bs", "public/site.css", "gitignore"] {
+        let text = read("$home/starter/$file")?
+        if file == "package.blood" { text = text.replace("name: \"starter\"", "name: \"$name\"") }
+        put("$name/${if file == "gitignore" { ".gitignore" } else { file }}", text)?
+    }
+}
+
 /// The modules an app may stand on, each copied in when something it wrote names it.
 const PARTS: [str; 6] = ["page", "data", "route", "web", "kafka", "sqs"]
 

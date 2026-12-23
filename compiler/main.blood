@@ -2,6 +2,8 @@
 namespace bs
 
 const USAGE: str = """
+    bs new NAME                 a small app to start from, in the folder NAME
+
     In an app, a Blood project with .bs files in it:
     bs check | test | lint | map ARGS...    what `blood` does, over the .bs files too
     bs build ARGS...            the same, building the program
@@ -69,6 +71,9 @@ pub fn main() -> u8 {
                 } else {
                     return bs.app.blood(blood, home, verb, rest)?
                 }
+            } else if verb == "new" && n == 2 {
+                bs.app.begin(bs.script.home(), file)?
+                std.sys.Stdio.write_out("cd $file && bs run\n")?
             } else if verb == "language" && n == 1 {
                 std.sys.Stdio.write_out(words_of("page"))?
             } else if verb == "types" && n == 2 {

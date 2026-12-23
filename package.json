@@ -2,7 +2,7 @@
   "name": "bloodscript",
   "version": "0.0.0",
   "private": true,
-  "description": "Blood as a script, and a kit for small languages that compile to it.",
+  "description": "Small typed languages for building apps in Blood: pages, rules, models and routes.",
   "homepage": "https://bloodscript.dev",
   "type": "module",
   "engines": {

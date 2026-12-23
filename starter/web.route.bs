@@ -1,0 +1,31 @@
+import "notes.model.bs"
+import "site.page.bs"
+
+type Written { body: text }
+type Which { id: int }
+
+serve "/assets" from "public"
+
+route home {
+  from get "/"
+  answer Notes notes=notes() titled "Notes" styled "/assets/site.css"
+}
+
+route written {
+  from post "/notes" as ask: Written
+  let id = write(ask.body)
+  to queue "written" with id
+  go "/"
+}
+
+route done {
+  from post "/notes/{id}/done" as ask: Which
+  do finish(ask.id)
+  go "/"
+}
+
+// After the page has been answered: tried again if it fails, and never lost.
+route told {
+  from queue "written" as id: int
+  log "note {id} was written"
+}

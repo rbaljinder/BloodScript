@@ -1,144 +1,94 @@
 # Design
 
-BloodScript is to Blood what Kotlin script is to Kotlin: the same language without the ceremony, and a place to build small
-languages on. Three things hold everywhere:
+BloodScript is a set of small languages for building apps in Blood, and the kit they are made with. Three things hold
+everywhere:
 
-1. **It compiles.** A script, a page, a rule and a route all become Blood, and Blood becomes a native binary or WebAssembly.
-   Nothing walks a tree at run time.
-2. **It is Blood's neighbour.** Anything here can call a Blood function and take a Blood struct, and what it compiles to is
-   plain Blood that Blood code can call.
+1. **It compiles.** A page, a rule, a model and a route become Blood, and Blood becomes a native program or WebAssembly. Nothing
+   walks a tree at run time.
+2. **It is Blood's neighbour.** Each calls Blood functions and takes Blood structs, and what it compiles to is plain Blood that
+   Blood code calls.
 3. **It is typed, and says where.** A mistake is found before anything runs, at its place in the file that was written.
 
 ## The layers
 
 ```
-  hello.bs            listing.page.bs        carrier.rules.bs   orders.route.bs     yours.NAME.bs
-  a script            a page                 rules              a route             a DSL
-     │                    │                       │                  │                    │
-     │                    └───────────┬───────────┴──────────────────┴────────────────────┘
-     │                       the language kit: words → parser, placed errors, typed tree
-     │                                │
-     │                       shared types and expressions
-     │                                │
-     └────────────► Blood source ◄────┘ a writer for each language
-                        │
-                  blood build ──► native binary (scripts, servers) · WebAssembly (hosts, browsers)
+ shop.model.bs   carrier.rules.bs   site.page.bs   orders.route.bs        main.blood
+       │                │                │               │                     │
+       └────────────────┴───────┬────────┴───────────────┘                     │
+              the kit: words → parser, placed errors, tree      lang.blood     │
+                                │                                              │
+              shared types, functions, expressions, imports     code.blood     │
+                                │                                              │
+              a checker and a writer for each language          page, rules,   │
+                                │                               model, route   │
+              each line kept on its line                        fold.blood     │
+                                │                                              │
+                            Blood source ◄─────────────────────────────────────┘
+                                │                 runtime/: page, data, route, web, kafka, sqs
+                           blood build
 ```
 
-| Part | State |
-|---|---|
-| Scripts: `bs file.bs`, shebang, cache, prelude | works |
-| The language kit: `.lang` to a parser, errors, JSON tree, TypeScript types | works |
-| Pages: to Blood, and to React for the browser | works |
-| Types and expressions shared by every language | in the page language only |
-| A DSL of your own that compiles, `yours.NAME.bs` | planned |
-| Rules | planned: the kit reads [`design/rules.lang`](design/rules.lang) |
-| Routes | planned: the kit reads [`design/route.lang`](design/route.lang) |
-| A server for pages | planned, as a route |
+A language is a list of words (`const RULES` in `rules.blood` is ten lines), a checker over the tree and a writer. What a type is,
+what `a.b ?? c` means and how one file imports another is in `code.blood` once, for all of them.
 
-## Scripts
+## Two ways into the compiler
 
-`bs file.bs` splits the file at its top level into declarations and statements (`compiler/script.blood`). Each goes to a Blood
-file in which every line keeps its number, so Blood's own errors land on the right line of the script. The statements become
-the body of a function; `main` and what the script may reach (files, processes, the network) are written around it.
+**`gen/`** works with the `blood` that is installed. `bs` writes `gen/shop.model.blood` when it has changed, runs `blood`, and
+puts the names of the `.bs` files back into what it says.
 
-The result is keyed by everything that went into it, built once with `blood build --dev`, and kept in
-`~/.cache/bloodscript`. Later runs find the key and start the program.
+**Direct** is a `blood` that takes `.bs` as source. Blood's compiler asks for a file's text in one place and lists a package's
+files in another; `direct/blood.patch` turns `.bs` into Blood at the first and lets the second see it, and the front end goes in
+as a package, `pkg/bs`, unchanged. Blood's own incremental build then covers `.bs` files: in a trial an edit to a rule rebuilt in
+about a second. Both ways give Blood the same text, so there is one compiler to keep right.
 
-## Pages: the SSR renderer
+Direct is better, and costs a fork: five minutes to build, and again for every Blood release. The way out is for Blood to have
+such a door itself, a front end named for an extension. That is for its authors to want.
 
-`NAME.page.bs` is checked, then written twice (`compiler/blood.blood`, `compiler/react.blood`):
+## The outbox is the only way to send
 
-- **as Blood**, which draws HTML into one buffer. On a server it is a WebAssembly module with no imports, a native binary, or
-  a function another Blood program calls;
-- **as a React component**, which takes that HTML over in the browser. It can only do so if the HTML is exactly what React
-  would have drawn, so a test holds the two to each other byte for byte.
-
-What is left for a whole renderer is what stands around a page: an address, the data for it, the document's head, and
-streaming. The first two are a route.
-
-## A DSL that compiles
-
-Today a language of your own ends at its tree, and the page language is compiled by code inside `bs`. The step that opens this
-up is a **writer**: a script beside the words.
+Camel moves messages between systems and leaves it to the author to make that safe. Here the safe way is the only one. One
+table, `bs_message`, in the app's own database, holds what arrived, what waits, and what is to leave:
 
 ```
-form.lang          the words
-form.writer.bs     a script: given the typed tree, says the Blood it means
-lead.form.bs       a source, which `bs` runs and other scripts import
+ a source ──► a row ──► a worker, in one transaction: ──► a row ──► a delivery
+   (known by a key,       take the row, run the steps,     (out:…)    (at least once,
+    so twice is once)     change data, add rows, done                  under the row's key)
 ```
 
-`bs lead.form.bs` finds `form.lang`, checks the source, hands its tree to the writer, and builds what the writer says. For that
-the kit writes the tree as Blood structs, as it writes TypeScript today, and the types and expressions move out of the page
-language so that every language checks `order.total > 500` the same way. Rules and routes are then two languages that ship with
-`bs`, with no special place in it.
+- **Keys.** What arrives has one from its source: a file's name and content, a Kafka record's place, an SQS id. What a route sends has
+  its parent's and a number, `id.3`. A route run twice makes the same keys, and the table keeps one of each. Rows are swept a
+  week after they are done, so that is how long a repeat is known.
+- **A worker has a message for a minute.** If it dies the message is due again. If it is only slow, another takes over, and the
+  first cannot finish: marking done asks that the count of tries is still its own.
+- **Three workers in a process**: taking in, handling, delivering. A broker that does not answer holds up neither of the others.
+- **Kafka without a consumer group.** Where a route has read to is a row, moved in the transaction that keeps what was read. That is
+  more exact than a group's offsets, and much less protocol. The price is that every process reads every partition, and the table
+  drops what a neighbour had first.
+- **Topics** are written once for each route that reads them, at the time of sending, so each reader fails and retries alone.
+
+This costs a few writes for each message. It is for the messages of a business, not a firehose.
 
 ## Rules
 
-```
-rules carrier(order: Order) -> text first {
-  when order.fragile && order.total > 50000 then "courier" because "fragile, and worth more than 500"
-  when order.country == "IN" then "post"
-  otherwise "freight" because "nothing nearer fits"
-}
-```
+A set of rules is a pure function: facts in, a decision out, and `carrier_why` says which rule decided and why. It compiles to an `if`
+for each. It is a decision table, not Drools: rules do not write facts that set off other rules, so what a set decides can be read
+from top to bottom, and it always ends.
 
-A set of rules is a pure function: facts in, a decision out, and why. `first` stops at the first rule that holds and must have an
-`otherwise`; `all` answers with a list. It compiles to an `if` for each rule, so it runs at the speed of the code someone would
-have written by hand, in a script, a route, a page or a browser.
+## Models
 
-This is a decision table, not Drools: rules do not write facts that set off other rules. That is on purpose. What a set decides
-can be read from top to bottom, and it always ends. Chaining could be added as its own kind, `rules … until settled`, if a real
-case asks for it.
+A `query` is SQL written at compile time, with every value a parameter. Conditions that need Blood are refused rather than run on
+rows after the fact. The start compares the tables with the model and only ever adds.
 
-## Routes
+## Pages
 
-Apache Camel's idea, compiled: messages from somewhere, steps, and somewhere for them to go.
+A page is written twice, as Blood that draws HTML into a buffer and as a React component that takes it over. React can only do so if
+the HTML is what it would have drawn, so a test writes random pages and compares every byte.
 
-```
-route orders {
-  from folder "inbox" as order: Order
-  retry 3 "10s"
-  failed { to folder "dead" }
+## Still to do
 
-  filter order.total > 0
-  let by = carrier(order)
-  choose {
-    when by == "courier" { to http "https://courier.example/pickups" with order }
-    otherwise { to folder "outbox/{by}" }
-  }
-  split line in order.lines { to queue "stock" with line }
-}
-```
-
-- **Messages are typed.** `as order: Order` decodes what arrives; one that is not an `Order` goes to `failed`, not into the steps.
-- **A route is a program.** `bs orders.route.bs` runs until stopped, and `--once` handles what is waiting and ends.
-- **Connectors are Blood.** `folder` or `http` names a type with three operations: take a message, settle it (done, or put
-  back), and send one. Another connector is a Blood file, imported.
-- **At least once.** A message is settled only after its last step, so a crash repeats it rather than loses it. Each carries an
-  id that stays the same when it is repeated, for a receiver to drop the second. Exactly once is not promised, as no route over
-  two systems can.
-- **Rules plug in** as the functions they are.
-
-A page server is a route that answers:
-
-```
-from http "/vehicles/{id}" as ask: Ask
-answer page Listing with vehicle_for(ask.id)
-```
-
-`answer` is not in `design/route.lang` yet.
-
-## Order of work
-
-1. Move types and expressions out of the page language, and write the tree as Blood structs.
-2. Writers: `yours.NAME.bs` compiles.
-3. Rules, as the first language made that way. Small, pure, and useful in pages and scripts at once.
-4. Routes, with `folder`, `http`, `timer` and `queue`, retries and dead letters.
-5. `answer`, and with it the page server; then streaming.
-
-## Still open
-
-- Which connectors come first. A queue means choosing one: a SQLite table needs no server, Kafka or SQS is what Camel's users have.
-- Whether a route keeps its own record of what is in flight, or leaves that to where the message came from.
-- Blood is pre-alpha. Each version is pinned, and what `bs` writes for it is kept to a small, tested part of the language.
+1. **A language of your own that compiles.** `form.lang` for the words and `form.writer.bs` for what they mean: the tree handed to the
+   writer as typed Blood, its answer built with the app. The four here would then have no special place.
+2. Forms: fields, their checks and their messages from one description, shown again when they do not hold.
+3. Sign-in, sessions and who may do what.
+4. Kafka with TLS, SASL and compression.
+5. Migrations beyond adding.
