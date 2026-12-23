@@ -1,0 +1,17 @@
+// Who works here. `secret` is what is kept of a password, which is never the password.
+table Person {
+  email: text unique
+  name: text
+  lead: bool = false
+  secret: text
+}
+
+query person(who: int) -> Person? { from Person  where id == who }
+query by_email(address: text) -> Person? { from Person  where email == address }
+query people() -> [Person] { from Person  sort name }
+query how_many() -> int { from Person  count }
+
+change hire(address: text, called: text, leads: bool, kept: text) -> int {
+  add Person { email = address  name = called  lead = leads  secret = kept }
+}
+change set_secret(who: int, kept: text) { update Person { secret = kept } where id == who }

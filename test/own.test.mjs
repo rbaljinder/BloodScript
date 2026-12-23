@@ -58,11 +58,11 @@ test('a mistake in the language is placed in the language', () => {
 test('what a file of one gives is typed where it is imported', () => {
   assert.equal(
     wrong('desk.route.bs', 'it.order,', 'it.ordr,', 'desk.route.bs'),
-    'desk.route.bs:17:37: ContactSent has no `ordr`; did you mean order?',
+    'desk.route.bs:26:37: ContactSent has no `ordr`; did you mean order?',
   );
   assert.equal(
     wrong('desk.route.bs', 'it.order,', 'it.name,', 'desk.route.bs'),
-    'desk.route.bs:17:34: expected int here, and this is text',
+    'desk.route.bs:26:34: expected int here, and this is text',
   );
 });
 

@@ -36,6 +36,8 @@ pub enum Ex {
     Say { first: u64, count: u64 }
     Name
     Field { of: u64, name: Span }
+    /// `of?.name`: a field of what may be missing, which may then be missing too.
+    Reach { of: u64, name: Span }
     Not(u64)
     Minus(u64)
     Two { op: Op, a: u64, b: u64 }
@@ -179,6 +181,7 @@ pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } {
             i = b
         } else {
             let two = (c == '&' && next == '&') || (c == '|' && next == '|') || (c == '?' && next == '?')
+                || (c == '?' && next == '.' && i + 2 < to && (letter(src.byte(i + 2)) || src.byte(i + 2) == '$'))
                 || ((c == '=' || c == '!' || c == '<' || c == '>') && next == '=') || (c == '-' && next == '>')
             if !two && !"(){}[],:=.?+-*/%!<>".contains(src[i..src.floor_char_boundary(i + 1)]) || c >= 128 {
                 fail Problem { at: i, say: "this character means nothing here" }
@@ -724,9 +727,11 @@ priv fn Parser.unary(mut p: Parser) -> u64 fails { Problem } {
             p.want(")")?
         }
     }
-    while p.take(".") {
+    while p.is(".") || p.is("?.") {
+        let may = p.take("?.")
+        if !may { let _ = p.take(".") }
         let name = p.name()?
-        left = p.add(.Field { of: left, name }, p.tree.exps[left].at.a, name.b)
+        left = p.add(if may { .Reach { of: left, name } } else { .Field { of: left, name } }, p.tree.exps[left].at.a, name.b)
     }
     left
 }
@@ -884,6 +889,11 @@ priv fn Tree.exp_json(t: Tree, id: u64, mut out: str) {
             t.exp_json(of, mut out)
             out.push("}")
         }
+        .Reach { of, name } => {
+            out.push("{\"is\":\"reach\",\"name\":${quoted(t.text(name))},\"of\":")
+            t.exp_json(of, mut out)
+            out.push("}")
+        }
         .Not(of) => {
             out.push("{\"is\":\"not\",\"of\":")
             t.exp_json(of, mut out)
@@ -946,6 +956,7 @@ pub fn Language.types(lang: Language) -> str {
           | { is: 'text'; parts: Expr[] }
           | { is: 'name'; name: string }
           | { is: 'field'; name: string; of: Expr }
+          | { is: 'reach'; name: string; of: Expr }
           | { is: 'call'; name: string; args: Expr[] }
           | { is: 'make'; name: string; fields: Record<string, Expr> }
           | { is: 'not' | 'minus'; of: Expr }

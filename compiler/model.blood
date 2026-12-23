@@ -219,7 +219,7 @@ fn Code.touches(p: Code, e: u64) -> bool {
     match p.tree.exps[e].ex {
         .Name => p.place[e].starts_with("#"),
         .Field { of, name } => p.place[e].starts_with("#") || (p.place[e].is_empty() && p.touches(of)),
-        .Not(of) | .Minus(of) => p.touches(of),
+        .Not(of) | .Minus(of) | .Reach { of, .. } => p.touches(of),
         .Two { op, a, b } => p.touches(a) || p.touches(b),
         .Pick { when, yes, no } => p.touches(when) || p.touches(yes) || p.touches(no),
         .Make { first, count } => {
@@ -280,6 +280,7 @@ fn Code.sql(p: Code, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             if p.tys[p.base(p.ty[e])] is .List(_) { fail wrong(x.at.a, "in a query, rows that point here are only counted: `len(${p.path(e)})`") }
             p.column_sql(mut q, p.path(e))
         }
+        .Reach { of, .. } => fail wrong(x.at.a, "in a query, what may be missing is read inside a condition: `row ? row.name : …`"),
         .Not(of) => "(NOT ${p.sql_when(mut q, of)?})",
         .Minus(of) => "(- ${p.sql(mut q, of)?})",
         .Pick { when, yes, no } => "(CASE WHEN ${p.sql_when(mut q, when)?} THEN ${p.sql_as(mut q, yes, p.ty[e])?} ELSE ${p.sql_as(mut q, no, p.ty[e])?} END)",

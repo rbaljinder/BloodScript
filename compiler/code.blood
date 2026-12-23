@@ -91,6 +91,7 @@ pub struct Code {
     tables: Vec<Table> = []
     /// Of a route file alone; `doing` while a step asks for an effect and not a value.
     routes: Vec<Route> = []
+    who: Option<Who> = .None
     doing: bool = false
 }
 
@@ -475,9 +476,19 @@ fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                     if !p.place[of].is_empty() { p.place[e] = "${p.place[of]}.${blood_name(word)}" }
                     p.records[r].fields[i].ty
                 }
-                .Maybe(_) => fail wrong(at, "`${p.tree.text(p.tree.exps[of].at)}` may be missing: read it inside `if`"),
+                .Maybe(_) => fail wrong(at, "`${p.tree.text(p.tree.exps[of].at)}` may be missing: read it inside `if`, or as `?.$word`"),
                 _ => fail wrong(name.a, "${p.ty_name(p.ty[of])} has no fields"),
             }
+        }
+        .Reach { of, name } => {
+            p.check(of, scope)?
+            let word = p.tree.text(name)
+            if !p.is_maybe(p.ty[of]) { fail wrong(name.a, "`${p.tree.text(p.tree.exps[of].at)}` is never missing: write `.$word`") }
+            let .Record(r) = p.tys[p.base(p.ty[of])] else { fail wrong(name.a, "${p.ty_name(p.ty[of])} has no fields") }
+            let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
+            let .Some(i) = known.find_index({ x => x == word }) else { fail wrong(name.a, "${p.records[r].name} has no `$word`${bs.near(word, known)}") }
+            let ty = p.records[r].fields[i].ty
+            if p.is_maybe(ty) { ty } else { p.intern(.Maybe(ty)) }
         }
         .Not(of) => {
             p.check(of, scope)?

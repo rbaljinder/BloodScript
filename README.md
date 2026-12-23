@@ -146,6 +146,35 @@ In `wrong`, `said.name` is what was typed and `wrong.name` what is wrong with it
 takes a type of the same names, and `reply wrong` tells a caller of an API. All checks that stand together are tried, those of one field until one fails;
 they come before anything is done, and after `check phone: it.phone else "…"` the phone is there. [`examples/desk`](examples/desk) has two such forms.
 
+**Who may use what** is part of the route. `session` says who is signed in, and from then on every web route in the file says who may
+use it, or it does not compile:
+
+```
+session me from person to "/sign-in" for "30d"      // person(id: int) -> Person? is a query of the app's own
+
+route inbox  { from get "/inbox"   allow me        answer Inbox me=me rows=contact_all() }
+route staff  { from get "/people"  allow me.lead   answer People me=me rows=people() }
+
+route signed_in {
+  from post "/sign-in" as it: SignIn
+  allow anyone                                      // here `me` may be missing
+  let found = by_email(it.email)
+  check password: matches(it.password, found?.secret ?? "") else "That is not the address and password of anybody here."
+  check password: found else "That is not the address and password of anybody here."
+  wrong { answer SignIn said=said wrong=wrong titled "Sign in" }
+  enter found.id
+  go "/inbox"
+}
+
+route signed_out { from post "/sign-out"  allow anyone  leave here  go "/sign-in" }     // or `leave everywhere`
+```
+
+The first `allow` is asked before anything of the request is read; a later one may ask of what was found, as `allow order.owner_id == me.id`.
+Whoever is not signed in is sent to sign in, or told so with a 401 when it is no person asking for a page; whoever may not gets a 403.
+`secret(password)` is what to keep of a password (Argon2id, as other programs write it), and `matches` takes as long whether or not
+there is one. The browser has a random token and the database only its hash. Behind a proxy that says `X-Forwarded-Proto: https` the cookie is
+`__Host-` and `Secure`. Files under `serve` are for anyone. [`examples/desk`](examples/desk) does all of this.
+
 **What it promises.** Everything goes through a table in the app's own database. A message is handled in one transaction with
 the changes it makes *and the messages it sends*: the outbox pattern, with no way to send around it. So:
 
@@ -193,6 +222,7 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 }
 ```
 
+`note?.text` reads on from what may be missing, and may then be missing itself.
 `= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`, `slot` (the block a
 component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `action`,
@@ -383,8 +413,10 @@ Some suites want something to run against, and are skipped without it:
 - **Blood is pre-alpha**, and its HTTP, TLS and SQL are young and not audited. This is for trying, not for customers' data.
 - **A cold build of an app with a web server takes most of a minute** or half that, once; after a change it is seconds.
 - **SQS** is tested against ElasticMQ and AWS's published way of signing, not against AWS.
-- **The web server** listens on this machine alone, for a proxy to stand before. No sessions, sign-in or uploads. A post from
+- **The web server** listens on this machine alone, for a proxy to stand before. No uploads. A post from
   another site is refused.
+- **Signing in** does not count wrong guesses, reset a forgotten password by mail, or bring somebody back to where they were going.
+  Answer an API with a type that leaves `secret` out: `reply person(1)` would send the hash.
 - **Pages** have no hooks or state of their own, no `pre`, custom elements or raw HTML, and are drawn whole,
   not streamed.
 - **A language of your own** is written as the languages here, and not as Blood: for what they cannot say, `use` a Blood function. It

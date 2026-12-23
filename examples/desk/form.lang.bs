@@ -47,10 +47,10 @@ write form as page {
 write field as page {
   label {
     $label
-    $if of == int { input type="number" name="$name" required=true value=(said ? (said.$name ?? "") : "") }
-    $else $if of == text? { input name="$name" value=(said ? (said.$name ?? "") : "") }
-    $else { input name="$name" required=true value=(said ? (said.$name ?? "") : "") }
-    if wrong { if wrong.$name { strong class="wrong" { = wrong.$name } } }
+    $if of == int { input type="number" name="$name" required=true value=said?.$name }
+    $else $if of == text? { input name="$name" value=said?.$name }
+    $else { input name="$name" required=true value=said?.$name }
+    if wrong?.$name { strong class="wrong" { = wrong?.$name } }
   }
 }
 

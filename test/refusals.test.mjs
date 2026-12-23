@@ -40,6 +40,7 @@ const CASES = [
   ['p dangerouslySetInnerHTML=t', "3:3: `dangerouslySetInnerHTML` is React's own and has no meaning in a page"],
   ['br { "x" }', '3:1: `br` holds nothing'],
   ['script { "x" }', '3:1: a page does not draw `script` yet'],
+  ['= v?.title', '3:6: `v` is never missing: write `.title`'],
   ['textarea { "x" }', '3:1: what a `textarea` holds is its `value`'],
   ['option { "x" }', '3:1: an `option` has a `value`, which is what is sent'],
   ['option value=t selected=true', '3:16: which one is chosen is said where they stand: `select value=…`'],

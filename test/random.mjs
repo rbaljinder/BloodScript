@@ -20,6 +20,7 @@ export const props = (r) => ({
   mn: r.pick([undefined, null, 0, 7]),
   list: Array.from({ length: r.upTo(4) }, () => ({ name: r.pick(WORDS), size: r.upTo(3), note: r.pick([undefined, null, 'n', '']) })),
   words: Array.from({ length: r.upTo(4) }, () => r.pick(WORDS)),
+  mi: r.pick([undefined, null, { name: r.pick(WORDS), size: r.upTo(3), note: r.pick([undefined, null, 'n', '']) }]),
 });
 
 const quote = (s) => `"${s.replace(/[\\"{]/g, '\\$&').replace(/\n/g, '\\n')}"`;
@@ -36,6 +37,7 @@ export function page(seed, count) {
       () => '"{t}{n}"',
       () => `"${r.pick(['', 'x ', '&'])}{f}${r.pick(['', '<'])}"`,
       () => '(mt ?? t)',
+      () => `(mi?.${r.pick(['name', 'note'])} ?? t)`,
       () => `(mt ?? ${quote(r.pick(WORDS))})`,
       () => 'group(n * 1234567)',
       () => `fixed(f, ${r.upTo(4)})`,
@@ -60,7 +62,7 @@ export function page(seed, count) {
     const all = {
       class: () => text(1, item),
       id: () => r.pick([text(1, item), int(item), number()]),
-      title: () => r.pick(['mt', text(1, item)]),
+      title: () => r.pick(['mt', 'mi?.note', text(1, item)]),
       hidden: () => bool(1, item),
       tabIndex: () => int(item),
       'aria-hidden': () => bool(1, item),
@@ -84,7 +86,7 @@ export function page(seed, count) {
         name: () => text(0, item),
         type: () => r.pick(['"text"', '"checkbox"']),
         checked: () => bool(0, item),
-        value: () => r.pick(['t', 'n', 'mt']),
+        value: () => r.pick(['t', 'n', 'mt', 'mi?.name']),
         size: () => int(item),
         required: () => bool(0, item),
         readOnly: () => 'true',
@@ -114,7 +116,7 @@ export function page(seed, count) {
   const nodes = (d, item) => Array.from({ length: r.upTo(d > 0 ? 5 : 3) }, () => node(d, item)).join('\n');
   const node = (d, item) => {
     const drawn = () =>
-      `= ${r.pick([() => text(1, item), () => text(1, item), () => int(item), number, () => 'mt', () => 'mn', () => (item ? 'it.note' : 't')])()}`;
+      `= ${r.pick([() => text(1, item), () => text(1, item), () => int(item), number, () => 'mt', () => 'mn', () => r.pick(['mi?.name', 'mi?.size', 'mi?.note']), () => (item ? 'it.note' : 't')])()}`;
     if (d === 0) return drawn();
     return r.pick([
       drawn,
@@ -133,6 +135,7 @@ export function page(seed, count) {
       () => `textarea${attributes('textarea', item)}`,
       () =>
         `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', '""'])}${attributes('option', item)} { ${drawn()} }`).join('\n')}\neach one, at in list { option value=one.name { = one.name = at } }\n}`,
+      () => `if mi?.${r.pick(['name', 'note', 'size'])} { ${node(d - 1, item)} } else { ${node(0, item)} }`,
       () => `if mn { = mn + 1 }`,
       () => `each it, at in list by "{at}" {\n${nodes(d - 1, true)}\n}`,
       () => `each word in words { = word }`,
@@ -141,7 +144,7 @@ export function page(seed, count) {
       () => `Bare n=${r.pick(['n', 'f', '2'])}`,
     ])();
   };
-  const TAKES = 't: text, u: text, n: int, f: number, b: bool, mt: text?, mn: int?, list: [Item], words: [text]';
+  const TAKES = 't: text, u: text, n: int, f: number, b: bool, mt: text?, mn: int?, list: [Item], words: [text], mi: Item?';
   return `type Item { name: text  size: int  note: text? }
 fn twice(of: text) -> text = "{of}{of}"
 component Frame(label: text, tone: text?) { = label

@@ -18,6 +18,7 @@ fn Code.js(p: Code, e: u64) -> str {
         .Lit => js_text(p.literal(e)),
         .Name => js_name(p.tree.text(x.at)),
         .Field { of, name } => "${p.js(of)}.${p.tree.text(name)}",
+        .Reach { of, name } => "${p.js(of)}?.${p.tree.text(name)}",
         .Say { first, count } => {
             let parts: Vec<str> = ["\"\""]
             for i in 0..count { parts.push(p.js(p.tree.ids[first + i])) }

@@ -60,6 +60,13 @@ fn Code.value(p: Code, e: u64, hold: Hold) -> str {
             let place = if p.place[e].is_empty() { "${p.value(of, .Lent)}.${blood_name(p.tree.text(name))}" } else { p.place[e].clone() }
             if hold == .Kept && !p.plain(p.ty[e]) { "$place.clone()" } else { place }
         }
+        .Reach { of, name } => {
+            let .Record(r) = p.tys[p.base(p.ty[of])] else { return "" }
+            let .Some(f) = p.records[r].fields.find({ f => f.name == p.tree.text(name) }) else { return "" }
+            let held = "at${e}_.${blood_name(f.name)}${if p.plain(f.ty) { "" } else { ".clone()" }}"
+            let of_ = p.blood_ty(p.ty[e])
+            "(if ${p.value(of, .Lent)} is .Some(at${e}_) { ${if p.is_maybe(f.ty) { held.clone() } else { "$of_.Some($held)" }} } else { $of_.None })"
+        }
         .Say { first, count } => {
             let out = "{ let said_: str = \"\"; "
             for i in 0..count {

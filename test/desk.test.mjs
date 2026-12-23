@@ -1,8 +1,10 @@
 /** The help desk as it is: an app whose forms are in a language of its own. */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { compiler } from '../bs.mjs';
 import { ROOT, work } from './fixtures.mjs';
@@ -30,13 +32,28 @@ test('a form asks, keeps and shows, from what it says it asks', async () => {
     };
     await until(/http:/);
     const asked = await (await fetch(site)).text();
-    assert.match(
-      asked,
-      /<h2>Write to us<\/h2><p>We answer within a day\.<\/p><label>Your name<input required="" name="name" value=""\/><\/label>/,
-    );
-    assert.match(asked, /<input type="number" required="" name="order" value=""\/>.*<input name="phone" value=""\/>/);
-    const post = (path, body) => fetch(site + path, { method: 'POST', body: new URLSearchParams(body) });
-    const inbox = await (await post('/contact', { name: 'Ada <b>', order: '7', message: 'It broke' })).text();
+    assert.match(asked, /<h2>Write to us<\/h2><p>We answer within a day\.<\/p><label>Your name<input required="" name="name"\/><\/label>/);
+    assert.match(asked, /<input type="number" required="" name="order"\/>.*<input name="phone"\/>/);
+    const post = (path, body, cookie = '') =>
+      fetch(site + path, { method: 'POST', body: new URLSearchParams(body), headers: { cookie }, redirect: 'manual' });
+    const get = (path, cookie = '') => fetch(site + path, { headers: { cookie, accept: 'text/html' }, redirect: 'manual' });
+    const goes = (answer, to) => assert.deepEqual([answer.status, answer.headers.get('location')], [303, to]);
+    goes(await post('/contact', { name: 'Ada <b>', order: '7', message: 'It broke' }), '/thanks');
+
+    // What was sent is for who works here. The first to come leads, and nobody comes first twice.
+    goes(await get('/inbox'), '/sign-in');
+    assert.equal((await fetch(`${site}/inbox`)).status, 401);
+    goes(await get('/sign-in'), '/start');
+    assert.equal((await post('/start', { email: 'a', name: 'a', password: 'short' })).status, 422);
+    const kept = (answer) => answer.headers.get('set-cookie').split(';')[0];
+    const first = await post('/start', { email: 'ada@x', name: 'Ada', password: 'correct horse' });
+    goes(first, '/inbox');
+    assert.match(first.headers.get('set-cookie'), /^session=[0-9a-f]{64}; Path=\/; Max-Age=2592000; HttpOnly; SameSite=Lax$/);
+    assert.equal((await post('/start', { email: 'b', name: 'b', password: 'also first' })).status, 404);
+    const ada = kept(first);
+    const seen = await get('/inbox', ada);
+    assert.equal(seen.headers.get('cache-control'), 'no-store');
+    const inbox = await seen.text();
     assert.match(inbox, /<th>Order number<\/th>.*<tr><td>Ada &lt;b&gt;<\/td><td>7<\/td><td>It broke<\/td><td><\/td><\/tr>/);
     await until(/message 1 is waiting/);
 
@@ -54,7 +71,48 @@ test('a form asks, keeps and shows, from what it says it asks', async () => {
     const refused = await back('/contact', { name: '  ', order: '0', message: 'x' });
     assert.match(refused, /Say who you are\.<\/strong>.*value="0"\/><strong class="wrong">Order numbers start at 1\./);
     assert.match(await back('/call', { phone: '12' }), /value="12"\/><strong class="wrong">A number we can call/);
-    assert.doesNotMatch(await (await fetch(`${site}/inbox`)).text(), /Bo|<td>0</);
+    assert.doesNotMatch(await (await get('/inbox', ada)).text(), /Bo|<td>0</);
+
+    // Who may use what: somebody who leads, somebody who does not, and somebody who only says so.
+    const bo = { email: 'bo@x', name: 'Bo', password: 'battery staple' };
+    assert.equal((await post('/people', bo)).status, 401);
+    goes(await post('/people', bo, ada), '/people');
+    assert.match(await (await post('/people', bo, ada)).text(), /Somebody here has that address\./);
+    const no = async (body) => (await post('/sign-in', body)).text();
+    assert.equal(await no({ email: 'bo@x', password: 'x' }), (await no({ email: 'no@x', password: 'x' })).replace('no@x', 'bo@x'));
+    const entered = kept(await post('/sign-in', bo));
+    assert.equal((await get('/inbox', entered)).status, 200);
+    assert.equal((await get('/people', entered)).status, 403);
+    assert.equal((await post('/people', { ...bo, email: 'c' }, entered)).status, 403);
+    for (const cookie of ['session=', "session=' OR 1=1 --", `${entered}0`]) goes(await get('/inbox', cookie), '/sign-in');
+    const elsewhere = await fetch(`${site}/sign-out`, {
+      method: 'POST',
+      headers: { cookie: entered, origin: 'https://elsewhere.example' },
+    });
+    assert.equal(elsewhere.status, 403);
+    const secure = await fetch(`${site}/sign-in`, {
+      method: 'POST',
+      body: new URLSearchParams(bo),
+      headers: { 'x-forwarded-proto': 'https' },
+      redirect: 'manual',
+    });
+    assert.match(secure.headers.get('set-cookie'), /^__Host-session=.*; Secure$/);
+    assert.match((await post('/sign-out', {}, entered)).headers.get('set-cookie'), /^session=; .*Max-Age=0;/);
+    goes(await get('/inbox', entered), '/sign-in');
+    assert.equal((await get('/inbox', ada)).status, 200);
+
+    // What the database has of either is of no use to whoever reads it, and other programs know the password by it.
+    const db = new DatabaseSync(join(app, 'app.db'), { readOnly: true });
+    const all = db.prepare('select key from bs_session').all();
+    assert.ok(all.length > 0 && all.every(({ key }) => !ada.includes(key)));
+    const { secret } = db.prepare("select secret from person where email = 'ada@x'").get();
+    db.close();
+    const [, kind, , cost, salt, hash] = secret.split('$');
+    assert.deepEqual([kind, cost], ['argon2id', 'm=19456,t=2,p=1']);
+    const nonce = Buffer.from(salt, 'base64');
+    const made = crypto.argon2Sync?.(kind, { message: 'correct horse', nonce, parallelism: 1, tagLength: 32, memory: 19456, passes: 2 });
+    if (made) assert.equal(made.toString('base64').replace(/=+$/, ''), hash);
+
     assert.match(await (await fetch(`${site}/call`)).text(), /<h2>Ask for a call<\/h2><label>Phone<input/);
   } finally {
     server.kill('SIGKILL');

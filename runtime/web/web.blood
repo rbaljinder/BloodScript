@@ -2,7 +2,9 @@
 namespace bs.web
 
 /// What came with a request: the parts of its path, its query, and its body as a form or as JSON.
-pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value }
+/// `token` is what their browser keeps of a session, `page` whether it is a person asking for a page, and
+/// `safe` whether they came over HTTPS.
+pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value, token: str = "", page: bool = false, safe: bool = false }
 
 /// A request this route cannot take, and why: `beside` as it is said beside the field itself.
 pub struct Bad { say: str, beside: str = "" }
@@ -32,7 +34,9 @@ pub fn ask(req: http.Request, names: Vec<str>) -> Ask fails { Bad } {
             for x in http.Form.parse(std.bytes.to_str(req.body_bytes()) ?? "") { given.push(x.clone()) }
         }
     }
-    Ask { path, given, body }
+    let safe = header_is(req, "x-forwarded-proto", "https")
+    let page = req.method() is .Get && std.text.ascii_lower_str(req.header("accept") ?? "").contains("text/html")
+    Ask { path, given, body, token: cookie(req.header("cookie") ?? "", kept_as(safe)), page, safe }
 }
 
 /// A field as text: from the path, then the body, then the query.
@@ -92,6 +96,118 @@ pub fn own(req: http.Request) -> bool {
         _ => false,
     }
 }
+
+// ── Who is signed in ────────────────────────────────────────────────────────
+//
+// A browser keeps a random token and the database what it hashes to, so nobody who reads the database can use what
+// they find there. A script in a page cannot read the token, and another site cannot have it sent with a post.
+
+/// Over HTTPS the name itself has a browser refuse one that was set for another host, or in the clear.
+priv fn kept_as(safe: bool) -> str { if safe { "__Host-session" } else { "session" } }
+
+priv fn cookie(all: str, name: str) -> str {
+    for part in all.split(";") {
+        let one = part.trim()
+        if one.starts_with("$name=") { return one[name.len() + 1..one.len()].clone() }
+    }
+    ""
+}
+
+priv fn set_cookie(ask: Ask, token: str, seconds: i64) -> str {
+    "${kept_as(ask.safe)}=$token; Path=/; Max-Age=$seconds; HttpOnly; SameSite=Lax${if ask.safe { "; Secure" } else { "" }}"
+}
+
+priv fn hashed(token: str) -> str { std.text.to_hex([b for b in std.crypto.sha256(std.bytes.of_str(token).view_of())]) }
+
+pub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {
+    bs.data.fit([
+        bs.data.Table {
+            name: "bs_session"
+            cols: [
+                bs.data.Col { name: "id", kind: .Id }
+                bs.data.Col { name: "key", kind: .Text, unique: true }
+                bs.data.Col { name: "who", kind: .Int, indexed: true }
+                bs.data.Col { name: "due", kind: .Int, indexed: true }
+            ]
+        }
+    ])?
+}
+
+/// The id of whoever is signed in.
+pub fn who(ask: Ask) -> Option<i64> needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    if ask.token.is_empty() { return Option<i64>.None }
+    let got = bs.data.rows("SELECT \"who\" FROM \"bs_session\" WHERE \"key\" = ? AND \"due\" > ?", [sql.text(hashed(ask.token)), sql.int(bs.route.now())])?
+    if got.is_empty() { return Option<i64>.None }
+    .Some(sql.FromVal.from_val(got[0].vals[0])?)
+}
+
+/// Signs somebody in, under a token nobody has had before, and answers what their browser is told to keep.
+pub fn enter(ask: Ask, who: i64, ms: i64) -> str needs { sql.Db, std.sys.Clock, std.sys.Random } fails { sql.Error, bs.route.Failed } {
+    let at = bs.route.now()
+    let _ = bs.data.run("DELETE FROM \"bs_session\" WHERE \"due\" <= ? OR \"key\" = ?", [sql.int(at), sql.text(hashed(ask.token))])?
+    let token = std.text.to_hex(random(32)?)
+    let _ = bs.data.run("INSERT INTO \"bs_session\" (\"key\", \"who\", \"due\") VALUES (?, ?, ?)", [sql.text(hashed(token)), sql.int(who), sql.int(at + ms)])?
+    set_cookie(ask, token, ms / 1000)
+}
+
+pub fn leave(ask: Ask, everywhere: bool) -> str needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    if everywhere && who(ask)? is .Some(id) { let _ = bs.data.run("DELETE FROM \"bs_session\" WHERE \"who\" = ?", [sql.int(id)])? }
+    let _ = bs.data.run("DELETE FROM \"bs_session\" WHERE \"key\" = ?", [sql.text(hashed(ask.token))])?
+    set_cookie(ask, "", 0)
+}
+
+/// An answer that has the browser keep, or forget, a session.
+pub fn with(set: str, move r: http.Response) -> http.Response { if set.is_empty() { r } else { (move r).with_header("Set-Cookie", set) } }
+
+pub fn unkept(move r: http.Response) -> http.Response { (move r).with_header("Cache-Control", "no-store") }
+
+/// For whoever is not signed in: a person is sent to where they can, and a program is told.
+pub fn unknown(ask: Ask, to: str) -> http.Response { if ask.page { go(to) } else { plain(401, "Sign in first.") } }
+
+priv fn random(n: u64) -> Vec<u8> needs { std.sys.Random } fails { bs.route.Failed } {
+    try { std.sys.Random.bytes(n)? } catch { _ => fail bs.route.Failed { say: "this machine has no random numbers to give" } }
+}
+
+// What OWASP asks of Argon2id: 19 MiB, gone over twice.
+const MEMORY: u32 = 19456
+const ROUNDS: u32 = 2
+
+priv fn spelled(bytes: Vec<u8>) -> str { std.enc.base64_str(bytes.view_of(), .StandardNoPad) }
+
+/// A password as it is kept: `$$argon2id$$…`, as other programs write it too.
+pub fn secret(password: str) -> str needs { std.sys.Random } fails { bs.route.Failed } {
+    let salt = random(16)?
+    let made = std.crypto.argon2id(std.bytes.of_str(password).view_of(), salt.view_of(), MEMORY, ROUNDS, 1, 32) ?? []
+    if made.is_empty() { fail bs.route.Failed { say: "this password cannot be kept" } }
+    "$$argon2id$$v=19$$m=$MEMORY,t=$ROUNDS,p=1$$${spelled(salt)}$$${spelled(made)}"
+}
+
+/// Whether this is the password a secret was made of. It takes as long when there is no secret, so that how long it
+/// takes does not say who is known here.
+pub fn matches(password: str, secret: str) -> bool {
+    let parts: Vec<str> = [x.clone() for x in secret.split("$$")]
+    let cost: Vec<u32> = [MEMORY, ROUNDS, 1]
+    let salt: Vec<u8> = Vec<u8>.filled(16, 0u8)
+    let want: Vec<u8> = Vec<u8>.filled(32, 0u8)
+    let known = false
+    if parts.len() == 6 && parts[1] == "argon2id" && parts[2] == "v=19" {
+        let said: Vec<u32> = []
+        for x in parts[3].split(",") { if x.len() > 2 { said.push(std.num.parse_u32(x[2..x.len()]) ?? 0) } }
+        let a = std.enc.base64_decode_vec(std.bytes.of_str(parts[4]).view_of(), .StandardNoPad) ?? []
+        let b = std.enc.base64_decode_vec(std.bytes.of_str(parts[5]).view_of(), .StandardNoPad) ?? []
+        // One from elsewhere may cost more, though not whatever it likes.
+        if said.len() == 3 && said[0] <= 1048576 && said[1] <= 16 && said[2] <= 16 && a.len() >= 8 && b.len() >= 16 {
+            known = true
+            cost = said
+            salt = a
+            want = b
+        }
+    }
+    let made = std.crypto.argon2id(std.bytes.of_str(password).view_of(), salt.view_of(), cost[0], cost[1], cost[2], want.len()) ?? []
+    std.crypto.ct_eq(made.view_of(), want.view_of()) && known
+}
+
+// ── Answers ─────────────────────────────────────────────────────────────────
 
 priv fn escaped(s: str) -> str { s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;") }
 

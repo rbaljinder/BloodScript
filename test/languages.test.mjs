@@ -46,7 +46,15 @@ table Order { customer: Customer  payer: Customer?  total: int = 0  note: text? 
 const MODEL = [
   ['query a() -> Order { limit 1 }', '3:7: there may be no such row, so this answers with `Order?`'],
   ['query a() -> [Order] { where totl > 1 }', '3:30: there is no `totl` here; did you mean total?'],
-  ['query a() -> [Order] { where payer.name == "x" }', '3:30: `payer` may be missing: read it inside `if`'],
+  ['query a() -> [Order] { where payer.name == "x" }', '3:30: `payer` may be missing: read it inside `if`, or as `?.name`'],
+  [
+    'query a() -> [Order] { where payer?.name == "x" }',
+    '3:30: only texts, numbers and bools are compared, and this is text?: say what stands in with `??`',
+  ],
+  [
+    'query a() -> [Order] { where (payer?.name ?? "") == "x" }',
+    '3:31: in a query, what may be missing is read inside a condition: `row ? row.name : …`',
+  ],
   ['query a(total: int) -> [Order] { where total == total }', '3:7: `total` is a column of Order too: give what is passed in another name'],
   ['query a() -> int { count }', '3:7: `a` does not say what it asks: add `from` and a table'],
   [
@@ -77,6 +85,8 @@ test('models', () => {
 const HEAD = 'import "ok.model.bs"\ntype Ask { id: int }\n';
 const from = (body, by = 'queue "q" as it: Ask') => `${HEAD}route a {\n  from ${by}\n  ${body}\n}`;
 const ASK = 'post "/" as it: Ask';
+const IN = `${HEAD.replace('type', 'session me from order to "/in"\ntype')}route in { from get "/in"  allow anyone  reply 1 }\n`;
+const by = (body, from = ASK) => `${IN}route a {\n  from ${from}\n  ${body}\n}`;
 const ROUTE = [
   ['route a { log "x" }', '1:7: a route starts with `from`'],
   [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post folder queue topic timer kafka sqs'],
@@ -115,13 +125,32 @@ const ROUTE = [
   [from('wrong { reply said.idd }  reply 1', ASK), '5:22: Said_a has no `idd`; did you mean id?'],
   [from('wrong { reply it.id }  reply 1', ASK), '5:17: there is no `it` here'],
   [from('wrong { reply 1 }  reply 1', 'post "/"'), '5:3: nothing is asked, so nothing can be wrong'],
+  [by('reply 1'), '5:1: say first who may use `a`: `allow anyone`, `allow me`, or what has to hold of me'],
+  [by('let x = 1  allow me  reply 1'), '5:1: say first who may use `a`: `allow anyone`, `allow me`, or what has to hold of me'],
+  [by('allow me  reply me.totl'), '7:22: Order has no `totl`; did you mean total?'],
+  [by('allow anyone  reply me.total'), '7:23: `me` may be missing: read it inside `if`, or as `?.total`'],
+  [by('allow it.id > 0  reply 1'), '7:9: there is no `it` here'],
+  [by('allow me.total  reply 1'), '7:9: `allow` takes `anyone`, `me`, or what has to hold, and this is int'],
+  [by('allow me  do forget(1)  allow me.total > 1  reply 1'), '7:27: who may is asked before anything is done'],
+  [by('allow me  enter 1  reply 1', 'get "/x"'), '7:13: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
+  [by('allow me  leave now  reply 1'), '7:19: one leaves `here`, in this browser, or `everywhere`'],
+  [by('do forget(it.id)', 'queue "q" as it: Ask'), ''],
+  [by('allow me', 'queue "q" as it: Ask'), '7:3: nobody asks for this: `allow` is for `get` and `post`'],
+  [by('allow me  reply 1').replace('allow anyone', 'allow me'), '4:34: whoever is not signed in is sent here, so it is for `anyone`'],
+  [by('allow me  reply 1').replace('to "/in"', 'to "/inn"'), '2:27: no route here is `from get "/inn"`'],
+  [by('allow me  reply 1').replace('from order', 'from all_orders'), '2:17: there is no query `all_orders`'],
+  [
+    by('allow me  reply 1').replace('from order', 'from pay'),
+    '2:17: `pay` has to answer who has an id, as `query pay(id: int) -> Person?`',
+  ],
+  [from('allow me  reply 1', ASK), '5:3: nothing says who is signed in: add `session me from person to "/sign-in"`'],
   [from('to queue "z" with Ask { }'), '5:21: Ask needs `id`: int'],
 ];
 
 test('routes', () => {
   writeFileSync(
     join(dir, 'ok.model.bs'),
-    `${SHOP}change pay(which: int) -> int { update Order { total = 0 } where id == which }\nchange forget(which: int) { remove Order where id == which }`,
+    `${SHOP}change pay(which: int) -> int { update Order { total = 0 } where id == which }\nchange forget(which: int) { remove Order where id == which }\nquery order(which: int) -> Order? { from Order  where id == which }`,
   );
   assert.deepEqual(
     ROUTE.map(([source]) => say('bad.route.bs', source)),

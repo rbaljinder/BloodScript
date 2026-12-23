@@ -81,6 +81,9 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
 - **A form that is not right is answered by a function of its own.** `said` and `wrong` are types made from the type that is asked, so
   a misspelt field is an error, and each goes to a component whose type has the same names. Whatever cannot be read is told first,
   all at once, since a check needs values to look at.
+- **Who may is the first thing a route says.** The usual hole is the route somebody forgot, so a file with a `session` has none that
+  says nothing. `me` is a row of the app's own, by a query of its own, looked up for each request, so who was let go or lost a right
+  loses it at once. Under `allow anyone` it is a value that may be missing, and the types hold a route to that.
 - **Kafka without a consumer group.** Where a route has read to is a row, moved in the transaction that keeps what was read. That is
   more exact than a group's offsets. The price is that every process reads every partition, and the table
   drops what a neighbour had first.
@@ -111,5 +114,4 @@ the HTML is what it would have drawn, so a test writes random pages and compares
 ## Still to do
 
 1. Languages shared between apps, as a package.
-2. Sign-in, sessions and who may do what.
-3. Migrations beyond adding.
+2. Migrations beyond adding.

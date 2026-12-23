@@ -7,7 +7,7 @@ namespace bs
 priv fn runs_on(before: str, after: str) -> bool {
     let last = before.byte(before.len() - 1)
     let next = after.byte(0)
-    if last == '{' || last == '(' || last == '[' || last == ',' || last == ';' { return true }
+    if last == '{' || last == '(' || last == '[' || last == ',' || last == ';' || before.ends_with("=>") { return true }
     if next == '}' || next == ')' || next == ']' || next == '.' { return true }
     before.starts_with("@") || after.starts_with("fn ") || after.starts_with("else") || after.starts_with("catch")
 }
