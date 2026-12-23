@@ -1,0 +1,28 @@
+/// `app once` handles what is waiting; `app serve` does until it is stopped; `app sign` signs a request to look at.
+namespace wires_app
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
+        let word = std.os.args()[0]
+        let account = bs.sqs.from_env()
+        let brokers = std.sys.Env.var("KAFKA_BROKERS") ?? "127.0.0.1:9092"
+        if word == "sign" {
+            std.sys.Stdio.eprintln("${bs.sqs.stamp(std.num.parse_i64(std.os.args()[1]) ?? 0)}\n${bs.sqs.signature(account, "sqs.eu-west-1.amazonaws.com", "SendMessage", "{\"a\":\"é\"}", "20150830T123600Z")}")
+            return 0
+        }
+        try {
+            provide { sql.sqlite.Open("wires.db", sql.sqlite.OpenOptions {}), bs.kafka.At(brokers), bs.sqs.As(account) } {
+                if word == "once" { wires.once()? } else { wires.run()? }
+            }
+            0
+        } catch {
+            bs.data.Unfit { say } => gone(say),
+            e => gone(bs.route.why(e).say),
+        }
+    }
+}
+
+fn gone(say: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(say)
+    1
+}

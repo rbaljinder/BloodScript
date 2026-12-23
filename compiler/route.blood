@@ -14,7 +14,8 @@ pub const ROUTE: str = """
     // What is done with one message. Its first step says where they come from.
     top route = name:name body:{step}
 
-    // `get` and `post` take a path, `folder` and `queue` a name, `topic` what others send there, `timer` how often.
+    // `get` and `post` take a path, `folder` and `queue` a name, `topic` what others send there, `timer` how often,
+    // `kafka` a topic of its brokers and `sqs` a queue of its account.
     step from = by:name at:expr [as message:name ":" of:type]
 
     // How often a message is tried, how long after the first time, and what is done when it is given up.
@@ -33,7 +34,8 @@ pub const ROUTE: str = """
     step do = what:expr
     step log = what:expr
 
-    // Sends, once what this route does is kept: to a `queue`, a `topic`, a `folder`, or an address by `http`.
+    // Sends, once what this route does is kept: to a `queue`, a `topic`, a `folder`, a `kafka` topic, an
+    // `sqs` queue, or an address by `http`.
     step to = by:name at:expr [with value:expr] [after wait:expr] headers:attrs
 
     // What a web route answers: a page, a value as JSON, nothing found, or another address.
@@ -43,8 +45,8 @@ pub const ROUTE: str = """
     step go = at:expr
     """
 
-const SOURCES: str = " get post folder queue topic timer "
-const TARGETS: str = " queue topic folder http "
+const SOURCES: str = " get post folder queue topic timer kafka sqs "
+const TARGETS: str = " queue topic folder http kafka sqs "
 
 /// What a route's Blood may use.
 const REACH: str = "sql.Db, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio"
@@ -109,7 +111,7 @@ pub fn Code.routes_of(mut p: Code) fails { bs.Problem } {
         let r = p.routes[i].clone()
         for j in 0..i {
             let q = p.routes[j].clone()
-            if r.by == q.by && r.at == q.at && r.by != "topic" && r.by != "timer" {
+            if r.by == q.by && r.at == q.at && !listed(" topic timer kafka ", r.by) {
                 fail wrong(p.tree.nodes[r.node].word.a, "`${q.name}` takes from ${r.by} \"${r.at}\" already, and a message goes to one route${if r.by == "queue" { ": send to a `topic` for each to have it" } else { "" }}")
             }
         }
@@ -480,10 +482,17 @@ pub fn Code.routes_blood(p: Code, space: str, file: str) -> str {
     let webs: Vec<Route> = [r.clone() for r in p.routes if r.by == "get" || r.by == "post"]
     let works: Vec<Route> = [r.clone() for r in p.routes if r.by != "get" && r.by != "post"]
     let serves: Vec<u64> = [n for n in p.tree.top if p.word(n) == "serve"]
-    let posts = false
-    for n in p.tree.nodes { if p.lang.rules[n.rule].word == "to" && p.tree.slots[n.first] is .Name(by) && p.tree.text(by) == "http" { posts = true } }
+    let outs: Vec<str> = []
+    for n in p.tree.nodes {
+        if p.lang.rules[n.rule].word == "to" && p.tree.slots[n.first] is .Name(by) {
+            let kind = p.tree.text(by)
+            if kind != "queue" && kind != "topic" && !outs.contains(kind) { outs.push(kind) }
+        }
+    }
+    let kafka = outs.contains("kafka") || works.any({ r => r.by == "kafka" })
+    let sqs = outs.contains("sqs") || works.any({ r => r.by == "sqs" })
     let web = !webs.is_empty() || !serves.is_empty()
-    let needs = "needs { $REACH${if posts { ", http.Client" } else { "" }} }"
+    let needs = "needs { $REACH${if kafka { ", bs.kafka.Kafka, std.sys.Net, std.sys.Dns" } else { "" }}${if sqs { ", bs.sqs.Sqs" } else { "" }}${if sqs || outs.contains("http") { ", http.Client" } else { "" }} }"
     let names = p.header_names()
     let out = "/// Written by BloodScript from $file. Edit that, not this.\nnamespace $space\n${p.blood_shared()}"
 
@@ -519,8 +528,7 @@ pub fn Code.routes_blood(p: Code, space: str, file: str) -> str {
     }
 
     // The worker: what to take in, what to run on each message, and what to do when that fails.
-    let queues: Vec<str> = ["\"out:folder\""]
-    if posts { queues.push("\"out:http\"") }
+    let queues: Vec<str> = []
     let takes = ""
     let runs = ""
     let fails_ = ""
@@ -532,28 +540,39 @@ pub fn Code.routes_blood(p: Code, space: str, file: str) -> str {
         queues.push(q.clone())
         if r.by == "folder" { takes.push("    bs.route.folder(\"$space.${r.name}\", ${text_literal(r.at)})?\n") }
         if r.by == "timer" { takes.push("    bs.route.timer(\"$space.${r.name}\", ${r.wait})?\n") }
+        if r.by == "kafka" || r.by == "sqs" {
+            // One that cannot be reached holds up no other.
+            let bad = if r.by == "kafka" { "bs.kafka.Down { say, .. }" } else { "bs.route.Failed { say, .. }" }
+            takes.push("    try { bs.${r.by}.take(\"$space.${r.name}\", ${text_literal(r.at)})? } catch { $bad => std.sys.Stdio.eprintln(\"${r.name}: $$say\"), e => std.sys.Stdio.eprintln(\"${r.name}: $${bs.route.why(e).say}\") }\n")
+        }
         if r.by == "topic" { topics.push("(${text_literal(r.at)}, \"$space.${r.name}\")") }
         runs.push("        $q => ${r.name}_(message)?,\n")
         policy.push("        $q => (${r.tries}, ${if r.by == "timer" { 1000u64 } else { r.wait }}),\n")
         if out.contains("fn ${r.name}_failed_(") { fails_.push("        $q => ${r.name}_failed_(message)?,\n") }
     }
-    out.push("\npriv fn queues_() -> Vec<str> { [${std.text.join(queues, ", ")}] }\n")
-    out.push("\n/// Makes the tables a route needs, and says which routes read which topics.\npub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {\n    bs.route.prepare()?\n    bs.route.readers(\"$space\", [${std.text.join(topics, ", ")}])?\n}\n")
-    out.push("\npriv fn take_in_() needs { $REACH } fails { sql.Error } {\n$takes}\n")
+    out.push("\npriv fn queues_() -> Vec<str> { [${std.text.join(queues, ", ")}] }\n\npriv fn outs_() -> Vec<str> { [${std.text.join(["\"out:$x\"" for x in outs], ", ")}] }\n")
+    out.push("\n/// Makes the tables a route needs, and says which routes read which topics.\npub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {\n    bs.route.prepare()?\n${if kafka { "    bs.kafka.prepare()?\n" } else { "" }}    bs.route.readers(\"$space\", [${std.text.join(topics, ", ")}])?\n}\n")
+    out.push("\npriv fn take_in_() $needs fails { sql.Error } {\n$takes}\n")
     out.push("\npriv fn handle_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$runs        _ => {}\n    }\n}\n")
     out.push("\npriv fn handle_failed_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$fails_        _ => {}\n    }\n}\n")
-    out.push("\npriv fn deliver_(message: bs.route.Message) $needs fails { bs.route.Failed } {\n    match message.queue {\n        \"out:folder\" => bs.route.to_folder(message)?,\n${if posts { "        \"out:http\" => bs.web.post(message)?,\n" } else { "" }}        _ => {}\n    }\n}\n")
+    let sends = ""
+    for x in outs { sends.push("        \"out:$x\" => ${if x == "folder" { "bs.route.to_folder" } else if x == "http" { "bs.web.post" } else { "bs.$x.send" }}(message)?,\n") }
+    out.push("\npriv fn deliver_(message: bs.route.Message) $needs fails { bs.route.Failed } {\n    match message.queue {\n$sends        _ => {}\n    }\n}\n")
     out.push("\npriv fn policy_(queue: str) -> (i64, i64) {\n    match queue {\n$policy        _ => (12, 2000),\n    }\n}\n")
-    out.push(WORKER.replace("NEEDS", needs))
-    if web { out.push(p.web_blood(space, webs, serves, needs, names)) }
+    out.push(WORKER.replace("NEEDS", needs).replace("TASKS", needs.replace(" }", ", std.tasks.Tasks }")))
+    if web {
+        out.push(p.web_blood(space, webs, serves, needs, names))
+    } else {
+        out.push("\n/// Handles messages until it is stopped.\npub fn run() ${needs.replace(" }", ", std.tasks.Tasks }")} fails { sql.Error, bs.data.Unfit } {\n    prepare()?\n    let more_: std.sync.Channel<bool> = std.sync.Channel.new<bool>(1)\n    defer std.sync.Channel.release(move more_)\n    work(more_)\n}\n")
+    }
     out
 }
 
 const WORKER: str = """
 
-/// Handles one message that is due. Whether there was one.
-priv fn turn_() -> bool NEEDS fails { sql.Error } {
-    let .Some(message) = bs.route.claim(queues_())? else { return false }
+/// Handles one message that is due in one of `queues`. Whether there was one.
+priv fn turn_(queues: Vec<str>) -> bool NEEDS fails { sql.Error } {
+    let .Some(message) = bs.route.claim(queues)? else { return false }
     let wrong_: Option<bs.route.Failed> = try {
         if message.queue.starts_with("out:") {
             deliver_(message)?
@@ -585,23 +604,49 @@ priv fn kept_(message: bs.route.Message) NEEDS fails { sql.Error, bs.route.Faile
 pub fn once() NEEDS fails { sql.Error, bs.data.Unfit } {
     prepare()?
     take_in_()?
-    while turn_()? {}
+    while turn_(queues_())? || turn_(outs_())? {}
 }
 
-/// Handles messages for as long as `more` says. A database that is away for a while is asked again.
-pub fn work(more: std.sync.Channel<bool>) NEEDS {
-    let round_: u64 = 0
+priv fn rest_(more: std.sync.Channel<bool>, ms: i64) needs { std.sys.Clock } {
+    let left_ = ms
+    while left_ > 0 && !more.is_closed() {
+        std.sys.Clock.sleep(std.time.Duration { ns: 100000000 })
+        left_ -= 100
+    }
+}
+
+priv fn turns_(more: std.sync.Channel<bool>, queues: Vec<str>) NEEDS {
     while !more.is_closed() {
-        let busy_ = try {
-            if round_ % 10 == 0 { take_in_()? }
-            if round_ % 36000 == 0 { bs.route.sweep(7)? }
-            turn_()?
-        } catch { e => {
-            std.sys.Stdio.eprintln("the worker: $${bs.route.why(e).say}")
+        let busy_ = try { turn_(queues)? } catch { e => {
+            std.sys.Stdio.eprintln("a worker: $${bs.route.why(e).say}")
             false
         } }
+        if !busy_ { rest_(more, 100) }
+    }
+}
+
+priv fn takes_(more: std.sync.Channel<bool>) NEEDS {
+    let round_: u64 = 0
+    while !more.is_closed() {
+        try {
+            take_in_()?
+            if round_ % 3600 == 0 { bs.route.sweep(7)? }
+        } catch { e => std.sys.Stdio.eprintln("a worker: $${bs.route.why(e).say}") }
         round_ += 1
-        if !busy_ { std.sys.Clock.sleep(std.time.Duration { ns: 100000000 }) }
+        rest_(more, 1000)
+    }
+}
+
+/// Takes in, handles and delivers messages until `more` is closed, side by side, so one that is slow to
+/// answer holds up neither of the others. A database that is away for a while is asked again.
+pub fn work(more: std.sync.Channel<bool>) TASKS {
+    scope {
+        let taking_ = fork { takes_(more) }
+        let sending_ = fork { turns_(more, outs_()) }
+        turns_(more, queues_())
+        let _ = std.tasks.Task.join(move taking_)
+        let _ = std.tasks.Task.join(move sending_)
+        ()
     }
 }
 """
@@ -626,7 +671,7 @@ fn Code.web_blood(p: Code, space: str, webs: Vec<Route>, serves: Vec<u64>, needs
     let out = "\npriv fn respond_(mut req_: http.Request, message: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    match req_.route_id() {\n$runs        _ => bs.web.plain(404, \"There is nothing here.\"),\n    }\n}\n"
     out.push("\npriv layer Site_: http.App $needs {\n    fn routes(mut b_: http.RouterBuilder) fails { http.RouteConflict } {\n$adds    }\n")
     out.push(WEB.replace("NAMES", names))
-    out.push(SERVE.replace("NEEDS", needs.replace(" }", ", std.sys.Net, std.sys.Poll, std.tasks.Tasks }")).replace("SPACE", space))
+    out.push(SERVE.replace("NEEDS", needs.replace(", std.sys.Net", "").replace(" }", ", std.sys.Net, std.sys.Poll, std.tasks.Tasks }")).replace("SPACE", space))
     out
 }
 

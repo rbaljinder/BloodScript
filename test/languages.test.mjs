@@ -78,7 +78,7 @@ const HEAD = 'import "ok.model.bs"\ntype Ask { id: int }\n';
 const from = (body, by = 'queue "q" as it: Ask') => `${HEAD}route a {\n  from ${by}\n  ${body}\n}`;
 const ROUTE = [
   ['route a { log "x" }', '1:7: a route starts with `from`'],
-  [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post folder queue topic timer'],
+  [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post folder queue topic timer kafka sqs'],
   [from('log "x"', 'queue "q"'), '4:3: say what arrives, as `from queue "q" as it: ItsType`'],
   [from('do pay(it.id)', 'get "/{id}" as it: Ask'), '5:3: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
   [from('let x = 1', 'post "/" as it: Ask'), '3:1: `a` may end without an answer: end it with `answer`, `reply`, `go` or `missing`'],
@@ -92,7 +92,7 @@ const ROUTE = [
   [from('let x = forget(it.id)'), '5:11: `forget` answers with nothing: `do forget(…)`'],
   [from('split x in it.id { }'), '5:14: `split` goes through a list, and this is int'],
   [from('to queue "z" with it after "soon"'), '5:31: how long is written as a text: "30s", "10m", "1h" or "1d"'],
-  [from('to kew "z" with it'), '5:6: nothing is sent to `kew`: it is one of queue topic folder http'],
+  [from('to kew "z" with it'), '5:6: nothing is sent to `kew`: it is one of queue topic folder http kafka sqs'],
   [from('log "x"', 'timer "1h" as it: Ask'), '4:22: a timer brings nothing with it'],
   [
     `${from('log "x"')}\nroute b { from queue "q" as it: Ask }`,

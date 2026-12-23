@@ -1,0 +1,130 @@
+/// Amazon SQS for routes, and what speaks as it does.
+///
+/// A message is taken off the queue once it is in the app's table, and known there by its id. So one that
+/// arrives twice, as SQS may give it, is handled once.
+namespace bs.sqs
+
+/// Whose queues, where, and what to sign with. `at` is `https://sqs.eu-west-1.amazonaws.com`, or another's address.
+pub struct Account { at: str, zone: str, id: str, key: str, secret: str, session: str = "" }
+
+pub shareable service Sqs { fn account() -> Account; }
+
+pub layer As(a: Account): Sqs { fn account() -> Account { a.clone() } }
+
+/// The account the usual AWS_ variables name, and `AWS_ACCOUNT_ID` for whose queues they are.
+pub fn from_env() -> Account needs { std.sys.Env } {
+    let zone = std.sys.Env.var("AWS_REGION") ?? "us-east-1"
+    Account {
+        at: std.sys.Env.var("AWS_ENDPOINT_URL_SQS") ?? "https://sqs.$zone.amazonaws.com"
+        id: std.sys.Env.var("AWS_ACCOUNT_ID") ?? "000000000000"
+        key: std.sys.Env.var("AWS_ACCESS_KEY_ID") ?? ""
+        secret: std.sys.Env.var("AWS_SECRET_ACCESS_KEY") ?? ""
+        session: std.sys.Env.var("AWS_SESSION_TOKEN") ?? ""
+        zone
+    }
+}
+
+@derive(std.Json)
+priv struct Attribute { DataType: str = "String", StringValue: str = "" }
+
+@derive(std.Json)
+priv struct Given { MessageId: str, ReceiptHandle: str, Body: str, MessageAttributes: Option<Map<str, Attribute>> = .None }
+
+@derive(std.Json)
+priv struct Received { Messages: Option<Vec<Given>> = .None }
+
+// ── Signing: AWS Signature Version 4 ────────────────────────────────────────
+
+priv fn hex(b: [u8]) -> str {
+    let v: Vec<u8> = []
+    for i in 0..b.len { v.push(b[i]) }
+    std.text.to_hex(v)
+}
+
+priv fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// `20150830T123600Z`
+pub fn stamp(seconds: i64) -> str {
+    let day = seconds / 86400
+    let left = seconds % 86400
+    // Days to a date, counting years from March so a leap day is the last of one.
+    let z = day + 719468
+    let era = z / 146097
+    let doe = z % 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let month = if mp < 10 { mp + 3 } else { mp - 9 }
+    let year = yoe + era * 400 + (if month <= 2 { 1i64 } else { 0i64 })
+    "$year${two(month)}${two(doy - (153 * mp + 2) / 5 + 1)}T${two(left / 3600)}${two(left % 3600 / 60)}${two(left % 60)}Z"
+}
+
+/// The `Authorization` of a request to SQS.
+pub fn signature(a: Account, host: str, action: str, body: str, when: str) -> str {
+    let day = when[0..8].clone()
+    let extra = if a.session.is_empty() { "" } else { "x-amz-security-token:${a.session}\n" }
+    let names = "content-type;host;x-amz-date${if a.session.is_empty() { "" } else { ";x-amz-security-token" }};x-amz-target"
+    let sum = std.crypto.sha256(std.bytes.of_str(body).view_of())
+    let asked = "POST\n/\n\ncontent-type:application/x-amz-json-1.0\nhost:$host\nx-amz-date:$when\n${extra}x-amz-target:AmazonSQS.$action\n\n$names\n${hex(sum[..])}"
+    let scope = "$day/${a.zone}/sqs/aws4_request"
+    let whole = std.crypto.sha256(std.bytes.of_str(asked).view_of())
+    let say = "AWS4-HMAC-SHA256\n$when\n$scope\n${hex(whole[..])}"
+    let k = std.crypto.hmac_sha256(std.bytes.of_str("AWS4${a.secret}").view_of(), std.bytes.of_str(day).view_of())
+    k = std.crypto.hmac_sha256(k[..], std.bytes.of_str(a.zone).view_of())
+    k = std.crypto.hmac_sha256(k[..], std.bytes.of_str("sqs").view_of())
+    k = std.crypto.hmac_sha256(k[..], std.bytes.of_str("aws4_request").view_of())
+    let sign = std.crypto.hmac_sha256(k[..], std.bytes.of_str(say).view_of())
+    "AWS4-HMAC-SHA256 Credential=${a.key}/$scope, SignedHeaders=$names, Signature=${hex(sign[..])}"
+}
+
+priv fn call(action: str, body: str) -> str needs { Sqs, http.Client, std.sys.Clock } fails { bs.route.Failed } {
+    let a = Sqs.account()
+    let host = a.at.replace("https://", "").replace("http://", "")
+    let when = stamp(std.sys.Clock.wall().ns / 1000000000)
+    let r = try {
+        let r = http.ClientRequest.post("${a.at}/").with_json_body(body).with_header("Content-Type", "application/x-amz-json-1.0")?.with_header("X-Amz-Target", "AmazonSQS.$action")?.with_header("X-Amz-Date", when)?.with_header("Authorization", signature(a, host, action, body, when))?
+        if a.session.is_empty() { r } else { r.with_header("X-Amz-Security-Token", a.session)? }
+    } catch { _ => fail bs.route.Failed { say: "the SQS account's words cannot go in a header", again: false } }
+    let (status, said) = try {
+        let got = http.Client.execute(r)?
+        (got.status, got.text()?)
+    } catch { _ => fail bs.route.Failed { say: "SQS at $host does not answer" } }
+    if status != 200 { fail bs.route.Failed { say: "SQS answered $status: $said", again: status >= 500 || status == 429 || status == 403 || said.contains("Throttl") || said.contains("NonExistent") || said.contains("DoesNotExist") } }
+    said
+}
+
+priv fn url(a: Account, queue: str) -> str { "${a.at}/${a.id}/$queue" }
+
+/// Moves what a queue holds into the table of messages.
+pub fn take(route: str, queue: str) needs { Sqs, sql.Db, http.Client, std.sys.Clock } fails { sql.Error, bs.route.Failed } {
+    let at = url(Sqs.account(), queue)
+    for _ in 0..20 {
+        let said = call("ReceiveMessage", "{\"QueueUrl\":${std.json.encode(at)},\"MaxNumberOfMessages\":10,\"MessageAttributeNames\":[\"All\"]}")?
+        let got = try { std.json.decode<Received>(said)? } catch { _ => fail bs.route.Failed { say: "SQS answered with something else than messages" } }
+        let all = got.Messages ?? []
+        if all.is_empty() { return }
+        for m in all {
+            let known = m.MessageId.clone()
+            let correlation = "sqs:${m.MessageId}"
+            let headers: Vec<bs.route.Header> = []
+            if m.MessageAttributes is .Some(more) {
+                for (name, x) in more.entries() {
+                    if name == "bs-message-id" { known = x.StringValue.clone() } else if name == "correlation-id" { correlation = x.StringValue.clone() } else { headers.push(bs.route.Header { name: name.clone(), value: x.StringValue.clone() }) }
+                }
+            }
+            let _ = bs.route.put("sqs:$route:$known", "route:$route", "", m.Body, headers, correlation, bs.route.now())?
+            let _ = call("DeleteMessage", "{\"QueueUrl\":${std.json.encode(at)},\"ReceiptHandle\":${std.json.encode(m.ReceiptHandle)}}")?
+        }
+    }
+}
+
+/// Sends a message to a queue. On a `.fifo` queue its header `key`, or else its correlation, is the group it is in order with.
+pub fn send(m: bs.route.Message) needs { Sqs, http.Client, std.sys.Clock } fails { bs.route.Failed } {
+    let more = Map.new<str, Attribute>()
+    more.insert("bs-message-id", Attribute { StringValue: m.id.clone() })
+    more.insert("correlation-id", Attribute { StringValue: m.correlation.clone() })
+    // SQS takes no empty value.
+    for h in m.headers { if h.name != "key" && !h.value.is_empty() { more.insert(h.name.clone(), Attribute { StringValue: h.value.clone() }) } }
+    let group = if m.to.ends_with(".fifo") { ",\"MessageGroupId\":${std.json.encode(bs.route.digest(m.header("key") ?? m.correlation.clone()))},\"MessageDeduplicationId\":\"${bs.route.digest(m.id)}\"" } else { "" }
+    let _ = call("SendMessage", "{\"QueueUrl\":${std.json.encode(url(Sqs.account(), m.to))},\"MessageBody\":${std.json.encode(m.body)},\"MessageAttributes\":${std.json.encode(more)}$group}")?
+}

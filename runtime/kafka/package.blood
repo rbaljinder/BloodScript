@@ -1,0 +1,2 @@
+/// Kafka, for routes.
+Package { name: "bloodscript-kafka", src: "." }

@@ -1,0 +1,2 @@
+/// Amazon SQS, for routes.
+Package { name: "bloodscript-sqs", src: "." }

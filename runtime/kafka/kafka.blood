@@ -1,0 +1,479 @@
+/// Kafka for routes: reading topics into the table of messages, and writing to them from it.
+///
+/// Where a route has read to is kept in the app's database, in the transaction that keeps what was read. So a
+/// crash neither loses a record nor reads it twice, and no consumer group is needed: any number of workers may
+/// read, and the table keeps one of each.
+///
+/// Speaks to brokers from 0.11 on, 4.x included, without TLS or a password. Records are read when they are not
+/// compressed; a compressed batch stops its partition and says so, as passing over it would lose it.
+namespace bs.kafka
+
+/// Where the brokers are: `host:port`, or several with commas.
+pub shareable service Kafka { fn brokers() -> str; }
+
+pub layer At(list: str): Kafka { fn brokers() -> str { list.clone() } }
+
+/// What a broker could not do, or was not reached for.
+pub struct Down { say: str, again: bool = true }
+
+const WAIT: i64 = 5000
+
+// ── A connection ────────────────────────────────────────────────────────────
+
+priv struct Wire { fd: std.os.Fd, host: str }
+
+priv fn now() -> i64 needs { std.sys.Clock } { (std.sys.Clock.now() / 1000000).to_i64() }
+
+priv fn ip_of(s: str) -> Option<std.sys.IpAddr> { try { .Some(std.sys.IpAddr.parse(s)?) } catch { std.Malformed { .. } => .None } }
+
+priv fn dial(host: str, port: i64) -> Wire needs { std.sys.Net, std.sys.Dns } fails { Down } {
+    let names: Vec<str> = if ip_of(host).is_some() { [host.clone()] } else {
+        try { std.sys.Dns.resolve(host)? } catch { _ => fail Down { say: "there is no host $host" } }
+    }
+    for name in names {
+        let .Some(ip) = ip_of(name) else { continue }
+        let fd = try { std.sys.Net.connect(std.sys.SocketAddr.from_ip(ip, port.to_u16()), .Some(std.os.Timespec { sec: 3, nsec: 0 }))? } catch { _ => continue }
+        let ok = try { std.sys.Net.set_nonblocking(fd, true)?; true } catch { _ => false }
+        if ok { return Wire { fd: move fd, host: "$host:$port" } }
+        std.sys.Net.close_quiet(move fd)
+    }
+    fail Down { say: "$host:$port does not answer" }
+}
+
+priv fn hang_up(move w: Wire) needs { std.sys.Net } {
+    let Wire { fd, host: _ } = move w
+    std.sys.Net.close_quiet(move fd)
+}
+
+/// Sends one request and gives back what is said to it, after the number it was asked under.
+priv fn ask(w: Wire, api: u16, version: u16, body: std.bytes.Bytes) -> Reader needs { std.sys.Net, std.sys.Clock } fails { Down } {
+    let out = std.bytes.Bytes.new()
+    out.push_u32_be((body.len() + 21).to_u32())
+    out.push_u16_be(api)
+    out.push_u16_be(version)
+    out.push_u32_be(1)
+    text(mut out, "bloodscript")
+    out.push_bytes(body.view_of())
+    let until = now() + WAIT * 2
+    let sent: u64 = 0
+    while sent < out.len() {
+        sent += try { std.sys.Net.send_from(w.fd, out, sent)? } catch { e => {
+            if !(e.kind is .WouldBlock) || now() > until { fail Down { say: "${w.host} stopped listening" } }
+            std.sys.Clock.sleep(std.time.Duration { ns: 1000000 })
+            0u64
+        } }
+    }
+    let all = std.bytes.Bytes.new()
+    let want: u64 = 4
+    while all.len() < want {
+        let got = try { std.sys.Net.recv_upto(w.fd, mut all, want - all.len())? } catch { e => {
+            if !(e.kind is .WouldBlock) || now() > until { fail Down { say: "${w.host} stopped answering" } }
+            std.sys.Clock.sleep(std.time.Duration { ns: 1000000 })
+            continue
+        } }
+        if got == 0 { fail Down { say: "${w.host} hung up" } }
+        if all.len() == 4 && want == 4 {
+            let r = Reader { all: all.view_of().to_vec() }
+            let size = r.i32()?
+            if size < 4 || size > 200000000 { fail Down { say: "${w.host} does not speak Kafka" } }
+            want = 4 + size.to_u64()
+        }
+    }
+    Reader { all: all.view_of().to_vec(), at: 8 }
+}
+
+// ── Bytes ───────────────────────────────────────────────────────────────────
+
+priv struct Reader { all: Vec<u8>, at: u64 = 0 }
+
+priv fn Reader.left(r: Reader, n: u64) fails { Down } { if r.at + n > r.all.len() { fail Down { say: "an answer from Kafka ends too soon" } } }
+
+priv fn Reader.big(mut r: Reader, n: u64) -> u64 fails { Down } {
+    r.left(n)?
+    let v: u64 = 0
+    for i in 0..n { v = (v << 8) | r.all[r.at + i].to_u64() }
+    r.at += n
+    v
+}
+
+priv fn Reader.i8(mut r: Reader) -> i64 fails { Down } { r.big(1)?.to_i64() }
+priv fn Reader.i16(mut r: Reader) -> i64 fails { Down } {
+    let v = r.big(2)?.to_i64()
+    if v > 32767 { v - 65536 } else { v }
+}
+priv fn Reader.i32(mut r: Reader) -> i64 fails { Down } {
+    let v = r.big(4)?.to_i64()
+    if v > 2147483647 { v - 4294967296 } else { v }
+}
+priv fn Reader.i64(mut r: Reader) -> i64 fails { Down } {
+    let v = r.big(8)?
+    if v >> 63 == 1 { -((~v).to_i64()) - 1 } else { v.to_i64() }
+}
+
+/// A number in as few bytes as it takes, its sign in the lowest bit.
+priv fn Reader.small(mut r: Reader) -> i64 fails { Down } {
+    let v: u64 = 0
+    let by: u64 = 0
+    while by < 64 {
+        let b = r.big(1)?
+        v = v | ((b & 127) << by)
+        if b < 128 { return if v & 1 == 0 { (v >> 1).to_i64() } else { -((v >> 1).to_i64()) - 1 } }
+        by += 7
+    }
+    fail Down { say: "a number in a record from Kafka does not end" }
+}
+
+priv fn Reader.take(mut r: Reader, n: i64) -> Vec<u8> fails { Down } {
+    if n <= 0 { return [] }
+    r.left(n.to_u64())?
+    let out: Vec<u8> = []
+    for i in 0..n.to_u64() { out.push(r.all[r.at + i]) }
+    r.at += n.to_u64()
+    out
+}
+
+/// What is not text becomes empty text, which no route can read, so it ends among what failed and is not lost to sight.
+priv fn plain(v: Vec<u8>) -> str { std.bytes.to_str(v.view_of()) ?? "" }
+
+priv fn Reader.text(mut r: Reader) -> str fails { Down } {
+    let n = r.i16()?
+    plain(r.take(n)?)
+}
+
+priv fn text(mut out: std.bytes.Bytes, s: str) {
+    out.push_u16_be(s.len().to_u16())
+    out.push_bytes(std.bytes.of_str(s).view_of())
+}
+
+priv fn small(mut out: std.bytes.Bytes, v: i64) {
+    let left = if v >= 0 { v.to_u64() << 1 } else { ((-(v + 1)).to_u64() << 1) | 1 }
+    while left > 127 {
+        out.push_byte(((left & 127) | 128).to_u8())
+        left = left >> 7
+    }
+    out.push_byte(left.to_u8())
+}
+
+priv fn piece(mut out: std.bytes.Bytes, s: str) {
+    small(mut out, s.len().to_i64())
+    out.push_bytes(std.bytes.of_str(s).view_of())
+}
+
+const NONE: u64 = 0xffffffffffffffff
+
+// ── What is asked of brokers ────────────────────────────────────────────────
+
+priv struct Part { id: i64, host: str, port: i64 }
+
+priv fn trouble(topic: str, code: i64) -> Down {
+    let known: Vec<(i64, str)> = [(3, "there is no such topic"), (6, "it has just moved to another broker"), (5, "it has no leader just now"), (10, "the message is larger than it takes"), (29, "this app may not use it"), (17, "it is not a topic's name")]
+    for k in known { if k.0 == code { return Down { say: "Kafka topic $topic: ${k.1}", again: code != 10 && code != 17 } } }
+    Down { say: "Kafka topic $topic: the broker said error $code" }
+}
+
+/// The partitions of a topic, and the broker that leads each.
+priv fn parts(topic: str) -> Vec<Part> needs { Kafka, std.sys.Net, std.sys.Dns, std.sys.Clock } fails { Down } {
+    let why = Down { say: "no Kafka broker is named" }
+    for one in Kafka.brokers().split(",") {
+        let at = one.trim()
+        let words: Vec<str> = ["$x" for x in at.split(":")]
+        if at.is_empty() { continue }
+        let port = if words.len() == 2 { std.num.parse_i64(words[1]) ?? 9092 } else { 9092 }
+        let got = try { parts_from(words[0], port, topic)? } catch { Down { say, again } => {
+            why = Down { say, again }
+            continue
+        } }
+        return got
+    }
+    fail why
+}
+
+priv fn parts_from(host: str, port: i64, topic: str) -> Vec<Part> needs { std.sys.Net, std.sys.Dns, std.sys.Clock } fails { Down } {
+    let w = dial(host, port)?
+    defer hang_up(move w)
+    let body = std.bytes.Bytes.new()
+    body.push_u32_be(1)
+    text(mut body, topic)
+    let r = ask(w, 3, 1, body)?
+    let brokers: Vec<(i64, str, i64)> = []
+    for _ in 0..r.i32()? {
+        let id = r.i32()?
+        let name = r.text()?
+        let on = r.i32()?
+        let _ = r.text()?
+        brokers.push((id, name, on))
+    }
+    let _ = r.i32()?
+    let out: Vec<Part> = []
+    for _ in 0..r.i32()? {
+        let code = r.i16()?
+        let _ = r.text()?
+        let _ = r.i8()?
+        if code != 0 { fail trouble(topic, code) }
+        for _ in 0..r.i32()? {
+            let bad = r.i16()?
+            let id = r.i32()?
+            let leader = r.i32()?
+            for _ in 0..2 { for _ in 0..r.i32()? { let _ = r.i32()? } }
+            for b in brokers { if b.0 == leader { out.push(Part { id, host: b.1.clone(), port: b.2 }) } }
+            if leader < 0 { fail trouble(topic, if bad == 0 { 5 } else { bad }) }
+        }
+    }
+    if out.is_empty() { fail trouble(topic, 3) }
+    out.sort_by_key({ p => p.id })
+    out
+}
+
+/// Where the oldest record still kept is.
+priv fn oldest(w: Wire, topic: str, part: i64) -> i64 needs { std.sys.Net, std.sys.Clock } fails { Down } {
+    let body = std.bytes.Bytes.new()
+    body.push_u32_be(0xffffffff)
+    body.push_u32_be(1)
+    text(mut body, topic)
+    body.push_u32_be(1)
+    body.push_u32_be(part.to_u32())
+    body.push_u64_be(NONE - 1)
+    let r = ask(w, 2, 1, body)?
+    let _ = r.i32()?
+    let _ = r.text()?
+    let _ = r.i32()?
+    let _ = r.i32()?
+    let code = r.i16()?
+    if code != 0 { fail trouble(topic, code) }
+    let _ = r.i64()?
+    r.i64()?
+}
+
+pub struct Record { at: i64, key: str, body: str, headers: Vec<bs.route.Header> }
+
+/// Records from `from` on, and where to read from next. `None` when `from` is no longer kept.
+priv fn fetch(w: Wire, topic: str, part: i64, from: i64) -> Option<(Vec<Record>, i64)> needs { std.sys.Net, std.sys.Clock } fails { Down } {
+    let body = std.bytes.Bytes.new()
+    body.push_u32_be(0xffffffff)
+    body.push_u32_be(0)
+    body.push_u32_be(1)
+    body.push_u32_be(8000000)
+    // Only what was committed, for topics written to in Kafka's transactions.
+    body.push_byte(1)
+    body.push_u32_be(1)
+    text(mut body, topic)
+    body.push_u32_be(1)
+    body.push_u32_be(part.to_u32())
+    body.push_u64_be(from.to_u64())
+    body.push_u32_be(1000000)
+    let r = ask(w, 1, 4, body)?
+    for _ in 0..2 { let _ = r.i32()? }
+    let _ = r.text()?
+    for _ in 0..2 { let _ = r.i32()? }
+    let code = r.i16()?
+    if code == 1 { return Option<(Vec<Record>, i64)>.None }
+    if code != 0 { fail trouble(topic, code) }
+    for _ in 0..2 { let _ = r.i64()? }
+    let dropped: Vec<(i64, i64)> = []
+    for _ in 0..r.i32()? {
+        let who = r.i64()?
+        dropped.push((who, r.i64()?))
+    }
+    let size = r.i32()?
+    .Some(batches(topic, part, r.take(size)?, from, dropped)?)
+}
+
+/// Reads batches of records. The last may be cut short, and is then read the next time.
+priv fn batches(topic: str, part: i64, all: Vec<u8>, from: i64, dropped: Vec<(i64, i64)>) -> (Vec<Record>, i64) fails { Down } {
+    let r = Reader { all: all.clone() }
+    let out: Vec<Record> = []
+    let next = from
+    let undone: Vec<i64> = []
+    let open: Vec<(i64, i64)> = [(d.0, d.1) for d in dropped]
+    while r.at + 61 <= r.all.len() {
+        let base = r.i64()?
+        let size = r.i32()?
+        if size < 49 { fail Down { say: "a batch in Kafka topic $topic is cut short" } }
+        let end = r.at + size.to_u64()
+        if end > r.all.len() { break }
+        let _ = r.i32()?
+        if r.i8()? != 2 { fail Down { say: "Kafka topic $topic is kept in a form from before 0.11, which this does not read" } }
+        let sum = r.big(4)?
+        if sum != std.hash.crc32c(r.all.view_of()[r.at..end]).to_u64() { fail Down { say: "a batch in Kafka topic $topic is damaged" } }
+        let kind = r.i16()?
+        let last = base + r.i32()?
+        for _ in 0..2 { let _ = r.i64()? }
+        let who = r.i64()?
+        let _ = r.i16()?
+        let _ = r.i32()?
+        let count = r.i32()?
+        // One rolled back is over once its marker is met, so it is told of to one batch and no later one.
+        let left: Vec<(i64, i64)> = []
+        for d in open { if d.0 == who && d.1 <= last { undone.push(who) } else { left.push((d.0, d.1)) } }
+        open = left
+        let control = kind & 32 != 0
+        if control {
+            // The end of a transaction: what the same writer sends after it stands by itself.
+            undone = [x for x in undone if x != who]
+        } else if kind & 16 == 0 || !undone.contains(who) {
+            if kind & 7 != 0 { fail Down { say: "Kafka topic $topic, partition $part, holds compressed records at $base, which this does not read yet" } }
+            for _ in 0..count {
+                let _ = r.small()?
+                let _ = r.i8()?
+                let _ = r.small()?
+                let at = base + r.small()?
+                let n = r.small()?
+                let key = plain(r.take(n)?)
+                let m = r.small()?
+                let body = plain(r.take(m)?)
+                let headers: Vec<bs.route.Header> = []
+                for _ in 0..r.small()? {
+                    let a = r.small()?
+                    let name = plain(r.take(a)?)
+                    let b = r.small()?
+                    headers.push(bs.route.Header { name, value: plain(r.take(b)?) })
+                }
+                if at >= from { out.push(Record { at, key, body, headers }) }
+            }
+        }
+        r.at = end
+        next = last + 1
+    }
+    (out, next)
+}
+
+/// The partition Kafka's own clients would choose for a key, so what is of one thing stays in order.
+priv fn murmur(key: str) -> u64 {
+    let d = std.bytes.of_str(key)
+    let cut: u64 = 0xffffffff
+    let m: u64 = 0x5bd1e995
+    let h: u64 = 0x9747b28c ^ d.len()
+    let i: u64 = 0
+    while i + 4 <= d.len() {
+        let k = d[i].to_u64() | (d[i + 1].to_u64() << 8) | (d[i + 2].to_u64() << 16) | (d[i + 3].to_u64() << 24)
+        k = (k * m) & cut
+        k = k ^ (k >> 24)
+        k = (k * m) & cut
+        h = ((h * m) & cut) ^ k
+        i += 4
+    }
+    let left = d.len() - i
+    if left == 3 { h = h ^ (d[i + 2].to_u64() << 16) }
+    if left >= 2 { h = h ^ (d[i + 1].to_u64() << 8) }
+    if left >= 1 { h = ((h ^ d[i].to_u64()) * m) & cut }
+    h = h ^ (h >> 13)
+    h = (h * m) & cut
+    (h ^ (h >> 15)) & 0x7fffffff
+}
+
+// ── For routes ──────────────────────────────────────────────────────────────
+
+pub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {
+    bs.data.fit([bs.data.Table {
+        name: "bs_offset"
+        cols: [
+            bs.data.Col { name: "id", kind: .Id }
+            bs.data.Col { name: "key", kind: .Text, unique: true }
+            bs.data.Col { name: "at", kind: .Int }
+        ]
+    }])?
+}
+
+priv fn keep(route: str, topic: str, part: i64, old: i64, got: Vec<Record>, next: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    for r in got {
+        // A record this wrote knows its message, so one sent twice is taken once.
+        let known = ""
+        let correlation = "kafka:$topic:$part:${r.at}"
+        for h in r.headers {
+            if h.name == "bs-message-id" { known = h.value.clone() }
+            if h.name == "correlation-id" { correlation = h.value.clone() }
+        }
+        let key = if known.is_empty() { "kafka:$route:$topic:$part:${r.at}" } else { "kafka:$route:$topic:$known" }
+        let headers: Vec<bs.route.Header> = [h.clone() for h in r.headers if h.name != "bs-message-id" && h.name != "correlation-id"]
+        if !r.key.is_empty() { headers.push(bs.route.Header { name: "key", value: r.key.clone() }) }
+        let _ = bs.route.put(key, "route:$route", "", r.body, headers, correlation, bs.route.now())?
+    }
+    let _ = bs.data.run("UPDATE \"bs_offset\" SET \"at\" = ? WHERE \"key\" = ? AND \"at\" = ?", [sql.int(next), sql.text("$route $topic $part"), sql.int(old)])?
+}
+
+/// Reads what a topic has that this route has not had. A route new to a topic has all of it, from the oldest kept.
+pub fn take(route: str, topic: str) needs { Kafka, sql.Db, std.sys.Net, std.sys.Dns, std.sys.Clock } fails { sql.Error, Down } {
+    for p in parts(topic)? {
+        let w = dial(p.host, p.port)?
+        defer hang_up(move w)
+        for _ in 0..20 {
+            let key = "$route $topic ${p.id}"
+            let had = bs.data.rows("SELECT \"at\" FROM \"bs_offset\" WHERE \"key\" = ?", [sql.text(key)])?
+            if had.is_empty() {
+                let first = oldest(w, topic, p.id)?
+                let _ = bs.data.run("INSERT INTO \"bs_offset\" (\"key\", \"at\") VALUES (?, ?) ON CONFLICT DO NOTHING", [sql.text(key), sql.int(first)])?
+                continue
+            }
+            let from: i64 = sql.FromVal.from_val(had[0].vals[0])?
+            let .Some(got) = fetch(w, topic, p.id, from)? else {
+                let first = oldest(w, topic, p.id)?
+                let _ = bs.data.run("UPDATE \"bs_offset\" SET \"at\" = ? WHERE \"key\" = ? AND \"at\" = ?", [sql.int(first), sql.text(key), sql.int(from)])?
+                fail Down { say: "Kafka topic $topic, partition ${p.id}, no longer keeps what came after $from: reading on from $first" }
+            }
+            if got.1 == from { break }
+            sql.tx_write({ t => provide { sql.InTx(t.id()) } { keep(route, topic, p.id, from, got.0, got.1)? } })?
+        }
+    }
+}
+
+/// Writes a message to a topic, and waits until every replica in step has it. Its header `key`, or else its
+/// correlation, says which partition, so what came of one thing stays in order.
+pub fn send(m: bs.route.Message) needs { Kafka, std.sys.Net, std.sys.Dns, std.sys.Clock } fails { bs.route.Failed } {
+    try { write(m)? } catch { Down { say, again } => fail bs.route.Failed { say, again } }
+}
+
+priv fn write(m: bs.route.Message) needs { Kafka, std.sys.Net, std.sys.Dns, std.sys.Clock } fails { Down } {
+    let key = m.header("key") ?? m.correlation.clone()
+    let all = parts(m.to)?
+    let p = all[murmur(key) % all.len()].clone()
+    let one = std.bytes.Bytes.new()
+    one.push_byte(0)
+    small(mut one, 0)
+    small(mut one, 0)
+    piece(mut one, key)
+    piece(mut one, m.body)
+    let headers: Vec<(str, str)> = [("bs-message-id", m.id.clone()), ("correlation-id", m.correlation.clone())]
+    for h in m.headers { if h.name != "key" { headers.push((h.name.clone(), h.value.clone())) } }
+    small(mut one, headers.len().to_i64())
+    for h in headers {
+        piece(mut one, h.0)
+        piece(mut one, h.1)
+    }
+    let at = std.sys.Clock.wall().ns / 1000000
+    let rest = std.bytes.Bytes.new()
+    rest.push_u16_be(0)
+    rest.push_u32_be(0)
+    rest.push_u64_be(at.to_u64())
+    rest.push_u64_be(at.to_u64())
+    rest.push_u64_be(NONE)
+    rest.push_u16_be(0xffff)
+    rest.push_u32_be(0xffffffff)
+    rest.push_u32_be(1)
+    small(mut rest, one.len().to_i64())
+    rest.push_bytes(one.view_of())
+    let batch = std.bytes.Bytes.new()
+    batch.push_u64_be(0)
+    batch.push_u32_be((rest.len() + 9).to_u32())
+    batch.push_u32_be(0xffffffff)
+    batch.push_byte(2)
+    batch.push_u32_be(std.hash.crc32c(rest.view_of()))
+    batch.push_bytes(rest.view_of())
+    let body = std.bytes.Bytes.new()
+    body.push_u16_be(0xffff)
+    body.push_u16_be(0xffff)
+    body.push_u32_be(WAIT.to_u32())
+    body.push_u32_be(1)
+    text(mut body, m.to)
+    body.push_u32_be(1)
+    body.push_u32_be(p.id.to_u32())
+    body.push_u32_be(batch.len().to_u32())
+    body.push_bytes(batch.view_of())
+    let w = dial(p.host, p.port)?
+    defer hang_up(move w)
+    let r = ask(w, 0, 3, body)?
+    let _ = r.i32()?
+    let _ = r.text()?
+    for _ in 0..2 { let _ = r.i32()? }
+    let code = r.i16()?
+    if code != 0 { fail trouble(m.to, code) }
+}

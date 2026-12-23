@@ -80,11 +80,11 @@ pub fn generate(home: str) -> Made needs { std.sys.Fs } fails { Stop } {
         put("$gen/$name", text)?
         keep.push(name.clone())
         made.files.push((name, x.file.clone()))
-        for part in ["page", "data", "route", "web"] { if text.contains("bs.$part.") && !uses.contains(" $part ") { uses.push(" $part ") } }
+        for part in PARTS { if text.contains("bs.$part.") && !uses.contains(" $part ") { uses.push(" $part ") } }
     }
-    if uses.contains(" web ") && !uses.contains(" route ") { uses.push(" route ") }
+    if (uses.contains(" web ") || uses.contains(" kafka ") || uses.contains(" sqs ")) && !uses.contains(" route ") { uses.push(" route ") }
     if uses.contains(" route ") && !uses.contains(" data ") { uses.push(" data ") }
-    for part in ["page", "data", "route", "web"] {
+    for part in PARTS {
         if !uses.contains(" $part ") { continue }
         put("$gen/bs_$part.blood", read(if part == "page" { "$home/runtime/page.blood" } else { "$home/runtime/$part/$part.blood" })?)?
         keep.push("bs_$part.blood")
@@ -95,6 +95,9 @@ pub fn generate(home: str) -> Made needs { std.sys.Fs } fails { Stop } {
     }
     made
 }
+
+/// The modules an app may stand on, each copied in when something it wrote names it.
+const PARTS: [str; 6] = ["page", "data", "route", "web", "kafka", "sqs"]
 
 /// What Blood said, about the files a person wrote: `gen/shop.model.blood:12:80` is line 12 of `shop.model.bs`.
 pub fn Made.said(m: Made, text: str) -> str needs { std.sys.Fs } {

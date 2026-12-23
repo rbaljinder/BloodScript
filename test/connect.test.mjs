@@ -1,0 +1,284 @@
+/**
+ * Routes to and from what is not ours: a real Kafka, what speaks as SQS does, and a server over HTTP.
+ * `BS_TEST_KAFKA` (host:port), `BS_TEST_KAFKA_HOME` (its tools) and `BS_TEST_SQS` (an address) say where.
+ */
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, createHmac } from 'node:crypto';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { dirname, join } from 'node:path';
+import test, { after, before } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { compiler } from '../bs.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const at = join(root, 'test/apps/connect');
+const { BS_TEST_KAFKA: kafka, BS_TEST_KAFKA_HOME: tools, BS_TEST_SQS: sqs } = process.env;
+const skip = kafka && tools && sqs ? false : 'set BS_TEST_KAFKA, BS_TEST_KAFKA_HOME and BS_TEST_SQS to run this';
+const run = `r${process.pid}`;
+mkdirSync(join(root, 'dist'), { recursive: true });
+
+const env = {
+  ...process.env,
+  KAFKA_BROKERS: kafka,
+  AWS_ENDPOINT_URL_SQS: sqs,
+  AWS_REGION: 'eu-west-1',
+  AWS_ACCESS_KEY_ID: 'AKIDEXAMPLE',
+  AWS_SECRET_ACCESS_KEY: 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY',
+};
+delete env.AWS_SESSION_TOKEN;
+/** Without waiting on this thread, which is also the server that is sent to. */
+const exec = (cmd, args, options, input) =>
+  new Promise((done) => {
+    const p = spawn(cmd, args, options);
+    let [stdout, stderr] = ['', ''];
+    p.stdout.on('data', (d) => (stdout += d));
+    p.stderr.on('data', (d) => (stderr += d));
+    p.on('close', (status) => done({ status, stdout, stderr }));
+    p.stdin.end(input ?? '');
+  });
+const tool = async (name, args, input) => {
+  const r = await exec(join(tools, 'bin', `${name}.sh`), ['--bootstrap-server', kafka, ...args], { env: process.env }, input);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  return r.stdout;
+};
+const app = (cwd, more = {}) => exec(join(at, 'gen/app'), ['once'], { cwd, env: { ...env, ...more } });
+const home = () => mkdtempSync(join(root, 'dist/connect-'));
+const order = (code) => JSON.stringify({ code: `${run}-${code}`, amount: 5, hook });
+const produce = (lines, ...args) =>
+  tool(
+    'kafka-console-producer',
+    ['--topic', 'orders-in', '--property', 'parse.key=true', '--property', 'parse.headers=true', ...args],
+    lines.map((l) => `${l}\n`).join(''),
+  );
+
+let hook;
+let server;
+let status = 200;
+const got = [];
+before(async () => {
+  if (skip) return;
+  const built = spawnSync(compiler(), ['build', '--dev', '-o', 'gen/app'], { cwd: at, encoding: 'utf8' });
+  assert.equal(built.status, 0, built.stdout + built.stderr);
+  server = createServer((req, res) => {
+    let body = '';
+    req
+      .on('data', (d) => (body += d))
+      .on('end', () => {
+        got.push({ id: req.headers['idempotency-key'], of: req.headers['x-correlation-id'], body: JSON.parse(body) });
+        res.statusCode = status;
+        res.end();
+      });
+  });
+  await new Promise((go) => server.listen(0, '127.0.0.1', go));
+  hook = `http://127.0.0.1:${server.address().port}/hook`;
+  await Promise.all(
+    ['orders-in', 'orders-out'].map((t) => tool('kafka-topics', ['--create', '--if-not-exists', '--topic', t, '--partitions', '3'])),
+  );
+  await fetch(`${sqs}/?Action=CreateQueue&QueueName=jobs`);
+});
+after(() => server?.close());
+
+/** What the app says, but for what other runs left in the topics. */
+const mine = (text) =>
+  text
+    .split('\n')
+    .filter((l) => l.includes(run))
+    .sort();
+
+test('in from Kafka, out to Kafka, SQS and HTTP, each once', { skip }, async () => {
+  const cwd = home();
+  await produce([`source:cli,correlation-id:${run}-c\tkey-é\t${order('a')}`]);
+  const first = await app(cwd);
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(mine(first.stderr), [`arrives ${run}-c: ${run}-a from cli`]);
+  const second = await app(cwd);
+  assert.deepEqual(mine(second.stderr), [`again ${run}-c: again ${run}-a ${run}-a wires`, `job ${run}-c: job ${run}-a wires`]);
+  assert.deepEqual(mine((await app(cwd)).stderr), [], 'nothing is read twice');
+  const sent = got.filter((g) => g.of === `${run}-c`);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].id, /^kafka:wires\.arrives:orders-in:\d:\d+\.3$/);
+  // Kafka's own client reads what was written, with its key and headers.
+  const seen = await tool('kafka-console-consumer', [
+    '--topic',
+    'orders-out',
+    '--from-beginning',
+    '--timeout-ms',
+    '6000',
+    '--property',
+    'print.key=true',
+    '--property',
+    'print.headers=true',
+  ]);
+  assert.match(
+    seen,
+    new RegExp(`bs-message-id:[^\\t]*,correlation-id:${run}-c,source:wires\\t${run}-a\\t\\{"code":"${run}-a","amount":5,`),
+  );
+});
+
+test('a key goes to the partition Kafka’s own client sends it to', { skip }, async () => {
+  const cwd = home();
+  const codes = ['x', 'yy', 'zzz', 'four', 'é5'];
+  await produce(codes.map((c) => `source:p\t${c}\t${order(c)}`));
+  await app(cwd);
+  // The same keys, by Kafka's client into the topic the app wrote them to.
+  await tool(
+    'kafka-console-producer',
+    ['--topic', 'orders-out', '--property', 'parse.key=true'],
+    codes.map((c) => `${run}-${c}\t{"java":1}\n`).join(''),
+  );
+  const seen = await tool('kafka-console-consumer', [
+    '--topic',
+    'orders-out',
+    '--from-beginning',
+    '--timeout-ms',
+    '6000',
+    '--property',
+    'print.key=true',
+    '--property',
+    'print.partition=true',
+  ]);
+  for (const c of codes) {
+    const parts = seen
+      .split('\n')
+      .filter((l) => l.split('\t')[1] === `${run}-${c}`)
+      .map((l) => l.split('\t')[0]);
+    assert.ok(parts.length >= 2, seen);
+    assert.equal(new Set(parts).size, 1, `${c}: ${parts}`);
+  }
+});
+
+test('what was rolled back in Kafka is not read, and what follows it is', { skip }, async () => {
+  const cwd = home();
+  writeFileSync(
+    join(cwd, 'Tx.java'),
+    `import org.apache.kafka.clients.producer.*;
+     public class Tx { public static void main(String[] a) throws Exception {
+       var p = new java.util.Properties(); p.put("bootstrap.servers", a[0]); p.put("transactional.id", a[1]);
+       p.put("key.serializer", "org.apache.kafka.common.serialization.StringSerializer"); p.put("value.serializer", "org.apache.kafka.common.serialization.StringSerializer");
+       try (var k = new KafkaProducer<String, String>(p)) { k.initTransactions();
+         for (int i = 2; i < a.length; i++) { k.beginTransaction();
+           // Larger than one reading, so the next one starts in the middle of it.
+           for (int n = 0; n < (a[i].equals("large") ? 4 : 1); n++) k.send(new ProducerRecord<>("orders-in", 0, "k", a[i].equals("large") ? "x".repeat(600000) : a[i])).get();
+           if (i % 2 == 0) k.commitTransaction(); else k.abortTransaction(); } } } }`,
+  );
+  const r = await exec(
+    'java',
+    ['-cp', join(tools, 'libs/*'), 'Tx.java', kafka, run, order('kept'), order('undone'), order('after'), 'large', order('last')],
+    { cwd, env: process.env },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const said = await app(cwd);
+  assert.deepEqual(
+    mine(said.stderr)
+      .filter((l) => /kept|undone|after|last/.test(l))
+      .map((l) => l.replace(/.*: /, ''))
+      .sort(),
+    ['after', 'kept', 'last'].map((c) => `${run}-${c} from nowhere`),
+  );
+  assert.doesNotMatch(said.stderr, /wires\.arrives .*this is no Order/);
+  await produce([`source:x\tk\t${order('later')}`]);
+  assert.match((await app(cwd)).stderr, new RegExp(`${run}-later from x`));
+});
+
+test('one that cannot be reached holds up no other, and is caught up with', { skip }, async () => {
+  const cwd = home();
+  await app(cwd);
+  const body = JSON.stringify({ code: `${run}-alone`, round: 1 });
+  await fetch(`${sqs}/000000000000/jobs?Action=SendMessage&MessageBody=${encodeURIComponent(body)}`);
+  await produce([`source:x\tk\t${order('waits')}`]);
+  const away = await app(cwd, { KAFKA_BROKERS: '127.0.0.1:1' });
+  assert.equal(away.status, 0, away.stderr);
+  assert.match(away.stderr, /arrives: 127\.0\.0\.1:1 does not answer/);
+  assert.match(away.stderr, new RegExp(`job ${run}-alone none`));
+  assert.match((await app(cwd)).stderr, new RegExp(`${run}-waits from x`));
+});
+
+test('a server that fails is asked again under the same key, one that refuses is not', { skip }, async () => {
+  const cwd = home();
+  await app(cwd);
+  const ask = async (code, answer) => {
+    status = answer;
+    await produce([`correlation-id:${run}-${code}\tk\t${order(code)}`]);
+    const r = await app(cwd);
+    status = 200;
+    await new Promise((go) => setTimeout(go, 2300));
+    await app(cwd);
+    return { said: r.stderr, sent: got.filter((g) => g.of === `${run}-${code}`).map((g) => g.id) };
+  };
+  const down = await ask('down', 503);
+  assert.match(down.said, /answered 503/);
+  assert.equal(down.sent.length, 2);
+  assert.equal(new Set(down.sent).size, 1);
+  const no = await ask('no', 422);
+  assert.match(no.said, /answered 422/);
+  assert.equal(no.sent.length, 1);
+});
+
+test('records Kafka has deleted are said to be gone, and reading goes on', { skip }, async () => {
+  const cwd = home();
+  await app(cwd);
+  const file = join(cwd, 'delete.json');
+  await produce([`source:x\tk\t${order('lost')}`]);
+  writeFileSync(
+    file,
+    JSON.stringify({ version: 1, partitions: [0, 1, 2].map((partition) => ({ topic: 'orders-in', partition, offset: -1 })) }),
+  );
+  await tool('kafka-delete-records', ['--offset-json-file', file]);
+  const said = [];
+  for (let i = 0; i < 4; i++) said.push((await app(cwd)).stderr);
+  assert.match(said.join(''), /no longer keeps what came after \d+: reading on from \d+/);
+  await produce([`source:x\tk\t${order('goes on')}`]);
+  assert.match((await app(cwd)).stderr, new RegExp(`${run}-goes on from x`));
+});
+
+test('compressed records are not passed over', { skip }, async () => {
+  const cwd = home();
+  await app(cwd);
+  await produce([`source:x\tk\t${order('zipped')}`], '--compression-codec', 'gzip');
+  for (let i = 0; i < 2; i++) assert.match((await app(cwd)).stderr, /holds compressed records at \d+, which this does not read yet/);
+  // Leaves the topic readable for the next run.
+  const file = join(cwd, 'delete.json');
+  writeFileSync(
+    file,
+    JSON.stringify({ version: 1, partitions: [0, 1, 2].map((partition) => ({ topic: 'orders-in', partition, offset: -1 })) }),
+  );
+  await tool('kafka-delete-records', ['--offset-json-file', file]);
+});
+
+test('requests to SQS are signed as AWS asks', { skip }, () => {
+  const sign = (session, seconds) => {
+    const r = spawnSync(join(at, 'gen/app'), ['sign', String(seconds)], {
+      env: { ...env, ...(session ? { AWS_SESSION_TOKEN: session } : {}) },
+      encoding: 'utf8',
+    });
+    return r.stderr.trim().split('\n');
+  };
+  for (const session of ['', 'a-token']) {
+    const sha = (s) => createHash('sha256').update(s).digest('hex');
+    const mac = (k, s) => createHmac('sha256', k).update(s).digest();
+    const heads = {
+      'content-type': 'application/x-amz-json-1.0',
+      host: 'sqs.eu-west-1.amazonaws.com',
+      'x-amz-date': '20150830T123600Z',
+      ...(session ? { 'x-amz-security-token': session } : {}),
+      'x-amz-target': 'AmazonSQS.SendMessage',
+    };
+    const names = Object.keys(heads).join(';');
+    const asked = ['POST', '/', '', ...Object.entries(heads).map(([k, v]) => `${k}:${v}`), '', names, sha('{"a":"é"}')].join('\n');
+    const scope = '20150830/eu-west-1/sqs/aws4_request';
+    const key = ['eu-west-1', 'sqs', 'aws4_request'].reduce(mac, mac(`AWS4${env.AWS_SECRET_ACCESS_KEY}`, '20150830'));
+    const want = mac(key, ['AWS4-HMAC-SHA256', '20150830T123600Z', scope, sha(asked)].join('\n')).toString('hex');
+    assert.equal(sign(session, 0)[1], `AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/${scope}, SignedHeaders=${names}, Signature=${want}`);
+  }
+  for (const when of [
+    '2015-08-30T12:36:00Z',
+    '2024-02-29T23:59:59Z',
+    '2024-12-31T00:00:00Z',
+    '2000-03-01T01:02:03Z',
+    '2100-02-28T12:00:00Z',
+  ]) {
+    assert.equal(sign('', Date.parse(when) / 1000)[0], when.replace(/[-:]/g, ''));
+  }
+});
