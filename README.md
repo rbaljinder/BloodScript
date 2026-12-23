@@ -653,6 +653,33 @@ bs check form.lang.bs                        # what is wrong with the language i
 bs tree form.lang.bs contact.form.bs         # the tree, as JSON, for tools
 ```
 
+### One for several apps
+
+A package that has a `.lang.bs` beside its `package.blood` gives that language to every app that depends on it. With `notice.lang.bs` in a
+package `notices`, an app says what it would for any other package, and has files called `X.notice.bs`:
+
+```
+Package {
+    name: "app"
+    entry: "app.main"
+    deps: [Dep { name: "notices", source: .Git { url: "https://github.com/you/notices", tag: "v0.1.0" }, caps: [] }]
+}
+```
+
+`blood pkg lock` then writes down which copy that is, and `blood pkg fetch` gets the same one on another machine. A package in the app's own
+workspace is named as Blood has it too: `Dep { name: "notices" }`, or `source: .Path { path: "../notices" }`. What a word is written as in
+Blood may call the package's own, so a language can bring what it needs:
+
+```
+write notice as blood {
+  pub fn $name($params) -> str { notices.cut($says, $long) }
+}
+```
+
+A `notice.lang.bs` of the app's own goes first, then those of its packages, then the languages that come with `bs`. When two packages each have one,
+`bs` names both, and a copy beside `package.blood` settles it. A mistake in one is placed in the package, `notices/notice.lang.bs:9:57`, and
+`bs language notice` prints it. [`test/apps/shared`](test/apps/shared) is an app and such a package.
+
 ### One that works things out
 
 A template repeats and chooses. A language that has to calculate, or hold one word to another, has Blood of its own: a package that
@@ -791,6 +818,10 @@ Every sample and message on it is read from this repository when it is built, an
   not streamed.
 - **A language of your own**, as a `.lang.bs`, repeats and chooses, and does not calculate: one that does is built into a `bs` beforehand.
   What a word is written as is typed only once a file uses the word. One file gives a model or routes, not both. In `as blood` a value has
-  no `Name { … }` or `?.`: put those in a `fn`. `bs check FILE` does not ask Blood, and `bs check` in the app does.
+  no `Name { … }` or `?.`: put those in a `fn`. `bs check FILE` does not ask Blood, and `bs check` in the app does. One from a package is of a
+  package the app names itself, not of one that a package of its names. Its Blood cannot use what `bs` puts into an app (`bs.data`, `bs.page`),
+  and any `.bs` files it has of its own are not built for the app.
 - `int` is 64 bits in Blood and a double in JavaScript, so sums past 2^53 differ in a page's React twin.
-- The compiler stops at the first mistake. Nothing but Linux has been tried.
+- **Mistakes** are said together, up to twenty in a file, but a second that may only follow from another waits until that one is mended: of two in a
+  file, about every other time. What Blood finds is said once every `.bs` file is right.
+- Nothing but Linux has been tried.

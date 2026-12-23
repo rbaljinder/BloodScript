@@ -109,6 +109,18 @@ Blood, on lines that are the source's. Such a mistake has a line and no column.
 a line of the language. The checkers work on the text and know nothing of this; the place is looked up when there is something to
 say. A value with an operator is written in parentheses, so a template cannot take half of it.
 
+**More than one mistake.** The checkers stop at the first, and stay simple for it. So the engine blanks the smallest statement that was wrong,
+its length and lines kept, and has the source read again, for as long as something else is. That is the same for every language, a stranger's too, and
+costs nothing where nothing is wrong. The price is that a piece which is gone may be missed: a column by a query, an `if` by what it made sure of.
+A false mistake sends somebody after nothing, and one that is said later costs a second look. So whatever may only follow is left out:
+what names something the piece made, what stands round it, what is on its line. A test makes one mistake at a time in every
+example and holds that one is all that is said. (`engine/mistakes.blood`)
+
+**A language from a package.** Blood already says which packages an app has and which copy of each, so a language comes with one, at its root, and there is no
+list of languages and no other thing to pin. Only packages the app names itself count: a language that came by way of another package would be one that nobody
+chose. The app's own goes first, so that one can be changed without asking its author, and two of a name are an error and not a matter of
+order. As it is a template, a language from a stranger is still only read. (`compiler/packages.blood`)
+
 **What is not promised.** Names in a template and in a file are in one scope, on purpose: `component $Name(it: $of)` is how a file's
 expression gets to say `it`. So a language should say which names it gives.
 
@@ -223,18 +235,19 @@ never guesses: without the word, nothing is lost.
 A page is written twice, as Blood that draws HTML into a buffer and as a React component that takes it over. React can only do so if
 the HTML is what it would have drawn, so a test writes random pages and compares every byte.
 
-## Still to do
+## Proofs
 
-1. Languages shared between apps, as a package.
+`proofs/` holds what is checked in every case and not in some.
 
-### Proofs, once the words stand still
+**A message is handled once** (`proofs/protocol`, `proofs/delivery`). The first is a model of it: two workers, a bank that is down, refuses, or takes the
+money and is not heard, a price that changes meanwhile, and a machine that may stop between any two steps. Blood's `pkg/verify` goes through every state
+that can come of that. In none is anything charged twice, settled twice, or both settled and given up, and every run ends in one of the two. Four ways of
+getting it wrong are put in on purpose, and each has to be found. Two of them were ours. What was asked of a bank was known by its amount, so a second
+try that came to another amount charged twice. And a message was given up in one transaction and what comes of that done in the next, so a stop between
+them lost it.
 
-A proof is of one meaning, so it waits until the languages stop changing theirs. Then, by what a mistake would cost:
+The second is the Blood that is written and the runtime under it, not a model: one payment, run with a stop before and after each step it takes, with
+another worker taking it over at each, and with a bank that fails at each question.
 
-1. **What is somebody's stays theirs.** No route that is held to whoever asks can read or change a row of another's.
-2. **A message is handled once.** Whatever stops where, a change is there with all it sends or not at all, and a charge has one key however often it is tried.
-   Blood's own `pkg/verify` tries every order of events of a small model, and holds the runtime to that model.
-3. **Rules answer.** For every input some rule does, and one that never can is told of.
-4. **What a source means is what its Blood does.** A small written meaning for values, queries and flows, and each step of the writer held to it.
-
-Each is of our part. All of them take Blood's compiler, the database and the machine at their word, and what is said of them should say so.
+Taken at their word: Blood's compiler, the database, which keeps a transaction whole or not at all, and a bank that does the same for a key it has
+seen. A price that changed after the bank may have been asked is not charged: it is given up, for a person to look at.

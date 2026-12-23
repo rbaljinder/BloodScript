@@ -1,0 +1,4 @@
+/// A language for what an app tells people, for any app to use: `after.notice.bs` is a file in it.
+Package {
+    name: "notices"
+}

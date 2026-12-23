@@ -1,0 +1,14 @@
+table Bill { cents: int  times: int }
+table Told { bill: int }
+table Lost { bill: int }
+
+query bill(which: int) -> Bill? { from Bill  where id == which }
+query times(which: int) -> int { from Bill  where id == which  sum times }
+query told(which: int) -> int { from Told  where bill == which  count }
+query lost(which: int) -> int { from Lost  where bill == which  count }
+
+change owe(sum: int) -> int { add Bill { cents = sum  times = 0 } }
+change raise(which: int) { update Bill { cents = cents + 1 } where id == which }
+change settle(which: int) { update Bill { times = times + 1 } where id == which }
+change tell(which: int) { add Told { bill = which } }
+change lose(which: int) { add Lost { bill = which } }

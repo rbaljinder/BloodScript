@@ -1,0 +1,169 @@
+/// One message, that has money taken and then settles. Two workers may hold it at once, since one that is slow is taken for
+/// dead. The bank may be down, may refuse, or may take the money and not be heard. What is owed may change between two tries.
+/// A machine may stop between any two steps. Each step here is one transaction, or one question to the bank, of
+/// `runtime/route/route.blood`, `runtime/http/http.blood` and the worker in `languages/integration/worker.blood`.
+///
+/// Taken for granted: a transaction is all or nothing, and the bank does the same for a key it has seen, a refusal included.
+namespace once
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum At { Idle, Has, Must, Written, Heard, Failed, Refused, Given }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Is { Ready, Done, Failed }
+
+/// What a worker is doing: which try this is, and what it is asking for.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Worker { at: At, try_: u8, ask: u8 }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct State {
+    is: Is, tries: u8, held: bool
+    a: Worker, b: Worker
+    /// What was written down before it was asked for, and what was answered. 0 is nothing.
+    place: u8, answer: u8
+    /// What the bank took and what it refused, a bit for each.
+    took: u8, refused: u8
+    owed: u8
+    settled: u8, lost: u8
+    /// How often a machine may still stop, and a worker still be slower than it has.
+    stops: u8, slow: u8
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Do { Claim, Work, Stumble, Took, Unheard, Down, Refuse, Stop }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Act { Of { b: bool, do_: Do }, Expire, Slow, Owe, Over }
+
+/// Ways it was, or could be, wrong. Each has to be found, or the check would say nothing.
+@derive(Eq, Copy)
+pub enum Bug { None, ByAmount, NotWritten, LostApart, Unseen }
+
+@derive(Copy)
+pub struct Once { bug: Bug }
+
+const MOST: u8 = 2
+
+fn bit(x: u8) -> u8 { if x == 0 { 0 } else { 1 << (x - 1) } }
+
+fn work(m: Once, s: State, w: Worker, do_: Do) -> Option<(State, Worker)> {
+    let n = s
+    let v = w
+    let mine = m.bug is .Unseen || s.is is .Ready && s.tries == w.try_
+    match do_ {
+        .Stop => {
+            if w.at is .Idle || s.stops == 0 { return .None }
+            n.stops -= 1
+            v = Worker { at: .Idle, try_: 0, ask: 0 }
+        }
+        .Claim => {
+            if !(w.at is .Idle) || !(s.is is .Ready) || s.held { return .None }
+            n.tries += 1
+            n.held = true
+            v = Worker { at: .Has, try_: n.tries, ask: 0 }
+        }
+        // The steps of the flow from the start, in a transaction: as far as the bank, or to the end.
+        .Work => match w.at {
+            .Has => {
+                if s.answer == s.owed {
+                    if mine { n.settled += 1; n.is = .Done }
+                    v = Worker { at: .Idle, try_: 0, ask: 0 }
+                } else {
+                    v.ask = s.owed
+                    v.at = if s.place != 0 && s.place != s.owed && !(m.bug is .ByAmount) && !(m.bug is .NotWritten) { .Refused } else { .Must }
+                }
+            }
+            .Must => {
+                // One that is not written down is known only once it was answered.
+                if m.bug is .NotWritten && s.answer != 0 && s.answer != w.ask { v.at = .Refused }
+                else if m.bug is .ByAmount || m.bug is .NotWritten { v.at = .Written }
+                else {
+                    if s.place == 0 { n.place = w.ask }
+                    v.at = if n.place == w.ask { .Written } else { .Refused }
+                }
+            }
+            .Heard => {
+                if s.answer == 0 || m.bug is .ByAmount { n.answer = w.ask }
+                v = Worker { at: .Has, try_: w.try_, ask: 0 }
+            }
+            .Failed | .Refused => {
+                v = Worker { at: .Idle, try_: 0, ask: 0 }
+                if mine {
+                    if w.at is .Failed && w.try_ < MOST { n.held = false }
+                    else {
+                        n.is = .Failed
+                        if m.bug is .LostApart { v = Worker { at: .Given, try_: 0, ask: 0 } } else { n.lost += 1 }
+                    }
+                }
+            }
+            .Given => {
+                n.lost += 1
+                v = Worker { at: .Idle, try_: 0, ask: 0 }
+            }
+            .Idle | .Written => return .None,
+        }
+        // What comes after the money fails, and all of the transaction is undone.
+        .Stumble => {
+            if !(w.at is .Has) || s.answer != s.owed { return .None }
+            v.at = .Failed
+        }
+        .Took => {
+            if !(w.at is .Written) || (s.refused & bit(w.ask)) != 0 { return .None }
+            n.took |= bit(w.ask)
+            v.at = .Heard
+        }
+        .Unheard => {
+            if !(w.at is .Written) || (s.refused & bit(w.ask)) != 0 { return .None }
+            n.took |= bit(w.ask)
+            v.at = .Failed
+        }
+        .Down => {
+            if !(w.at is .Written) { return .None }
+            v.at = .Failed
+        }
+        .Refuse => {
+            if !(w.at is .Written) || (s.took & bit(w.ask)) != 0 { return .None }
+            n.refused |= bit(w.ask)
+            if s.place == w.ask { n.place = 0 }
+            v.at = .Refused
+        }
+    }
+    .Some((n, v))
+}
+
+fn over(s: State) -> bool { !(s.is is .Ready) && s.a.at is .Idle && s.b.at is .Idle }
+
+fn holding(s: State) -> bool { (!(s.a.at is .Idle) && s.a.try_ == s.tries) || (!(s.b.at is .Idle) && s.b.try_ == s.tries) }
+
+pub fn after(m: Once, s: State, a: Act) -> Option<State> {
+    let n = s
+    match a {
+        .Of { b, do_ } => {
+            let .Some((t, w)) = work(m, s, if b { s.b } else { s.a }, do_) else { return .None }
+            n = t
+            if b { n.b = w } else { n.a = w }
+        }
+        // Whoever held it is dead, and its time is up.
+        .Expire => {
+            if !(s.is is .Ready) || !s.held || holding(s) { return .None }
+            n.held = false
+        }
+        .Slow => {
+            if !(s.is is .Ready) || !s.held || !holding(s) || s.slow == 0 { return .None }
+            n.held = false
+            n.slow -= 1
+        }
+        .Owe => {
+            if s.owed == 2 { return .None }
+            n.owed = 2
+        }
+        .Over => if !over(s) { return .None },
+    }
+    .Some(n)
+}
+
+const DOES: [Do; 8] = [.Claim, .Work, .Stumble, .Took, .Unheard, .Down, .Refuse, .Stop]
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum End { Over }

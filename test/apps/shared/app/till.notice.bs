@@ -1,0 +1,3 @@
+// What the till says.
+notice paid(name: text, cents: int) = "Thank you, {name}: {cents} cents." most 26
+notice shut() = "We are shut."

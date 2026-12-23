@@ -1,0 +1,146 @@
+/// A machine that can be stopped anywhere, a bank that can fail in the ways banks do, and a clock that is told.
+namespace delivery
+
+/// The bank, the time, and the count of what was done. None of it is lost when the machine stops.
+pub layer Outside(plan: Plan): std.sys.Clock, http.Client, World needs { http.Client } {
+    let time: std.sync.Atomic<i64> = std.sync.Atomic.new<i64>(1700000000000)
+    let count: std.sync.Atomic<i64> = std.sync.Atomic.new<i64>(0)
+    let calls: std.sync.Atomic<i64> = std.sync.Atomic.new<i64>(0)
+    let rates: std.sync.Atomic<i64> = std.sync.Atomic.new<i64>(0)
+    let falls: std.sync.Atomic<i64> = std.sync.Atomic.new<i64>(0)
+    let gone: std.sync.Atomic<bool> = std.sync.Atomic.new<bool>(false)
+    let inside: std.sync.Atomic<bool> = std.sync.Atomic.new<bool>(false)
+    let took: std.sync.Mutex<Vec<str>> = std.sync.Mutex.new<Vec<str>>([])
+
+    fn now() -> u64 { (time.load(.SeqCst) * 1000000).to_u64() }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: time.load(.SeqCst) * 1000000 } }
+    fn zone_offset(_t: std.time.Timestamp) -> i64 fails { std.sys.IoError } { 0 }
+    fn sleep(d: std.time.Duration) { let _ = time.fetch_add(d.ns / 1000000, .SeqCst) }
+
+    fn open(req: http.ClientRequest) -> http.OpenedResponse fails { http.ClientError } {
+        let n = calls.fetch_add(1, .SeqCst)
+        if inside.load(.SeqCst) { took.with(|mut all: Vec<str>| { all.push("asked with a transaction open") }) }
+        if n == plan.down { return http.Client.open(http.ClientRequest.get("http://b/down"))? }
+        let to = "http://b/ok"
+        if req.method == http.Method.Get {
+            to = "http://b/${rates.fetch_add(1, .SeqCst) % 9 + 1}"
+        } else {
+            let said = match req.body {
+                .Json { data } => data.clone(),
+                _ => "",
+            }
+            let one = "${req.headers.get("Idempotency-Key") ?? "none"} $said"
+            let key = "${req.headers.get("Idempotency-Key") ?? "none"} "
+            took.with(|mut all: Vec<str>| { if !all.any({ x => x.starts_with(key) }) { all.push(one.clone()) } })
+        }
+        if n == plan.unheard { to = "http://b/lost" }
+        http.Client.open(http.ClientRequest.get(to))?
+    }
+    fn read_body(mut handle: http.BodyHandle, max_bytes: u64) -> http.ClientBodyChunk fails { http.ClientError } { http.Client.read_body(mut handle, max_bytes)? }
+    fn close_body(move handle: http.BodyHandle) fails { http.ClientError } { http.Client.close_body(move handle)? }
+    fn execute_all(reqs: [http.ClientRequest], max_in_flight: u64) -> Vec<std.Result<http.ClientResponse, http.ClientError>> { http.Client.execute_all(reqs, max_in_flight) }
+
+    fn step() -> Next {
+        if gone.load(.SeqCst) { return .Dead }
+        let n = count.fetch_add(1, .SeqCst)
+        if n == plan.stop || n == plan.again { return if plan.after { .After } else { .Before } }
+        if n == plan.other { .Other } else { .Go }
+    }
+    fn busy(yes: bool) { inside.store(yes, .SeqCst) }
+    fn dead(yes: bool) { gone.store(yes, .SeqCst) }
+    fn steps() -> i64 { count.load(.SeqCst) }
+    fn stumbles() -> bool { falls.fetch_add(1, .SeqCst) < plan.stumbles }
+    fn pass(ms: i64) { let _ = time.fetch_add(ms, .SeqCst) }
+    fn charges() -> Vec<str> { took.with(|mut all: Vec<str>| -> Vec<str> { all.clone() }) }
+}
+
+/// The app's own machine. When it stops, what was not kept is gone, and nothing answers until it starts again.
+pub layer Machine: sql.Db needs { sql.Db, http.Client, World, bs.http.Keys, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
+    let open_: std.sync.Atomic<u64> = std.sync.Atomic.new<u64>(0)
+
+    fn dialect() -> sql.Dialect { sql.Db.dialect() }
+    fn run(tx: sql.TxScope, kind: sql.BatchKind, s: str, params: [sql.Val], stmt_id: u64) -> sql.BatchOut fails { sql.Error } {
+        let last = gate(open_.load(.SeqCst))?
+        let out = sql.Db.run(tx, kind, s, params, stmt_id)?
+        if last { stop(open_.load(.SeqCst)) }
+        if last { fail sql.Error.Connection }
+        out
+    }
+    fn exec_script(s: str) fails { sql.Error } {
+        let last = gate(open_.load(.SeqCst))?
+        sql.Db.exec_script(s)?
+        if last { stop(open_.load(.SeqCst)) }
+        if last { fail sql.Error.Connection }
+    }
+    fn begin(mode: sql.TxMode) -> u64 fails { sql.Error } {
+        let last = gate(0)?
+        let id = sql.Db.begin(mode)?
+        open_.store(id, .SeqCst)
+        World.busy(true)
+        if last { stop(id) }
+        if last { fail sql.Error.Connection }
+        id
+    }
+    fn commit(tx_id: u64) fails { sql.Error } {
+        let last = gate(tx_id)?
+        sql.Db.commit(tx_id)?
+        open_.store(0, .SeqCst)
+        World.busy(false)
+        if last { stop(0) }
+        if last { fail sql.Error.Connection }
+    }
+    fn rollback(tx_id: u64) fails { sql.Error } {
+        let next = World.step()
+        if next is .Dead { fail sql.Error.Connection }
+        sql.Db.rollback(tx_id)?
+        open_.store(0, .SeqCst)
+        World.busy(false)
+        // Somebody else is asked after this, and that is when another worker finds the message left alone.
+        if next is .Other { another() }
+    }
+}
+
+/// The way from that machine to the bank. It may stop with the question on its way, or before the answer is kept.
+pub layer Wire: http.Client needs { http.Client, World } {
+    fn open(req: http.ClientRequest) -> http.OpenedResponse fails { http.ClientError } {
+        let next = World.step()
+        if next is .Before { World.dead(true) }
+        if next is .Before || next is .Dead { fail http.ClientError.Request { method: req.method, url: req.url.clone(), kind: http.RequestError.Cancelled } }
+        let got = try http.Client.open(req)
+        if next is .After { World.dead(true) }
+        got?
+    }
+    fn read_body(mut handle: http.BodyHandle, max_bytes: u64) -> http.ClientBodyChunk fails { http.ClientError } { http.Client.read_body(mut handle, max_bytes)? }
+    fn close_body(move handle: http.BodyHandle) fails { http.ClientError } { http.Client.close_body(move handle)? }
+    fn execute_all(reqs: [http.ClientRequest], max_in_flight: u64) -> Vec<std.Result<http.ClientResponse, http.ClientError>> { http.Client.execute_all(reqs, max_in_flight) }
+}
+
+priv fn stop(open: u64) needs { sql.Db, World } {
+    World.dead(true)
+    World.busy(false)
+    if open != 0 { let _ = (try sql.Db.rollback(open)).ok() }
+}
+
+/// Before a step. Whether the machine stops right after it.
+priv fn gate(open: u64) -> bool needs { sql.Db, http.Client, World, bs.http.Keys, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } fails { sql.Error } {
+    match World.step() {
+        .Dead => fail sql.Error.Connection,
+        .Before => {
+            stop(open)
+            fail sql.Error.Connection
+        }
+        .After => true,
+        .Other => {
+            // With a transaction open nobody else gets in.
+            if open == 0 { another() }
+            false
+        }
+        .Go => false,
+    }
+}
+
+/// A second worker does all there is to do, the first having had what it holds for too long.
+priv fn another() needs { sql.Db, http.Client, World, bs.http.Keys, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
+    World.pass(61000)
+    let _ = (try after.once()).ok()
+}

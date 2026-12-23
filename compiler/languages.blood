@@ -5,4 +5,4 @@ namespace bs
 pub fn languages() -> Vec<Dsl> { [bs.html.language(), bs.rules.language(), bs.orm.language(), bs.integration.language(), bs.resource.language(), bs.bloodwork.language()] }
 
 /// The Blood of a `.bs` file, for a Blood compiler that reads them itself (`direct/`).
-pub fn blood_for(path: str) -> str needs { std.sys.Fs } fails { Wrong } { blood_with(languages(), path)? }
+pub fn blood_for(path: str) -> str needs { std.sys.Fs, std.sys.Env } fails { Wrong } { blood_with(languages(), path)? }

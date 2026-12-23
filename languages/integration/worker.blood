@@ -211,7 +211,7 @@ pub fn Flows.worker(p: Flows, prepares: str, sweeps: str) -> str {
     out.push("\npriv fn policy_(queue: str) -> (i64, i64) {\n    match queue {\n$policy        _ => (12, 2000),\n    }\n}\n")
     let far = p.far()
     let once = "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { DOES(message)? } })?"
-    let worker = WORKER.replace("KEPT", if far { "whole_(message, false)?" } else { once.replace("DOES", "kept_") }).replace("LOST", if far { "whole_(message, true)?" } else { once.replace("DOES", "handle_failed_") })
+    let worker = WORKER.replace("KEPT", if far { "whole_(message, Option<bs.route.Failed>.None)?" } else { once.replace("DOES(message)", "kept_(message)") }).replace("LOST", if far { "whole_(message, .Some(bs.route.Failed { say: f_.say.clone(), again: f_.again }))?" } else { once.replace("DOES(message)", "lost_(message, f_)") })
     if far { worker.push(FAR) }
     out.push(worker.replace("SWEEP", "$sweeps${if far { "\n                bs.http.sweep(30)?" } else { "" }}").replace("NEEDS", needs).replace("TASKS", needs.replace(" }", ", std.tasks.Tasks }")))
     out
@@ -225,10 +225,10 @@ pub fn Flows.runs(p: Flows) -> str {
 /// All that is done with a message is one transaction, and somebody else is asked between two tries at it.
 const FAR: str = """
 
-priv fn whole_(message: bs.route.Message, lost: bool) NEEDS fails { sql.Error, bs.route.Failed } {
+priv fn whole_(message: bs.route.Message, lost: Option<bs.route.Failed>) NEEDS fails { sql.Error, bs.route.Failed } {
     for _ in 0..100 {
         let asks_: str = try {
-            sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { if lost { handle_failed_(message)? } else { kept_(message)? } } })?
+            sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { if lost is .Some(f_) { lost_(message, f_)? } else { kept_(message)? } } })?
             return
         } catch {
             bs.route.Failed { say, again, far } => {
@@ -262,10 +262,11 @@ priv fn turn_(queues: Vec<str>) -> bool NEEDS fails { sql.Error } {
     }
     if wrong_ is .Some(f_) {
         std.sys.Stdio.eprintln("$${message.queue} $${message.correlation}: $${f_.say}")
-        let (most_, wait_) = policy_(message.queue)
-        if bs.route.back(message, f_, most_, wait_)? {
-            try { LOST } catch { _ => std.sys.Stdio.eprintln("$${message.queue} $${message.correlation}: what to do when it failed failed too") }
-        }
+        try { LOST } catch { _ => {
+            std.sys.Stdio.eprintln("$${message.queue} $${message.correlation}: what comes after that failed too")
+            let (most_, wait_) = policy_(message.queue)
+            let _ = bs.route.back(message, f_, most_, wait_)?
+        } }
     }
     true
 }
@@ -273,6 +274,13 @@ priv fn turn_(queues: Vec<str>) -> bool NEEDS fails { sql.Error } {
 priv fn kept_(message: bs.route.Message) NEEDS fails { sql.Error, bs.route.Failed } {
     handle_(message)?
     bs.route.done(message)?
+}
+
+/// Puts it back for another try, or gives it up and does what is to be done then, which is one thing: given up and
+/// nothing done of it, it would be lost.
+priv fn lost_(message: bs.route.Message, why_: bs.route.Failed) NEEDS fails { sql.Error, bs.route.Failed } {
+    let (most_, wait_) = policy_(message.queue)
+    if bs.route.back(message, why_, most_, wait_)? { handle_failed_(message)? }
 }
 
 /// Handles all that is waiting now, and what comes of it, then returns.

@@ -1,0 +1,130 @@
+/// One payment, stopped before and after every step, twice over, with a bank that fails in every way it can.
+namespace delivery
+
+/// The turns an app gets, each after longer than a worker has and than an answer is kept. More than any payment needs.
+const TURNS: i64 = 14
+
+fn answers() -> http.ClientStubConfig {
+    let out = http.ClientStubConfig.empty().with_route(http.StubRoute.text(.Get, .Exact { path: "/ok" }, 200, "{}")).with_route(http.StubRoute.text(.Get, .Exact { path: "/down" }, 503, "")).with_route(http.StubRoute.err(.Get, .Exact { path: "/lost" }, http.RequestError.Cancelled))
+    for i in 1..10 { out = (move out).with_route(http.StubRoute.text(.Get, .Exact { path: "/$i" }, 200, "$i")) }
+    out
+}
+
+/// What is wrong at the end of a run, and how many steps it took.
+fn run(plan: Plan) -> (str, i64) needs { sql.Db, http.Client, World, bs.http.Keys, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
+    try {
+        till.prepare()?
+        after.prepare()?
+        let id = till.owe(100)?
+        if plan.warm { let _ = bank.rate("", id)? }
+        let out = bs.route.Sending { id: "test", correlation: "test" }
+        sql.tx_write({ t => provide { sql.InTx(t.id()) } { bs.route.send(mut out, "queue", "pay", "$id", [], 0)? } })?
+        for _ in 0..TURNS {
+            World.dead(false)
+            provide { Machine, Wire } { let _ = (try after.once()).ok() }
+            World.pass(61000)
+            if plan.moves { till.raise(id)? }
+        }
+        World.dead(false)
+        let left = bs.data.rows("SELECT \"id\" FROM \"bs_message\" WHERE \"state\" = 'ready'", [])?.len()
+        let (paid, told, lost) = (till.times(id)?, till.told(id)?, till.lost(id)?)
+        let charges = World.charges()
+        let wrong = if charges.len() > 1 { "charged ${charges.len()} times: ${std.text.join(charges, " and ")}" } else if left > 0 { "$left messages are never over" } else if paid > 1 { "settled $paid times" } else if paid == 1 && charges.is_empty() { "settled, and nothing was charged" } else if paid != told { "settled $paid times and told $told" } else if paid + lost != 1 { "settled $paid times and given up $lost" } else { "" }
+        (wrong, World.steps())
+    } catch {
+        bs.route.Failed { say, .. } => ("the run itself broke: $say", 0),
+        bs.data.Unfit { say } => ("the run itself broke: $say", 0),
+        e => ("the run itself broke: ${bs.route.why(e).say}", 0),
+    }
+}
+
+test "one try, with nothing in its way" {
+    provide { std.sys.Host, http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } {
+        provide { Outside(Plan {}) } {
+            let (wrong, steps) = run(Plan {})
+            std.sys.Stdio.eprintln("$steps steps")
+            assert wrong == ""
+            assert steps > 20
+        }
+    }
+}
+
+
+test "stopped at every step" {
+    provide { std.sys.Host } {
+        let runs: i64 = 0
+        let bad: Vec<str> = []
+        for stumbles in [0i64, 1, 9] { for warm in [false, true] { for moves in [false, true] {
+            let steps: i64 = 0
+            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } { steps = run(Plan { stumbles, warm, moves }).1 } }
+            for stop in 0..steps {
+                for after in [false, true] {
+                    let plan = Plan { stop, after, stumbles, warm, moves }
+                    provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } {
+                        provide { Outside(plan) } {
+                            let (wrong, _) = run(plan)
+                            if !wrong.is_empty() { bad.push("$wrong, by ${std.text.show(plan)}") }
+                        }
+                    }
+                    runs += 1
+                }
+            }
+        } } }
+        std.sys.Stdio.eprintln("$runs runs, ${bad.len()} wrong")
+        for i in 0..std.num.min(bad.len(), 6) { std.sys.Stdio.eprintln(bad[i]) }
+        if bad.len() > 6 { std.sys.Stdio.eprintln(bad[bad.len() - 1]) }
+        assert bad.is_empty()
+    }
+}
+
+test "taken over by another worker at every step" {
+    provide { std.sys.Host } {
+        let runs: i64 = 0
+        let bad: Vec<str> = []
+        for stumbles in [0i64, 1, 9] { for warm in [false, true] { for moves in [false, true] {
+            let steps: i64 = 0
+            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } { steps = run(Plan { stumbles, warm, moves }).1 } }
+            for other in 0..steps {
+                    let plan = Plan { other, stumbles, warm, moves }
+                    provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } {
+                        provide { Outside(plan) } {
+                            let (wrong, _) = run(plan)
+                            if !wrong.is_empty() { bad.push("$wrong, by ${std.text.show(plan)}") }
+                        }
+                    }
+                    runs += 1
+            }
+        } } }
+        std.sys.Stdio.eprintln("$runs runs, ${bad.len()} wrong")
+        for i in 0..std.num.min(bad.len(), 6) { std.sys.Stdio.eprintln(bad[i]) }
+        if bad.len() > 6 { std.sys.Stdio.eprintln(bad[bad.len() - 1]) }
+        assert bad.is_empty()
+    }
+}
+
+test "with a bank that is down, or takes the money and is not heard" {
+    provide { std.sys.Host } {
+        let runs: i64 = 0
+        let bad: Vec<str> = []
+        for stumbles in [0i64, 1, 9] { for warm in [false, true] { for moves in [false, true] {
+            let steps: i64 = 0
+            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } { steps = run(Plan { stumbles, warm, moves }).1 } }
+            for n in 0i64..6 {
+                for lost in [false, true] {
+                    let plan = if lost { Plan { unheard: n, stumbles, warm, moves } } else { Plan { down: n, stumbles, warm, moves } }
+                    provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } {
+                        provide { Outside(plan) } {
+                            let (wrong, _) = run(plan)
+                            if !wrong.is_empty() { bad.push("$wrong, by ${std.text.show(plan)}") }
+                        }
+                    }
+                    runs += 1
+                }
+            }
+        } } }
+        std.sys.Stdio.eprintln("$runs runs, ${bad.len()} wrong")
+        for i in 0..std.num.min(bad.len(), 6) { std.sys.Stdio.eprintln(bad[i]) }
+        if bad.len() > 6 { std.sys.Stdio.eprintln(bad[bad.len() - 1]) }
+        assert bad.is_empty()
+    }
+}

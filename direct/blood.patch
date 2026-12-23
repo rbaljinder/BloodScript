@@ -19,7 +19,7 @@ index 596b5cd..ef0ea7c 100644
      }
 +    if scripted {
 +        text = try {
-+            provide { std.sys.SystemFs } { bs.blood_for(cli_disk_for_rel(root, path))? }
++            provide { std.sys.SystemFs, std.sys.SystemEnv } { bs.blood_for(cli_disk_for_rel(root, path))? }
 +        } catch {
 +            bs.Wrong { say } => {
 +                stat_v3_evict(mut stats, path)

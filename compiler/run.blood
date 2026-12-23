@@ -37,7 +37,7 @@ fn blood() -> str needs { std.sys.Env, std.sys.Fs } {
 /// One of the files a script is built from.
 priv struct Part { name: str, text: str }
 
-priv fn gather_parts(all: Vec<bs.Dsl>, x: Script, file: str, home: str) -> Vec<Part> needs { std.sys.Fs } fails { bs.Problem } {
+priv fn gather_parts(all: Vec<bs.Dsl>, x: Script, file: str, home: str) -> Vec<Part> needs { std.sys.Fs, std.sys.Env } fails { bs.Problem } {
     let parts: Vec<Part> = [
         Part { name: "decls.blood", text: x.decls.clone() },
         Part { name: "body.blood", text: x.body.clone() },

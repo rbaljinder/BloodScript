@@ -24,6 +24,11 @@ pub fn send(m: bs.route.Message) needs { http.Client } fails { bs.route.Failed }
 //
 // The answer is kept by its key until its message is long done. So when a later step fails and all of it is tried again,
 // nothing is asked twice, and no charge is made twice.
+//
+// A second try may come to ask for something else: what is owed has changed meanwhile. If the first was a change, it may have
+// been made, whether or not we heard. So a change is written down before it is asked for, in its place among what is asked for
+// this message, and nothing else is ever asked in that place. Only when they said no is the place free again.
+// `proofs/delivery` stops an app at each of these steps.
 
 /// What lets us in at each resource, by the name the resource has for it. `main` provides them, and a test others.
 pub shareable service Keys { fn key(name: str) -> Option<str>; }
@@ -53,7 +58,7 @@ pub fn key(of: str, name: str) -> str needs { Keys } fails { bs.route.Failed } {
 
 /// What is asked: its method, its address, what lets us in, and the header that is sent in. It is only ever in memory.
 @derive(std.Json)
-pub struct Ask { of: str, by: str, at: str, secret: str, header: str, body: str = "", key: str = "", many: bool = false, nowhere: bool = false, keep: i64 = 0 }
+pub struct Ask { of: str, by: str, at: str, secret: str, header: str, body: str = "", key: str = "", many: bool = false, nowhere: bool = false, keep: i64 = 0, place: str = "" }
 
 /// A value in the path, which cannot lead out of its place there. With none, `/cards/` is all the cards, and `..` is
 /// what is above them, however it is written: nothing has such a name, so it is not asked for.
@@ -106,13 +111,12 @@ pub fn ask(key: str, a: Ask) -> Option<str> needs { sql.Db, std.sys.Clock, http.
         keeps(a, said)?
         return said
     }
-    let whole = Ask { of: a.of.clone(), by: a.by.clone(), at: a.at.clone(), secret: a.secret.clone(), header: a.header.clone(), body: a.body.clone(), nowhere: a.nowhere, keep: a.keep }
-    // It is known by what is asked as well as by its place, for a second try may go another way.
+    let whole = Ask { of: a.of.clone(), by: a.by.clone(), at: a.at.clone(), secret: a.secret.clone(), header: a.header.clone(), body: a.body.clone(), nowhere: a.nowhere, keep: a.keep, place: "place ${bs.route.digest(key)}" }
+    // It is known by what is asked as well as by its place, for a second try may read something else.
     whole.key = bs.route.digest("$key ${a.by} ${a.at} ${a.body}")
     let got = try { bs.data.rows("SELECT \"found\", \"said\" FROM \"bs_far\" WHERE \"key\" = ?", [sql.text(whole.key)])? } catch { e => fail bs.route.why(e) }
     if got.is_empty() {
-        let had = known(a)?
-        if had.is_some() { return had }
+        free(whole)?
         fail bs.route.Failed { say: "${a.of} is to be asked first", far: std.json.encode(whole) }
     }
     try {
@@ -122,11 +126,31 @@ pub fn ask(key: str, a: Ask) -> Option<str> needs { sql.Db, std.sys.Clock, http.
     } catch { e => fail bs.route.why(e) }
 }
 
+/// Fails when a change was asked for in this place, and this is not that one.
+priv fn free(a: Ask) needs { sql.Db } fails { bs.route.Failed } {
+    let first = try { bs.data.rows("SELECT \"said\" FROM \"bs_far\" WHERE \"key\" = ?", [sql.text(a.place)])? } catch { e => fail bs.route.why(e) }
+    if first.is_empty() { return }
+    let other: str = try { sql.FromVal.from_val(first[0].vals[0])? } catch { e => fail bs.route.why(e) }
+    if other != a.key { fail bs.route.Failed { say: "${a.of} was asked for something else at an earlier try, and may have done it: this is for a person to look at", again: false } }
+}
+
 /// Asks what was to be asked first, and keeps the answer. No transaction is open.
 pub fn answer(far: str) needs { sql.Db, std.sys.Clock, http.Client } fails { bs.route.Failed } {
     let a = try { std.json.decode<Ask>(far)? } catch { _ => fail bs.route.Failed { say: "what was to be asked cannot be read", again: false } }
-    let said = fetch(a)?
-    keeps(a, said)?
+    // What is kept of a read is given a place of its own too, or a second try would find it older and read another.
+    let said = known(a)?
+    if said.is_none() {
+        if a.by != "GET" {
+            try { let _ = bs.data.run("INSERT INTO \"bs_far\" (\"key\", \"found\", \"said\", \"made\") VALUES (?, 0, ?, ?) ON CONFLICT DO NOTHING", [sql.text(a.place), sql.text(a.key), sql.int(bs.route.now())])? } catch { e => fail bs.route.why(e) }
+            free(a)?
+        }
+        said = try { fetch(a)? } catch { bs.route.Failed { say, again, .. } => {
+            // They said no, so nothing was done.
+            if !again && a.by != "GET" { try { let _ = bs.data.run("DELETE FROM \"bs_far\" WHERE \"key\" = ?", [sql.text(a.place)])? } catch { e => fail bs.route.why(e) } }
+            fail bs.route.Failed { say, again }
+        } }
+        keeps(a, said)?
+    }
     try {
         let _ = bs.data.run("INSERT INTO \"bs_far\" (\"key\", \"found\", \"said\", \"made\") VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", [sql.text(a.key), sql.int(if said.is_some() { 1 } else { 0 }), sql.text(said ?? ""), sql.int(bs.route.now())])?
     } catch { e => fail bs.route.why(e) }
@@ -157,7 +181,8 @@ priv fn fetch(a: Ask) -> Option<str> needs { http.Client } fails { bs.route.Fail
     let got = try { http.Client.execute(ready)? } catch { _ => fail bs.route.Failed { say: "${a.of} does not answer" } }
     if got.status == 404 && a.by == "GET" { return Option<str>.None }
     if !got.is_ok() { fail bs.route.Failed { say: "${a.of} answered ${got.status}", again: got.status >= 500 || got.status == 408 || got.status == 425 || got.status == 429 } }
-    try { .Some(std.text.from_utf8_slice(got.body.view_of())?) } catch { _ => fail bs.route.Failed { say: "${a.of} answered with no text", again: false } }
+    // What is no text was still done, and is found to be no answer by whoever reads it.
+    .Some((try std.text.from_utf8_slice(got.body.view_of())).ok() ?? "")
 }
 
 pub fn sure(of: str, move said: Option<str>) -> str fails { bs.route.Failed } {

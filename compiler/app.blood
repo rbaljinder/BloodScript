@@ -55,7 +55,7 @@ priv fn put(path: str, text: str) needs { std.sys.Fs } fails { Stop } {
 pub struct Made { root: str, files: Vec<(str, str)> }
 
 /// Writes `gen/`, and says every mistake in every file, not the first alone.
-pub fn generate(all: Vec<bs.Dsl>, home: str) -> Made needs { std.sys.Fs } fails { Stop } {
+pub fn generate(all: Vec<bs.Dsl>, home: str) -> Made needs { std.sys.Fs, std.sys.Env } fails { Stop } {
     let root_ = root()?
     let files = bs.Files {}
     let said: Vec<str> = []
@@ -173,7 +173,7 @@ priv fn no_column(line: str, path: str) -> str {
 }
 
 /// Runs `blood VERB …` over the app, and says what it said.
-pub fn blood(all: Vec<bs.Dsl>, program: str, home: str, verb: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
+pub fn blood(all: Vec<bs.Dsl>, program: str, home: str, verb: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let made = generate(all, home)?
     let cmd = std.sys.command(program)
     std.sys.arg(mut cmd, verb)

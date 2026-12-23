@@ -1,0 +1,40 @@
+/// The app is only ever run by its tests.
+namespace delivery
+
+pub fn main() -> u8 { 0 }
+
+pub fn stumble(_bill: i64) needs { World } fails { bs.route.Failed } { if World.stumbles() { fail bs.route.Failed { say: "it stumbled" } } }
+
+/// Where in a run something happens, by how many steps came before: what is asked of the database or of the bank is a step.
+@derive(std.Show)
+pub struct Plan {
+    /// Stop here, before the step or just after it, as a machine that loses its power does. And once more.
+    stop: i64 = -1
+    after: bool = false
+    again: i64 = -1
+    /// Have a second worker do all it can here, when no transaction is open, the first having taken longer than it has.
+    other: i64 = -1
+    /// Which of the bank's answers is lost after it did what was asked, and at which it is down.
+    unheard: i64 = -1
+    down: i64 = -1
+    /// How many tries fail after the money was taken.
+    stumbles: i64 = 0
+    /// Start with a rate that somebody else's payment had kept.
+    warm: bool = false
+    /// Have what is owed change between one try and the next.
+    moves: bool = false
+}
+
+pub enum Next { Go, Before, After, Other, Dead }
+
+pub shareable service World {
+    fn step() -> Next;
+    fn dead(yes: bool);
+    /// Whether a transaction is open.
+    fn busy(yes: bool);
+    fn steps() -> i64;
+    fn stumbles() -> bool;
+    fn pass(ms: i64);
+    /// Each charge the bank took, as its key and what was asked. A key it knows it takes no second time.
+    fn charges() -> Vec<str>;
+}

@@ -1,0 +1,10 @@
+// What is told to people, a line each: `notice paid(name: text) = "Thank you, {name}" most 40`.
+language notice
+start top
+
+// `most` is how many characters there is room for.
+top notice = name:name params:params "=" says:expr [most long:expr]
+
+write notice as blood {
+  pub fn $name($params) -> str { $if long { notices.cut($says, $long) } $else { $says } }
+}

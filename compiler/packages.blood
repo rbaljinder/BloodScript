@@ -1,0 +1,149 @@
+/// The languages that an app's packages bring. A package that has `form.lang.bs` at its root, beside its
+/// `package.blood`, gives every app that names it in `deps` files called `NAME.form.bs`. Blood's own files say which
+/// packages those are and `package.lock` which copy of each, so there is nothing more to write down.
+namespace bs
+
+/// A package an app depends on. `at` is the folder it is in, or empty while it is not here, and then `get` fetches it.
+struct Shared { name: str, at: str = "", get: str = "" }
+
+/// The folder above one, by its path alone when that says, or else by `../`.
+fn above(at: str) -> str { if at.is_empty() || at.ends_with("../") { "${at}../" } else { folder(at[0..at.len() - 1].clone()) } }
+
+/// The nearest folder from `dir` up that has a file called `name`.
+fn nearest(dir: str, name: str) -> Option<str> needs { std.sys.Fs } {
+    let at = dir.clone()
+    for _ in 0..32 {
+        if std.sys.Fs.exists("$at$name") ?? false { return .Some(at) }
+        if at == "/" { break }
+        at = above(at)
+    }
+    .None
+}
+
+/// Every package that the app of a file in `dir` says it depends on.
+fn packages_for(dir: str) -> Vec<Shared> needs { std.sys.Fs, std.sys.Env } {
+    let app = nearest(dir, "package.blood") ?? return []
+    let deps = entries(std.sys.Fs.read_text("${app}package.blood") ?? "", "deps", "Dep")
+    if deps.is_empty() { return [] }
+    let space = nearest(app, "workspace.blood")
+    // A workspace has one lock for all that are in it, and an app that only stands below one has its own.
+    let own = std.sys.Fs.read_text("${app}package.lock") ?? std.sys.Fs.read_text("${space ?? app}package.lock") ?? ""
+    let lock = entries(own, "deps", "LockedDep")
+    let members = if space is .Some(s) { members_of(s) } else { Vec.new<(str, str)>() }
+    let out: Vec<Shared> = []
+    for d in deps {
+        let name = d.name.clone()
+        let one = Shared { name: name.clone() }
+        if d.source == "Path" { one.at = "${joined(app, d.path)}/" } else if d.source.is_empty() || d.source == "Workspace" {
+            if members.find({ m => m.0 == name }) is .Some(m) { one.at = m.1.clone() }
+        } else if lock.find({ l => l.name == name }) is .Some(l) {
+            let at = "${kept_in()}/pkgs/${l.hash.replace("blake3:", "")}/"
+            if std.sys.Fs.exists("${at}package.blood") ?? false { one.at = at } else { one.get = "blood pkg fetch" }
+        } else {
+            one.get = "blood pkg lock"
+        }
+        out.push(move one)
+    }
+    out
+}
+
+/// Where Blood keeps what it fetches.
+fn kept_in() -> str needs { std.sys.Env } {
+    let set = std.sys.Env.var("XDG_CACHE_HOME") ?? ""
+    if set.starts_with("/") { "$set/blood" } else { "${std.sys.Env.var("HOME") ?? "."}/.cache/blood" }
+}
+
+/// `kit/form.lang.bs`, for a language of that name in a package here: what it is called in a message, and where it is.
+fn shared_language(path: str, kind: str) -> Option<(str, str)> needs { std.sys.Fs, std.sys.Env } fails { Wrong } {
+    let hits: Vec<(str, str)> = []
+    for p in packages_for(folder(path)) {
+        if p.at.is_empty() || hits.any({ x => x.0 == p.name }) { continue }
+        let file = "${p.at}$kind.lang.bs"
+        if std.sys.Fs.exists(file) ?? false { hits.push((p.name.clone(), file)) }
+    }
+    if hits.len() > 1 { fail Wrong { say: "$path: `${hits[0].0}` and `${hits[1].0}` each have a $kind.lang.bs: copy the one this is written in to beside package.blood, where it goes before both" } }
+    if hits.is_empty() { return .None }
+    .Some(("${hits[0].0}/$kind.lang.bs", hits[0].1.clone()))
+}
+
+/// What to do about packages that are not here, any of which may have the language that was looked for.
+fn not_here(path: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    let gone: Vec<Shared> = [p.clone() for p in packages_for(folder(path)) if !p.get.is_empty()]
+    if gone.is_empty() { return "" }
+    "; `${std.text.join([p.name.clone() for p in gone], "`, `")}` may have it, and ${if gone.len() == 1 { "is" } else { "are" }} not here yet: run `${gone[0].get}`"
+}
+
+/// One `Dep { … }` of a `package.blood` or `LockedDep { … }` of a `package.lock`.
+struct Entry { name: str = "", source: str = "", path: str = "", hash: str = "" }
+
+/// Reads the list `list` of either. What cannot be read is nothing here, as Blood says what is wrong with it.
+fn entries(text: str, list: str, each: str) -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    let toks = (try lex(text, 0, text.len())).ok() ?? return []
+    let said: Vec<str> = [text[t.at.a..t.at.b].clone() for t in toks]
+    let depth: u64 = 0
+    let i: u64 = 0
+    // Past the list's name and up to its end.
+    while i + 2 < said.len() && !(depth == 1 && said[i] == list && said[i + 1] == ":" && said[i + 2] == "[") {
+        if said[i] == "{" || said[i] == "[" { depth += 1 }
+        if (said[i] == "}" || said[i] == "]") && depth > 0 { depth -= 1 }
+        i += 1
+    }
+    depth = 0
+    i += 2
+    while i + 1 < said.len() {
+        let word = said[i].clone()
+        if word == "{" || word == "[" { depth += 1 }
+        if word == "}" || word == "]" {
+            depth -= 1
+            if depth == 0 { break }
+        }
+        if depth == 1 && word == each { out.push(Entry {}) }
+        if !out.is_empty() && depth > 1 && said[i + 1] == ":" && i + 3 < said.len() {
+            let last = out.len() - 1
+            let what = said[i + 2].clone()
+            let text_ = if what.starts_with("\"") { what[1..what.len() - 1].clone() } else { "" }
+            if depth == 2 && word == "name" { out[last].name = text_.clone() }
+            if depth == 2 && word == "hash" { out[last].hash = text_.clone() }
+            // `.Path { path: … }`, or with the name of its type before it.
+            if depth == 2 && word == "source" { out[last].source = if what == "." { said[i + 3].clone() } else if i + 4 < said.len() { said[i + 4].clone() } else { "" } }
+            if depth == 3 && word == "path" { out[last].path = text_.clone() }
+        }
+        i += 1
+    }
+    out
+}
+
+/// The packages of the workspace at `root`, by name, each with its folder.
+fn members_of(root: str) -> Vec<(str, str)> needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text("${root}workspace.blood") ?? ""
+    let toks = (try lex(text, 0, text.len())).ok() ?? return []
+    let dirs: Vec<str> = []
+    let inside = false
+    for i in 0..toks.len() {
+        let said = text[toks[i].at.a..toks[i].at.b].clone()
+        if said == "members" { inside = true }
+        if said == "]" { inside = false }
+        if !inside || toks[i].kind != .Text { continue }
+        let one = said[1..said.len() - 1].clone()
+        if one == "**" { below(if root.is_empty() { "." } else { root[0..root.len() - 1].clone() }, 6, mut dirs) } else if one.ends_with("/**") { below(joined(root, one[0..one.len() - 3].clone()), 6, mut dirs) } else if one.ends_with("/*") { below(joined(root, one[0..one.len() - 2].clone()), 1, mut dirs) } else { dirs.push(joined(root, one)) }
+    }
+    let out: Vec<(str, str)> = []
+    for d in dirs {
+        let own = std.sys.Fs.read_text("$d/package.blood") ?? continue
+        let at = own.find("name:") ?? continue
+        let a = (own.find_from("\"", at) ?? continue) + 1
+        out.push((own[a..own.find_from("\"", a) ?? a].clone(), "$d/"))
+    }
+    out
+}
+
+/// The folders in `dir`, and those in them, `deep` deep.
+fn below(dir: str, deep: u64, mut out: Vec<str>) needs { std.sys.Fs } {
+    if deep == 0 { return }
+    for x in std.sys.Fs.list(dir) ?? [] {
+        if !(x.kind is .Dir) || x.name.starts_with(".") || x.name == "node_modules" { continue }
+        out.push("$dir/${x.name}")
+        below("$dir/${x.name}", deep - 1, mut out)
+    }
+}

@@ -1,0 +1,7 @@
+/// How a message is handled once, by itself: every order of events there can be, of two workers, a bank and a machine that stops.
+Package {
+    name: "protocol"
+    caps: []
+    test_deps: [Dep { name: "verify", source: .Blood }]
+    test_caps: [.Clock, .Env, .Stdio]
+}

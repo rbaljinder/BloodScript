@@ -76,8 +76,9 @@ pub enum Value {
     Set
 }
 
+/// It goes from its word to `end`.
 @derive(Copy)
-pub struct Node { word: Span, rule: u64, first: u64 }
+pub struct Node { word: Span, rule: u64, first: u64, end: u64 }
 
 pub struct Tree {
     src: str
@@ -532,7 +533,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
     }
     let first = p.tree.slots.len()
     for s in slots { p.tree.slots.push(s) }
-    p.tree.nodes.push(Node { word, rule: r, first })
+    p.tree.nodes.push(Node { word, rule: r, first, end: p.toks[p.pos - 1].at.b })
     p.depth -= 1
     p.tree.nodes.len() - 1
 }

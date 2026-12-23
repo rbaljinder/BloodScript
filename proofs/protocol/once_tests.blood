@@ -1,0 +1,61 @@
+namespace once
+
+@derive(Eq, Ord, Hash, Copy)
+priv enum Law { A, B, Time }
+
+fn broken(op: str, what: str) -> verify.FailureId { verify.FailureId.invariant(op, verify.FailureKind.Custom(what.clone())) }
+
+impl verify.Model<State, Act> for Once {
+    fn init(_m: Self, mut out: Vec<State>) {
+        let idle = Worker { at: .Idle, try_: 0, ask: 0 }
+        out.push(State { is: .Ready, tries: 0, held: false, a: idle, b: idle, place: 0, answer: 0, took: 0, refused: 0, owed: 1, settled: 0, lost: 0, stops: 2, slow: 2 })
+    }
+    fn actions(m: Self, s: State, mut out: Vec<Act>) {
+        for i in 0..8 { for b in [false, true] {
+            let a = Act.Of { b, do_: DOES[i] }
+            if after(m, s, a) is .Some(_) { out.push(a) }
+        } }
+        for a in [Act.Expire, Act.Slow, Act.Owe] { if after(m, s, a) is .Some(_) { out.push(a) } }
+        if out.is_empty() && over(s) { out.push(.Over) }
+    }
+    fn step(m: Self, s: State, a: Act) -> Option<State> { after(m, s, a) }
+    fn check(_m: Self, s: State, mut bad: Vec<verify.FailureId>) {
+        if s.took == 3 { bad.push(broken("bank", "charged twice")) }
+        if s.settled > 1 { bad.push(broken("settled", "twice")) }
+        if s.settled == 1 && s.took == 0 { bad.push(broken("settled", "for nothing")) }
+        if s.settled + s.lost > 1 { bad.push(broken("over", "in two ways")) }
+        if over(s) && s.settled + s.lost == 0 { bad.push(broken("over", "in no way")) }
+    }
+}
+
+impl verify.Temporal<State, Act, End, Law> for Once {
+    fn holds(_m: Self, _p: End, s: State) -> bool { over(s) }
+    fn properties(_m: Self, mut props: Vec<verify.Property<End>>, mut _fair: Vec<verify.Fairness<Law>>) { props.push(verify.Property<End>.Eventually(.Over)) }
+}
+
+fn all(bug: Bug) -> verify.Proof<Act> { verify.spec<Once, State, Act>(Once { bug }).try_explore(.{ name: "once", deadlock: true }).verdict }
+
+test "charged once, settled or given up once, and always over" {
+    provide { std.sys.Host } {
+    let spec = verify.spec<Once, State, Act>(Once { bug: .None })
+    let found = spec.try_explore(.{ name: "once", deadlock: true })
+    if found.verdict is .Proved { stats: .Graph { states, edges, depth, .. } } { std.sys.Stdio.eprintln("every one of $states states and $edges steps, up to $depth deep") }
+    found.verdict.assert_proved()
+    let ends = spec.try_liveness(found.space, .{ name: "once" })
+
+    ends.assert_proved()
+    }
+}
+
+test "and each way it could be wrong is found" {
+    provide { std.sys.Host } {
+    let checks: Vec<verify.BreakVerdict> = [
+        verify.breaks("known by its amount", all(.ByAmount), op: .Some("bank"))
+        verify.breaks("not written down first", all(.NotWritten), op: .Some("bank"))
+        verify.breaks("given up, and then what comes of it", all(.LostApart), op: .Some("over"))
+        verify.breaks("done, whatever became of it meanwhile", all(.Unseen), op: .Some("settled"))
+    ]
+    for c in checks { std.sys.Stdio.eprintln(c.render()) }
+    verify.assert_all_break(checks)
+    }
+}

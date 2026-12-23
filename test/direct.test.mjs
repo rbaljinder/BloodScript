@@ -130,4 +130,22 @@ pub fn main() -> u8 {
     put('contact.form.bs', 'order: int', 'order: itn');
     assert.match((await run(app, blood, ['check'])).all, /contact\.form\.bs:4:16: there is no type `itn`/);
   });
+
+  test('an app with a language that a package brings, and all that is wrong with a file', async () => {
+    const at = work('direct-shared');
+    cpSync(join(ROOT, 'test/apps/shared'), at, { recursive: true, filter: (from) => !/\/(gen|\.blood)$/.test(from) });
+    const app = join(at, 'app');
+    cpSync(join(ROOT, 'runtime/text/text.blood'), join(app, 'bs_text.blood'));
+    const { status, all } = await run(app, blood, ['build', '--dev', '-o', 'app']);
+    assert.equal(status, 0, all);
+    assert.match((await run(app, join(app, 'app'), [])).all, /Thank you, Ada: 120 cents\.\nThank you, Grace Hopper: …/);
+
+    writeFileSync(
+      join(app, 'two.rules.bs'),
+      'rules fee(sum: int) -> int first {\n  when sume > 100 then 0\n  otherwise 1\n}\n\nrules tip(cents: int) -> int first {\n  otherwise censt\n}\n',
+    );
+    const said = (await run(app, blood, ['check'])).all;
+    assert.match(said, /two\.rules\.bs:2:8: there is no `sume` here; did you mean sum\?/);
+    assert.match(said, /two\.rules\.bs:7:13: there is no `censt` here; did you mean cents\?/);
+  });
 });

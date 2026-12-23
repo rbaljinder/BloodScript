@@ -1,0 +1,13 @@
+/// What `notice.lang.bs` writes calls of.
+namespace notices
+
+/// The first `most` characters of a text, the last of them saying that there was more.
+pub fn cut(s: str, most: i64) -> str {
+    let n: i64 = 0
+    for i in 0..s.len() {
+        if s.byte(i) >= 128 && s.byte(i) < 192 { continue }
+        n += 1
+        if n == most && i + 1 < s.len() { return "${s[0..i]}…" }
+    }
+    s.clone()
+}

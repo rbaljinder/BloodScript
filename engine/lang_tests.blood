@@ -20,7 +20,7 @@ test "a mistake is placed, and a near word is offered" {
 }
 
 test "a language's own mistakes are placed too" {
-    assert said("language a\nstart top\ntop x = y:nmae\n", "") == "31: a slot holds a name, an expr, a type, params, attrs, a flag or a {group}; did you mean name?"
+    assert said("language a\nstart top\ntop x = y:nmae\n", "") == "31: a slot holds a name, an expr, a text, a type, params, attrs, a flag or a {group}; did you mean name?"
     assert said("language a\nstart top\ntop x = b:{nod}\ntop y = c:{node}\nnode z =\n", "") == "31: no word is in the group `nod`; did you mean node?"
 }
 

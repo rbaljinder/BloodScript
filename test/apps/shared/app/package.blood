@@ -1,0 +1,6 @@
+/// An app that writes in a language which one of its packages brings.
+Package {
+    name: "app"
+    entry: "app.main"
+    deps: [Dep { name: "notices" }]
+}

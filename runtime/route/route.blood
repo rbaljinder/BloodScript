@@ -42,13 +42,14 @@ pub fn Message.read<T: std.Json>(m: Message, what: str) -> T fails { Failed } {
 }
 
 /// What a route is sending, one after another.
-pub struct Sending { id: str, correlation: str, count: i64 = 0 }
+pub struct Sending { id: str, correlation: str, count: i64 = 0, asked: i64 = 0 }
 
-/// What somebody else is given to know one try by. The same each time a message is tried, or nothing for what is not.
+/// The place of a question to somebody else, among all that is asked for this message, or nothing for what is not tried
+/// again. They are counted apart from what is sent, so a second try that sends more or less asks in the same places.
 pub fn next(mut s: Sending) -> str {
     if s.id.is_empty() { return "" }
-    s.count += 1
-    "${s.id}.${s.count}"
+    s.asked += 1
+    "${s.id}?${s.asked}"
 }
 
 pub fn Message.sending(m: Message) -> Sending { Sending { id: m.id.clone(), correlation: m.correlation.clone() } }

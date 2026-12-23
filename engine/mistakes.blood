@@ -1,0 +1,629 @@
+/// More than one mistake at a time, in any language.
+///
+/// A source is read again with the piece that was wrong blanked out, for as long as something else is. A second
+/// mistake that only follows from the first is worse than one said later, so whatever may follow from what was
+/// blanked is blanked too and not said: `Hunt.stands` has the reasons.
+namespace bs
+
+priv const MOST_SAID: u64 = 20
+priv const MOST_READ: u64 = 100
+/// The statements that bring what they name and no more.
+priv const TOLD: str = " type use fn "
+priv const PLAIN: str = " text int number bool true false "
+
+/// A piece that was blanked. `gave` is what it made, `used` every name in it, and `words` those of the language it was in.
+/// `part` has the names of the statement of the file it was in. `lost` when it may have made more than can be told: it was
+/// a statement of the file itself, which its language knows best, or what was wrong with it was its own name, or it
+/// could not be read.
+priv struct Gone { at: Span, gave: Vec<str> = [], used: Vec<str> = [], words: Vec<str> = [], part: Vec<str> = [], lost: bool = false }
+
+/// `src` is the source as it is to be read next, as long as it ever was, so a place in it is a place in the source.
+/// `inside` has, for each mistake said, the names of the statement of the file that it is in.
+pub struct Hunt { lang: Language, src: str, said: Vec<Problem> = [], inside: Vec<Vec<str>> = [], gone: Vec<Gone> = [], tries: u64 = 0 }
+
+/// What there is to say, in the order of the source.
+pub fn Hunt.all(h: Hunt) -> Vec<Problem> {
+    let out: Vec<Problem> = [p.clone() for p in h.said]
+    for i in 1..out.len() {
+        let j = i
+        while j > 0 && out[j - 1].at > out[j].at {
+            out.swap(j - 1, j)
+            j -= 1
+        }
+    }
+    out
+}
+
+priv fn Hunt.say(mut h: Hunt, p: Problem, inside: Vec<str>) {
+    h.said.push(p.clone())
+    h.inside.push(inside.clone())
+}
+
+/// Takes what was wrong with `src`, and says whether to read `src` again.
+pub fn Hunt.after(mut h: Hunt, p: Problem) -> bool {
+    h.tries += 1
+    if h.tries > MOST_READ { return false }
+    let read = try h.lang.parse(h.src)
+    match read {
+        .Ok(t) => h.past(t, p),
+        .Err(_) => {
+            // What is blanked is always parsed first, so only a source as it was given does not parse.
+            if h.tries > 1 { return false }
+            h.say(p, [])
+            h.mend(p)
+        }
+    }
+}
+
+/// The same for a language's own source, `NAME.lang.bs`: a line of it, or the block of what a word writes.
+pub fn Hunt.after_line(mut h: Hunt, p: Problem) -> bool {
+    h.tries += 1
+    let first = h.said.is_empty()
+    if first { h.say(p, []) }
+    let cut = try take_writings(h.src)
+    let .Ok(found) = cut else { return false }
+    if h.tries > MOST_READ || p.at == 0 || p.at >= h.src.len() { return false }
+    let at = line_span(h.src, p.at)
+    let block = false
+    for w in found.1 {
+        if p.at >= w.0 && p.at < w.2 {
+            at = Span { a: w.0, b: w.2 }
+            block = true
+        }
+    }
+    if h.src[at.a..at.b].trim().is_empty() { return false }
+    if !first && h.free(p, []) { h.say(p, []) }
+    let used = names_in(h.src[at.a..at.b])
+    let gave: Vec<str> = []
+    if block {
+        // Whoever has the word in a block asks what it writes, and a source starts with words that write something.
+        if used.len() > 1 { gave.push(used[1].clone()) }
+        for line in h.src.split("\n") {
+            let said = names_in(line)
+            if said.len() > 1 && !gave.is_empty() && said[1] == gave[0] { gave.push(said[0].clone()) }
+        }
+    } else {
+        for i in 0..std.num.min(2u64, used.len()) { gave.push(used[i].clone()) }
+        for x in before_colons(h.src[at.a..at.b]) { gave.push(x.clone()) }
+    }
+    // A bracket too few or too many moves where a block ends, and then nothing after it is as it was meant.
+    let part = h.src[at.a..at.b].clone()
+    if !block && !at_margin(part) { return false }
+    if block && [x.clone() for x in part.split("\n") if at_margin(x)].len() > 1 { return false }
+    h.gone.push(Gone { at, gave, used })
+    h.src = blanked(h.src, at)
+    let .Ok(left) = (try take_writings(h.src)) else { return false }
+    if left.0.split("\n").any({ x => !x.trim().is_empty() && !at_margin(x) && !x.trim().starts_with("//") }) { return false }
+    h.said.len() < MOST_SAID
+}
+
+/// Whether a line starts at the left with a word, as each of a language does and nothing in a block of it.
+priv fn at_margin(line: str) -> bool { !line.is_empty() && letter(line.byte(0)) }
+
+// ── A source that parses ────────────────────────────────────────────────────
+
+priv fn Tree.span(t: Tree, n: u64) -> Span { Span { a: t.nodes[n].word.a, b: t.nodes[n].end } }
+
+/// The smallest statement that has all of `s` in it, and is more than it when `more`.
+priv fn Tree.around(t: Tree, s: Span, more: bool) -> Option<u64> {
+    let hit: Option<u64> = .None
+    let least = t.src.len() + 1
+    for n in 0..t.nodes.len() {
+        let x = t.span(n)
+        let size = x.b - x.a
+        if x.a > s.a || x.b < s.b || size >= least || more && size <= s.b - s.a { continue }
+        least = size
+        hit = .Some(n)
+    }
+    hit
+}
+
+priv fn Hunt.past(mut h: Hunt, t: Tree, p: Problem) -> bool {
+    let first = h.said.is_empty()
+    let hit = if p.at < h.src.len() { t.around(Span { a: p.at, b: p.at + 1 }, false) } else { Option<u64>.None }
+    if first || h.stands(t, hit, p) { h.say(p, t.top_names(p.at)) }
+    // What has no place, or is said of the whole file, cannot be blanked.
+    if h.said.len() >= MOST_SAID || p.at == 0 { return false }
+    let at = hit
+    while at is .Some(n) {
+        // Anything may come with a file that is imported.
+        if t.text(t.nodes[n].word) == "import" { return false }
+        let s = t.span(n)
+        let next = blanked(h.src, s)
+        let read = try h.lang.parse(next)
+        if read is .Ok(_) {
+            let one = t.gone(h.lang, s)
+            // One that is said to be missing is as good as gone.
+            for x in marked_in(p.say) { if h.lang.rule(h.lang.start, x).is_some() && !bs.code.listed(TOLD, x) { one.lost = true } }
+            for x in subject(p.say) { if one.gave.contains(x) { one.lost = true } }
+            if renames(p.say) { one.lost = true }
+            h.gone.push(one)
+            h.src = next
+            return true
+        }
+        at = t.around(s, true)
+    }
+    false
+}
+
+/// Whether a mistake would be there without the ones before it, as far as can be told.
+priv fn Hunt.stands(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
+    let .Some(n) = hit else { return false }
+    let s = t.span(n)
+    // What stands round a piece that is gone may be wrong for want of it.
+    for g in h.gone { if g.at.a >= s.a && g.at.b <= s.b { return false } }
+    // A statement's own name misspelt is a mistake wherever it is named, and one in it that says the name is another.
+    let inside = t.top_names(p.at)
+    for i in 0..h.said.len() {
+        if misspells(p, h.said[i], h.inside[i]) || misspells(h.said[i], p, inside) { return false }
+    }
+    let marked = marked_in(p.say)
+    let whole = Span { a: p.at, b: p.at }
+    for m in t.top { if t.span(m).a <= p.at && t.span(m).b > p.at { whole = t.span(m) } }
+    for g in h.gone {
+        // It may have been where a value was seen to be there.
+        if g.at.a >= whole.a && g.at.b <= p.at && p.say.contains("may be missing") { return false }
+        // A component without its `slot` takes no block, and a task that is lost has no effect.
+        if !slip(p.say) && !g.part.is_empty() && names_in(p.say).contains(g.part[0]) || g.lost && p.say.contains(" has no effect") { return false }
+        // A name like none that is here may be what is lost.
+        if g.lost && !slip(p.say) && marked.any({ x => !h.lang.has_word(x) || path_at(h.src, p.at).contains(x) }) { return false }
+        // A type that lost a field is another type, to whatever is told of no name.
+        if marked.is_empty() && !g.part.is_empty() && t.top_text(p.at).contains(g.part[0]) { return false }
+    }
+    // Only what the statement says itself, and not those inside it.
+    let own = blanked(h.src, Span { a: 0, b: s.a })[0..s.b].clone()
+    for m in 0..t.nodes.len() {
+        let x = t.span(m)
+        if x.a > s.a && x.b <= s.b { own = blanked(own, x) }
+    }
+    // A column given another type is wrong wherever it is written and read.
+    if of_types(p.say) && h.said.any({ x => of_types(x.say) }) {
+        let known: Vec<str> = [x.clone() for x in names_in(p.say) if !bs.code.listed(PLAIN, x) && !h.lang.has_word(x)]
+        for x in names_in(own) { if !bs.code.listed(PLAIN, x) && !h.lang.has_word(x) { known.push(x.clone()) } }
+        if known.any({ x => h.gone.any({ g => g.used.contains(x) }) || h.said.any({ y => of_types(y.say) && names_in(y.say).contains(x) }) }) { return false }
+        if p.say.contains(" has no fields") || p.say.contains(" points at ") { return false }
+    }
+    p.at != 0 && h.free(p, names_in(own))
+}
+
+/// Whether `one` says that a name is not there but for one that is, which `other` says and stands in.
+priv fn misspells(one: Problem, other: Problem, inside: Vec<str>) -> bool {
+    let meant = meant_by(one.say)
+    !meant.is_empty() && inside.contains(meant) && names_in(other.say).contains(meant)
+}
+
+/// The names of the statement of the file that `at` is in.
+priv fn Tree.top_names(t: Tree, at: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for n in t.top {
+        let s = t.span(n)
+        if at < s.a || at >= s.b { continue }
+        // Its slots are followed by those of the next statement that was read.
+        let end = t.slots.len()
+        for m in t.nodes { if m.first > t.nodes[n].first { end = std.num.min(end, m.first) } }
+        for i in t.nodes[n].first..end { if t.slots[i] is .Name(x) { out.push(t.text(x)) } }
+    }
+    out
+}
+
+/// The names in the statement of the file that `at` is in.
+priv fn Tree.top_text(t: Tree, at: u64) -> Vec<str> {
+    for n in t.top {
+        let s = t.span(n)
+        if at >= s.a && at < s.b { return names_in(t.src[s.a..s.b]) }
+    }
+    []
+}
+
+/// Whether what is said is of nothing that was said before, and of nothing that a piece which is gone made or was all
+/// about. `own` is the names round the place.
+priv fn Hunt.free(h: Hunt, p: Problem, own: Vec<str>) -> bool {
+    for x in h.said { if follows(h.lang, h.src, p, x) { return false } }
+    let place = path_at(h.src, p.at)
+    let marked = marked_in(p.say)
+    let first = subject(p.say)
+    // What is wrong on one line is told of once: a mark left out makes several mistakes of what stands after it.
+    let line = line_span(h.src, p.at)
+    for g in h.gone {
+        if g.at.a <= line.b && g.at.a >= line.a || g.at.b <= line.b && g.at.b >= line.a { return false }
+        for x in g.gave { if place.any({ y => akin(x, y) }) || marked.any({ y => akin(x, y) }) || own.any({ y => akin(x, y) }) { return false } }
+        for x in g.words { if marked.contains(x) && !place.contains(x) { return false } }
+        // It may have been where this was seen to be there.
+        if !first.is_empty() && first.all({ x => g.used.contains(x) }) && (place.is_empty() || g.used.contains(place[0])) { return false }
+        if first.is_empty() && !place.is_empty() && place.all({ x => g.used.contains(x) }) { return false }
+    }
+    true
+}
+
+/// Whether two mistakes may be one. A name that both speak of may be missing or misspelt where it is made, and two
+/// names that are not there, and like none that is, may both be of a file that is not imported.
+priv fn follows(lang: Language, src: str, p: Problem, q: Problem) -> bool {
+    // What was given the name of something else is missing under its own.
+    if renames(p.say) && lacks(q.say) || renames(q.say) && lacks(p.say) { return true }
+    if shape_of(p.say) == shape_of(q.say) && (meant_by(p.say).is_empty() || meant_by(q.say).is_empty()) { return true }
+    let a = about(lang, src, p)
+    let b = about(lang, src, q)
+    a.any({ x => b.any({ y => x == y || words_of(x) == words_of(y) }) }) || marked_in(q.say).contains(meant_by(p.say)) || marked_in(p.say).contains(meant_by(q.say))
+}
+
+/// The names a message marks, or where it marks none the types it speaks of.
+priv fn about(lang: Language, src: str, p: Problem) -> Vec<str> {
+    let out = subject(p.say)
+    for x in marked_in(p.say) { if !lang.has_word(x) { out.push(x.clone()) } }
+    if p.say.contains("`") { return out }
+    let known = names_in(src)
+    [x.clone() for x in names_in(p.say) if x.byte(0) <= 'Z' && known.contains(x)]
+}
+
+/// The names in the pieces of a message that stand between a pair of `.
+priv fn marked_in(say: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    for piece in say.split("`") {
+        i += 1
+        if i % 2 == 0 { for x in names_in(piece) { out.push(x.clone()) } }
+    }
+    out
+}
+
+/// Whether a message says that a name is not there, and like none that is but for a slip of the hand.
+priv fn slip(say: str) -> bool {
+    let meant = meant_by(say)
+    !meant.is_empty() && marked_in(say).any({ x => one_off(x, meant) })
+}
+
+/// Whether two names differ by a letter, or by two that changed places.
+priv fn one_off(a: str, b: str) -> bool {
+    if a.len() < 3 || b.len() < 3 { return false }
+    let least = std.num.min(a.len(), b.len())
+    let i: u64 = 0
+    while i < least && a.byte(i) == b.byte(i) { i += 1 }
+    let j: u64 = 0
+    while j < least - i && a.byte(a.len() - 1 - j) == b.byte(b.len() - 1 - j) { j += 1 }
+    let x = a.len() - i - j
+    let y = b.len() - i - j
+    x <= 1 && y <= 1 || x == 2 && y == 2 && a.byte(i) == b.byte(i + 1) && a.byte(i + 1) == b.byte(i)
+}
+
+priv fn renames(say: str) -> bool { say.contains(" already ") || say.contains(" starts with ") || say.contains(" is a column of ") }
+priv fn lacks(say: str) -> bool { (say.contains(" no ") || say.contains(" nothing of that name")) && !slip(say) }
+priv fn of_types(say: str) -> bool { ["this is ", " wants ", " has no fields", " points at ", " of its own"].any({ x => say.contains(x) }) }
+
+/// What a message is of, which it marks first: `car.note` may be missing.
+priv fn subject(say: str) -> Vec<str> {
+    let a = say.find("`") ?? return []
+    names_in(say[a + 1..say.find_from("`", a + 1) ?? say.len()])
+}
+
+/// A message without the names it marks, the one it says may be meant, and the line of a language that wrote what is
+/// wrong, which differs from word to word.
+priv fn shape_of(say: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    for piece in say.split("`") {
+        i += 1
+        if i % 2 == 1 { out.push("`$piece") }
+    }
+    let end = out.find("; did you mean ") ?? out.len()
+    if out.contains(" written by ") { end = std.num.min(end, out.find(" (") ?? end) }
+    out[0..end].clone()
+}
+
+priv fn Language.has_word(lang: Language, word: str) -> bool { lang.rules.any({ r => r.word == word }) }
+
+/// What the statements in `s` made and used.
+priv fn Tree.gone(t: Tree, lang: Language, s: Span) -> Gone {
+    let out = Gone { at: s, used: names_in(t.src[s.a..s.b]), part: t.top_names(s.a) }
+    for n in 0..t.nodes.len() {
+        let x = t.span(n)
+        if x.a < s.a || x.b > s.b { continue }
+        let rule = lang.rules[t.nodes[n].rule].clone()
+        if t.top.contains(n) && !bs.code.listed(TOLD, rule.word) { out.lost = true }
+        if rule.word != "_" && rule.word != "=" && !out.words.contains(rule.word) { out.words.push(rule.word.clone()) }
+        // `price: int` makes a name, and `div class="x"` uses one.
+        if rule.word == "_" && rule.slots.any({ y => y.kind is .Type }) { out.gave.push(t.text(t.nodes[n].word)) }
+        for i in 0..rule.slots.len() {
+            match t.slots[t.nodes[n].first + i] {
+                .Name(at) => out.gave.push(t.text(at)),
+                .Params { first, count } => for j in 0..count { out.gave.push(t.text(t.params[first + j].name)) },
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+// ── A source that does not ──────────────────────────────────────────────────
+
+/// Blanks what keeps the source from parsing. Each statement of the file is parsed by itself, so one that is cut short
+/// takes nothing after it along, and in one that does not parse the line at fault goes, or all of it.
+priv fn Hunt.mend(mut h: Hunt, first: Problem) -> bool {
+    let tops = tops_of(h.src)
+    let src = h.src.clone()
+    let one = true
+    let good = true
+    for s in tops {
+        let read = try h.lang.parse(alone(src, s))
+        let .Err(e) = read else { continue }
+        // The first is what the whole source was already said to have.
+        if one { h.mend_top(s, first) } else {
+            if h.said.len() < MOST_SAID && (s.b == src.len() || e.at < src[0..s.b].trim_end().len()) { h.say(e, []) }
+            h.mend_top(s, e)
+        }
+        one = false
+        // Anything may come with a file that is imported, or may have been called what a bracket that opens nowhere closed.
+        if src[s.a..s.b].starts_with("import") || strays(src[s.a..s.b]) { good = false }
+        // So may what follows a word that is none, and what a statement without its name was called is not known.
+        let after = src[s.a..src.find_from("\n", s.a) ?? src.len()].trim_end().clone()
+        if after.ends_with(".bs\"") || after.ends_with(".blood\"") || e.say.starts_with("expected a name here") && bare(src[s.a..std.num.max(s.a, std.num.min(e.at, s.b))]).trim() == path_at(src, s.a)[0] { good = false }
+    }
+    if one || !good || h.said.len() >= MOST_SAID { return false }
+    let read = try h.lang.parse(h.src)
+    read is .Ok(_)
+}
+
+/// `src` up to the end of `s`, with nothing but `s` in it.
+priv fn alone(src: str, s: Span) -> str { blanked(src, Span { a: 0, b: s.a })[0..s.b].clone() }
+
+/// Where each statement of the file goes, told by what starts at the edge; none where the edge says nothing.
+priv fn tops_of(src: str) -> Vec<Span> {
+    let out: Vec<Span> = []
+    let i: u64 = 0
+    let opens = false
+    while i < src.len() {
+        let end = src.find_from("\n", i) ?? src.len()
+        let line = bare(src[i..end])
+        if end > i && letter(src.byte(i)) {
+            if opens { return [] }
+            if !out.is_empty() { out[out.len() - 1].b = i }
+            out.push(Span { a: i, b: src.len() })
+        }
+        if !line.trim().is_empty() { opens = line.trim_end().ends_with("{") }
+        i = end + 1
+    }
+    out
+}
+
+priv fn Hunt.mend_top(mut h: Hunt, s: Span, wrong: Problem) {
+    let was = h.src.clone()
+    let lines: Vec<Span> = []
+    let top = path_at(was, s.a)[0].clone()
+    let p = wrong.clone()
+    for _ in 0..MOST_SAID {
+        // With a bracket too many or too few, what is wrong is wherever that is.
+        if p.at < s.a || p.at >= s.b || !even(was[s.a..s.b]) { break }
+        let at = line_span(was, p.at)
+        // A bracket that closes elsewhere takes its block along. And what is wrong right after a line that is gone may be so
+        // for want of it, or because the line before was cut short.
+        if at.a == s.a || !even(was[at.a..at.b]) { break }
+        if !lines.is_empty() {
+            let last = lines[lines.len() - 1]
+            if at.a <= last.b || was[last.b..at.a].trim().is_empty() { break }
+            if h.said.len() < MOST_SAID { h.say(p, []) }
+        }
+        lines.push(at)
+        h.src = blanked(h.src, at)
+        let read = try h.lang.parse(alone(h.src, s))
+        match read {
+            .Ok(_) => {
+                let head = names_in(was[s.a..s.b])
+                for x in lines {
+                    let one = h.lang.gone_text(was, x, top)
+                    if head.len() > 1 { one.part.push(head[1].clone()) }
+                    h.gone.push(one)
+                }
+                return
+            }
+            .Err(e) => p = e.clone(),
+        }
+    }
+    h.src = blanked(was, s)
+    h.gone.push(h.lang.gone_text(was, s, top))
+}
+
+/// What lines that do not parse made and used, as far as their words tell. `top` is the word of the statement of the
+/// file they are in.
+priv fn Language.gone_text(lang: Language, src: str, s: Span, top: str) -> Gone {
+    let out = Gone { at: s, used: names_in(src[s.a..s.b]), lost: true }
+    let typed = lang.names_first(top)
+    let whole = src[s.a..s.b].clone()
+    let first = true
+    for raw in whole.split("\n") {
+        let line = raw.clone()
+        // With a quote gone astray nothing tells a text from the rest.
+        let quotes: u64 = 0
+        for i in 0..line.len() { if line.byte(i) == '"' { quotes += 1 } }
+        let said = names_in(if quotes % 2 == 0 { line.clone() } else { line.replace("\"", " ") })
+        if said.is_empty() { continue }
+        let word = lang.has_word(said[0])
+        if word { out.words.push(said[0].clone()) } else if typed { out.gave.push(said[0].clone()) }
+        // Of a whole statement only what its words name is told; a line by itself may have meant anything.
+        let names: u64 = if !whole.trim().contains("\n") { said.len() } else if word { lang.names_after(said[0]) } else if first { 1 } else { 0 }
+        first = false
+        for i in 1..std.num.min(said.len(), names + 1) {
+            // What is read of, or called, was made elsewhere, unless it is what the first word names.
+            if i > 1 && (lang.has_word(said[i]) || bs.code.listed(PLAIN, said[i]) || line.contains("${said[i]}.") || line.contains(".${said[i]}") || line.contains("${said[i]}(")) { continue }
+            out.gave.push(said[i].clone())
+        }
+        for x in before_colons(line) { out.gave.push(x.clone()) }
+    }
+    out
+}
+
+/// How many names may follow a word, at most.
+priv fn Language.names_after(lang: Language, word: str) -> u64 {
+    let out: u64 = 0
+    for r in lang.rules {
+        if r.word != word { continue }
+        let n: u64 = 0
+        for s in r.slots { if s.kind is .Name { n += 1 } }
+        out = std.num.max(out, n)
+    }
+    out
+}
+
+/// Whether what stands in the block of `top` starts with a name it makes, as `price: int` does in a type.
+priv fn Language.names_first(lang: Language, top: str) -> bool {
+    let .Some(r) = lang.rule(lang.start, top) else { return false }
+    for s in lang.rules[r].slots {
+        let .Nodes(group) = s.kind else { continue }
+        if lang.rule(group, "_") is .Some(x) && lang.rules[x].slots.any({ y => y.kind is .Type }) { return true }
+    }
+    false
+}
+
+// ── Reading text ────────────────────────────────────────────────────────────
+
+/// `src` with spaces where `s` is, its lines kept.
+priv fn blanked(src: str, s: Span) -> str {
+    let out = src[0..s.a].clone()
+    let i = s.a
+    while i < s.b {
+        let end = std.num.min(src.find_from("\n", i) ?? s.b, s.b)
+        out.push(" ".repeat(end - i))
+        if end < s.b { out.push("\n") }
+        i = end + 1
+    }
+    out.push(src[s.b..src.len()])
+    out
+}
+
+/// The line `at` is on, without its end.
+priv fn line_span(src: str, at: u64) -> Span {
+    let a = at
+    while a > 0 && src.byte(a - 1) != '\n' { a -= 1 }
+    Span { a, b: src.find_from("\n", at) ?? src.len() }
+}
+
+/// A line's own marks and words, without its texts and its comment.
+priv fn bare(line: str) -> str {
+    let out = ""
+    let text = false
+    let from: u64 = 0
+    for i in 0..line.len() {
+        let c = line.byte(i)
+        if text {
+            if c == '"' && line.byte(i - 1) != '\\' {
+                text = false
+                from = i + 1
+            }
+            continue
+        }
+        if c != '"' && !(c == '/' && i + 1 < line.len() && line.byte(i + 1) == '/') { continue }
+        out.push(line[from..i])
+        out.push(" ")
+        if c == '/' { return out }
+        text = true
+    }
+    if !text { out.push(line[from..line.len()]) }
+    out
+}
+
+/// How many brackets `s` leaves open, or nothing when it closes one that it did not open.
+priv fn open_in(s: str) -> Option<u64> {
+    let depth: u64 = 0
+    for line in s.split("\n") {
+        let said = bare(line)
+        for i in 0..said.len() {
+            let c = said.byte(i)
+            if c == '{' || c == '(' || c == '[' { depth += 1 }
+            if c == '}' || c == ')' || c == ']' {
+                if depth == 0 { return .None }
+                depth -= 1
+            }
+        }
+    }
+    .Some(depth)
+}
+
+priv fn even(line: str) -> bool { open_in(line) is .Some(0) }
+priv fn strays(s: str) -> bool { open_in(s) is .None }
+
+/// Every name in `s`, those in the holes of its texts too.
+priv fn names_in(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let text = false
+    let hole = false
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if text && !hole {
+            if c == '\\' { i += 1 } else if c == '{' { hole = true } else if c == '"' { text = false }
+            i += 1
+        } else if letter(c) {
+            let a = i
+            while i < s.len() && (letter(s.byte(i)) || digit(s.byte(i))) { i += 1 }
+            out.push(s[a..i].clone())
+        } else if c == '/' && i + 1 < s.len() && s.byte(i + 1) == '/' && !text {
+            i = s.find_from("\n", i) ?? s.len()
+        } else {
+            if c == '}' && hole { hole = false } else if c == '"' { text = true }
+            i += 1
+        }
+    }
+    out
+}
+
+/// The names that a `:` follows, which is how one is given its type.
+priv fn before_colons(line: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let said = bare(line)
+    for i in 0..said.len() {
+        if said.byte(i) != ':' { continue }
+        let a = i
+        while a > 0 && (letter(said.byte(a - 1)) || digit(said.byte(a - 1))) { a -= 1 }
+        if a < i { out.push(said[a..i].clone()) }
+    }
+    out
+}
+
+/// The names of `car.owner?.name`, wherever in it `at` is.
+priv fn path_at(src: str, at: u64) -> Vec<str> {
+    if at >= src.len() || !letter(src.byte(at)) { return [] }
+    let a = at
+    while a > 0 && in_path(src.byte(a - 1)) { a -= 1 }
+    let b = at
+    while b < src.len() && in_path(src.byte(b)) { b += 1 }
+    names_in(src[a..b])
+}
+
+/// What `near` put in a message.
+priv fn meant_by(say: str) -> str {
+    let mark = "; did you mean "
+    let at = say.find(mark) ?? return ""
+    let a = at + mark.len()
+    say[a..say.find_from("?", a) ?? say.len()].clone()
+}
+
+priv fn in_path(c: u8) -> bool { letter(c) || digit(c) || c == '.' || c == '?' }
+
+/// Whether `name` may be made from what `made` names, as `NewCar` and `car_of` are from `cars`. Where a bracket or a
+/// space is gone a name may have run into the next.
+priv fn akin(made: str, name: str) -> bool {
+    if made == name || name.len() > 2 && (made.starts_with(name) || made.ends_with(name)) { return true }
+    let a = words_of(made)
+    let b = words_of(name)
+    if a.is_empty() || b.len() < a.len() { return false }
+    for i in 0..b.len() - a.len() + 1 {
+        let same = true
+        for j in 0..a.len() { if a[j] != b[i + j] { same = false } }
+        if same { return true }
+    }
+    false
+}
+
+/// `NewCars` and `new_cars` are both `new`, `car`.
+priv fn words_of(name: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let one = ""
+    for i in 0..name.len() + 1 {
+        let c: u8 = if i < name.len() { name.byte(i) } else { '_' }
+        if (c == '_' || c >= 'A' && c <= 'Z') && !one.is_empty() {
+            let n = one.len()
+            out.push(if n > 3 && one.ends_with("ies") { "${one[0..n - 3]}y" } else if n > 2 && one.ends_with("s") { one[0..n - 1].clone() } else { one.clone() })
+            one = ""
+        }
+        if c != '_' { one.push(std.text.ascii_lower_str(name[i..i + 1].clone())) }
+    }
+    out
+}
