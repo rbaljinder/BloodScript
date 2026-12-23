@@ -4,6 +4,7 @@ type Job { code: text  round: int }
 route arrives {
   from kafka "orders-in" as order: Order
   log "{order.code} from {header("source") ?? "nowhere"}"
+  filter order.amount > 0
   to kafka "orders-out" with order key=order.code  source="wires"
   to sqs "jobs" with Job { code = order.code  round = 1 } source="wires"
   to http order.hook with order source="wires"

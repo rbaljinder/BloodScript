@@ -1,6 +1,7 @@
 /**
  * Routes to and from what is not ours: a real Kafka, what speaks as SQS does, and a server over HTTP.
- * `BS_TEST_KAFKA` (host:port), `BS_TEST_KAFKA_HOME` (its tools) and `BS_TEST_SQS` (an address) say where.
+ * `BS_TEST_KAFKA` (host:port), `BS_TEST_KAFKA_HOME` (its tools) and `BS_TEST_SQS` (an address) say where, and
+ * `BS_TEST_KAFKA_SECURE` how to reach the same Kafka encrypted and with a password, as `name=value;…` of librdkafka.
  */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -14,14 +15,14 @@ import { compiler } from '../bs.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const at = join(root, 'test/apps/connect');
-const { BS_TEST_KAFKA: kafka, BS_TEST_KAFKA_HOME: tools, BS_TEST_SQS: sqs } = process.env;
+const { BS_TEST_KAFKA: kafka, BS_TEST_KAFKA_HOME: tools, BS_TEST_KAFKA_SECURE: secure, BS_TEST_SQS: sqs } = process.env;
 const skip = kafka && tools && sqs ? false : 'set BS_TEST_KAFKA, BS_TEST_KAFKA_HOME and BS_TEST_SQS to run this';
 const run = `r${process.pid}`;
 mkdirSync(join(root, 'dist'), { recursive: true });
 
 const env = {
   ...process.env,
-  KAFKA_BROKERS: kafka,
+  KAFKA_SETTINGS: `bootstrap.servers=${kafka}`,
   AWS_ENDPOINT_URL_SQS: sqs,
   AWS_REGION: 'eu-west-1',
   AWS_ACCESS_KEY_ID: 'AKIDEXAMPLE',
@@ -53,6 +54,14 @@ const produce = (lines, ...args) =>
     lines.map((l) => `${l}\n`).join(''),
   );
 
+/** Has Kafka delete what a topic holds. */
+const empty = async (...topics) => {
+  const file = join(home(), 'delete.json');
+  const partitions = topics.flatMap((topic) => [0, 1, 2].map((partition) => ({ topic, partition, offset: -1 })));
+  writeFileSync(file, JSON.stringify({ version: 1, partitions }));
+  await tool('kafka-delete-records', ['--offset-json-file', file]);
+};
+
 let hook;
 let server;
 let status = 200;
@@ -76,6 +85,8 @@ before(async () => {
   await Promise.all(
     ['orders-in', 'orders-out'].map((t) => tool('kafka-topics', ['--create', '--if-not-exists', '--topic', t, '--partitions', '3'])),
   );
+  // What a run that was cut short left behind is not this one's to handle.
+  await empty('orders-in', 'orders-out');
   await fetch(`${sqs}/?Action=CreateQueue&QueueName=jobs`);
 });
 after(() => server?.close());
@@ -188,7 +199,7 @@ test('one that cannot be reached holds up no other, and is caught up with', { sk
   const body = JSON.stringify({ code: `${run}-alone`, round: 1 });
   await fetch(`${sqs}/000000000000/jobs?Action=SendMessage&MessageBody=${encodeURIComponent(body)}`);
   await produce([`source:x\tk\t${order('waits')}`]);
-  const away = await app(cwd, { KAFKA_BROKERS: '127.0.0.1:1' });
+  const away = await app(cwd, { KAFKA_SETTINGS: 'bootstrap.servers=127.0.0.1:1' });
   assert.equal(away.status, 0, away.stderr);
   assert.match(away.stderr, /arrives: 127\.0\.0\.1:1 does not answer/);
   assert.match(away.stderr, new RegExp(`job ${run}-alone none`));
@@ -219,13 +230,8 @@ test('a server that fails is asked again under the same key, one that refuses is
 test('records Kafka has deleted are said to be gone, and reading goes on', { skip }, async () => {
   const cwd = home();
   await app(cwd);
-  const file = join(cwd, 'delete.json');
   await produce([`source:x\tk\t${order('lost')}`]);
-  writeFileSync(
-    file,
-    JSON.stringify({ version: 1, partitions: [0, 1, 2].map((partition) => ({ topic: 'orders-in', partition, offset: -1 })) }),
-  );
-  await tool('kafka-delete-records', ['--offset-json-file', file]);
+  await empty('orders-in');
   const said = [];
   for (let i = 0; i < 4; i++) said.push((await app(cwd)).stderr);
   assert.match(said.join(''), /no longer keeps what came after \d+: reading on from \d+/);
@@ -233,18 +239,49 @@ test('records Kafka has deleted are said to be gone, and reading goes on', { ski
   assert.match((await app(cwd)).stderr, new RegExp(`${run}-goes on from x`));
 });
 
-test('compressed records are not passed over', { skip }, async () => {
+test('compressed records are read, by each way of compressing', { skip }, async () => {
   const cwd = home();
   await app(cwd);
-  await produce([`source:x\tk\t${order('zipped')}`], '--compression-codec', 'gzip');
-  for (let i = 0; i < 2; i++) assert.match((await app(cwd)).stderr, /holds compressed records at \d+, which this does not read yet/);
-  // Leaves the topic readable for the next run.
-  const file = join(cwd, 'delete.json');
-  writeFileSync(
-    file,
-    JSON.stringify({ version: 1, partitions: [0, 1, 2].map((partition) => ({ topic: 'orders-in', partition, offset: -1 })) }),
+  const ways = ['gzip', 'snappy', 'lz4', 'zstd'];
+  for (const way of ways) await produce([`source:x\tk\t${order(way)}`], '--compression-codec', way);
+  assert.deepEqual(
+    mine((await app(cwd)).stderr)
+      .filter((l) => l.includes('arrives '))
+      .map((l) => l.replace(/.*: /, ''))
+      .sort(),
+    ways.map((way) => `${run}-${way} from x`).sort(),
   );
-  await tool('kafka-delete-records', ['--offset-json-file', file]);
+});
+
+test('encrypted and with a password', { skip: skip || (!secure && 'set BS_TEST_KAFKA_SECURE to run this') }, async () => {
+  const cwd = home();
+  const safely = (settings = secure) => app(cwd, { KAFKA_SETTINGS: settings });
+  await safely();
+  await produce([`source:x\tk\t${order('safe')}`]);
+  assert.match((await safely()).stderr, new RegExp(`${run}-safe from x`));
+  assert.match((await safely()).stderr, new RegExp(`again ${run}-safe`));
+  // A wrong password, and a broker nobody vouches for, are said to be that.
+  assert.match(
+    (await safely(secure.replace(/sasl\.password=[^;]*/, 'sasl.password=wrong'))).stderr,
+    /arrives: .* does not answer: .*[Aa]uthentication/,
+  );
+  assert.match((await safely(secure.replace(/;ssl\.ca\.location=[^;]*/, ''))).stderr, /arrives: .* does not answer: .*certificate/);
+  assert.match((await safely(`${secure};no.such=1`)).stderr, /arrives: No such configuration property: "no\.such"/);
+});
+
+test('more than one reading holds, in order, and none lost or twice', { skip }, async () => {
+  const cwd = home();
+  await app(cwd);
+  const codes = Array.from({ length: 1200 }, (_, i) => `many${String(i).padStart(4, '0')}`);
+  await produce(codes.map((c) => `source:x\tsame\t${order(c).replace('"amount":5', '"amount":0')}`));
+  const said = [];
+  for (let i = 0; i < 6 && !said.join('').includes('many1199 from'); i++) said.push((await app(cwd)).stderr);
+  const seen = said
+    .join('')
+    .split('\n')
+    .map((l) => /^arrives .*: \S+-(many\d+) from x/.exec(l)?.[1])
+    .filter(Boolean);
+  assert.deepEqual(seen, codes);
 });
 
 test('requests to SQS are signed as AWS asks', { skip }, () => {

@@ -93,6 +93,10 @@ pub fn generate(home: str) -> Made needs { std.sys.Fs } fails { Stop } {
         put("$gen/bs_$part.blood", read(if part == "page" { "$home/runtime/page.blood" } else { "$home/runtime/$part/$part.blood" })?)?
         keep.push("bs_$part.blood")
     }
+    if uses.contains(" kafka ") {
+        put("$gen/bs_kafka.c", read("$home/runtime/kafka/kafka.c")?)?
+        if !read("${made.root}package.blood")?.contains("bs_kafka_") { fail Stop { say: KAFKA } }
+    }
     // What a file that is gone left behind would still be compiled.
     for x in std.sys.Fs.list(gen) ?? [] {
         if x.name.ends_with(".blood") && !keep.contains(x.name) { let _ = (try std.sys.Fs.remove("$gen/${x.name}")).ok() }
@@ -116,6 +120,18 @@ pub fn begin(home: str, name: str) needs { std.sys.Fs } fails { Stop } {
         put("$name/${if file == "gitignore" { ".gitignore" } else { file }}", text)?
     }
 }
+
+/// What an app that uses Kafka has to say of itself: Blood lets no package link C unasked.
+const KAFKA: str = """
+    package.blood: a route here uses Kafka, which librdkafka does. Add this to the package, for Blood to link it:
+
+        ffi: Ffi {
+            symbols: ["bs_kafka_*"]
+            common: Link { c_sources: ["gen/bs_kafka.c"], libs: ["rdkafka"] }
+        }
+
+    and install librdkafka with its headers: `apt-get install librdkafka-dev`, `brew install librdkafka`.
+    """
 
 /// The modules an app may stand on, each copied in when something it wrote names it.
 const PARTS: [str; 6] = ["page", "data", "route", "web", "kafka", "sqs"]

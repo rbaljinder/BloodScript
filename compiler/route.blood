@@ -492,7 +492,7 @@ pub fn Code.routes_blood(p: Code, space: str, file: str) -> str {
     let kafka = outs.contains("kafka") || works.any({ r => r.by == "kafka" })
     let sqs = outs.contains("sqs") || works.any({ r => r.by == "sqs" })
     let web = !webs.is_empty() || !serves.is_empty()
-    let needs = "needs { $REACH${if kafka { ", bs.kafka.Kafka, std.sys.Net, std.sys.Dns" } else { "" }}${if sqs { ", bs.sqs.Sqs" } else { "" }}${if sqs || outs.contains("http") { ", http.Client" } else { "" }} }"
+    let needs = "needs { $REACH${if kafka { ", bs.kafka.Kafka, bs.kafka.Lib" } else { "" }}${if sqs { ", bs.sqs.Sqs" } else { "" }}${if sqs || outs.contains("http") { ", http.Client" } else { "" }} }"
     let names = p.header_names()
     let out = "/// Written by BloodScript from $file. Edit that, not this.\nnamespace $space\n${p.blood_shared()}"
 

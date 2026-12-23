@@ -138,6 +138,22 @@ the changes it makes *and the messages it sends*: the outbox pattern, with no wa
 - `message.correlation` follows everything that came of one thing arriving, across queues, Kafka, SQS and HTTP, and
   `header("name")` reads what came with it. A caller may start it with `X-Correlation-Id`.
 
+**Kafka** is [librdkafka](https://github.com/confluentinc/librdkafka), so it connects however that does. `main` says how, and an app
+that uses no Kafka links none of it:
+
+```blood
+provide { bs.kafka.Lib, bs.kafka.With([
+    ("bootstrap.servers", "a.example:9093"),
+    ("security.protocol", "sasl_ssl"),
+    ("sasl.mechanism", "SCRAM-SHA-512"),
+    ("sasl.username", name),
+    ("sasl.password", secret),
+]) } { orders.run()? }
+```
+
+It needs `librdkafka` with its headers (`apt-get install librdkafka-dev`) and a few lines in `package.blood`, which `bs` gives you
+when they are missing. Where a route has read to is kept in the app's database with what it read, not in a consumer group.
+
 `app.once()` handles what is waiting and returns; `app.run()` goes on. Several processes may share the work, on Postgres or on
 one machine's SQLite file.
 
@@ -338,6 +354,7 @@ Some suites want something to run against, and are skipped without it:
 |---|---|
 | `BS_TEST_PG` | a Postgres address: models and routes on it as on SQLite |
 | `BS_TEST_KAFKA`, `BS_TEST_KAFKA_HOME`, `BS_TEST_SQS` | a Kafka, its tools, and an SQS or ElasticMQ address |
+| `BS_TEST_KAFKA_SECURE` | how to reach that Kafka encrypted and with a password, as `name=value;…` |
 | `BS_DIRECT` | a `blood` from `direct/build.sh` |
 | `MISTRI` | a built checkout of mistri, with Node 24 |
 
@@ -345,8 +362,7 @@ Some suites want something to run against, and are skipped without it:
 
 - **Blood is pre-alpha**, and its HTTP, TLS and SQL are young and not audited. This is for trying, not for customers' data.
 - **A cold build of an app with a web server takes most of a minute** or half that, once; after a change it is seconds.
-- **Kafka** has neither TLS nor passwords yet, and compressed records stop their partition with a message rather than being
-  passed over. **SQS** is tested against ElasticMQ and AWS's published way of signing, not against AWS.
+- **SQS** is tested against ElasticMQ and AWS's published way of signing, not against AWS.
 - **The web server** listens on this machine alone, for a proxy to stand before. No sessions, sign-in or uploads. A post from
   another site is refused.
 - **Pages** have no hooks or state of their own, no `select`, `textarea`, `pre`, custom elements or raw HTML, and are drawn whole,

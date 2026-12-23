@@ -79,8 +79,12 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
   first cannot finish: marking done asks that the count of tries is still its own.
 - **Three workers in a process**: taking in, handling, delivering. A broker that does not answer holds up neither of the others.
 - **Kafka without a consumer group.** Where a route has read to is a row, moved in the transaction that keeps what was read. That is
-  more exact than a group's offsets, and much less protocol. The price is that every process reads every partition, and the table
+  more exact than a group's offsets. The price is that every process reads every partition, and the table
   drops what a neighbour had first.
+- **librdkafka and not a client of our own.** The first was ours, in Blood, and an app was one file with nothing to install. But it had
+  no TLS, passwords or compression, and had already lost a record after a transaction rolled back. `runtime/kafka/kafka.c` keeps
+  every pointer on its side: Blood hands over numbers and bytes and gets the same back. A reader reads ahead by itself, and is
+  sent back whenever the row says it stands somewhere else, as after a transaction of ours that failed.
 - **Topics** are written once for each route that reads them, at the time of sending, so each reader fails and retries alone.
 
 This costs a few writes for each message. It is for the messages of a business, not a firehose.
@@ -107,5 +111,4 @@ the HTML is what it would have drawn, so a test writes random pages and compares
    language of one's own, as `examples/desk` begins to; the page and the route need the means.
 2. Languages shared between apps, as a package.
 3. Sign-in, sessions and who may do what.
-4. Kafka with TLS, SASL and compression.
-5. Migrations beyond adding.
+4. Migrations beyond adding.
