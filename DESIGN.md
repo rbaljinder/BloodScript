@@ -170,7 +170,7 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
   that did it inside its transaction stopped every other change meanwhile. The handler stops where it needs one, what it did is undone, and it runs
   again with what that came to, as it does when somebody else has to be asked. The answer is of that password and that secret, so should the
   secret change between the two runs it is worked out anew; and the try is counted in the run that answers, before the answer is told.
-- **Who may is part of the line.** The usual hole is the route somebody forgot, so a file with a `session` has none that
+- **Who may is part of the line.** The usual hole is the route somebody forgot, so a file with a `signin` has none that
   says nothing. `me` is a row of the app's own, by a query of its own, looked up for each request, so who was let go or lost a right
   loses it at once. Under `for anyone` it is a value that may be missing, and the types hold a route to that.
 - **A secret is a type, and not a rule to remember.** What is kept of a password can be kept and held to a password. No other word takes one,

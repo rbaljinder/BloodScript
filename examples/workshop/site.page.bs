@@ -69,6 +69,7 @@ component Work(me: Person, job: Card, parts: [Part]) {
     h1 { = job.bike.what }
     p { "For {job.bike.customer.name}, {job.bike.customer.phone}: {job.fault}" }
     ul { each line in job.lines by line.id { li { "{line.count} × {line.part.name}: {show(line.cost)}" } } }
+    if job.taken_off > 0 { p { "{show(job.taken_off)} off: {job.reason}." } }
     if job.state == "new" {
       form method="post" class="row" action="/jobs/{job.id}/parts" {
         label { "Part" select name="sku" { each part in parts by part.id { option value=part.sku { "{part.name} ({part.left} left)" } } } }

@@ -1,0 +1,3 @@
+// What is done once a night, and not when the app is first put up in the middle of the day.
+import "tickets.model.bs"
+flow nightly every day at 00:00 -> do night(today())

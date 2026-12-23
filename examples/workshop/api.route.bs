@@ -6,6 +6,7 @@ api "/api" for me {
   get   "/jobs"      (only: text?)  -> board(only)
   get   "/jobs/{id}" (id: int)      -> card(id)
   get   "/parts"                    -> parts()
+  get   "/parts/worn"               -> worn()
   get   "/parts/{sku}" (sku: text)  -> part(sku)
   post  "/parts"       (sku: text, name: text, price: int) for me.lead {
     check sku: !part(sku) else "There is a part with that number."

@@ -1,6 +1,6 @@
 import "staff.model.bs"
 
-session me from person at "/"
+signin me from person at "/"
 
 api "" for anyone {
   get "/" -> me ? me.email : "nobody"

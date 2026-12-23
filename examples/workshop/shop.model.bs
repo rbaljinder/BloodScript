@@ -13,13 +13,15 @@ table Job {
   state: text = "new" indexed      // new, quoted, agreed, declined or done
   labour: int = 0
   taken_off: int = 0
+  reason: text = ""
   paid: bool = false
   lines: [Line]
 }
 
 table Line { job: Job  part: Part  count: int  cost: int }
 
-table Part { sku: text unique  name: text  price: int  left: int = 0  least: int = 2  coming: bool = false }
+table Part { sku: text unique  name: text  price: int  left: int = 0  least: int = 2  coming: bool = false
+  lines: [Line] }
 
 // ── As pages, messages and other programs see them ──
 
@@ -27,7 +29,7 @@ type Owner { id: int  name: text  phone: text }
 type Ridden { what: text  customer: Owner }
 type Piece { sku: text  name: text }
 type Used { id: int  count: int  cost: int  part: Piece }
-type Card { id: int  fault: text  urgent: bool  state: text  labour: int  taken_off: int  paid: bool
+type Card { id: int  fault: text  urgent: bool  state: text  labour: int  taken_off: int  reason: text  paid: bool
   bike: Ridden  lines: [Used] }
 
 query person(id: int) -> Person? { from Person  where Person.id == id }
@@ -49,6 +51,8 @@ query board(only: text?) -> [Card] {
 
 query parts() -> [Part] { from Part  sort name }
 query part(sku: text) -> Part? { from Part  where Part.sku == sku }
+type Worn { name: text  used: int  sold: int }
+query worn() -> [Worn] { from Part  let used = sum(lines.count)  let sold = sum(lines.cost)  sort sum(lines.count) down  limit 20 }
 query running_out() -> [Part] { from Part  where left < least && !coming }
 
 change meet(phone: text, name: text) -> int { add Customer { phone = phone  name = name } }
@@ -64,8 +68,8 @@ change use_part(job: int, piece: int, count: int, each: int) -> bool {
   add Line { job = job  part = piece  count = count  cost = each * count }
 }
 
-change quote(id: int, labour: int, taken_off: int) -> bool {
-  update Job { state = "quoted"  labour = labour  taken_off = taken_off } where Job.id == id && state == "new"
+change quote(id: int, labour: int, taken_off: int, reason: text) -> bool {
+  update Job { state = "quoted"  labour = labour  taken_off = taken_off  reason = reason } where Job.id == id && state == "new"
 }
 change answered(id: int, says: text) -> bool { update Job { state = says } where Job.id == id && state == "quoted" }
 change finish(id: int) -> bool { update Job { state = "done" } where Job.id == id && state == "agreed" }
@@ -75,6 +79,6 @@ change pay(id: int) -> bool { update Job { paid = true } where Job.id == id && s
 change ordered(id: int) { update Part { coming = true } where Part.id == id }
 change stock(sku: text, count: int) -> bool { update Part { left = left + count  coming = false } where Part.sku == sku }
 
-change hire(email: text, name: text, lead: bool, secret: secret) -> int {
+change hire(email: text, name: text, secret: secret, lead: bool) -> int {
   add Person { email = email  name = name  lead = lead  secret = secret }
 }

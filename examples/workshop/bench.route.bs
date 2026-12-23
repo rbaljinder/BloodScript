@@ -12,7 +12,7 @@ page "/jobs/{id}" "{job.bike.what}" (id: int) for me given job = card(id) -> Wor
 form "/people" "People" (email: text, name: text, password: text) for me.lead -> People me=me rows=people() {
   check email: !by_email(email) else "Somebody here has that address."
   check password: len(password) > 7 else "At least eight characters."
-  do hire(email, name, false, secret(password))
+  do hire(email, name, secret(password), lead=false)
   go "/people"
 }
 
@@ -20,15 +20,15 @@ post "/jobs/{id}/parts" (id: int, sku: text, count: int) for me {
   given job = card(id)
   given found = part(sku)
   check id: job.state == "new" else "The price of this is out already."
-  check count: count > 0 && count <= found.left else "There are {found.left} left."
-  do use_part(id, found.id, count, found.price)
+  check count: count > 0 else "One, or more."
+  check count: do use_part(id, found.id, count, found.price) else "There are {found.left} left."
   go "/jobs/{id}"
 }
 
 post "/jobs/{id}/quote" (id: int, labour: int) for me {
   given job = card(id)
-  let off = discount(parts_cost(id), labour, visits(job.bike.customer.id))
-  if do quote(id, labour, off) { to queue "quoted" with id }
+  let off = discount_why(parts_cost(id), labour, visits(job.bike.customer.id))
+  if do quote(id, labour, off.answer, off.because) { to queue "quoted" with id }
   go "/bench"
 }
 

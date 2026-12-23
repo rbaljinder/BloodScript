@@ -26,7 +26,7 @@ form "/call" "Ask for a call" (phone: text) for anyone -> CallbackForm action="/
 // ── Who works here ──
 
 // Every address says who may use it, or does not compile. The pages for signing in are this app's own.
-session me from person at "/sign-in"
+signin me from person at "/sign-in"
 
 form "/sign-in" "Sign in" (email: text, password: text) for anyone -> SignIn {
   allow 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."

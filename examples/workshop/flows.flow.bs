@@ -36,6 +36,10 @@ flow restock every 1h
     do ordered(part.id)
   }
 
+// What the bench starts the day with, by the clock in UTC.
+flow morning every day at 7:30
+  -> to files "today" with board()
+
 flow delivery from files "deliveries" as box: [Wanted]
   -> each it in box { do stock(it.sku, it.count) }
 

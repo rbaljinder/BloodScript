@@ -118,7 +118,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
     let tops = p.f.c.tree.top.clone()
     for x in p.f.c.pieces.clone() {
         if x.role != SESSION { continue }
-        if p.who.is_some() { fail bs.code.wrong(x.at, "there is one `session` in an app, and these files bring two") }
+        if p.who.is_some() { fail bs.code.wrong(x.at, "there is one `signin` in an app, and these files bring two") }
         p.known(Who { name: x.name.clone(), by: 0, of: x.params[0].ty, to: x.marks[0].clone(), long: 0, at: 0, space: x.module.clone() })
     }
     for n in tops { if p.f.c.word(n) == "session" { p.session(n)? } }
@@ -174,7 +174,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
 
 fn Routes.session(mut p: Routes, n: u64) fails { bs.Problem } {
     let at = p.f.c.tree.nodes[n].word.a
-    if p.who.is_some() { fail bs.code.wrong(at, "there is one `session` in an app${if p.who is .Some(w) && !w.space.is_empty() { ", and `${w.space}` has it" } else { "" }}") }
+    if p.who.is_some() { fail bs.code.wrong(at, "there is one `signin` in an app${if p.who is .Some(w) && !w.space.is_empty() { ", and `${w.space}` has it" } else { "" }}") }
     let .Name(s) = p.f.c.slot(n, 0) else { return }
     let .Name(b) = p.f.c.slot(n, 1) else { return }
     let name = p.f.c.tree.text(s)

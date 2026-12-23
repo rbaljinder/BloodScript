@@ -91,6 +91,9 @@ Whatever changes something is called with `do`, so a line without one changes no
 One set of types and expressions runs through all five, so a column that is renamed is an error at its place in the page
 that shows it.
 
+**A call** takes its values in order, or by name after those: `do hire(email, name, secret(password), lead=false)`. What may be missing may be
+left out, `board()` for `board(only: text?)`, as it may of a record or a component.
+
 **From Blood** each file is a namespace, called what the file is without its `.bs`: `shop.model.order(7)?`, `carrier.rules.carrier(parcel)`,
 `site.page.OneProps { order }.html()`, `orders.route.run()?`. So `books.model.bs`, `books.rules.bs` and `books.page.bs` may stand side by side.
 In a `.bs` file that imports another its names go by themselves, `order(7)`. A name of your own may be one that every file has a function
@@ -176,7 +179,8 @@ rules approve(total: int, owed: int?) -> text {
 {"answer":"ask for a deposit","rule":2,"because":"","path":["risk: too much is owed already"]}
 ```
 
-A set of rules or a table is a function, so a page, a flow, a route and other rules `import` its file and call it.
+A set of rules or a table is a function, so a page, a flow, a route and other rules `import` its file and call it. Of a `let off =
+discount_why(…)` they use `off.answer` and `off.because`.
 
 ## Models
 
@@ -197,6 +201,9 @@ A set of rules or a table is a function, so a page, a flow, a route and other ru
   column; so is a bare `tone` beside `Order.tone` what is passed in. Anywhere else a bare `id` could be either it is refused, as is `id == id`. `sort Order.total` and the like may always be written out.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min`, `max` and `customer?.name` work in a query too.
+- `len(lines)` and `sum(lines.cost)` are of the rows that point here:
+  `query worn() -> [Worn] { from Part  let sold = sum(lines.cost)  sort sum(lines.cost) down }`. A query that answers with `Part?` gives the
+  first there is.
 - A table of another file cannot be queried from this one yet; its queries and changes can be called.
 
 **When a model changes**, tables, columns and indexes that are new are made. Anything that could lose something is said in the model:
@@ -245,7 +252,7 @@ flow paid from files "payments" as it: Payment
 
 | | starts `from` | goes to |
 |---|---|---|
-| this app | `queue "stock"`, `topic "paid"`, or `every 1h` | `to queue "stock" with line after 10m`, `to topic "paid"` |
+| this app | `queue "stock"`, `topic "paid"`, `every 1h`, `every day at 7:30` or `every monday at 8:00` | `to queue "stock" with line after 10m`, `to topic "paid"` |
 | files | `files "inbox"` | `to files "outbox/{by}"` |
 | Kafka | `kafka "orders-in"` | `to kafka "orders-out" with order key=order.code` |
 | Amazon SQS | `sqs "jobs"` | `to sqs "jobs"`, and `.fifo` queues by `key` |
@@ -283,6 +290,8 @@ the changes it makes *and the messages it sends*: the outbox pattern, with no wa
 - what leaves the app is sent **at least once**, under an id that stays the same (`Idempotency-Key` over HTTP,
   `bs-message-id` in Kafka and SQS). A BloodScript app that reads it from Kafka or SQS drops the second by itself;
   over HTTP, and for any other receiver, that is the receiver's to do;
+- `every day at 7:30` is by the clock in UTC, and once for all the app's workers. When none was up at the time it is done as soon as one is; an
+  app that is put up for the first time waits for the next.
 - `message.correlation` follows everything that came of one thing arriving, across queues, Kafka, SQS and HTTP, and
   `header("name")` reads what came with it. A caller may start it with `X-Correlation-Id`.
 
@@ -442,7 +451,7 @@ api "/v1" for me {
 | `api "/v1" for me { get … post … }` | data for other programs, as JSON |
 | `serve orders at "/orders" who=me.id` | in an `api`, all that a [resource](#resources) has |
 | `signin me from person find by_email at "/sign-in" out "/sign-out" then "/"` | a session, the page that asks for it, and signing out |
-| `session me from person at "/sign-in"` | a session, where the pages for signing in are your own |
+| `signin me from person at "/sign-in"` | the same, where the form for signing in is your own |
 | `keys "/v1/keys" for me` | keys for programs, which act as whoever made them |
 | `files "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
 
@@ -523,7 +532,7 @@ form "/" "Write to us" (name: text, order: int, message: text, phone: text?) for
 ```
 
 The page is given `typed` and `wrong` beside what the line gives it: `typed.name` is what was typed and `wrong.name` what is wrong with it, if
-anything. It takes them by a type of the same names, `component ContactForm(action: text, typed: Sent?, wrong: Sent?)`. All checks that stand
+anything. It takes them by a type of the same names, each a `text?`, `component ContactForm(action: text, typed: Sent?, wrong: Sent?)`; several forms may share one type. All checks that stand
 together are tried, those of one field until one fails, and after `check phone: phone else "…"` the phone is there.
 A change that says whether it did anything is a check too, and one that fails after something was done undoes that:
 
@@ -539,11 +548,11 @@ form "/events/{id}" "{event.title}" (id: int, name: text, many: int) for anyone
 
 What the address names is there for the page, for what is typed again and for what is wrong with it. [`examples/desk`](examples/desk) has several such forms.
 
-**Who may use what** is part of the line. Once a file has a `signin` or a `session`, or imports one, everything in it says who may use it, or it does not
+**Who may use what** is part of the line. Once a file has a `signin`, or imports one, everything in it says who may use it, or it does not
 compile:
 
 ```
-session me from person at "/sign-in"               // person(id: int) -> Person? is a query of the app's own
+signin me from person at "/sign-in"               // person(id: int) -> Person? is a query of the app's own
 
 page "/inbox" "Inbox" for me -> Inbox me=me rows=contact_all()
 
@@ -604,7 +613,7 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 `= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`, `slot` (the block a
 component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `day`, `time`, `action`,
-`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed`, `group`, `round`, `min` and `max`, and
+`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed`, `group`, `round`, `min`, `max` and `sum`, and
 those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int` again, a half going away from nothing.
 After `if x && x > 3`, or on the other side of `!x ||`, a value that may be missing is there. What a `select` or a `textarea` holds is its
 `value`, as in React, or say `option value="2" selected=(many == 2)` and `textarea { = about }`.

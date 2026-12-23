@@ -7,12 +7,10 @@ pub const ROUTE_WORDS: str = """
     language route
     start top
 
-    // Who is signed in, and all there is to it: a query that has them by their id, `find` one by their e-mail address, the
-    // address of the page that asks, the one a `post` to signs them `out`, and where they are `then`.
-    top signin = me:name from by:name find mail:name at at:expr out out:expr then home:expr [for long:expr]
-
-    // Who is signed in, for an app whose pages for signing in are its own: whoever is not is sent there.
-    top session = me:name from by:name at at:expr [for long:expr]
+    // Who is signed in: a query that has them by their id, and the address where they sign in, which whoever has not is
+    // sent to. With `find`, a query that has them by their e-mail address, the page there is written too; without it that is
+    // a `form` of the app's own. A `post` to `out` signs them out, and `then` is where they are once in.
+    top signin = me:name from by:name [find mail:name] at at:expr [out out:expr] [then home:expr] [for long:expr]
 
     // Keys for programs, which act as whoever made them: `Authorization: Bearer key_…`. A post of a `name` makes one and tells
     // it once, a get lists them, and a delete of `/ID` ends one.
@@ -82,6 +80,7 @@ pub const ROUTE_WORDS: str = """
     instead get, put, patch, delete: "data for other programs goes in an `api`: `api \\"/v1\\" \\{ get \\"/orders\\" -> orders() }`"
     instead route, router, endpoint, app, controller: "each address has a line: `page`, `form` or `post`, and calls for other programs in an `api`"
     instead login, auth, authenticate: "write `signin me from person find by_email at \\"/sign-in\\" out \\"/sign-out\\" then \\"/\\"`"
+    instead session: "write `signin me from person at \\"/sign-in\\"`, where your own form is, or with `find by_email` to have the page written"
     instead logout: "write `signout`"
     instead guard, authorize, only: "who may stands in the line: `page \\"/bench\\" \\"Bench\\" for me.staff -> Bench`"
     instead validate, require, assert, ensure: "write `check name: len(name) > 0 else \\"Say who you are.\\"`"
@@ -99,13 +98,15 @@ pub const ROUTE_WORDS: str = """
     instead switch, match, case: "write `choose \\{ when a \\{ … } otherwise \\{ … } }`"
 
     write signin as page {
-      component SignIn(wrong: text?) {
-        form class="card" method="post" action=$$at {
-          h1 { "Sign in" }
-          label { "E-mail" input name="email" type="email" required=true }
-          label { "Password" input name="password" type="password" required=true }
-          if wrong { p class="wrong" { = wrong } }
-          button { "Sign in" }
+      $$if mail {
+        component SignIn(wrong: text?) {
+          form class="card" method="post" action=$$at {
+            h1 { "Sign in" }
+            label { "E-mail" input name="email" type="email" required=true }
+            label { "Password" input name="password" type="password" required=true }
+            if wrong { p class="wrong" { = wrong } }
+            button { "Sign in" }
+          }
         }
       }
     }
@@ -113,24 +114,25 @@ pub const ROUTE_WORDS: str = """
     write signin as web {
       session $$me from $$by at $$at $$if long { for $$long } $$else { for 30d }
 
-      route sign_in { from get $$at  for anyone  answer SignIn titled "Sign in" }
+      $$if mail {
+        route sign_in { from get $$at  for anyone  answer SignIn titled "Sign in" }
 
-      route signed_in {
-        from post $$at (email: text, password: text)
-        for anyone
-        allow 10 per 15m by email on password
-        let found = $$mail(email)
-        check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
-        check password: found else "That is not the address and password of anybody here."
-        wrong { answer SignIn wrong=wrong.password titled "Sign in" }
-        signin found.id
-        go $$home
+        route signed_in {
+          from post $$at (email: text, password: text)
+          for anyone
+          allow 10 per 15m by email on password
+          let found = $$mail(email)
+          check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
+          check password: found else "That is not the address and password of anybody here."
+          wrong { answer SignIn wrong=wrong.password titled "Sign in" }
+          signin found.id
+          $$if home { go $$home } $$else { go "/" }
+        }
       }
 
-      route sign_out { from post $$out  for anyone  signout  go $$at }
+      $$if out { route sign_out { from post $$out  for anyone  signout  go $$at } }
     }
 
-    write session as web { session $$me from $$by at $$at $$if long { for $$long } }
 
     write keys as web {
       type KeyMade { key: text  name: text }

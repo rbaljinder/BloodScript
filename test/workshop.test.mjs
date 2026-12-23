@@ -83,6 +83,9 @@ test('a repair goes from booked to billed', async () => {
     // Two pads, a price, and a customer who agrees.
     assert.equal((await post('/jobs/1/parts', { sku: 'pad', count: '2' })).to, '/jobs/1');
     assert.match((await ask('GET', '/jobs/1')).text, /2 × Brake pad: 25\.00/);
+    const none = await post('/jobs/1/parts', { sku: 'pad', count: '9' });
+    assert.deepEqual([none.status, /There are 3 left\./.test(none.text)], [422, true]);
+    assert.deepEqual(await api('GET', '/parts/worn'), [200, [{ name: 'Brake pad', used: 2, sold: 2500 }]]);
     assert.equal((await post('/jobs/1/quote', { labour: '3005' })).to, '/bench');
     await until(() => texts().length === 2);
     assert.ok(

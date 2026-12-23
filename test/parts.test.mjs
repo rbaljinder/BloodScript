@@ -11,7 +11,7 @@ const bs = compiler();
 const MODEL = 'table Person { name: text }\nquery person(who: int) -> Person? { from Person  where id == who }\n';
 const WHO = `import "shop.model.bs"
 import "in.page.bs"
-session me from person at "/in"
+signin me from person at "/in"
 page "/in" "In" for anyone -> In
 `;
 const says = (files, at = 'app.route.bs') => {
@@ -101,15 +101,15 @@ test('where people sign in, every file says who may use its routes', () => {
 });
 
 test('an app has one session', () => {
-  const other = WHO.replace('session me', 'session you').replaceAll('/in', '/there');
+  const other = WHO.replace('signin me', 'signin you').replaceAll('/in', '/there');
   assert.match(
     says({ 'app.route.bs': 'import "who.route.bs"\nimport "b.route.bs"\n', 'b.route.bs': other }),
-    /there is one `session` in an app/,
+    /there is one `signin` in an app/,
   );
   assert.match(
     says({
       'app.route.bs': `import "who.route.bs"\n${other.replace('import "shop.model.bs"\n', 'import "shop.model.bs"\n')}`,
     }),
-    /^app\.route\.bs:4:1: there is one `session` in an app, and `who\.route` has it/,
+    /^app\.route\.bs:4:1: there is one `signin` in an app, and `who\.route` has it/,
   );
 });
