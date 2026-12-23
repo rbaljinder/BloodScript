@@ -16,10 +16,10 @@ pub const ROUTE_WORDS: str = """
 
     // Keys for programs, which act as whoever made them: `Authorization: Bearer key_…`. A post of a `name` makes one and tells
     // it once, a get lists them, and a delete of `/ID` ends one.
-    top keys = at:expr for who:name
+    top keys = at:expr for who:expr
 
     // The files of a folder, served as they are.
-    top serve = folder:expr at at:expr
+    top files = folder:expr at at:expr
 
     // The style sheet of every page, said once in an app.
     top style = sheet:expr
@@ -29,6 +29,7 @@ pub const ROUTE_WORDS: str = """
     top page = at:expr title:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] [before:{step}] "->" show:name props:attrs
 
     // A page that asks, and what is done with what was typed. Until all of it is right the page comes back as it was typed.
+    // What is in the address, `form "/events/{id}"`, is there for the page as well: `given event = event(id)`.
     top form = at:expr title:expr asks:params [for who:expr] [given [it:name "="] value:expr] "->" show:name props:attrs body:{step}
 
     // What a button does.
@@ -45,10 +46,11 @@ pub const ROUTE_WORDS: str = """
     // `who=me.id` keeps each to their own. A call written out for the same address stands in place of this.
     call serve = of:name at at:expr [for who:expr] given:attrs
 
-    // What was asked has to hold, or the words are told beside it. Checks that stand together are all tried.
+    // What was asked has to hold, or the words are told beside it. Checks that stand together are all tried. One may be a
+    // change, `check code: do admit(code) else …`, and when one fails whatever was done before it is undone.
     step check = field:name ":" test:expr "else" say:expr
     // How often one may ask, by what they say or who they are.
-    step limit = times:expr per span:expr by whose:expr on field:name ["else" say:expr]
+    step allow = times:expr per span:expr by whose:expr on field:name ["else" say:expr]
     step let = name:name "=" value:expr
     // What the rest needs, `given job = card(id)` or `given job.open`: when it is not there, or does not hold, it is not found.
     step given = [name:name "="] value:expr
@@ -81,7 +83,7 @@ pub const ROUTE_WORDS: str = """
     instead route, router, endpoint, app, controller: "each address has a line: `page`, `form` or `post`, and calls for other programs in an `api`"
     instead login, auth, authenticate: "write `signin me from person find by_email at \\"/sign-in\\" out \\"/sign-out\\" then \\"/\\"`"
     instead logout: "write `signout`"
-    instead allow, guard, authorize, only: "who may stands in the line: `page \\"/bench\\" \\"Bench\\" for me.staff -> Bench`"
+    instead guard, authorize, only: "who may stands in the line: `page \\"/bench\\" \\"Bench\\" for me.staff -> Bench`"
     instead validate, require, assert, ensure: "write `check name: len(name) > 0 else \\"Say who you are.\\"`"
     instead filter, where: "write `given total > 0`: when it does not hold it is not found"
     instead redirect: "write `go \\"/orders\\"`"
@@ -91,7 +93,8 @@ pub const ROUTE_WORDS: str = """
     instead queue, topic, publish, emit, enqueue: "what goes somewhere goes `to` it: `to queue \\"stock\\" with line`"
     instead call, run, set: "what changes something is called with `do`: `do pay(id)`"
     instead retry, once, gather: "that is for a flow: send it `to` a `queue`, and have a `flow` take it from there"
-    instead static, assets: "write `serve \\"public\\" at \\"/assets\\"`"
+    instead serve, static, assets: "write `files \\"public\\" at \\"/assets\\"`"
+    instead limit, throttle, ratelimit: "write `allow 10 per 15m by email on email`"
     instead css, stylesheet: "write `style \\"/assets/site.css\\"`"
     instead switch, match, case: "write `choose \\{ when a \\{ … } otherwise \\{ … } }`"
 
@@ -115,7 +118,7 @@ pub const ROUTE_WORDS: str = """
       route signed_in {
         from post $$at (email: text, password: text)
         for anyone
-        limit 10 per 15m by email on password
+        allow 10 per 15m by email on password
         let found = $$mail(email)
         check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
         check password: found else "That is not the address and password of anybody here."
@@ -131,17 +134,17 @@ pub const ROUTE_WORDS: str = """
 
     write keys as web {
       type KeyMade { key: text  name: text }
-      route keys$${at} { from get $$at  for $$who  reply keys_of($$who.id) }
+      route keys$${at} { from get $$at  for $$who  reply keys_of(who_.id) }
       route key_made$${at} {
         from post $$at (name: text)
         for $$who
         check name: len(trim(name)) > 0 else "Say what it is for."
-        reply KeyMade { key = do new_key($$who.id, name)  name = name } status 201
+        reply KeyMade { key = do new_key(who_.id, name)  name = name } status 201
       }
-      route key_dropped$${at} { from delete "$$at/{id}" (id: int)  for $$who  given do drop_key($$who.id, id)  reply keys_of($$who.id) }
+      route key_dropped$${at} { from delete "$$at/{id}" (id: int)  for $$who  given do drop_key(who_.id, id)  reply keys_of(who_.id) }
     }
 
-    write serve as web { serve $$folder at $$at }
+    write files as web { files $$folder at $$at }
     write style as web { style $$sheet }
 
     write page as web {
@@ -156,7 +159,7 @@ pub const ROUTE_WORDS: str = """
 
     write form as web {
       route form$${at} {
-        from get $$at
+        from get $$at ($$asks) shown
         $$if who { for $$who }
         $$if value { given $$if it { $$it = } $$value }
         answer $$show $$props titled $$title
@@ -192,7 +195,7 @@ pub const ROUTE_WORDS: str = """
     }
 
     write check as web { check $$field: $$test else $$say }
-    write limit as web { limit $$times per $$span by $$whose on $$field $$if say { else $$say } }
+    write allow as web { allow $$times per $$span by $$whose on $$field $$if say { else $$say } }
     write let as web { let $$name = $$value }
     write given as web { given $$if name { $$name = } $$value }
     write if as web { choose { when $$test { $$body } $$if other { otherwise { $$other } } } }

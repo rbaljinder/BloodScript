@@ -98,6 +98,11 @@ const CASES = [
   ['rules', 'fn r(s: text) -> int = s.length', '1:26', 'text has no fields: how many there are is `len(s)`'],
   ['rules', 'fn r(s: text) -> text = s.trim()', '1:27', 'a function stands before what it is given: `trim(…)`'],
   ['rules', 'fn r(s: text) -> bool = contains(s, "x")', '1:25', 'there is no function `contains`: write `has(whole, part)`'],
+  ['rules', 'fn r(n: int) -> int = percent(n, 10)', '1:23', 'there is no function `percent`: write `round(n)`, as in `round(sum * 10 / 100)`'],
+  ['rules', 'fn r(at: time, n: int) -> time = at + minutes(n)', '1:39', 'there is no function `minutes`: how long is a number of them: `at + n * 1m`'],
+  ['rules', 'fn r(n: int) -> text = n * 1m', '1:24', 'how long is added to a day or a time: `at + minutes * 1m`'],
+  ['route', 'post "/a" (n: int) { limit 3 per 1h by n on n  go "/" }', '1:22', no('limit', 'write `allow 10 per 15m by email on email`')],
+  ['route', 'serve "public" at "/a"', '1:1', no('serve', 'write `files "public" at "/assets"`')],
   // Marks.
   ['model', asked("where title == 'x'"), '2:47', 'a text stands in "double quotes"'],
   ['model', asked('where price == cost; limit 5'), '2:51', 'nothing ends with a `;` here: leave it out'],
@@ -126,12 +131,6 @@ const CASES = [
   ['rules', rule('when n > 1 -> 2'), '2:14', 'expected `then` here, and there is `->`: it goes `when test then answer [because why]`'],
   ['rules', 'fn r(n: int) -> int { n }', '1:21', 'expected `=` here, and there is `{`: it goes `fn name(…) -> result = value`'],
   // Whose a name is that is taken.
-  [
-    'model',
-    `${BOOK}change join(n: int) { remove Book where price == n }`,
-    '2:8',
-    'there is already a function `join`, which every file has',
-  ],
   ['rules', 'fn a() -> int = 1\nfn a() -> int = 2', '2:4', 'there is already a function `a`, on line 1'],
   ['rules', 'fn main() -> int = 1', '1:4', 'there is already a function `main`: a program starts with it'],
   ['rules', 'type A { n: int }\ntype A { n: int }', '2:6', 'there is already a type `A`, on line 1'],

@@ -57,18 +57,21 @@ export function page(seed, count) {
       () => 'join(words, ", ")',
       () => 'twice(t)',
       () => 'trim(t)',
+      () => '(mi && mi.note ? mi.note : t)',
       () => r.pick(['"{d}"', '"{ts}{t}"', '"{(md ?? d)}"']),
       () => `format(${r.pick(['d', 'ts', 'day(ts) - 400d'])}, ${r.pick(['"dddd D MMMM YYYY"', '"ddd DD.MM, MMM"', '"YYYY-MM-DDT"'])})`,
       () => 'format(ts + 90s, "HH:mm:ss, D")',
       () => (d > 0 ? `(${bool(d - 1, item)} ? ${text(d - 1, item)} : ${text(d - 1, item)})` : 't'),
     ])();
-  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))']);
-  const number = () => r.pick(['f', '2.5', 'n / 2', 'f + n', '-f', '(mn ?? 1)']);
+  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))', 'round(n * 2.5)', 'round(-n / 2)', 'min(n, 2)', 'max(len(t), n)', '(mn && mn > 3 ? 1 : 2)']);
+  const number = () => r.pick(['f', '2.5', 'n / 2', 'f + n', '-f', '(mn ?? 1)', 'max(f, n)', 'min(2.5, f)']);
   const bool = (d, item) =>
     r.pick([
       () => 'b',
       () => 'true',
-      () => r.pick(['d < day(ts)', 'd + 7d >= (md ?? d)', 'ts - 30m == ts', 'day("2024-02-29") == d', '!md']),
+      () => r.pick(['d < day(ts)', 'd + 7d >= (md ?? d)', 'ts - 30m == ts', 'day("2024-02-29") == d', '!md', 'ts + n * 90m > ts', 'd - n * 7d < d', 'max(d, day(ts)) == d']),
+      () => r.pick(['mt == t', 't != mt', 'mt == mi?.note', 'mn == n', 'mn != 7', 'md == d', 'mat != ts', 'mi?.size == 1']),
+      () => r.pick(['(mt && len(mt) > 1 || false)', '(mi && mi.note && mi.note == t || false)', '(!mt || mt == t)', '(!md || !mn || mn > 1 && md > d)']),
       () => `${int(item)} > ${int(item)}`,
       () => `${number()} <= ${int(item)}`,
       () => `t ${r.pick(['==', '!='])} ${text(0, item)}`,
@@ -154,10 +157,12 @@ export function page(seed, count) {
         `if ${bool(1, item)} {\n${nodes(d - 1, item)}\n}${r.chance(2) ? '' : ` else ${r.chance(3) ? `if ${bool(0, item)} { ${node(d - 1, item)} }` : `{\n${nodes(d - 1, item)}\n}`}`}`,
       () => `if mt { = mt\n"{mt}{t}"\nb title=mt { = mt } } else { ${nodes(d - 1, item)} }`,
       () => `textarea${attributes('textarea', item)}`,
+      () => `textarea rows=2 { = ${r.pick(['t', 'n', 'mt', 'd', 'mat', '"\\n{t}"'])} }`,
       () =>
-        `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', 'd', '""'])}${attributes('option', item)} { ${drawn()} }`).join('\n')}\neach one, at in list { option value=one.name { = one.name = at } }\n}`,
+        `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', 'd', '""'])}${r.chance(3) ? ` selected=${bool(0, item)}` : ''}${attributes('option', item)} { ${drawn()} }`).join('\n')}\neach one, at in list { option value=one.name { = one.name = at } }\n}`,
       () => `if mi?.${r.pick(['name', 'note', 'size'])} { ${node(d - 1, item)} } else { ${node(0, item)} }`,
       () => `if mn { = mn + 1 }`,
+      () => `if mt && len(mt) > 1 && mn { = mt = mn }`,
       () => `each it, at in list by "{at}" {\n${nodes(d - 1, true)}\n}`,
       () => `each word in words { = word }`,
       () =>

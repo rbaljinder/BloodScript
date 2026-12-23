@@ -59,8 +59,9 @@ pub fn Out.raw_num(mut o: Out, n: f64) { o.html.push_str(bs.text.num(n)) }
 
 pub fn Out.choose(mut o: Out, held: str) { o.chosen = .Some(held.clone()) }
 
-pub fn Out.option(mut o: Out, value: str) {
-    if o.chosen is .Some(held) && held == value { o.html.push_str(" selected=\"\"") }
+/// `own` is what the option says of itself, which counts where its `select` says nothing.
+pub fn Out.option(mut o: Out, value: str, own: bool) {
+    if (if o.chosen is .Some(held) { held == value } else { own }) { o.html.push_str(" selected=\"\"") }
 }
 
 /// The text in a `textarea`. A browser drops a line end that comes first, so there is one for it to drop.

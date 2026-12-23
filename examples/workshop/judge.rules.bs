@@ -5,11 +5,9 @@ rules urgent(fault: text) -> bool {
   otherwise false
 }
 
-use percent(cents: int, of: int) -> int from "money.percent"
-
 // What is taken off a quote, in cents.
 rules discount(parts: int, labour: int, visits: int) -> int {
-  when parts > 50000 then percent(parts, 10) because "a tenth off the parts of a large repair"
-  when visits > 4 then percent(labour, 20) because "a fifth off the labour for a regular"
+  when parts > 50000 then round(parts * 10 / 100) because "a tenth off the parts of a large repair"
+  when visits > 4 then round(labour * 20 / 100) because "a fifth off the labour for a regular"
   otherwise 0
 }

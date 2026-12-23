@@ -2,7 +2,7 @@ import "shop.model.bs"
 import "site.page.bs"
 import "after.flow.bs"
 
-serve "public" at "/assets"
+files "public" at "/assets"
 style "/assets/site.css"
 
 page "/" "Orders" -> Orders orders=orders()

@@ -1,0 +1,6 @@
+// Something off for coming early, and for coming with many. It is asked for by names that every file has functions of.
+rules price(cents: int, starts: time, now: time, max: int?) -> int {
+  when max && max < cents then max because "no more than was said"
+  when now <= starts - 7d then round(cents * 85 / 100) because "a week ahead"
+  otherwise cents
+}

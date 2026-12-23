@@ -388,9 +388,9 @@ api "/v1" for me {
 | `signin me from person find by_email at "/sign-in" out "/sign-out" then "/"` | a session, the page that asks for it, and signing out |
 | `session me from person at "/sign-in"` | a session, where the pages for signing in are your own |
 | `keys "/v1/keys" for me` | keys for programs, which act as whoever made them |
-| `serve "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
+| `files "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
 
-In braces go `check`, `limit`, `let`, `given`, `if`, `choose`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `go` or
+In braces go `check`, `allow`, `let`, `given`, `if`, `choose`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `go` or
 `missing`; one that might end without an answer is an error, and so is a `get` or a `page` that changes something. `given found = order(id)`
 is not found when there is no such order, and a `reply` of something that is missing is a 404.
 
@@ -487,7 +487,7 @@ form "/people" "People" (email: text, name: text, password: text) for me.lead ->
 }
 
 form "/sign-in" "Sign in" (email: text, password: text) for anyone -> SignIn {
-  limit 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
+  allow 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
   let found = by_email(email)
   check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
   check password: found else "That is not the address and password of anybody here."
@@ -507,8 +507,8 @@ A column of the type `secret` holds what is kept of a password: `secret(password
 transaction open, so people who sign in keep nobody else's changes waiting: what the handler did up to there is undone, and it runs again with the answer. Nothing else can be done with it. A page that draws one, or a `reply`, `to` or
 `log` with one anywhere inside what it is given, does not compile. Blood code sees it as a `str`, and has to mind it itself.
 
-`limit` counts how often this is asked, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
-answer is a 429 with `Retry-After`, on the form when there is one, and nothing after the `limit` is done. Whoever is signed in there is counted
+`allow` counts how often this is asked, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
+answer is a 429 with `Retry-After`, on the form when there is one, and nothing after the `allow` is done. Whoever is signed in there is counted
 anew. Whatever uses `matches` has to have one. The count is by address and not by where they are, so somebody who knows an address can
 keep its owner from signing in while they go on; whoever is in already stays in.
 
@@ -907,7 +907,7 @@ two tries, and a call that took `who` and forgot it. [DESIGN.md](DESIGN.md) has 
 - **The web server** listens on this machine alone, for a proxy to stand before. No uploads. A post from
   another site is refused.
 - **Signing in** does not reset a forgotten password by mail, or bring somebody back to where they were going. One password tried on many
-  addresses is only counted by a `limit` without `by`.
+  addresses is only counted by an `allow` without `by`.
 - **Pages** have no hooks or state of their own, no `pre`, custom elements or raw HTML, and are drawn whole,
   not streamed.
 - **A language of your own**, as a `.lang.bs`, repeats and chooses, and does not calculate: one that does is built into a `bs` beforehand.

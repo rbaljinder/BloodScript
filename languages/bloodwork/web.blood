@@ -36,8 +36,10 @@ const SESSION: str = "session"
 const ANSWERS: str = "component"
 
 const WORDS: str = """
-    // The files of a folder, `serve "public" at "/assets"`, or all of a resource, `serve orders at "/orders" for me who=me.id`:
-    // what it has many of, one by its id, and what is done with one. A param given here is not asked for, so `who=me.id` keeps
+    // The files of a folder, served as they are.
+    top files = folder:expr at at:expr
+
+    // All of a resource, `serve orders at "/orders" for me who=me.id`: what it has many of, one by its id, and what is done with one. A param given here is not asked for, so `who=me.id` keeps
     // each to their own. A route written out for the same address stands in place of this.
     top serve = what:expr at at:expr [for who:expr] given:attrs
 
@@ -50,8 +52,9 @@ const WORDS: str = """
     // What is done with one request. Its first step says which.
     top route = name:name body:{step}
 
-    // `get`, `post`, `put`, `patch` or `delete` of an address, and what is asked with it, each by its own name.
-    step from = by:name at:expr [asks:params]
+    // `get`, `post`, `put`, `patch` or `delete` of an address, and what is asked with it, each by its own name. `shown` takes
+    // of these only what is in the address, for the page that asks for the others.
+    step from = by:name at:expr [asks:params] [shown:flag]
 
     // Who a route is for. Where there is a `session` it is the first thing said: `anyone`, whoever is signed in
     // by the session's name, or what has to hold of them.
@@ -63,13 +66,14 @@ const WORDS: str = """
 
     // What each thing asked has to be, and the words when it is not. Checks that stand together
     // are all tried, those of one field until one fails. `wrong` answers when any does, or when what came
-    // cannot be read: `typed.name` is what was typed, and `wrong.name` what is wrong with it, if anything.
+    // cannot be read: `typed.name` is what was typed, and `wrong.name` what is wrong with it, if anything. One that is a
+    // change, `check code: do admit(code)`, is tried by itself. Whatever was done before one that fails is undone.
     step check = field:name ":" test:expr "else" say:expr
     step wrong = body:{step}
 
     // How often one may ask, `by` what they say or are, or all of them together, and the words when it is more, which are
     // told beside the field that it is `on`. Whoever is signed in by it starts again from nothing.
-    step limit = times:expr per span:expr [by whose:expr] on field:name ["else" say:expr]
+    step allow = times:expr per span:expr [by whose:expr] on field:name ["else" say:expr]
 
     step let = name:name "=" value:expr
     // What the rest needs: when it is not there, or does not hold, it is not found.
@@ -119,11 +123,11 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
     }
     for n in tops { if p.f.c.word(n) == "session" { p.session(n)? } }
     for n in tops {
-        if p.f.c.word(n) == "serve" {
+        if p.f.c.word(n) == "serve" { fail bs.code.wrong(p.f.c.tree.exps[p.f.c.exp_slot(n, 0)].at.a, "`serve` has a resource, by its name; the files of a folder are `files \"public\" at \"/assets\"`") }
+        if p.f.c.word(n) == "files" {
             let _ = p.f.written(p.f.c.exp_slot(n, 0), "a folder")?
             let at = p.f.written(p.f.c.exp_slot(n, 1), "an address")?
             if !at.starts_with("/") || at.len() < 2 || at.ends_with("/") { fail bs.code.wrong(p.f.c.tree.exps[p.f.c.exp_slot(n, 1)].at.a, "files are served at an address such as \"/assets\"") }
-            if p.f.c.slot(n, 2) is .Exp(e) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "the files of a folder are for anyone") }
         }
         if p.f.c.word(n) == "style" { let _ = p.f.written(p.f.c.exp_slot(n, 0), "a style sheet")? }
         if p.f.c.word(n) == "route" { p.route(n)? }
@@ -135,7 +139,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
             // A form that asks for a message is not to have to call it something else.
             if p.f.c.records[x].fields.any({ f => f.name == "message" }) { scope = [] }
             for f in p.f.c.records[x].fields {
-                if p.f.c.taken(f.name) || bs.code.listed(" typed wrong ", f.name) || p.who is .Some(w) && w.name == f.name { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "`${f.name}` is already something here, so what is asked goes by another name") }
+                if bs.code.listed(" typed wrong ", f.name) || p.who is .Some(w) && w.name == f.name { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "`${f.name}` is already something here, so what is asked goes by another name") }
                 scope.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: p.f.c.local(f.name) })
             }
         }
@@ -145,12 +149,16 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         if p.who is .Some(w) {
             let .Some(a) = p.allows(r) else { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "nothing says who this is for: `for anyone`, `for ${w.name}`, or `for` whoever something holds of, as `for ${w.name}.…`") }
             let me = bs.code.Local { name: w.name.clone(), ty: w.of, place: p.f.c.local(w.name) }
+            // The words of a route know nobody's name for them, and call them this.
+            let known_as = me.clone()
+            known_as.name = "who_"
             if p.f.c.path(a) == ANYONE {
                 me.ty = p.f.c.intern(.Maybe(w.of))
             } else {
                 // Asked before anything is read, so whoever may not learns nothing.
                 p.allowed(a, [me.clone()])?
                 if r.by == "get" && r.at == w.to { fail bs.code.wrong(p.f.c.tree.exps[a].at.a, "whoever is not signed in is sent here, so it is for `anyone`") }
+                scope.push(known_as)
             }
             scope.push(me)
         }
@@ -158,7 +166,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         p.f.c.may = .Changes
         p.f.c.apart = ""
         if p.limits(r).is_empty() && p.guessed(r) is .Some(e) {
-            fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`matches` tells whether a password is right, so say first how often one may try: `limit 10 per 15m by email on password`")
+            fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`matches` tells whether a password is right, so say first how often one may try: `allow 10 per 15m by email on password`")
         }
         if !sure { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "this may end without an answer: end it with `reply`, `go` or `missing`") }
     }
@@ -171,7 +179,7 @@ fn Routes.session(mut p: Routes, n: u64) fails { bs.Problem } {
     let .Name(b) = p.f.c.slot(n, 1) else { return }
     let name = p.f.c.tree.text(s)
     p.f.c.plain_name(name, s.a)?
-    if p.f.c.taken(name) || name == ANYONE { fail bs.code.wrong(s.a, "`$name` is already something here") }
+    if name == ANYONE { fail bs.code.wrong(s.a, "`$name` is already something here") }
     let by = p.f.c.tree.text(b)
     let .Some(f) = p.f.c.func(by) else { fail bs.code.wrong(b.a, "there is no query `$by`${bs.near(by, [x.name.clone() for x in p.f.c.funcs])}") }
     if p.f.c.funcs[f].keyed { fail bs.code.wrong(b.a, "who is signed in is asked with every request, so it is found here and not at somebody else's") }
@@ -211,7 +219,7 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
     // which of its routes may ask somebody else.
     let more: Vec<str> = ["session\t${if p.who is .Some(w) { "${if w.space.is_empty() { p.f.space.clone() } else { w.space.clone() }}.${w.name}" } else { "" }}"]
     if p.counts() { more.push("counts") }
-    for n in p.f.c.tree.top { if p.f.c.word(n) == "style" { more.push("style\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } else if p.f.c.word(n) == "serve" { more.push("serve\t${p.f.c.literal(p.f.c.exp_slot(n, 1))}\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } }
+    for n in p.f.c.tree.top { if p.f.c.word(n) == "style" { more.push("style\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } else if p.f.c.word(n) == "files" { more.push("serve\t${p.f.c.literal(p.f.c.exp_slot(n, 1))}\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } }
     for x in p.asking({ f => f.keyed }) { more.push("far\t$x") }
     for x in p.asking({ f => f.path == "ask_.secret" || f.path == "ask_.matches" }) { more.push("slow\t$x") }
     p.f.join(more)?
@@ -283,7 +291,7 @@ fn Routes.allows(p: Routes, r: bs.integration.Flow) -> Option<u64> {
 /// How often a route may be asked, as it says.
 fn Routes.limits(p: Routes, r: bs.integration.Flow) -> Vec<u64> {
     let .Nodes { first, count } = p.f.c.slot(r.node, 1) else { return [] }
-    [p.f.c.tree.ids[first + i] for i in 0..count if p.f.c.word(p.f.c.tree.ids[first + i]) == "limit"]
+    [p.f.c.tree.ids[first + i] for i in 0..count if p.f.c.word(p.f.c.tree.ids[first + i]) == "allow"]
 }
 
 /// Where a route holds a password to a secret. A route's steps stand between its first and the next one's.
@@ -334,7 +342,18 @@ fn Routes.route(mut p: Routes, n: u64) fails { bs.Problem } {
             r.loose = true
             r.message = "asked_"
             // With a path of its own it is taken to be written elsewhere, and this one is written nowhere: each field is a name.
-            p.f.c.records.push(bs.code.Record { name: "what is asked", path: "asked_", fields: p.f.c.fields_of(a, c)?, at, loose: true })
+            let fields = p.f.c.fields_of(a, c)?
+            if p.f.c.slot(x, 3) is .Set {
+                fields = [f.clone() for f in fields if r.at.contains("{${f.name}}")]
+                if fields.is_empty() {
+                    r.loose = false
+                    r.message = ""
+                    let holes = p.web_parts(r, p.f.c.tree.exps[e].at.a)?
+                    r.more = std.text.join(holes, " ")
+                    continue
+                }
+            }
+            p.f.c.records.push(bs.code.Record { name: "what is asked", path: "asked_", fields, at, loose: true })
             r.of = p.f.c.intern(.Record(p.f.c.records.len() - 1))
             p.f.receivable(r.of, at)?
         }
@@ -394,7 +413,8 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
         let at = p.f.c.tree.nodes[n].word.a
         let word = p.f.c.word(n)
         // What a check found to be there is there for what follows the checks.
-        if word != "check" {
+        let alone = p.alone(n)
+        if word != "check" || alone {
             for e in checks { scope = p.f.c.known(e, scope) }
             checks.clear()
         }
@@ -403,7 +423,7 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
             if within != .Route { fail bs.code.wrong(at, "`$word` stands in the route itself") }
             if bs.code.listed(seen, word) { fail bs.code.wrong(at, "a route has one `$word`") }
             seen.push(" $word ")
-            if word == "wrong" { p.wrongs(n, [l.clone() for l in given if !p.of_asked(route, l.name)], r)? }
+            if word == "wrong" { p.wrongs(n, [l.clone() for l in given if !p.of_asked(route, l.name) || route.at.contains("{${l.name}}")], r)? }
             continue
         }
         if bs.code.listed(" answer reply missing go ", word) {
@@ -418,7 +438,6 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
         match word {
             "check" => {
                 if within != .Route { fail bs.code.wrong(at, "`check` stands in the route itself") }
-                if done { fail bs.code.wrong(at, "a check comes before anything is done") }
                 let .Name(s) = p.f.c.slot(n, 0) else { continue }
                 let _ = p.asked(route, p.f.c.tree.text(s), s.a)?
                 // One of the same field is only tried where those before it held.
@@ -428,18 +447,17 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
                     if p.f.c.slot(x, 0) is .Name(o) && p.f.c.tree.text(o) == p.f.c.tree.text(s) { inner = p.f.c.known(checks[j], inner) }
                 }
                 let e = p.f.c.exp_slot(n, 1)
-                // One check after it may fail, and what this did would stand.
-                if p.changes(e) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "a check asks and changes nothing, as another beside it may fail: do this after the checks") }
                 p.f.c.check(e, inner)?
                 p.f.c.condition(e)?
                 p.f.c.check(p.f.c.exp_slot(n, 2), inner)?
                 p.f.c.fits(p.f.c.exp_slot(n, 2), bs.code.TEXT)?
+                if alone { done = true }
                 checks.push(e)
             }
-            "limit" => {
+            "allow" => {
                 if route.by == "get" { fail bs.code.wrong(at, "how often is counted, and a `get` changes nothing") }
-                if within != .Route { fail bs.code.wrong(at, "`limit` stands in the route itself") }
-                for j in 0..i { if !bs.code.listed("$APART for limit ", p.f.c.word(p.f.c.tree.ids[first + j])) { fail bs.code.wrong(at, "`limit` is said first, before what it limits") } }
+                if within != .Route { fail bs.code.wrong(at, "`allow` stands in the route itself") }
+                for j in 0..i { if !bs.code.listed("$APART for allow ", p.f.c.word(p.f.c.tree.ids[first + j])) { fail bs.code.wrong(at, "`allow` is said first, before what it is about") } }
                 let .Name(s) = p.f.c.slot(n, 3) else { continue }
                 let _ = p.asked(route, p.f.c.tree.text(s), s.a)?
                 if p.f.c.slot(n, 2) is .Exp(e) {
@@ -479,6 +497,27 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
         }
     }
     answered
+}
+
+/// Whether this is a check that changes something, which is tried by itself: another beside it might fail.
+fn Routes.alone(p: Routes, n: u64) -> bool { p.f.c.word(n) == "check" && p.changes(p.f.c.exp_slot(n, 1)) }
+
+/// Whether a step changes anything, however deep in it.
+fn Routes.does(p: Routes, n: u64) -> bool {
+    let (from, to) = (p.f.c.tree.nodes[n].word.a, p.f.c.tree.nodes[n].end)
+    p.f.c.tree.exps.any({ e => e.ex is .Do(_) && e.at.a >= from && e.at.b <= to }) || p.f.c.tree.nodes.any({ x => x.word.a >= from && x.end <= to && bs.code.listed(" to signin signout ", p.f.c.tree.text(x.word)) })
+}
+
+/// The first step of a route that changes something, when a check stands after it: what is done from there on is undone
+/// when that fails.
+fn Routes.undoes(p: Routes, first: u64, count: u64) -> Option<u64> {
+    for i in 0..count {
+        let n = p.f.c.tree.ids[first + i]
+        if bs.code.listed(APART, p.f.c.word(n)) || !p.does(n) { continue }
+        for j in i + 1..count { if p.f.c.word(p.f.c.tree.ids[first + j]) == "check" { return .Some(n) } }
+        return .None
+    }
+    .None
 }
 
 /// Whether a value calls a change, however deep in it.
@@ -543,9 +582,15 @@ fn Routes.shown_again(p: Routes, name: str, at: u64, given: bs.Value, scope: Vec
     for k in 0..count {
         let a = p.f.c.tree.attrs[first + k]
         let said = p.f.c.tree.text(a.name)
-        if said != "typed" && said != "wrong" || p.f.c.path(a.value) != said || p.f.c.pieces[i].params.any({ x => x.name == said }) { continue }
+        if said != "typed" && said != "wrong" || p.f.c.path(a.value) != said { continue }
         let .Some(l) = scope.find({ x => x.name == said }) else { continue }
         let .Record(r) = p.f.c.tys[l.ty] else { continue }
+        if p.f.c.pieces[i].params.find({ x => x.name == said }) is .Some(x) {
+            if p.f.c.tys[p.f.c.base(x.ty)] is .Record(w) && p.f.c.records[w].fields.find({ f => !p.f.c.records[r].fields.any({ g => g.name == f.name }) }) is .Some(f) {
+                fail bs.code.wrong(at, "`$name` takes `$said: ${p.f.c.ty_name(x.ty)}`, which has `${f.name}`, and that is not asked here")
+            }
+            continue
+        }
         let fields: Vec<str> = ["${f.name}: text?" for f in p.f.c.records[r].fields]
         fail bs.code.wrong(at, "when something is wrong `$name` is shown again, with what was typed and what is wrong with it: have it take `typed: ${name}Said?, wrong: ${name}Said?`, with `type ${name}Said { ${std.text.join(fields, "  ")} }`")
     }
@@ -595,7 +640,8 @@ fn Routes.answers(mut p: Routes, n: u64, scope: Vec<bs.code.Local>) fails { bs.P
 
 /// What a route's steps are written into. `turn` is what goes no further: out of it, or on to the next of a list.
 /// `sets` when it signs somebody in or out, which the browser is told with the answer.
-struct Steps { out: str = "", r: bs.integration.Flow, turn: str, code: str = "200", sets: bool = false }
+/// From the step `undoes` on, what is done is undone when a check fails.
+struct Steps { out: str = "", r: bs.integration.Flow, turn: str, code: str = "200", sets: bool = false, undoes: Option<u64> = .None, begun: bool = false }
 
 /// An answer, as it is given back.
 fn Steps.back(w: Steps, answer: str) -> str { if w.sets { "return bs.web.with(set_, $answer)" } else { "return $answer" } }
@@ -605,12 +651,17 @@ fn Routes.write_steps(p: Routes, mut w: Steps, first: u64, count: u64, pad: str)
         let n = p.f.c.tree.ids[first + i]
         let word = p.f.c.word(n)
         if bs.code.listed(APART, word) { continue }
+        if w.undoes == .Some(n) {
+            w.begun = true
+            w.out.push("${pad}let _ = bs.data.run(\"SAVEPOINT done_\", [])?\n")
+        }
         if word == "check" {
             // Written with the first of those it stands with.
-            if i > 0 && p.f.c.word(p.f.c.tree.ids[first + i - 1]) == "check" { continue }
+            let before = if i > 0 { p.f.c.tree.ids[first + i - 1] } else { n }
+            if i > 0 && p.f.c.word(before) == "check" && !p.alone(before) && !p.alone(n) { continue }
             let all: Vec<u64> = []
             for j in i..count {
-                if p.f.c.word(p.f.c.tree.ids[first + j]) != "check" { break }
+                if p.f.c.word(p.f.c.tree.ids[first + j]) != "check" || j > i && (p.alone(n) || p.alone(p.f.c.tree.ids[first + j])) { break }
                 all.push(p.f.c.tree.ids[first + j])
             }
             p.write_checks(mut w, all, pad)
@@ -623,7 +674,7 @@ fn Routes.write_steps(p: Routes, mut w: Steps, first: u64, count: u64, pad: str)
                 if p.allows(w.r) != .Some(e) && p.who is .Some(who) && p.f.c.path(e) != who.name { w.out.push("${pad}if !(${p.f.c.condition_of(e)}) { return bs.web.plain(403, \"This is not yours to use.\") }\n") }
             }
             "signin" => if p.who is .Some(who) { w.out.push("${pad}set_ = bs.web.enter(ask_, ${p.f.c.value(p.f.c.exp_slot(n, 0), .Lent)}, ${who.long})?\n${if p.limits(w.r).is_empty() { "" } else { "${pad}bs.web.forgive(tried_)?\n" }}") },
-            "limit" => {
+            "allow" => {
                 let .Name(s) = p.f.c.slot(n, 3) else { continue }
                 let by = if p.f.c.slot(n, 2) is .Exp(e) { p.f.c.as_text(e) } else { "\"\"" }
                 let say = if p.f.c.slot(n, 4) is .Exp(e) { p.f.c.value(e, .Kept) } else { "\"Too many tries. Wait a while, and try again.\"" }
@@ -681,10 +732,10 @@ fn Routes.write_checks(p: Routes, mut w: Steps, all: Vec<u64>, pad: str) {
         w.out.push(after)
     }
     let turn = if p.has_wrong(w.r) { "${w.r.name}_wrong_(ask_, bad_, message_, 422${p.me()})?" } else { "bs.web.told(ask_, bad_)" }
-    w.out.push("${pad}if !bad_.is_empty() { return $turn }\n")
+    w.out.push("${pad}if !bad_.is_empty() {\n${if w.begun { "${pad}    let _ = bs.data.run(\"ROLLBACK TO done_\", [])?\n" } else { "" }}${pad}    return $turn\n$pad}\n")
     for n in all {
         let e = p.f.c.exp_slot(n, 1)
-        if !p.f.c.bound[e].is_empty() { w.out.push("${p.f.c.mark(p.f.c.tree.nodes[n].word.a)}${pad}let .Some(${p.f.c.bound[e]}) = ${p.f.c.value(e, .Kept)} else { return $turn }\n") }
+        if !p.f.c.binds(e).is_empty() { w.out.push("${p.f.c.mark(p.f.c.tree.nodes[n].word.a)}${p.f.c.bindings(e, "return $turn", pad)}") }
     }
 }
 
@@ -735,7 +786,10 @@ fn Routes.write_wrong(p: Routes, r: bs.integration.Flow, n: u64, needs: str) -> 
     let .Nodes { first, count } = p.f.c.slot(n, 0) else { return "" }
     let said: Vec<str> = []
     let why: Vec<str> = []
+    let parts = ""
     for f in p.f.c.records[x].fields {
+        // What is in the address is right, or this would be the address of nothing.
+        if r.at.contains("{${f.name}}") { parts.push("    let ${p.f.c.local(f.name)} = ${p.read_field(f)}\n") }
         said.push("${bs.code.blood_name(f.name)}: ask_.text(\"${f.name}\") ?? \"\"")
         why.push("${bs.code.blood_name(f.name)}: bs.web.why(bad_, \"${f.name}\")")
     }
@@ -747,7 +801,7 @@ fn Routes.write_wrong(p: Routes, r: bs.integration.Flow, n: u64, needs: str) -> 
         me = ", ${p.f.c.local(who.name)}: ${if open { "Option<${p.f.c.blood_ty(who.of)}>" } else { p.f.c.blood_ty(who.of) }}"
     }
     let out = "\n${p.f.c.mark(p.f.c.tree.nodes[n].word.a)}priv fn ${r.name}_wrong_(ask_: bs.web.Ask, bad_: Vec<bs.web.Wrong>, message_: bs.route.Message, code_: i64$me) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n"
-    out.push("    let ${p.f.c.local("typed")} = ${wrongs_type(r.name, "typed")} { ${std.text.join(said, ", ")} }\n    let ${p.f.c.local("wrong")} = ${wrongs_type(r.name, "wrong")} { ${std.text.join(why, ", ")} }\n${if w.out.contains(bs.integration.NEXT) { "    let out_ = message_.sending()\n" } else { "" }}${w.out}}\n")
+    out.push("$parts    let ${p.f.c.local("typed")} = ${wrongs_type(r.name, "typed")} { ${std.text.join(said, ", ")} }\n    let ${p.f.c.local("wrong")} = ${wrongs_type(r.name, "wrong")} { ${std.text.join(why, ", ")} }\n${if w.out.contains(bs.integration.NEXT) { "    let out_ = message_.sending()\n" } else { "" }}${w.out}}\n")
     out
 }
 
@@ -802,7 +856,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
 
     for r in p.f.flows {
         let .Nodes { first, count } = p.f.c.slot(r.node, 1) else { continue }
-        let w = Steps { r: r.clone(), turn: "return", sets: p.signs(first, count) }
+        let w = Steps { r: r.clone(), turn: "return", sets: p.signs(first, count), undoes: p.undoes(first, count) }
         p.write_steps(mut w, first, count, "    ")
         let at = p.f.c.mark(p.f.c.tree.nodes[r.node].word.a)
         let read = ""

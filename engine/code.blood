@@ -143,9 +143,10 @@ pub struct Code {
     roots: Vec<str> = ["std", "bs", "sql", "http"]
 }
 
-/// Those about days and times. A value may go by one of these names as well, `day` being what many a value is.
+/// Those about days and times.
 const DATED: str = " now today day days format "
-pub const BUILTINS: str = " len join fixed group has starts trim now today day days format "
+pub const BUILTINS: str = " len join fixed round min max group has starts trim now today day days format "
+const STD: str = "std"
 pub fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
 priv const BLOOD_WORDS: str = " _ all as assert break buf bundle catch const continue copy default defer dyn else ensures enum errdefer extern fail fails false fn for fork from if impl in is layer let linear loop match move mut namespace needs priv prop provide pub quote race race_ok recur region requires return scope self service shareable simd struct test trait true try type view where while with_timeout async await and or not use static unsafe package "
@@ -319,6 +320,17 @@ pub fn Code.span(p: Code, e: u64) -> u64 fails { bs.Problem } {
     fail wrong(x.at.a, "how long is written with no quotes: 30s, 10m, 1h or 1d")
 }
 
+/// How long: `10m`, or so many times that, `n * 1m`.
+pub struct Far { ms: u64, times: Option<u64> = .None }
+
+pub fn Code.far(p: Code, e: u64) -> Option<Far> {
+    if p.tree.long(e) { return if (try p.span(e)) is .Ok(ms) { .Some(Far { ms }) } else { Option<Far>.None } }
+    let .Two { op, a, b } = p.tree.exps[e].ex else { return Option<Far>.None }
+    if op != .Mul { return Option<Far>.None }
+    let (one, times) = if p.tree.long(b) { (b, a) } else { (a, b) }
+    if p.tree.long(one) && !p.tree.long(times) && (try p.span(one)) is .Ok(ms) { .Some(Far { ms, times: .Some(times) }) } else { Option<Far>.None }
+}
+
 /// What a function reaches by, when slot `i` of `n` says so: `post.Mailer`, or several with commas between.
 pub fn Code.needs_text(p: Code, n: u64, i: u64) -> str fails { bs.Problem } {
     let .Exp(e) = p.slot(n, i) else { return "" }
@@ -412,8 +424,9 @@ priv fn Code.root(mut p: Code, path: str) {
     if !one.is_empty() && !p.roots.contains(one) { p.roots.push(one) }
 }
 
-/// What Blood calls a value that has a name here. A name that ends in `_` is never one of the source's own.
-pub fn Code.local(p: Code, name: str) -> str { if p.roots.contains(name) { "${name}_v_" } else { blood_name(name) } }
+/// What Blood calls a value that has a name here. A name that ends in `_` is never one of the source's own, so a value may be
+/// called what a function is.
+pub fn Code.local(p: Code, name: str) -> str { if p.roots.contains(name) || p.tree.top.any({ n => p.slot(n, 0) is .Name(s) && p.tree.text(s) == name }) { "${name}_v_" } else { blood_name(name) } }
 
 /// Takes the functions written here, their bodies not yet read: they may call what the language's own words make.
 pub fn Code.functions(mut p: Code) fails { bs.Problem } {
@@ -462,7 +475,7 @@ pub fn Code.add_func(mut p: Code, s: bs.Span, move f: Func) fails { bs.Problem }
         p.funcs[i].mine = true
         return
     }
-    if p.func(f.name).is_some() || is_builtin(f.name) { fail wrong(s.a, "there is already a function `${f.name}`${p.whose(f.name)}") }
+    if p.func(f.name).is_some() { fail wrong(s.a, "there is already a function `${f.name}`${p.whose(f.name)}") }
     for x in f.params { if p.unseen(x.ty) { fail wrong(s.a, "a function takes no `${p.ty_name(p.base(x.ty))}`") } }
     f.at = s.a
     p.funcs.push(move f)
@@ -479,7 +492,6 @@ pub fn Code.type_name(p: Code, s: bs.Span) -> str fails { bs.Problem } {
 
 /// Whose the function of that name is, for whoever would give it to something else.
 pub fn Code.whose(p: Code, name: str) -> str {
-    if is_builtin(name) { return ", which every file has" }
     let .Some(i) = p.func(name) else { return "" }
     if p.funcs[i].mine && p.funcs[i].at > 0 { ", on line ${p.line(p.funcs[i].at)}" } else { from_of(p.funcs[i].path) }
 }
@@ -587,15 +599,16 @@ priv fn Code.carry(mut p: Code, from: Code, t: u64, to: Vec<u64>) -> u64 {
 pub fn Code.scope_of(p: Code, params: Vec<Field>, at: u64) -> Vec<Local> fails { bs.Problem } {
     let out: Vec<Local> = []
     for x in params {
-        if p.taken(x.name) { fail wrong(at, "`${x.name}` is already a function${p.whose(x.name)}") }
         out.push(Local { name: x.name.clone(), ty: x.ty, place: p.local(x.name) })
     }
     out
 }
 
-/// Whether a value may not be called this. What reaches outside is always called by its file's name too, so
-/// a name may be both what is asked and what it answered.
-pub fn Code.taken(p: Code, name: str) -> bool { if p.func(name) is .Some(f) { !p.funcs[f].acts() || p.funcs[f].path.is_empty() } else { is_builtin(name) && !listed(DATED, name) } }
+/// Whether a call is of one of the functions every file has, once it is typed.
+pub fn Code.is_std(p: Code, e: u64) -> bool { p.place[e] == STD }
+
+/// The same of a name, where nothing is typed. One of the file's own goes before it.
+pub fn Code.builtin(p: Code, name: str) -> bool { is_builtin(name) && p.func(name) is .None }
 
 /// Whether record `r` holds `goal` without a list between them, which has no size.
 priv fn Code.holds(p: Code, r: u64, goal: u64, depth: u64) -> bool {
@@ -713,10 +726,16 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
         }
         .Two { op, a, b } => {
             p.check(a, scope)?
-            p.check(b, scope)?
+            if (op is .Add | .Sub) && p.far(b) is .Some(f) && f.times is .Some(n) {
+                p.check(n, scope)?
+                p.fits(n, INT)?
+                return p.is(e, p.moved(op, a, b)?)
+            }
+            // What the first asks is there is there for the second.
+            if op is .And | .Or { p.condition(a)? }
+            p.check(b, if op == .And { p.known(a, scope) } else if op == .Or { p.known_not(a, scope) } else { scope.clone() })?
             match op {
                 .And | .Or => {
-                    p.condition(a)?
                     p.condition(b)?
                     BOOL
                 }
@@ -728,7 +747,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                 }
                 .Eq | .Ne => {
                     let t = p.same(a, b)?
-                    if !p.simple(t) { fail wrong(at, "only texts, numbers and bools are compared, and this is ${p.ty_name(t)}${if p.is_maybe(t) { ": say what stands in with `??`" } else { "" }}") }
+                    if !p.simple(p.base(t)) { fail wrong(at, "only texts, numbers and bools are compared, and this is ${p.ty_name(t)}") }
                     BOOL
                 }
                 .Lt | .Le | .Gt | .Ge => {
@@ -752,6 +771,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                 }
                 _ => {
                     if p.dated(p.base(p.ty[a])) || p.dated(p.base(p.ty[b])) || (p.tree.long(b) && op != .Mul) { return p.is(e, p.moved(op, a, b)?) }
+                    if p.far(e).is_some() { fail wrong(at, "how long is added to a day or a time: `at + minutes * 1m`") }
                     if p.ty[a] == TEXT || p.ty[b] == TEXT { fail wrong(at, "texts are put together in one: \"{a} {b}\"") }
                     p.number(a)?
                     p.number(b)?
@@ -793,16 +813,16 @@ priv fn Code.moved(p: Code, op: bs.Op, a: u64, b: u64) -> u64 fails { bs.Problem
     let at = p.tree.exps[b].at.a
     let t = p.ty[a]
     if op == .Sub && p.dated(t) && p.dated(p.ty[b]) { fail wrong(at, "how many days lie between two is `days(from, to)`${if t == DAY && p.ty[b] == DAY { "" } else { ", and the day a time is on is `day(…)`" }}") }
-    if !(op is .Add | .Sub) || !p.dated(t) || !p.tree.long(b) {
+    if !(op is .Add | .Sub) || !p.dated(t) || p.far(b) is .None {
         if p.is_maybe(t) { fail wrong(p.tree.exps[a].at.a, "this may be missing, and is ${p.ty_name(t)}: say what stands in with `??`") }
         fail wrong(at, "a day or a time is moved by how long, which stands after it: `today() + 7d`, `now() - 30m`")
     }
-    if t == DAY && p.span(b)? % 86400000 != 0 { fail wrong(at, "a day is moved by whole days, and `${p.tree.text(p.tree.exps[b].at)}` is not that") }
+    if t == DAY && p.far(b) is .Some(f) && f.ms % 86400000 != 0 { fail wrong(at, "a day is moved by whole days, and `${p.tree.text(p.tree.exps[b].at)}` is not that") }
     t
 }
 
 /// How many values one of `BUILTINS` takes.
-pub fn takes(name: str) -> u64 { if name == "now" || name == "today" { 0 } else if name == "len" || name == "group" || name == "trim" || name == "day" { 1 } else { 2 } }
+pub fn takes(name: str) -> u64 { if name == "now" || name == "today" { 0 } else if name == "len" || name == "group" || name == "trim" || name == "day" || name == "round" { 1 } else { 2 } }
 
 fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
     let known: Vec<str> = [x.name.clone() for x in p.funcs]
@@ -811,7 +831,10 @@ fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
         "length" | "size" | "count" | "strlen" => "write `len(x)`",
         "contains" | "includes" => "write `has(whole, part)`",
         "startsWith" | "starts_with" | "startswith" => "write `starts(whole, part)`",
-        "round" | "toFixed" => "write `fixed(n, 2)`, which gives a text",
+        "toFixed" => "write `fixed(n, 2)`, which gives a text, or `round(n)`, which gives an int",
+        "int" | "floor" | "ceil" | "trunc" | "parseInt" | "toInt" | "percent" => "write `round(n)`, as in `round(sum * 10 / 100)`",
+        "abs" => "write `max(n, -n)`",
+        "minutes" | "hours" | "seconds" | "interval" | "duration" => "how long is a number of them: `at + n * 1m`",
         "strip" => "write `trim(x)`",
         "concat" | "str" | "string" | "format" | "toString" => "texts are put together in one: \"{a} {b}\"",
         _ => p.lang.elsewhere(name),
@@ -824,7 +847,7 @@ pub fn Code.done(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
     let at = p.tree.exps[e].at.a
     if !(p.tree.exps[e].ex is .Call { .. }) { fail wrong(at, "after `do` comes a call, as in `do pay(id)`") }
     let name = p.tree.text(p.tree.exps[e].at)
-    if is_builtin(name) || p.func(name) is .Some(f) && p.funcs[f].effect != .Changes && !p.funcs[f].far { fail wrong(at, "`do` is for what changes something, and `$name` changes nothing") }
+    if p.builtin(name) || p.func(name) is .Some(f) && p.funcs[f].effect != .Changes && !p.funcs[f].far { fail wrong(at, "`do` is for what changes something, and `$name` changes nothing") }
     p.doing = true
     p.check(e, scope)?
     p.doing = false
@@ -840,7 +863,11 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
     let doing = p.doing
     p.doing = false
     for i in 0..count { p.check(p.tree.ids[first + i], scope)? }
-    if is_builtin(name) {
+    // One of the file's own goes before it, but for a call that could not be of that one: a change without its `do`, or what
+    // reaches outside from where nothing may.
+    let mine = p.func(name) is .Some(f) && !(p.funcs[f].effect == .Changes && !doing) && !(p.funcs[f].acts() && p.may == .None)
+    if is_builtin(name) && !mine {
+        p.place[e] = STD
         let wants = takes(name)
         if count != wants { fail wrong(at, "`$name` takes ${if wants == 0 { "nothing" } else { "$wants" }}, and this gives $count") }
         if listed(DATED, name) { return p.check_dated(at, name, first)? }
@@ -848,6 +875,15 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
         if name == "len" {
             if p.ty[a] != TEXT && !(p.tys[p.ty[a]] is .List(_)) { fail wrong(at, "`len` counts a list, or the characters of a text, and this is ${p.ty_name(p.ty[a])}") }
             return INT
+        }
+        if name == "round" {
+            p.number(a)?
+            return INT
+        }
+        if name == "min" || name == "max" {
+            let other = p.tree.ids[first + 1]
+            for x in [a, other] { if !p.dated(p.ty[x]) { p.number(x)? } }
+            return p.same(a, other)?
         }
         if name == "group" {
             p.fits(a, INT)?
@@ -989,6 +1025,29 @@ priv fn Code.same(p: Code, a: u64, b: u64) -> u64 fails { bs.Problem } {
     fail wrong(p.tree.exps[b].at.a, "this is ${p.ty_name(p.ty[b])}, and what it is set against is ${p.ty_name(p.ty[a])}${p.as_day(b, p.base(p.ty[a]))}${p.as_day(a, p.base(p.ty[b]))}")
 }
 
+/// The scope where `when` does not hold: after `!x`, and after each of `!x || !y`, that is there.
+fn Code.known_not(mut p: Code, when: u64, scope: Vec<Local>) -> Vec<Local> {
+    match p.tree.exps[when].ex {
+        .Not(of) => p.known(of, scope),
+        .Two { op, a, b } if op == .Or => p.known_not(b, p.known_not(a, scope)),
+        _ => scope.clone(),
+    }
+}
+
+/// What a condition binds in Blood where it holds, or with `not` where it does not, in the order it asks.
+pub fn Code.binds(p: Code, e: u64, not: bool = false) -> Vec<u64> {
+    if !not && !p.bound[e].is_empty() { return [e] }
+    match p.tree.exps[e].ex {
+        .Not(of) if not => p.binds(of),
+        .Two { op, a, b } if op == (if not { bs.Op.Or } else { bs.Op.And }) => {
+            let out = p.binds(a, not)
+            for x in p.binds(b, not) { out.push(x) }
+            out
+        }
+        _ => [],
+    }
+}
+
 pub fn Code.piece(p: Code, role: str, name: str) -> Option<u64> { p.pieces.find_index({ x => x.name == name && x.role == role }) }
 
 /// Types what a piece is given by name at `slot`. `at` is where it is named.
@@ -1016,6 +1075,7 @@ pub fn Code.check_given(mut p: Code, role: str, name: str, at: u64, slot: bs.Val
 
 /// The scope where `when` holds: an optional value it names is there, under a name of its own.
 pub fn Code.known(mut p: Code, when: u64, scope: Vec<Local>) -> Vec<Local> {
+    if p.tree.exps[when].ex is .Two { op, a, b } && op == .And { return p.known(b, p.known(a, scope)) }
     let inner = scope.clone()
     let path = p.path(when)
     if p.is_maybe(p.ty[when]) && !path.is_empty() {

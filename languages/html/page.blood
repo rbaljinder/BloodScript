@@ -161,7 +161,7 @@ pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
     if n == "contentEditable" || n == "spellCheck" || n == "draggable" || n == "focusable" || n.starts_with("data-") || n.starts_with("aria-") { return .Said(n) }
     if n == "cols" || n == "rows" || n == "size" || n == "span" { return .Count(n) }
     if n == "rowSpan" || n == "start" { return .Number(n) }
-    if tag == "option" && n == "selected" { fail Refused { say: "which one is chosen is said where they stand: `select value=…`" } }
+    if tag == "option" && n == "selected" { return .Flag(n) }
     if tag == "select" && n == "multiple" { fail Refused { say: "a page does not draw a `select` that takes several yet" } }
     if tag == "img" && (n == "integrity" || n == "type") { fail Refused { say: "an image has no `$n`" } }
     if bs.code.listed(DASHED, n) { return .Text(dashed(n)) }
@@ -197,7 +197,6 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
             let .Name(s) = p.c.slot(n, i) else { continue }
             let name = p.c.tree.text(s)
             p.c.plain_name(name, s.a)?
-            if p.c.taken(name) { fail bs.code.wrong(s.a, "`$name` is already a function${p.c.whose(name)}") }
             inner.push(bs.code.Local { name: name.clone(), ty: if i == 0 { of } else { bs.code.INT }, place: p.c.local(name) })
         }
         if p.c.slot(n, 3) is .Exp(k) {
@@ -210,6 +209,11 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         if bs.code.big(tag) { p.check_component(n, tag, scope)? } else { p.check_element(n, tag, scope)? }
         if p.c.slot(n, 1) is .Nodes { first, count } { p.check_nodes(first, count, scope)? }
     }
+}
+
+/// What a `textarea` holds, said inside it as HTML has it: `textarea { = about }`.
+fn Page.area(p: Page, n: u64) -> Option<u64> {
+    if p.c.slot(n, 1) is .Nodes { first, count } && count == 1 && p.c.word(p.c.tree.ids[first]) == "=" { .Some(p.c.exp_slot(p.c.tree.ids[first], 0)) } else { Option<u64>.None }
 }
 
 fn Page.check_component(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
@@ -256,7 +260,10 @@ fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) 
         }
         given.push(name)
     }
-    if tag == "textarea" && !(p.c.slot(n, 1) is .Missing) { fail bs.code.wrong(at, "what a `textarea` holds is its `value`") }
+    if tag == "textarea" && !(p.c.slot(n, 1) is .Missing) {
+        if p.area(n) is .None { fail bs.code.wrong(at, "a `textarea` holds one text: `textarea { = about }`, or as its `value`") }
+        if given.contains("value") { fail bs.code.wrong(at, "what a `textarea` holds is said twice") }
+    }
     if tag == "option" {
         let told = false
         for i in 0..count {

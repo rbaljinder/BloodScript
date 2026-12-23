@@ -12,7 +12,7 @@ post "/hire" (email: text, password: text) for anyone {
 }
 
 post "/sign-in" (email: text, password: text) for anyone {
-  limit 3 per 1h by email on email
+  allow 3 per 1h by email on email
   let found = by_email(email)
   check password: matches(password, found?.secret) else "No."
   check password: found else "No."
@@ -22,12 +22,12 @@ post "/sign-in" (email: text, password: text) for anyone {
 
 // By who they are, and with nothing said of a form.
 post "/change" (old: text, new: text) for me {
-  limit 2 per 1h by me.id on old else "Later."
+  allow 2 per 1h by me.id on old else "Later."
   given matches(old, me.secret)
   reply "changed"
 }
 
 post "/note" (says: text) for anyone {
-  limit 20 per 1s by "everybody" on says else "Not so fast."
+  allow 20 per 1s by "everybody" on says else "Not so fast."
   reply len(says)
 }

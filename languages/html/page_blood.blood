@@ -311,6 +311,7 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
     d.text = .No
     // What a `select` or a `textarea` holds is no attribute in HTML: it is the option that is chosen, or the text inside.
     let held: Option<u64> = .None
+    let chosen = "false"
     if p.c.slot(n, 0) is .Attrs { first, count } {
         let mine = p.ordered(tag, first, count)
         let styled = false
@@ -318,6 +319,10 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
             if p.c.tree.text(a.name) == "value" {
                 held = .Some(a.value)
                 if tag == "select" || tag == "textarea" { continue }
+            }
+            if tag == "option" && p.c.tree.text(a.name) == "selected" {
+                chosen = p.c.value(a.value, .Lent)
+                continue
             }
             let rule = attr_rule(tag, p.c.tree.text(a.name)) ?? AttrRule.Handler
             if rule is .Handler { continue }
@@ -343,13 +348,14 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
     }
     if tag == "option" && held is .Some(e) {
         d.flush()
-        d.line("o_.option(${if p.c.dated(p.c.ty[e]) { machine(p.c.ty[e], p.c.value(e, .Lent), tag) } else { p.c.as_text(e) }})")
+        d.line("o_.option(${if p.c.dated(p.c.ty[e]) { machine(p.c.ty[e], p.c.value(e, .Lent), tag) } else { p.c.as_text(e) }}, $chosen)")
     }
     d.pend.push(">")
     if tag == "picture" {
         d.flush()
         d.line("o_.quiet += 1")
     }
+    if tag == "textarea" && p.area(n) is .Some(e) { held = .Some(e) }
     if (tag == "select" || tag == "textarea") && held is .Some(e) {
         d.flush()
         let maybe = p.c.is_maybe(p.c.ty[e])
@@ -359,7 +365,7 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
         let line = "o_.${if tag == "select" { "choose" } else { "area" }}($said)"
         d.line(if maybe { "if ${p.c.value(e, .Lent)} is .Some(some${e}_) { $line }" } else { line })
     }
-    if p.c.slot(n, 1) is .Nodes { first, count } { p.draw_all(mut d, first, count) }
+    if tag != "textarea" && p.c.slot(n, 1) is .Nodes { first, count } { p.draw_all(mut d, first, count) }
     if tag == "picture" {
         d.flush()
         d.line("o_.quiet -= 1")

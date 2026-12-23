@@ -19,7 +19,7 @@ namespace bs.bloodwork
 /// What another file gives that is served whole. Its marks are its calls, `add join`, and its param what it is of.
 const RESOURCE: str = "resource"
 
-/// The word that serves one. What it serves is a name, where the files of a folder are a text.
+/// The word that serves one.
 const SERVES: str = "serve"
 
 /// The resource that a line serves, if it does.

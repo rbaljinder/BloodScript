@@ -64,6 +64,14 @@ pub fn fixed(n: f64, digits: u64) -> str {
     std.text.fmt_f64_fixed(if n == 0.0 { 0.0 } else { n }, digits)
 }
 
+/// The whole number nearest to `n`, and of two as near the one further from nothing: `round(2.5)` is 3 and `round(-2.5)` is -3.
+pub fn round(n: f64) -> i64 {
+    if n.is_nan() { return 0 }
+    if n.abs() >= 9007199254740992.0 { return if n < 0.0 { -9007199254740992 } else { 9007199254740992 } }
+    let whole = n.trunc()
+    whole.to_i64() + if (n - whole).abs() < 0.5 { 0i64 } else if n < 0.0 { -1i64 } else { 1i64 }
+}
+
 /// How many characters a text has, and not its bytes: `naïve` has five.
 pub fn length(s: str) -> i64 {
     let n: i64 = 0

@@ -48,8 +48,8 @@ pub fn Flows.write_step(p: Flows, n: u64, r: Flow, stop: str, pad: str) -> str {
         "let" => if p.c.slot(n, 0) is .Name(s) { "${pad}let ${p.c.local(p.c.tree.text(s))} = ${p.c.value(p.c.exp_slot(n, 1), .Kept)}\n" } else { "" },
         "given" => {
             let e = p.c.exp_slot(n, 1)
-            let name = if p.c.slot(n, 0) is .Name(s) { p.c.local(p.c.tree.text(s)) } else { p.c.bound[e].clone() }
-            if name.is_empty() { "${pad}if !(${p.c.condition_of(e)}) { $stop }\n" } else { "${pad}let .Some($name) = ${p.c.value(e, .Kept)} else { $stop }\n" }
+            if p.c.slot(n, 0) is .Name(s) { return "${pad}let .Some(${p.c.local(p.c.tree.text(s))}) = ${p.c.value(e, .Kept)} else { $stop }\n" }
+            "${if p.c.bound[e].is_empty() { "${pad}if !(${p.c.condition_of(e)}) { $stop }\n" } else { "" }}${p.c.bindings(e, stop, pad)}"
         }
         "do" => "${pad}let _ = ${p.c.value(p.c.exp_slot(n, 0), .Lent)}\n",
         "log" => "${pad}let log_ = ${p.c.value(p.c.exp_slot(n, 0), .Lent)}\n${pad}std.sys.Stdio.eprintln(\"${r.name} $${message_.correlation}: $${log_}\")\n",

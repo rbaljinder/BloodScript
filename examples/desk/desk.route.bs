@@ -4,7 +4,7 @@ import "staff.model.bs"
 import "rooms.page.bs"
 import "after.flow.bs"
 
-serve "public" at "/assets"
+files "public" at "/assets"
 style "/assets/site.css"
 
 // ── What anybody may do ──
@@ -29,7 +29,7 @@ form "/call" "Ask for a call" (phone: text) for anyone -> CallbackForm action="/
 session me from person at "/sign-in"
 
 form "/sign-in" "Sign in" (email: text, password: text) for anyone -> SignIn {
-  limit 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
+  allow 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
   let found = by_email(email)
   // The same words whether it is the address or the password, so neither says who works here.
   check password: matches(password, found?.secret) else "That is not the address and password of anybody here."

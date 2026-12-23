@@ -611,7 +611,8 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
         found = lang.rule(group, "=")
         if found.is_some() && t.kind != .Text { p.pos += 1 }
     } else if t.kind == .Word {
-        found = lang.rule(group, p.said())
+        // Where every line is a name and a mark, `by: Person` is about something called `by`.
+        found = if p.marked(lang, group) { Option<u64>.None } else { lang.rule(group, p.said()) }
         if found.is_some() {
             p.pos += 1
         } else {
@@ -635,7 +636,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
     while i < count {
         match lang.rules[r].parts[i] {
             .Open(past) => {
-                if !p.starts(lang.rules[r], i + 1) { i = past - 1 }
+                if !p.starts(lang.rules[r], i + 1) || p.marked(lang, group) { i = past - 1 }
                 after_word = false
             }
             .Close => {}
@@ -665,6 +666,14 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
     p.tree.nodes.push(Node { word, rule: r, first, end: p.toks[p.pos - 1].at.b })
     p.depth -= 1
     p.tree.nodes.len() - 1
+}
+
+/// Whether the next line of a block of `name: …` or `name = …` starts here, whatever the name is.
+priv fn Parser.marked(p: Parser, lang: Language, group: str) -> bool {
+    if p.peek().kind != .Word || !lang.pairs(group) { return false }
+    let .Some(r) = lang.rule(group, "_") else { return false }
+    let next = p.toks[p.pos + 1]
+    lang.rules[r].parts[0] is .Literal(mark) && next.kind != .Text && p.tree.src[next.at.a..next.at.b] == mark
 }
 
 pub fn Language.rule(lang: Language, group: str, word: str) -> Option<u64> {

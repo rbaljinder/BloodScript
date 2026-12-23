@@ -1,0 +1,33 @@
+// What newcomers wrote in their first hour, kept working: names of their own, lengths of time from a column, and
+// values that may be missing held to each other.
+table Person { name: text  email: text unique  secret: secret  staff: bool }
+table Event {
+  title: text
+  starts: time
+  minutes: int
+  left: int
+  about: text?
+  by: Person
+  tone: text?
+}
+table Pass { event: Event  name: text  code: text  used: time? }
+
+query person(id: int) -> Person? { from Person  where Person.id == id }
+query by_email(email: text) -> Person? { from Person  where Person.email == email }
+query event(id: int) -> Event? { from Event  where Event.id == id }
+// Those not yet over, and with a tone only those that have it.
+query running(at: time, tone: text?) -> [Event] { from Event  where starts + minutes * 1m > at && (!tone || Event.tone == tone)  sort starts }
+query toned(tone: text?) -> [Event] { from Event  where Event.tone == tone }
+query other(tone: text?) -> [Event] { from Event  where !(Event.tone == tone) && Event.tone != "loud" }
+query passes(event: int) -> int { from Pass  where Pass.event.id == event  count }
+query thirds(most: int) -> [Event] { from Event  where round(left / 3) == most || min(left, minutes) == most }
+
+change hire(name: text, email: text, secret: secret, staff: bool) -> int { add Person { name = name  email = email  secret = secret  staff = staff } }
+change plan(title: text, starts: time, minutes: int, left: int, about: text?, by: int, tone: text?) -> int {
+  add Event { title = title  starts = starts  minutes = minutes  left = left  about = about  by = by  tone = tone }
+}
+change join(event: int, name: text, code: text) -> bool {
+  add Pass { event = event  name = name  code = code }
+}
+change take(event: int, many: int) -> bool { update Event { left = left - many } where id == event && left >= many }
+change admit(code: text, at: time) -> bool { update Pass { used = at } where Pass.code == code && !used }

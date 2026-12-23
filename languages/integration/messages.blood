@@ -89,7 +89,7 @@ pub fn Flows.named(p: Flows, s: bs.Span) -> str fails { bs.Problem } {
     p.c.plain_name(name, s.a)?
     if bs.code.big(name) { fail bs.code.wrong(s.a, "a ${p.noun}'s name starts with a small letter") }
     for r in p.flows { if r.name == name { fail bs.code.wrong(s.a, "there is already a ${p.noun} `$name`") } }
-    if p.c.taken(name) { fail bs.code.wrong(s.a, "`$name` is already a function${p.c.whose(name)}") }
+    if p.c.func(name) is .Some(f) && p.c.funcs[f].path.is_empty() { fail bs.code.wrong(s.a, "`$name` is already a function${p.c.whose(name)}") }
     name
 }
 
@@ -161,7 +161,7 @@ pub fn Flows.start(mut p: Flows, r: Flow) -> Vec<bs.code.Local> fails { bs.Probl
 fn Flows.fresh(p: Flows, s: bs.Span, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
     let name = p.c.tree.text(s)
     p.c.plain_name(name, s.a)?
-    if scope.any({ l => l.name == name }) || p.c.taken(name) { fail bs.code.wrong(s.a, "`$name` is already something here") }
+    if scope.any({ l => l.name == name }) { fail bs.code.wrong(s.a, "`$name` is already something here") }
     name
 }
 

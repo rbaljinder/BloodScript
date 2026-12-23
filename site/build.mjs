@@ -129,7 +129,7 @@ try {
   piece('receipt', 'after', 'flow receipt', '  -> do tell');
   piece('tested', 'test', 'test ', '}');
   put('bank', `1\n${read(join(ROOT, 'examples/store/orders.resource.bs'))}`);
-  put('front', `1\n${webs.front.slice(0, webs.front.findIndex((x) => x.startsWith('serve ')) + 1).join('\n')}\n`);
+  put('front', `1\n${webs.front.slice(0, webs.front.findIndex((x) => x.startsWith('files ')) + 1).join('\n')}\n`);
   put('lines', String(lines));
 
   // A line of either app for each thing Bloodwork has words for. One that no app has any more stops the build.
@@ -145,7 +145,7 @@ try {
     ['  post "/deliveries"', 'A whole body of JSON, checked by its type'],
     ['signin ', 'A session, and the page that asks for it'],
     ['keys ', 'Keys for programs, which act as whoever made them'],
-    ['serve ', 'Files as they are'],
+    ['files ', 'Files as they are'],
   ];
   put(
     'uses',

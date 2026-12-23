@@ -117,6 +117,12 @@ impl Dated for Time {
 
 pub fn iso<T: Dated>(x: T) -> str { x.iso() }
 pub fn shown<T: Dated>(x: T) -> str { x.shown() }
+/// So many times `ms`, and no more than reaches from the first day there is to the last.
+pub fn far(n: i64, ms: i64) -> i64 {
+    let most = 1000000000000000 / (if ms < 0 { -ms } else { ms })
+    (if n > most { most } else if n < -most { -most } else { n }) * ms
+}
+
 pub fn moved<T: Dated>(x: T, ms: i64) -> T { x.moved(ms) }
 
 /// `format(due, "D MMMM YYYY")`: the letters are parts of it, and whatever else there is stands as it is.

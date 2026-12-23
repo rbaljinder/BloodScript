@@ -398,7 +398,12 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             if p.c.tys[p.c.base(p.c.ty[e])] is .List(_) { fail bs.code.wrong(x.at.a, "in a query, rows that point here are only counted: `len(${p.c.path(e)})`") }
             p.column_sql(mut q, p.own(q.table, p.c.path(e)))
         }
-        .Reach { of, .. } => fail bs.code.wrong(x.at.a, "in a query, what may be missing is read inside a condition: `row ? row.name : …`"),
+        // A row that is not there has nothing in any of its columns.
+        .Reach { of, name } => {
+            let from = p.c.path(of)
+            if from.is_empty() || !p.c.simple(p.c.base(p.c.ty[e])) { fail bs.code.wrong(x.at.a, "in a query, what may be missing is read inside a condition: `row ? row.name : …`") }
+            p.column_sql(mut q, p.own(q.table, "$from.${p.c.tree.text(name)}"))
+        }
         .Not(of) => "(NOT ${p.sql_when(mut q, of)?})",
         .Minus(of) => "(- ${p.sql(mut q, of)?})",
         .Do(_) => fail bs.code.wrong(x.at.a, "a query asks and changes nothing"),
@@ -406,26 +411,31 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             let test_ = p.sql_when(mut q, when)?
             let from = q.args.len()
             let then = p.sql_as(mut q, yes, p.c.ty[e])?
-            // What is given to the statement is worked out before it runs, whichever way it goes, so a value that is
-            // only there on this side is asked for again by each that uses it.
-            if !p.c.bound[when].is_empty() {
-                for i in from..q.args.len() {
-                    let one = q.args[i].clone()
-                    if one.contains(p.c.bound[when]) { q.args[i] = "(if ${p.c.when(when)} { $one } else { sql.null() })" }
-                }
-            }
+            p.held(mut q, from, p.c.binds(when))
             "(CASE WHEN $test_ THEN $then ELSE ${p.sql_as(mut q, no, p.c.ty[e])?} END)"
         }
         .Two { op, a, b } => match op {
             .Add | .Sub if p.c.dated(p.c.ty[a]) => {
                 let of = p.sql(mut q, a)?
-                let far = (p.c.span(b)? / 1000).to_i64()
+                let .Some(f) = p.c.far(b) else { return of }
+                let far = (f.ms / 1000).to_i64()
                 if op == .Sub { far = -far }
+                if f.times is .Some(n) {
+                    let times = p.sql(mut q, n)?
+                    if p.c.ty[a] == bs.code.DAY { return either("date($of, CAST($times * (${far / 86400}) AS TEXT) || ' days')", "(CAST($of AS DATE) + CAST($times AS INTEGER) * (${far / 86400}))") }
+                    return either("strftime('%Y-%m-%dT%H:%M:%fZ', $of, CAST($times * ($far) AS TEXT) || ' seconds')", "($of + CAST($times AS DOUBLE PRECISION) * interval '$far seconds')")
+                }
                 if p.c.ty[a] == bs.code.DAY { return either("date($of, '${far / 86400} days')", "(CAST($of AS DATE) + (${far / 86400}))") }
                 either("strftime('%Y-%m-%dT%H:%M:%fZ', $of, '$far seconds')", "($of + interval '$far seconds')")
             }
-            .And => "(${p.sql_when(mut q, a)?} AND ${p.sql_when(mut q, b)?})",
-            .Or => "(${p.sql_when(mut q, a)?} OR ${p.sql_when(mut q, b)?})",
+            .And | .Or => {
+                let one = p.sql_when(mut q, a)?
+                let from = q.args.len()
+                let other = p.sql_when(mut q, b)?
+                p.held(mut q, from, p.c.binds(a, op == .Or))
+                "($one ${if op == .And { "AND" } else { "OR" }} $other)"
+            }
+            .Eq | .Ne if p.c.is_maybe(p.c.ty[a]) || p.c.is_maybe(p.c.ty[b]) => p.sql_same(mut q, op == .Eq, a, b)?,
             .Else => "COALESCE(${p.sql(mut q, a)?}, ${p.sql_as(mut q, b, p.c.ty[e])?})",
             _ => {
                 let t = if op == .Div || p.c.ty[a] == bs.code.NUM || p.c.ty[b] == bs.code.NUM { bs.code.NUM } else { p.c.ty[a] }
@@ -451,7 +461,17 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
         .Call { first, count } => {
             let name = p.c.tree.text(x.at)
             let a = p.c.tree.ids[first]
+            if !p.c.is_std(e) { fail bs.code.wrong(x.at.a, "`$name` is worked out in Blood, and what it is given is in the database: ask for the rows, then use it") }
             if name == "len" && p.c.ty[a] == bs.code.TEXT { return "length(${p.sql(mut q, a)?})" }
+            if name == "round" {
+                let of = p.sql_as(mut q, a, bs.code.NUM)?
+                return either("CAST(ROUND($of) AS INTEGER)", "CAST(ROUND(CAST($of AS NUMERIC)) AS BIGINT)")
+            }
+            if name == "min" || name == "max" {
+                let one = p.sql_as(mut q, a, p.c.ty[e])?
+                let other = p.sql_as(mut q, p.c.tree.ids[first + 1], p.c.ty[e])?
+                return either("$name($one, $other)", "${if name == "min" { "LEAST" } else { "GREATEST" }}($one, $other)")
+            }
             if name == "trim" {
                 let whole = p.sql(mut q, a)?
                 q.args.push("sql.text(\" \\t\\r\\n\")")
@@ -491,6 +511,34 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
         }
         _ => "?",
     }
+}
+
+/// What is given to a statement is worked out before it runs, whichever way it goes, so a value that is only there where a
+/// condition holds is asked for again by each that uses it.
+fn Model.held(p: Model, mut q: Sql, from: u64, binds: Vec<u64>) {
+    if binds.is_empty() { return }
+    for i in from..q.args.len() {
+        let one = q.args[i].clone()
+        let used = [x for x in binds if one.contains(p.c.bound[x])]
+        if !used.is_empty() { q.args[i] = "(if ${p.c.binding(binds)} { $one } else { sql.null() })" }
+    }
+}
+
+/// Whether two are the same where one may be missing, or both, which in SQL is neither so nor not so. It is written so that
+/// a database can still use an index.
+fn Model.sql_same(p: Model, mut q: Sql, same: bool, a: u64, b: u64) -> str fails { bs.Problem } {
+    let (one, other) = if p.c.is_maybe(p.c.ty[a]) { (a, b) } else { (b, a) }
+    let t = p.c.base(p.c.ty[one])
+    if t == bs.code.INT && p.c.base(p.c.ty[other]) == bs.code.NUM { t = bs.code.NUM }
+    if p.c.is_maybe(p.c.ty[other]) {
+        let maybe = if p.c.ty[one] == p.c.ty[other] { p.c.ty[one] } else if p.c.base(p.c.ty[one]) == bs.code.NUM { p.c.ty[one] } else { p.c.ty[other] }
+        return "(${p.sql_as(mut q, a, maybe)?} IS ${if same { "NOT " } else { "" }}DISTINCT FROM ${p.sql_as(mut q, b, maybe)?})"
+    }
+    if !p.touches(one) { return "(${p.sql_as(mut q, a, p.c.ty[one])?} IS ${if same { "NOT " } else { "" }}DISTINCT FROM ${p.sql_as(mut q, b, p.c.ty[one])?})" }
+    let first = p.sql(mut q, one)?
+    let again = p.sql_as(mut q, one, t)?
+    let held = p.sql_as(mut q, other, t)?
+    if same { "($first IS NOT NULL AND $again = $held)" } else { "($first IS NULL OR $again <> $held)" }
 }
 
 fn Model.sql_when(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
@@ -632,7 +680,8 @@ fn fill(lists: Vec<(str, u64)>, of: str) -> str {
 
 /// What an expression of a statement sees: what is `given`, and the columns of its table, each as `Order.total` and, where
 /// nothing given has the name, as `total`.
-struct Row { table: u64, scope: Vec<bs.code.Local>, shared: Vec<str> }
+/// `shared` are the names that both have, and `told` those of them that an expression has told apart.
+struct Row { table: u64, scope: Vec<bs.code.Local>, shared: Vec<str>, told: Vec<str> = [] }
 
 fn Model.row(p: Model, table: u64, given: Vec<bs.code.Local>) -> Row {
     let out = Row { table, scope: given.clone(), shared: [] }
@@ -654,8 +703,26 @@ fn root_of(path: str) -> str { path[0..path.find(".") ?? path.len()].clone() }
 
 /// Types an expression over a row.
 fn Model.check(mut p: Model, e: u64, row: Row) fails { bs.Problem } {
-    p.clear(e, row)?
+    let clear_ = row.clone()
+    clear_.told = [x.clone() for x in row.shared if p.names(e, "${p.tables[row.table].name}.$x")]
+    p.clear(e, clear_)?
     p.c.check(e, row.scope)?
+}
+
+/// Whether a column is named somewhere in here, with its table: then what is passed in may go by the bare name.
+fn Model.names(p: Model, e: u64, column: str) -> bool {
+    let path = p.c.path(e)
+    if path == column || path.starts_with("$column.") { return true }
+    match p.c.tree.exps[e].ex {
+        .Not(of) | .Minus(of) | .Do(of) | .Field { of, .. } | .Reach { of, .. } => p.names(of, column),
+        .Two { op, a, b } => p.names(a, column) || p.names(b, column),
+        .Pick { when, yes, no } => p.names(when, column) || p.names(yes, column) || p.names(no, column),
+        .Say { first, count } | .Call { first, count } => {
+            for i in 0..count { if p.names(p.c.tree.ids[first + i], column) { return true } }
+            false
+        }
+        _ => false,
+    }
 }
 
 /// Holds an expression to saying which it means where a column and something given have one name: the column goes by its
@@ -664,7 +731,7 @@ fn Model.clear(p: Model, e: u64, row: Row) fails { bs.Problem } {
     let path = p.c.path(e)
     if !path.is_empty() {
         let root = root_of(path)
-        if row.shared.contains(root) { fail p.both(e, root, row) }
+        if row.shared.contains(root) && !row.told.contains(root) { fail p.both(e, root, row) }
         if p.table(root) is .Some(t) && t != row.table { fail bs.code.wrong(p.c.tree.exps[e].at.a, "the rows here are of ${p.tables[row.table].name}: `$path` is reached by the column that points there") }
         return
     }
