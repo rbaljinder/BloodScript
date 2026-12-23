@@ -154,6 +154,8 @@ priv fn Language.only(lang: Language, word: str, group: str, at: u64) -> u64 fai
         let known: Vec<str> = [r.word.clone() for r in lang.rules if group.is_empty() || r.group == group]
         fail Problem { at, say: "there is no word `$word`${if group.is_empty() { "" } else { " in `$group`" }}${near(word, known)}" }
     }
+    // One that a source starts with is meant before one that stands in it, which `$$each` goes through by its group.
+    if hits.len() > 1 && group.is_empty() && lang.rule(lang.start, word) is .Some(r) { return r }
     if hits.len() > 1 { fail Problem { at, say: "`$word` is a word of more than one group, so this cannot say which it means" } }
     hits[0]
 }
@@ -307,10 +309,10 @@ priv fn Reader.hole(mut r: Reader, lang: Language, mut around: Around, in_text: 
             r.needs.push((group.clone(), r.kind.clone(), at))
             return .All { of }
         }
-        .Exp => if big { fail Problem { at, say: "`${s.name}` is a value, and only a name has a capital" } },
+        .Exp | .Text => if big { fail Problem { at, say: "`${s.name}` is a value, and only a name has a capital" } },
         _ => if in_text || big { fail Problem { at, say: "`${s.name}` does not go here: only a name or a value goes in a text or has a capital" } },
     }
-    .Slot { of, big, quoted: in_text, part: part && s.kind is .Exp }
+    .Slot { of, big, quoted: in_text, part: part && s.kind is .Exp | .Text }
 }
 
 /// `$each field in body [with ","] { … }`
@@ -398,12 +400,14 @@ pub struct From { at: u64, src: u64, exact: bool, by: u64 }
 /// `wrong` is the first thing that had no spelling.
 pub struct Written { kind: str, text: str, from: Vec<From>, code: Option<bs.code.Code> = .None, wrong: Option<Problem> = .None }
 
-priv fn Written.keep(mut w: Written, t: Tree, a: u64, b: u64) {
+/// Copies a piece of the source.
+pub fn Written.keep(mut w: Written, t: Tree, a: u64, b: u64) {
     w.from.push(From { at: w.text.len(), src: a, exact: true, by: 0 })
     w.text.push(t.src[a..b])
 }
 
-priv fn Written.add(mut w: Written, s: str, src: u64, by: u64) {
+/// Adds what the language says itself, for the word at `src`.
+pub fn Written.add(mut w: Written, s: str, src: u64, by: u64) {
     if s.is_empty() { return }
     w.from.push(From { at: w.text.len(), src, exact: false, by })
     w.text.push(s)
@@ -592,7 +596,7 @@ priv fn Tree.write_quoted(t: Tree, e: u64, by: u64, mut w: Written) {
 }
 
 /// A value as it was written, with parentheses round any that has an operator, so what stands beside it takes no part of it.
-priv fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
+pub fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
     let x = t.exps[e]
     let a = x.at.a
     let round = x.ex is .Two { .. } || x.ex is .Pick { .. } || x.ex is .Not(_) || x.ex is .Minus(_)
@@ -662,6 +666,20 @@ priv fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
         }
     }
     if round { w.add(")", a, by) }
+}
+
+/// Where each part of a text came from, when what it was written from was itself written: `old` is where that came from.
+pub fn through(new: Vec<From>, old: Vec<From>) -> Vec<From> {
+    let out: Vec<From> = []
+    for i in 0..new.len() {
+        let r = new[i]
+        let first = origin(old, r.src) ?? r
+        out.push(From { at: r.at, src: first.src, exact: r.exact && first.exact, by: 0 })
+        if !r.exact { continue }
+        let end = if i + 1 < new.len() { r.src + new[i + 1].at - r.at } else { std.u64.MAX }
+        for f in old { if f.at > r.src && f.at < end { out.push(From { at: r.at + f.at - r.src, src: f.src, exact: f.exact, by: 0 }) } }
+    }
+    out
 }
 
 /// Where something in what was written came from.

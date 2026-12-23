@@ -9,7 +9,7 @@ pub fn language() -> bs.Dsl {
     let runtime = bs.integration.runtimes()
     runtime.push(bs.Runtime { name: "web", file: "web/web.blood", needs: ["route"] })
     // The type is the one a model has: `secret(…)` makes what a column of it keeps.
-    bs.Dsl { name: "route", words: ROUTE, compile: route_made, always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }], templates: [bs.Template { name: "web", text: WEB_WORDS }], runtime }
+    bs.Dsl { name: "route", words: ROUTE, compile: route_made, unfold: .Some(served), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }], templates: [bs.Template { name: "web", text: WEB_WORDS }], runtime }
 }
 
 const SECRET: str = "secret"
@@ -39,6 +39,10 @@ pub const ROUTE: str = """
 
     // The files of a folder, served as they are.
     top serve = at:expr from folder:expr
+
+    // Serves all of a resource: what it has many of, one by its id, and what is done with one. A param given here is not
+    // asked for, so `who=me.id` keeps each to their own. A route written out for the same address stands in place of this.
+    top resource = of:name at at:expr [allow who:expr] given:attrs
 
     // Who is signed in: what the query `by` answers for the id their session keeps. Whoever is not is sent `to`.
     top session = as:name from by:name to to:expr [for long:expr]

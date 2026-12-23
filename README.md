@@ -7,7 +7,7 @@ the web are `.bs` files beside your `.blood` files. They compile to Blood, with 
 bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
 ```
 
-Early, and moving. Blood is pre-alpha and changes without notice. This is built against **0.0.19**, on Linux.
+New, and moving. It is built against Blood **0.0.19**, on Linux.
 
 ## An app
 
@@ -233,50 +233,109 @@ one machine's SQLite file.
 
 ## Resources
 
-Data that somebody else keeps, behind an API over HTTP, is read and written as a model's is. `bank.resource.bs`, from
-[`examples/store`](examples/store):
+Data under one name, wherever it is kept: in the app's own database, with somebody else behind an API, or in another database. This is
+`orders.resource.bs`, from [`examples/store`](examples/store), where an order is the shop's and its payment is the bank's:
 
 ```
+import "shop.model.bs"
+
+source bank at "https://payments.example/v1" key "PAYMENTS_KEY"
+
 type Payment { order: int  cents: int  settled: bool }
 
-resource bank at "https://payments.example/v1" key "PAYMENTS_KEY" {
-  read  payment(order: int) -> Payment?             from get "/charges/{order}"
-  write charge(order: int, card: text, cents: int)  from post "/charges"
+resource orders of Full {
+  read  orders_of(who: int, state: text?) -> [Brief]  from orders(who, state)
+  read  order_of(id: int, who: int) -> Full?          from order(id, who)
+  read  payment(id: int) -> Payment?                  from bank.get "/charges/{id}"
 }
 ```
 
-Whoever imports it has two functions with types, and cannot tell them from a model's `query` and `change`. So a table can become an API
-later, or an API a table, and only an `import` says so:
+**In an API it is one line**, in place of three routes and their checks:
 
 ```
-get "/orders/{id}/payment" (id: int) { given mine = order(id, me.id)  reply payment(mine.id) }
-
-flow collect from queue "charge" as it: Charge retry 5 after "30s"
-  -> do charge(it.order, it.card, it.cents)
+api "/v1" for me {
+  serve orders at "/orders" who=me.id
+}
 ```
 
-What is in the path goes there. The rest of a `read` goes after a `?`, and of a `write` in a body of JSON; what is missing is left out. An answer
-is held to its type, and what it has besides is left. A 404 is what may be missing, being missing.
+```
+GET /v1/orders?state=paid      their orders
+GET /v1/orders/1               one of them, or a 404 when it is somebody else's
+GET /v1/orders/1/payment       what the bank says of it, once the order is known to be theirs
+```
 
-- **Nobody waits for them on your database.** Nothing is asked while a transaction is open. Where one needs an answer it does not have, all
-  it did is undone, they are asked, and it starts again with the answer. So a handler that asks them does its own part more than once, which
-  shows nowhere but in a `task` or a `log` before it.
-- **What they answered is kept**, for thirty days, with the message it was asked for. When a later step fails and the flow is tried again they are not
-  asked again: one charge, however often what follows it fails. Should the app die between their answer and keeping it, or they take over a minute, they are asked
-  again with the same `Idempotency-Key`, and it is theirs to know it.
-- **A `write` is made from a flow.** A request that charged a card and then failed could not take it back, so one is refused there, with the way out:
-  send to a `queue`. A `read` may be anywhere a query may.
+A file that imports a resource has functions with types, and cannot tell where each comes from. So a table can become an API later, or an API a table,
+and no route or flow is touched.
+
+### What a call is from
+
+| | |
+|---|---|
+| `read customer` | the function of that name, as it is |
+| `… from person(id)` | a query, a change, a rule, a function of Blood, or a value made of several |
+| `… from bank.get "/cards/{id}"` | an API, by `get`, `post`, `put`, `patch` or `delete` |
+| `… from old "SELECT … WHERE customer = {id}"` | another database, which is only read |
+| `… from bank.get "/cards/{id}" keep "1h"` | an API, asked once an hour for each address |
+
+Several places at once are a record like any other:
+
+```
+source old                                 // no address: a database that `main` provides by this name
+
+resource customers of Customer {
+  read   customer(id: int) -> Customer?    from customer_by(id)
+  read   card(id: int) -> Card?            from bank.get "/customers/{id}/card" keep "1h"
+  read   past(id: int) -> [Invoice]        from old "SELECT id, cents, paid FROM invoice WHERE customer = {id}"
+  read   whole(id: int) -> Whole?          from Whole { who = customer(id)  card = card(id)  past = past(id) }
+  change rename(id: int, name: text)       from set_name(id, name)
+}
+```
+
+With an API, what is in the path goes there. The rest of a `read` goes after a `?`, and of a `write` in a body of JSON; what is missing is left
+out. Of a database, columns are read by their names, and `{id}` is always a value and never part of the SQL. Either answer is held to its type,
+and what it has besides is left. A 404, or no row, is what may be missing, being missing.
+
+### Served
+
+| | | |
+|---|---|---|
+| `read` that answers a list | `GET /orders` | |
+| `read` of one | `GET /orders/{id}` | 404 when there is none |
+| any other `read` with that `id` | `GET /orders/{id}/payment` | |
+| `add` | `POST /orders` | 201 and the new one |
+| `change` | `PATCH /orders/{id}` | the one, as it is then |
+| `drop` | `DELETE /orders/{id}` | 204 |
+| `write` | `POST /orders/{id}/send-off` | |
+
+Everything about one asks for the one first. What is given on the line, `who=me.id`, is not asked of anybody, and holds each to their own: a call
+that neither takes it nor is about one that does would open what is somebody else's, so it stops the build. `for me.staff` says who may, as on any
+route. A route written out for the same address stands in place of the one served, and `bs expand api.web.bs` shows them all.
+
+### Asking somebody else
+
+- **They are never asked while a transaction is open.** Where one needs an answer it does not have, all it did is undone, they are asked, and it starts
+  again with the answer. So a handler that asks them does its own part more than once, which shows nowhere but in a `task` or a `log` before it.
+- **What a flow was answered is kept**, for thirty days, with the message it was asked for. When a later step fails and the flow is tried again they are
+  not asked again: one charge, however often what follows it fails. Should the app die between their answer and keeping it, or they take over a minute,
+  they are asked again with the same `Idempotency-Key`, and it is theirs to know it.
+- **A `write` to an API is made from a flow.** A request that charged a card and then failed could not take it back, so one is refused there, with the way
+  out: send to a `queue`. A `read` may be anywhere a query may.
+- **`keep`** has all of the app's copies share an answer. A 404 is not kept, and a `write` to the same source forgets all that is kept of it.
 - **Whoever is away** is asked again as the flow's `retry` says. What they refuse, any 4xx but 408, 425 and 429, is given up at once, to `failed`.
 
 `key` is a name and never the key. `main` provides them from the environment, and an app that lacks one does not start; a test provides
-others with `bs.http.With([("PAYMENTS_KEY", "…")])`:
+others with `bs.http.With([("PAYMENTS_KEY", "…")])`. Another database is opened around the app's own, and given its name:
 
 ```
 let keys = bs.http.from_env(["PAYMENTS_KEY"])?
-provide { bs.http.With(keys), … } { … }
+provide { sql.sqlite.Open("old.db", …) } {
+  provide { bs.base.As("old"), bs.http.With(keys) } {
+    provide { sql.pg.Pooled(pool) } { api.run(port, cores)? }
+  }
+}
 ```
 
-It goes as `Authorization: Bearer …`, or in a header of theirs: `key "RATES_KEY" as "X-Api-Key"`.
+A third is `bs.base.Also("ledger")` in the same way. A key goes as `Authorization: Bearer …`, or in a header of theirs: `key "RATES_KEY" as "X-Api-Key"`.
 
 ## Bloodwork
 
@@ -305,6 +364,7 @@ api "/v1" for me {
 | `form "/" "Book a repair" (name: text, …) for anyone -> Book { … }` | a page that asks, and what is done with what was typed |
 | `post "/jobs/{id}/done" (id: int) for me { … }` | what a button does |
 | `api "/v1" for me { get … post … }` | data for other programs, as JSON |
+| `serve orders at "/orders" who=me.id` | in an `api`, all that a [resource](#resources) has |
 | `signin me from person by_email at "/sign-in" then "/"` | a session, the page that asks for it, and signing out |
 | `keys "/v1/keys" for me` | keys for programs, which act as whoever made them |
 | `serve "/assets" from "public"` | files as they are |
@@ -717,10 +777,11 @@ Every sample and message on it is read from this repository when it is built, an
 
 ## What it does not do
 
-- **Blood is pre-alpha**, and its HTTP, TLS and SQL are young and not audited. This is for trying, not for customers' data.
+- **BloodScript is new.** Nobody from outside has gone over its sign-in, its keys or what it serves the web with. Until somebody has, it is for trying,
+  not for customers' data.
 - **A cold build of an app with a web server takes most of a minute** or half that, once; after a change it is seconds.
-- **A resource** speaks JSON over HTTP and waits 20 seconds at most. It keeps no copy of what it read for the next request, holds nobody back
-  who asks too often, and gives a list as it came: pages after the first are yours to ask for.
+- **A resource** speaks JSON over HTTP and waits 20 seconds at most. It holds nobody back who asks too often, and gives a list as it came: pages after
+  the first are yours to ask for. The SQL to another database is not checked until it runs, and is written for that kind of database.
 - **SQS** is tested against ElasticMQ and AWS's published way of signing, not against AWS.
 - **The web server** listens on this machine alone, for a proxy to stand before. No uploads. A post from
   another site is refused.

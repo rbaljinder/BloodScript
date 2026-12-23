@@ -147,7 +147,7 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
     section id="stands" class="stands" {
       div class="lead" {
         h2 { "Where it stands" }
-        p { "Early, on a language that is itself early. It is for trying, not yet for customers’ data." }
+        p { "It is new. It is for trying, not yet for customers’ data." }
       }
       div class="two" {
         div {

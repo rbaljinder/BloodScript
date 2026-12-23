@@ -1,0 +1,19 @@
+table Person { name: text  email: text unique  secret: secret  staff: bool = false  orders: [Order] }
+table Order  { by: Person  place: text  state: text = "open" }
+
+type Customer { id: int  name: text  email: text }
+type Kept { id: int  place: text  state: text }
+
+query person(who: int) -> Person? { from Person  where id == who }
+query by_email(address: text) -> Person? { from Person  where email == address }
+query customer_by(which: int) -> Customer? { from Person  where id == which }
+query search(like: text) -> [Customer] { from Person  where has(name, like)  sort id }
+query orders_of(who: int, only: text?) -> [Kept] { from Order  where by.id == who  where only ? state == only : true  sort id }
+query order_of(which: int, who: int) -> Kept? { from Order  where id == which && by.id == who }
+
+change join_in(called: text, address: text, works: bool, kept: secret) -> int { add Person { name = called  email = address  staff = works  secret = kept } }
+change set_name(which: int, to: text) { update Person { name = to } where id == which }
+change set_place(which: int, to: text) -> int { update Order { place = to } where id == which }
+change set_state(which: int, to: text) { update Order { state = to } where id == which }
+change open(who: int, to: text) -> int { add Order { by = who  place = to } }
+change remove(which: int) { remove Order where id == which }

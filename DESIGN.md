@@ -53,7 +53,8 @@ one language is something any may say of itself:
 **A language is a package's worth.** One package can add nothing to another's types and see nothing that is `priv` in it, so what a language
 needs of the engine the engine has to offer, and that is marked `pub`. (Blood 0.0.19 lets the rest through too; none of ours uses it.)
 `rules` is a package over the engine alone, and has what a stranger's would. `html`, the page language, is one over the engine and what a
-page draws into, and `orm`, the model language, and `integration`, the flow language, are over the engine alone, as is `resource`, for what somebody else keeps. None of the five knows of another.
+page draws into, and `orm`, the model language, `integration`, the flow language, and `resource`, for data wherever it is kept, are over the
+engine alone. None of the five knows of another.
 `bloodwork` is the framework, and the one that does: over `integration` in Blood, and over pages by what its words are written as.
 
 **One language over another.** `integration` is two things: `flow`, and what any language of messages needs, which is reading where one comes
@@ -74,6 +75,11 @@ runs and no app that starts with one missing: Blood refuses a `main` that does n
 
 **What is not settled.** The names a value is written with (`p.value`, `p.give`, `Hold`) are what grew here,
 and nobody else has tried them.
+
+**A language may write its own source out.** `serve orders at "/orders"` is several routes, and which ones hangs on the types of what was imported, so no
+template can say it. A `bs.Dsl` may have an `unfold`: a function that is given the file once its imports are known, and gives the same language back
+with that line written out as routes. They are then checked and run as if someone had typed them, a mistake in one is told at the line it stands
+for, and `bs expand` prints them. Nothing past that point knows that a resource was served, and `resource` does not know that it can be.
 
 ## A language of one's own
 
@@ -159,9 +165,23 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
 This costs a few writes for each message. It is for the messages of a business, not a firehose.
 
 
+## Data that is somewhere
+
+A resource is functions with types, as a model's queries are, and that is all it gives whoever imports it. That is why it needs no part of the
+engine, why `from person(id)` may be any function there is, and why it knows nothing of models: the engine has functions, and a query is one. Beside
+them it gives one piece that says which function reads, adds, changes or drops. A flow has no use for it; what serves a resource reads nothing else.
+
+**One is asked for before anything is done with it.** Served, the call that finds one is also what says whose it is, and every route about one goes
+through it. The hole in that would be a call that looks as if it were about one and is not, `payment(order: int)` beside `order(id: int, who: int)`:
+served as it stands it would tell anybody of any payment. So what is given on the line has to reach every call, by itself or through the one, or
+the build stops.
+
+**Another database is not a model.** A table here is brought to what its model says, and one that belongs to somebody else must never be. So it is
+asked in its own SQL, in a transaction that only reads, and what comes is held to a type by the names of its columns.
+
 ## Asking somebody else
 
-A `resource` answers, so the outbox is no help: the next step wants what they said. To ask in the middle of a transaction has everybody wait who
+An API answers, so the outbox is no help: the next step wants what they said. To ask in the middle of a transaction has everybody wait who
 wants to write, seconds at a time on SQLite, and ends in a charge that nothing here remembers if a later step fails. So asking is taken out of
 the transaction, and what is done with a message is done over from its start:
 
@@ -206,3 +226,15 @@ the HTML is what it would have drawn, so a test writes random pages and compares
 ## Still to do
 
 1. Languages shared between apps, as a package.
+
+### Proofs, once the words stand still
+
+A proof is of one meaning, so it waits until the languages stop changing theirs. Then, by what a mistake would cost:
+
+1. **What is somebody's stays theirs.** No route that is held to whoever asks can read or change a row of another's.
+2. **A message is handled once.** Whatever stops where, a change is there with all it sends or not at all, and a charge has one key however often it is tried.
+   Blood's own `pkg/verify` tries every order of events of a small model, and holds the runtime to that model.
+3. **Rules answer.** For every input some rule does, and one that never can is told of.
+4. **What a source means is what its Blood does.** A small written meaning for values, queries and flows, and each step of the writer held to it.
+
+Each is of our part. All of them take Blood's compiler, the database and the machine at their word, and what is said of them should say so.

@@ -118,7 +118,7 @@ pub fn expansion(all: Vec<Dsl>, path: str) -> str needs { std.sys.Fs } fails { W
         out.push("// ${w.kind}\n")
         let depth: u64 = 0
         let blank = false
-        for raw in (if w.kind == BLOOD { native_text(all, path)? } else { w.text.clone() }).split("\n") {
+        for raw in (if w.kind == BLOOD { native_text(all, path)? } else { unfolded(all, path, w) }).split("\n") {
             let line = raw.trim()
             if line.is_empty() {
                 blank = true
@@ -134,6 +134,17 @@ pub fn expansion(all: Vec<Dsl>, path: str) -> str needs { std.sys.Fs } fails { W
         out.push("\n")
     }
     "${out.trim()}\n"
+}
+
+/// What was written, with what its own language then writes out of it once its imports are known. While something in it is
+/// wrong they are not, and it is shown as it is.
+fn unfolded(all: Vec<Dsl>, path: str, w: Written) -> str needs { std.sys.Fs } {
+    if !all.any({ d => d.name == w.kind && d.unfold.is_some() }) { return w.text.clone() }
+    let files = Files {}
+    let .Some(i) = (try files.read(all, path)).ok() else { return w.text.clone() }
+    let made = files.done[i]
+    if made.kind == w.kind { return made.code.tree.src.clone() }
+    if made.also.find({ x => x.kind == w.kind }) is .Some(x) { x.code.tree.src.clone() } else { w.text.clone() }
 }
 
 /// The Blood of a source without its marks, for whoever writes the language to read.
@@ -155,7 +166,27 @@ fn native_text(all: Vec<Dsl>, path: str) -> str needs { std.sys.Fs } fails { Wro
 
 /// Types a source in a language of the list and writes it.
 fn compiled(d: Dsl, name: str, path: str, tree: Tree, from: Vec<bs.code.Brought>) -> bs.code.Brought fails { Problem } {
-    let code = bs.code.Code.begin(Language.read(d.source())?, tree, from, d.kept, d.types)?
+    let lang = Language.read(d.source())?
+    let code = bs.code.Code.begin(lang, tree, from, d.kept, d.types)?
+    if d.unfold is .Some(unfold) {
+        let whole = match unfold(code) {
+            .Ok(x) => x.clone(),
+            .Err(e) => fail e.clone(),
+        }
+        if whole is .Some(w) {
+            try {
+                let more = lang.parse(w.text)?
+                more.source = if tree.from.is_empty() { tree.src.clone() } else { tree.source.clone() }
+                more.from = if tree.from.is_empty() { w.from.clone() } else { through(w.from, tree.from) }
+                code = bs.code.Code.begin(lang, more, from, d.kept, d.types)?
+                return written(d, move code, name, path)?
+            } catch { Problem { at, say } => fail Problem { at: if origin(w.from, at) is .Some(o) { o.src } else { 0 }, say } }
+        }
+    }
+    written(d, move code, name, path)?
+}
+
+fn written(d: Dsl, move code: bs.code.Code, name: str, path: str) -> bs.code.Brought fails { Problem } {
     let compile = d.compile
     // Blood cannot see into a function that is a value, so what it answers with is copied to be kept.
     match compile(move code, name, path) {

@@ -4,7 +4,7 @@ namespace paint
 const WORDS: str = " import type table query change rules route component use fn when then otherwise because from where sort limit add update drop each in if else to with let choose split retry failed filter log do serve form field note write as language start top part first all namespace pub priv struct return for needs fails provide mut is until after or "
 
 /// Words that are only words at the start of a line or after an arrow: elsewhere they are names.
-const FIRST: str = " api get post put patch delete page queue topic files http flow every signin check given once gather limit reply created keys resource read write go missing answer allow model rules route "
+const FIRST: str = " api get post put patch delete page queue topic files http flow every signin check given once gather limit reply created keys source resource read write go missing answer allow model rules route "
 
 pub fn lines(text: str, first: i64) -> Vec<parts.Line> {
     let out: Vec<parts.Line> = []

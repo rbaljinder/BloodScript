@@ -33,6 +33,10 @@ pub const WEB_WORDS: str = """
     // what is answered. Nothing found is 404, and a change with nothing to say is 204. What is wrong is told as JSON.
     call _ = at:expr [asks:params] [for who:expr] ["->" gives:expr] [status code:expr] [body:{step}]
 
+    // All of a resource: a list, one by its id, and what is done with one. What is given here is not asked for, so
+    // `who=me.id` keeps each to their own. A call written out for the same address stands in place of this.
+    call serve = of:name at at:expr [for who:expr] given:attrs
+
     step check = field:name ":" test:expr "else" say:expr
     step limit = field:name by whose:expr to times:expr per span:expr
     step filter = test:expr
@@ -144,6 +148,9 @@ pub const WEB_WORDS: str = """
           $$if body { $$body }
           $$if gives { reply $$gives $$if code { status $$code } }
         }
+      }
+      $$each serve in calls {
+        resource $$of at "$${api.at}$$at" $$if who { allow $$who } $$else { $$if api.who { allow $$api.who } } $$given
       }
     }
 

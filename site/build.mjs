@@ -134,7 +134,7 @@ try {
   piece('collect', 'after', 'flow collect', '  failed');
   piece('receipt', 'after', 'flow receipt', '  -> do tell');
   piece('tested', 'test', 'test ', '}');
-  put('bank', `1\n${read(join(ROOT, 'examples/store/bank.resource.bs'))}`);
+  put('bank', `1\n${read(join(ROOT, 'examples/store/orders.resource.bs'))}`);
   put('front', `1\n${webs.front.slice(0, webs.front.findIndex((x) => x.startsWith('serve ')) + 1).join('\n')}\n`);
   put('lines', String(lines));
 
@@ -147,6 +147,7 @@ try {
     ['form "/"', 'A page that asks, and keeps what was typed until it is right'],
     ['post "/jobs/{id}/done"', 'What a button does'],
     ['  get  "/products/{sku}"', 'Data for other programs, or a 404'],
+    ['  serve orders', 'Everything an order has, in one line: a list, one of them, and its payment'],
     ['  post "/deliveries"', 'A whole body of JSON, checked by its type'],
     ['signin ', 'A session, and the page that asks for it'],
     ['keys ', 'Keys for programs, which act as whoever made them'],

@@ -3,7 +3,7 @@ import "who.web.bs"
 import "shop.model.bs"
 import "price.rules.bs"
 import "after.flow.bs"
-import "bank.resource.bs"
+import "orders.resource.bs"
 
 // Programs come with a key somebody made: `Authorization: Bearer key_…`
 keys "/v1/keys" for me
@@ -27,9 +27,9 @@ api "/v1" for me {
   }
   post "/deliveries" (crates: [Crate]) for me.staff -> unpack(crates)
 
-  // Everybody has their own orders. Somebody else's is not there.
-  get  "/orders"      (state: text?) -> orders(me.id, state)
-  get  "/orders/{id}" (id: int)      -> order(id, me.id)
+  // Orders, one of them, and what was paid for it: ?state=paid. Everybody has their own, and somebody else's is not there.
+  serve orders at "/orders" who=me.id
+
   post "/orders"      (ship_to: text) {
     check ship_to: len(trim(ship_to)) > 9 else "Where does it go?"
     created order(open(me.id, ship_to), me.id)
@@ -57,12 +57,6 @@ api "/v1" for me {
       to topic "paid" with id
     }
     reply order(id, me.id)
-  }
-
-  // What the bank says of it, or 404 until it says anything.
-  get  "/orders/{id}/payment" (id: int) {
-    given mine = order(id, me.id)
-    reply payment(mine.id)
   }
 
   // For the warehouse.

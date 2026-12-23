@@ -1,0 +1,2 @@
+/// Reading a database that is not the app's own. Apart, so an app that has one database has nothing of this.
+Package { name: "bloodscript-base", src: "." }

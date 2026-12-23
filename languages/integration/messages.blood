@@ -47,23 +47,7 @@ pub struct Blocks { all: Vec<Block> = [], whole: bool = false }
 
 // ── Reading ─────────────────────────────────────────────────────────────────
 
-/// `10m` as milliseconds.
-pub fn Flows.span(p: Flows, e: u64) -> u64 fails { bs.Problem } {
-    let x = p.c.tree.exps[e]
-    let s = if x.ex is .Lit { p.c.literal(e) } else { "" }
-    let n = if s.len() >= 2 { std.num.parse_u64(s[0..s.len() - 1]) ?? 0 } else { 0u64 }
-    if n > 0 {
-        let one: u64 = match s[s.len() - 1..s.len()] {
-            "s" => 1000,
-            "m" => 60000,
-            "h" => 3600000,
-            "d" => 86400000,
-            _ => 0,
-        }
-        if one > 0 { return n * one }
-    }
-    fail bs.code.wrong(x.at.a, "how long is written as a text: \"30s\", \"10m\", \"1h\" or \"1d\"")
-}
+pub fn Flows.span(p: Flows, e: u64) -> u64 fails { bs.Problem } { p.c.span(e)? }
 
 pub fn Flows.written(p: Flows, e: u64, what: str) -> str fails { bs.Problem } {
     if !(p.c.tree.exps[e].ex is .Lit) || p.c.literal(e).is_empty() { fail bs.code.wrong(p.c.tree.exps[e].at.a, "$what is written out as a text") }

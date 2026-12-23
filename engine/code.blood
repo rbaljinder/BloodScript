@@ -284,6 +284,24 @@ pub fn Code.path_text(p: Code, e: u64) -> str fails { bs.Problem } {
     s
 }
 
+/// How long a text such as `10m` says, in milliseconds.
+pub fn Code.span(p: Code, e: u64) -> u64 fails { bs.Problem } {
+    let x = p.tree.exps[e]
+    let s = if x.ex is .Lit { p.literal(e) } else { "" }
+    let n = if s.len() >= 2 { std.num.parse_u64(s[0..s.len() - 1]) ?? 0 } else { 0u64 }
+    if n > 0 {
+        let one: u64 = match s[s.len() - 1..s.len()] {
+            "s" => 1000,
+            "m" => 60000,
+            "h" => 3600000,
+            "d" => 86400000,
+            _ => 0,
+        }
+        if one > 0 { return n * one }
+    }
+    fail wrong(x.at.a, "how long is written as a text: \"30s\", \"10m\", \"1h\" or \"1d\"")
+}
+
 /// What a function reaches by, when slot `i` of `n` says so: `post.Mailer`, or several with commas between.
 pub fn Code.needs_text(p: Code, n: u64, i: u64) -> str fails { bs.Problem } {
     let .Exp(e) = p.slot(n, i) else { return "" }
@@ -455,13 +473,18 @@ priv fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
     }
     for f in c.funcs {
         if !f.mine { continue }
-        if p.func(f.name).is_some() { fail wrong(at, "there is already a function `${f.name}`") }
+        let own = f.path.is_empty()
+        let path = if own { "${from.name}.${blood_name(f.name)}" } else { f.path.clone() }
+        if p.func(f.name) is .Some(i) {
+            // One that comes by two files is the same one.
+            if p.funcs[i].path == path { continue }
+            fail wrong(at, "there is already a function `${f.name}`")
+        }
         let params = p.carry_all(c, f.params, to)
         let result = p.carry(c, f.result, to)
-        let own = f.path.is_empty()
         p.funcs.push(Func {
             name: f.name.clone(), params, result, at, effect: f.effect, caller: f.caller.clone(), quiet: f.quiet, needs: f.needs.clone(), sure: f.sure, keyed: f.keyed, mine: false,
-            path: if own { "${from.name}.${blood_name(f.name)}" } else { f.path.clone() },
+            path
             module: if own && f.twin { from.name.clone() } else { "" },
         })
     }

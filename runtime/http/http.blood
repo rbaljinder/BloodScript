@@ -53,7 +53,7 @@ pub fn key(of: str, name: str) -> str needs { Keys } fails { bs.route.Failed } {
 
 /// What is asked: its method, its address, what lets us in, and the header that is sent in. It is only ever in memory.
 @derive(std.Json)
-pub struct Ask { of: str, by: str, at: str, secret: str, header: str, body: str = "", key: str = "", many: bool = false, nowhere: bool = false }
+pub struct Ask { of: str, by: str, at: str, secret: str, header: str, body: str = "", key: str = "", many: bool = false, nowhere: bool = false, keep: i64 = 0 }
 
 /// A value in the path, which cannot lead out of its place there. With none, `/cards/` is all the cards, and `..` is
 /// what is above them, however it is written: nothing has such a name, so it is not asked for.
@@ -74,15 +74,47 @@ pub fn Ask.asks(mut a: Ask, name: str, value: str) {
 /// A value in the body, as JSON already.
 pub fn Ask.says(mut a: Ask, name: str, json: str) { a.body.push("${if a.body.is_empty() { "{" } else { "," }}${std.json.encode(name)}:$json") }
 
+// What a resource says is to `keep` is kept once more, by where it was asked for, and stands for anybody until it is that old. A thing
+// that was not there is asked for again, since somebody may be about to make it.
+
+/// What a read of the same was answered, when that is not too old.
+priv fn known(a: Ask) -> Option<str> needs { sql.Db, std.sys.Clock } fails { bs.route.Failed } {
+    if a.keep == 0 { return Option<str>.None }
+    try {
+        let got = bs.data.rows("SELECT \"said\" FROM \"bs_far\" WHERE \"key\" = ? AND \"made\" > ?", [sql.text("kept ${bs.route.digest(a.at)}"), sql.int(bs.route.now() - a.keep)])?
+        if got.is_empty() { Option<str>.None } else { .Some(sql.FromVal.from_val(got[0].vals[0])?) }
+    } catch { e => fail bs.route.why(e) }
+}
+
+/// Keeps what was answered. After a change, nothing that was kept of the same resource can be told to be so.
+priv fn keeps(a: Ask, said: Option<str>) needs { sql.Db, std.sys.Clock } fails { bs.route.Failed } {
+    try {
+        if a.by != "GET" { let _ = bs.data.run("DELETE FROM \"bs_far\" WHERE \"whose\" = ?", [sql.text(a.of)])? }
+        let .Some(text) = said else { return }
+        if a.keep == 0 { return }
+        let _ = bs.data.run("INSERT INTO \"bs_far\" (\"key\", \"found\", \"said\", \"made\", \"whose\") VALUES (?, 1, ?, ?, ?) ON CONFLICT (\"key\") DO UPDATE SET \"said\" = excluded.\"said\", \"made\" = excluded.\"made\"", [sql.text("kept ${bs.route.digest(a.at)}"), sql.text(text), sql.int(bs.route.now()), sql.text(a.of)])?
+    } catch { e => fail bs.route.why(e) }
+}
+
 /// What was answered, or nothing when there is no such thing there. With no key it is asked here and now, which is for
 /// whoever has no transaction open and does not try again.
 pub fn ask(key: str, a: Ask) -> Option<str> needs { sql.Db, std.sys.Clock, http.Client } fails { bs.route.Failed } {
-    if key.is_empty() { return fetch(a)? }
-    let whole = Ask { of: a.of.clone(), by: a.by.clone(), at: a.at.clone(), secret: a.secret.clone(), header: a.header.clone(), body: a.body.clone(), nowhere: a.nowhere }
+    if key.is_empty() {
+        let had = known(a)?
+        if had.is_some() { return had }
+        let said = fetch(a)?
+        keeps(a, said)?
+        return said
+    }
+    let whole = Ask { of: a.of.clone(), by: a.by.clone(), at: a.at.clone(), secret: a.secret.clone(), header: a.header.clone(), body: a.body.clone(), nowhere: a.nowhere, keep: a.keep }
     // It is known by what is asked as well as by its place, for a second try may go another way.
     whole.key = bs.route.digest("$key ${a.by} ${a.at} ${a.body}")
     let got = try { bs.data.rows("SELECT \"found\", \"said\" FROM \"bs_far\" WHERE \"key\" = ?", [sql.text(whole.key)])? } catch { e => fail bs.route.why(e) }
-    if got.is_empty() { fail bs.route.Failed { say: "${a.of} is to be asked first", far: std.json.encode(whole) } }
+    if got.is_empty() {
+        let had = known(a)?
+        if had.is_some() { return had }
+        fail bs.route.Failed { say: "${a.of} is to be asked first", far: std.json.encode(whole) }
+    }
     try {
         let found: i64 = sql.FromVal.from_val(got[0].vals[0])?
         let said: str = sql.FromVal.from_val(got[0].vals[1])?
@@ -94,6 +126,7 @@ pub fn ask(key: str, a: Ask) -> Option<str> needs { sql.Db, std.sys.Clock, http.
 pub fn answer(far: str) needs { sql.Db, std.sys.Clock, http.Client } fails { bs.route.Failed } {
     let a = try { std.json.decode<Ask>(far)? } catch { _ => fail bs.route.Failed { say: "what was to be asked cannot be read", again: false } }
     let said = fetch(a)?
+    keeps(a, said)?
     try {
         let _ = bs.data.run("INSERT INTO \"bs_far\" (\"key\", \"found\", \"said\", \"made\") VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", [sql.text(a.key), sql.int(if said.is_some() { 1 } else { 0 }), sql.text(said ?? ""), sql.int(bs.route.now())])?
     } catch { e => fail bs.route.why(e) }
@@ -146,6 +179,7 @@ pub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {
                 bs.data.Col { name: "found", kind: .Int }
                 bs.data.Col { name: "said", kind: .Text }
                 bs.data.Col { name: "made", kind: .Int, indexed: true }
+                bs.data.Col { name: "whose", kind: .Text, indexed: true, start: "''" }
             ]
         }
     ], [])?

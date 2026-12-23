@@ -1,7 +1,10 @@
-/// The resource language: data that somebody else keeps, read and written over HTTP as a model's is.
+/// The resource language: data under one name, wherever it is kept.
 ///
-/// What a resource gives a file that imports it is functions with types, and nothing there says where they reach. So
-/// whoever calls one cannot tell a resource from a model, and either can take the other's place.
+/// A call is answered by a function of the app, by somebody else's API over HTTP, or by a database that is not the app's
+/// own. What a resource gives a file that imports it is functions with types, and nothing there says which. So whoever
+/// calls one cannot tell a resource from a model, and what is behind it can move.
+///
+/// This names no other language. A model's queries are functions to it, as a function of Blood is.
 ///
 /// Another's API is slow, and does not take back what it was told when something fails here after. So none of it is
 /// asked while a transaction is open, and what it answered is kept, for whoever tries the same again: `bs.http.ask` in
@@ -16,26 +19,47 @@ pub fn language() -> bs.Dsl {
             bs.Runtime { name: "data", file: "data/data.blood" }
             bs.Runtime { name: "route", file: "route/route.blood", needs: ["data"] }
             bs.Runtime { name: "http", file: "http/http.blood", needs: ["route"] }
+            bs.Runtime { name: "base", file: "base/base.blood", needs: ["route"] }
         ]
     }
 }
 
 pub const WORDS: str = """
-    // An API of somebody else's, by the address all of it is under. `key` is the name of what lets us in, which `main`
-    // provides from the environment, and which goes as `Authorization: Bearer …`, or as the header after `as`.
-    top resource = name:name at at:expr [key secret:expr [as header:expr]] body:{call}
+    // Where things are: an API of somebody else's, by the address all of it is under. `key` is the name of what lets us in,
+    // which `main` provides from the environment, and which goes as `Authorization: Bearer …`, or as the header after `as`.
+    // With no address it is another database, which `main` provides by this name, and which is only read.
+    top source = name:name [at at:expr [key secret:expr [as header:expr]]]
 
-    // Asks for something. What is in the path goes there, and the rest after a `?`. One that may be missing, as
-    // `-> Customer?` says, is missing when the answer is 404.
-    call read = name:name params:params "->" result:type from by:name at:expr
+    // Data under one name. `of` says what it has many of. When all of it is at one address that may be said here, as a source
+    // says it, and a call is then `from get "/…"`.
+    top resource = name:name [of kind:type] [at at:expr [key secret:expr [as header:expr]]] body:{call}
 
-    // Changes something, with what is not in the path as a body of JSON. Each has an `Idempotency-Key`, the same however
+    // Each call says where it is `from`. A function: `person(id)`, or any value made of what functions answer. An API:
+    // `bank.get "/cards/{id}"`, where what the path has no place for goes after a `?`. Or a database: `old "SELECT …"`.
+    // One that may be missing, as `-> Card?` says, is missing when the API answers 404 or the database no row.
+    // `keep` has what an API answered stand for so long. With a name and no more, it is the function of that name, as it is.
+    call read = name:name [params:params "->" result:type from what:expr [path:text] [keep long:expr]]
+
+    // Changes something. What the path has no place for goes in a body of JSON, with an `Idempotency-Key`, the same however
     // often it is tried.
-    call write = name:name params:params ["->" result:type] from by:name at:expr
+    call write = name:name [params:params ["->" result:type] from what:expr [path:text]]
+
+    // A `write` that makes a new one, changes one or removes one, which whoever serves the resource wants to know.
+    call add = name:name [params:params ["->" result:type] from what:expr [path:text]]
+    call change = name:name [params:params ["->" result:type] from what:expr [path:text]]
+    call drop = name:name [params:params from what:expr [path:text]]
     """
 
+/// What a resource is to a file that imports it, beside its functions: a piece of this role. Its one param is what it is
+/// `of`, if it says, and its marks are its calls, `add join_in`, in the order they were written.
+const RESOURCE: str = "resource"
+
+const REACH: str = "sql.Db, std.sys.Clock"
 const NEEDS: str = "sql.Db, std.sys.Clock, http.Client"
 const KEYS: str = ", bs.http.Keys"
+const BASES: str = "bs.base.Bases"
+const FAILS: str = "fails { sql.Error, bs.route.Failed }"
+const VERBS: str = " get post put patch delete "
 
 fn made(move p: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
     try {
@@ -45,133 +69,358 @@ fn made(move p: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made,
     }
 }
 
-/// One call: `parts` is its path, a text and then a parameter's place, in turns.
-struct Call { of: str, at: str, key: str, header: str, by: str, parts: Vec<str>, names: Vec<u64>, func: u64, gives: bool }
+/// Where things are. A database has no address.
+struct Source { name: str, at: str = "", key: str = "", header: str = "" }
+
+/// What answers a call. A path is `parts`, a text and then a parameter's place, in turns; what a database is asked is too.
+enum From {
+    Far { of: Source, by: str, parts: Vec<str>, names: Vec<u64>, keep: u64 }
+    Base { of: str, parts: Vec<str>, given: Vec<u64> }
+    Own(u64)
+}
+
+struct Call { func: u64, gives: bool, from: From }
 
 fn written(p: bs.code.Code, e: u64, what: str) -> str fails { bs.Problem } {
     if !(p.tree.exps[e].ex is .Lit) || p.literal(e).is_empty() { fail bs.code.wrong(p.tree.exps[e].at.a, "$what is written out as a text") }
     p.literal(e)
 }
 
-fn read(mut p: bs.code.Code) -> Vec<Call> fails { bs.Problem } {
-    let out: Vec<Call> = []
-    p.functions()?
-    for n in p.tree.top.clone() {
-        if p.word(n) != "resource" { continue }
-        let .Name(s) = p.slot(n, 0) else { continue }
-        let of = p.tree.text(s)
-        let e = p.exp_slot(n, 1)
-        let at = written(p, e, "the address")?
-        if !(at.starts_with("https://") || at.starts_with("http://")) || at.contains("?") || at.contains(" ") { fail bs.code.wrong(p.tree.exps[e].at.a, "an address starts with `https://` and ends before any `?`") }
-        if at.ends_with("/") { at = at[0..at.len() - 1].clone() }
-        let key = if p.slot(n, 2) is .Exp(k) { written(p, k, "the name of the variable that has the key")? } else { "" }
-        for i in 0..key.len() {
-            let c = key.byte(i)
-            if !(c == '_' || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { fail bs.code.wrong(p.tree.exps[p.exp_slot(n, 2)].at.a, "`key` is the name of a variable of the environment, such as \"PAYMENTS_KEY\": a key itself is never written here") }
-        }
-        let header = if p.slot(n, 3) is .Exp(h) { written(p, h, "a header's name")? } else { "" }
-        let .Nodes { first, count } = p.slot(n, 4) else { continue }
-        for i in 0..count {
-            let call = p.tree.ids[first + i]
-            let one = read_call(mut p, call, !key.is_empty())?
-            one.of = of.clone()
-            one.at = at.clone()
-            one.key = key.clone()
-            one.header = header.clone()
-            out.push(move one)
-        }
+/// The source that slots `i` and the two after it say, as an address, a key and a header.
+fn source(p: bs.code.Code, n: u64, i: u64) -> Source fails { bs.Problem } {
+    let .Name(s) = p.slot(n, 0) else { fail bs.code.wrong(p.tree.nodes[n].word.a, "this has no name") }
+    let out = Source { name: p.tree.text(s) }
+    let .Exp(e) = p.slot(n, i) else { return out }
+    let at = written(p, e, "the address")?
+    if !(at.starts_with("https://") || at.starts_with("http://")) || at.contains("?") || at.contains(" ") { fail bs.code.wrong(p.tree.exps[e].at.a, "an address starts with `https://` and ends before any `?`") }
+    if at.ends_with("/") { at = at[0..at.len() - 1].clone() }
+    let key = if p.slot(n, i + 1) is .Exp(k) { written(p, k, "the name of the variable that has the key")? } else { "" }
+    for j in 0..key.len() {
+        let c = key.byte(j)
+        if !(c == '_' || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { fail bs.code.wrong(p.tree.exps[p.exp_slot(n, i + 1)].at.a, "`key` is the name of a variable of the environment, such as \"PAYMENTS_KEY\": a key itself is never written here") }
     }
-    p.bodies()?
+    out.at = move at
+    out.key = move key
+    out.header = if p.slot(n, i + 2) is .Exp(h) { written(p, h, "a header's name")? } else { "" }
     out
 }
 
-fn read_call(mut p: bs.code.Code, n: u64, locked: bool) -> Call fails { bs.Problem } {
-    let reads = p.word(n) == "read"
+fn read(mut p: bs.code.Code) -> Vec<Call> fails { bs.Problem } {
+    let out: Vec<Call> = []
+    p.functions()?
+    p.bodies()?
+    let sources: Vec<Source> = []
+    for n in p.tree.top.clone() {
+        if p.word(n) != "source" { continue }
+        let one = source(p, n, 1)?
+        if p.slot(n, 0) is .Name(s) && (bs.code.listed(VERBS, one.name) || sources.any({ x => x.name == one.name })) { fail bs.code.wrong(s.a, "`${one.name}` is already something here") }
+        sources.push(move one)
+    }
+    for n in p.tree.top.clone() {
+        if p.word(n) != "resource" { continue }
+        let .Name(s) = p.slot(n, 0) else { continue }
+        let here = source(p, n, 2)?
+        if p.piece(RESOURCE, here.name).is_some() { fail bs.code.wrong(s.a, "there is already a resource `${here.name}`") }
+        let of: Vec<bs.code.Field> = []
+        if p.slot(n, 1) is .Type(t) {
+            let ty = p.type_of(t)?
+            if !(p.tys[ty] is .Record(_)) { fail bs.code.wrong(s.a, "`of` names the type of one, as `resource ${here.name} of Customer`") }
+            of.push(bs.code.Field { name: "of", ty })
+        }
+        let marks: Vec<str> = []
+        let .Nodes { first, count } = p.slot(n, 4 + 1) else { continue }
+        for i in 0..count {
+            let call = p.tree.ids[first + i]
+            let word = p.word(call)
+            if bs.code.listed(" add change drop ", word) && marks.any({ m => m.starts_with("$word ") }) { fail bs.code.wrong(p.tree.nodes[call].word.a, "a resource has one `$word`: another way to do it is a `write`") }
+            let .Name(x) = p.slot(call, 0) else { continue }
+            if p.slot(call, 1) is .Missing { as_it_is(mut p, x, word)? } else { out.push(read_call(mut p, call, here, sources)?) }
+            marks.push("$word ${p.tree.text(x)}")
+        }
+        p.pieces.push(bs.code.Piece { name: here.name.clone(), role: RESOURCE, params: of, marks, node: n, at: s.a })
+    }
+    out
+}
+
+/// Has a function that is here already be one of a resource's, and be given on with it.
+fn as_it_is(mut p: bs.code.Code, s: bs.Span, word: str) fails { bs.Problem } {
+    let name = p.tree.text(s)
+    let .Some(i) = p.func(name) else { fail bs.code.wrong(s.a, "there is no function `$name` here to take as it is${bs.near(name, [f.name.clone() for f in p.funcs])}: import the file that has it, or say what this one is `from`") }
+    changes(p, i, s.a, word)?
+    p.funcs[i].mine = true
+}
+
+/// Holds a call to doing what its word says.
+fn changes(p: bs.code.Code, i: u64, at: u64, word: str) fails { bs.Problem } {
+    if word == "read" && p.funcs[i].effect == .Changes { fail bs.code.wrong(at, "a `read` changes nothing, and `${p.funcs[i].name}` does: it is a `write`") }
+    // What reaches by a service of the app does so for its effect, or it may: only whoever wrote it knows.
+    if word != "read" && p.funcs[i].effect != .Changes && p.funcs[i].needs.is_empty() { fail bs.code.wrong(at, "`${p.funcs[i].name}` changes nothing: this is a `read`") }
+}
+
+/// Whether one value goes in a path, after a `?` or in a column.
+fn is_plain(p: bs.code.Code, t: u64) -> bool { p.tys[p.base(t)] is .Text | .Int | .Num | .Bool }
+
+fn read_call(mut p: bs.code.Code, n: u64, here: Source, sources: Vec<Source>) -> Call fails { bs.Problem } {
+    let word = p.word(n)
+    let reads = word == "read"
     let at = p.tree.nodes[n].word.a
     let .Name(s) = p.slot(n, 0) else { fail bs.code.wrong(at, "this has no name") }
     let .Params { first, count } = p.slot(n, 1) else { fail bs.code.wrong(at, "this takes nothing") }
-    let .Name(b) = p.slot(n, 3) else { fail bs.code.wrong(at, "this says no way to ask") }
+    // A `drop` has nothing to give, so it has no slot for a result.
+    let k: u64 = if word == "drop" { 2 } else { 3 }
     let params = p.fields_of(first, count)?
-    let gives = p.slot(n, 2) is .Type(_)
-    let result = if p.slot(n, 2) is .Type(t) { p.type_of(t)? } else { bs.code.BOOL }
-    let by = p.tree.text(b)
-    let ways: Vec<str> = if reads { ["get"] } else { ["post", "put", "patch", "delete"] }
-    if !ways.contains(by) { fail bs.code.wrong(b.a, if reads { "a `read` is `from get`: what changes something is a `write`" } else if by == "get" { "a `write` is not `from get`, which changes nothing: this is a `read`" } else { "a `write` is from `post`, `put`, `patch` or `delete`, not `$by`${bs.near(by, ways)}" }) }
-    if !p.stays_in(result).is_empty() { fail bs.code.wrong(s.a, "a secret does not come from outside") }
-    let e = p.exp_slot(n, 4)
-    let here = p.tree.exps[e].at.a
+    let gives = k == 3 && p.slot(n, 2) is .Type(_)
+    let result = if k == 3 && p.slot(n, 2) is .Type(t) { p.type_of(t)? } else { bs.code.BOOL }
+    let what = p.exp_slot(n, k)
+    let what_at = p.tree.exps[what].at.a
+    let keep: u64 = if reads && p.slot(n, k + 2) is .Exp(e) { p.span(e)? } else { 0 }
+    let func = bs.code.Func { name: p.tree.text(s), params: params.clone(), result, written: true, effect: if reads { .Reaches } else { .Changes }, quiet: !gives }
 
-    // `/customers/{id}/cards` as `/customers/`, id, `/cards`.
-    let parts: Vec<str> = [""]
-    let names: Vec<u64> = []
-    let pieces: Vec<u64> = [e]
-    if p.tree.exps[e].ex is .Say { first: a, count: c } { pieces = [p.tree.ids[a + k] for k in 0..c] }
-    for x in pieces {
-        let from = p.tree.exps[x].at.a
+    let .Exp(path) = p.slot(n, k + 1) else {
+        if p.tree.exps[what].ex is .Name && bs.code.listed(VERBS, p.tree.text(p.tree.exps[what].at)) { fail bs.code.wrong(what_at, "`${p.tree.text(p.tree.exps[what].at)}` takes a path: `from ${p.tree.text(p.tree.exps[what].at)} \"/…\"`") }
+        if keep > 0 { fail bs.code.wrong(p.tree.exps[p.exp_slot(n, k + 2)].at.a, "`keep` is for what an API answers: what is the app's own is always as it is now") }
+        own(mut p, what, mut func, word)?
+        p.add_func(s, func)?
+        return Call { func: p.funcs.len() - 1, gives, from: .Own(what) }
+    }
+
+    // `get "/…"` is of the resource's own address, `bank.get "/…"` of a source, and `old "…"` asks a database.
+    let names: Vec<str> = [x.name.clone() for x in sources]
+    let far = here.clone()
+    let by = ""
+    match p.tree.exps[what].ex {
+        .Name => {
+            let said = p.tree.text(p.tree.exps[what].at)
+            if bs.code.listed(VERBS, said) {
+                if here.at.is_empty() { fail bs.code.wrong(what_at, "`$said` of whom? Say it as `bank.$said \"/…\"`, with `source bank at \"https://…\"` above") }
+                by = said
+            } else {
+                let .Some(i) = names.find_index({ x => x == said }) else {
+                    fail bs.code.wrong(what_at, if here.at.is_empty() { "there is no source `$said`${bs.near(said, names)}" } else { "one asks by `get`, `post`, `put`, `patch` or `delete`, not `$said`${bs.near(said, ["$x" for x in VERBS.trim().split(" ")])}" })
+                }
+                if !sources[i].at.is_empty() { fail bs.code.wrong(what_at, "say how `$said` is asked: `$said.${if reads { "get" } else { "post" }} \"/…\"`") }
+                if keep > 0 { fail bs.code.wrong(p.tree.exps[p.exp_slot(n, k + 2)].at.a, "`keep` is for what an API answers: a database is asked each time") }
+                let from = base(mut p, said, path, func, s, reads)?
+                func.needs = BASES
+                p.add_func(s, func)?
+                return Call { func: p.funcs.len() - 1, gives, from }
+            }
+        }
+        .Field { of, name } if p.tree.exps[of].ex is .Name => {
+            let said = p.tree.text(p.tree.exps[of].at)
+            let .Some(i) = names.find_index({ x => x == said }) else { fail bs.code.wrong(what_at, "there is no source `$said`${bs.near(said, names)}") }
+            by = p.tree.text(name)
+            if sources[i].at.is_empty() { fail bs.code.wrong(name.a, "`$said` is a database, which is asked in SQL: `$said \"SELECT …\"`") }
+            far = sources[i].clone()
+        }
+        _ => fail bs.code.wrong(p.tree.exps[path].at.a, "only a source is asked with a text"),
+    }
+    let ways: Vec<str> = if reads { ["get"] } else { ["post", "put", "patch", "delete"] }
+    if !ways.contains(by) { fail bs.code.wrong(what_at, if reads { "a `read` is `from get`: what changes something is a `write`" } else if by == "get" { "a `$word` is not `from get`, which changes nothing: this is a `read`" } else { "one asks by `post`, `put`, `patch` or `delete`, not `$by`${bs.near(by, ways)}" }) }
+    let from = asked(p, far, by, path, func, s, keep)?
+    func.needs = "$NEEDS${if far.key.is_empty() { "" } else { KEYS }}"
+    func.keyed = true
+    p.add_func(s, func)?
+    Call { func: p.funcs.len() - 1, gives, from }
+}
+
+/// Types what the app itself answers with, and takes from it what the call is: it needs what that needs, and has a key if that has.
+fn own(mut p: bs.code.Code, e: u64, mut f: bs.code.Func, word: str) fails { bs.Problem } {
+    let at = p.tree.exps[e].at.a
+    let scope = p.scope_of(f.params, at)?
+    let calls = if p.tree.exps[e].ex is .Call { .. } { p.func(p.tree.text(p.tree.exps[e].at)) } else { Option<u64>.None }
+    if word != "read" {
+        let .Some(i) = calls else { fail bs.code.wrong(at, "a `$word` is one call of what changes something") }
+        changes(p, i, at, word)?
+    }
+    p.may = if word == "read" { .Reaches } else { .Changes }
+    p.still = "a `read` changes nothing, and this does: it is a `write`"
+    p.hands = "key_"
+    p.doing = f.quiet
+    p.check(e, scope)?
+    p.doing = false
+    p.may = .None
+    if !f.quiet { p.fits(e, f.result)? }
+    let needs: Vec<str> = ["$x" for x in REACH.split(", ")]
+    for i in called(p, e) {
+        for x in p.funcs[i].needs.split(", ") { if !x.is_empty() && !needs.any({ y => y == x }) { needs.push("$x") } }
+        if p.funcs[i].keyed { f.keyed = true }
+    }
+    f.needs = std.text.join(needs, ", ")
+}
+
+/// The functions called in an expression.
+fn called(p: bs.code.Code, e: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let left: Vec<u64> = [e]
+    while (try left.pop()).ok() is .Some(x) {
         match p.tree.exps[x].ex {
-            .Lit => {
-                let text = p.literal(x)
-                let k = parts.len() - 1
-                parts[k] = "${parts[k]}$text"
+            .Call { first, count } => {
+                if p.func(p.tree.text(p.tree.exps[x].at)) is .Some(f) { out.push(f) }
+                for i in 0..count { left.push(p.tree.ids[first + i]) }
             }
-            .Name => {
-                let name = p.tree.text(p.tree.exps[x].at)
-                let .Some(i) = params.find_index({ y => y.name == name }) else { fail bs.code.wrong(from, "`${p.tree.text(s)}` takes no `$name`${bs.near(name, [y.name.clone() for y in params])}") }
-                if params[i].ty != bs.code.TEXT && params[i].ty != bs.code.INT { fail bs.code.wrong(from, "a path has a text or an int in it, and `$name` is ${p.ty_name(params[i].ty)}") }
-                names.push(i)
-                parts.push("")
+            .Say { first, count } => for i in 0..count { left.push(p.tree.ids[first + i]) },
+            .Make { first, count } => for i in 0..count { left.push(p.tree.attrs[first + i].value) },
+            .Field { of, .. } | .Reach { of, .. } | .Not(of) | .Minus(of) => left.push(of),
+            .Two { a, b, .. } => {
+                left.push(a)
+                left.push(b)
             }
-            _ => fail bs.code.wrong(from, "a path holds names, as in \"/orders/{id}\""),
+            .Pick { when, yes, no } => {
+                left.push(when)
+                left.push(yes)
+                left.push(no)
+            }
+            _ => {}
         }
     }
+    out
+}
+
+/// A text in turns with its holes: `/cards/{id}/pin` as `/cards/`, id, `/pin`.
+fn pieces(p: bs.code.Code, e: u64) -> (Vec<str>, Vec<u64>) {
+    let parts: Vec<str> = [""]
+    let holes: Vec<u64> = []
+    let all: Vec<u64> = [e]
+    if p.tree.exps[e].ex is .Say { first, count } { all = [p.tree.ids[first + k] for k in 0..count] }
+    for x in all {
+        if p.tree.exps[x].ex is .Lit {
+            let k = parts.len() - 1
+            parts[k] = "${parts[k]}${p.literal(x)}"
+        } else {
+            holes.push(x)
+            parts.push("")
+        }
+    }
+    (parts, holes)
+}
+
+/// What a database is asked. What stands in a hole is given beside the words and is never one of them.
+fn base(mut p: bs.code.Code, of: str, path: u64, f: bs.code.Func, s: bs.Span, reads: bool) -> From fails { bs.Problem } {
+    let at = p.tree.exps[path].at.a
+    let (parts, given) = pieces(p, path)
+    let start = std.text.ascii_upper_str(parts[0].trim_start().clone())
+    if !reads || !(start.starts_with("SELECT ") || start.starts_with("WITH ")) { fail bs.code.wrong(at, "`$of` is another's database, which is only read: `read … from $of \"SELECT …\"`") }
+    let scope = p.scope_of(f.params, at)?
+    for x in given {
+        p.check(x, scope)?
+        if !is_plain(p, p.ty[x]) { fail bs.code.wrong(p.tree.exps[x].at.a, "a database is given a text, a number or a bool, and this is ${p.ty_name(p.ty[x])}") }
+    }
+    for x in parts { if x.contains("?") { fail bs.code.wrong(at, "what is given is written in its place, as \"… WHERE id = {id}\", and not as a `?`") } }
+    let row = match p.tys[p.base(f.result)] {
+        .List(of_) => of_,
+        _ => p.base(f.result),
+    }
+    if p.tys[row] is .Record(r) {
+        for x in p.records[r].fields { if !is_plain(p, x.ty) { fail bs.code.wrong(s.a, "a column has a text, a number or a bool, and `${p.records[r].name}.${x.name}` is ${p.ty_name(x.ty)}") } }
+    } else if !is_plain(p, row) { fail bs.code.wrong(s.a, "a database answers with rows of a type, or with one column, and this is ${p.ty_name(f.result)}") }
+    .Base { of: of.clone(), parts, given }
+}
+
+/// What an API is asked.
+fn asked(p: bs.code.Code, far: Source, by: str, path: u64, f: bs.code.Func, s: bs.Span, keep: u64) -> From fails { bs.Problem } {
+    let here = p.tree.exps[path].at.a
+    let reads = by == "get"
+    if !p.stays_in(f.result).is_empty() { fail bs.code.wrong(s.a, "a secret does not come from outside") }
+    let (parts, holes) = pieces(p, path)
+    let names: Vec<u64> = []
+    for x in holes {
+        let from = p.tree.exps[x].at.a
+        if !(p.tree.exps[x].ex is .Name) { fail bs.code.wrong(from, "a path holds names, as in \"/orders/{id}\"") }
+        let name = p.tree.text(p.tree.exps[x].at)
+        let .Some(i) = f.params.find_index({ y => y.name == name }) else { fail bs.code.wrong(from, "`${f.name}` takes no `$name`${bs.near(name, [y.name.clone() for y in f.params])}") }
+        if f.params[i].ty != bs.code.TEXT && f.params[i].ty != bs.code.INT { fail bs.code.wrong(from, "a path has a text or an int in it, and `$name` is ${p.ty_name(f.params[i].ty)}") }
+        names.push(i)
+    }
     if !parts[0].starts_with("/") || parts.any({ x => x.contains("?") }) { fail bs.code.wrong(here, "a path starts with `/` and has no `?`: what the path has no place for goes after one by itself") }
-    for i in 0..params.len() {
-        let x = params[i]
+    for i in 0..f.params.len() {
+        let x = f.params[i]
         let of = p.stays_in(x.ty)
         if !of.is_empty() { fail bs.code.wrong(s.a, "a secret stays here, and `$of` is one") }
         if !reads || names.contains(i) { continue }
-        let plain = match p.tys[p.base(x.ty)] {
-            .Text | .Int | .Num | .Bool => true,
-            _ => false,
-        }
-        if !plain { fail bs.code.wrong(s.a, "`${x.name}` goes after a `?`, where there is room for a text, a number or a bool, and it is ${p.ty_name(x.ty)}") }
+        if !is_plain(p, x.ty) { fail bs.code.wrong(s.a, "`${x.name}` goes after a `?`, where there is room for a text, a number or a bool, and it is ${p.ty_name(x.ty)}") }
     }
-    p.add_func(s, bs.code.Func {
-        name: p.tree.text(s), params, result, written: true, effect: if reads { .Reaches } else { .Changes }, quiet: !gives, needs: "$NEEDS${if locked { KEYS } else { "" }}", keyed: true
-    })?
-    Call { of: "", at: "", key: "", header: "", by, parts, names, func: p.funcs.len() - 1, gives }
+    .Far { of: far.clone(), by: by.clone(), parts, names, keep }
 }
+
+// ── Blood ───────────────────────────────────────────────────────────────────
 
 fn blood(p: bs.code.Code, calls: Vec<Call>, space: str, file: str) -> str {
     let out = p.opening(space, file)
     for c in calls {
         let f = p.funcs[c.func]
         let params = p.blood_params(f.params)
-        out.push("\n${p.mark(f.at)}pub fn ${bs.code.blood_name(f.name)}(key_: str${if params.is_empty() { "" } else { ", $params" }})${if c.gives { " -> ${p.blood_ty(f.result)}" } else { "" }} needs { ${f.needs} } fails { bs.route.Failed } {\n")
-        out.push("    let ask_ = bs.http.Ask { of: ${bs.code.text_literal(c.of)}, by: \"${std.text.ascii_upper_str(c.by)}\", at: ${bs.code.text_literal(c.at)}, secret: ${if c.key.is_empty() { "\"\"" } else { "bs.http.key(${bs.code.text_literal(c.of)}, ${bs.code.text_literal(c.key)})?" }}, header: ${bs.code.text_literal(c.header)} }\n")
-        for i in 0..c.parts.len() {
-            if !c.parts[i].is_empty() { out.push("    ask_.at.push(${bs.code.text_literal(c.parts[i])})\n") }
-            if i < c.names.len() { out.push("    ask_.place(\"$${${bs.code.blood_name(f.params[c.names[i]].name)}}\")\n") }
-        }
-        for i in 0..f.params.len() {
-            if c.names.contains(i) { continue }
-            let x = f.params[i]
-            let name = bs.code.blood_name(x.name)
-            let maybe = p.is_maybe(x.ty)
-            let value = if maybe { "x_" } else { name.clone() }
-            let says = if c.by == "get" { "ask_.asks(\"${x.name}\", \"$${$value}\")" } else { "ask_.says(\"${x.name}\", std.json.encode($value))" }
-            out.push("    ${if maybe { "if $name is .Some(x_) { $says }" } else { says }}\n")
-        }
-        let ty = p.blood_ty(p.base(f.result))
-        let what = p.ty_name(p.base(f.result))
-        out.push(if !c.gives {
-            "    let _ = bs.http.ask(key_, ask_)?\n"
-        } else if p.is_maybe(f.result) {
-            "    let .Some(said_) = bs.http.ask(key_, ask_)? else { return Option<$ty>.None }\n    Option<$ty>.Some(bs.http.read<$ty>(\"${c.of}\", \"$what\", said_)?)\n"
-        } else {
-            "    bs.http.read<$ty>(\"${c.of}\", \"$what\", bs.http.sure(\"${c.of}\", bs.http.ask(key_, ask_)?)?)?\n"
+        let comma = if f.keyed && !params.is_empty() { ", " } else { "" }
+        out.push("\n${p.mark(f.at)}pub fn ${bs.code.blood_name(f.name)}(${if f.keyed { "key_: str" } else { "" }}$comma$params)${if c.gives { " -> ${p.blood_ty(f.result)}" } else { "" }} needs { ${f.needs} } $FAILS {\n")
+        out.push(match c.from {
+            .Own(e) => own_blood(p, c, f, e),
+            .Far { of, by, parts, names, keep } => far_blood(p, c, f, of, by, parts, names, keep),
+            .Base { of, parts, given } => base_blood(p, f, of, parts, given),
         })
         out.push("}\n")
     }
     out
+}
+
+fn own_blood(p: bs.code.Code, c: Call, f: bs.code.Func, e: u64) -> str {
+    if c.gives { return "    ${p.give(e, f.result, .Kept)}\n" }
+    let quiet = p.func(p.tree.text(p.tree.exps[e].at)) is .Some(i) && p.funcs[i].quiet
+    "    ${if quiet { "" } else { "let _ = " }}${p.value(e, .Kept)}\n"
+}
+
+fn far_blood(p: bs.code.Code, c: Call, f: bs.code.Func, of: Source, by: str, parts: Vec<str>, names: Vec<u64>, keep: u64) -> str {
+    let out = "    let ask_ = bs.http.Ask { of: ${bs.code.text_literal(of.name)}, by: \"${std.text.ascii_upper_str(by.clone())}\", at: ${bs.code.text_literal(of.at)}, secret: ${if of.key.is_empty() { "\"\"" } else { "bs.http.key(${bs.code.text_literal(of.name)}, ${bs.code.text_literal(of.key)})?" }}, header: ${bs.code.text_literal(of.header)}${if keep > 0 { ", keep: $keep" } else { "" }} }\n"
+    for i in 0..parts.len() {
+        if !parts[i].is_empty() { out.push("    ask_.at.push(${bs.code.text_literal(parts[i])})\n") }
+        if i < names.len() { out.push("    ask_.place(\"$${${bs.code.blood_name(f.params[names[i]].name)}}\")\n") }
+    }
+    for i in 0..f.params.len() {
+        if names.contains(i) { continue }
+        let x = f.params[i]
+        let name = bs.code.blood_name(x.name)
+        let maybe = p.is_maybe(x.ty)
+        let value = if maybe { "x_" } else { name.clone() }
+        let says = if by == "get" { "ask_.asks(\"${x.name}\", \"$${$value}\")" } else { "ask_.says(\"${x.name}\", std.json.encode($value))" }
+        out.push("    ${if maybe { "if $name is .Some(x_) { $says }" } else { says }}\n")
+    }
+    let ty = p.blood_ty(p.base(f.result))
+    let what = p.ty_name(p.base(f.result))
+    out.push(if !c.gives {
+        "    let _ = bs.http.ask(key_, ask_)?\n"
+    } else if p.is_maybe(f.result) {
+        "    let .Some(said_) = bs.http.ask(key_, ask_)? else { return Option<$ty>.None }\n    Option<$ty>.Some(bs.http.read<$ty>(\"${of.name}\", \"$what\", said_)?)\n"
+    } else {
+        "    bs.http.read<$ty>(\"${of.name}\", \"$what\", bs.http.sure(\"${of.name}\", bs.http.ask(key_, ask_)?)?)?\n"
+    })
+    out
+}
+
+fn base_blood(p: bs.code.Code, f: bs.code.Func, of: str, parts: Vec<str>, given: Vec<u64>) -> str {
+    let args: Vec<str> = [bind(p, p.value(x, .Lent), p.ty[x]) for x in given]
+    let out = "    let got_ = bs.base.Bases.rows(\"$of\", ${bs.code.text_literal(std.text.join(parts, "?"))}, [${std.text.join(args, ", ")}])?\n"
+    let many = p.tys[p.base(f.result)] is .List(_)
+    let row = match p.tys[p.base(f.result)] {
+        .List(x) => x,
+        _ => p.base(f.result),
+    }
+    let ty = p.blood_ty(row)
+    let one = "sql.FromVal.from_val(r_.vals[0])?"
+    if p.tys[row] is .Record(r) {
+        let fields: Vec<str> = []
+        for i in 0..p.records[r].fields.len() {
+            let x = p.records[r].fields[i]
+            out.push("    let at${i}_ = bs.base.place(\"$of\", got_, \"${x.name}\")?\n")
+            fields.push("${bs.code.blood_name(x.name)}: sql.FromVal.from_val(r_.vals[at${i}_])?")
+        }
+        one = "$ty { ${std.text.join(fields, ", ")} }"
+    }
+    out.push("    let out_: Vec<$ty> = []\n    for r_ in got_.items { out_.push($one) }\n")
+    out.push(if many { if p.is_maybe(f.result) { "    .Some(out_)\n" } else { "    out_\n" } } else if p.is_maybe(f.result) { "    (try out_.remove(0)).ok()\n" } else { "    (try out_.remove(0)).ok() ?? fail bs.route.Failed { say: \"$of has no such thing\", again: false }\n" })
+    out
+}
+
+/// A value as one a database is given.
+fn bind(p: bs.code.Code, v: str, ty: u64) -> str {
+    if p.is_maybe(ty) { return "(if $v is .Some(some_) { ${bind(p, "some_", p.base(ty))} } else { sql.null() })" }
+    "sql.${if ty == bs.code.INT { "int" } else if ty == bs.code.NUM { "real" } else if ty == bs.code.BOOL { "bool" } else { "text" }}($v)"
 }

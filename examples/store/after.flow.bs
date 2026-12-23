@@ -1,5 +1,5 @@
 // What a caller does not wait for. Each is sent only if what led to it was kept.
-import "bank.resource.bs"
+import "orders.resource.bs"
 import "shop.model.bs"
 
 task tell(to: text, say: text) from "post.tell" needs "post.Mailer"

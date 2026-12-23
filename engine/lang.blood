@@ -94,7 +94,8 @@ pub struct Tree {
     from: Vec<From> = []
 }
 
-pub enum SlotKind { Name, Exp, Type, Params, Attrs, Flag, Nodes(str) }
+/// `Text` is a value that is written as a text, `"/cards/{id}"`, which is known from any other by its first quote.
+pub enum SlotKind { Name, Exp, Text, Type, Params, Attrs, Flag, Nodes(str) }
 
 /// `chain` when a block may be written along arrows, `-> one -> two`, and not only in braces: `steps:->{step}`.
 pub struct SlotRule { name: str, kind: SlotKind, optional: bool, chain: bool = false }
@@ -363,9 +364,9 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
         if word == "[" {
             let next = said[i + 1].clone()
             // An optional run is taken by looking at one token, so it opens with a word, a ( or a block.
-            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params" || said[i + 3] == "->")
+            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params" || said[i + 3] == "text" || said[i + 3] == "->")
             if toks[i + 1].kind == .Word && said[i + 2] == ":" && !block || next == "[" {
-                fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark, params or a {block}" }
+                fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark, a text, params or a {block}" }
             }
             open.push(rule.parts.len())
             rule.parts.push(.Open(0))
@@ -394,6 +395,8 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                 i += 2
             } else if k == "expr" {
                 kind = .Exp
+            } else if k == "text" {
+                kind = .Text
             } else if k == "type" {
                 kind = .Type
             } else if k == "params" {
@@ -404,7 +407,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                 if open.is_empty() { fail Problem { at: t.at.a, say: "a flag is there or not, so it is written [$word:flag]" } }
                 kind = .Flag
             } else if k != "name" {
-                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, an expr, a type, params, attrs, a flag or a {group}${near(k, ["name", "expr", "type", "params", "attrs", "flag"])}" }
+                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, an expr, a text, a type, params, attrs, a flag or a {group}${near(k, ["name", "expr", "text", "type", "params", "attrs", "flag"])}" }
             }
             for s in rule.slots {
                 if s.name == word { fail Problem { at: t.at.a, say: "`$word` is already a slot of this word" } }
@@ -550,6 +553,7 @@ priv fn Parser.starts(p: Parser, rule: Rule, i: u64) -> bool {
             .Flag => p.is(rule.slots[s].name) && p.pos > 0 && !p.tree.src[p.toks[p.pos - 1].at.b..p.peek().at.a].contains("\n"),
             .Attrs => true,
             .Params => p.is("("),
+            .Text => p.peek().kind == .Text,
             _ => p.is("{") || rule.slots[s].chain && p.is("->"),
         },
         .Open(_) => false,
@@ -571,6 +575,12 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
     match kind {
         .Name => .Name(p.name()?),
         .Exp => .Exp(p.expr(0)?),
+        .Text => {
+            let t = p.peek()
+            if t.kind != .Text { fail Problem { at: t.at.a, say: "expected a text here, and ${p.found()}" } }
+            p.pos += 1
+            .Exp(p.say(t.at)?)
+        }
         .Flag => .Set,
         .Type => .Type(p.type_ex()?),
         .Params => {
@@ -1002,7 +1012,7 @@ pub fn Language.types(lang: Language) -> str {
             for s in r.slots {
                 let of = match s.kind {
                     .Name => "string",
-                    .Exp => "Expr",
+                    .Exp | .Text => "Expr",
                     .Flag => "true",
                     .Type => "Type",
                     .Params => "{ name: string; type: Type }[]",

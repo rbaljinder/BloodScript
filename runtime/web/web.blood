@@ -49,7 +49,9 @@ pub fn ask(req: http.Request, names: Vec<str>) -> Ask fails { Bad } {
     let given = http.Form.parse(std.bytes.to_str(req.query()) ?? "")
     let body = std.json.Value.Null
     if req.method() != http.Method.Get {
-        if header_is(req, "content-type", "application/json") {
+        if req.body_bytes().is_empty() {
+            // Many name a type and send nothing, with a `delete` above all.
+        } else if header_is(req, "content-type", "application/json") {
             body = try { std.json.decode_value_bytes(req.body_bytes(), 32)? } catch { std.json.Bad { at, .. } => fail Bad { say: "the body is not JSON, at byte $at" } }
         } else {
             for x in http.Form.parse(std.bytes.to_str(req.body_bytes()) ?? "") { given.push(x.clone()) }

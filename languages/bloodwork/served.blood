@@ -1,0 +1,202 @@
+/// `resource customers at "/customers"`: the routes of all that a resource has, written out in the route language, so they are typed
+/// and run as any are and a mistake in one is told at that line.
+///
+/// Which route a call is comes from what it is. One is found by the param that the first `read` of one takes, and whatever takes
+/// a param of that name is about one:
+///
+///     read   customers(like: text?) -> [Customer]   GET    /customers?like=…
+///     read   customer(id: int) -> Customer?         GET    /customers/{id}
+///     read   past(id: int) -> [Invoice]             GET    /customers/{id}/past
+///     add    join(name: text) -> int                POST   /customers           201, and the new one
+///     change rename(id: int, name: text)            PATCH  /customers/{id}      the one, as it is then
+///     drop   forget(id: int)                        DELETE /customers/{id}      204
+///     write  invite(id: int)                        POST   /customers/{id}/invite
+///
+/// The list is the first `read` that answers with one, which may tell less of each than the one does. Before anything about
+/// one is read or done the one is asked for. So what is not there, or not there for whoever asks, is 404 for all of it.
+namespace bs.bloodwork
+
+/// What another file gives that is served whole. Its marks are its calls, `add join`, and its param what it is of.
+const RESOURCE: str = "resource"
+
+/// A resource being served: its line, and what is given there.
+struct Served { p: bs.code.Code, node: u64, at: u64, path: str, given: Vec<(str, u64)>, out: bs.Written, key: str = "", one: Option<u64> = .None }
+
+fn served(p: bs.code.Code) -> std.Result<Option<bs.Written>, bs.Problem> {
+    try {
+        if !p.tree.top.any({ n => p.word(n) == RESOURCE }) { return .Ok(Option<bs.Written>.None) }
+        let out = bs.Written { kind: "", text: "", from: [] }
+        let t = p.tree
+        for i in 0..t.top.len() {
+            let n = t.top[i]
+            let from = t.nodes[n].word.a
+            let end = if i + 1 < t.top.len() { t.nodes[t.top[i + 1]].word.a } else { t.src.len() }
+            if p.word(n) != RESOURCE {
+                out.keep(t, from, end)
+                out.add("\n", from, 0)
+                continue
+            }
+            let s = Served { p: p.clone(), node: n, at: from, path: "", given: [], out: move out }
+            s.serve()?
+            out = s.out
+        }
+        .Some(out)
+    }
+}
+
+fn Served.say(mut s: Served, text: str) { s.out.add(text, s.at, 0) }
+
+fn Served.serve(mut s: Served) fails { bs.Problem } {
+    let .Name(of) = s.p.slot(s.node, 0) else { return }
+    let name = s.p.tree.text(of)
+    let .Some(k) = s.p.piece(RESOURCE, name) else { fail bs.code.wrong(of.a, "there is no resource `$name`${bs.near(name, [x.name.clone() for x in s.p.pieces if x.role == RESOURCE])}: import the file that has it") }
+    s.at = of.a
+    let e = s.p.exp_slot(s.node, 1)
+    if !(s.p.tree.exps[e].ex is .Lit) || !s.p.literal(e).starts_with("/") || s.p.literal(e).ends_with("/") { fail bs.code.wrong(s.p.tree.exps[e].at.a, "a resource is served under an address such as \"/customers\"") }
+    s.path = s.p.literal(e)
+
+    let calls: Vec<(str, u64)> = []
+    for m in s.p.pieces[k].marks {
+        let gap = m.find(" ") ?? 0
+        let .Some(f) = s.p.func(m[gap + 1..m.len()].clone()) else { continue }
+        calls.push((m[0..gap].clone(), f))
+    }
+    if s.p.slot(s.node, 3) is .Attrs { first, count } {
+        for i in 0..count {
+            let a = s.p.tree.attrs[first + i]
+            let word = s.p.tree.text(a.name)
+            let known: Vec<str> = []
+            for c in calls { for x in s.p.funcs[c.1].params { if !known.contains(x.name) { known.push(x.name.clone()) } } }
+            if !known.contains(word) { fail bs.code.wrong(a.name.a, "nothing `$name` has takes a `$word`${bs.near(word, known)}") }
+            s.given.push((word, a.value))
+        }
+    }
+    let of_ = if s.p.pieces[k].params.is_empty() { Option<u64>.None } else { Option<u64>.Some(s.p.pieces[k].params[0].ty) }
+    // The one, and the param it is found by, which is the only one left to ask for.
+    for c in calls {
+        if c.0 != "read" || s.one.is_some() || !s.p.is_maybe(s.p.funcs[c.1].result) || !one_of(s.p, s.p.base(s.p.funcs[c.1].result), of_) { continue }
+        let left: Vec<str> = [x.name.clone() for x in s.p.funcs[c.1].params if !s.gives(x.name)]
+        if left.len() != 1 || !s.p.simple(param_of(s.p, c.1, left[0])) { continue }
+        s.one = .Some(c.1)
+        s.key = left[0].clone()
+    }
+    let listed = false
+    for c in calls {
+        let (word, f) = c
+        let about = s.one.is_some() && s.p.funcs[f].params.any({ x => x.name == s.key })
+        if s.one.is_none() && (word == "change" || word == "drop") { fail bs.code.wrong(of.a, "`$name` has a `$word`, and nothing says which one: `read one(id: int) -> ${if of_ is .Some(x) { s.p.ty_name(x) } else { "Its" }}?`") }
+        if !about && (word == "change" || word == "drop") { fail bs.code.wrong(of.a, "`${s.p.funcs[f].name}` is a `$word`, and does not take the `${s.key}` that one is found by: have it take that, or say it as a `write`") }
+        let whole = !listed && word == "read" && !about && s.p.tys[s.p.funcs[f].result] is .List(x) && s.p.tys[x] is .Record(_)
+        if whole { listed = true }
+        let own = whole || s.one == .Some(f) || word == "add" || word == "change" || word == "drop"
+        let at = "${s.path}${if about { "/{${s.key}}" } else { "" }}${if own { "" } else { "/${s.p.funcs[f].name.replace("_", "-")}" }}"
+        let by = match word {
+            "read" => "get",
+            "change" => "patch",
+            "drop" => "delete",
+            _ => "post",
+        }
+        if s.has(by, at) { continue }
+        if s.open_to_all(f, about) is .Some(x) {
+            let how = if s.one is .Some(one) && !about { ", and is not about one, which is found by its `${s.key}`" } else { "" }
+            fail bs.code.wrong(of.a, "`${s.p.funcs[f].name}` takes no `$x`$how: it would tell anybody of what is somebody else's. Have it take that, or write $by \"$at\" out")
+        }
+        s.route(name, word, f, by, at, about)
+    }
+}
+
+/// What is given here and holds this call to nobody, neither by itself nor by the one it is about. Something that is the
+/// same for everybody, `lang="en"`, holds nobody to anything.
+fn Served.open_to_all(s: Served, f: u64, about: bool) -> Option<str> {
+    for g in s.given {
+        if s.p.tree.exps[g.1].ex is .Lit { continue }
+        if s.p.funcs[f].params.any({ x => x.name == g.0 }) || about && s.p.funcs[s.one ?? f].params.any({ x => x.name == g.0 }) { continue }
+        return .Some(g.0.clone())
+    }
+    Option<str>.None
+}
+
+/// Whether this is what a resource has many of, or any type at all when it does not say.
+fn one_of(p: bs.code.Code, ty: u64, of: Option<u64>) -> bool { if of is .Some(x) { ty == x } else { p.tys[ty] is .Record(_) } }
+
+fn param_of(p: bs.code.Code, f: u64, name: str) -> u64 { if p.funcs[f].params.find({ x => x.name == name }) is .Some(x) { x.ty } else { bs.code.TEXT } }
+
+fn Served.gives(s: Served, name: str) -> bool { s.given.any({ g => g.0 == name }) }
+
+/// A path with what stands in its holes left out, as two that differ only there are one.
+fn hollow(path: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    while (try path.find_from("{", at)).ok() is .Some(open) {
+        out.push(path[at..open + 1])
+        at = path.find_from("}", open) ?? path.len()
+    }
+    out.push(path[at..path.len()])
+    out
+}
+
+/// Whether a route is written out for this address.
+fn Served.has(s: Served, by: str, at: str) -> bool {
+    let p = s.p
+    for n in p.tree.top {
+        if p.word(n) != "route" { continue }
+        let .Nodes { first, count } = p.slot(n, 1) else { continue }
+        for i in 0..count {
+            let x = p.tree.ids[first + i]
+            if p.word(x) != "from" { continue }
+            let .Name(b) = p.slot(x, 0) else { continue }
+            let e = p.exp_slot(x, 1)
+            if p.tree.text(b) == by && hollow(p.tree.text(p.tree.exps[e].at).replace("\"", "")) == hollow(at) { return true }
+        }
+    }
+    false
+}
+
+/// A call of `f` with what is asked, and what is given.
+fn Served.call(mut s: Served, f: u64) {
+    s.say("${s.p.funcs[f].name}(")
+    for i in 0..s.p.funcs[f].params.len() {
+        let x = s.p.funcs[f].params[i].name.clone()
+        if i > 0 { s.say(", ") }
+        if s.given.find({ g => g.0 == x }) is .Some(g) { s.p.tree.write_exp(g.1, 0, mut s.out) } else { s.say(x) }
+    }
+    s.say(")")
+}
+
+fn Served.route(mut s: Served, name: str, word: str, f: u64, by: str, at: str, about: bool) {
+    let asks: Vec<str> = ["${x.name}: ${s.p.ty_name(x.ty)}" for x in s.p.funcs[f].params if !s.gives(x.name)]
+    s.say("route served_${name}_${s.p.funcs[f].name}${s.node} { from $by \"$at\" ")
+    if !asks.is_empty() { s.say("takes (${std.text.join(asks, ", ")}) ") }
+    if s.p.slot(s.node, 2) is .Exp(w) {
+        s.say("allow ")
+        s.p.tree.write_exp(w, 0, mut s.out)
+        s.say(" ")
+    }
+    let quiet = s.p.funcs[f].quiet
+    let one = s.one ?? f
+    if about && one != f {
+        s.say("filter ")
+        s.call(one)
+        s.say(" ")
+    }
+    if word == "change" || word == "write" && quiet && about {
+        s.say("do ")
+        s.call(f)
+        s.say(" reply ")
+        s.call(one)
+    } else if word == "add" && s.one.is_some() && !quiet && s.p.funcs[f].result == param_of(s.p, one, s.key) {
+        // What an `add` answers is what the new one is found by.
+        s.say("reply ${s.p.funcs[one].name}(")
+        for i in 0..s.p.funcs[one].params.len() {
+            let x = s.p.funcs[one].params[i].name.clone()
+            if i > 0 { s.say(", ") }
+            if x == s.key { s.call(f) } else if s.given.find({ g => g.0 == x }) is .Some(g) { s.p.tree.write_exp(g.1, 0, mut s.out) }
+        }
+        s.say(") status 201")
+    } else {
+        s.say("reply ")
+        s.call(f)
+        if word == "add" && !quiet { s.say(" status 201") }
+    }
+    s.say(" }\n")
+}

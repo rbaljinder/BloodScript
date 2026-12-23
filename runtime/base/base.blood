@@ -1,0 +1,43 @@
+/// Reading a database that is not the app's own, by the name a resource has for it.
+///
+/// `main` opens it as any other and gives it a name before it opens the app's own. Which kind it is only `main` knows:
+///
+///     provide { sql.sqlite.Open("old.db") } { provide { bs.base.As("old") } { … } }
+///
+/// Nothing here writes. Each question is one read-only transaction of that database's own, whatever the app has open.
+namespace bs.base
+
+pub service Bases { fn rows(of: str, s: str, args: Vec<sql.Val>) -> sql.Rows fails { bs.route.Failed }; }
+
+/// The database that is open here, by a name. The next inside it is `Also`.
+pub layer As(name: str): Bases needs { sql.Db } {
+    fn rows(of: str, s: str, args: Vec<sql.Val>) -> sql.Rows fails { bs.route.Failed } {
+        if of != name { fail bs.route.Failed { say: "`main` provides no database `$of`: name it with `bs.base.As(\"$of\")`", again: false } }
+        look(of, s, args)?
+    }
+}
+
+/// One more, beside those that have a name already.
+pub layer Also(name: str): Bases needs { sql.Db, Bases } {
+    fn rows(of: str, s: str, args: Vec<sql.Val>) -> sql.Rows fails { bs.route.Failed } { if of == name { look(of, s, args)? } else { Bases.rows(of, s, args)? } }
+}
+
+priv fn look(of: str, s: str, args: Vec<sql.Val>) -> sql.Rows needs { sql.Db } fails { bs.route.Failed } {
+    try {
+        sql.tx_with(.ReadOnly, { t => match sql.Db.run(.In(t.id()), .Query, s, args.view_of(), bs.data.kept(s))? {
+            .Rows(got) => got,
+            _ => fail bs.route.Failed { say: "that is no question", again: false },
+        } })?
+    } catch {
+        bs.route.Failed { say, again, .. } => fail bs.route.Failed { say: "$of: $say", again },
+        e => {
+            let why = bs.route.why(e)
+            fail bs.route.Failed { say: "$of cannot answer $s: ${why.say}", again: why.again }
+        },
+    }
+}
+
+/// Where in a row the column of this name is. With no rows it does not matter.
+pub fn place(of: str, got: sql.Rows, name: str) -> u64 fails { bs.route.Failed } {
+    got.column_index(name) ?? if got.items.is_empty() { 0 } else { fail bs.route.Failed { say: "$of answers with no column `$name`; it has ${std.text.join(got.columns, ", ")}", again: false } }
+}

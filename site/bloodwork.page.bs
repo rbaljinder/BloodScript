@@ -68,7 +68,7 @@ component Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses:
         Step name="Somebody pays" file="api.web.bs" lines=pay { "Five tries an hour, only for an order of their own, and only while it is open. The order is marked and the messages are sent together, or neither is." }
         Step name="The rules say what is due" file="price.rules.bs" lines=sums { "A decision has a file of its own, and gives its reason." }
         Step name="Money waits its turn" file="after.flow.bs" lines=collect { "The customer has their answer already. If the bank is away this is tried again, and after five tries somebody is told to look." }
-        Step name="The bank keeps the payments" file="bank.resource.bs" lines=bank { "They are not in your database, and nothing that uses them can tell. Nobody waits on your data while the bank thinks." }
+        Step name="The bank keeps the payments" file="orders.resource.bs" lines=bank { "An order is in your database and its payment is not, and nothing that uses them can tell. The bank is never asked while your data is locked." }
         Step name="A letter goes out" file="after.flow.bs" lines=receipt { "It listens for the same message, by itself. " code { "tell" } " is Blood you wrote, and says that it needs a mailer." }
         Step name="A test reads that letter" file="after_tests.blood" lines=tested { code { "main" } " provides a mailer that sends. The test provides one that keeps, and the app does not know the difference." }
       }
@@ -140,7 +140,7 @@ component Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses:
           h3 { "Three lines" }
           div class="shell" { p { "bs new shop" } p { "cd shop" } p { "bs run" } }
           h3 { "What it is not yet" }
-          p { "Early, on a language that is itself early: Linux and Blood 0.0.19, over SQLite or Postgres. It is for trying, not yet for customers’ data." }
+          p { "It is new: Linux and Blood 0.0.19, over SQLite or Postgres. It is for trying, not yet for customers’ data." }
         }
         div { h3 { "Its front.web.bs, whole" } Code lines=started label="front.web.bs of a new app" }
       }
