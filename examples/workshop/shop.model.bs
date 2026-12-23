@@ -55,21 +55,21 @@ type Worn { name: text  used: int  sold: int }
 query worn() -> [Worn] { from Part  let used = sum(lines.count)  let sold = sum(lines.cost)  sort sum(lines.count) down  limit 20 }
 query running_out() -> [Part] { from Part  where left < least && !coming }
 
-change meet(phone: text, name: text) -> int { add Customer { phone = phone  name = name } }
+change meet(phone: text, name: text) -> int { add Customer { phone  name } }
 
 change book(who: int, what: text, fault: text, urgent: bool) -> int {
-  add Bike as it { customer = who  what = what }
-  add Job { bike = it  fault = fault  urgent = urgent }
+  add Bike as it { customer = who  what }
+  add Job { bike = it  fault  urgent }
 }
 
 // Nothing of it is done when there are not so many left.
 change use_part(job: int, piece: int, count: int, each: int) -> bool {
   update Part { left = left - count } where id == piece && left >= count else stop
-  add Line { job = job  part = piece  count = count  cost = each * count }
+  add Line { job  part = piece  count  cost = each * count }
 }
 
 change quote(id: int, labour: int, taken_off: int, reason: text) -> bool {
-  update Job { state = "quoted"  labour = labour  taken_off = taken_off  reason = reason } where Job.id == id && state == "new"
+  update Job { state = "quoted"  labour  taken_off  reason } where Job.id == id && state == "new"
 }
 
 // What was taken for one that is declined goes back on the shelf.
@@ -83,11 +83,11 @@ change answered(id: int, says: "agreed" | "declined") -> bool {
 
 change finish(id: int) -> bool { update Job { state = "done" } where Job.id == id && state == "agreed" }
 
-change sell(sku: text, name: text, price: int) -> int { add Part { sku = sku  name = name  price = price } }
+change sell(sku: text, name: text, price: int) -> int { add Part { sku  name  price } }
 change pay(id: int) -> bool { update Job { paid = true } where Job.id == id && state == "done" }
 change ordered(id: int) { update Part { coming = true } where Part.id == id }
 change stock(sku: text, count: int) -> bool { update Part { left = left + count  coming = false } where Part.sku == sku }
 
 change hire(email: text, name: text, secret: secret, lead: bool) -> int {
-  add Person { email = email  name = name  lead = lead  secret = secret }
+  add Person { email  name  lead  secret }
 }

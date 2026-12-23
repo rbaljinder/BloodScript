@@ -394,10 +394,11 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
     if said[0] == "instead" && said[2] != "=" {
         // `instead desc, asc: "what is written here"`, of words that this language has not and people try.
         let k: u64 = 1
-        while k + 1 < n && toks[k].kind == .Word && said[k + 1] == "," { k += 2 }
-        if k + 3 != n || toks[k].kind != .Word || said[k + 1] != ":" || toks[k + 2].kind != .Text { fail Problem { at: from, say: "words from elsewhere are told as `instead desc, asc: \"what is written here\"`" } }
+        // `instead "<": …`, of a mark.
+        while k + 1 < n && (toks[k].kind is .Word | .Text) && said[k + 1] == "," { k += 2 }
+        if k + 3 != n || !(toks[k].kind is .Word | .Text) || said[k + 1] != ":" || toks[k + 2].kind != .Text { fail Problem { at: from, say: "words from elsewhere are told as `instead desc, asc: \"what is written here\"`" } }
         let what = said[k + 2].clone()
-        for j in 1..k + 1 { if toks[j].kind == .Word { lang.instead.push((said[j].clone(), unescape(what[1..what.len() - 1].clone()))) } }
+        for j in 1..k + 1 { if toks[j].kind is .Word | .Text { lang.instead.push((if toks[j].kind == .Text { said[j][1..said[j].len() - 1].clone() } else { said[j].clone() }, unescape(what[1..what.len() - 1].clone()))) } }
         return
     }
     if said[0] == "once" && n == 4 && said[2] == ":" && toks[3].kind == .Text {
@@ -527,7 +528,7 @@ pub fn Language.elsewhere(lang: Language, word: str) -> str {
         "True" | "TRUE" => "write `true`",
         "False" | "FALSE" => "write `false`",
         "return" => "nothing is returned by a word: a `fn` answers with the one expression it is, `fn twice(n: int) -> int = n * 2`",
-        "var" | "const" | "val" => if lang.has_word("let") { "write `let`" } else { "what has a name is a `fn`: `fn twice(n: int) -> int = n * 2`" },
+        "var" | "const" | "val" => if lang.has_word("let") { "write `let`, inside a block, or for the whole file a `fn`: `fn rate() -> int = 2`" } else { "what has a name is a `fn`: `fn twice(n: int) -> int = n * 2`" },
         "function" | "def" | "func" | "fun" => "write `fn`: `fn twice(n: int) -> int = n * 2`",
         "class" | "struct" | "interface" => "write `type`: `type Size { width: int }`",
         "elif" | "elsif" | "elseif" => if !lang.has_word("when") { "write `else if`" } else { "write `when` again, and `otherwise` last" },
@@ -542,7 +543,16 @@ pub fn Language.elsewhere(lang: Language, word: str) -> str {
 /// A block of these holds pairs, `name: type` or `name = value`, which may have a `,` between them.
 priv fn Language.pairs(lang: Language, group: str) -> bool {
     let .Some(r) = lang.rule(group, "_") else { return false }
-    !lang.rules[r].parts.is_empty() && lang.rules[r].parts[0] is .Literal(mark) && (mark == ":" || mark == "=")
+    lang.rules[r].mark() is .Some(mark) && (mark == ":" || mark == "=")
+}
+
+/// What stands first after the word of a line, whether or not it may be left out.
+priv fn Rule.mark(r: Rule) -> Option<str> {
+    for x in r.parts {
+        if x is .Open(_) { continue }
+        return if x is .Literal(w) { .Some(w.clone()) } else { .None }
+    }
+    .None
 }
 
 /// How a word goes, for whoever left something out: `each item [, index] in list [by key] {…}`.
@@ -610,9 +620,10 @@ priv fn Parser.off(p: Parser, lang: Language, say: str) -> Problem {
             if " contains includes any has some ".contains(" $word ") { return Problem { at: last.at.a, say: "a function stands before what it is given: whether something is in a text or a list is `has(whole, part)`" } }
             return Problem { at: last.at.a, say: "a function stands before what it is given: `$word(…)`" }
         }
-        if t.kind == .Word && p.said() == "in" { return Problem { at, say: "whether something is in a list is `has(list, it)`" } }
+        if t.kind == .Word && p.said() == "in" && !(p.toks[p.pos + 1].kind is .Long | .Int) { return Problem { at, say: "whether something is in a list is `has(list, it)`" } }
     }
     if p.is("[") && p.pos > 0 && p.toks[p.pos - 1].kind == .Word && p.touching(p.pos, "[") && p.tree.text(p.toks[p.pos + 1].at) == "]" { return Problem { at, say: "a list is written `[${p.tree.text(p.toks[p.pos - 1].at)}]`" } }
+    if t.kind == .Mark && !lang.elsewhere(p.said()).is_empty() { return Problem { at, say: lang.elsewhere(p.said()) } }
     if t.kind == .Word {
         let word = p.said()
         let ours = lang.elsewhere(word)
@@ -696,7 +707,9 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
     while i < count {
         match lang.rules[r].parts[i] {
             .Open(past) => {
-                if !p.starts(lang.rules[r], i + 1) || p.marked(lang, group) { i = past - 1 }
+                // `{ email: email }`, where a value goes after a `=` and may be left out.
+                if i == 0 && p.is(":") && lang.rules[r].word == "_" && lang.rules[r].parts[i + 1] is .Literal(w) && w == "=" { p.want(lang, w)? }
+                if !p.starts(lang, lang.rules[r], i + 1) || p.marked(lang, group) { i = past - 1 }
                 after_word = false
             }
             .Close => {}
@@ -720,6 +733,8 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             }
         }
         i += 1
+        // What a line may end in stands in whichever order: `x: int unique = 1` is `x: int = 1 unique`.
+        if i == count && p.left_out(lang, r, slots, group) is .Some(back) { i = back }
     }
     let first = p.tree.slots.len()
     for s in slots { p.tree.slots.push(s) }
@@ -728,12 +743,32 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
     p.tree.nodes.len() - 1
 }
 
+/// Of what may be left out at the end of a rule, the part that was and is here after all, on the same line. A part that begins
+/// with a block or a value could be the start of something else, so only one with a word or a mark of its own is taken.
+priv fn Parser.left_out(p: Parser, lang: Language, r: u64, slots: Vec<Value>, group: str) -> Option<u64> {
+    if !p.beside() || p.marked(lang, group) { return .None }
+    let rule = lang.rules[r]
+    let i = rule.parts.len()
+    while i > 0 {
+        // Back over one that may be left out. There are none inside another.
+        if !(rule.parts[i - 1] is .Close) { return .None }
+        let at = i - 1
+        while at > 0 && !(rule.parts[at] is .Open(_)) { at -= 1 }
+        let taken = false
+        for k in at..i { if rule.parts[k] is .Slot(s) && !(slots[s] is .Missing) { taken = true } }
+        let own = rule.parts[at + 1] is .Literal(_) || rule.parts[at + 1] is .Slot(s) && rule.slots[s].kind is .Flag
+        if own && !taken && p.starts(lang, rule, at + 1) { return .Some(at) }
+        i = at
+    }
+    .None
+}
+
 /// Whether the next line of a block of `name: …` or `name = …` starts here, whatever the name is.
 priv fn Parser.marked(p: Parser, lang: Language, group: str) -> bool {
     if p.peek().kind != .Word || !lang.pairs(group) { return false }
     let .Some(r) = lang.rule(group, "_") else { return false }
     let next = p.toks[p.pos + 1]
-    lang.rules[r].parts[0] is .Literal(mark) && next.kind != .Text && p.tree.src[next.at.a..next.at.b] == mark
+    lang.rules[r].mark() is .Some(mark) && next.kind != .Text && p.tree.src[next.at.a..next.at.b] == mark
 }
 
 pub fn Language.rule(lang: Language, group: str, word: str) -> Option<u64> {
@@ -756,12 +791,13 @@ priv fn Parser.lacks(p: Parser, kind: SlotKind, after_word: bool) -> Option<str>
 }
 
 /// Whether the optional run whose first part is `i` is here, from the next token alone.
-priv fn Parser.starts(p: Parser, rule: Rule, i: u64) -> bool {
+priv fn Parser.starts(p: Parser, lang: Language, rule: Rule, i: u64) -> bool {
     match rule.parts[i] {
         .Literal(w) => p.is(w),
         // A flag stands on the line it is about, so a statement of the same name may start the next.
         .Slot(s) => match rule.slots[s].kind {
-            .Flag => p.is(rule.slots[s].name) && p.beside(),
+            // `unique who, day` is a statement of its own wherever it stands.
+            .Flag => p.is(rule.slots[s].name) && p.beside() && !(lang.rule(rule.group, rule.slots[s].name).is_some() && p.pos + 2 < p.toks.len() && p.toks[p.pos + 1].kind == .Word && p.tree.text(p.toks[p.pos + 2].at) == ","),
             .Attrs => true,
             .Params => p.is("("),
             // A value could be the start of the next statement as well, so it stands on the line it is about.
@@ -879,7 +915,8 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
             while p.peek().kind == .Word {
                 let back = p.pos
                 let name = p.dashed()?
-                if !p.take("=") {
+                // Of an element with a value under it, `button` and then `= says`, that is no attribute of the line before.
+                if !p.beside() || !p.take("=") {
                     p.pos = back
                     break
                 }
@@ -1061,6 +1098,13 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
                         p.want(lang, "=")?
                         let of = p.expr(lang)?
                         args.push(p.add(.Named { name, of }, name.a, p.tree.exps[of].at.b))
+                    } else if p.is("where") && p.pos + 1 < p.toks.len() && !" , ) . == ".contains(" ${p.tree.text(p.toks[p.pos + 1].at)} ") {
+                        // `count(where paid)`: of whatever is gone through.
+                        let here = p.peek().at
+                        p.pos += 1
+                        let holds = p.expr(lang)?
+                        let of = p.add(.Gone, here.a, here.b)
+                        args.push(p.add(.Where { of, holds }, here.a, p.tree.exps[holds].at.b))
                     } else {
                         let of = p.expr(lang)?
                         if p.take("where") {
@@ -1080,8 +1124,10 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
                 let mine: Vec<Attr> = []
                 while !p.is("}") {
                     let name = p.name()?
-                    p.want(lang, "=")?
-                    mine.push(Attr { name, value: p.expr(lang)? })
+                    // `Order { id  note = said }`: a name alone is what goes by that name here.
+                    let alone = p.is(",") || p.is("}") || p.peek().kind == .Word
+                    if !alone { p.want(lang, "=")? }
+                    mine.push(Attr { name, value: if alone { p.add(.Name, name.a, name.b) } else { p.expr(lang)? } })
                     let _ = p.take(",")
                 }
                 p.want(lang, "}")?

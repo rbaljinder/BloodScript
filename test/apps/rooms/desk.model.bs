@@ -27,10 +27,10 @@ query asked(name: text) -> int { from Booking  where has(room.name, name) && sta
 change hand(room: int, code: text, who: text) -> int? {
   let it = room(room)
   if !it { stop }
-  add Booking as stay { room = it.id  day = day("2024-05-01")  who = who  cost = it.price } else stop
-  add Key { room = it.id  booking = stay  code = code  out = true }
+  add Booking as stay { room = it.id  day = day("2024-05-01")  who  cost = it.price } else stop
+  add Key { room = it.id  booking = stay  code  out = true }
 }
 change rename(id: int, name: text) -> bool {
-  update Room { name = name } where Room.id == id else stop
+  update Room { name } where Room.id == id else stop
   delete Key where Key.room.name == name && !out
 }

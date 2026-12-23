@@ -30,10 +30,10 @@ query customer(email: text) -> Customer? { where Customer.email == email }
 query stock(sku: text) -> Stock? { where Stock.sku == sku }
 
 change place(who: int, country: text, total: int, carrier: text, items: [Item]) -> int {
-  add Order as placed { customer = who  country = country  total = total  carrier = carrier }
+  add Order as placed { customer = who  country  total  carrier }
   each item in items { add Line { order = placed  sku = item.sku  count = item.count } }
 }
-change register(name: text, email: text) -> int { add Customer { name = name  email = email } }
+change register(name: text, email: text) -> int { add Customer { name  email } }
 change pay(id: int) -> bool { update Order { paid = true } where Order.id == id && !paid }
-change stocked(sku: text) { add Stock { sku = sku } }
+change stocked(sku: text) { add Stock { sku } }
 change take(sku: text, count: int) { update Stock { left = left - count } where Stock.sku == sku }

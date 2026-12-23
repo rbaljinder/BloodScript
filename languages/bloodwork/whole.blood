@@ -9,7 +9,7 @@ namespace bs.bloodwork
 struct Asked { name: str, left: bool }
 
 /// A route, by the parts of its address.
-struct There { by: str, at: str, parts: Vec<str>, asks: Vec<Asked> }
+struct There { by: str, at: str, parts: Vec<str>, asks: Vec<Asked>, file: str = "" }
 
 /// An address as it was written: `\u{1}` where there is a value in it.
 struct Sent { by: str, to: str, asks: Vec<str>, at: u64 }
@@ -27,7 +27,7 @@ fn whole(all: Vec<bs.code.Brought>) -> Vec<(str, bs.Problem)> {
         for y in x.also { left.push(y.clone()) }
         w.files.push(x.clone())
     }
-    for x in w.files.clone() { if x.kind == "web" { w.routes(x.code) } }
+    for x in w.files.clone() { if x.kind == "web" { w.routes(x) } }
     // An app whose routes are all in Blood answers what only it knows.
     if !w.there.is_empty() {
         for x in w.files.clone() {
@@ -52,7 +52,8 @@ fn Whole.wrong(mut w: Whole, x: bs.code.Brought, at: u64, say: str) {
 
 // ── What is answered ────────────────────────────────────────────────────────
 
-fn Whole.routes(mut w: Whole, c: bs.code.Code) {
+fn Whole.routes(mut w: Whole, one_: bs.code.Brought) {
+    let c = one_.code
     for n in c.tree.top {
         let word = c.word(n)
         if word == "files" { w.folders.push(c.literal(c.exp_slot(n, 1))) }
@@ -76,9 +77,20 @@ fn Whole.routes(mut w: Whole, c: bs.code.Code) {
                     asks.push(Asked { name: c.tree.text(p.name), left })
                 }
             }
-            w.there.push(There { by: c.tree.text(by), parts: ["$x" for x in at.split("/")], at, asks })
+            let one = There { by: c.tree.text(by), parts: ["$x" for x in at.split("/")], at, asks, file: one_.file.clone() }
+            // Two that differ only in what they call the part that is given are one address.
+            if w.there.find({ y => y.by == one.by && y.parts.len() == one.parts.len() && y.alike(one) }) is .Some(y) {
+                let said = "`${one.by} ${one.at}` is answered already${if y.at == one.at { "" } else { ", as `${y.at}`" }}${if y.file == one.file { "" } else { ", in ${y.file}" }}: an address has one answer"
+                w.wrong(one_, c.tree.exps[c.exp_slot(s, 1)].at.a, said)
+            }
+            w.there.push(one)
         }
     }
+}
+
+fn There.alike(a: There, b: There) -> bool {
+    for i in 0..a.parts.len() { if a.parts[i] != b.parts[i] && !(a.parts[i].starts_with("{") && b.parts[i].starts_with("{")) { return false } }
+    true
 }
 
 /// A text as it is written. A hole of a route's address is kept by its name, `{id}`, and any other is `HOLE`.

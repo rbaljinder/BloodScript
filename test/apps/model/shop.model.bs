@@ -47,8 +47,8 @@ query owed(who: int) -> int { from Order  where customer_id == who && !paid  sum
 type NewItem { sku: text  count: int }
 
 change place(who: int, items: [NewItem], total: int) -> int {
-  add Order as order { customer = who  total = total }
-  each item in items { add Line { order = order  sku = item.sku  count = item.count } }
+  add Order as order { customer = who  total }
+  each item in items { add Line { order  sku = item.sku  count = item.count } }
 }
 
 change pay(id: int) -> bool { update Order { paid = true } where Order.id == id && !paid }

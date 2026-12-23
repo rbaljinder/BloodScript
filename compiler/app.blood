@@ -19,29 +19,6 @@ fn root() -> str needs { std.sys.Fs } fails { Stop } {
     fail Stop { say: "bs: there is no package.blood here or above: `bs new NAME` starts an app" }
 }
 
-/// The `.bs` files of the app, those of a package inside it left to that package.
-priv fn sources(root: str) -> Vec<str> needs { std.sys.Fs } fails { Stop } {
-    let out: Vec<str> = []
-    let dirs: Vec<str> = [""]
-    let i: u64 = 0
-    while i < dirs.len() {
-        let dir = dirs[i].clone()
-        i += 1
-        let here = if root.is_empty() && dir.is_empty() { "." } else { "$root$dir" }
-        let names = try { std.sys.Fs.list(here)? } catch { _ => fail stop(here) }
-        for x in names {
-            if x.name.starts_with(".") || x.name == "gen" || x.name == "node_modules" { continue }
-            if x.kind is .Dir {
-                if !(std.sys.Fs.exists("$root$dir${x.name}/package.blood") ?? false) { dirs.push("$dir${x.name}/") }
-            } else if !bs.kind_of(x.name).is_empty() {
-                out.push("$dir${x.name}")
-            }
-        }
-    }
-    out.sort()
-    out
-}
-
 priv fn read(path: str) -> str needs { std.sys.Fs } fails { Stop } {
     try { std.sys.Fs.read_text(path)? } catch { _ => fail stop(path) }
 }
@@ -58,7 +35,8 @@ pub struct Made { root: str, files: Vec<(str, str)> }
 pub fn generate(all: Vec<bs.Dsl>, home: str) -> Made needs { std.sys.Fs, std.sys.Env } fails { Stop } {
     let root_ = root()?
     let files = bs.Files {}
-    let said = files.together(all, ["$root_$path" for path in sources(root_)?])
+    let here = try { bs.sources(root_)? } catch { bs.Wrong { say } => fail Stop { say } }
+    let said = files.together(all, ["$root_$path" for path in here])
     if !said.is_empty() { fail Stop { say: std.text.join(said, "\n\n") } }
     let made = Made { root: root_, files: [] }
     let gen = "${made.root}gen"

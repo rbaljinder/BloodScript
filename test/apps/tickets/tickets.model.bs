@@ -28,13 +28,13 @@ query best() -> Sold? { from Event  let sold = sum(passes.many)  let cost = sum(
 query nights() -> int { from Night  count }
 query thirds(most: int) -> [Event] { from Event  where round(left / 3) == most || min(left, minutes) == most }
 
-change hire(name: text, email: text, secret: secret, staff: bool) -> int { add Person { name = name  email = email  secret = secret  staff = staff } }
+change hire(name: text, email: text, secret: secret, staff: bool) -> int { add Person { name  email  secret  staff } }
 change plan(title: text, starts: time, minutes: int, left: int, about: text?, by: int, tone: text?) -> int {
-  add Event { title = title  starts = starts  minutes = minutes  left = left  about = about  by = by  tone = tone }
+  add Event { title  starts  minutes  left  about  by  tone }
 }
 change join(event: int, name: text, code: text, used: time?, many: int?) -> bool {
-  add Pass { event = event  name = name  code = code  used = used  many = many ?? 1 }
+  add Pass { event  name  code  used  many = many ?? 1 }
 }
-change night(on: day) { add Night { on = on } }
+change night(on: day) { add Night { on } }
 change take(event: int, many: int) -> bool { update Event { left = left - many } where id == event && left >= many }
 change admit(code: text, at: time) -> bool { update Pass { used = at } where Pass.code == code && !used }

@@ -73,16 +73,16 @@ query goods() -> [Goods] { from Goods  sort id }
 query orders() -> int { from Order  count }
 query points() -> int { from Result  sum points }
 
-change score(points: int) { add Result { points = points } }
-change open(name: text, opened: day) -> int { add Cafe { name = name  opened = opened } }
-change stock(name: text, left: int, price: number) -> int { add Goods { name = name  left = left  price = price } }
+change score(points: int) { add Result { points } }
+change open(name: text, opened: day) -> int { add Cafe { name  opened } }
+change stock(name: text, left: int, price: number) -> int { add Goods { name  left  price } }
 type Bit { id: int  count: int }
 // All lines of an order, or none of it and no order.
 change sell(cafe: int, sent: time?, bits: [Bit]) -> int? {
-  add Order as order { cafe = cafe  sent = sent  state = sent ? "sent" : "new" }
+  add Order as order { cafe  sent  state = sent ? "sent" : "new" }
   each bit in bits {
     update Goods { left = left - bit.count } where id == bit.id && left >= bit.count else stop
-    add Line { order = order  goods = bit.id  count = bit.count }
+    add Line { order  goods = bit.id  count = bit.count }
     update Order { total = total + bit.count } where id == order
   }
 }

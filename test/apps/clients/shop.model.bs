@@ -11,9 +11,9 @@ query search(like: text) -> [Customer] { from Person  where has(name, like)  sor
 query orders_of(who: int, only: text?) -> [Kept] { from Order  where by.id == who  where state == only if only  sort id }
 query order_of(id: int, who: int) -> Kept? { from Order  where Order.id == id && by.id == who }
 
-change join_in(name: text, email: text, staff: bool, secret: secret) -> int { add Person { name = name  email = email  staff = staff  secret = secret } }
-change set_name(id: int, name: text) { update Person { name = name } where Person.id == id }
-change set_place(id: int, place: text) -> bool { update Order { place = place } where Order.id == id }
-change set_state(id: int, state: text) { update Order { state = state } where Order.id == id }
-change open(by: int, place: text) -> int { add Order { by = by  place = place } }
+change join_in(name: text, email: text, staff: bool, secret: secret) -> int { add Person { name  email  staff  secret } }
+change set_name(id: int, name: text) { update Person { name } where Person.id == id }
+change set_place(id: int, place: text) -> bool { update Order { place } where Order.id == id }
+change set_state(id: int, state: text) { update Order { state } where Order.id == id }
+change open(by: int, place: text) -> int { add Order { by  place } }
 change remove(id: int) { delete Order where Order.id == id }

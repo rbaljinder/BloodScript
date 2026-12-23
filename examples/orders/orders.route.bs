@@ -18,7 +18,7 @@ api "/api" {
   post "/orders" (name: text, email: text, country: text, total: int, lines: [Item]) {
     check email: has(email, "@") else "This is no e-mail address."
     check lines: len(lines) > 0 else "An order has a line at least."
-    to queue "incoming" with Incoming { name = name  email = email  country = country  total = total  lines = lines }
+    to queue "incoming" with Incoming { name  email  country  total  lines }
     reply message.correlation status 202
   }
 }

@@ -57,12 +57,18 @@ pub const PAGE: str = """
     // Draws its body once for every item. `by` is what tells one item from another; without it, the position.
     node each = item:name [, index:name] in list:expr [by key:expr] body:{node}
 
+    // What is worked out, or reached, under a name of its own for what stands after it in the same block.
+    node let = name:name "=" value:expr
+
     // Where a component draws the block it was given.
     node slot =
 
     // An element, or another component by its name.
     node _ = attrs:attrs [body:{node}]
     node = value:expr
+
+    // What is written here for marks that other ways to write a page have.
+    instead "<": "an element is its name and a block: `li \\{ = plan.name }`"
     """
 
 /// Elements React draws by rules of their own that a page does not have yet.
@@ -172,7 +178,22 @@ pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
 // ── Checking ────────────────────────────────────────────────────────────────
 
 fn Page.check_nodes(mut p: Page, first: u64, count: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
-    for i in 0..count { p.check_node(p.c.tree.ids[first + i], scope)? }
+    let inner = scope.clone()
+    for i in 0..count {
+        let n = p.c.tree.ids[first + i]
+        if p.c.word(n) != "let" {
+            p.check_node(n, inner)?
+            continue
+        }
+        let .Name(s) = p.c.slot(n, 0) else { continue }
+        let name = p.c.tree.text(s)
+        p.c.plain_name(name, s.a)?
+        if inner.any({ l => l.name == name }) { fail bs.code.wrong(s.a, "`$name` is already here") }
+        let e = p.c.exp_slot(n, 1)
+        p.c.check(e, inner)?
+        if i + 1 == count { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "nothing stands after this to use `$name`") }
+        inner.push(bs.code.Local { name: name.clone(), ty: p.c.ty[e], place: p.c.local(name) })
+    }
 }
 
 fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
@@ -201,7 +222,7 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         }
         if p.c.slot(n, 3) is .Exp(k) {
             p.c.check(k, inner)?
-            if !p.c.is_text(p.c.ty[k]) && p.c.ty[k] != bs.code.INT { fail bs.code.wrong(p.c.tree.exps[k].at.a, "a key is a text or an int, and this is ${p.c.ty_name(p.c.ty[k])}") }
+            if !p.c.is_text(p.c.ty[k]) && p.c.ty[k] != bs.code.INT && !p.c.dated(p.c.ty[k]) { fail bs.code.wrong(p.c.tree.exps[k].at.a, "a key is a text, an int, a day or a time, and this is ${p.c.ty_name(p.c.ty[k])}") }
         }
         if p.c.slot(n, 4) is .Nodes { first, count } { p.check_nodes(first, count, inner)? }
     } else if w == "_" {
@@ -252,12 +273,7 @@ fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) 
             let want = match rule { .Text(_) => "a text or a number", .Url(_) | .Style(_) => "a text", .Flag(_) => "a bool", .Either(_) => "a bool or a text", .Said(_) => "a text, a number or a bool", .Count(_) | .Number(_) => "a number", .Handler => "an action" }
             fail bs.code.wrong(p.c.tree.exps[a.value].at.a, "`${p.c.tree.text(a.name)}` takes $want, and this is ${p.c.ty_name(p.c.ty[a.value])}")
         }
-        if (rule is .Url(_)) && p.c.tree.exps[a.value].ex is .Say { first: from, count: many } {
-            for j in 0..many {
-                let x = p.c.tree.ids[from + j]
-                if p.c.dated(p.c.ty[x]) { fail bs.code.wrong(p.c.tree.exps[x].at.a, "in a text ${p.c.ty_name(p.c.ty[x])} is spelled for a reader, which is no part of an address: write `format(…, \"YYYY-MM-DD\")`") }
-            }
-        }
+        if rule is .Url(_) { p.c.address(a.value) }
         given.push(name)
     }
     if tag == "textarea" && !(p.c.slot(n, 1) is .Missing) {

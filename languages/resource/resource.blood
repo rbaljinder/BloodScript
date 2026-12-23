@@ -54,8 +54,8 @@ pub const WORDS: str = """
 /// `of`, if it says, and its marks are its calls, `add join_in`, in the order they were written.
 const RESOURCE: str = "resource"
 
-const REACH: str = "sql.Db, std.sys.Clock"
-const NEEDS: str = "sql.Db, std.sys.Clock, http.Client"
+const REACH: str = "sql.Db, std.sys.Clock, std.sys.Random"
+const NEEDS: str = "sql.Db, std.sys.Clock, std.sys.Random, http.Client"
 const KEYS: str = ", bs.http.Keys"
 const BASES: str = "bs.base.Bases"
 const FAILS: str = "fails { sql.Error, bs.route.Failed }"
@@ -237,6 +237,7 @@ fn own(mut p: bs.code.Code, e: u64, mut f: bs.code.Func, word: str) fails { bs.P
     }
     p.may = if word == "read" { .Reaches } else { .Changes }
     p.clock = true
+    p.chance = true
     p.still = "a `read` changes nothing, and this does: it is a `do`"
     p.hands = "key_"
     // The word of the call says that it does something.
@@ -245,6 +246,7 @@ fn own(mut p: bs.code.Code, e: u64, mut f: bs.code.Func, word: str) fails { bs.P
     p.doing = false
     p.may = .None
     p.clock = false
+    p.chance = false
     if !f.quiet { p.fits(e, f.result)? }
     let needs: Vec<str> = ["$x" for x in REACH.split(", ")]
     for i in called(p, e) {

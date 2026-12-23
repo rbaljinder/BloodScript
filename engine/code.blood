@@ -141,6 +141,12 @@ pub struct Code {
     /// Whether what is written here may ask what time it is. What it answers is then not the same each time, so a language
     /// says so itself where that is to be expected, and has the clock provided.
     clock: bool = false
+    /// Whether it may ask for a code that nobody has: `uuid()`.
+    chance: bool = false
+    /// Whether what is typed is of a group of rows, whose `sum(x)`, `count()`, `min(x)` and `max(x)` are of them all.
+    grouped: bool = false
+    /// The days and times that are read by a program where they stand, though in a text: those in an address.
+    machine: Vec<u64> = []
     /// Whether `fields` is a type where one is written now, a new one each time that is `open`. Where a value of one is handed on
     /// as another, `handed` has the two records.
     open: bool = false
@@ -154,8 +160,8 @@ pub struct Code {
 }
 
 /// Those about days and times.
-const DATED: str = " now today day days format hour minute years months add_months month_start month_end "
-pub const BUILTINS: str = " len count first join fixed round floor ceil min max sum group has starts trim now today day days format hour minute years months add_months month_start month_end "
+const DATED: str = " now today day days format hour minute year month weekday years months add_months month_start month_end "
+pub const BUILTINS: str = " len count first join fixed round floor ceil min max sum group has starts trim uuid now today day days format hour minute year month weekday years months add_months month_start month_end "
 const STD: str = "std"
 pub fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
@@ -360,6 +366,7 @@ pub fn Code.type_of(mut p: Code, id: u64) -> u64 fails { bs.Problem } {
         }
         .Maybe(of) => {
             let t = p.type_of(of)?
+            if p.tys[t] is .Record(r) && p.records[r].open && p.tree.types[of] is .Named(s) && p.tree.text(s) == "fields" { fail wrong(s.a, "`fields` is never missing: each text in it may be, so write `fields`, and `typed.name`") }
             p.intern(.Maybe(t))
         }
     }
@@ -407,10 +414,10 @@ pub fn Code.settle(mut p: Code) {
 }
 
 /// Whether a name may be given at all. Names the writers keep for themselves end in `_`.
-pub fn Code.plain_name(p: Code, name: str, at: u64) fails { bs.Problem } {
+pub fn Code.plain_name(p: Code, name: str, at: u64, field: bool = false) fails { bs.Problem } {
     if name.byte(0) == '_' || name.byte(name.len() - 1) == '_' { fail wrong(at, "a name neither starts nor ends with `_`") }
     if name == "true" || name == "false" { fail wrong(at, "`$name` is a value, and names nothing else") }
-    if p.kept.contains(name) { fail wrong(at, "`$name` is taken: `${p.lang.name}` has a meaning for it") }
+    if !field && p.kept.contains(name) { fail wrong(at, "`$name` is taken: `${p.lang.name}` has a meaning for it") }
 }
 
 pub fn Code.path_text(p: Code, e: u64) -> str fails { bs.Problem } {
@@ -574,9 +581,10 @@ pub fn Code.functions(mut p: Code) fails { bs.Problem } {
 
 /// Types the bodies of the functions written here. Each is only an expression, whatever its language may do elsewhere.
 pub fn Code.bodies(mut p: Code) fails { bs.Problem } {
-    let (may, clock) = (p.may, p.clock)
+    let (may, clock, chance) = (p.may, p.clock, p.chance)
     p.may = .None
     p.clock = false
+    p.chance = false
     for i in 0..p.funcs.len() {
         if !p.funcs[i].path.is_empty() || p.funcs[i].written { continue }
         let scope = p.scope_of(p.funcs[i].params.clone(), 0)?
@@ -587,6 +595,7 @@ pub fn Code.bodies(mut p: Code) fails { bs.Problem } {
     }
     p.may = may
     p.clock = clock
+    p.chance = chance
 }
 
 pub fn Code.add_func(mut p: Code, s: bs.Span, move f: Func) fails { bs.Problem } {
@@ -628,7 +637,7 @@ priv fn from_of(path: str) -> str {
 
 pub fn Code.field_name(p: Code, at: bs.Span, r: u64) -> str fails { bs.Problem } {
     let name = p.tree.text(at)
-    p.plain_name(name, at.a)?
+    p.plain_name(name, at.a, true)?
     if name.contains("-") || name.contains(".") { fail wrong(at.a, "a field's name is one word, with no dash or dot") }
     for x in p.records[r].fields { if x.name == name { fail wrong(at.a, "`$name` is already a field of ${p.records[r].name}") } }
     name
@@ -900,12 +909,11 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                 .Lt | .Le | .Gt | .Ge => {
                     if p.dated(p.base(p.ty[a])) || p.dated(p.base(p.ty[b])) {
                         p.there(op, a, b)?
-                        let _ = p.same(a, b)?
+                        let _ = p.same_base(a, b)?
                         return p.is(e, BOOL)
                     }
                     p.there(op, a, b)?
-                    p.number(a)?
-                    p.number(b)?
+                    for x in [a, b] { if p.base(p.ty[x]) != INT && p.base(p.ty[x]) != NUM { p.number(x)? } }
                     BOOL
                 }
                 .Div => {
@@ -1041,10 +1049,58 @@ priv fn Code.copies(mut p: Code, first: u64, count: u64, names: Vec<(str, u64, b
     from
 }
 
+/// Of a call that is one number for a group of rows: what it gives.
+priv fn Code.of_group(mut p: Code, name: str, first: u64, count: u64) -> Option<u64> {
+    if name == "count" && (count == 0 || p.tree.exps[p.tree.ids[first]].ex is .Where { of, .. } && p.tree.exps[of].ex is .Gone) { return .Some(INT) }
+    if count != 1 || !listed(" sum min max ", name) { return .None }
+    let t = p.ty[p.tree.ids[first]]
+    if p.tys[p.base(t)] is .List(_) { return .None }
+    if name == "sum" { return if p.base(t) == INT || p.base(t) == NUM { .Some(p.base(t)) } else { .None } }
+    if !p.simple(p.base(t)) { return .None }
+    // Of those for which something holds there may be none.
+    .Some(if p.tree.exps[p.tree.ids[first]].ex is .Where { .. } { p.intern(.Maybe(p.base(t))) } else { t })
+}
+
+/// `sum(cost where paid)` and `count(where paid)` in a group: of those of its rows for which something holds. Whether `a` is
+/// that, and then typed.
+priv fn Code.some_of(mut p: Code, name: str, a: u64, scope: Vec<Local>) -> bool fails { bs.Problem } {
+    let .Where { of, holds } = p.tree.exps[a].ex else { return false }
+    let all = p.tree.exps[of].ex is .Gone
+    if all && !(p.grouped && name == "count") { fail wrong(p.tree.exps[a].at.a, "`count(where …)` is of the rows in each group, after `group`. Elsewhere it says which list: `count(orders where paid)`") }
+    if !p.grouped || !listed(" sum min max count ", name) { return false }
+    if !all {
+        p.check_each(of, scope)?
+        if p.tys[p.base(p.ty[of])] is .List(_) || name == "count" { return false }
+    }
+    p.check(holds, scope)?
+    p.condition(holds)?
+    p.ty[a] = if all { INT } else { p.ty[of] }
+    true
+}
+
+/// Where an expression stands that a database works out for a whole group.
+pub const OF_GROUP: str = "#(group)"
+
+/// Whether two are of one kind, missing or not.
+priv fn Code.same_base(mut p: Code, a: u64, b: u64) -> u64 fails { bs.Problem } {
+    if p.is_maybe(p.ty[a]) != p.is_maybe(p.ty[b]) && p.base(p.ty[a]) == p.base(p.ty[b]) { return p.base(p.ty[a]) }
+    p.same(a, b)?
+}
+
+/// Has the days and times in an address read by a program: `"/plan/{move.on}"` is `/plan/2026-12-23`.
+pub fn Code.address(mut p: Code, e: u64) {
+    match p.tree.exps[e].ex {
+        .Say { first, count } => for i in 0..count { if p.dated(p.ty[p.tree.ids[first + i]]) { p.machine.push(p.tree.ids[first + i]) } },
+        .Pick { yes, no, .. } => for x in [yes, no] { p.address(x) },
+        _ => {}
+    }
+}
+
 /// Whether both sides of a `<` are there to be held to each other.
 priv fn Code.there(p: Code, op: bs.Op, a: u64, b: u64) fails { bs.Problem } {
     for x in [a, b] {
-        if !p.is_maybe(p.ty[x]) { continue }
+        // A column with nothing in it is neither less nor more than anything, as a database has it.
+        if !p.is_maybe(p.ty[x]) || p.place[x].starts_with("#") { continue }
         let path = p.path(x)
         let how = if path.is_empty() { "" } else { "ask first, `$path && $path ${if x == a { op.sign() } else { op.turned().sign() }} …`, or " }
         fail wrong(p.tree.exps[x].at.a, "this may be missing, and is ${p.ty_name(p.ty[x])}: ${how}say what stands in with `??`")
@@ -1065,7 +1121,7 @@ priv fn Code.moved(p: Code, op: bs.Op, a: u64, b: u64) -> u64 fails { bs.Problem
 }
 
 /// How many values one of `BUILTINS` takes.
-pub fn takes(name: str) -> u64 { if name == "now" || name == "today" { 0 } else if name == "len" || name == "count" || name == "first" || name == "floor" || name == "ceil" || name == "hour" || name == "minute" || name == "group" || name == "trim" || name == "day" || name == "round" || name == "sum" || name == "month_start" || name == "month_end" { 1 } else { 2 } }
+pub fn takes(name: str) -> u64 { if name == "now" || name == "today" || name == "uuid" { 0 } else if name == "year" || name == "month" || name == "weekday" || name == "len" || name == "count" || name == "first" || name == "floor" || name == "ceil" || name == "hour" || name == "minute" || name == "group" || name == "trim" || name == "day" || name == "round" || name == "sum" || name == "month_start" || name == "month_end" { 1 } else { 2 } }
 
 fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
     let known: Vec<str> = [x.name.clone() for x in p.funcs]
@@ -1081,7 +1137,10 @@ fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
         "int" | "trunc" | "parseInt" | "toInt" | "percent" => "write `round(n)`, as in `round(sum * 10 / 100)`",
         "abs" => "write `max(n, -n)`",
         "minutes" | "hours" | "seconds" | "interval" | "duration" => "how long is a number of them: `at + n * 1m`",
-        "year" | "month" => "write `format(day, \"YYYY\")` for the text, and `years(from, to)` or `months(from, to)` for how many went by",
+        "random" | "token" | "new_id" | "guid" | "nanoid" | "cuid" | "new_code" | "gen_random_uuid" | "randomUUID" => "write `uuid()`, a code that nobody else has",
+        "dow" | "day_of_week" | "dayOfWeek" | "week_day" => "write `weekday(day)`, 1 for a Monday to 7",
+        "day_of_month" => "write `days(month_start(day), day) + 1`",
+        "avg" | "average" | "mean" => "write `sum(jobs.cost) / len(jobs)`, or `sum(cost) / count()` where rows are in groups",
         "plus_months" | "date_add" | "addMonths" | "add_years" | "add_days" => "write `day + 7d`, or `add_months(day, 3)`",
         "strip" => "write `trim(x)`",
         "concat" | "str" | "string" | "format" | "toString" => "texts are put together in one: \"{a} {b}\"",
@@ -1117,10 +1176,20 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
         p.place[e] = STD
         for i in 0..count {
             let a = p.tree.ids[first + i]
+            if count == 1 && p.some_of(name, a, scope)? { continue }
             if name == "sum" || name == "len" || name == "count" || name == "first" || name == "join" && i == 0 { p.check_each(a, scope)? } else { p.check(a, scope)? }
         }
+        if p.grouped && p.of_group(name, first, count) is .Some(t) {
+            p.place[e] = OF_GROUP
+            return t
+        }
+        if name == "count" && count == 0 { fail wrong(at, "`count(…)` is of a list, and of the rows in each group after `group`") }
         let wants = takes(name)
         if count != wants { fail wrong(at, "`$name` takes ${if wants == 0 { "nothing" } else { "$wants" }}, and this gives $count") }
+        if name == "uuid" {
+            if !p.chance { fail wrong(at, "`uuid()` answers something else each time, and is for a change, a column, a route or a flow: make it there, and pass it in") }
+            return TEXT
+        }
         if listed(DATED, name) { return p.check_dated(at, name, first)? }
         let a = p.tree.ids[first]
         if name == "len" {
@@ -1136,7 +1205,8 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
             return INT
         }
         if name == "sum" {
-            if p.tys[p.ty[a]] is .List(of) && (of == INT || of == NUM) { return of }
+            // What is missing adds nothing.
+            if p.tys[p.ty[a]] is .List(of) && (p.base(of) == INT || p.base(of) == NUM) { return p.base(of) }
             if p.tree.exps[a].ex is .Field { name: field, .. } && p.tys[p.ty[a]] is .List(of) && !(p.tys[of] is .Record(_)) { fail wrong(field.a, "`sum` adds up numbers, and `${p.tree.text(field)}` is ${p.ty_name(of)}") }
             fail wrong(p.tree.exps[a].at.a, "`sum` adds up a list of numbers, or a field of each in a list, `sum(lines.cost)`, and this is ${p.ty_name(p.ty[a])}")
         }
@@ -1340,6 +1410,11 @@ priv fn Code.check_dated(p: Code, at: u64, name: str, first: u64) -> u64 fails {
         if written_day(p.literal(a)) is .None { fail p.no_day(a) }
         return DAY
     }
+    if name == "year" || name == "month" || name == "weekday" {
+        if p.ty[a] == TIME { fail wrong(here, "`$name` goes by a day, and this is a time: the day it is on is `day(…)`") }
+        if p.ty[a] != DAY { fail wrong(here, "`$name` is of a day, and this is ${p.ty_name(p.ty[a])}$missing") }
+        return INT
+    }
     if name == "hour" || name == "minute" {
         if p.ty[a] != TIME { fail wrong(here, "`$name` is a part of a time, and this is ${p.ty_name(p.ty[a])}$missing") }
         return INT
@@ -1375,8 +1450,8 @@ priv fn Code.check_dated(p: Code, at: u64, name: str, first: u64) -> u64 fails {
 }
 
 /// What `format` puts parts of a day and of a time in the place of. What is no letter stands as it is, and so do `T` and `Z`.
-const DAY_PARTS: str = " YYYY MMMM MMM MM DD D dddd ddd "
-const TIME_PARTS: str = " HH mm ss "
+const DAY_PARTS: str = " YYYY MMMM MMM MM M DD D dddd ddd "
+const TIME_PARTS: str = " HH H mm ss "
 
 fn Code.no_day(p: Code, e: u64) -> bs.Problem { wrong(p.tree.exps[e].at.a, "there is no day `${p.literal(e)}`: one is written as 2026-12-23") }
 
@@ -1395,10 +1470,22 @@ pub fn Code.number(p: Code, e: u64) fails { bs.Problem } {
 }
 
 /// A condition is a bool, or an optional value asked whether it is there.
-pub fn Code.condition(p: Code, e: u64) fails { bs.Problem } {
-    if p.ty[e] != BOOL && !p.is_maybe(p.ty[e]) || p.base(p.ty[e]) == BOOL && p.is_maybe(p.ty[e]) {
-        fail wrong(p.tree.exps[e].at.a, "a condition is a bool or a value that may be missing, and this is ${p.ty_name(p.ty[e])}${if p.is_maybe(p.ty[e]) { ": write `?? false`" } else { "" }}")
+pub fn Code.condition(mut p: Code, e: u64) fails { bs.Problem } {
+    // One that is not there does not hold: `lift ? 0 : floor` of a `bool?` is `(lift ?? false) ? 0 : floor`.
+    if p.is_maybe(p.ty[e]) && p.base(p.ty[e]) == BOOL {
+        let at = p.tree.exps[e].at
+        let a = p.made(p.tree.exps[e].ex, at)
+        p.ty[a] = p.ty[e]
+        p.place[a] = p.place[e].clone()
+        let b = p.made(.No, at)
+        p.ty[b] = BOOL
+        p.tree.exps[e].ex = .Two { op: .Else, a, b }
+        p.place[e] = ""
+        p.bound[e] = ""
+        p.ty[e] = BOOL
+        return
     }
+    if p.ty[e] != BOOL && !p.is_maybe(p.ty[e]) { fail wrong(p.tree.exps[e].at.a, "a condition is a bool or a value that may be missing, and this is ${p.ty_name(p.ty[e])}") }
 }
 
 pub fn Code.fits_ty(p: Code, have: u64, want: u64) -> bool {

@@ -195,7 +195,7 @@ discount_why(…)` they use `off.answer` and `off.because`.
   ```
   change put(id: int, what: int, count: int, cost: int) -> bool {
     update Product { left = left - count } where Product.id == what && left >= count else stop
-    add Line { order = id  product = what  count = count  cost = cost }
+    add Line { order = id  product = what  count  cost }
   }
   ```
   `else stop` may stand further on, and in an `each`, too: what was done before it is undone, so a list is sold whole or not at all.
@@ -208,7 +208,7 @@ discount_why(…)` they use `off.answer` and `off.because`.
   change book(room: int, day: day, who: text) -> int? {
     let it = room(room)
     if !it { stop }
-    add Booking as id { room = it.id  day = day  who = who  cost = it.price } else stop
+    add Booking as id { room = it.id  day  who  cost = it.price } else stop
     if it.price > 100 { add Note { booking = id  says = "{who} pays before the day" } }
   }
   ```
@@ -226,8 +226,8 @@ discount_why(…)` they use `off.answer` and `off.because`.
   change finish(id: int) -> bool { update Job { state = "done" } where Job.id == id && state == "agreed" }
   ```
 - A column may be a [`day` or a `time`](#days-and-times), and start from what the clock says: `added: day = today()`.
-- What is passed in may be called what a column is. The column is then `Order.id`, held to `id`, and in `{ email = email }` the first is the
-  column; so is a bare `tone` beside `Order.tone` what is passed in. Anywhere else a bare `id` could be either it is refused, as is `id == id`. `sort Order.total` and the like may always be written out.
+- What is passed in may be called what a column is. The column is then `Order.id`, held to `id`, and in `{ email = email }`, or `{ email }`, it is the
+  column that becomes what is passed in; so is a bare `tone` beside `Order.tone` what is passed in. Anywhere else a bare `id` could be either it is refused, as is `id == id`. `sort Order.total` and the like may always be written out.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
   then has nothing in any column: `where pen.id == which` leaves it out.
@@ -236,6 +236,32 @@ discount_why(…)` they use `off.answer` and `off.because`.
   first there is. They may be some of the rows, and go through a list to its lists: `sum(orders.total where sent && total > 100)`,
   `count(orders where !sent)`, `sum(orders.lines.count)`. In a `where` a bare name is the row's own. The rows themselves, but only some:
   `let open = (tasks where !done)`.
+- **Rows in groups** are one row of the answer each, with what is worked out of them all:
+
+  ```
+  type Month { month: text  jobs: int  total: int  mean: number }
+
+  query takings(year: int) -> [Month] {
+    from Job
+    where paid
+    where year(paid) == year
+    group month = format(paid, "YYYY-MM")
+    let jobs = count()
+    let total = sum(cost)
+    let mean = total / jobs
+    where total > 0
+    sort month down
+  }
+  ```
+  `count()`, `sum(cost)`, `min(cost)` and `max(cost)` are of the group, and a `where` that names one, or a `let` of one, is of the groups.
+  They may be of some of its rows: `count(where paid)`, `sum(cost where paid)`. `group part_id` is by a column of that name, and
+  `group part_id, month = month_start(made)` by both. They come in the order of what they are grouped by, unless `sort` says another.
+- **What a `let` worked out** goes by its name in a `where` or a `sort` after it: `let sold = sum(lines.cost)  where sold > 100  sort sold down`.
+- **What goes by the same name** is said once: `add Person { email  name  lead = true }` is `email = email` and `name = name`. It is so in an
+  `update`, and in what is made of a `type`, `Charge { order = id  cents }`.
+- **What a `where` asks for is there** for the lines after it: past `where paid`, `paid` is a `day` and no longer a `day?`, in what is answered too.
+  A column with nothing in it is neither less nor more than anything, adds nothing to a `sum`, and as a `bool?` does not hold.
+- **A code that nobody else has**, for a link in a letter, is `uuid()`: `code: text = uuid() unique`, or in a change or a route.
 - `page: int = 1` is what one is when it is not given, in a `query`, a `change`, a `fn`, a `component` and what a route asks.
 - An app's tables may be spread over files. With `import "rooms.model.bs"` a table here may point at one of there, and a query or a change here be
   of it: `table Key { room: Room }`. What columns there are is said where the table is.
@@ -492,7 +518,8 @@ api "/v1" for me {
 
 In braces go `check`, `allow`, `let`, `given`, `if`, `choose`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `go` or
 `missing`; one that might end without an answer is an error, and so is a `get` or a `page` that changes something. `given found = order(id)`
-is not found when there is no such order, and a `reply` of something that is missing is a 404.
+is not found when there is no such order, and a `reply` of something that is missing is a 404. Checks that stand together are all tried, and
+all that is wrong is told at once; one that goes by what another found, `check code: bill.open` after `check bill: bill else …`, waits for it.
 
 `bs language route` prints all of it, with what each word is written as, which `bs expand` shows for a file of yours. For words of your own, save
 that as `route.lang.bs` beside your files and change it: the nearest one is used.
@@ -659,8 +686,8 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 ```
 
 `note?.text` reads on from what may be missing, and may then be missing itself.
-`= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`, `slot` (the block a
-component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
+`= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`,
+`let first = rows.name` for what stands after it in the same block, `slot` (the block a component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `day`, `time`, `action`,
 `[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has(text, part)`
 and `has(list, one)`, `starts`, `join`, `fixed`, `group`, `round`, `floor`, `ceil`, `min`, `max`, `sum` and `count`, and
@@ -729,12 +756,13 @@ form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() 
 | `months(from, to)`, `years(from, to)` | how many whole ones went by, so `years(born, today)` is how old somebody is |
 | `add_months(day, 3)` | the same day of a later month, or its last one where that is shorter |
 | `month_start(day)`, `month_end(day)` | the first day of its month, and the last |
+| `year(day)`, `month(day)`, `weekday(day)` | as an `int`. A Monday is 1 and a Sunday 7 |
 | `hour(at)`, `minute(at)` | what a clock shows then |
 | `<`, `==`, `sort` | a day with a day, and a time with a time |
-| `format(due, "dddd D MMMM YYYY")` | spelled your way, from `YYYY` `MMMM` `MMM` `MM` `DD` `D` `dddd` `ddd` `HH` `mm` `ss` |
+| `format(due, "dddd D MMMM YYYY")` | spelled your way, from `YYYY` `MMMM` `MMM` `MM` `M` `DD` `D` `dddd` `ddd` `HH` `H` `mm` `ss` |
 
 - **For a reader** they are `23 Dec 2026` and `23 Dec 2026, 16:48`, in a text or drawn on a page. **For a program** they are `2026-12-23` and
-  `2026-12-23T16:48:05.000Z`: in JSON, in a queue, and as an attribute, so `input type="date" value=due` and `time dateTime=at` work.
+  `2026-12-23T16:48:05.000Z`: in JSON, in a queue, and as an attribute, so `input type="date" value=due` and `time dateTime=at` work, and so does an address, `href="/plan/{due}"`.
 - **Coming in**, by a path, a query, a form or JSON, they are read from the same, and what cannot be read is a 400 of an address, and of a form or JSON is said beside its field.
   What `<input type="date">` and `datetime-local` send is read as it comes. A time may say its zone, `+09:00`; one that says none is in UTC.
 - **`now()` and `today()` are not for rules, pages or a `fn`**: those answer the same for the same, which is what makes a rule one you can test and a
@@ -799,7 +827,7 @@ There is nothing to register and nothing to build first: a file named `X.form.bs
 folder or one above, up to the app's own.
 
 **The words.** A line is `GROUP WORD = what follows`, and the comment over it is its description. A slot is `name:KIND`, where a kind
-is `name`, `expr`, `type`, `params`, `attrs`, `cells` or a block `{group}`, which `name:->{group}` lets be written along arrows too, `-> one -> two`; `[…]` is optional; anything else is written as it stands. The word
+is `name`, `expr`, `type`, `params`, `attrs`, `cells` or a block `{group}`, which `name:->{group}` lets be written along arrows too, `-> one -> two`; `[…]` is optional, and those a line ends in stand in any order; anything else is written as it stands. The word
 `_` is any word, and a line with no word is a statement that is only a value. A mark in quotes stands where a word does, so
 `row "|" = cells:cells answer:expr` is a row, `| < 100 | "IN", "NP" | 5`, each of its cells a test of a name that is empty. `import`, `type`, `use` and `fn` are in every
 language already. Between the fields of a `type` or a `table`, and the `key = value` pairs of a row, a comma may stand or not.

@@ -1,7 +1,7 @@
 table Sale { code: text unique  amount: int  note: text = "" }
 table Seen { what: text  who: text }
 
-change sell(code: text, amount: int) -> int { add Sale { code = code  amount = amount } }
-change see(what: text, who: text) { add Seen { what = what  who = who } }
+change sell(code: text, amount: int) -> int { add Sale { code  amount } }
+change see(what: text, who: text) { add Seen { what  who } }
 query all() -> [Sale] { from Sale sort id }
 query seen() -> [Seen] { from Seen sort who  sort what  sort id }

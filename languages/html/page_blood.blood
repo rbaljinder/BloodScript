@@ -211,7 +211,25 @@ fn Page.leaf(p: Page, mut d: Draw, v: str, ty: u64, into: Into) {
 // ── Nodes ───────────────────────────────────────────────────────────────────
 
 fn Page.draw_all(p: Page, mut d: Draw, first: u64, count: u64) {
-    for i in 0..count { p.draw(mut d, p.c.tree.ids[first + i]) }
+    for i in 0..count {
+        let n = p.c.tree.ids[first + i]
+        if p.c.word(n) != "let" {
+            p.draw(mut d, n)
+            continue
+        }
+        // The rest of its block, in a block of Blood, so that another may have the same name.
+        let e = p.c.exp_slot(n, 1)
+        let name = if p.c.slot(n, 0) is .Name(s) { p.c.local(p.c.tree.text(s)) } else { "_" }
+        d.flush()
+        d.line("if true {")
+        d.depth += 1
+        d.line("let $name: ${p.c.blood_ty(p.c.ty[e])} = ${p.c.value(e, .Kept)}")
+        p.draw_all(mut d, first + i + 1, count - i - 1)
+        d.flush()
+        d.depth -= 1
+        d.line("}")
+        return
+    }
 }
 
 fn Page.draw(p: Page, mut d: Draw, n: u64) {

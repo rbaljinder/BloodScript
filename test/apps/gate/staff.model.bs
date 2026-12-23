@@ -4,5 +4,5 @@ type Shown { id: int  email: text }
 query person(id: int) -> Person? { from Person  where Person.id == id }
 query by_email(email: text) -> Person? { from Person  where Person.email == email }
 query shown() -> [Shown] { from Person  sort id }
-change hire(email: text, secret: secret) -> int { add Person { email = email  secret = secret } }
-change known_as(id: int, nick: text) -> bool { update Person { nick = nick } where Person.id == id }
+change hire(email: text, secret: secret) -> int { add Person { email  secret } }
+change known_as(id: int, nick: text) -> bool { update Person { nick } where Person.id == id }

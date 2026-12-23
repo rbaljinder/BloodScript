@@ -337,3 +337,8 @@ priv fn each_(tables: Vec<Table>, gone: Vec<str>) needs { sql.Db } fails { sql.E
         }
     }
 }
+
+/// A code that nobody else has, for a link that only whoever got it knows.
+pub fn uuid() -> str needs { std.sys.Random } fails { sql.Error } {
+    try { std.Uuid.v4()?.text() } catch { _ => fail sql.Error.Internal }
+}

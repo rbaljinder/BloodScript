@@ -12,6 +12,6 @@ query people() -> [Person] { from Person  sort name }
 query how_many() -> int { from Person  count }
 
 change hire(email: text, name: text, lead: bool, secret: secret) -> int {
-  add Person { email = email  name = name  lead = lead  secret = secret }
+  add Person { email  name  lead  secret }
 }
-change set_secret(id: int, secret: secret) { update Person { secret = secret } where Person.id == id }
+change set_secret(id: int, secret: secret) { update Person { secret } where Person.id == id }

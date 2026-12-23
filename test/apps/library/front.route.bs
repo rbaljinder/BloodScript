@@ -24,7 +24,7 @@ api "/api" {
   get "/recent" -> recent()
   get "/short" (most: int) -> short(most)
   post "/remind" (loan: int, due: day, again: day?) {
-    to queue "reminders" with Reminder { loan = loan  due = due  at = now()  again = again }
+    to queue "reminders" with Reminder { loan  due  at = now()  again }
     reply true status 202
   }
   get "/notes" -> notes()
@@ -34,7 +34,7 @@ api "/api" {
   get "/past/before" (at: day) -> before(at)
   get "/past/first" -> first()
   post "/past/lend" (book: int, who: text, at: time) {
-    to queue "elsewhere" with Elsewhere { book = book  who = who  at = at  until = day(at) + 14d }
+    to queue "elsewhere" with Elsewhere { book  who  at  until = day(at) + 14d }
     reply day(at) + 14d status 202
   }
 }

@@ -275,6 +275,13 @@ moving a table. What another program writes there is not looked at.
 Blood's SQLite joins nothing in a question that is asked for each row, so the rows of a list's lists are asked for one inside another, in
 both databases. A sum over them takes the same indexes as the join would.
 
+Rows are grouped by where a key stands in what is asked, `GROUP BY 1`, and not by the key written out again: what is given to a statement twice
+is two things to Postgres, which would then not know the second for the first. For the same reason a key that is given something is not worked
+with further in the question. A `where` that comes after is `HAVING` when it asks something of the group, and says no such word.
+
+A column with nothing in it is neither less nor more than anything. SQL has a third answer for that, and so `!(due < today)` would leave out what
+has no `due`; the third is made a no before it is turned, so what a query answers is what the same words answer in Blood.
+
 ## Pages
 
 `typed` and `wrong` are `fields`: a type that has what is asked of it. What a form's page draws is then its whole declaration. It is looked up

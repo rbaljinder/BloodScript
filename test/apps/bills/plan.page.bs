@@ -1,0 +1,12 @@
+import "bills.model.bs"
+
+component Plan(shares: [Share], on: day, lift: bool?) {
+  ul class=(lift ? "lift" : "stairs") {
+    each s in shares by s.client_id {
+      let which = weekday(on)
+      li { a href="/plan/{on}?lift=true" { = s.name " owes " = s.owed ", seen {on}, {which}/{month(on)}/{year(on)}" } }
+    }
+    let which = lift
+    if which { li { "up" } }
+  }
+}

@@ -180,7 +180,7 @@ fn Code.listed_out(p: Code, e: u64, want: u64) -> str {
 
 pub fn Code.as_text(p: Code, e: u64) -> str {
     let v = p.value(e, .Lent)
-    if p.ty[e] == INT { "\"$${$v}\"" } else if p.ty[e] == NUM { "bs.text.num($v)" } else if p.dated(p.ty[e]) { "bs.time.shown($v)" } else { v }
+    if p.ty[e] == INT { "\"$${$v}\"" } else if p.ty[e] == NUM { "bs.text.num($v)" } else if p.dated(p.ty[e]) { "bs.time.${if p.machine.contains(e) { "iso" } else { "shown" }}($v)" } else { v }
 }
 
 /// A condition as a bool.
@@ -225,7 +225,7 @@ fn Code.each_one(p: Code, e: u64) -> str {
 fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str {
     let a = p.tree.ids[first + 0]
     if name == "sum" {
-        return "{ let sum${e}_: ${p.blood_ty(p.ty[e])} = ${if p.ty[e] == INT { "0" } else { "0.0" }}; ${p.through(a, "sum${e}_ += ${p.each_one(a)}")}; sum${e}_ }"
+        return "{ let sum${e}_: ${p.blood_ty(p.ty[e])} = ${if p.ty[e] == INT { "0" } else { "0.0" }}; ${p.through(a, if p.tys[p.ty[a]] is .List(of) && p.is_maybe(of) { "if ${p.each_one(a)} is .Some(some${e}_) { sum${e}_ += some${e}_ }" } else { "sum${e}_ += ${p.each_one(a)}" })}; sum${e}_ }"
     }
     if (name == "len" || name == "count") && !p.is_text(p.ty[a]) && (p.tree.exps[a].ex is .Where { .. } || p.spread(a).is_some()) {
         return "{ let sum${e}_: i64 = 0; ${p.through(a, "sum${e}_ += 1")}; sum${e}_ }"
@@ -252,6 +252,7 @@ fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str
         "starts" => "${args[0]}.starts_with(${args[1]})",
         "join" => "std.text.join(${args[0]}, ${args[1]})",
         "group" | "trim" => "bs.text.$name(${args[0]})",
+        "uuid" => "bs.data.uuid()?",
         _ => "bs.time.$name(${std.text.join(args, ", ")})",
     }
 }
@@ -362,7 +363,7 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
                     "join" => "std.text.join(${args[0]}, ${args[1]})",
                     "first" => "${args[0]}.first()",
                     "day" if p.tree.exps[p.tree.ids[first]].ex is .Lit => blood_day(p.literal(p.tree.ids[first])),
-                    "now" | "today" | "day" | "days" | "format" | "hour" | "minute" | "years" | "months" | "add_months" | "month_start" | "month_end" => "bs.time.$name(${std.text.join(args, ", ")})",
+                    "now" | "today" | "day" | "days" | "format" | "hour" | "minute" | "year" | "month" | "weekday" | "years" | "months" | "add_months" | "month_start" | "month_end" => "bs.time.$name(${std.text.join(args, ", ")})",
                     _ => "bs.text.$name(${args[0]})",
                 }
             }

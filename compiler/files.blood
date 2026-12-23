@@ -283,7 +283,86 @@ fn Files.mistakes(mut f: Files, all: Vec<Dsl>, one: Source, first: Problem) -> W
         let .Some(p) = more else { break }
         next = p
     }
-    wrongs_in(hunt.all(), one.path, one.src)
+    wrongs_in([f.missed(one, p) for p in hunt.all()], one.path, one.src)
+}
+
+/// What is not here may be in another file of the app, which is then what there is to say: `there is no type \`Spot\`` and
+/// `nothing says … here: \`signin …` are of what a file is to import.
+fn Files.missed(f: Files, one: Source, p: Problem) -> Problem needs { std.sys.Fs } {
+    let (word, name) = if p.say.starts_with("there is no ") {
+        let parts: Vec<str> = p.say.split("`")
+        if parts.len() < 3 || parts[0].trim() == "there is no" && p.at > 0 && one.src.byte(p.at - 1) == '.' { return p.clone() }
+        ("", parts[1].split("(")[0].clone())
+    } else if p.say.starts_with("nothing says ") {
+        let parts: Vec<str> = p.say.split("`")
+        if parts.len() < 3 { return p.clone() }
+        (parts[1].split(" ")[0].clone(), "")
+    } else { return p.clone() }
+    if word.is_empty() && name.is_empty() { return p.clone() }
+    for at in others_of(one.path) {
+        let src = std.sys.Fs.read_text(at.0) ?? ""
+        if src.contains("${stem(one.path)}.${kind_of(one.path)}.bs\"") { continue }
+        for line in src.split("\n") {
+            let said = std.text.join([x.clone() for x in line.replace("(", " ").replace("{", " ").replace("=", " ").split(" ") if !x.is_empty()], " ")
+            let parts: Vec<str> = said.split(" ")
+            if line.is_empty() || line.starts_with(" ") || line.starts_with("\t") || parts[0] == "drop" || parts[0] == "import" { continue }
+            if parts.len() > 1 && (if name.is_empty() { parts[0] == word } else { parts[1] == name }) {
+                let first = if name.is_empty() { p.say[0..p.say.find(":") ?? p.say.len()].clone() } else { "${p.say[0..(p.say.find("`$name`") ?? 0) + name.len() + 2]} here" }
+                return Problem { at: p.at, say: "$first, and ${at.1} has it: `import \"${at.1}\"`" }
+            }
+        }
+    }
+    p.clone()
+}
+
+/// The `.bs` files of the app, those of a package inside it left to that package.
+pub fn sources(root: str, deep: bool = true) -> Vec<str> needs { std.sys.Fs } fails { Wrong } {
+    let out: Vec<str> = []
+    let dirs: Vec<str> = [""]
+    let i: u64 = 0
+    while i < dirs.len() {
+        let dir = dirs[i].clone()
+        i += 1
+        let here = if root.is_empty() && dir.is_empty() { "." } else { "$root$dir" }
+        let names = try { std.sys.Fs.list(here)? } catch { _ => fail Wrong { say: "bs: cannot read or write $here" } }
+        for x in names {
+            if x.name.starts_with(".") || x.name == "gen" || x.name == "node_modules" { continue }
+            if x.kind is .Dir {
+                if deep && !(std.sys.Fs.exists("$root$dir${x.name}/package.blood") ?? false) { dirs.push("$dir${x.name}/") }
+            } else if !bs.kind_of(x.name).is_empty() {
+                out.push("$dir${x.name}")
+            }
+        }
+    }
+    out.sort()
+    out
+}
+
+/// The other files of the app that a file is in, and how it would import each. One with no app about it has its folder.
+fn others_of(path: str) -> Vec<(str, str)> needs { std.sys.Fs } {
+    let dir = folder(path)
+    let root = nearest(dir, "package.blood") ?? dir.clone()
+    let whole = std.sys.Fs.exists("${root}package.blood") ?? false
+    let out: Vec<(str, str)> = []
+    for x in sources(root, whole) ?? [] {
+        if "$root$x" == path || kind_of(x) == "lang" { continue }
+        if !dir.starts_with(root) || dir == root {
+            out.push(("$root$x", if dir == root { x.clone() } else { "$root$x" }))
+            continue
+        }
+        let below = dir[root.len()..dir.len()].clone()
+        let from: Vec<str> = [a.clone() for a in below.split("/")]
+        let to: Vec<str> = [a.clone() for a in x.split("/")]
+        let same: u64 = 0
+        while same + 1 < from.len() && same + 1 < to.len() && from[same] == to[same] { same += 1 }
+        let ups = ""
+        for _ in same..from.len() - 1 { ups.push("../") }
+        out.push(("$root$x", "$ups${std.text.join([to[i].clone() for i in same..to.len()], "/")}"))
+    }
+    // What is beside it comes first.
+    let sorted = [x.clone() for x in out if !x.1.contains("/")]
+    for x in out { if x.1.contains("/") { sorted.push(x.clone()) } }
+    sorted
 }
 
 /// Every type that a language here adds, once each. What is written as Blood is in none of them, and may name any.

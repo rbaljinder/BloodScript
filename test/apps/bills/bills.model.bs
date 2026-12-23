@@ -1,0 +1,95 @@
+// What clients are billed, by the month, the client and the weekday.
+
+table Client {
+  name: text unique
+  rate: number?
+  vat: bool?
+  code: text unique = uuid()
+  bills: [Bill]
+}
+
+table Bill {
+  client: Client
+  amount: number
+  hours: int?
+  sent: day
+  paid: day?
+}
+
+type Month {
+  month: text
+  total: number
+  hours: int
+  bills: int
+  mean: number
+  first: day
+  last: day
+}
+
+// What came in, by the month it was paid in.
+query takings(year: int) -> [Month] {
+  from Bill
+  where paid
+  where year(paid) == year
+  group month = format(paid, "YYYY-MM")
+  let total = sum(amount)
+  let hours = sum(hours)
+  let bills = count()
+  let mean = total / bills
+  let first = min(paid)
+  let last = max(paid)
+  sort month
+}
+
+type Share { client_id: int  name: text  owed: number  worst: int? }
+
+// Who owes at least so much, the most first.
+query owing(least: number) -> [Share] {
+  from Bill
+  where !paid
+  group client_id
+  group name = client.name
+  let owed = sum(amount)
+  let worst = max(hours)
+  where owed >= least
+  where count() < 9
+  sort owed down
+  limit 5
+}
+
+type Weekday { weekday: int  size: text  bills: int  open: int  owed: number  longest: int? }
+
+query weekdays(big: number) -> [Weekday] {
+  from Bill
+  group weekday = weekday(sent), size = amount >= big ? "big" : "small"
+  let bills = count()
+  let open = count(where !paid)
+  let owed = sum(amount where !paid)
+  let longest = max(hours where paid)
+  sort bills down
+  sort weekday
+}
+
+type Hours { name: text  hours: int  short: bool  bills: int }
+
+// What is missing adds nothing, and is less than nothing.
+query hours() -> [Hours] {
+  from Client
+  let hours = sum(bills.hours)
+  let short = rate < 50
+  let bills = count(bills)
+  where bills > 0 && hours >= 0 || name == "Cy"
+}
+
+query taxed() -> [Client] { where vat }
+query cheap(than: number) -> [Client] { where rate < than }
+query dear(than: number) -> [Client] { where !(rate < than) }
+query settled() -> [Paid] { from Bill  where paid }
+type Paid { id: int  paid: day }
+
+query client(code: text) -> Client? { where Client.code == code }
+
+change sign(name: text, rate: number?, vat: bool?) -> int { add Client { name  rate  vat } }
+change bill(client: int, amount: number, hours: int?, sent: day, paid: day?) -> int { add Bill { client  amount  hours  sent  paid } }
+change move(id: int, amount: number, paid: day?) -> bool { update Bill { amount, paid } where Bill.id == id }
+change recode(id: int) -> bool { update Client { code = uuid() } where Client.id == id }

@@ -87,7 +87,7 @@ try {
     [
       'store',
       'api.route.bs',
-      'to queue "charge" with Charge { order = id  card = card  cents = due }',
+      'to queue "charge" with Charge { order = id  card  cents = due }',
       'do charge(id, card, due)',
       'Charge a card before the order is safely kept',
     ],

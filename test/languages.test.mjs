@@ -239,7 +239,7 @@ const ROUTE = [
   [by('allow 3 per 1h by me on id  reply 1'), "6:21: one is known by a text or an int, and this is Order"],
   [by('allow 0 per 1h by id on id  reply 1'), "6:9: how often is a number, from 1"],
   [by('allow 3 per "soon" by id on id  reply 1'), "6:16: how long is written with no quotes: 30s, 10m, 1h or 1d"],
-  [by('let x = 1  allow 3 per 1h by id on id  reply 1'), "6:14: `allow` is said first, before what it is about"],
+  [by('let x = 1  allow 3 per 1h by id on id  reply 1'), "6:14: `allow` is said first, before what it is about: only `for` and `given` stand before it"],
   [`${IN}api "/a" for me { get "/x" (id: int) { allow 3 per 1h by id on id  reply 1 } }`, "5:40: how often is counted, and a `get` changes nothing"],
   // A page may be elsewhere, needs what it is given, and has the one style of the app.
   [`${IN}page "/x" "X" (id: int) for anyone given it = order(id) { if it.total == 0 { go "/" } } -> In`, ""],

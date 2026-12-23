@@ -1,8 +1,10 @@
 // What the shop keeps. Money is in cents.
 table Person  { email: text unique  name: text  staff: bool = false  secret: secret  orders: [Order] }
 table Product { sku: text unique  name: text  price: int  left: int = 0 }
-table Order   { by: Person  ship_to: text  state: text = "open" indexed  total: int = 0  lines: [Line] }
+table Order   { by: Person  ship_to: text  state: text = "open" indexed  made: day = today()  total: int = 0  lines: [Line] }
 table Line    { order: Order  product: Product  count: int  cost: int }
+// What somebody would like, each thing once.
+table Wish    { who: Person  product: Product  unique who, product }
 
 // What a caller sees. A query reads these fields and no others.
 type Item  { sku: text  name: text  price: int  left: int }
@@ -12,6 +14,8 @@ type Buyer { name: text  email: text }
 type Sold  { id: int  by: Buyer }
 type Full  { id: int  state: text  ship_to: text  total: int  by: Buyer  lines: [Bit] }
 type Brief { id: int  state: text  total: int }
+type Wished { product: Item }
+type Month { month: day  orders: int  total: int }
 type Crate { sku: text  count: int }
 
 query person(id: int) -> Person? { from Person  where Person.id == id }
@@ -39,19 +43,30 @@ query order(id: int, who: int) -> Full? { from Order  where Order.id == id && by
 query sold(id: int) -> Sold? { from Order  where Order.id == id }
 query costs(which: int) -> int { from Line  where order.id == which  sum cost }
 query paid_before(who: int) -> int { from Order  where by.id == who && state == "paid"  count }
+query wishes(who: int) -> [Wished] { from Wish  where Wish.who.id == who }
+query takings(year: int) -> [Month] {
+  from Order
+  where state == "paid" || state == "shipped"
+  where year(made) == year
+  group month = month_start(made)
+  let orders = count()
+  let total = sum(total)
+}
 query waiting() -> [Full] { from Order  where state == "paid"  sort id  limit 100 }
 
-change join_in(email: text, name: text, staff: bool, secret: secret) -> int { add Person { email = email  name = name  staff = staff  secret = secret } }
-change list(sku: text, name: text, price: int) -> int { add Product { sku = sku  name = name  price = price } }
+change join_in(email: text, name: text, staff: bool, secret: secret) -> int { add Person { email  name  staff  secret } }
+change list(sku: text, name: text, price: int) -> int { add Product { sku  name  price } }
 change unpack(crates: [Crate]) { each c in crates { update Product { left = left + c.count } where sku == c.sku } }
-change open(by: int, ship_to: text) -> int { add Order { by = by  ship_to = ship_to } }
+change wish(who: int, product: int) -> bool { add Wish { who  product } else stop }
+change unwish(who: int, sku: text) -> bool { delete Wish where Wish.who.id == who && product.sku == sku }
+change open(by: int, ship_to: text) -> int { add Order { by  ship_to } }
 // Nothing of it is done when there are not so many left, however many ask at once.
 change put(id: int, what: int, count: int, cost: int) -> bool {
   update Product { left = left - count } where Product.id == what && left >= count else stop
-  add Line { order = id  product = what  count = count  cost = cost }
+  add Line { order = id  product = what  count  cost }
 }
 // An order is open, then paying until the bank has answered, then paid, or open again.
-change pay(id: int, total: int) -> bool { update Order { state = "paying"  total = total } where Order.id == id && state == "open" }
+change pay(id: int, total: int) -> bool { update Order { state = "paying"  total } where Order.id == id && state == "open" }
 change paid(id: int) -> bool { update Order { state = "paid" } where Order.id == id && state == "paying" }
 change unpaid(id: int) -> bool { update Order { state = "open" } where Order.id == id && state == "paying" }
 change ship(id: int) -> bool { update Order { state = "shipped" } where Order.id == id && state == "paid" }

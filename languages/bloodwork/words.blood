@@ -145,7 +145,7 @@ pub const ROUTE_WORDS: str = """
         from post $$at (name: text)
         for $$who
         check name: len(trim(name)) > 0 else "Say what it is for."
-        reply KeyMade { key = do new_key(who_.id, name)  name = name } status 201
+        reply KeyMade { key = do new_key(who_.id, name)  name } status 201
       }
       route key_dropped$${at} { from delete "$$at/{id}" (id: int)  for $$who  given do drop_key(who_.id, id)  reply keys_of(who_.id) }
     }

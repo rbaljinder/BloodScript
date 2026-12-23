@@ -100,7 +100,7 @@ test('what makes no sense of a day or a time is refused where it is written', ()
     ['days(m, d) == 1', 'expected day here, and this is day?: say what stands in with `??`'],
     ['format(d, s) == s', 'how a day is spelled is written out, as in "D MMMM YYYY"'],
     ['format(d, "HH:mm") == s', 'a day has no `HH`: that is a part of a time'],
-    ['format(t, "dd.MM.yyyy") == s', '`dd` is no part of a day or a time: there are YYYY, MMMM, MMM, MM, DD, D, dddd, ddd, HH, mm, ss'],
+    ['format(t, "dd.MM.yyyy") == s', '`dd` is no part of a day or a time: there are YYYY, MMMM, MMM, MM, M, DD, D, dddd, ddd, HH, H, mm, ss'],
     ['format(n, "D") == s', '`format` spells a day or a time, and this is int'],
     ['format(m, "D") == s', '`format` spells a day or a time, and this is day?: say what stands in with `??`'],
     ['now(1) == t', '`now` takes nothing, and this gives 1'],
@@ -119,7 +119,8 @@ test('what makes no sense of a day or a time is refused where it is written', ()
   assert.match(blood('two.page.bs', 'component A() { = today() }\n'), /`today\(\)` answers something else each time/);
   assert.match(
     blood('two.page.bs', 'component A(due: day) { a href="/on/{due}" { "x" } }\n'),
-    /in a text day is spelled for a reader, which is no part of an address: write `format\(…, "YYYY-MM-DD"\)`/,
+    /said_\.push\(bs\.time\.iso\(due\)\)/,
+    'in an address it is spelled for the route that reads it',
   );
   assert.match(
     blood('two.model.bs', 'table A { due: day }\nquery a() -> [B] { from A  let due = "{due}" }\ntype B { due: text }\n'),

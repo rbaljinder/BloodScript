@@ -63,6 +63,12 @@ const said = (file, from, to) => {
   return lines;
 };
 
+test('two routes of one address are one too many, whatever each calls what is given in it', () => {
+  assert.deepEqual(said('front.route.bs', 'form "/ask"', 'page "/jobs/{job}" "Job" (job: int) -> Job id=job\nform "/ask"'), [
+    'front.route.bs:7:6: `get /jobs/{job}` is answered already, as `/jobs/{id}`: an address has one answer',
+  ]);
+});
+
 test('files that go together have nothing said of them', () => assert.deepEqual(said(), []));
 
 for (const [file, from, to, ...want] of [

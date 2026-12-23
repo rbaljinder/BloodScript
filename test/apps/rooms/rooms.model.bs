@@ -54,7 +54,7 @@ type End { first: day  last: day  said: text }
 change book(room: int, day: day, who: text) -> int? {
   let it = room(room)
   if !it { stop }
-  add Booking as id { room = it.id  day = day  who = who  cost = it.price } else stop
+  add Booking as id { room = it.id  day  who  cost = it.price } else stop
   add Note { booking = id  says = "{who} asked for {it.name}" }
 }
 

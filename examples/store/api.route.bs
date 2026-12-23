@@ -53,12 +53,22 @@ api "/v1" for me {
     check id: mine.state == "open" && len(mine.lines) > 0 else "There is nothing to pay."
     let sum = costs(id)
     let due = sum - discount(sum, paid_before(me.id))
-    if do pay(id, due) { to queue "charge" with Charge { order = id  card = card  cents = due } }
+    if do pay(id, due) { to queue "charge" with Charge { order = id  card  cents = due } }
     reply order(id, me.id)
   }
 
-  // For the warehouse.
+  // What they would like, whenever there is money for it.
+  get    "/wishes"       -> wishes(me.id)
+  post   "/wishes"       (sku: text) {
+    given it = product(sku)
+    do wish(me.id, it.id)
+    reply wishes(me.id)
+  }
+  delete "/wishes/{sku}" (sku: text) { given do unwish(me.id, sku)  reply wishes(me.id) }
+
+  // For the warehouse, and the office.
   get  "/waiting"          for me.staff -> waiting()
+  get  "/takings/{year}"   (year: int) for me.staff -> takings(year)
   post "/orders/{id}/ship" (id: int) for me.staff {
     if do ship(id) { to topic "shipped" with id }
     reply waiting()
