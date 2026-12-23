@@ -1,0 +1,46 @@
+import "logo.page.bs"
+import "parts.page.bs"
+
+// A piece of a sentence, some of them code.
+type Piece { code: bool  text: text }
+// A file of the sheet's app: what the first line of it says it is, then all of it.
+type Sheet { name: text  about: [Piece]  lines: [Line] }
+type Row { of: [Piece]  is: [Piece] }
+
+component Said(said: [Piece]) { each p in said { if p.code { code { = p.text } } else { = p.text } } }
+
+component Rows(rows: [Row], label: text) {
+  dl class="rows" aria-label=label { each r in rows { div { dt { Said said=r.of }  dd { Said said=r.is } } } }
+}
+
+component SheetPage(files: [Sheet], values: [Piece], words: [Row], wrong: [Row]) {
+  header class="hero" {
+    nav aria-label="On this page" {
+      a class="mark" href="index.html" { ScriptName }
+      a href="#files" { "Six files" }
+      a href="#values" { "Values" }
+      a href="#wrong" { "Easily got wrong" }
+      a class="other" href="bloodwork.html" { "Bloodwork" }
+    }
+    div class="short" id="top" {
+      h1 { "BloodScript on a page" }
+      p { "A bakery that takes orders, whole, in six files, with nearly every word there is. Our tests build it as it stands here, run it, and order a cake from it." }
+    }
+  }
+  main {
+    section id="files" class="sheet" {
+      ol class="steps" { each f in files by f.name {
+        li { h2 { code { = f.name } }  p { Said said=f.about }  Code lines=f.lines label=f.name }
+      } }
+    }
+    section id="values" class="sheet inside" {
+      div class="lead" { h2 { "Values" }  p { Said said=values } }
+      Rows rows=words label="What is there for values"
+    }
+    section id="wrong" class="sheet" {
+      div class="lead" { h2 { "Easily got wrong" }  p { "What went wrong, or was a guess, in the first apps written from this sheet." } }
+      Rows rows=wrong label="What is easily got wrong"
+    }
+  }
+  Foot { "This page is " code { "sheet.page.bs" } ", drawn from " code { "CHEATSHEET.md" } "." }
+}

@@ -84,8 +84,9 @@ test('what makes no sense of a day or a time is refused where it is written', ()
     ['5 + 7d < 6', span],
     ['7d + d < d', span],
     ['d + d < d', span],
-    ['d - d < 5', 'how many days lie between two is `days(from, to)`'],
-    ['t - t < 5', 'how many days lie between two is `days(from, to)`, and the day a time is on is `day(…)`'],
+    ['d - d < 5', 'how long it is from one to another is `days(from, to)`'],
+    ['t - t < 5', 'how long it is from one to another is `minutes(from, to)`, or `hours` or `seconds`; of two days it is `days(from, to)`'],
+    ['minutes(d, t) < 5', '`minutes` goes from one time to another, and this is a day: how many days lie between two is `days(from, to)`'],
     ['m + 7d < d', 'this may be missing, and is day?: say what stands in with `??`'],
     ['m < d', 'this may be missing, and is day?: ask first, `m && m < …`, or say what stands in with `??`'],
     ['t < d', 'this is day, and what it is set against is time: the day it is on is `day(…)`'],
@@ -267,6 +268,11 @@ async function library(app, port, db) {
     assert.equal(who(await ask('GET', `/loans?since=${encodeURIComponent('2024-02-15T23:30:00.251Z')}`)), 'Ada');
     assert.equal(who(await keep('GET', '/short?most=20')), 'Di');
     assert.equal(who(await ask('GET', '/short?most=21')), 'Di Ada Bo');
+    // Whole ones that went by, worked out by either database and here alike.
+    const [, gone] = await ask('GET', `/gone?until=${encodeURIComponent('2024-02-16T00:30:00.249Z')}`);
+    assert.deepEqual(gone.find((x) => x.id === 2), { id: 2, h: 0, m: 59, s: 3599, back: -59 });
+    assert.deepEqual(await ask('GET', '/last'), [200, (await ask('GET', '/loans'))[1][0].out]);
+    assert.deepEqual([await ask('GET', '/due?after=2024-03-01'), (await ask('GET', '/due?after=2999-01-01'))[0]], [[200, '2024-03-07'], 404]);
 
     assert.equal((await keep('POST', '/loans/2/back', { at: '2024-03-01T10:00:00Z' }))[1].back, '2024-03-01T10:00:00.000Z');
     assert.equal(who(await keep('GET', '/late/2024-04-01')), 'Di Cy');

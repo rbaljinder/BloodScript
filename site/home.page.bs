@@ -21,6 +21,7 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
       a href="#own" { "Your own" }
       a href="#inside" { "Inside" }
       a href="#stands" { "Status" }
+      a class="other" href="sheet.html" { "On a page" }
       a class="other" href="bloodwork.html" { "Bloodwork" }
     }
     div class="open" id="top" {

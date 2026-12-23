@@ -7,6 +7,8 @@ the web are `.bs` files beside your `.blood` files. They compile to Blood, with 
 bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
 ```
 
+[**The whole of it on a page**](CHEATSHEET.md): a small app in six files, the functions, and what is easily got wrong.
+
 New, and moving. It is built against Blood **0.0.19**, on Linux.
 
 ## An app
@@ -231,6 +233,8 @@ discount_why(…)` they use `off.answer` and `off.because`.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
   then has nothing in any column: `where pen.id == which` leaves it out.
+- One value of all the rows is the query's last word: `query owed() -> int { from Order  where !paid  sum total }`, or `count`, or `max total` and
+  `min placed`, which are `-> int?` and `-> time?`, as there may be no row.
 - `len(lines)` and `sum(lines.cost)` are of the rows that point here:
   `query worn() -> [Worn] { from Part  let sold = sum(lines.cost)  sort sum(lines.cost) down }`. A query that answers with `Part?` gives the
   first there is. They may be some of the rows, and go through a list to its lists: `sum(orders.total where sent && total > 100)`,
@@ -660,7 +664,7 @@ A column of the type `secret` holds what is kept of a password: `secret(password
 transaction open, so people who sign in keep nobody else's changes waiting: what the handler did up to there is undone, and it runs again with the answer. Nothing else can be done with it. A page that draws one, or a `reply`, `to` or
 `log` with one anywhere inside what it is given, does not compile. Blood code sees it as a `str`, and has to mind it itself.
 
-`allow` counts how often this is asked, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
+`allow` counts how often this is asked, in a `get` as well, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
 answer is a 429 with `Retry-After`, on the form when there is one, and nothing after the `allow` is done. Whoever is signed in there is counted
 anew. Whatever uses `matches` has to have one. The count is by address and not by where they are, so somebody who knows an address can
 keep its owner from signing in while they go on; whoever is in already stays in.
@@ -753,6 +757,7 @@ form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() 
 | `at + minutes * 1m`, `due - n * 7d` | moved by as many as a value says |
 | `day(at)`, `day("2026-12-23")` | the day a time is on, and one that is written out, which has to be one there is |
 | `days(from, to)` | how many days lie between two days, as an `int`. `to - from` is refused |
+| `hours(from, to)`, `minutes(from, to)`, `seconds(from, to)` | how many whole ones went by from one time to another, and less than nothing where that was before |
 | `months(from, to)`, `years(from, to)` | how many whole ones went by, so `years(born, today)` is how old somebody is |
 | `add_months(day, 3)` | the same day of a later month, or its last one where that is shorter |
 | `month_start(day)`, `month_end(day)` | the first day of its month, and the last |
@@ -770,7 +775,7 @@ form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() 
 - **In a database** they are `date` and `timestamptz` in Postgres, and in SQLite texts that sort as they should.
 - **In Blood** they are `bs.time.Day` and `bs.time.Time`: `bs.time.on(2026, 12, 23)?`, `d.date()` for a `std.time.Date` and `t.stamp()` for a
   `std.time.Timestamp`, and `bs.time.day_of` and `bs.time.at` back.
-- Not there: how long lies between two times other than in days, and any zone but UTC.
+- Not there: any zone but UTC.
 
 ## A language of your own
 

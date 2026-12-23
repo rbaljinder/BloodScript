@@ -160,8 +160,8 @@ pub struct Code {
 }
 
 /// Those about days and times.
-const DATED: str = " now today day days format hour minute year month weekday years months add_months month_start month_end "
-pub const BUILTINS: str = " len count first join fixed round floor ceil min max sum group has starts trim uuid now today day days format hour minute year month weekday years months add_months month_start month_end "
+const DATED: str = " now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
+pub const BUILTINS: str = " len count first join fixed round floor ceil min max sum group has starts trim uuid now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
 const STD: str = "std"
 pub fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
@@ -1111,7 +1111,7 @@ priv fn Code.there(p: Code, op: bs.Op, a: u64, b: u64) fails { bs.Problem } {
 priv fn Code.moved(p: Code, op: bs.Op, a: u64, b: u64) -> u64 fails { bs.Problem } {
     let at = p.tree.exps[b].at.a
     let t = p.ty[a]
-    if op == .Sub && p.dated(t) && p.dated(p.ty[b]) { fail wrong(at, "how many days lie between two is `days(from, to)`${if t == DAY && p.ty[b] == DAY { "" } else { ", and the day a time is on is `day(…)`" }}") }
+    if op == .Sub && p.dated(t) && p.dated(p.ty[b]) { fail wrong(at, "how long it is from one to another is ${if t == DAY && p.ty[b] == DAY { "`days(from, to)`" } else { "`minutes(from, to)`, or `hours` or `seconds`; of two days it is `days(from, to)`" }}") }
     if !(op is .Add | .Sub) || !p.dated(t) || p.far(b) is .None {
         if p.is_maybe(t) { fail wrong(p.tree.exps[a].at.a, "this may be missing, and is ${p.ty_name(t)}: say what stands in with `??`") }
         fail wrong(at, "a day or a time is moved by how long, which stands after it: `today() + 7d`, `now() - 30m`")
@@ -1136,7 +1136,7 @@ fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
         "head" | "at" | "nth" | "one" => "write `first(list)`, which may be missing",
         "int" | "trunc" | "parseInt" | "toInt" | "percent" => "write `round(n)`, as in `round(sum * 10 / 100)`",
         "abs" => "write `max(n, -n)`",
-        "minutes" | "hours" | "seconds" | "interval" | "duration" => "how long is a number of them: `at + n * 1m`",
+        "interval" | "duration" => "how long is a number of them: `at + n * 1m`",
         "random" | "token" | "new_id" | "guid" | "nanoid" | "cuid" | "new_code" | "gen_random_uuid" | "randomUUID" => "write `uuid()`, a code that nobody else has",
         "dow" | "day_of_week" | "dayOfWeek" | "week_day" => "write `weekday(day)`, 1 for a Monday to 7",
         "day_of_month" => "write `days(month_start(day), day) + 1`",
@@ -1185,6 +1185,7 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
         }
         if name == "count" && count == 0 { fail wrong(at, "`count(…)` is of a list, and of the rows in each group after `group`") }
         let wants = takes(name)
+        if count == 1 && listed(" hours minutes seconds ", name) { fail wrong(at, "`$name(from, to)` is how long it is from one time to another, and how long is a number of them: `at + n * ${if name == "hours" { "1h" } else if name == "minutes" { "1m" } else { "1s" }}`") }
         if count != wants { fail wrong(at, "`$name` takes ${if wants == 0 { "nothing" } else { "$wants" }}, and this gives $count") }
         if name == "uuid" {
             if !p.chance { fail wrong(at, "`uuid()` answers something else each time, and is for a change, a column, a route or a flow: make it there, and pass it in") }
@@ -1420,6 +1421,13 @@ priv fn Code.check_dated(p: Code, at: u64, name: str, first: u64) -> u64 fails {
         return INT
     }
     let b = p.tree.ids[first + 1]
+    if name == "hours" || name == "minutes" || name == "seconds" {
+        for x in [a, b] {
+            if p.ty[x] == DAY { fail wrong(p.tree.exps[x].at.a, "`$name` goes from one time to another, and this is a day: how many days lie between two is `days(from, to)`") }
+            p.fits(x, TIME)?
+        }
+        return INT
+    }
     if name == "days" || name == "years" || name == "months" {
         for x in [a, b] {
             if p.ty[x] == TIME { fail wrong(p.tree.exps[x].at.a, "`$name` goes from one day to another, and this is a time: the day it is on is `day(…)`") }

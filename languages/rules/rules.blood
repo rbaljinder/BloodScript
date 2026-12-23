@@ -7,7 +7,7 @@
 namespace bs.rules
 
 /// The language as the engine is told it.
-pub fn language() -> bs.Dsl { bs.Dsl { name: "rules", words: WORDS, compile: made } }
+pub fn language() -> bs.Dsl { bs.Dsl { name: "rules", words: WORDS, compile: made, told: " rules " } }
 
 fn made(move p: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
     try {

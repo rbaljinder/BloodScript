@@ -74,7 +74,7 @@ export function page(seed, count) {
       () => 'format(ts + 90s, "HH:mm:ss, D")',
       () => (d > 0 ? `(${bool(d - 1, item)} ? ${text(d - 1, item)} : ${text(d - 1, item)})` : 't'),
     ])();
-  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))', 'round(n * 2.5)', 'round(f)', 'floor(f)', 'ceil(-f)', 'round(-n / 2)', 'min(n, 2)', 'max(len(t), n)', '(mn && mn > 3 ? 1 : 2)', 'sum(list.size)', 'count(list where size > 1)', 'sum(list.size where note && size < 2)', 'sum(list.kin.age)', 'count(list.kin where on)', 'sum(list.kin.age where age > 0 || on)', 'len(list.kin)', 'count(list)', 'floor(f / 1000)', 'ceil(n * 0.3)', 'hour(ts)', 'minute(ts)', 'year(d)', 'month(day(ts))', 'weekday(d)', 'weekday(add_months(d, n))', 'sum(list.kin.old)', 'sum(list.kin.old where on)', '(mb ? 1 : 2)', 'years(d, day(ts))', 'months(d, day(ts))', 'more(n)', 'more(n, by=3)', 'add(n)', 'add(n, all=false)', 'len([n, 3])', 'sum([n, 2, len(t)])', 'count([t])']);
+  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))', 'minutes(ts, ts + 90m)', 'hours(ts + 5h, ts)', 'seconds(ts - 1500s, ts)', 'round(n * 2.5)', 'round(f)', 'floor(f)', 'ceil(-f)', 'round(-n / 2)', 'min(n, 2)', 'max(len(t), n)', '(mn && mn > 3 ? 1 : 2)', 'sum(list.size)', 'count(list where size > 1)', 'sum(list.size where note && size < 2)', 'sum(list.kin.age)', 'count(list.kin where on)', 'sum(list.kin.age where age > 0 || on)', 'len(list.kin)', 'count(list)', 'floor(f / 1000)', 'ceil(n * 0.3)', 'hour(ts)', 'minute(ts)', 'year(d)', 'month(day(ts))', 'weekday(d)', 'weekday(add_months(d, n))', 'sum(list.kin.old)', 'sum(list.kin.old where on)', '(mb ? 1 : 2)', 'years(d, day(ts))', 'months(d, day(ts))', 'more(n)', 'more(n, by=3)', 'add(n)', 'add(n, all=false)', 'len([n, 3])', 'sum([n, 2, len(t)])', 'count([t])']);
   const number = () => r.pick(['f', '2.5', 'n / 2', 'f + n', '-f', '(mn ?? 1)', 'max(f, n)', 'min(2.5, f)']);
   const bool = (d, item) =>
     r.pick([
@@ -180,7 +180,7 @@ export function page(seed, count) {
         return `if ${bool(0, item)} { = t\nlet ${a} = ${r.pick([() => text(1, item), () => int(item), () => 'mt', () => 'd', () => 'mi?.name', () => 'words'])()}\n${node(d - 1, item)}\nlet ${b} = ${r.pick([`"{t}{n}"`, 'mt ?? t', 'list'])}\n${r.pick([`b { ${node(0, item)} }`, `span title="{len(${b})}" { ${node(0, item)} }`])} } else { let ${a} = ${text(0, item)}\ni title=${a} { = ${a} } = ${a} }`;
       },
       () => `if mt && len(mt) > 1 && mn { = mt = mn }`,
-      () => `each it, at in list by "{at}" {\n${nodes(d - 1, true)}\n}`,
+      () => `each it, at in list by ${r.pick(['"{at}"', 'it.note', 'mt'])} {\n${nodes(d - 1, true)}\n}`,
       () => `each word in words { = word }`,
       () => `each one in ${r.pick(['[t, "z"]', '[mt, t]', '[n, 2.5]', '[d]'])} { = one }`,
       () =>

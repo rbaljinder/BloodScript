@@ -334,7 +334,8 @@ pub fn parts_of(marks: Vec<str>) -> Vec<Part> {
             "header" => out[i - 1].names.push(x[1].clone()),
             "needs" => out[i - 1].needs.push(x[1].clone()),
             "far" => out[i - 1].far = true,
-            _ => out[i - 1].more.push(m["more\t".len()..m.len()].clone()),
+            // What some other piece says of itself is no part.
+            _ => if i > 0 { out[i - 1].more.push(m["more\t".len()..m.len()].clone()) },
         }
     }
     out

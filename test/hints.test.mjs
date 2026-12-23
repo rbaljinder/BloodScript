@@ -113,7 +113,7 @@ const CASES = [
   ['rules', 'fn r(s: text) -> text = s.trim()', '1:27', 'a function stands before what it is given: `trim(…)`'],
   ['rules', 'fn r(s: text) -> bool = contains(s, "x")', '1:25', 'there is no function `contains`: write `has(whole, part)`, for what is in a text or in a list'],
   ['rules', 'fn r(n: int) -> int = percent(n, 10)', '1:23', 'there is no function `percent`: write `round(n)`, as in `round(sum * 10 / 100)`'],
-  ['rules', 'fn r(at: time, n: int) -> time = at + minutes(n)', '1:39', 'there is no function `minutes`: how long is a number of them: `at + n * 1m`'],
+  ['rules', 'fn r(at: time, n: int) -> time = at + minutes(n)', '1:39', '`minutes(from, to)` is how long it is from one time to another, and how long is a number of them: `at + n * 1m`'],
   ['rules', 'fn r(n: int) -> text = n * 1m', '1:24', 'how long is added to a day or a time: `at + minutes * 1m`'],
   ['route', 'post "/a" (n: int) { limit 3 per 1h by n on n  go "/" }', '1:22', no('limit', 'write `allow 10 per 15m by email on email`')],
   ['route', 'serve "public" at "/a"', '1:1', no('serve', 'write `files "public" at "/assets"`')],

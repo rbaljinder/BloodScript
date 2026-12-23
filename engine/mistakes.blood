@@ -18,8 +18,9 @@ priv const PLAIN: str = " text int number bool true false "
 priv struct Gone { at: Span, gave: Vec<str> = [], used: Vec<str> = [], words: Vec<str> = [], part: Vec<str> = [], text: str = "", lost: bool = false }
 
 /// `src` is the source as it is to be read next, as long as it ever was, so a place in it is a place in the source.
+/// `told` are the words of the language whose statements bring what they name and no more, beside those of every language.
 /// `inside` has, for each mistake said, the names of the statement of the file that it is in.
-pub struct Hunt { lang: Language, src: str, said: Vec<Problem> = [], inside: Vec<Vec<str>> = [], gone: Vec<Gone> = [], tries: u64 = 0 }
+pub struct Hunt { lang: Language, src: str, said: Vec<Problem> = [], inside: Vec<Vec<str>> = [], gone: Vec<Gone> = [], tries: u64 = 0, told: str = "" }
 
 /// What there is to say, in the order of the source.
 pub fn Hunt.all(h: Hunt) -> Vec<Problem> {
@@ -132,9 +133,9 @@ priv fn Hunt.past(mut h: Hunt, t: Tree, p: Problem) -> bool {
         let next = blanked(h.src, s)
         let read = try h.lang.parse(next)
         if read is .Ok(_) {
-            let one = t.gone(h.lang, s)
+            let one = t.gone(h.lang, s, h.told)
             // One that is said to be missing is as good as gone.
-            for x in marked_in(p.say) { if h.lang.rule(h.lang.start, x).is_some() && !bs.code.listed(TOLD, x) { one.lost = true } }
+            for x in marked_in(p.say) { if h.lang.rule(h.lang.start, x).is_some() && !bs.code.listed("$TOLD${h.told}", x) { one.lost = true } }
             for x in subject(p.say) { if one.gave.contains(x) { one.lost = true } }
             if renames(p.say) { one.lost = true }
             h.gone.push(one)
@@ -321,13 +322,13 @@ priv fn shape_of(say: str) -> str {
 fn Language.has_word(lang: Language, word: str) -> bool { lang.rules.any({ r => r.word == word }) }
 
 /// What the statements in `s` made and used.
-priv fn Tree.gone(t: Tree, lang: Language, s: Span) -> Gone {
+priv fn Tree.gone(t: Tree, lang: Language, s: Span, told: str) -> Gone {
     let out = Gone { at: s, used: names_in(t.src[s.a..s.b]), text: t.src[s.a..s.b].clone(), part: t.top_names(s.a) }
     for n in 0..t.nodes.len() {
         let x = t.span(n)
         if x.a < s.a || x.b > s.b { continue }
         let rule = lang.rules[t.nodes[n].rule].clone()
-        if t.top.contains(n) && !bs.code.listed(TOLD, rule.word) { out.lost = true }
+        if t.top.contains(n) && !bs.code.listed("$TOLD$told", rule.word) { out.lost = true }
         if rule.word != "_" && rule.word != "=" && !out.words.contains(rule.word) { out.words.push(rule.word.clone()) }
         // `price: int` makes a name, and `div class="x"` uses one.
         if rule.word == "_" && rule.slots.any({ y => y.kind is .Type }) { out.gave.push(t.text(t.nodes[n].word)) }

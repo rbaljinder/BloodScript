@@ -27,4 +27,8 @@ query late(at: day) -> [Loan] { from Loan  where !back && due < at  sort due  so
 query lent(from: time?, on: day?) -> [Loan] { from Loan  where out >= from if from  where day(out) == on if on  sort out down }
 query recent() -> int { from Loan  where out > now() - 1h  count }
 query short(most: int) -> [Loan] { from Loan  where days(day(out), due) <= most  sort days(day(out), due) }
+type Gone { id: int  h: int  m: int  s: int  back: int }
+query gone(until: time) -> [Gone] { from Loan  let h = hours(out, until)  let m = minutes(out, until)  let s = seconds(out, until)  let back = minutes(until, out) }
+query last() -> time? { from Loan  max out }
+query first_due(after: day) -> day? { from Loan  where due > after  min due }
 query notes() -> [Note] { from Note  sort seen }

@@ -27,6 +27,9 @@ api "/api" {
     to queue "reminders" with Reminder { loan  due  at = now()  again }
     reply true status 202
   }
+  get "/gone" (until: time) -> gone(until)
+  get "/last" -> last()
+  get "/due" (after: day) -> first_due(after)
   get "/notes" -> notes()
   get "/today" -> today()
   get "/past/overdue" (at: day) -> overdue(at)

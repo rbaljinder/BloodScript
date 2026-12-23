@@ -122,6 +122,17 @@ nav .other { font-weight: 700 }
 .app img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px }
 .app figcaption { margin-top: 12px; color: var(--soft) }
 
+/* The sheet */
+.short { display: grid; gap: 20px; padding-block: 34px 72px }
+.short p { font-size: 20px; max-width: 40em }
+.sheet .steps { list-style: none; padding: 0; gap: 56px }
+.sheet .steps > li { display: grid; gap: 10px }
+.sheet .steps h2 { font-size: 26px }
+.sheet .steps h2 code { font-size: 1em }
+.rows { margin: 0; border-top: 1px solid var(--line) }
+.rows > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 4px 32px; padding: 14px 0; border-bottom: 1px solid var(--line) }
+.rows dt { font-weight: 700 } .rows dd { margin: 0 }
+
 /* How fast */
 .speed table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums }
 .speed th, .speed td { padding: 14px 24px 14px 0; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-weight: 400 }
@@ -184,6 +195,7 @@ footer p { max-width: 75ch }
 footer a { color: #fff }
 
 @media (max-width: 860px) {
+  .rows > div { grid-template-columns: minmax(0, 1fr) }
   .open, .two, .pair .two, .three, .ways, .slips ol, .asks > div, .notes, .steps > div, .path > li, .uses li, .answers li { grid-template-columns: minmax(0, 1fr) }
   .open > div { padding-block: 16px 0 }
   .open > .report { padding: 20px 20px 10px; margin-block: 8px 44px }

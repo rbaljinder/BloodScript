@@ -46,6 +46,7 @@ component Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses:
       a href="#slips" { "Refused" }
       a href="#speed" { "Speed" }
       a href="#start" { "Start" }
+      a class="other" href="sheet.html" { "On a page" }
       a class="other" href="index.html" { "BloodScript" }
     }
     div class="open" id="top" {

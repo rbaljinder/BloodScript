@@ -10,7 +10,7 @@ namespace bs.html
 /// The language as the engine is told it.
 pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "page", words: PAGE, compile: made
+        name: "page", words: PAGE, compile: made, told: " component "
         runtime: [bs.Runtime { name: "page", file: "page/page.blood", needs: ["text"] }]
         // React's word for what stands inside a component.
         kept: ["children"]
@@ -222,7 +222,7 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         }
         if p.c.slot(n, 3) is .Exp(k) {
             p.c.check(k, inner)?
-            if !p.c.is_text(p.c.ty[k]) && p.c.ty[k] != bs.code.INT && !p.c.dated(p.c.ty[k]) { fail bs.code.wrong(p.c.tree.exps[k].at.a, "a key is a text, an int, a day or a time, and this is ${p.c.ty_name(p.c.ty[k])}") }
+            if !p.c.is_text(p.c.base(p.c.ty[k])) && p.c.base(p.c.ty[k]) != bs.code.INT && !p.c.dated(p.c.base(p.c.ty[k])) { fail bs.code.wrong(p.c.tree.exps[k].at.a, "a key is a text, an int, a day or a time, and this is ${p.c.ty_name(p.c.ty[k])}") }
         }
         if p.c.slot(n, 4) is .Nodes { first, count } { p.check_nodes(first, count, inner)? }
     } else if w == "_" {

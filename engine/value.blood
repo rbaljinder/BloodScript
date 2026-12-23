@@ -363,7 +363,7 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
                     "join" => "std.text.join(${args[0]}, ${args[1]})",
                     "first" => "${args[0]}.first()",
                     "day" if p.tree.exps[p.tree.ids[first]].ex is .Lit => blood_day(p.literal(p.tree.ids[first])),
-                    "now" | "today" | "day" | "days" | "format" | "hour" | "minute" | "year" | "month" | "weekday" | "years" | "months" | "add_months" | "month_start" | "month_end" => "bs.time.$name(${std.text.join(args, ", ")})",
+                    "now" | "today" | "day" | "days" | "hours" | "minutes" | "seconds" | "format" | "hour" | "minute" | "year" | "month" | "weekday" | "years" | "months" | "add_months" | "month_start" | "month_end" => "bs.time.$name(${std.text.join(args, ", ")})",
                     _ => "bs.text.$name(${args[0]})",
                 }
             }

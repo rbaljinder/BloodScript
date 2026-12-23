@@ -4,6 +4,8 @@ signin me from person at "/"
 
 api "" for anyone {
   get "/" -> me ? me.email : "nobody"
+  // To read is counted too.
+  get "/peek/{id}" (id: int) { allow 2 per 1h by id on id  reply id }
 }
 
 post "/hire" (email: text, password: text) for anyone {

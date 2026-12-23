@@ -26,6 +26,9 @@ pub struct Dsl {
     kept: Vec<str> = []
     /// Types a source of it may name, beside those every language has.
     types: Vec<Own> = []
+    /// The words of its statements that make what they name and no more, so that when one is wrong whatever else is wrong is
+    /// told as well: `" query change "`. A `table` makes a type and columns beside its name, and is none of them.
+    told: str = ""
     /// Languages that are templates over this one, and come with it.
     templates: Vec<Template> = []
     /// The language over this one that a file is in, when no file is in this one: it is only what that one is written out as.

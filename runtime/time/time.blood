@@ -42,6 +42,11 @@ pub fn day(t: Time) -> Day { Day { n: held(std.i64.div_floor(t.ms, DAY), FIRST, 
 /// How many days from the one to the other: less than none when the other is before it.
 pub fn days(from: Day, to: Day) -> i64 { to.n - from.n }
 
+/// How many whole hours, minutes or seconds go by from one time to another; less than nothing when that was before.
+pub fn hours(from: Time, to: Time) -> i64 { (to.ms - from.ms) / 3600000 }
+pub fn minutes(from: Time, to: Time) -> i64 { (to.ms - from.ms) / 60000 }
+pub fn seconds(from: Time, to: Time) -> i64 { (to.ms - from.ms) / 1000 }
+
 /// The first day of the month a day is in, and the last.
 pub fn month_start(d: Day) -> Day { Day { n: first_of(month_of(d)) } }
 pub fn month_end(d: Day) -> Day { Day { n: first_of(month_of(d) + 1) - 1 } }

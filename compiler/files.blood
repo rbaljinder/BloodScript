@@ -269,7 +269,7 @@ fn Files.typed(mut f: Files, all: Vec<Dsl>, one: Source, src: str) -> bs.code.Br
 
 /// The first mistake in a file, and whatever else is wrong with it whatever becomes of the first.
 fn Files.mistakes(mut f: Files, all: Vec<Dsl>, one: Source, first: Problem) -> Wrong needs { std.sys.Fs, std.sys.Env } {
-    let hunt = Hunt { lang: one.lang.clone(), src: one.src.clone() }
+    let hunt = Hunt { lang: one.lang.clone(), src: one.src.clone(), told: if all.find({ d => d.name == one.lang.name }) is .Some(d) { d.told.clone() } else { "" } }
     let next = first.clone()
     while hunt.after(next) {
         let more: Option<Problem> = try {
@@ -286,13 +286,19 @@ fn Files.mistakes(mut f: Files, all: Vec<Dsl>, one: Source, first: Problem) -> W
     wrongs_in([f.missed(one, p) for p in hunt.all()], one.path, one.src)
 }
 
+/// `fine_why` is what `rules fine` answers, with its reason.
+fn asked_of(said: str) -> str {
+    let name: str = said.split("(")[0].clone()
+    if name.ends_with("_why") { name[0..name.len() - 4].clone() } else { name }
+}
+
 /// What is not here may be in another file of the app, which is then what there is to say: `there is no type \`Spot\`` and
 /// `nothing says … here: \`signin …` are of what a file is to import.
 fn Files.missed(f: Files, one: Source, p: Problem) -> Problem needs { std.sys.Fs } {
     let (word, name) = if p.say.starts_with("there is no ") {
         let parts: Vec<str> = p.say.split("`")
         if parts.len() < 3 || parts[0].trim() == "there is no" && p.at > 0 && one.src.byte(p.at - 1) == '.' { return p.clone() }
-        ("", parts[1].split("(")[0].clone())
+        ("", asked_of(parts[1]))
     } else if p.say.starts_with("nothing says ") {
         let parts: Vec<str> = p.say.split("`")
         if parts.len() < 3 { return p.clone() }
@@ -307,7 +313,7 @@ fn Files.missed(f: Files, one: Source, p: Problem) -> Problem needs { std.sys.Fs
             let parts: Vec<str> = said.split(" ")
             if line.is_empty() || line.starts_with(" ") || line.starts_with("\t") || parts[0] == "drop" || parts[0] == "import" { continue }
             if parts.len() > 1 && (if name.is_empty() { parts[0] == word } else { parts[1] == name }) {
-                let first = if name.is_empty() { p.say[0..p.say.find(":") ?? p.say.len()].clone() } else { "${p.say[0..(p.say.find("`$name`") ?? 0) + name.len() + 2]} here" }
+                let first = if name.is_empty() { p.say[0..p.say.find(":") ?? p.say.len()].clone() } else { "${std.text.join(["$x" for x in p.say.split("`")][0..2].to_vec(), "`")}` here" }
                 return Problem { at: p.at, say: "$first, and ${at.1} has it: `import \"${at.1}\"`" }
             }
         }

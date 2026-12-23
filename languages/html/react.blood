@@ -71,6 +71,7 @@ fn Page.js(p: Page, e: u64) -> str {
             if name == "day" && p.c.tree.exps[p.c.tree.ids[first]].ex is .Lit { return args[0].clone() }
             if name == "day" { return "${args[0]}.slice(0, 10)" }
             if name == "floor" || name == "ceil" { return "(Math.max(-9007199254740992, Math.min(9007199254740992, Math.$name(${args[0]}))) || 0)" }
+            if name == "hours" || name == "minutes" || name == "seconds" { return "(Math.trunc((Date.parse(${args[1]}) - Date.parse(${args[0]})) / ${if name == "hours" { "3600000" } else if name == "minutes" { "60000" } else { "1000" }}) || 0)" }
             if name == "hour" || name == "minute" { return "Number(${args[0]}.slice(${if name == "hour" { "11, 13" } else { "14, 16" }}))" }
             if name == "year" { return "Number(${args[0]}.slice(0, 4))" }
             if name == "month" { return "Number(${args[0]}.slice(5, 7))" }
@@ -189,7 +190,8 @@ fn Page.js_node(p: Page, n: u64) -> str {
         let list = p.c.exp_slot(n, 2)
         let item = if p.c.slot(n, 0) is .Name(s) { js_name(p.c.tree.text(s)) } else { "$$item" }
         let index = if p.c.slot(n, 1) is .Name(s) { js_name(p.c.tree.text(s)) } else { "$$index" }
-        let key = if p.c.slot(n, 3) is .Exp(k) { p.js(k) } else { index.clone() }
+        // Of several that have none, each has another.
+        let key = if p.c.slot(n, 3) is .Exp(k) { if p.c.is_maybe(p.c.ty[k]) { "${p.js(k)} ?? `$$$${$index}`" } else { p.js(k) } } else { index.clone() }
         let body = if p.c.slot(n, 4) is .Nodes { first, count } { p.js_nodes(first, count) } else { [] }
         let from = if p.c.is_maybe(p.c.ty[list]) { "(${p.js(list)} ?? [])" } else { p.js(list) }
         return "$from.map(($item, $index) => ${if body.len() > 1 { "$$jsxs" } else { "$$jsx" }}($$Fragment, { children: ${if body.len() == 1 { body[0].clone() } else { "[${std.text.join(body, ", ")}]" }} }, $key))"

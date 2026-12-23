@@ -123,7 +123,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
     for x in p.f.c.pieces.clone() {
         if x.role != SESSION { continue }
         if p.who.is_some() { fail bs.code.wrong(x.at, "there is one `signin` in an app, and these files bring two") }
-        p.known(Who { name: x.name.clone(), by: 0, of: x.params[0].ty, to: x.marks[0].clone(), long: 0, at: 0, space: x.module.clone() })
+        p.known(Who { name: x.name.clone(), by: 0, of: x.params[0].ty, to: x.marks[0].clone(), long: std.num.parse_u64(x.marks[1]) ?? 0, at: 0, space: x.module.clone() })
     }
     for n in tops { if p.f.c.word(n) == "session" { p.session(n)? } }
     for n in tops {
@@ -197,7 +197,7 @@ fn Routes.session(mut p: Routes, n: u64) fails { bs.Problem } {
     if !away && !p.f.c.tree.top.any({ x => p.f.c.word(x) == "route" && p.gets(x, to) }) { fail bs.code.wrong(p.f.c.tree.exps[p.f.c.exp_slot(n, 2)].at.a, "no page here is at \"$to\", to sign in on") }
     let long = if p.f.c.slot(n, 3) is .Exp(e) { p.f.span(e)? } else { 30u64 * 86400000 }
     let of = p.f.c.base(p.f.c.funcs[f].result)
-    p.f.c.pieces.push(bs.code.Piece { name: name.clone(), role: SESSION, params: [bs.code.Field { name: "who", ty: of }], marks: [to.clone()], at })
+    p.f.c.pieces.push(bs.code.Piece { name: name.clone(), role: SESSION, params: [bs.code.Field { name: "who", ty: of }], marks: [to.clone(), "$long"], at })
     p.known(Who { name, by: f, of, to, long, at })
 }
 
@@ -226,6 +226,8 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
     // which of its routes may ask somebody else.
     let more: Vec<str> = ["session\t${if p.who is .Some(w) { "${if w.space.is_empty() { p.f.space.clone() } else { w.space.clone() }}.${w.name}" } else { "" }}"]
     if p.counts() { more.push("counts") }
+    // To count how often one is read is to write it down.
+    for r in p.f.flows { if r.by == "get" && !p.limits(r).is_empty() { more.push("tally\t${r.name}") } }
     for n in p.f.c.tree.top { if p.f.c.word(n) == "style" { more.push("style\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } else if p.f.c.word(n) == "files" { more.push("serve\t${p.f.c.literal(p.f.c.exp_slot(n, 1))}\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } }
     for x in p.asking({ f => f.keyed }) { more.push("far\t$x") }
     for x in p.asking({ f => f.path == "ask_.secret" || f.path == "ask_.matches" }) { more.push("slow\t$x") }
@@ -478,7 +480,6 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
                 checks.push(e)
             }
             "allow" => {
-                if route.by == "get" { fail bs.code.wrong(at, "how often is counted, and a `get` changes nothing") }
                 if within != .Route { fail bs.code.wrong(at, "`allow` stands in the route itself") }
                 for j in 0..i { if !bs.code.listed("$APART for allow given ", p.f.c.word(p.f.c.tree.ids[first + j])) { fail bs.code.wrong(at, "`allow` is said first, before what it is about: only `for` and `given` stand before it") } }
                 let .Name(s) = p.f.c.slot(n, 3) else { continue }
@@ -878,6 +879,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     let names: Vec<str> = []
     let far: Vec<str> = []
     let slow: Vec<str> = []
+    let tally: Vec<str> = []
     let sheet = ""
     let counts = false
     for q in p.f.parts {
@@ -889,6 +891,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
             if y[0] == "serve" { serves.push((y[1].clone(), y[2].clone())) }
             if y[0] == "style" { sheet = y[1].clone() }
             if y[0] == "far" { far.push("${q.space}.${y[1]}") }
+            if y[0] == "tally" { tally.push("${q.space}.${y[1]}") }
             if y[0] == "slow" { slow.push("${q.space}.${y[1]}") }
         }
     }
@@ -926,7 +929,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     }
 
     out.push(p.f.worker(if counts { "    bs.web.prepare()?\n" } else { "" }, if counts { "\n                bs.web.sweep()?" } else { "" }))
-    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, sheet, needs, names) })
+    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, tally, sheet, needs, names) })
     out
 }
 
@@ -948,7 +951,7 @@ fn placed(at: str) -> str {
     out
 }
 
-fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, sheet: str, needs: str, names: Vec<str>) -> str {
+fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, tally: Vec<str>, sheet: str, needs: str, names: Vec<str>) -> str {
     let adds = ""
     let runs = ""
     for i in 0..webs.len() {
@@ -956,11 +959,12 @@ fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>
         // One that may ask far is waited for apart from all that do not.
         adds.push("        b_.${if far.contains("$part.${r.name}") { "add_with_plan" } else { "add" }}(.${bs.upper(r.by)}, ${bs.code.text_literal(placed(r.at))}, $i${if far.contains("$part.${r.name}") { ", http.BodyPlan.Worker {}" } else { "" }})?\n")
         let parts: Vec<str> = [bs.code.text_literal(x) for x in bs.integration.words(r.more)]
-        let held = r.by != "get" && slow.contains("$part.${r.name}")
+        let writes = r.by != "get" || tally.contains("$part.${r.name}")
+        let held = writes && slow.contains("$part.${r.name}")
         let run = "${if part == space { "" } else { "$part." }}${r.name}_(bs.web.ask(req_, [${std.text.join(parts, ", ")}], ${bs.code.text_literal(sheet)}${if held { ", .Some(done_.clone())" } else { "" }})?, message_)?"
         // What is drawn for one person is not kept for another.
         if !p.session_name().is_empty() { run = "bs.web.unkept($run)" }
-        if r.by != "get" { run = "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${run} } })?" }
+        if writes { run = "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${run} } })?" }
         runs.push("        $i => ${if held { "{\n${HELD.replace("RUN", run)}        }" } else { run }},\n")
     }
     for i in 0..serves.len() {

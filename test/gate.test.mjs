@@ -62,6 +62,9 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
         });
         assert.ok(Number(late.headers.get('retry-after')) > 3500);
 
+        const peek = (id) => fetch(`http://127.0.0.1:${port + (turn++ % 2)}/peek/${id}`).then((x) => x.status);
+        assert.deepEqual((await Promise.all([1, 1, 1, 1, 2].map(peek))).sort(), [200, 200, 200, 429, 429], words);
+
         // Who was already in still is, and is counted by who they are.
         const change = (old) => ask('/change', { old, new: 'x' }, cookie);
         assert.equal((await change('right')).text, '"changed"');

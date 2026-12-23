@@ -1,0 +1,209 @@
+# BloodScript on a page
+
+An app is many small files, `NAME.KIND.bs`, and each imports the ones it uses. Things on one line are told apart by a space, and need no
+commas. `//` starts a comment. These six files are a whole app, and `bs check *.bs` holds them to each other.
+
+```
+// bakery.model.bs : what is kept. Every row has an `id`, an int, by itself.
+table Person { email: text unique  name: text  staff: bool = false  secret: secret  orders: [Order] }
+table Cake   { name: text unique  price: int  kind: "sweet" | "savoury" = "sweet"  left: int = 0 }
+table Order  { by: Person  on: day  made: time = now()  state: "new" | "paid" | "fetched" = "new"  note: text?  code: text = uuid() unique  lines: [Line] }
+table Line   { order: Order  cake: Cake  count: int  unique order, cake }
+
+// A query answers with a type of your own, and reads what that has: columns, rows it points at, lists of rows, or a `let`.
+type Card  { id: int  on: day  state: Order.state  code: text  by: Buyer  lines: [Part]  cakes: int }
+type Buyer { name: text  email: text }
+type Part  { count: int  cake: Kind }
+type Kind  { name: text  kind: Cake.kind }
+type Month { month: day  orders: int  paid: int }
+type Want  { cake: int  count: int }
+
+query cakes(kind: Cake.kind?) -> [Cake] { from Cake  where Cake.kind == kind if kind  sort name }
+query cake(id: int) -> Cake? { from Cake  where Cake.id == id }
+query person(id: int) -> Person? { from Person  where Person.id == id }
+query by_email(email: text) -> Person? { from Person  where Person.email == email }
+query orders(who: int, page: int = 1) -> [Card] {
+  from Order
+  where by.id == who && state != "fetched"
+  let cakes = sum(lines.count where cake.kind == "sweet")
+  where cakes > 0
+  sort on down
+  skip (page - 1) * 20
+  limit 20
+}
+query on_day(on: day) -> [Card] { from Order  where Order.on == on  let cakes = sum(lines.count)  sort made }
+query order(code: text) -> Card? { from Order  where Order.code == code  let cakes = sum(lines.count) }
+query how_many(who: int) -> int { from Order  where by.id == who  count }
+query months(year: int) -> [Month] {
+  from Order
+  where year(on) == year
+  group month = month_start(on)
+  let orders = count()
+  let paid = count(where state != "new")
+  sort month down
+}
+
+change join(email: text, name: text, secret: secret) -> int { add Person { email  name  secret } }
+change pay(id: int) -> bool { update Order { state = "paid" } where Order.id == id && state == "new" }
+// All of it or nothing: `else stop` undoes what came before, so the answer may be missing.
+change order_cakes(who: int, on: day, wants: [Want]) -> int? {
+  each w in wants { update Cake { left = left - w.count } where id == w.cake && left >= w.count else stop }
+  add Order as it { by = who  on }
+  each w in wants { add Line { order = it  cake = w.cake  count = w.count } else stop }
+}
+```
+
+```
+// price.rules.bs : a decision, the first line that holds.
+rules off(total: int, orders: int) -> int {
+  when total >= 10000 then round(total * 10 / 100) because "a tenth off a large order"
+  when orders > 9     then 200                     because "you come here often"
+  otherwise 0
+}
+// The same as a table: a column each, `_` for whatever it is, and the answer after the last bar.
+rules days_ahead(cakes: int, kind: text) -> int {
+  | cakes  | kind    |
+  | > 20   | _       | 5
+  | 5..20  | "sweet" | 3
+  | _      | _       | 1
+}
+```
+
+```
+// who.route.bs : one table of people signs everybody in, once in an app, in a file that the others import.
+import "bakery.model.bs"
+signin me from person find by_email at "/sign-in" out "/sign-out" then "/mine"
+```
+
+```
+// front.route.bs : each address, who may use it, and what it shows or does.
+import "who.route.bs"
+import "bakery.model.bs"
+import "price.rules.bs"
+import "after.flow.bs"
+import "shop.page.bs"
+
+page "/" "Cakes" (kind: Cake.kind?) for anyone -> Shop cakes=cakes(kind) kind=kind
+page "/mine" "My orders" for me -> Mine me=me orders=orders(me.id)
+page "/orders/{code}" "Order {it.id}" (code: text) for anyone given it = order(code) -> One order=it
+page "/today" "Today" for me.staff -> Day orders=on_day(today()) months=months(year(today()))
+
+form "/join" "Join us" (email: text, name: text, password: text) for anyone -> Join {
+  allow 5 per 1h by email on email else "Too many tries. Wait an hour."
+  check email: has(email, "@") && !by_email(email) else "That address will not do, or somebody has it."
+  check password: len(password) > 7 else "At least eight characters."
+  signin do join(email, name, secret(password))
+  go "/mine"
+}
+form "/order/{id}" "Order" (id: int, on: day, count: int) for me given cake = cake(id) -> Ask cake=cake today=today() {
+  let ahead = days_ahead(count, cake.kind)
+  check on: on >= today() + ahead * 1d else "We need {ahead} days for that."
+  check count: count > 0 else "One, or more."
+  let made = do order_cakes(me.id, on, [Want { cake = id  count }])
+  check count: made else "There are {cake.left} left."
+  to queue "ordered" with made
+  go "/mine"
+}
+post "/orders/{id}/pay" (id: int) for me.staff {
+  if do pay(id) { to topic "paid" with id }
+  go "/today"
+}
+
+keys "/api/keys" for me
+api "/api" for me {
+  get  "/cakes" (kind: Cake.kind?) for anyone -> cakes(kind)
+  get  "/off" (total: int) -> off_why(total, how_many(me.id))
+  post "/orders" (on: day, wants: [Want]) {
+    allow 30 per 1h by me.id on wants
+    let id = do order_cakes(me.id, on, wants)
+    check wants: id else "We have not got all of that."
+    created id
+  }
+}
+```
+
+```
+// shop.page.bs : HTML, `name attribute=value { what is inside }`. `= x` draws a value, and `"… {x} …"` a text.
+import "bakery.model.bs"
+
+component Shop(cakes: [Cake], kind: Cake.kind?) {
+  h1 { "Cakes" if kind { ", only {kind}" } }
+  ul { each c in cakes by c.id {
+    let gone = c.left == 0
+    li class=(gone ? "gone" : "here") { a href="/order/{c.id}" { = c.name }  " {euros(c.price)}" }
+  } }
+}
+component Mine(me: Person, orders: [Card]) { h1 { "Hello {me.name}" }  each o in orders by o.id { One order=o } }
+component One(order: Card) {
+  article { h2 { "{order.cakes} cakes for {order.on}, {order.state}" }
+    each l in order.lines { p { "{l.count} × {l.cake.name}" } } }
+}
+component Day(orders: [Card], months: [Month]) {
+  each o in orders by o.id { One order=o  if o.state == "new" { form method="post" action="/orders/{o.id}/pay" { button { "Paid" } } } }
+  each m in months by m.month { p { "{format(m.month, "MMMM")}: {m.orders}, {m.paid} of them paid" } }
+}
+// What a `form` line shows is given two more things by itself: what was typed, and what is wrong with it, by the names it asks for.
+component Join(typed: fields, wrong: fields) { form method="post" action="/join" {
+  Field name="email" label="E-mail" value=typed.email wrong=wrong.email
+  Field name="name" label="Name" value=typed.name wrong=wrong.name
+  Field name="password" label="Password" type="password" wrong=wrong.password
+  button { "Join" }
+} }
+component Ask(cake: Cake, today: day, typed: fields, wrong: fields) { form method="post" action="/order/{cake.id}" {
+  Field name="on" label="For" type="date" value=(typed.on ?? "{format(today, "YYYY-MM-DD")}") wrong=wrong.on
+  Field name="count" label="How many" type="number" value=typed.count wrong=wrong.count
+  button { "Order {cake.name}" }
+} }
+component Field(name: text, label: text, type: text = "text", value: text?, wrong: text?) {
+  label { = label  input name=name type=type value=value required=true  if wrong { strong { = wrong } } }
+}
+fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"
+```
+
+```
+// after.flow.bs : what happens by itself. It starts where something arrives or by the clock, and takes a step for each arrow.
+import "bakery.model.bs"
+use mail(to: text, say: text) from "post.mail" fails
+
+flow tell from queue "ordered" as id: int retry 5 after 1m
+  -> log "order {id}"
+  failed -> to files "look-at-these" with id
+flow thank from topic "paid" as id: int -> log "order {id} is paid"
+flow remind every day at 7:30
+  -> each o in on_day(today() + 1d) { if o.state == "new" { do mail(o.by.email, "Tomorrow: {o.cakes} cakes, /orders/{o.code}") } }
+flow report every month at 6:00 -> let last = add_months(month_start(today()), -1) -> to files "months" with months(year(last))
+```
+
+**Values.** `text int number bool day time`, `[T]` a list, `T?` one that may be missing, `"a" | "b"` one of a few. There is no `null`: `!x` asks whether
+`x` is missing, `x ?? 0` stands in for it, `x?.name` reads on, and it is there after `if x`, `given x` or `check a: x else …`.
+
+| | |
+|---|---|
+| texts and lists | `len(x)` `has(whole, part)` `starts(x, "a")` `trim(x)` `join(all.name, ", ")` `first(all)` |
+| numbers | `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
+| of a table | a query may end in `count`, `sum cost`, `max cost` or `min cost`; the last two are `-> int?`, as there may be no row |
+| of a list | `count(all where paid)` `sum(all.cost where paid)`; the names after `where` are those of each |
+| of a group | after `group`: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
+| days and times | `today()` `now()` `day(at)` `due + 7d` `at - 30m` `days(from, to)` `minutes(from, to)` `hours(from, to)` `years(born, on)` `add_months(on, 1)` `month_start(on)` `month_end(on)` |
+| parts of them | `year(on)` `month(on)` `weekday(on)`, 1 for a Monday to 7, `hour(at)` `minute(at)` `format(on, "dddd D MMMM YYYY")` |
+| only once each | `uuid()` for a code nobody can guess, `secret(password)` and `matches(password, person?.secret)` |
+
+**Easily got wrong**
+
+| | |
+|---|---|
+| A column and what is passed in have one name | the column is `Order.id`: `where Order.id == id` |
+| `change … -> int` | the id of the first row it adds. With an `else stop` in it `-> int?`, or `-> bool` for whether anything was changed |
+| `add … else stop` | stops where there is one already of what is `unique` |
+| A `type` cannot hold a table's rows | say which columns: `type Buyer { name: text }`, and `by: Buyer`. A query, or a component, may take the table itself |
+| `do` | before every change, and every `use` that does something; a query or a rule has none |
+| `given x = order(id)` | not found when there is none; in a flow, nothing more is done. `given do take(id)` the same, where nothing was changed |
+| `off_why(…)` | what `off(…)` answers, with its reason: `.answer` and `.because`, so a route says `let off = off_why(n)  check n: off.answer else off.because` |
+| `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in |
+| a query, in a page or a rule | the route asks, and passes in what it answered |
+| `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |
+| `by`, `where`, `sort` | a row is reached by its column: `by.name`, `lines.cake.name`; there is no `join` |
+| a limit | `allow 5 per 1h by email on email`: by whom it is counted, for this route alone, and beside which field it is said. First in the route, in a `get` as well |
+| for some alone | `for me.role == "baker"`, on a line or a whole `api` |
+| by the clock | `every 5m`, `every day at 7:30`, `every monday at 8:30`, `every month at 6:00`, all in UTC |
+| `option` | says what it sends: `option value="a" selected=(x == "a") { "A" }` |

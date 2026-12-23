@@ -274,6 +274,19 @@ try {
       .join('\n')}\n`,
   );
 
+  // The sheet: its files, the paragraph on values, and its two tables.
+  const [, first, last] = read(join(ROOT, 'CHEATSHEET.md')).match(/^([\s\S]*)\*\*Values\.\*\*([\s\S]*)$/);
+  const files = [...first.matchAll(/```\n\/\/ (\S+) : (.*)\n([\s\S]*?)```/g)];
+  if (files.length !== 6) throw new Error(`the sheet has ${files.length} files`);
+  put('sheet.files', files.map(([, name, about]) => `${name}\t${about[0].toUpperCase()}${about.slice(1)}`).join('\n'));
+  files.forEach(([, , , text], i) => put(`sheet${i}`, text));
+  const [values, ...tables] = last.split(/\n\| \| \|\n\|---\|---\|\n/);
+  const rows = (text) =>
+    [...text.matchAll(/^\| (.*?) \| (.*) \|$/gm)].map(([, of, is]) => `${of}\t${is}`.replaceAll('\\|', '|').replaceAll('` `', '`\u2003`')).join('\n');
+  put('sheet.values', values.replace(/\s+/g, ' ').trim());
+  put('sheet.words', rows(tables[0]));
+  put('sheet.wrong', rows(tables[1]));
+
   // The program is built, then told its own size.
   put('size', '0');
   execFileSync(BS, ['build', '--release', '-o', 'gen/site'], { cwd: HERE, stdio: ['ignore', 'inherit', 'inherit'] });
@@ -284,6 +297,7 @@ try {
   for (const [page, file] of [
     ['home', 'index.html'],
     ['bloodwork', 'bloodwork.html'],
+    ['sheet', 'sheet.html'],
   ])
     writeFileSync(join(www, file), execFileSync(join(HERE, 'gen/site'), [page], { cwd: HERE, encoding: 'utf8' }));
 } finally {

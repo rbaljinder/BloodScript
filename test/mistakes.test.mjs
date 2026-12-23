@@ -143,6 +143,33 @@ test('an app says what is wrong with each of its files, and nothing of a file th
   );
 });
 
+test('a mistake in one query, rule or component hides none in the next, and a rule of another file is told of', () => {
+  const dir = work('mistakes-next');
+  assert.deepEqual(
+    said(
+      dir,
+      'car.model.bs',
+      `table Car { make: text  price: int  sold: time? }
+
+query dear(over: int) -> [Car] { from Car  where prize > over }
+change sell(id: int, at: time) { update Car { sould = at } where Car.id == id }
+query top() -> int { from Car  max price }
+query slow(at: time) -> [Car] { from Car  where minutes(sold, at) > 5 }
+`,
+    ),
+    [
+      '3: there is no `prize` here; did you mean price?',
+      '4: Car has no column `sould`; did you mean sold?',
+      '5: this answers with int?, as there may be no row, and not int',
+      '6: expected time here, and this is time?: say what stands in with `??`',
+    ],
+  );
+  writeFileSync(join(dir, 'fee.rules.bs'), 'rules fee(n: int) -> int { when n > 3 then 0 because "Many."  otherwise 1 because "Few." }\n');
+  assert.deepEqual(said(dir, 'pay.route.bs', 'api "" { get "/{n}" (n: int) { reply fee_why(n).because } }\n'), [
+    '1: there is no function `fee_why` here, and fee.rules.bs has it: `import "fee.rules.bs"`',
+  ]);
+});
+
 /** One mistake somewhere in a source: a name misspelt, a mark or a line left out. */
 function* mistakes(src) {
   const code = src.replace(/\/\/[^\n]*/g, (m) => ' '.repeat(m.length));

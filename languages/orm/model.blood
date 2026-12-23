@@ -11,6 +11,7 @@ pub fn language() -> bs.Dsl {
     bs.Dsl {
         name: "model", words: MODEL, compile: made
         always: ["prepare", "unprepared"]
+        told: " query change "
         // What is kept of a password. Nothing is done with one but keep it and hold a password to it.
         types: [bs.Own { name: SECRET, blood: "str", stays: true }]
         runtime: [bs.Runtime {
@@ -77,6 +78,8 @@ pub const MODEL: str = """
     step limit = rows:expr
     step count =
     step sum = of:expr
+    step max = of:expr
+    step min = of:expr
 
     // Changes made together: all of them, or none. It answers with nothing, with an `int`, the id of the row it adds, or
     // with a `bool`, whether it changed anything.
@@ -120,7 +123,7 @@ pub const MODEL: str = """
     instead take, top, first: "write `limit 5`; a query that answers with `Book?` gives the first"
     instead like, contains: "write `where has(title, part)`"
     instead join, inner, left: "a row is reached by the column that points there, as `Order.customer.name`"
-    instead avg, average, min, max: "a query may answer with a `count` or a `sum`; for the most, `sort total down` and `limit 1`. Of the rows that point at each it goes `let paid = sum(gifts.amount)`, and of rows in groups `group month = format(paid, \\"YYYY-MM\\")` and `let total = sum(amount)`"
+    instead avg, average: "a query may answer with a `count`, a `sum`, a `max` or a `min`, and what they are on average is one through the other. Of the rows that point at each it goes `let paid = sum(gifts.amount)`, and of rows in groups `group month = format(paid, \\"YYYY-MM\\")` and `let total = sum(amount)`"
     """
 
 /// `to` is the table a column points at, by its place among the tables. `begins` is what a column of another file's table
@@ -665,6 +668,12 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
                 let to = p.sql(mut q, p.c.tree.ids[first + 1])?
                 // Taken the wrong way round and turned, so that what is given stands in the order it was written.
                 return either("CAST(-(julianday($from) - julianday($to)) AS INTEGER)", "CAST(-(CAST($from AS DATE) - CAST($to AS DATE)) AS BIGINT)")
+            }
+            if name == "hours" || name == "minutes" || name == "seconds" {
+                let from = p.sql(mut q, a)?
+                let to = p.sql(mut q, p.c.tree.ids[first + 1])?
+                let each = if name == "hours" { "3600000" } else if name == "minutes" { "60000" } else { "1000" }
+                return "(-(${either("CAST(ROUND((julianday($from) - julianday($to)) * 86400000) AS INTEGER)", "CAST(ROUND(EXTRACT(EPOCH FROM (CAST($from AS TIMESTAMPTZ) - CAST($to AS TIMESTAMPTZ))) * 1000) AS BIGINT)")} / $each))"
             }
             // Put this way because the two databases have no common name for it.
             if name == "has" && p.c.tys[p.c.ty[a]] is .List(of) {
@@ -1243,6 +1252,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let limit: Option<u64> = .None
     let skip: Option<u64> = .None
     let total: Option<u64> = .None
+    let most: Option<(str, u64)> = .None
     let counted = false
     let having: Vec<u64> = []
     let grouped = false
@@ -1335,6 +1345,10 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         } else if word == "sum" {
             p.c.number(e)?
             total = .Some(e)
+        } else if word == "max" || word == "min" {
+            if !p.c.simple(p.c.base(p.c.ty[e])) { fail bs.code.wrong(here, "`$word` is of a number, a text, a day or a time, and this is ${p.c.ty_name(p.c.ty[e])}") }
+            if most.is_some() { fail bs.code.wrong(here, "a query answers with one of these") }
+            most = .Some((word.clone(), e))
         } else {
             p.c.fits(e, bs.code.INT)?
             if p.touches(e) { fail bs.code.wrong(here, "`$word` is the same for every row, so it reads no column") }
@@ -1343,17 +1357,25 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     }
     let q = Sql { table: t }
     let name = p.tables[t].sql.clone()
-    let number = counted || total.is_some()
+    let number = counted || total.is_some() || most.is_some()
     if number && grouped { fail bs.code.wrong(at, "of a group it goes `let n = count()` or `let total = sum(cost)`") }
     if number {
-        if !sorts.is_empty() || limit.is_some() || skip.is_some() || !plan.takes.is_empty() || (counted && total.is_some()) { fail bs.code.wrong(at, "a count or a sum is one number: it goes with `from` and `where` alone") }
+        if !sorts.is_empty() || limit.is_some() || skip.is_some() || !plan.takes.is_empty() || (counted && total.is_some()) || most.is_some() && (counted || total.is_some()) { fail bs.code.wrong(at, "a count, a sum, a max or a min is one value: it goes with `from` and `where` alone") }
+        if most is .Some(m) {
+            // Of no rows there is none.
+            let of = p.c.intern(.Maybe(p.c.base(p.c.ty[m.1])))
+            if result != of { fail bs.code.wrong(at, "this answers with ${p.c.ty_name(of)}, as there may be no row, and not ${p.c.ty_name(result)}") }
+            let what = "${m.0}(${p.sql(mut q, m.1)?})"
+            let test_ = p.where_sql(mut q, tests)?
+            return "    for r_ in bs.data.rows(${told("SELECT $what FROM ${dq(name)}${q.joined()}$test_")}, ${q.given()})? { return ${p.from(0, of)} }\n    Option<${p.c.blood_ty(p.c.base(of))}>.None\n"
+        }
         let of = if total is .Some(e) { p.c.ty[e] } else { bs.code.INT }
         if result != of { fail bs.code.wrong(at, "this answers with ${p.c.ty_name(of)}, not ${p.c.ty_name(result)}") }
         let what = if total is .Some(e) { "CAST(COALESCE(sum(${p.sql(mut q, e)?}), 0) AS ${if of == bs.code.INT { "BIGINT" } else { "DOUBLE PRECISION" }})" } else { "count(*)" }
         let test_ = p.where_sql(mut q, tests)?
         return "    bs.data.one(${told("SELECT $what FROM ${dq(name)}${q.joined()}$test_")}, ${q.given()})?\n"
     }
-    let .Record(r) = p.c.tys[shape] else { fail bs.code.wrong(at, "a query answers with a list of rows, one that may be missing, or a `count` or `sum`") }
+    let .Record(r) = p.c.tys[shape] else { fail bs.code.wrong(at, "a query answers with a list of rows, one that may be missing, or a `count`, `sum`, `max` or `min`") }
     if result == shape { fail bs.code.wrong(at, "there may be no such row, so this answers with `${p.c.ty_name(shape)}?`") }
     let id = "${dq(name)}.\"id\""
     let lists = p.c.records[r].fields.any({ x => p.c.tys[x.ty] is .List(_) })
