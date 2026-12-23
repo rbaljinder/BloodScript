@@ -92,7 +92,10 @@ const kept = (body, from) =>
   by(body, from).replace('type Ask', 'type Kept { id: int  key: secret }\nuse kept(id: int) -> Kept from "x.kept"\ntype Ask');
 const ROUTE = [
   ['route a { log "x" }', '1:7: a route starts with `from`'],
-  [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post put patch delete files queue topic timer kafka sqs'],
+  [
+    from('log "x"', 'kue "q" as it: Ask'),
+    '4:8: nothing arrives from `kue`: it is one of get post put patch delete files queue topic timer kafka sqs',
+  ],
   // What is asked by its own names.
   [from('reply id', 'put "/{id}" takes (id: int)'), ''],
   [from('reply pay(id)', 'delete "/{id}" takes (id: int)'), ''],
@@ -103,7 +106,10 @@ const ROUTE = [
   [from('reply 1', 'get "/" takes (message: text)'), '3:1: `message` is already something here, so what is asked goes by another name'],
   [from('check idd: id > 0 else "x"  reply 1', 'post "/" takes (id: int)'), '5:9: what is asked has no `idd`; did you mean id?'],
   [from('wrong { reply id }  reply 1', 'post "/" takes (id: int)'), '5:17: there is no `id` here'],
-  [from('log "x"', 'queue "q" takes (id: int)'), '4:3: `takes` is for what a request asks: a message is one thing, as `from queue "q" as it: ItsType`'],
+  [
+    from('log "x"', 'queue "q" takes (id: int)'),
+    '4:3: `takes` is for what a request asks: a message is one thing, as `from queue "q" as it: ItsType`',
+  ],
   // What comes twice, and what waits for more.
   [from('once by it.id for "7d"'), ''],
   [from('once by it for "7d"'), '5:11: one is known by a text or an int, and this is Ask'],
@@ -143,10 +149,7 @@ const ROUTE = [
     '7:1: `a` takes from queue "q" already, and a message goes to one route: send to a `topic` for each to have it',
   ],
   [from('to queue "z" with Ask { ids = 1 }'), '5:27: Ask has no `ids`; did you mean id?'],
-  [
-    from('check id: it.id > 0 else "x"'),
-    '5:3: nobody waits to be told what is wrong: `check` is for a request, and `filter` for the rest',
-  ],
+  [from('check id: it.id > 0 else "x"'), '5:3: nobody waits to be told what is wrong: `check` is for a request, and `filter` for the rest'],
   [from('wrong { }'), '5:3: nobody waits to be told what is wrong: `wrong` is for a request'],
   [from('check idd: it.id > 0 else "x"  reply 1', ASK), '5:9: Ask has no `idd`; did you mean id?'],
   [from('check id: it.id else "x"  reply 1', ASK), '5:13: a condition is a bool or a value that may be missing, and this is int'],
@@ -158,8 +161,8 @@ const ROUTE = [
   [from('wrong { reply said.idd }  reply 1', ASK), '5:22: Said_a has no `idd`; did you mean id?'],
   [from('wrong { reply it.id }  reply 1', ASK), '5:17: there is no `it` here'],
   [from('wrong { reply 1 }  reply 1', 'post "/"'), '5:3: nothing is asked, so nothing can be wrong'],
-  [by('reply 1'), '5:1: say first who may use `a`: `allow anyone`, `allow me`, or what has to hold of me'],
-  [by('let x = 1  allow me  reply 1'), '5:1: say first who may use `a`: `allow anyone`, `allow me`, or what has to hold of me'],
+  [by('reply 1'), '5:1: nothing says who may use `a`: anyone, me, or whoever something holds of, as `me.…`'],
+  [by('let x = 1  allow me  reply 1'), '5:1: nothing says who may use `a`: anyone, me, or whoever something holds of, as `me.…`'],
   [by('allow me  reply me.totl'), '7:22: Order has no `totl`; did you mean total?'],
   [by('allow anyone  reply me.total'), '7:23: `me` may be missing: read it inside `if`, or as `?.total`'],
   [by('allow it.id > 0  reply 1'), '7:9: there is no `it` here'],
@@ -203,12 +206,9 @@ const ROUTE = [
   [by('allow me  let x = 1  limit id to 3 per "1h"  reply 1'), '7:24: `limit` comes before what it limits, right after `allow`'],
   [
     by('limit id to 3 per "1h"  allow me  reply 1'),
-    '5:1: say first who may use `a`: `allow anyone`, `allow me`, or what has to hold of me',
+    '5:1: nothing says who may use `a`: anyone, me, or whoever something holds of, as `me.…`',
   ],
-  [
-    by('allow me  limit id to 3 per "1h"  reply 1', 'get "/x" as it: Ask'),
-    '7:13: how often is counted, and a `get` changes nothing',
-  ],
+  [by('allow me  limit id to 3 per "1h"  reply 1', 'get "/x" as it: Ask'), '7:13: how often is counted, and a `get` changes nothing'],
   [from('allow me  reply 1', ASK), '5:3: nothing says who is signed in: add `session me from person to "/sign-in"`'],
   [from('to queue "z" with Ask { }'), '5:21: Ask needs `id`: int'],
 ];

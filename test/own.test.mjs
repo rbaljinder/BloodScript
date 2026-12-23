@@ -42,7 +42,7 @@ test('a mistake in the language is placed in the language', () => {
   for (const [from, to, says] of [
     ['= $says', '= $say', 'form.lang.bs:57:28: there is no slot `say` here; did you mean says?'],
     ['write field', 'write feild', 'form.lang.bs:47:7: there is no word `feild`; did you mean field?'],
-    ['as model', 'as modl', 'form.lang.bs:14:15: a language writes one of page rules model flow route blood, not `modl`'],
+    ['as model', 'as modl', 'form.lang.bs:14:15: a language writes one of page rules model flow resource route blood, not `modl`'],
     [
       'write note as page { p { = $says } }',
       '',

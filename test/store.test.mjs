@@ -87,6 +87,7 @@ test('an order goes from open to shipped', async () => {
     // Who takes the money was down. The charge comes again, the same one, and no second.
     await until(() => charges.length === 2);
     assert.deepEqual(charges[1], charges[0]);
+    assert.deepEqual(await call('GET', '/orders/1/payment'), [200, { order: 1, cents: due, settled: true }]);
     assert.deepEqual(charges[0][1], { order: 1, card: 'tok_1', cents: due });
     assert.deepEqual(
       (await call('GET', '/waiting'))[1].map((x) => x.id),
@@ -119,6 +120,7 @@ test('an order goes from open to shipped', async () => {
     assert.equal((await call('POST', '/people', eve))[0], 422);
     assert.equal((await signIn('eve@x')).status, 303);
     assert.equal((await call('GET', '/orders/1'))[0], 404);
+    assert.equal((await call('GET', '/orders/1/payment'))[0], 404);
     assert.equal((await call('POST', '/orders/1/lines', { sku: 'lamp', count: 1 }))[0], 404);
     assert.deepEqual(await call('GET', '/orders'), [200, []]);
     assert.equal((await call('GET', '/waiting'))[0], 403);

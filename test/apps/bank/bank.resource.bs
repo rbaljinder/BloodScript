@@ -1,0 +1,15 @@
+// A bank, which keeps people's cards and takes their money.
+type Card { id: text  owner: text  limit: int? }
+type Taken { id: text  cents: int }
+
+resource bank at "https://bank.example/v1" key "BANK_KEY" {
+  read card(id: text) -> Card? from get "/cards/{id}"
+  read cards(owner: text, above: int?) -> [Card] from get "/cards"
+  write take(card: text, cents: int, note: text?) -> Taken from post "/cards/{card}/charges"
+  write forget(id: text) from delete "/cards/{id}"
+}
+
+// Another, that wants its key in a header of its own.
+resource rates at "https://rates.example" key "RATES_KEY" as "X-Api-Key" {
+  read rate(of: text) -> number from get "/{of}"
+}

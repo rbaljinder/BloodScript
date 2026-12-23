@@ -1,6 +1,6 @@
 // Builds bloodscript.dev into `www/`: every sample on it is a file of this repository, and every message on it is
 // what the compiler said just now. `node site/build.mjs`, with `bs` built.
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -72,37 +72,98 @@ try {
     ['orders', 'orders.route.bs', 'lines: len(order.lines) > 0', 'lines: order.total', 'Ask a number whether it is true'],
     ['desk', 'form.lang.bs', 'h2 { = $title }', 'h22 { = $title }', 'Get a word wrong in a language of your own'],
   ];
-  SLIPS.forEach(([name, file, was, is, did], i) => {
-    const at = app(name);
-    const text = read(join(at, file));
-    if (!text.includes(was)) throw new Error(`${file} no longer says ${was}`);
-    writeFileSync(join(at, file), text.replace(was, is));
-    const { status, stderr } = spawnSync(BS, ['check'], { cwd: at, encoding: 'utf8' });
-    if (status !== 1 || !stderr.includes('^')) throw new Error(`nothing was said about “${did}”: ${stderr}`);
-    put(`slip${i + 1}`, `${did}\n${stderr.split('\n\n')[0]}\n`);
-  });
+  const REFUSED = [
+    ['store', 'api.web.bs', 'api "/v1" for me {', 'api "/v1" {', 'Forget to say who may use it'],
+    [
+      'store',
+      'api.web.bs',
+      '(id: int)      -> order(id, me.id)',
+      '(id: int)      -> ship(id)',
+      'Change something when all they did was look',
+    ],
+    [
+      'store',
+      'api.web.bs',
+      'to queue "charge" with Charge { order = id  card = card  cents = due }',
+      'do charge(id, card, due)',
+      'Charge a card before the order is safely kept',
+    ],
+    [
+      'store',
+      'api.web.bs',
+      'let found = product(sku)\n    let left = found?.left ?? 0',
+      'let found = product(sku)\n    let left = found.left',
+      'Trust that what they asked for is there',
+    ],
+  ];
+  const slip =
+    (sample) =>
+    ([name, file, was, is, did], i) => {
+      const at = app(name);
+      const text = read(join(at, file));
+      if (!text.includes(was)) throw new Error(`${file} no longer says ${was}`);
+      writeFileSync(join(at, file), text.replace(was, is));
+      const { status, stderr } = spawnSync(BS, ['check'], { cwd: at, encoding: 'utf8' });
+      if (status !== 1 || !stderr.includes('^')) throw new Error(`nothing was said about “${did}”: ${stderr}`);
+      put(`${sample}${i + 1}`, `${did}\n${stderr.split('\n\n')[0]}\n`);
+    };
+  SLIPS.forEach(slip('slip'));
+  REFUSED.forEach(slip('refused'));
 
-  // The workshop's web, a piece at a time: from what a line starts with to the first that ends it.
+  // The workshop's web and the store's payment, a piece at a time: from what a line starts with to the first that ends it.
   let lines = 0;
   const webs = {};
   for (const x of ['front', 'who', 'bench', 'api', 'flows']) {
     webs[x] = read(join(ROOT, `examples/workshop/${x}.${x === 'flows' ? 'flow' : 'web'}.bs`)).split('\n');
     lines += webs[x].length - 1;
   }
+  const shops = { api: 'api.web.bs', after: 'after.flow.bs', price: 'price.rules.bs', test: 'after_tests.blood' };
+  for (const x of Object.keys(shops)) webs[x] = read(join(ROOT, 'examples/store', shops[x])).split('\n');
   const piece = (name, file, start, end) => {
     const web = webs[file];
     const a = web.findIndex((x) => x.startsWith(start));
     const b = web.findIndex((x, i) => i >= a && (end ? x.startsWith(end) : !web[i + 1]));
     if (a < 0 || b < a) throw new Error(`${file} has no ${start}`);
-    put(name, `${a + 1}\n${web.slice(a, name === 'finished' ? b + 3 : b + 1).join('\n')}\n`);
+    put(name, `${a + 1}\n${web.slice(a, b + 1).join('\n')}\n`);
   };
   piece('form', 'front', 'form "/"', 'page "/thanks"');
   piece('quote', 'bench', 'post "/jobs/{id}/quote"', '}');
   piece('later', 'flows', 'flow price');
-  piece('finished', 'flows', 'flow ready', 'flow report');
-  piece('twice', 'flows', '// The bank');
+  piece('pay', 'api', '  post "/orders/{id}/pay"', '  }');
+  piece('sums', 'price', 'rules', '}');
+  piece('collect', 'after', 'flow collect', '  failed');
+  piece('receipt', 'after', 'flow receipt', '  -> do tell');
+  piece('tested', 'test', 'test ', '}');
+  put('bank', `1\n${read(join(ROOT, 'examples/store/bank.resource.bs'))}`);
   put('front', `1\n${webs.front.slice(0, webs.front.findIndex((x) => x.startsWith('serve ')) + 1).join('\n')}\n`);
   put('lines', String(lines));
+
+  // A line of either app for each thing Bloodwork has words for. One that no app has any more stops the build.
+  const all = Object.values(webs)
+    .flat()
+    .concat(read(join(ROOT, 'examples/store/who.web.bs')).split('\n'));
+  const USES = [
+    ['page "/bench"', 'A page, given what it draws'],
+    ['form "/"', 'A page that asks, and keeps what was typed until it is right'],
+    ['post "/jobs/{id}/done"', 'What a button does'],
+    ['  get  "/products/{sku}"', 'Data for other programs, or a 404'],
+    ['  post "/deliveries"', 'A whole body of JSON, checked by its type'],
+    ['signin ', 'A session, and the page that asks for it'],
+    ['keys ', 'Keys for programs, which act as whoever made them'],
+    ['serve ', 'Files as they are'],
+  ];
+  put(
+    'uses',
+    USES.map(([start, about]) => {
+      const line = all.find((x) => x.startsWith(start));
+      if (!line) throw new Error(`no app has a line that starts with ${start}`);
+      return `${line.trim()}\t${about}`;
+    }).join('\n'),
+  );
+
+  // A new app, as `bs new` makes it.
+  execFileSync(BS, ['new', 'fresh'], { cwd: work, stdio: 'ignore' });
+  put('started', `1\n${read(join(work, 'fresh/front.web.bs'))}`);
 
   // The store's API, and what it answers when it is asked, now.
   put('api', `1\n${read(join(ROOT, 'examples/store/api.web.bs'))}`);
@@ -143,6 +204,43 @@ try {
     const got = answers.map((x) => x.split('\t')[3]).join(' ');
     if (got !== wants) throw new Error(`the store answered ${got} and not ${wants}`);
     put('answers', answers.join('\n'));
+
+    // The payment, all the way: a bank that was away, was asked again and took the money once, and a letter.
+    const { charges, until } = shop;
+    const letters = join(work, 'store/receipts');
+    await until(() => charges.length > 1 && existsSync(letters) && readdirSync(letters).length > 0);
+    let kept;
+    for (let i = 0; i < 50 && kept?.status !== 200; i += 1) kept = await ask('GET', '/v1/orders/1/payment');
+    const [first, second] = charges;
+    if (charges.length !== 2 || first[0] !== second[0]) throw new Error(`the bank was asked for ${JSON.stringify(charges)}`);
+    const key = `Idempotency-Key: ${first[0].slice(0, 8)}…`;
+    const paid = answers.find((x) => x.startsWith('POST\t/v1/orders/1/pay')).split('\t');
+    put(
+      'moments',
+      [
+        ['The shop', 'POST /v1/orders/1/pay', `${paid[3]}, and the order is ${JSON.parse(paid[4]).state}`],
+        ['The bank', `POST /charges, ${key}`, '500: it is down'],
+        ['The bank', `POST /charges, ${key}`, `200: it took ${(second[1].cents / 100).toFixed(2)}, once`],
+        ['A letter', 'receipts/', read(join(letters, readdirSync(letters)[0])).trim()],
+        ['The shop', 'GET /v1/orders/1/payment', `${kept.status} ${kept.text.trim()}`],
+      ]
+        .map((x) => x.join('\t'))
+        .join('\n'),
+    );
+    const found = (start, nth = 0) => answers.filter((x) => x.startsWith(start))[nth].split('\t')[3];
+    put(
+      'findings',
+      [
+        ['Orders, asked for by nobody', found('GET\t/v1/orders\t'), '401'],
+        ['Ten desks, written “ten”', found('POST\t/v1/deliveries'), '400'],
+        ['Nine desks, of the four there are', found('POST\t/v1/orders/1/lines'), '422'],
+        ['An order that is not theirs', found('GET\t/v1/orders/2'), '404'],
+        ['The sixth try to pay', found('POST\t/v1/orders/1/pay', 1), '429'],
+        ['Charges, with the bank down at first', String(new Set(charges.map((x) => x[0])).size), '1'],
+      ]
+        .map((x) => x.join('\t'))
+        .join('\n'),
+    );
   } finally {
     shop.close();
   }
@@ -171,11 +269,14 @@ try {
   put('size', '0');
   execFileSync(BS, ['build', '--release', '-o', 'gen/site'], { cwd: HERE, stdio: ['ignore', 'inherit', 'inherit'] });
   put('size', `${(statSync(join(HERE, 'gen/site')).size / 1e6).toFixed(1)} MB`);
-  const html = execFileSync(join(HERE, 'gen/site'), { cwd: HERE, encoding: 'utf8' });
   const www = join(HERE, 'www');
   rmSync(www, { recursive: true, force: true });
   cpSync(join(HERE, 'public'), www, { recursive: true });
-  writeFileSync(join(www, 'index.html'), html);
+  for (const [page, file] of [
+    ['home', 'index.html'],
+    ['bloodwork', 'bloodwork.html'],
+  ])
+    writeFileSync(join(www, file), execFileSync(join(HERE, 'gen/site'), [page], { cwd: HERE, encoding: 'utf8' }));
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

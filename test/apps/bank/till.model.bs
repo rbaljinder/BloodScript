@@ -1,0 +1,7 @@
+table Sale { card: text  cents: int  paid: text? }
+table Note { body: text }
+query sales() -> [Sale] { from Sale  sort id }
+query notes() -> int { from Note  count }
+change sell(which: text, sum: int) -> int { add Sale { card = which  cents = sum } }
+change paid_by(which: int, by: text) -> int { update Sale { paid = by } where id == which }
+change jot(what: text) -> int { add Note { body = what } }

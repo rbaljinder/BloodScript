@@ -21,6 +21,7 @@ everywhere:
                                 │                                              │
                      a `bs.Dsl` for each language ◄── languages/: html, orm,   │
                                 │                      rules, integration,     │
+                                │                      resource,               │
                                 │                      bloodwork              │
                                 │                     and anyone's             │
               values and types as Blood                         value.blood    │
@@ -52,7 +53,7 @@ one language is something any may say of itself:
 **A language is a package's worth.** One package can add nothing to another's types and see nothing that is `priv` in it, so what a language
 needs of the engine the engine has to offer, and that is marked `pub`. (Blood 0.0.19 lets the rest through too; none of ours uses it.)
 `rules` is a package over the engine alone, and has what a stranger's would. `html`, the page language, is one over the engine and what a
-page draws into, and `orm`, the model language, and `integration`, the flow language, are over the engine alone. None of the four knows of another.
+page draws into, and `orm`, the model language, and `integration`, the flow language, are over the engine alone, as is `resource`, for what somebody else keeps. None of the five knows of another.
 `bloodwork` is the framework, and the one that does: over `integration` in Blood, and over pages by what its words are written as.
 
 **One language over another.** `integration` is two things: `flow`, and what any language of messages needs, which is reading where one comes
@@ -157,6 +158,29 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
 
 This costs a few writes for each message. It is for the messages of a business, not a firehose.
 
+
+## Asking somebody else
+
+A `resource` answers, so the outbox is no help: the next step wants what they said. To ask in the middle of a transaction has everybody wait who
+wants to write, seconds at a time on SQLite, and ends in a charge that nothing here remembers if a later step fails. So asking is taken out of
+the transaction, and what is done with a message is done over from its start:
+
+```
+ begin ── steps ── what did the bank say? ── nothing yet ── undo all
+                                                              │
+                                  ask the bank ◄──────────────┘
+                                       │
+                          keep it in `bs_far` ── begin ── steps ── what did the bank say? ── this ── steps ── commit
+```
+
+A generated function looks for the answer under a key: the message's own, how many were asked before it, and what is asked. When there is
+none it fails with a `bs.route.Failed` that says what is `far`; whoever opened the transaction asks, keeps the answer and runs it again. The steps
+of a message always were run more than once when one failed, so nothing new is asked of them. A web request that changes something goes the same way.
+One that only reads has no transaction, and asks there and then.
+
+The engine's part is small and knows nothing of HTTP: a function may be `keyed`, and is then given first whatever the calling language `hands` it.
+A language that has no such thing hands it an empty text. That is how a flow, which came before resources did, calls one without knowing.
+
 ## Rules
 
 A set of rules is a pure function: facts in, a decision out, and `carrier_why` says which rule decided and why. It compiles to an `if`
@@ -181,6 +205,4 @@ the HTML is what it would have drawn, so a test writes random pages and compares
 
 ## Still to do
 
-1. Resources: what an app reads and writes that is somebody else's, an API over HTTP, said in a file of its own and called as a model's
-   queries and changes are, so that a route does not know which it has.
-2. Languages shared between apps, as a package.
+1. Languages shared between apps, as a package.

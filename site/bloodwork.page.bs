@@ -1,0 +1,150 @@
+import "logo.page.bs"
+import "parts.page.bs"
+
+// One thing that was tried on the shop, and what came of it.
+type Finding { what: text  found: text  wanted: text }
+
+// One thing that happened when it was paid for.
+type Moment { at: text  what: text  said: text }
+
+// A line of an app, and what it does.
+type Word { code: [Line]  about: text }
+
+component Step(name: text, file: text, lines: [Line]) {
+  li {
+    div { h3 { = name } p { slot } }
+    div { p class="file" { = file } Code lines=lines label="{name}, from {file}" }
+  }
+}
+
+// The shop's own results, as a laboratory would send them.
+component Report(findings: [Finding]) {
+  div class="report" {
+    div class="head" {
+      p class="title" { "Bloodwork" }
+      p { "Specimen " b { "examples/store" } }
+      p { "Taken by " b { "the build that made this page" } }
+    }
+    table {
+      thead { tr { th scope="col" { "Test" }  th scope="col" { "Found" }  th scope="col" { "Wanted" } } }
+      tbody {
+        each f in findings by f.what {
+          tr { th scope="row" { = f.what }  td class="found" { = f.found }  td { = f.wanted } }
+        }
+      }
+    }
+  }
+}
+
+component Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses: [Word], speeds: [Speed], pay: [Line], sums: [Line], collect: [Line], bank: [Line], receipt: [Line], tested: [Line], front: [Line], booking: [Line], quote: [Line], later: [Line], started: [Line], lines: text) {
+  header class="hero" {
+    nav aria-label="On this page" {
+      a class="mark" href="#top" { WorkName }
+      a href="#payment" { "One payment" }
+      a href="#workshop" { "An app" }
+      a href="#words" { "Words" }
+      a href="#slips" { "Refused" }
+      a href="#speed" { "Speed" }
+      a href="#start" { "Start" }
+      a class="other" href="index.html" { "BloodScript" }
+    }
+    div class="open" id="top" {
+      div {
+        h1 { "A whole app, in a few short files" }
+        p { "Bloodwork is a small framework for apps with a backend. Pages, forms, APIs, sign-in, data and work in the background are a line or a block each. They are checked against each other, and build into one native program." }
+        p class="also" { "It keeps what must not be lost, and asks the bank once." }
+        p { a class="go" href="#payment" { "Follow one payment" } }
+      }
+      Report findings=findings
+    }
+  }
+  main {
+    section id="payment" class="payment" {
+      div class="lead" {
+        h2 { "Follow one payment" }
+        p { "A customer pays for an order in a shop. Six short pieces, in five files, take it from the call to the letter that says it is paid. Here they are, in the order they run." }
+      }
+      ol class="steps path" {
+        Step name="Somebody pays" file="api.web.bs" lines=pay { "Five tries an hour, only for an order of their own, and only while it is open. The order is marked and the messages are sent together, or neither is." }
+        Step name="The rules say what is due" file="price.rules.bs" lines=sums { "A decision has a file of its own, and gives its reason." }
+        Step name="Money waits its turn" file="after.flow.bs" lines=collect { "The customer has their answer already. If the bank is away this is tried again, and after five tries somebody is told to look." }
+        Step name="The bank keeps the payments" file="bank.resource.bs" lines=bank { "They are not in your database, and nothing that uses them can tell. Nobody waits on your data while the bank thinks." }
+        Step name="A letter goes out" file="after.flow.bs" lines=receipt { "It listens for the same message, by itself. " code { "tell" } " is Blood you wrote, and says that it needs a mailer." }
+        Step name="A test reads that letter" file="after_tests.blood" lines=tested { code { "main" } " provides a mailer that sends. The test provides one that keeps, and the app does not know the difference." }
+      }
+      div class="happened" {
+        h3 { "What happened when the build paid" }
+        p class="soft" { "Its bank was down for the first try, on purpose." }
+        ol class="answers" {
+          each m in moments by "{m.at}{m.said}" {
+            li { p { b { = m.at } " " code { = m.what } }  p { = m.said } }
+          }
+        }
+      }
+    }
+
+    section id="workshop" class="app" {
+      div class="lead" {
+        h2 { "Pages, forms, and what happens by itself" }
+        p { "A bike workshop takes bookings, prices repairs, keeps parts, texts its customers and answers other programs. All of its web is {lines} lines, in five files, in the same words." }
+      }
+      div class="steps" {
+        div { div { h3 { "As many files as you like" } p { "Import a file, and what is in it is part of the app. Two that take the same address do not compile, and nor does one that leaves out who may use it." } } Code lines=front label="The top of front.web.bs" }
+        div { div { h3 { "A page that asks" } p { "Until the phone number is right, the page comes back as it was typed, with the reason beside it." } } Code lines=booking label="The booking form, from front.web.bs" }
+        div { div { h3 { "What staff do with it" } p { "The rules say what comes off the price. The text to the customer waits its turn in a queue." } } Code lines=quote label="Sending a price, from bench.web.bs" }
+        div { div { h3 { "What happens by itself" } p { "A flow starts where something arrives, and takes a step for each arrow. Each is kept with what it changed, so neither happens without the other." } } Code lines=later label="Texting a price, from flows.flow.bs" }
+      }
+      figure {
+        img src="bench.png" width="1520" height="800" alt="The workshop’s bench: three repairs, two of them marked Today because the rules found a brake and a fork" loading="lazy"
+        figcaption { "The same app, running. The rules put the brake and the fork first." }
+      }
+    }
+
+    section id="words" class="uses" {
+      div class="lead" {
+        h2 { "A line each" }
+        p { "Each of these is a line of the two apps above. Once people can sign in, one that leaves out who it is for does not compile." }
+      }
+      ul {
+        each w in uses by w.about {
+          li { Code lines=w.code label=w.about  p { = w.about } }
+        }
+      }
+      p class="under" { "None of these words is out of your reach. " code { "bs language web" } " prints what each is written as. Save that beside your files as " code { "web.lang.bs" } ", change it, and yours are used." }
+    }
+
+    section id="slips" class="slips" {
+      div class="lead" {
+        h2 { "What it will not build" }
+        p { "Four mistakes that are easy to make and hard to notice, made in the shop, with the compiler’s own words for each." }
+      }
+      Slips slips=slips
+    }
+
+    section id="speed" class="speed" {
+      div class="lead" {
+        h2 { "How much it answers in a second" }
+        p { "The workshop’s own API, signed in, over a SQLite file with ten thousand parts. Beside it, the same queries by hand in Node. Each has the same two cores of a 2.8 GHz server, and 64 connections that never pause." }
+      }
+      Speeds speeds=speeds
+      p class="under" { "Each answer costs three queries or more: whose session it is, who that is, and what was asked for. Node is ahead on changes. SQLite makes those one at a time, and Blood’s own SQLite takes longer over each." }
+    }
+
+    section id="start" class="start inside" {
+      div class="lead" {
+        h2 { "Start with something that runs" }
+        p { code { "bs new" } " makes a small app of notes: a table, a page, an API and a flow, a file each. Change one and run it again. When a table changes, its data comes along, or the app stops and says why it cannot." }
+      }
+      div class="two" {
+        div {
+          h3 { "Three lines" }
+          div class="shell" { p { "bs new shop" } p { "cd shop" } p { "bs run" } }
+          h3 { "What it is not yet" }
+          p { "Early, on a language that is itself early: Linux and Blood 0.0.19, over SQLite or Postgres. It is for trying, not yet for customers’ data." }
+        }
+        div { h3 { "Its front.web.bs, whole" } Code lines=started label="front.web.bs of a new app" }
+      }
+    }
+  }
+  Foot { "This page is " code { "bloodwork.page.bs" } ", and every sample and result on it came out of the build that drew it." }
+}

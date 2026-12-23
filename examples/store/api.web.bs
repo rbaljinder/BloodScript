@@ -3,6 +3,7 @@ import "who.web.bs"
 import "shop.model.bs"
 import "price.rules.bs"
 import "after.flow.bs"
+import "bank.resource.bs"
 
 // Programs come with a key somebody made: `Authorization: Bearer key_…`
 keys "/v1/keys" for me
@@ -56,6 +57,12 @@ api "/v1" for me {
       to topic "paid" with id
     }
     reply order(id, me.id)
+  }
+
+  // What the bank says of it, or 404 until it says anything.
+  get  "/orders/{id}/payment" (id: int) {
+    given mine = order(id, me.id)
+    reply payment(mine.id)
   }
 
   // For the warehouse.

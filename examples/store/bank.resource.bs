@@ -1,0 +1,8 @@
+// The payments are not ours: whoever takes the money keeps them.
+// They are asked for as what the model has is.
+type Payment { order: int  cents: int  settled: bool }
+
+resource bank at "https://payments.example/v1" key "PAYMENTS_KEY" {
+  read  payment(order: int) -> Payment?             from get "/charges/{order}"
+  write charge(order: int, card: text, cents: int)  from post "/charges"
+}

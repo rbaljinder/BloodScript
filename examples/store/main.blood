@@ -1,7 +1,8 @@
 /// Serves the shop on http://127.0.0.1:8080, or the port `PORT` names, until it is stopped.
 ///
-/// Who runs it is made the first time, from `LEAD` and `PASSWORD`. `http.DnsLookup` and `http.ClientFetch` are how it reaches
-/// whoever takes the money, and `post.Folder` how its letters leave: a test may provide others.
+/// Who runs it is made the first time, from `LEAD` and `PASSWORD`. `PAYMENTS_KEY` lets it in where the payments are.
+/// `http.DnsLookup` and `http.ClientFetch` are how it reaches them, and `post.Folder` how its letters leave: a test may
+/// provide others.
 namespace store
 
 pub fn main() -> u8 {
@@ -10,7 +11,8 @@ pub fn main() -> u8 {
         // One request at a time for each core, and connections enough that they need not wait for each other's reading.
         let cores = std.tasks.Tasks.width()
         try {
-            provide { sql.sqlite.Open(std.sys.Env.var("DATABASE") ?? "app.db", sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } {
+            let keys = bs.http.from_env(["PAYMENTS_KEY"])?
+            provide { bs.http.With(keys), sql.sqlite.Open(std.sys.Env.var("DATABASE") ?? "app.db", sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } {
                 shop.prepare()?
                 if shop.people()?.is_empty() { first()? }
                 api.run(port, cores)?

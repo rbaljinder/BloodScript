@@ -15,3 +15,142 @@ pub fn send(m: bs.route.Message) needs { http.Client } fails { bs.route.Failed }
     }
     if said < 200 || said > 299 { fail bs.route.Failed { say: "${m.to} answered $said", again: said >= 500 || said == 408 || said == 425 || said == 429 } }
 }
+
+// ── Asking ──────────────────────────────────────────────────────────────────
+//
+// What a resource asks of somebody else. It may take seconds, and a transaction that waits for it has everybody else
+// wait too. So nothing is asked inside one: `ask` looks for what was answered before, and when there is nothing it stops
+// what it is in, which undoes it. Whoever ran that calls `answer`, with no transaction open, and runs it again.
+//
+// The answer is kept by its key until its message is long done. So when a later step fails and all of it is tried again,
+// nothing is asked twice, and no charge is made twice.
+
+/// What lets us in at each resource, by the name the resource has for it. `main` provides them, and a test others.
+pub shareable service Keys { fn key(name: str) -> Option<str>; }
+
+pub layer With(all: Vec<(str, str)>): Keys {
+    fn key(name: str) -> Option<str> {
+        for x in all { if x.0 == name { return .Some(x.1.clone()) } }
+        Option<str>.None
+    }
+}
+
+/// The variables of the environment by these names, for `With`. An app that lacks one does not start.
+pub fn from_env(names: Vec<str>) -> Vec<(str, str)> needs { std.sys.Env } fails { bs.route.Failed } {
+    let out: Vec<(str, str)> = []
+    for x in names {
+        let value = std.sys.Env.var(x) ?? ""
+        if value.is_empty() { fail bs.route.Failed { say: "$x is not set", again: false } }
+        out.push((x.clone(), value))
+    }
+    out
+}
+
+pub fn key(of: str, name: str) -> str needs { Keys } fails { bs.route.Failed } {
+    let .Some(k) = Keys.key(name) else { fail bs.route.Failed { say: "$of needs $name, and `main` does not provide it: name it in `bs.http.from_env`", again: false } }
+    k
+}
+
+/// What is asked: its method, its address, what lets us in, and the header that is sent in. It is only ever in memory.
+@derive(std.Json)
+pub struct Ask { of: str, by: str, at: str, secret: str, header: str, body: str = "", key: str = "", many: bool = false, nowhere: bool = false }
+
+/// A value in the path, which cannot lead out of its place there. With none, `/cards/` is all the cards, and `..` is
+/// what is above them, however it is written: nothing has such a name, so it is not asked for.
+pub fn Ask.place(mut a: Ask, value: str) {
+    if value.is_empty() || value == "." || value == ".." { a.nowhere = true }
+    std.enc.push_percent(mut a.at, value, .Component)
+}
+
+/// A value after the `?`.
+pub fn Ask.asks(mut a: Ask, name: str, value: str) {
+    a.at.push(if a.many { "&" } else { "?" })
+    a.many = true
+    std.enc.push_percent(mut a.at, name, .Component)
+    a.at.push("=")
+    std.enc.push_percent(mut a.at, value, .Component)
+}
+
+/// A value in the body, as JSON already.
+pub fn Ask.says(mut a: Ask, name: str, json: str) { a.body.push("${if a.body.is_empty() { "{" } else { "," }}${std.json.encode(name)}:$json") }
+
+/// What was answered, or nothing when there is no such thing there. With no key it is asked here and now, which is for
+/// whoever has no transaction open and does not try again.
+pub fn ask(key: str, a: Ask) -> Option<str> needs { sql.Db, std.sys.Clock, http.Client } fails { bs.route.Failed } {
+    if key.is_empty() { return fetch(a)? }
+    let whole = Ask { of: a.of.clone(), by: a.by.clone(), at: a.at.clone(), secret: a.secret.clone(), header: a.header.clone(), body: a.body.clone(), nowhere: a.nowhere }
+    // It is known by what is asked as well as by its place, for a second try may go another way.
+    whole.key = bs.route.digest("$key ${a.by} ${a.at} ${a.body}")
+    let got = try { bs.data.rows("SELECT \"found\", \"said\" FROM \"bs_far\" WHERE \"key\" = ?", [sql.text(whole.key)])? } catch { e => fail bs.route.why(e) }
+    if got.is_empty() { fail bs.route.Failed { say: "${a.of} is to be asked first", far: std.json.encode(whole) } }
+    try {
+        let found: i64 = sql.FromVal.from_val(got[0].vals[0])?
+        let said: str = sql.FromVal.from_val(got[0].vals[1])?
+        if found == 1 { Option.Some(said) } else { Option<str>.None }
+    } catch { e => fail bs.route.why(e) }
+}
+
+/// Asks what was to be asked first, and keeps the answer. No transaction is open.
+pub fn answer(far: str) needs { sql.Db, std.sys.Clock, http.Client } fails { bs.route.Failed } {
+    let a = try { std.json.decode<Ask>(far)? } catch { _ => fail bs.route.Failed { say: "what was to be asked cannot be read", again: false } }
+    let said = fetch(a)?
+    try {
+        let _ = bs.data.run("INSERT INTO \"bs_far\" (\"key\", \"found\", \"said\", \"made\") VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", [sql.text(a.key), sql.int(if said.is_some() { 1 } else { 0 }), sql.text(said ?? ""), sql.int(bs.route.now())])?
+    } catch { e => fail bs.route.why(e) }
+}
+
+priv fn fetch(a: Ask) -> Option<str> needs { http.Client } fails { bs.route.Failed } {
+    if a.nowhere {
+        if a.by == "GET" { return Option<str>.None }
+        fail bs.route.Failed { say: "${a.of} has nothing by that name", again: false }
+    }
+    let r = http.ClientRequest.new(match a.by {
+        "POST" => .Post,
+        "PUT" => .Put,
+        "PATCH" => .Patch,
+        "DELETE" => .Delete,
+        _ => .Get,
+    }, a.at)
+    r.timeout = http.ClientTimeout { connect_ms: 5000, headers_ms: 15000, total_ms: 20000, idle_ms: 15000 }
+    let ready = try {
+        r = r.with_header("Accept", "application/json")?
+        if !a.secret.is_empty() { r = if a.header.is_empty() { r.with_bearer(a.secret)? } else { r.with_header(a.header, a.secret)? } }
+        if a.by != "GET" {
+            if !a.key.is_empty() { r = r.with_header("Idempotency-Key", a.key)? }
+            if !a.body.is_empty() { r = r.with_json_body("${a.body}}") }
+        }
+        r
+    } catch { _ => fail bs.route.Failed { say: "${a.of} cannot be asked with that key", again: false } }
+    let got = try { http.Client.execute(ready)? } catch { _ => fail bs.route.Failed { say: "${a.of} does not answer" } }
+    if got.status == 404 && a.by == "GET" { return Option<str>.None }
+    if !got.is_ok() { fail bs.route.Failed { say: "${a.of} answered ${got.status}", again: got.status >= 500 || got.status == 408 || got.status == 425 || got.status == 429 } }
+    try { .Some(std.text.from_utf8_slice(got.body.view_of())?) } catch { _ => fail bs.route.Failed { say: "${a.of} answered with no text", again: false } }
+}
+
+pub fn sure(of: str, move said: Option<str>) -> str fails { bs.route.Failed } {
+    said ?? fail bs.route.Failed { say: "$of has no such thing", again: false }
+}
+
+/// What was answered, as what the resource says it is.
+pub fn read<T: std.Json>(of: str, what: str, said: str) -> T fails { bs.route.Failed } {
+    try { std.json.decode<T>(said)? } catch { std.json.Bad { at, .. } => fail bs.route.Failed { say: "$of answered with no $what, at byte $at", again: false } }
+}
+
+pub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {
+    bs.data.fit([
+        bs.data.Table {
+            name: "bs_far"
+            cols: [
+                bs.data.Col { name: "id", kind: .Id }
+                bs.data.Col { name: "key", kind: .Text, unique: true }
+                bs.data.Col { name: "found", kind: .Int }
+                bs.data.Col { name: "said", kind: .Text }
+                bs.data.Col { name: "made", kind: .Int, indexed: true }
+            ]
+        }
+    ], [])?
+}
+
+pub fn sweep(days: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let _ = bs.data.run("DELETE FROM \"bs_far\" WHERE \"made\" < ?", [sql.int(bs.route.now() - days * 86400000)])?
+}

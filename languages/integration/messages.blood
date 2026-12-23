@@ -12,6 +12,9 @@ pub const TARGETS: str = " queue topic files http kafka sqs "
 /// What more than one may take from: each has all of it.
 const SHARED_BY_MANY: str = " topic timer kafka "
 
+/// What somebody else is given to know one try by: the message, and the place in what is done with it.
+pub const NEXT: str = "bs.route.next(mut out_)"
+
 /// What a file gives another that has it in its app, as pieces: all its parts.
 const PARTS: str = "app"
 
@@ -29,8 +32,8 @@ pub struct Flow { name: str, by: str = "", at: str = "", node: u64, message: str
 pub struct Line { name: str, by: str, at: str, tries: str, wait: u64, every: u64, gathers: bool, fails: bool, more: str = "", node: u64 = 0 }
 
 /// What one file adds to an app that has it: its flows, the ways it sends, the headers it asks for, and the services
-/// of the app that its functions reach by.
-pub struct Part { space: str, lines: Vec<Line> = [], outs: Vec<str> = [], names: Vec<str> = [], needs: Vec<str> = [], more: Vec<str> = [] }
+/// of the app that its functions reach by. `far` when one of them asks somebody else, which is done with no transaction open.
+pub struct Part { space: str, lines: Vec<Line> = [], outs: Vec<str> = [], names: Vec<str> = [], needs: Vec<str> = [], far: bool = false, more: Vec<str> = [] }
 
 /// A file of them being read. `parts` is it and each file it imports, itself or through another: together they are one
 /// app. `noun` is what its language calls one.
@@ -84,6 +87,7 @@ pub fn Flows.key(p: Flows, e: u64) fails { bs.Problem } {
 pub fn Flows.begin(mut p: Flows) fails { bs.Problem } {
     p.c.may = .Changes
     p.c.does = "do"
+    p.c.hands = NEXT
     p.c.records.push(bs.code.Record {
         name: "Message", path: "bs.route.Message", at: 0, hidden: true
         fields: [bs.code.Field { name: "id", ty: bs.code.TEXT }, bs.code.Field { name: "correlation", ty: bs.code.TEXT }, bs.code.Field { name: "body", ty: bs.code.TEXT }, bs.code.Field { name: "tries", ty: bs.code.INT }]
@@ -321,7 +325,7 @@ pub fn Flows.part(p: Flows, more: Vec<str>) -> Part {
     for r in p.flows {
         lines.push(Line { name: r.name.clone(), by: r.by.clone(), at: r.at.clone(), tries: r.tries.clone(), wait: r.wait, every: r.every, gathers: r.gathers.is_some(), fails: r.lost.is_some(), more: r.more.clone(), node: r.node })
     }
-    Part { space: p.space.clone(), lines, outs, names: p.header_names(), needs: p.c.needed(), more: more.clone() }
+    Part { space: p.space.clone(), lines, outs, names: p.header_names(), needs: p.c.needed(), far: p.c.funcs.any({ f => f.keyed }), more: more.clone() }
 }
 
 /// The headers asked for by name.
@@ -342,6 +346,7 @@ fn Part.marks(q: Part) -> Vec<str> {
     for r in q.lines { out.push("line\t${r.name}\t${r.by}\t${r.tries}\t${r.wait}\t${r.every}\t${r.gathers}\t${r.fails}\t${r.more}\t${r.at}") }
     for x in q.names { out.push("header\t$x") }
     for x in q.needs { out.push("needs\t$x") }
+    if q.far { out.push("far") }
     for x in q.more { out.push("more\t$x") }
     out
 }
@@ -356,6 +361,7 @@ fn parts_of(marks: Vec<str>) -> Vec<Part> {
             "line" => out[i - 1].lines.push(Line { name: x[1].clone(), by: x[2].clone(), tries: x[3].clone(), wait: std.num.parse_u64(x[4]) ?? 0, every: std.num.parse_u64(x[5]) ?? 0, gathers: x[6] == "true", fails: x[7] == "true", more: x[8].clone(), at: x[9].clone() }),
             "header" => out[i - 1].names.push(x[1].clone()),
             "needs" => out[i - 1].needs.push(x[1].clone()),
+            "far" => out[i - 1].far = true,
             _ => out[i - 1].more.push(m["more\t".len()..m.len()].clone()),
         }
     }

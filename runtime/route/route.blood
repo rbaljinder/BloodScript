@@ -32,8 +32,9 @@ pub fn Message.header(m: Message, name: str) -> Option<str> {
     Option<str>.None
 }
 
-/// Why a message could not be handled, and whether trying again may help.
-pub struct Failed { say: str, again: bool = true }
+/// Why a message could not be handled, and whether trying again may help. `far` when somebody else is to be asked first,
+/// with no transaction open: what to give `bs.http.answer`.
+pub struct Failed { say: str, again: bool = true, far: str = "" }
 
 /// The body as what the route says arrives.
 pub fn Message.read<T: std.Json>(m: Message, what: str) -> T fails { Failed } {
@@ -42,6 +43,13 @@ pub fn Message.read<T: std.Json>(m: Message, what: str) -> T fails { Failed } {
 
 /// What a route is sending, one after another.
 pub struct Sending { id: str, correlation: str, count: i64 = 0 }
+
+/// What somebody else is given to know one try by. The same each time a message is tried, or nothing for what is not.
+pub fn next(mut s: Sending) -> str {
+    if s.id.is_empty() { return "" }
+    s.count += 1
+    "${s.id}.${s.count}"
+}
 
 pub fn Message.sending(m: Message) -> Sending { Sending { id: m.id.clone(), correlation: m.correlation.clone() } }
 

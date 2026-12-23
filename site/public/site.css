@@ -29,7 +29,8 @@ main > section { padding-block: clamp(56px, 8vw, 112px) }
 nav { display: flex; gap: 8px 26px; flex-wrap: wrap; align-items: baseline; padding-block: 22px }
 nav a { color: #fff; text-decoration: none; padding-block: 8px }
 nav a:hover { text-decoration: underline }
-nav .mark { font-weight: 800; font-size: 21px; font-stretch: 92%; margin-right: auto }
+nav .mark { margin-right: auto; padding-block: 0; align-self: center }
+.name { display: block; height: 30px; width: auto; fill: currentColor }
 .open { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 80px); align-items: center }
 .open > div { display: grid; gap: 22px; padding-block: 24px 64px }
 .open p { font-size: clamp(18px, 1.6vw, 21px); max-width: 34em }
@@ -38,7 +39,7 @@ nav .mark { font-weight: 800; font-size: 21px; font-stretch: 92%; margin-right: 
 .go:hover { background: var(--straw); color: #3c000c }
 .bag { width: 100%; max-height: 690px; display: block; align-self: end; margin-top: 26px; overflow: visible }
 .bag text { font-family: Archivo, Arial, sans-serif; fill: #1b0508 }
-.bag .group { font-size: 104px; font-weight: 800; font-stretch: 80%; letter-spacing: -.04em; fill: #b5091f }
+.bag .group { fill: #b5091f }
 .bag .small { font-size: 16.5px; font-weight: 500 }
 .bag .kind { font-size: 19px; font-weight: 750; font-stretch: 85% }
 .bag .bars path { stroke: #1b0508; fill: none }
@@ -79,6 +80,43 @@ nav .mark { font-weight: 800; font-size: 21px; font-stretch: 92%; margin-right: 
 .steps h3 { margin-bottom: 6px }
 .steps p { color: var(--soft) }
 .notes { list-style: none; padding: 0; margin-top: 28px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 28px }
+.steps .file { font: 600 14px/1.5 "IBM Plex Mono", ui-monospace, Menlo, monospace; margin-bottom: 8px }
+
+/* One payment: the tube again, with a stop for each step */
+.path { list-style: none; padding: 0; position: relative; gap: 44px }
+.path::before { content: ""; position: absolute; left: 13px; top: 6px; bottom: 0; width: 16px; background: linear-gradient(90deg, #ffb9b7, #e4243a 30%, #e4243a 70%, #ff9d9d) }
+.path > li { position: relative; padding-left: 74px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr); gap: 14px 32px; align-items: start }
+.path > li::before { content: ""; position: absolute; left: 0; top: 0; width: 42px; height: 42px; border-radius: 50%; background: radial-gradient(circle, #a30a20 0 28%, #ff6d78 62%, var(--bg) 64%) }
+.path > li:last-child::after { content: ""; position: absolute; left: 10px; top: 42px; bottom: 0; width: 22px; background: var(--bg) }
+.path > li:last-child::before { background: radial-gradient(circle, var(--straw) 0 62%, var(--bg) 64%) }
+.path h3 { font-size: 22px; font-stretch: 92%; padding-top: 6px }
+.happened { margin-top: 72px }
+.happened h3 { font-size: 24px }
+
+/* The results sheet */
+.open > .report { background: #fffdfb; color: #1b0508; border-radius: 7px; box-shadow: 10px 12px 0 #3c000c59; padding: 26px 28px 18px; display: block; margin-block: 24px 64px }
+.report .head { display: grid; gap: 2px; border-bottom: 1.6px solid #1b0508; padding-bottom: 14px }
+.report .head p { font-size: 15px }
+.report .head .title { font-size: 30px; line-height: 1.1; font-weight: 800; font-stretch: 85%; color: #b5091f; margin-bottom: 6px }
+.report table { width: 100%; border-collapse: collapse; font-size: 16px; line-height: 1.35 }
+.report th, .report td { text-align: left; font-weight: 400; padding: 11px 14px 11px 0; border-bottom: 1px solid #e6cfcc; vertical-align: baseline }
+.report thead th { font-size: 14px; color: #6a4048 }
+.report tr:last-child > * { border-bottom: 0 }
+.report th + th, .report td { text-align: right; font-variant-numeric: tabular-nums }
+.report th:last-child, .report td:last-child { padding-right: 0 }
+.report .found { font: 700 22px/1.2 Archivo, Arial, sans-serif; font-stretch: 92% }
+
+/* A line each */
+.uses ul { list-style: none; padding: 0; display: grid; gap: 14px }
+.uses li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px 28px; align-items: center }
+.uses .code { padding: 11px 0 }
+.uses .n { width: 18px; padding: 0; color: transparent }
+
+.shell { background: var(--clot); color: #f8dcd9; border-radius: 8px; padding: 18px 22px; font: 16px/1.8 "IBM Plex Mono", ui-monospace, Menlo, monospace }
+.start h3 { margin-bottom: 10px }
+.start .shell { margin-bottom: 32px }
+.hero .report code { color: inherit }
+nav .other { font-weight: 700 }
 .app figure { margin: 64px auto 0; max-width: 760px }
 .app img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px }
 .app figcaption { margin-top: 12px; color: var(--soft) }
@@ -145,8 +183,12 @@ footer p { max-width: 75ch }
 footer a { color: #fff }
 
 @media (max-width: 860px) {
-  .open, .two, .pair .two, .three, .ways, .slips ol, .asks > div, .notes, .steps > div, .answers li { grid-template-columns: minmax(0, 1fr) }
+  .open, .two, .pair .two, .three, .ways, .slips ol, .asks > div, .notes, .steps > div, .path > li, .uses li, .answers li { grid-template-columns: minmax(0, 1fr) }
   .open > div { padding-block: 16px 0 }
+  .open > .report { padding: 20px 20px 10px; margin-block: 8px 44px }
+  .path > li { padding-left: 58px }
+  .path > li > div:last-child { margin-left: -58px; position: relative }
+  .path .file { margin-left: 58px }
   .bag { max-height: 540px }
   nav .mark { flex-basis: 100% }
   nav { gap: 0 14px; font-size: 15px }

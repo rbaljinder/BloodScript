@@ -27,9 +27,14 @@ export async function store(bs, app) {
     let body = '';
     asked.on('data', (d) => (body += d));
     asked.on('end', () => {
-      charges.push([asked.headers['idempotency-key'], JSON.parse(body)]);
-      answer.statusCode = charges.length === 1 ? 500 : 200;
-      answer.end();
+      if (asked.headers.authorization !== 'Bearer bank-1') answer.writeHead(401).end();
+      else if (asked.method === 'GET') {
+        const one = charges.slice(1).find((x) => asked.url === `/v1/charges/${x[1].order}`)?.[1];
+        answer.writeHead(one ? 200 : 404).end(one && JSON.stringify({ order: one.order, cents: one.cents, settled: true, card: one.card }));
+      } else {
+        charges.push([asked.headers['idempotency-key'], JSON.parse(body)]);
+        answer.writeHead(charges.length === 1 ? 500 : 200).end();
+      }
     });
   });
   await new Promise((go) => bank.listen(0, '127.0.0.1', go));
@@ -39,7 +44,7 @@ export async function store(bs, app) {
     if (!text.includes(was)) throw new Error(`${name} no longer says ${was}`);
     writeFileSync(join(app, name), text.replace(was, is));
   };
-  put('after.flow.bs', 'https://payments.example', `http://127.0.0.1:${bank.address().port}`);
+  put('bank.resource.bs', 'https://payments.example', `http://127.0.0.1:${bank.address().port}`);
   put('after.flow.bs', '"30s"', '"1s"');
   put('main.blood', 'ClientFetchConfig {}', 'ClientFetchConfig { allow_http: true, allow_private_ips: true }');
   const built = spawnSync(bs, ['build', '--dev', '-o', 'gen/app'], { cwd: app, encoding: 'utf8' });
@@ -55,7 +60,7 @@ export async function store(bs, app) {
   });
   const server = spawn(join(app, 'gen/app'), {
     cwd: app,
-    env: { ...process.env, PORT: String(port), LEAD: 'ada@x', PASSWORD: 'correct horse' },
+    env: { ...process.env, PORT: String(port), PAYMENTS_KEY: 'bank-1', LEAD: 'ada@x', PASSWORD: 'correct horse' },
   });
   let said = '';
   server.stderr.on('data', (d) => (said += d));

@@ -1,0 +1,7 @@
+/// The resource language, over what the engine offers to anyone's.
+Package {
+    name: "bloodscript-resource"
+    src: "."
+    deps: [Dep { name: "bloodscript-engine" }]
+    caps: []
+}

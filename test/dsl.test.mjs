@@ -102,7 +102,7 @@ pub fn main() -> u8 {
   );
   put(
     'workspace.blood',
-    'Workspace { members: ["engine", "languages/bloodwork", "languages/html", "languages/integration", "languages/orm", "languages/rules", "compiler", "runtime/page", "runtime/text", "scale", "mine"] }\n',
+    'Workspace { members: ["engine", "languages/bloodwork", "languages/resource", "languages/html", "languages/integration", "languages/orm", "languages/rules", "compiler", "runtime/page", "runtime/text", "scale", "mine"] }\n',
   );
   const made = run(dir, process.env.BLOOD ?? 'blood', ['build', 'mine.main', '--dev', '-o', 'bs']);
   assert.equal(made.status, 0, made.stdout + made.stderr);

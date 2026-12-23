@@ -1,7 +1,7 @@
-# BloodScript
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/bloodscript-white.svg"><img src="site/public/bloodscript.svg" alt="BloodScript" width="320"></picture></h1>
 
-Small typed languages for building apps in [Blood](https://github.com/anomalyco/blood). Pages, rules, models, flows and what is asked over the web
-are `.bs` files beside your `.blood` files. They compile to Blood, with it, into one native program.
+Small typed languages for building apps in [Blood](https://github.com/anomalyco/blood). Pages, rules, models, flows, resources and what is asked over
+the web are `.bs` files beside your `.blood` files. They compile to Blood, with it, into one native program.
 
 ```sh
 bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
@@ -230,6 +230,53 @@ when they are missing. Where a flow has read to is kept in the app's database wi
 
 Several processes may share the work, on Postgres or on
 one machine's SQLite file.
+
+## Resources
+
+Data that somebody else keeps, behind an API over HTTP, is read and written as a model's is. `bank.resource.bs`, from
+[`examples/store`](examples/store):
+
+```
+type Payment { order: int  cents: int  settled: bool }
+
+resource bank at "https://payments.example/v1" key "PAYMENTS_KEY" {
+  read  payment(order: int) -> Payment?             from get "/charges/{order}"
+  write charge(order: int, card: text, cents: int)  from post "/charges"
+}
+```
+
+Whoever imports it has two functions with types, and cannot tell them from a model's `query` and `change`. So a table can become an API
+later, or an API a table, and only an `import` says so:
+
+```
+get "/orders/{id}/payment" (id: int) { given mine = order(id, me.id)  reply payment(mine.id) }
+
+flow collect from queue "charge" as it: Charge retry 5 after "30s"
+  -> do charge(it.order, it.card, it.cents)
+```
+
+What is in the path goes there. The rest of a `read` goes after a `?`, and of a `write` in a body of JSON; what is missing is left out. An answer
+is held to its type, and what it has besides is left. A 404 is what may be missing, being missing.
+
+- **Nobody waits for them on your database.** Nothing is asked while a transaction is open. Where one needs an answer it does not have, all
+  it did is undone, they are asked, and it starts again with the answer. So a handler that asks them does its own part more than once, which
+  shows nowhere but in a `task` or a `log` before it.
+- **What they answered is kept**, for thirty days, with the message it was asked for. When a later step fails and the flow is tried again they are not
+  asked again: one charge, however often what follows it fails. Should the app die between their answer and keeping it, or they take over a minute, they are asked
+  again with the same `Idempotency-Key`, and it is theirs to know it.
+- **A `write` is made from a flow.** A request that charged a card and then failed could not take it back, so one is refused there, with the way out:
+  send to a `queue`. A `read` may be anywhere a query may.
+- **Whoever is away** is asked again as the flow's `retry` says. What they refuse, any 4xx but 408, 425 and 429, is given up at once, to `failed`.
+
+`key` is a name and never the key. `main` provides them from the environment, and an app that lacks one does not start; a test provides
+others with `bs.http.With([("PAYMENTS_KEY", "…")])`:
+
+```
+let keys = bs.http.from_env(["PAYMENTS_KEY"])?
+provide { bs.http.With(keys), … } { … }
+```
+
+It goes as `Authorization: Bearer …`, or in a header of theirs: `key "RATES_KEY" as "X-Api-Key"`.
 
 ## Bloodwork
 
@@ -672,6 +719,8 @@ Every sample and message on it is read from this repository when it is built, an
 
 - **Blood is pre-alpha**, and its HTTP, TLS and SQL are young and not audited. This is for trying, not for customers' data.
 - **A cold build of an app with a web server takes most of a minute** or half that, once; after a change it is seconds.
+- **A resource** speaks JSON over HTTP and waits 20 seconds at most. It keeps no copy of what it read for the next request, holds nobody back
+  who asks too often, and gives a list as it came: pages after the first are yours to ask for.
 - **SQS** is tested against ElasticMQ and AWS's published way of signing, not against AWS.
 - **The web server** listens on this machine alone, for a proxy to stand before. No uploads. A post from
   another site is refused.

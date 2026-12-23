@@ -81,6 +81,8 @@ pub struct Func {
     /// The services of the app it reaches by, as Blood lists them, and whether it answers whatever comes of it.
     needs: str = ""
     sure: bool = false
+    /// What it reaches is somebody else's, who is told by a key which tries are the same: `Code.hands` is given first.
+    keyed: bool = false
 }
 
 /// Something a file gives others that takes values by name and is no function: a page's component. `role` is what its
@@ -122,6 +124,9 @@ pub struct Code {
     /// The word before a call that is made for what it does and not its answer, and whether this is one.
     does: str = ""
     doing: bool = false
+    /// The key a `keyed` function is given here, as Blood, and what is said where one may not change what it reaches.
+    hands: str = "\"\""
+    apart: str = ""
     /// Names the language keeps for itself.
     kept: Vec<str> = []
 }
@@ -455,7 +460,7 @@ priv fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
         let result = p.carry(c, f.result, to)
         let own = f.path.is_empty()
         p.funcs.push(Func {
-            name: f.name.clone(), params, result, at, effect: f.effect, caller: f.caller.clone(), quiet: f.quiet, needs: f.needs.clone(), sure: f.sure, mine: false,
+            name: f.name.clone(), params, result, at, effect: f.effect, caller: f.caller.clone(), quiet: f.quiet, needs: f.needs.clone(), sure: f.sure, keyed: f.keyed, mine: false,
             path: if own { "${from.name}.${blood_name(f.name)}" } else { f.path.clone() },
             module: if own && f.twin { from.name.clone() } else { "" },
         })
@@ -739,6 +744,7 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
     let .Some(f) = p.func(name) else { fail p.no_function(at, name) }
     if p.funcs[f].acts() && p.may == .None { fail wrong(at, "`$name` reaches outside, and ${if p.funcs[f].caller.is_empty() { "nothing here calls" } else { "only ${p.funcs[f].caller} calls" }} such a function: pass in what it answers") }
     if p.funcs[f].effect == .Changes && p.may == .Reaches { fail wrong(at, p.still) }
+    if p.funcs[f].effect == .Changes && p.funcs[f].keyed && !p.apart.is_empty() { fail wrong(at, "`$name` ${p.apart}") }
     if count != p.funcs[f].params.len() { fail wrong(at, "`$name` takes ${p.funcs[f].params.len()}, and this gives $count") }
     for i in 0..count {
         let want = p.funcs[f].params[i].ty

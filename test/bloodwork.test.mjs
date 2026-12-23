@@ -89,11 +89,7 @@ test('and what cannot be is refused where it is written', () => {
     ['a.web.bs', `${USE}"post.mailer"\n`, /^a\.web\.bs:1:52: `post\.mailer` is not a service of Blood/],
     ['a.web.bs', `${USE}"Mailer"\n`, /`Mailer` is not a service of Blood/],
     ['a.web.bs', `${USE}post\n`, /^a\.web\.bs:1:51: a service is written as a text/],
-    [
-      'a.web.bs',
-      `${USE}"post.Mailer"\nfn f() -> bool = tell("a")\npost "/x" { reply f() }`,
-      /^a\.web\.bs:2:18: `tell` reaches outside/,
-    ],
+    ['a.web.bs', `${USE}"post.Mailer"\nfn f() -> bool = tell("a")\npost "/x" { reply f() }`, /^a\.web\.bs:2:18: `tell` reaches outside/],
     ['a.flow.bs', `${USE}"post.Mailer"\nfn f() -> bool = tell("a")\n`, /^a\.flow\.bs:2:18: `tell` reaches outside, and only a flow calls/],
     [
       'a.page.bs',

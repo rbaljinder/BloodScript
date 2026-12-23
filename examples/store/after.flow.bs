@@ -1,13 +1,14 @@
 // What a caller does not wait for. Each is sent only if what led to it was kept.
+import "bank.resource.bs"
 import "shop.model.bs"
 
 task tell(to: text, say: text) from "post.tell" needs "post.Mailer"
 
 type Charge { order: int  card: text  cents: int }
 
-// Whoever takes the money gets the same `Idempotency-Key` with each try. What they never take is for somebody to look at.
-flow charge from queue "charge" as it: Charge retry 5 after "30s"
-  -> http "https://payments.example/charges" with it
+// The bank is given the same key with each try, so it takes the money once. What it never takes is for somebody to look at.
+flow collect from queue "charge" as it: Charge retry 5 after "30s"
+  -> do charge(it.order, it.card, it.cents)
   failed -> files "look-at-these" with it
 
 flow receipt from topic "paid" as id: int

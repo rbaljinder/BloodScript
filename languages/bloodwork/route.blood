@@ -114,6 +114,7 @@ const APART: str = " from gather retry failed wrong "
 pub struct Who { name: str, by: u64, of: u64, to: str, long: u64, at: u64, space: str = "" }
 
 const ANYONE: str = "anyone"
+const APART_FROM: str = "changes what is somebody else's, who does not take it back when the rest of this fails: send to a `queue`, and have a flow do it"
 const STILL: str = "a `get` changes nothing, as a browser may ask again or ahead: use `post`"
 
 fn Routes.read(mut p: Routes) fails { bs.Problem } {
@@ -147,8 +148,9 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         let .Nodes { first, count } = p.f.c.slot(r.node, 1) else { continue }
         let web = is_web(r.by)
         p.f.c.may = if r.by == "get" { .Reaches } else { .Changes }
+        p.f.c.apart = if web { APART_FROM } else { "" }
         if web && p.who is .Some(w) {
-            let .Some(a) = p.allows(r) else { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "say first who may use `${r.name}`: `allow anyone`, `allow ${w.name}`, or what has to hold of ${w.name}") }
+            let .Some(a) = p.allows(r) else { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "nothing says who may use `${r.name}`: anyone, ${w.name}, or whoever something holds of, as `${w.name}.…`") }
             let me = bs.code.Local { name: w.name.clone(), ty: w.of, place: bs.code.blood_name(w.name) }
             if p.f.c.path(a) == ANYONE {
                 me.ty = p.f.c.intern(.Maybe(w.of))
@@ -161,6 +163,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         }
         let sure = p.steps(first, count, scope, i, .Route)?
         p.f.c.may = .Changes
+        p.f.c.apart = ""
         if web && p.limits(r).is_empty() && p.guessed(r) is .Some(e) {
             fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`matches` tells whether a password is right, so say first how often one may try: `limit password by it.email to 10 per \"15m\"`")
         }
@@ -179,6 +182,7 @@ fn Routes.session(mut p: Routes, n: u64) fails { bs.Problem } {
     if p.f.c.taken(name) || name == ANYONE { fail bs.code.wrong(s.a, "`$name` is already something here") }
     let by = p.f.c.tree.text(b)
     let .Some(f) = p.f.c.func(by) else { fail bs.code.wrong(b.a, "there is no query `$by`${bs.near(by, [x.name.clone() for x in p.f.c.funcs])}") }
+    if p.f.c.funcs[f].keyed { fail bs.code.wrong(b.a, "who is signed in is asked with every request, so it is found here and not at somebody else's") }
     let fits = p.f.c.funcs[f].params.len() == 1 && p.f.c.funcs[f].params[0].ty == bs.code.INT && p.f.c.is_maybe(p.f.c.funcs[f].result) && p.f.c.tys[p.f.c.base(p.f.c.funcs[f].result)] is .Record(_)
     if !fits { fail bs.code.wrong(b.a, "`$by` has to answer who has an id, as `query $by(id: int) -> Person?`") }
     let to = p.f.written(p.f.c.exp_slot(n, 2), "where to sign in")?
@@ -718,7 +722,7 @@ fn Routes.write_wrong(p: Routes, r: bs.integration.Flow, n: u64, needs: str) -> 
         me = ", ${bs.code.blood_name(who.name)}: ${if open { "Option<${p.f.c.blood_ty(who.of)}>" } else { p.f.c.blood_ty(who.of) }}"
     }
     let out = "\n${p.f.c.mark(p.f.c.tree.nodes[n].word.a)}priv fn ${r.name}_wrong_(ask_: bs.web.Ask, bad_: Vec<bs.web.Wrong>, message: bs.route.Message, code_: i64$me) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n"
-    out.push("    let said = ${wrongs_type(r.name, "said")} { ${std.text.join(said, ", ")} }\n    let wrong = ${wrongs_type(r.name, "wrong")} { ${std.text.join(why, ", ")} }\n${w.out}}\n")
+    out.push("    let said = ${wrongs_type(r.name, "said")} { ${std.text.join(said, ", ")} }\n    let wrong = ${wrongs_type(r.name, "wrong")} { ${std.text.join(why, ", ")} }\n${if w.out.contains(bs.integration.NEXT) { "    let out_ = message.sending()\n" } else { "" }}${w.out}}\n")
     out
 }
 
@@ -796,7 +800,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
                 read.push("    let ${bs.code.blood_name(r.message)} = ${p.f.c.blood_ty(r.of)} { ${std.text.join(fields, ", ")} }\n")
             }
         }
-        out.push("\n${at}pub fn ${r.name}_(ask_: bs.web.Ask, message: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    let out_ = message.sending()\n${if w.sets { "    let set_ = \"\"\n" } else { "" }}${p.write_who(r)}$read${w.out}}\n")
+        out.push("\n${at}pub fn ${r.name}_(ask_: bs.web.Ask, message: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    let out_ = message.sending()\n${if r.by == "get" && w.out.contains(bs.integration.NEXT) { "    out_.id = \"\"\n" } else { "" }}${if w.sets { "    let set_ = \"\"\n" } else { "" }}${p.write_who(r)}$read${w.out}}\n")
         for i in 0..count {
             let n = p.f.c.tree.ids[first + i]
             if p.f.c.word(n) == "wrong" { out.push(p.write_wrong(r, n, needs)) }
@@ -834,7 +838,9 @@ fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>
     }
     let out = "\npriv fn respond_(mut req_: http.Request, message: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    match req_.route_id() {\n$runs        _ => bs.web.plain(404, \"There is nothing here.\"),\n    }\n}\n"
     out.push("\npriv layer Site_: http.App $needs {\n    fn routes(mut b_: http.RouterBuilder) fails { http.RouteConflict } {\n$adds    }\n")
-    out.push(WEB.replace("NAMES", "[${std.text.join([bs.code.text_literal(x) for x in names], ", ")}]"))
+    let far = p.f.far()
+    out.push(WEB.replace("RESPOND", if far { "asked_" } else { "respond_" }).replace("NAMES", "[${std.text.join([bs.code.text_literal(x) for x in names], ", ")}]"))
+    if far { out.push(ASKED.replace("NEEDS", needs)) }
     out.push(SERVE.replace("NEEDS", needs.replace(", std.sys.Net", "").replace(" }", ", std.sys.Net, std.sys.Poll, std.tasks.Tasks }")).replace("SPACE", space))
     out
 }
@@ -844,7 +850,7 @@ const WEB: str = """
         let message = bs.web.message(req_, NAMES)
         if http.unmatched_response(req_) is .Some(r_) { return bs.web.sent(req_, message.correlation, r_) }
         if req_.method() != http.Method.Get && !bs.web.own(req_) { return bs.web.sent(req_, message.correlation, bs.web.plain(403, "This was sent from another site.")) }
-        let answer_ = try { respond_(mut req_, message)? } catch {
+        let answer_ = try { RESPOND(mut req_, message)? } catch {
             bs.web.Bad { say, .. } => bs.web.plain(400, say),
             bs.route.Failed { say, .. } => {
                 std.sys.Stdio.eprintln("$${message.correlation}: $$say")
@@ -857,6 +863,24 @@ const WEB: str = """
         }
         bs.web.sent(req_, message.correlation, answer_)
     }
+}
+"""
+
+/// A request that changes something is one transaction, and somebody else is asked between two tries at it.
+const ASKED: str = """
+
+priv fn asked_(mut req_: http.Request, message: bs.route.Message) -> http.Response NEEDS fails { sql.Error, bs.route.Failed, bs.web.Bad } {
+    for _ in 0..100 {
+        let asks_: str = try { return respond_(mut req_, message)? } catch {
+            bs.route.Failed { say, again, far } => {
+                if far.is_empty() { fail bs.route.Failed { say, again } }
+                far
+            },
+            e => fail e,
+        }
+        bs.http.answer(asks_)?
+    }
+    fail bs.route.Failed { say: "this asks somebody else more than a hundred times, for one request" }
 }
 """
 

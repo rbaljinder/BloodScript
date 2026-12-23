@@ -131,6 +131,9 @@ fn Flows.works(p: Flows) -> Vec<(str, Line)> {
 
 fn Flows.uses(p: Flows, kind: str) -> bool { p.outs().contains(kind) || p.works().any({ r => r.1.by == kind }) }
 
+/// Whether anything in the app asks somebody else.
+pub fn Flows.far(p: Flows) -> bool { p.parts.any({ q => q.far }) }
+
 /// What every function of the app needs: what each app has, what its ways of sending take, and what its own functions
 /// reach by, which whoever runs it provides.
 pub fn Flows.needs(p: Flows) -> str {
@@ -198,7 +201,7 @@ pub fn Flows.worker(p: Flows, prepares: str, sweeps: str) -> str {
         if r.fails { fails_.push("        $q => ${call}_failed_(message)?,\n") }
     }
     let out = "\npriv fn queues_() -> Vec<str> { [${std.text.join(queues, ", ")}] }\n\npriv fn outs_() -> Vec<str> { [${std.text.join(["\"out:$x\"" for x in outs], ", ")}] }\n"
-    out.push("\n/// Makes the tables a route needs, and says which routes read which topics.\npub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {\n    bs.route.prepare()?\n$prepares${if p.uses("kafka") { "    bs.kafka.prepare()?\n" } else { "" }}    bs.route.readers(\"${p.space}\", [${std.text.join(topics, ", ")}])?\n}\n")
+    out.push("\n/// Makes the tables a route needs, and says which routes read which topics.\npub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {\n    bs.route.prepare()?\n$prepares${if p.far() { "    bs.http.prepare()?\n" } else { "" }}${if p.uses("kafka") { "    bs.kafka.prepare()?\n" } else { "" }}    bs.route.readers(\"${p.space}\", [${std.text.join(topics, ", ")}])?\n}\n")
     out.push("\npriv fn take_in_() $needs fails { sql.Error } {\n$takes}\n")
     out.push("\npriv fn handle_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$runs        _ => {}\n    }\n}\n")
     out.push("\npriv fn handle_failed_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$fails_        _ => {}\n    }\n}\n")
@@ -206,7 +209,11 @@ pub fn Flows.worker(p: Flows, prepares: str, sweeps: str) -> str {
     for x in outs { sends.push("        \"out:$x\" => ${if x == "files" { "bs.route.to_files" } else { "bs.$x.send" }}(message)?,\n") }
     out.push("\npriv fn deliver_(message: bs.route.Message) $needs fails { bs.route.Failed } {\n    match message.queue {\n$sends        _ => {}\n    }\n}\n")
     out.push("\npriv fn policy_(queue: str) -> (i64, i64) {\n    match queue {\n$policy        _ => (12, 2000),\n    }\n}\n")
-    out.push(WORKER.replace("SWEEP", sweeps).replace("NEEDS", needs).replace("TASKS", needs.replace(" }", ", std.tasks.Tasks }")))
+    let far = p.far()
+    let once = "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { DOES(message)? } })?"
+    let worker = WORKER.replace("KEPT", if far { "whole_(message, false)?" } else { once.replace("DOES", "kept_") }).replace("LOST", if far { "whole_(message, true)?" } else { once.replace("DOES", "handle_failed_") })
+    if far { worker.push(FAR) }
+    out.push(worker.replace("SWEEP", "$sweeps${if far { "\n                bs.http.sweep(30)?" } else { "" }}").replace("NEEDS", needs).replace("TASKS", needs.replace(" }", ", std.tasks.Tasks }")))
     out
 }
 
@@ -214,6 +221,27 @@ pub fn Flows.worker(p: Flows, prepares: str, sweeps: str) -> str {
 pub fn Flows.runs(p: Flows) -> str {
     "\n/// Handles messages until it is stopped.\npub fn run() ${p.needs().replace(" }", ", std.tasks.Tasks }")} fails { sql.Error, bs.data.Unfit } {\n    prepare()?\n    let more_: std.sync.Channel<bool> = std.sync.Channel.new<bool>(1)\n    defer std.sync.Channel.release(move more_)\n    work(more_)\n}\n"
 }
+
+/// All that is done with a message is one transaction, and somebody else is asked between two tries at it.
+const FAR: str = """
+
+priv fn whole_(message: bs.route.Message, lost: bool) NEEDS fails { sql.Error, bs.route.Failed } {
+    for _ in 0..100 {
+        let asks_: str = try {
+            sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { if lost { handle_failed_(message)? } else { kept_(message)? } } })?
+            return
+        } catch {
+            bs.route.Failed { say, again, far } => {
+                if far.is_empty() { fail bs.route.Failed { say, again } }
+                far
+            },
+            e => fail e,
+        }
+        bs.http.answer(asks_)?
+    }
+    fail bs.route.Failed { say: "this asks somebody else more than a hundred times, for one message" }
+}
+"""
 
 const WORKER: str = """
 
@@ -225,18 +253,18 @@ priv fn turn_(queues: Vec<str>) -> bool NEEDS fails { sql.Error } {
             deliver_(message)?
             bs.route.done(message)?
         } else {
-            sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { kept_(message)? } })?
+            KEPT
         }
         Option<bs.route.Failed>.None
     } catch {
-        bs.route.Failed { say, again } => .Some(bs.route.Failed { say, again }),
+        bs.route.Failed { say, again, .. } => .Some(bs.route.Failed { say, again }),
         e => .Some(bs.route.why(e)),
     }
     if wrong_ is .Some(f_) {
         std.sys.Stdio.eprintln("$${message.queue} $${message.correlation}: $${f_.say}")
         let (most_, wait_) = policy_(message.queue)
         if bs.route.back(message, f_, most_, wait_)? {
-            try { sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { handle_failed_(message)? } })? } catch { _ => std.sys.Stdio.eprintln("$${message.queue} $${message.correlation}: what to do when it failed failed too") }
+            try { LOST } catch { _ => std.sys.Stdio.eprintln("$${message.queue} $${message.correlation}: what to do when it failed failed too") }
         }
     }
     true

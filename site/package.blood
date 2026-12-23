@@ -1,4 +1,4 @@
-/// bloodscript.dev: one page, written in BloodScript, drawn once and served as a file.
+/// bloodscript.dev: its pages, written in BloodScript, drawn once and served as files.
 Package {
     name: "bloodscript_site"
     entry: "site_app.main"

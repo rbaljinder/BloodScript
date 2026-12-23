@@ -1,0 +1,68 @@
+// What the pages have in common: code with its colours, and what the build found out.
+
+type Bit { kind: text  text: text }
+type Line { n: int  bits: [Bit] }
+
+// What was got wrong, and what the compiler said.
+type Slip { did: text  file: text  said: text  code: text }
+
+// What was asked, how often it was answered in a second, and what 99 of 100 waited at most.
+type Speed { what: text  ours: text  within: text  node: text  node_within: text }
+
+// What the store was asked, and what it answered.
+type Answer { asked: text  sent: text  status: text  said: text }
+
+component Code(lines: [Line], label: text) {
+  div class="code" role="group" aria-label=label tabIndex=0 {
+    each line in lines by line.n {
+      div class="line" data-n=line.n {
+        span class="n" aria-hidden=true { = line.n }
+        code { each bit in line.bits { span class=bit.kind { = bit.text } } }
+      }
+    }
+  }
+}
+
+component Slips(slips: [Slip]) {
+  ol {
+    each slip in slips by slip.did {
+      li { h3 { = slip.did } div class="said" {
+        p { b { = slip.file } " " = slip.said }
+        div class="shown" tabIndex=0 { = slip.code }
+      } }
+    }
+  }
+}
+
+component Answers(answers: [Answer]) {
+  ol class="answers" {
+    each a in answers by "{a.asked}{a.status}" {
+      li {
+        p { code { = a.asked } if len(a.sent) > 0 { " " code class="sent" { = a.sent } } }
+        p { b { = a.status } " " = a.said }
+      }
+    }
+  }
+}
+
+component Speeds(speeds: [Speed]) {
+  div class="wide" role="group" aria-label="Requests a second" tabIndex=0 {
+    table {
+      thead {
+        tr { th scope="col" { "What is asked" }  th scope="col" { "BloodScript" }  th scope="col" { "99 of 100 within" }  th scope="col" { "Node" }  th scope="col" { "99 of 100 within" } }
+      }
+      tbody {
+        each s in speeds by s.what {
+          tr { th scope="row" { = s.what }  td class="ours" { = s.ours }  td { = s.within }  td { = s.node }  td { = s.node_within } }
+        }
+      }
+    }
+  }
+}
+
+component Foot() {
+  footer {
+    p { slot }
+    p { "BloodScript is built on " a href="https://blood-lang.org" { "Blood" } ", and is a separate project." }
+  }
+}

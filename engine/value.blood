@@ -104,6 +104,7 @@ pub fn Code.value(p: Code, e: u64, hold: Hold) -> str {
             if name == "has" || name == "starts" {
                 return "${p.value(p.tree.ids[first], .Lent)}.${if name == "has" { "contains" } else { "starts_with" }}(${p.value(p.tree.ids[first + 1], .Lent)})"
             }
+            if p.func(name) is .Some(f) && p.funcs[f].keyed { args.push(p.hands.clone()) }
             for i in 0..count {
                 let y = p.tree.ids[first + i]
                 let want = if p.func(name) is .Some(f) { p.funcs[f].params[i].ty } else { p.ty[y] }

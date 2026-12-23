@@ -1,46 +1,26 @@
 import "bag.page.bs"
 import "contact.form.bs"
-
-type Bit { kind: text  text: text }
-type Line { n: int  bits: [Bit] }
+import "logo.page.bs"
+import "parts.page.bs"
 
 // A piece of a file, and the Blood it becomes, line for line.
 type Pair { name: text  file: text  about: text  source: [Line]  blood: [Line] }
-
-// What was got wrong, and what the compiler said.
-type Slip { did: text  file: text  said: text  code: text }
-
-// What was asked, how often it was answered in a second, and what 99 of 100 waited at most.
-type Speed { what: text  ours: text  within: text  node: text  node_within: text }
-
-// What the store was asked, and what it answered.
-type Answer { asked: text  sent: text  status: text  said: text }
-
-component Code(lines: [Line], label: text) {
-  div class="code" role="group" aria-label=label tabIndex=0 {
-    each line in lines by line.n {
-      div class="line" data-n=line.n {
-        span class="n" aria-hidden=true { = line.n }
-        code { each bit in line.bits { span class=bit.kind { = bit.text } } }
-      }
-    }
-  }
-}
 
 component Piece(name: text, now: text) {
   li { h3 { = name } p { slot } p class="now" { = now } }
 }
 
-component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer], words: [Line], form: [Line], hook: [Line], api: [Line], booking: [Line], quote: [Line], later: [Line], finished: [Line], twice: [Line], front: [Line], lines: text, size: text) {
+component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], hook: [Line], api: [Line], size: text) {
   header class="hero" {
     nav aria-label="On this page" {
-      a class="mark" href="#top" { "BloodScript" }
+      a class="mark" href="#top" { ScriptName }
       a href="#files" { "Languages" }
-      a href="#app" { "An app" }
+      a href="#app" { "An API" }
       a href="#slips" { "Mistakes" }
       a href="#own" { "Your own" }
       a href="#inside" { "Inside" }
       a href="#stands" { "Status" }
+      a class="other" href="bloodwork.html" { "Bloodwork" }
     }
     div class="open" id="top" {
       div {
@@ -83,60 +63,14 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer],
       Code lines=api label="The shop’s API, api.web.bs"
       h3 class="asked" { "What it answers" }
       p class="soft" { "The build that made this page started the shop and asked it these." }
-      ol class="answers" {
-        each a in answers by "{a.asked}{a.status}" {
-          li {
-            p { code { = a.asked } if len(a.sent) > 0 { " " code class="sent" { = a.sent } } }
-            p { b { = a.status } " " = a.said }
-          }
-        }
-      }
+      Answers answers=answers
       ul class="notes" {
         li { b { "Nothing there is a 404," } " and so is somebody else’s order. " code { "order(id, me.id)" } " may find nothing, and its type says so." }
         li { b { "Not a number is a 400," } " before any of your code runs, because " code { "id" } " is an " code { "int" } "." }
         li { b { "Nobody is forgotten." } " Leave out who a call is for, and it does not compile." }
         li { b { "A " code { "get" } " changes nothing." } " Have one call a change, and that does not compile either." }
       }
-    }
-
-    section id="workshop" class="app" {
-      div class="lead" {
-        h2 { "Pages, forms, and what happens by itself" }
-        p { "A bike workshop takes bookings, prices repairs, keeps parts, texts its customers and answers other programs. All of its web is {lines} lines, in five files, in the same words." }
-      }
-      div class="steps" {
-        div { div { h3 { "As many files as you like" } p { "Import a file, and what is in it is part of the app. Two that take the same address do not compile, and nor does one that leaves out who may use it." } } Code lines=front label="The top of front.web.bs" }
-        div { div { h3 { "A page that asks" } p { "Until the phone number is right, the page comes back as it was typed, with the reason beside it." } } Code lines=booking label="The booking form, from front.web.bs" }
-        div { div { h3 { "What staff do with it" } p { "The rules say what comes off the price. The text to the customer waits its turn in a queue." } } Code lines=quote label="Sending a price, from bench.web.bs" }
-        div { div { h3 { "What happens by itself" } p { "A flow starts where something arrives, and takes a step for each arrow. Each is kept with what it changed, so neither happens without the other." } } Code lines=later label="Texting a price, from flows.flow.bs" }
-        div { div { h3 { "Three who listen for one thing" } p { "The customer is told, with five tries if need be. The invoice is written. The report waits for twenty, or for a day." } } Code lines=finished label="When a repair is finished, from flows.flow.bs" }
-        div { div { h3 { "Told twice, done once" } p { "Queues, brokers and banks repeat themselves. The second time, this stops at the first step." } } Code lines=twice label="Taking payments, from flows.flow.bs" }
-      }
-      figure {
-        img src="bench.png" width="1520" height="800" alt="The workshop’s bench: three repairs, two of them marked Today because the rules found a brake and a fork" loading="lazy"
-        figcaption { "The same app, running. The rules put the brake and the fork first." }
-      }
-      p class="under" { "These are Bloodwork’s words, and none is out of your reach. " code { "bs language web" } " prints what each is written as. Save that beside your files as " code { "web.lang.bs" } ", change it, and yours are used." }
-    }
-
-    section id="speed" class="speed" {
-      div class="lead" {
-        h2 { "How much it answers in a second" }
-        p { "The workshop’s own API, signed in, over a SQLite file with ten thousand parts. Beside it, the same queries by hand in Node. Each has the same two cores of a 2.8 GHz server, and 64 connections that never pause." }
-      }
-      div class="wide" role="group" aria-label="Requests a second" tabIndex=0 {
-        table {
-          thead {
-            tr { th scope="col" { "What is asked" }  th scope="col" { "BloodScript" }  th scope="col" { "99 of 100 within" }  th scope="col" { "Node" }  th scope="col" { "99 of 100 within" } }
-          }
-          tbody {
-            each s in speeds by s.what {
-              tr { th scope="row" { = s.what }  td class="ours" { = s.ours }  td { = s.within }  td { = s.node }  td { = s.node_within } }
-            }
-          }
-        }
-      }
-      p class="under" { "Each answer costs three queries or more: whose session it is, who that is, and what was asked for. Node is ahead on changes. SQLite makes those one at a time, and Blood’s own SQLite takes longer over each." }
+      p class="under" { "The words are Bloodwork’s, a small framework over these languages. " a href="bloodwork.html#payment" { "Follow one payment through this shop" } ", from the call to the bank and the receipt." }
     }
 
     section id="slips" class="slips" {
@@ -144,14 +78,7 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer],
         h2 { "A mistake is found where you made it" }
         p { "Four slips in the same apps, and the compiler’s own words for each. They came out of the build that made this page." }
       }
-      ol {
-        each slip in slips by slip.did {
-          li { h3 { = slip.did } div class="said" {
-            p { b { = slip.file } " " = slip.said }
-            div class="shown" tabIndex=0 { = slip.code }
-          } }
-        }
-      }
+      Slips slips=slips
     }
 
     section id="own" class="own" {
@@ -205,15 +132,15 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer],
 
     section id="next" class="next" {
       div class="lead" {
-        h2 { "Five libraries over one engine" }
-        p { "The engine knows none of its languages by name. Pages, models, rules, flows and the web are packages that use only what yours can." }
+        h2 { "Libraries over one engine" }
+        p { "The engine knows none of its languages by name. Pages, models, rules, flows, resources and the web are packages that use only what yours can." }
       }
       ul class="pieces" {
         Piece name="BloodScript" now="Works, and names no language" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
         Piece name="html" now="A package of its own" { "Components with typed props, drawn on the server. React can take the page over in the browser, if you want it to." }
         Piece name="orm" now="Works, as model" { "Tables, typed queries, changes, and a database that is brought to the model when the program starts." }
         Piece name="integration" now="Works, as flow" { "Flows from queues, topics, files and timers. The patterns Camel and Spring Integration are known for, with an outbox under them, and Kafka or SQS when you need them." }
-        Piece name="Bloodwork" now="Works, and bs new starts one" { "A small framework that knows the other three: pages, forms, APIs, sign-in, keys, limits, and services of your own that a test can replace." }
+        Piece name="Bloodwork" now="Works, and bs new starts one" { "A small framework that knows the others: pages, forms, APIs, sign-in, keys, limits, and services of your own that a test can replace. " a href="bloodwork.html" { "Its own page" } }
       }
     }
 
@@ -240,14 +167,10 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer],
             li { "Anything but Linux and Blood 0.0.19" }
             li { "More than one mistake at a time from a file" }
             li { "Sharing a " code { ".lang.bs" } " file as a package" }
-            li { "Somebody else’s API, read and written like a table of your own" }
           }
         }
       }
     }
   }
-  footer {
-    p { "This page is " code { "home.page.bs" } ". A native program of {size} drew it, code colours and blood bag included, and the form above is really in the forms language." }
-    p { "BloodScript is built on " a href="https://blood-lang.org" { "Blood" } ", and is a separate project." }
-  }
+  Foot { "This page is " code { "home.page.bs" } ". A native program of {size} drew it, code colours and blood bag included, and the form above is really in the forms language." }
 }
