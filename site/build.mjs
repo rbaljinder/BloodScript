@@ -195,7 +195,7 @@ try {
     await show('GET', '/v1/orders/2');
     for (let i = 0; i < 4; i += 1) await ask('POST', '/v1/orders/1/pay', { card: 'tok_1' });
     await show('POST', '/v1/orders/1/pay', { card: 'tok_1' });
-    const wants = '401 201 400 200 422 200 404 429';
+    const wants = '401 201 422 200 422 200 404 429';
     const got = answers.map((x) => x.split('\t')[3]).join(' ');
     if (got !== wants) throw new Error(`the store answered ${got} and not ${wants}`);
     put('answers', answers.join('\n'));

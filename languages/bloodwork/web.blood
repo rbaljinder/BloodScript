@@ -191,8 +191,8 @@ fn Routes.known(mut p: Routes, move w: Who) {
     p.who = .Some(move w)
     let kept = p.f.c.own_type(SECRET)
     let maybe = p.f.c.intern(.Maybe(kept))
-    p.f.c.funcs.push(bs.code.Func { name: "secret", params: [bs.code.Field { name: "password", ty: bs.code.TEXT }], result: kept, path: "bs.web.secret", effect: .Reaches, caller: "a route", mine: false })
-    p.f.c.funcs.push(bs.code.Func { name: "matches", params: [bs.code.Field { name: "password", ty: bs.code.TEXT }, bs.code.Field { name: "secret", ty: maybe }], result: bs.code.BOOL, path: "bs.web.matches", mine: false })
+    p.f.c.funcs.push(bs.code.Func { name: "secret", params: [bs.code.Field { name: "password", ty: bs.code.TEXT }], result: kept, path: "ask_.secret", effect: .Reaches, caller: "a route", mine: false })
+    p.f.c.funcs.push(bs.code.Func { name: "matches", params: [bs.code.Field { name: "password", ty: bs.code.TEXT }, bs.code.Field { name: "secret", ty: maybe }], result: bs.code.BOOL, path: "ask_.matches", effect: .Reaches, caller: "a route", mine: false })
     // Keys for programs: a key is somebody's, and does what they may.
     let key = p.f.c.records.len()
     p.f.c.records.push(bs.code.Record { name: "Key", path: "bs.web.Key", at: 0, hidden: true, fields: [bs.code.Field { name: "id", ty: bs.code.INT }, bs.code.Field { name: "name", ty: bs.code.TEXT }] })
@@ -212,7 +212,8 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
     let more: Vec<str> = ["session\t${if p.who is .Some(w) { "${if w.space.is_empty() { p.f.space.clone() } else { w.space.clone() }}.${w.name}" } else { "" }}"]
     if p.counts() { more.push("counts") }
     for n in p.f.c.tree.top { if p.f.c.word(n) == "style" { more.push("style\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } else if p.f.c.word(n) == "serve" { more.push("serve\t${p.f.c.literal(p.f.c.exp_slot(n, 1))}\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } }
-    for x in p.asks_far() { more.push("far\t$x") }
+    for x in p.asking({ f => f.keyed }) { more.push("far\t$x") }
+    for x in p.asking({ f => f.path == "ask_.secret" || f.path == "ask_.matches" }) { more.push("slow\t$x") }
     p.f.join(more)?
     let sheet = ""
     for q in p.f.parts {
@@ -233,10 +234,10 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
     }
 }
 
-/// The routes that may ask somebody else, by name: those with a call of it anywhere in them.
-fn Routes.asks_far(p: Routes) -> Vec<str> {
+/// The routes that call some function anywhere in them, by name.
+fn Routes.asking(p: Routes, which: |bs.code.Func| -> bool) -> Vec<str> {
     let t = p.f.c.tree
-    let calls: Vec<u64> = [e.at.a for e in t.exps if e.ex is .Call { .. } && p.f.c.func(t.text(e.at)) is .Some(f) && p.f.c.funcs[f].keyed]
+    let calls: Vec<u64> = [e.at.a for e in t.exps if e.ex is .Call { .. } && p.f.c.func(t.text(e.at)) is .Some(f) && which(p.f.c.funcs[f])]
     let out: Vec<str> = []
     for i in 0..t.top.len() {
         let from = t.nodes[t.top[i]].word.a
@@ -781,6 +782,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     let serves: Vec<(str, str)> = []
     let names: Vec<str> = []
     let far: Vec<str> = []
+    let slow: Vec<str> = []
     let sheet = ""
     let counts = false
     for q in p.f.parts {
@@ -792,6 +794,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
             if y[0] == "serve" { serves.push((y[1].clone(), y[2].clone())) }
             if y[0] == "style" { sheet = y[1].clone() }
             if y[0] == "far" { far.push("${q.space}.${y[1]}") }
+            if y[0] == "slow" { slow.push("${q.space}.${y[1]}") }
         }
     }
     let needs = p.f.needs()
@@ -828,11 +831,11 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     }
 
     out.push(p.f.worker(if counts { "    bs.web.prepare()?\n" } else { "" }, if counts { "\n                bs.web.sweep()?" } else { "" }))
-    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, sheet, needs, names) })
+    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, sheet, needs, names) })
     out
 }
 
-fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, sheet: str, needs: str, names: Vec<str>) -> str {
+fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, sheet: str, needs: str, names: Vec<str>) -> str {
     let adds = ""
     let runs = ""
     for i in 0..webs.len() {
@@ -840,10 +843,12 @@ fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>
         // One that may ask far is waited for apart from all that do not.
         adds.push("        b_.${if far.contains("$part.${r.name}") { "add_with_plan" } else { "add" }}(.${bs.upper(r.by)}, ${bs.code.text_literal(r.at)}, $i${if far.contains("$part.${r.name}") { ", http.BodyPlan.Worker {}" } else { "" }})?\n")
         let parts: Vec<str> = [bs.code.text_literal(x) for x in bs.integration.words(r.more)]
-        let run = "${if part == space { "" } else { "$part." }}${r.name}_(bs.web.ask(req_, [${std.text.join(parts, ", ")}], ${bs.code.text_literal(sheet)})?, message_)?"
+        let held = r.by != "get" && slow.contains("$part.${r.name}")
+        let run = "${if part == space { "" } else { "$part." }}${r.name}_(bs.web.ask(req_, [${std.text.join(parts, ", ")}], ${bs.code.text_literal(sheet)}${if held { ", .Some(done_.clone())" } else { "" }})?, message_)?"
         // What is drawn for one person is not kept for another.
         if !p.session_name().is_empty() { run = "bs.web.unkept($run)" }
-        runs.push("        $i => ${if r.by != "get" { "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${run} } })?" } else { run }},\n")
+        if r.by != "get" { run = "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${run} } })?" }
+        runs.push("        $i => ${if held { "{\n${HELD.replace("RUN", run)}        }" } else { run }},\n")
     }
     for i in 0..serves.len() {
         let (at, dir) = serves[i].clone()
@@ -879,6 +884,23 @@ const WEB: str = """
         bs.web.sent(req_, message_.correlation, answer_)
     }
 }
+"""
+
+/// A request with a password in it: that is worked out between two tries at it, with no transaction open.
+const HELD: str = """
+            let done_: Vec<bs.web.Worked> = []
+            while true {
+                let of_: str = try { return RUN } catch {
+                    bs.route.Failed { say, again, far } => {
+                        if !bs.web.is_work(far) { fail bs.route.Failed { say, again, far } }
+                        far
+                    },
+                    e => fail e,
+                }
+                let said_ = bs.web.work(of_)?
+                done_.push(bs.web.Worked { of: of_, said: said_ })
+            }
+            bs.web.plain(500, "")
 """
 
 /// A request that changes something is one transaction, and somebody else is asked between two tries at it.

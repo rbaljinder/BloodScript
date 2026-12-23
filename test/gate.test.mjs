@@ -1,7 +1,8 @@
 /** How often one may ask, over a real database, by two processes at once. */
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { compiler } from '../bs.mjs';
 import { ROOT, work } from './fixtures.mjs';
@@ -67,6 +68,21 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
         assert.equal((await change('wrong')).status, 404);
         const more = await change('right');
         assert.deepEqual([more.status, JSON.parse(more.text)], [429, { error: 'Later.', wrong: { old: 'Later.' } }]);
+
+        // A password that takes long is worked out with nothing held, so a change that comes after it is not kept waiting.
+        await ask('/hire', { email: 'slow@x', password: 'right' });
+        const costs = '$argon2id$v=19$m=65536,t=8,p=1$c29tZXNhbHQ$c29tZXNhbHRzb21lc2FsdHNvbWVzYWx0MTIzNDU2Nzg';
+        if (kind === 'Postgres') execFileSync('psql', [db, '-qc', `update person set secret = '${costs}' where email = 'slow@x'`]);
+        else new DatabaseSync(db).prepare('update person set secret = ? where email = ?').run(costs, 'slow@x');
+        const order = [];
+        const first = ask('/sign-in', { email: 'slow@x', password: 'right' }).then((x) => order.push(['sign-in', x.status]));
+        await new Promise((go) => setTimeout(go, 100));
+        await ask('/note', { says: 'hi' }).then((x) => order.push(['note', x.status]));
+        await first;
+        assert.deepEqual(order, [
+          ['note', 200],
+          ['sign-in', 422],
+        ]);
 
         // All of them together, and only for as long as was said.
         const notes = async (many) =>

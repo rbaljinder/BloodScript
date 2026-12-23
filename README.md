@@ -498,7 +498,8 @@ post "/sign-out" for anyone { signout  go "/sign-in" }     // or `signout everyw
 Whoever is not signed in is sent to sign in, or told so with a 401 when it is no person asking for a page; whoever may not gets a 403.
 
 A column of the type `secret` holds what is kept of a password: `secret(password)` makes one (Argon2id, as other programs write it), and
-`matches` holds a password to it, taking as long when there is none. Nothing else can be done with it. A page that draws one, or a `reply`, `to` or
+`matches` holds a password to it, taking as long when there is none. Both are slow on purpose, and are worked out with no
+transaction open, so people who sign in keep nobody else's changes waiting: what the handler did up to there is undone, and it runs again with the answer. Nothing else can be done with it. A page that draws one, or a `reply`, `to` or
 `log` with one anywhere inside what it is given, does not compile. Blood code sees it as a `str`, and has to mind it itself.
 
 `limit` counts how often this is asked, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the

@@ -166,6 +166,10 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
 - **A form that is not right is answered by a function of its own.** `typed` and `wrong` are types made from the type that is asked, so
   a misspelt field is an error, and each goes to a component whose type has the same names. Whatever cannot be read is told first,
   all at once, since a check needs values to look at.
+- **A password is worked out with nothing held.** Argon2id takes tens of milliseconds by design, and SQLite lets one change at a time, so a sign-in
+  that did it inside its transaction stopped every other change meanwhile. The handler stops where it needs one, what it did is undone, and it runs
+  again with what that came to, as it does when somebody else has to be asked. The answer is of that password and that secret, so should the
+  secret change between the two runs it is worked out anew; and the try is counted in the run that answers, before the answer is told.
 - **Who may is part of the line.** The usual hole is the route somebody forgot, so a file with a `session` has none that
   says nothing. `me` is a row of the app's own, by a query of its own, looked up for each request, so who was let go or lost a right
   loses it at once. Under `for anyone` it is a value that may be missing, and the types hold a route to that.

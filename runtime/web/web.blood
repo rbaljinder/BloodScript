@@ -4,7 +4,10 @@ namespace bs.web
 /// What came with a request: the parts of its path, its query, and its body as a form or as JSON.
 /// `token` is what their browser keeps of a session and `key` what a program has instead of one, `page` whether it is a
 /// person asking for a page, `reads` whether whatever asks can show one, and `safe` whether they came over HTTPS.
-pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value, token: str = "", key: str = "", page: bool = false, reads: bool = false, safe: bool = false, sheet: str = "" }
+pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value, token: str = "", key: str = "", page: bool = false, reads: bool = false, safe: bool = false, sheet: str = "", worked: Option<Vec<Worked>> = .None }
+
+/// What a password came to, worked out while nothing was held: `of` is what was asked.
+pub struct Worked { of: str, said: str }
 
 /// A request this route cannot take, and why: `beside` as it is said beside the field itself.
 pub struct Bad { say: str, beside: str = "" }
@@ -43,7 +46,8 @@ pub fn sent(req: http.Request, correlation: str, move r: http.Response) -> http.
 
 priv fn header_is(req: http.Request, name: str, start: str) -> bool { std.text.ascii_lower_str(req.header(name) ?? "").starts_with(start) }
 
-pub fn ask(req: http.Request, names: Vec<str>, sheet: str) -> Ask fails { Bad } {
+/// `worked` is there when a transaction is open, and has what was worked out before it.
+pub fn ask(req: http.Request, names: Vec<str>, sheet: str, worked: Option<Vec<Worked>> = .None) -> Ask fails { Bad } {
     let path: Vec<(str, str)> = []
     for i in 0..names.len() { path.push((names[i].clone(), req.param(i) ?? "")) }
     let given = http.Form.parse(std.bytes.to_str(req.query()) ?? "")
@@ -60,7 +64,7 @@ pub fn ask(req: http.Request, names: Vec<str>, sheet: str) -> Ask fails { Bad } 
     let safe = header_is(req, "x-forwarded-proto", "https")
     let shows = reads(req)
     let key = req.header("authorization") ?? ""
-    Ask { path, given, body, token: cookie(req.header("cookie") ?? "", kept_as(safe)), key: if std.text.ascii_lower_str(key).starts_with("bearer ") { key["bearer ".len()..key.len()].trim().clone() } else { "" }, page: req.method() is .Get && shows, reads: shows, safe, sheet: sheet.clone() }
+    Ask { path, given, body, token: cookie(req.header("cookie") ?? "", kept_as(safe)), key: if std.text.ascii_lower_str(key).starts_with("bearer ") { key["bearer ".len()..key.len()].trim().clone() } else { "" }, page: req.method() is .Get && shows, reads: shows, safe, sheet: sheet.clone(), worked: worked.clone() }
 }
 
 /// A field as text: from the path, then the body, then the query.
@@ -275,6 +279,37 @@ const MEMORY: u32 = 19456
 const ROUNDS: u32 = 2
 
 priv fn spelled(bytes: Vec<u8>) -> str { std.enc.base64_str(bytes.view_of(), .StandardNoPad) }
+
+// Argon2id is slow on purpose, and SQLite lets one change at a time. A sign-in that did it with its transaction open would hold
+// up every other change of the app. So what needs it stops there, all it did is undone, the work is done with nothing held, and
+// it starts again with what that came to. A try is counted before the answer is told, as the count is of the run that is kept.
+
+/// How often one request starts again. One with more passwords than this in it does the rest with its transaction open.
+const RUNS: u64 = 20
+const WORK: str = "password "
+
+/// What is to be worked out. It has the password in it, and goes from here to `work` and nowhere else.
+@derive(std.Json)
+struct Hard { password: str, secret: Option<str>, checks: bool }
+
+priv fn Ask.hard(a: Ask, password: str, secret: Option<str>, checks: bool) -> str needs { std.sys.Random } fails { bs.route.Failed } {
+    let of = "$WORK${std.json.encode(Hard { password: password.clone(), secret: secret.clone(), checks })}"
+    let .Some(all) = a.worked else { return work(of)? }
+    for x in all { if x.of == of { return x.said.clone() } }
+    if all.len() >= RUNS { return work(of)? }
+    fail bs.route.Failed { say: "a password is to be worked out first", far: of }
+}
+
+pub fn is_work(far: str) -> bool { far.starts_with(WORK) }
+
+pub fn work(far: str) -> str needs { std.sys.Random } fails { bs.route.Failed } {
+    let h = try { std.json.decode<Hard>(far[WORK.len()..far.len()])? } catch { _ => fail bs.route.Failed { say: "this password cannot be read", again: false } }
+    if h.checks { if matches(h.password, h.secret) { "yes" } else { "no" } } else { secret(h.password)? }
+}
+
+/// `secret` and `matches` as a route has them. One password twice in a request is one secret.
+pub fn Ask.secret(a: Ask, password: str) -> str needs { std.sys.Random } fails { bs.route.Failed } { a.hard(password, Option<str>.None, false)? }
+pub fn Ask.matches(a: Ask, password: str, secret: Option<str>) -> bool needs { std.sys.Random } fails { bs.route.Failed } { a.hard(password, secret, true)? == "yes" }
 
 /// A password as it is kept: `$$argon2id$$…`, as other programs write it too.
 pub fn secret(password: str) -> str needs { std.sys.Random } fails { bs.route.Failed } {
