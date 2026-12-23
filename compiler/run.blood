@@ -22,7 +22,7 @@ priv fn cache() -> str needs { std.sys.Env } fails { bs.Problem } {
     "$home/.cache/bloodscript"
 }
 
-/// The prelude and the page runtime, beside this program's own source.
+/// The prelude and the runtimes, beside this program's own source.
 fn home() -> str needs { std.sys.Env, std.sys.Process } {
     if std.sys.Env.var("BLOODSCRIPT_HOME") is .Some(set) { return set }
     "${bs.folder(std.sys.Process.self_path() ?? "")}.."
@@ -37,7 +37,7 @@ fn blood() -> str needs { std.sys.Env, std.sys.Fs } {
 /// One of the files a script is built from.
 priv struct Part { name: str, text: str }
 
-priv fn gather_parts(x: Script, file: str, home: str) -> Vec<Part> needs { std.sys.Fs } fails { bs.Problem } {
+priv fn gather_parts(all: Vec<bs.Dsl>, x: Script, file: str, home: str) -> Vec<Part> needs { std.sys.Fs } fails { bs.Problem } {
     let parts: Vec<Part> = [
         Part { name: "decls.blood", text: x.decls.clone() },
         Part { name: "body.blood", text: x.body.clone() },
@@ -51,22 +51,21 @@ priv fn gather_parts(x: Script, file: str, home: str) -> Vec<Part> needs { std.s
             parts.push(Part { name: "${bs.stem(path)}.lib.blood", text: src })
         } else if bs.is_source(path) {
             if !(std.sys.Fs.exists(path) ?? false) { fail bs.Problem { at: one.at, say: "cannot read ${one.path}" } }
-            let _ = try { files.read(path)? } catch { bs.Wrong { say } => fail bs.Problem { at: one.at, say } }
+            let _ = try { files.read(all, path)? } catch { bs.Wrong { say } => fail bs.Problem { at: one.at, say } }
             for x in files.done {
                 if bs.blood_of(x).contains("bs.data.") { fail bs.Problem { at: one.at, say: "a script has no database, and ${x.file} needs one: that is for an app, as `bs new` makes" } }
             }
         } else {
-            fail bs.Problem { at: one.at, say: "a script imports `.blood` files and those of the languages here:${bs.KINDS}" }
+            fail bs.Problem { at: one.at, say: "a script imports `.blood` files and those of the languages here:${bs.names_of(all)}" }
         }
     }
-    let paged = false
+    let whole = ""
     for one in files.done {
         let text = bs.blood_of(one)
-        // Rules call on it too, to count and trim.
-        if text.contains("bs.page.") { paged = true }
-        parts.push(Part { name: "${one.name}.${one.kind}.blood", text })
+        whole.push(text)
+        parts.push(Part { name: bs.blood_file(one), text })
     }
-    if paged { parts.push(Part { name: "bs_page.blood", text: text_of("$home/runtime/page.blood")? }) }
+    for one in bs.runtimes(all, whole) { parts.push(Part { name: "bs_${one.name}.blood", text: text_of(bs.joined("$home/runtime/", one.file))? }) }
     parts
 }
 
@@ -88,9 +87,9 @@ priv fn key_of(parts: Vec<Part>) -> str {
 }
 
 /// The program a script is, built now if it never was.
-pub fn built(file: str, src: str) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { bs.Problem, Refused } {
+pub fn built(all: Vec<bs.Dsl>, file: str, src: str) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { bs.Problem, Refused } {
     let x = Script.read(src)?
-    let parts = gather_parts(x, file, home())?
+    let parts = gather_parts(all, x, file, home())?
     let base = cache()?
     let key = key_of(parts)
     let program = "$base/$key"

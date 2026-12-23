@@ -1,0 +1,28 @@
+/// `write WORD as blood { … }`: a source in a language of one's own, written as Blood by that language's templates.
+///
+/// The types and functions of the source are typed and written as any source's are. What the templates write around
+/// them is Blood already, and Blood is what types it: each line is marked with the line of the source it is for, so
+/// what Blood says of it is said there.
+namespace bs
+
+/// `known` is what the source imports and what else it was already written as; its own types and functions are
+/// written here only when this comes `first`.
+pub fn native(lang: Language, tree: Tree, name: str, path: str, known: Vec<bs.code.Brought>, first: bool) -> bs.code.Brought fails { Problem } {
+    let shared = tree.clone()
+    shared.top = [n for n in tree.top if first && tree.nodes[n].rule >= lang.own]
+    let code = bs.code.Code.begin(lang, shared, known, [])?
+    code.functions()?
+    code.bodies()?
+    let w = lang.written_native(tree, code)?
+    let said = code.opening(name, path)
+    let at: u64 = 0
+    for line in w.text.split("\n") {
+        let from = at + line.len() - line.trim_start().len()
+        if !line.trim().is_empty() {
+            let here = if origin(w.from, from) is .Some(o) { o.src } else { 0 }
+            said.push("//# ${line_of(tree.src, here)}\n$line\n")
+        }
+        at += line.len() + 1
+    }
+    bs.code.Brought { file: path.clone(), name: name.clone(), kind: BLOOD, code, said }
+}

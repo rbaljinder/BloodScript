@@ -1,11 +1,11 @@
-/// Checked expressions, types and functions as Blood: what every writer here builds on.
+/// Checked expressions, types and functions as Blood: what every language's writer builds on.
 namespace bs.code
 
 /// How Blood reads one value out: borrowed where it stands, or a copy its reader keeps.
 @derive(Copy, Eq)
-enum Hold { Lent, Kept }
+pub enum Hold { Lent, Kept }
 
-fn text_literal(s: str) -> str {
+pub fn text_literal(s: str) -> str {
     let out = std.bytes.Bytes.new()
     out.push_byte('"')
     for i in 0..s.len() {
@@ -29,7 +29,7 @@ fn text_literal(s: str) -> str {
     out.to_str() ?? "\"\""
 }
 
-fn Code.blood_ty(p: Code, t: u64) -> str {
+pub fn Code.blood_ty(p: Code, t: u64) -> str {
     match p.tys[t] {
         .Text | .Secret => "str",
         .Int => "i64",
@@ -42,12 +42,12 @@ fn Code.blood_ty(p: Code, t: u64) -> str {
     }
 }
 
-fn Code.plain(p: Code, t: u64) -> bool { p.tys[t] is .Int | .Num | .Bool }
+pub fn Code.plain(p: Code, t: u64) -> bool { p.tys[t] is .Int | .Num | .Bool }
 
-fn Code.literal(p: Code, e: u64) -> str { bs.unescape(p.tree.text(p.tree.exps[e].at)) }
+pub fn Code.literal(p: Code, e: u64) -> str { bs.unescape(p.tree.text(p.tree.exps[e].at)) }
 
 /// An expression as a Blood value.
-fn Code.value(p: Code, e: u64, hold: Hold) -> str {
+pub fn Code.value(p: Code, e: u64, hold: Hold) -> str {
     let x = p.tree.exps[e]
     match x.ex {
         .Yes => "true",
@@ -96,10 +96,10 @@ fn Code.value(p: Code, e: u64, hold: Hold) -> str {
         .Call { first, count } => {
             let name = p.tree.text(x.at)
             let args: Vec<str> = []
-            if name == "len" && p.ty[p.tree.ids[first]] == TEXT { return "bs.page.length(${p.value(p.tree.ids[first], .Lent)})" }
+            if name == "len" && p.ty[p.tree.ids[first]] == TEXT { return "bs.text.length(${p.value(p.tree.ids[first], .Lent)})" }
             if name == "len" { return "${p.value(p.tree.ids[first], .Lent)}.len().to_i64()" }
             if name == "fixed" {
-                return "bs.page.fixed(${p.give(p.tree.ids[first], NUM, .Lent)}, ${p.tree.text(p.tree.exps[p.tree.ids[first + 1]].at)}u64)"
+                return "bs.text.fixed(${p.give(p.tree.ids[first], NUM, .Lent)}, ${p.tree.text(p.tree.exps[p.tree.ids[first + 1]].at)}u64)"
             }
             if name == "has" || name == "starts" {
                 return "${p.value(p.tree.ids[first], .Lent)}.${if name == "has" { "contains" } else { "starts_with" }}(${p.value(p.tree.ids[first + 1], .Lent)})"
@@ -109,15 +109,15 @@ fn Code.value(p: Code, e: u64, hold: Hold) -> str {
                 let want = if p.func(name) is .Some(f) { p.funcs[f].params[i].ty } else { p.ty[y] }
                 args.push(p.give(y, want, .Lent))
             }
-            let called = if name == "join" { "std.text.join" } else if name == "group" { "bs.page.group" } else if name == "trim" { "bs.page.trim" } else { blood_name(name) }
+            let called = if name == "join" { "std.text.join" } else if name == "group" { "bs.text.group" } else if name == "trim" { "bs.text.trim" } else { blood_name(name) }
             if p.func(name) is .Some(f) && !p.funcs[f].path.is_empty() { called = p.funcs[f].path.clone() }
-            let acts = if p.func(name) is .Some(f) { p.funcs[f].acts } else { false }
+            let acts = if p.func(name) is .Some(f) { p.funcs[f].acts() } else { false }
             "$called(${std.text.join(args, ", ")})${if acts { "?" } else { "" }}"
         }
     }
 }
 
-fn Code.two(p: Code, e: u64, op: bs.Op, a: u64, b: u64) -> str {
+priv fn Code.two(p: Code, e: u64, op: bs.Op, a: u64, b: u64) -> str {
     match op {
         .And | .Or => "(${p.condition_of(a)} ${op.sign()} ${p.condition_of(b)})",
         .Else => "(if ${p.value(a, .Lent)} is .Some(some${a}_) { some${a}_${if p.plain(p.ty[e]) { "" } else { ".clone()" }} } else { ${p.give(b, p.ty[e], .Kept)} })",
@@ -129,7 +129,7 @@ fn Code.two(p: Code, e: u64, op: bs.Op, a: u64, b: u64) -> str {
 }
 
 /// A value where `want` is asked for: an int given as a number, a value given as one that may be missing.
-fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
+pub fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
     let have = p.ty[e]
     if have == want { return p.value(e, hold) }
     if want == NUM { return "(${p.value(e, .Lent)}).to_f64()" }
@@ -145,22 +145,22 @@ fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
     ".Some(${p.give(e, p.base(want), .Kept)})"
 }
 
-fn Code.as_text(p: Code, e: u64) -> str {
+pub fn Code.as_text(p: Code, e: u64) -> str {
     let v = p.value(e, .Lent)
-    if p.ty[e] == INT { "\"$${$v}\"" } else if p.ty[e] == NUM { "bs.page.num($v)" } else { v }
+    if p.ty[e] == INT { "\"$${$v}\"" } else if p.ty[e] == NUM { "bs.text.num($v)" } else { v }
 }
 
 /// A condition as a bool.
-fn Code.condition_of(p: Code, e: u64) -> str {
+pub fn Code.condition_of(p: Code, e: u64) -> str {
     if p.is_maybe(p.ty[e]) { "${p.value(e, .Lent)}.is_some()" } else { p.value(e, .Lent) }
 }
 
 /// A condition as an `if` asks it, binding the value it shows is there.
-fn Code.when(p: Code, e: u64) -> str {
+pub fn Code.when(p: Code, e: u64) -> str {
     if p.bound[e].is_empty() { p.condition_of(e) } else { "${p.value(e, .Lent)} is .Some(${p.bound[e]})" }
 }
 
-fn Code.blood_params(p: Code, params: Vec<Field>) -> str {
+pub fn Code.blood_params(p: Code, params: Vec<Field>) -> str {
     let out: Vec<str> = []
     for x in params {
         if p.base(x.ty) != ACTION { out.push("${blood_name(x.name)}: ${p.blood_ty(x.ty)}") }
@@ -168,17 +168,21 @@ fn Code.blood_params(p: Code, params: Vec<Field>) -> str {
     std.text.join(out, ", ")
 }
 
-fn blood_field(name: str, ty: str) -> str {
+pub fn blood_field(name: str, ty: str) -> str {
     let spelled = blood_name(name)
     "    ${if spelled == name { "" } else { "@std.Json(rename: \"$name\") " }}pub $spelled: $ty,\n"
 }
 
+/// The top of a file's Blood: its namespace, and the types and functions written in it.
+pub fn Code.opening(p: Code, space: str, file: str) -> str {
+    "/// Written by BloodScript from $file. Edit that, not this.\nnamespace $space\n${p.blood_shared()}"
+}
 
 /// The types and one-expression functions written in this file.
 pub fn Code.blood_shared(p: Code) -> str {
     let out = ""
     for r in p.records {
-        if !r.path.is_empty() { continue }
+        if r.hidden || !r.path.is_empty() { continue }
         out.push("\n${p.mark(r.at)}@derive(std.Json)\npub struct ${r.name} {\n")
         for f in r.fields { out.push(blood_field(f.name, p.blood_ty(f.ty))) }
         out.push("}\n")
@@ -188,4 +192,74 @@ pub fn Code.blood_shared(p: Code) -> str {
         out.push("\n${p.mark(f.at)}pub fn ${blood_name(f.name)}(${p.blood_params(f.params)}) -> ${p.blood_ty(f.result)} {\n    ${p.give(f.value, f.result, .Kept)}\n}\n")
     }
     out
+}
+
+// ── For a template that writes Blood ────────────────────────────────────────
+
+/// A type as it was written, in Blood.
+pub fn Code.type_text(p: Code, id: u64) -> str fails { bs.Problem } {
+    match p.tree.types[id] {
+        .Named(s) => match p.named(s)? {
+            .Action => fail wrong(s.a, "an action is a browser's, and Blood has none"),
+            .Record(r) => if p.records[r].path.is_empty() { p.records[r].name.clone() } else { p.records[r].path.clone() },
+            t => p.blood_ty(p.tys.find_index({ x => x == t }) ?? TEXT),
+        },
+        .List(of) => "Vec<${p.type_text(of)?}>",
+        .Maybe(of) => "Option<${p.type_text(of)?}>",
+    }
+}
+
+/// A value as it was written, in Blood, its names left for Blood to know: they are the template's. It means what it
+/// would anywhere here, so `/` gives a number and `len` counts characters. In a text it is a hole, and a text its own words.
+pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem } {
+    let x = p.tree.exps[e]
+    if quoted {
+        if x.ex is .Lit {
+            let s = text_literal(p.literal(e))
+            return s[1..s.len() - 1].clone()
+        }
+        return "$${bs.text.said(${p.unchecked(e, false)?})}"
+    }
+    match x.ex {
+        .Yes => "true",
+        .No => "false",
+        .Int => "${p.tree.text(x.at)}i64",
+        .Num => "${p.tree.text(x.at)}f64",
+        .Lit => text_literal(p.literal(e)),
+        .Name => blood_name(p.tree.text(x.at)),
+        .Field { of, name } => "${p.unchecked(of, false)?}.${blood_name(p.tree.text(name))}",
+        .Say { first, count } => {
+            let out = "\""
+            for i in 0..count { out.push(p.unchecked(p.tree.ids[first + i], true)?) }
+            "$out\""
+        }
+        .Not(of) => "(!${p.unchecked(of, false)?})",
+        .Minus(of) => "(-${p.unchecked(of, false)?})",
+        .Pick { when, yes, no } => "(if ${p.unchecked(when, false)?} { ${p.unchecked(yes, false)?} } else { ${p.unchecked(no, false)?} })",
+        .Two { op, a, b } => {
+            let left = p.unchecked(a, false)?
+            let right = p.unchecked(b, false)?
+            if op == .Div { "(bs.text.number($left) / bs.text.number($right))" } else if op == .Else { "($left.clone() ?? $right)" } else { "($left ${op.sign()} $right)" }
+        }
+        .Call { first, count } => {
+            let name = p.tree.text(x.at)
+            let args: Vec<str> = []
+            for i in 0..count { args.push(p.unchecked(p.tree.ids[first + i], false)?) }
+            if is_builtin(name) {
+                if count != takes(name) { fail wrong(x.at.a, "`$name` takes ${takes(name)}, and this gives $count") }
+                return match name {
+                    "len" => "bs.text.count(${args[0]})",
+                    "fixed" => "bs.text.fixed(bs.text.number(${args[0]}), ${p.tree.text(p.tree.exps[p.tree.ids[first + 1]].at)}u64)",
+                    "has" => "${args[0]}.contains(${args[1]})",
+                    "starts" => "${args[0]}.starts_with(${args[1]})",
+                    "join" => "std.text.join(${args[0]}, ${args[1]})",
+                    _ => "bs.text.$name(${args[0]})",
+                }
+            }
+            let .Some(f) = p.func(name) else { fail p.no_function(x.at.a, name) }
+            if count != p.funcs[f].params.len() { fail wrong(x.at.a, "`$name` takes ${p.funcs[f].params.len()}, and this gives $count") }
+            "${if p.funcs[f].path.is_empty() { blood_name(name) } else { p.funcs[f].path.clone() }}(${std.text.join(args, ", ")})${if p.funcs[f].acts() { "?" } else { "" }}"
+        }
+        .Reach { .. } | .Make { .. } => fail wrong(x.at.a, "this is not written as Blood from here: put it in a `fn` of this file, and call that"),
+    }
 }

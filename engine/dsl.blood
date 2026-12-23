@@ -1,0 +1,68 @@
+/// What a language is to the engine. Those that come with BloodScript are told to it in these words, and so is
+/// anyone's: `compiler/languages.blood` is the list `bs` is built with, and nothing in the engine names one on it.
+namespace bs
+
+/// A language with Blood code of its own. One that needs none is a `.lang.bs` file instead (`write.blood`).
+pub struct Dsl {
+    /// What stands before `.bs` in the name of a file in it: `rules` for `carrier.rules.bs`.
+    name: str
+    /// Its words, as a `.lang.bs` file says them. A source starts at `top`, where the words every language shares
+    /// (`import`, `type`, `use`, `fn`) are too.
+    words: str
+    /// Types a source and writes it: the source, read and its shared types known; the namespace it is to have; and
+    /// its file's name. A mistake is an `Err`, at its place in the source.
+    compile: fn(move bs.code.Code, str, str) -> std.Result<bs.code.Made, Problem>
+    /// The Blood that what it writes stands on, copied into an app that comes to use it.
+    runtime: Vec<Runtime> = []
+    /// What every file of it has whatever is in the file, so that no language writes two that have the same.
+    always: Vec<str> = []
+    /// Names it keeps for itself, that nothing in a source of it may have.
+    kept: Vec<str> = []
+}
+
+/// Blood that generated code calls: `data` is the namespace `bs.data`, and is in an app once `bs.data.` is written there.
+pub struct Runtime {
+    name: str
+    /// Where it is: a path from the folder `runtime`, as `data/data.blood`, or a whole one.
+    file: str
+    /// The others it stands on itself, by name.
+    needs: Vec<str> = []
+    /// C beside it, from the same folder.
+    c: Vec<str> = []
+    asks: Option<Ask> = .None
+}
+
+/// What an app's `package.blood` has to have in it for a runtime, and what is said when it has not.
+pub struct Ask {
+    has: str
+    say: str
+    /// Only once Blood has refused the app and this is in what it said, when not empty.
+    after: str = ""
+}
+
+/// What the engine itself writes calls of, whatever the language.
+pub fn text_runtime() -> Runtime { Runtime { name: "text", file: "text/text.blood" } }
+
+/// Template writings may be in Blood itself, which is no language on a list.
+pub const BLOOD: str = "blood"
+
+pub fn dsl_of(all: Vec<Dsl>, name: str) -> Option<u64> { all.find_index({ d => d.name == name }) }
+
+/// Every name on the list, a space around each: ` page rules `.
+pub fn names_of(all: Vec<Dsl>) -> str { " ${std.text.join([d.name.clone() for d in all], " ")} " }
+
+/// The whole of a language's words, the shared ones first.
+pub fn Dsl.source(d: Dsl) -> str { "language ${d.name}\nstart top\n\n${bs.code.SHARED}\n${d.words}" }
+
+/// The runtimes that `text` calls and those they stand on, in the order of the list.
+pub fn runtimes(all: Vec<Dsl>, text: str) -> Vec<Runtime> {
+    let known: Vec<Runtime> = [text_runtime()]
+    for d in all { for r in d.runtime { if !known.any({ k => k.name == r.name }) { known.push(r.clone()) } } }
+    let used: Vec<str> = [k.name.clone() for k in known if text.contains("bs.${k.name}.")]
+    let i: u64 = 0
+    while i < used.len() {
+        if known.find({ k => k.name == used[i] }) is .Some(k) { for n in k.needs { if !used.contains(n) { used.push(n.clone()) } } }
+        i += 1
+    }
+    [k.clone() for k in known if used.contains(k.name)]
+}

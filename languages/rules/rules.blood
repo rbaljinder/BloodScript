@@ -2,9 +2,22 @@
 ///
 /// A set of rules is a pure function. It becomes an `if` for each rule, so it always ends and costs what
 /// the same code written by hand would, and a second function beside it answers which rule decided and why.
-namespace bs.code
+///
+/// It is a package of its own over what the engine offers to anyone's language, and a pattern for one.
+namespace bs.rules
 
-pub const RULES: str = """
+/// The language as the engine is told it.
+pub fn language() -> bs.Dsl { bs.Dsl { name: "rules", words: WORDS, compile: made } }
+
+fn made(move p: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
+    try {
+        read(mut p)?
+        let blood = blood(p, space, file)
+        bs.code.Made { code: p, blood }
+    }
+}
+
+const WORDS: str = """
     // Rules over the facts they are given. `first` answers with the first that holds; `all`, with every one, as a list.
     top rules = name:name params:params "->" result:type pick:name body:{rule}
 
@@ -18,7 +31,7 @@ pub const RULES: str = """
 /// `carrier_why` answers with a `CarrierWhy`.
 fn why_type(name: str) -> str { "${bs.upper(name)}Why" }
 
-pub fn Code.rules(mut p: Code) fails { bs.Problem } {
+fn read(mut p: bs.code.Code) fails { bs.Problem } {
     p.functions()?
     let texts = p.tree.top.clone()
     for n in texts {
@@ -29,21 +42,21 @@ pub fn Code.rules(mut p: Code) fails { bs.Problem } {
         let .Name(pick) = p.slot(n, 3) else { continue }
         let name = p.tree.text(s)
         let how = p.tree.text(pick)
-        if how != "first" && how != "all" { fail wrong(pick.a, "rules answer with the `first` that holds or with `all`, not `$how`${bs.near(how, ["first", "all"])}") }
+        if how != "first" && how != "all" { fail bs.code.wrong(pick.a, "rules answer with the `first` that holds or with `all`, not `$how`${bs.near(how, ["first", "all"])}") }
         let params = p.fields_of(first, count)?
         let result = p.type_of(t)?
         let of = result
         if how == "all" {
-            let .List(x) = p.tys[result] else { fail wrong(pick.a, "`all` answers with a list: write `-> [${p.ty_name(result)}] all`") }
+            let .List(x) = p.tys[result] else { fail bs.code.wrong(pick.a, "`all` answers with a list: write `-> [${p.ty_name(result)}] all`") }
             of = x
         }
-        if p.base(of) == ACTION { fail wrong(s.a, "rules answer with no action") }
-        p.add_func(s, Func { name: name.clone(), params: params.clone(), result, written: true })?
-        for r in p.records { if r.name == why_type(name) { fail wrong(s.a, "`${r.name}` is what says why `$name` decided, and is already a type") } }
-        p.records.push(Record { name: why_type(name), path: "", at: s.a, fields: [Field { name: "answer", ty: of }, Field { name: "rule", ty: INT }, Field { name: "because", ty: TEXT }] })
+        if p.base(of) == bs.code.ACTION { fail bs.code.wrong(s.a, "rules answer with no action") }
+        p.add_func(s, bs.code.Func { name: name.clone(), params: params.clone(), result, written: true })?
+        for r in p.records { if r.name == why_type(name) { fail bs.code.wrong(s.a, "`${r.name}` is what says why `$name` decided, and is already a type") } }
+        p.records.push(bs.code.Record { name: why_type(name), path: "", at: s.a, fields: [bs.code.Field { name: "answer", ty: of }, bs.code.Field { name: "rule", ty: bs.code.INT }, bs.code.Field { name: "because", ty: bs.code.TEXT }] })
         let why = p.intern(.Record(p.records.len() - 1))
         if how == "all" { why = p.intern(.List(why)) }
-        p.add_func(s, Func { name: "${name}_why", params, result: why, written: true })?
+        p.add_func(s, bs.code.Func { name: "${name}_why", params, result: why, written: true })?
     }
     p.bodies()?
     for n in texts {
@@ -60,7 +73,7 @@ pub fn Code.rules(mut p: Code) fails { bs.Problem } {
         for i in 0..count {
             let r = p.tree.ids[first + i]
             let at = p.tree.nodes[r].word.a
-            if closed { fail wrong(at, "nothing is reached after `otherwise`") }
+            if closed { fail bs.code.wrong(at, "nothing is reached after `otherwise`") }
             let inner = scope.clone()
             let from: u64 = 0
             if p.word(r) == "when" {
@@ -70,7 +83,7 @@ pub fn Code.rules(mut p: Code) fails { bs.Problem } {
                 inner = p.known(test_, scope)
                 from = 1
             } else {
-                if all { fail wrong(at, "`all` answers with an empty list when nothing holds, so it takes no `otherwise`") }
+                if all { fail bs.code.wrong(at, "`all` answers with an empty list when nothing holds, so it takes no `otherwise`") }
                 closed = true
             }
             let answer = p.exp_slot(r, from)
@@ -78,27 +91,27 @@ pub fn Code.rules(mut p: Code) fails { bs.Problem } {
             p.fits(answer, of)?
             if p.slot(r, from + 1) is .Exp(why) {
                 p.check(why, inner)?
-                p.fits(why, TEXT)?
+                p.fits(why, bs.code.TEXT)?
             }
         }
-        if !all && !closed { fail wrong(s.a, "`${p.tree.text(s)}` has no answer when no rule holds: end it with `otherwise`") }
+        if !all && !closed { fail bs.code.wrong(s.a, "`${p.tree.text(s)}` has no answer when no rule holds: end it with `otherwise`") }
     }
 }
 
-pub fn Code.rules_blood(p: Code, space: str, file: str) -> str {
-    let out = "/// Written by BloodScript from $file. Edit that, not this.\nnamespace $space\n${p.blood_shared()}"
+fn blood(p: bs.code.Code, space: str, file: str) -> str {
+    let out = p.opening(space, file)
     for n in p.tree.top {
         if p.word(n) != "rules" { continue }
         let .Name(s) = p.slot(n, 0) else { continue }
         let .Some(f) = p.func(p.tree.text(s)) else { continue }
-        p.rules_fn(mut out, n, f, false)
-        p.rules_fn(mut out, n, f + 1, true)
+        write(p, mut out, n, f, false)
+        write(p, mut out, n, f + 1, true)
     }
     out
 }
 
 /// The set as a function: its answer alone, or with which rule gave it and why.
-fn Code.rules_fn(p: Code, mut out: str, n: u64, f: u64, why: bool) {
+fn write(p: bs.code.Code, mut out: str, n: u64, f: u64, why: bool) {
     let fun = p.funcs[f]
     let .Nodes { first, count } = p.slot(n, 4) else { return }
     let of = p.funcs[if why { f - 1 } else { f }].result
@@ -107,7 +120,7 @@ fn Code.rules_fn(p: Code, mut out: str, n: u64, f: u64, why: bool) {
         all = true
         of = x
     }
-    out.push("\n${p.mark(fun.at)}pub fn ${blood_name(fun.name)}(${p.blood_params(fun.params)}) -> ${p.blood_ty(fun.result)} {\n")
+    out.push("\n${p.mark(fun.at)}pub fn ${bs.code.blood_name(fun.name)}(${p.blood_params(fun.params)}) -> ${p.blood_ty(fun.result)} {\n")
     if all { out.push("    let all_: ${p.blood_ty(fun.result)} = []\n") }
     for i in 0..count {
         let r = p.tree.ids[first + i]

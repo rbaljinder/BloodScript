@@ -1,4 +1,4 @@
-/// What a language of your own means: for each of its words, what it writes in a language that is here.
+/// What a language of your own means: for each of its words, what it writes in another language, or in Blood.
 ///
 ///     write form as page {
 ///       component $Name(it: $Name) {
@@ -9,10 +9,8 @@
 /// `$name` is a slot of the word, and `$Name` the same with a capital. A source in the language is written out
 /// this way and then read as any page or model is, so it is typed by the same checks, and nothing is run to
 /// build it. Each piece keeps where it came from, so a mistake is placed in the source that was written.
+/// `write form as blood { … }` is the same, and what is written is Blood (`native.blood`).
 namespace bs
-
-/// The languages a language can write.
-pub const TARGETS: str = " rules page model route "
 
 pub struct Writing { word: str, rule: u64, kind: str, at: u64, bits: Vec<Bit> }
 
@@ -35,17 +33,21 @@ pub enum Bit {
 // ── Reading ─────────────────────────────────────────────────────────────────
 
 /// The end of the block that opens at `at`, reading over texts and comments.
-priv fn block_end(src: str, at: u64) -> u64 fails { Problem } {
+priv fn block_end(src: str, at: u64, native: bool) -> u64 fails { Problem } {
     let depth: u64 = 0
     let i = at
     while i < src.len() {
         let c = src.byte(i)
         if c == '"' {
-            i = text_end(src, i)?
+            i = if native { native_end(src, i) } else { text_end(src, i)? }
             continue
         }
         if c == '/' && i + 1 < src.len() && src.byte(i + 1) == '/' {
             while i < src.len() && src.byte(i) != '\n' { i += 1 }
+            continue
+        }
+        if c == '\'' {
+            i = char_end(src, i, i + 1)
             continue
         }
         if c == '{' { depth += 1 }
@@ -58,6 +60,29 @@ priv fn block_end(src: str, at: u64) -> u64 fails { Problem } {
     fail Problem { at, say: "this { has no closing }" }
 }
 
+/// Past a text of Blood, where a `{` opens a hole only after a `$`.
+priv fn native_end(src: str, at: u64) -> u64 {
+    let i = at + 1
+    let depth: u64 = 0
+    while i < src.len() {
+        let c = src.byte(i)
+        if c == '\\' { i += 1 } else if c == '{' && (depth > 0 || src.byte(i - 1) == '$') { depth += 1 } else if c == '}' && depth > 0 { depth -= 1 } else if c == '"' {
+            if depth == 0 { return i + 1 }
+            i = native_end(src, i)
+            continue
+        }
+        i += 1
+    }
+    i
+}
+
+/// Past a character of Blood, `'{'` or `'\\''`, which opens and closes nothing; `none` when there is none at `at`.
+fn char_end(src: str, at: u64, none: u64) -> u64 {
+    if src.byte(at) != '\'' { return none }
+    let n: u64 = if at + 1 < src.len() && src.byte(at + 1) == '\\' { 3 } else { 2 }
+    if at + n < src.len() && src.byte(at + n) == '\'' { at + n + 1 } else { none }
+}
+
 /// Takes `write WORD as KIND {…}` out of a language's source, and leaves blank lines so the rest stands where it did.
 priv fn take_writings(src: str) -> (str, Vec<(u64, u64, u64)>) fails { Problem } {
     let rest = std.bytes.Bytes.new()
@@ -68,7 +93,7 @@ priv fn take_writings(src: str) -> (str, Vec<(u64, u64, u64)>) fails { Problem }
         // A group may be called `write` too, and its words have a `=` where this has `as`.
         if src[at..end].starts_with("write ") && src[at..end].contains(" as ") && src[at..end].contains("{") {
             let open = src.find_from("{", at) ?? end
-            let past = block_end(src, open)?
+            let past = block_end(src, open, src[at..open].trim_end().ends_with(" $BLOOD"))?
             found.push((at, open, past))
             for i in at..past { rest.push_byte(if src.byte(i) == '\n' { '\n' } else { ' ' }) }
             at = past
@@ -85,7 +110,7 @@ priv struct Around { rules: Vec<u64>, sure: Vec<(u64, u64)> = [] }
 
 priv struct Reader { src: str, at: u64, end: u64, kind: str, needs: Vec<(str, str, u64)> = [] }
 
-priv fn read_writings(mut lang: Language, src: str, found: Vec<(u64, u64, u64)>) fails { Problem } {
+priv fn read_writings(mut lang: Language, src: str, found: Vec<(u64, u64, u64)>, all: Vec<Dsl>) fails { Problem } {
     let needs: Vec<(str, str, u64)> = []
     for f in found {
         let toks = lex(src, f.0, f.1)?
@@ -94,7 +119,7 @@ priv fn read_writings(mut lang: Language, src: str, found: Vec<(u64, u64, u64)>)
         if said.len() != 5 || said[2] != "as" { fail Problem { at: f.0, say: "what a word writes is said as `write WORD as KIND { … }`" } }
         let word = said[1].clone()
         let kind = said[3].clone()
-        if !TARGETS.contains(" $kind ") { fail Problem { at: toks[3].at.a, say: "a language writes one of ${TARGETS.trim()}, not `$kind`" } }
+        if !all.is_empty() && kind != BLOOD && dsl_of(all, kind).is_none() { fail Problem { at: toks[3].at.a, say: "a language writes one of${names_of(all)}$BLOOD, not `$kind`" } }
         let rule = lang.only(word, "", toks[1].at.a)?
         for w in lang.writes { if w.rule == rule && w.kind == kind { fail Problem { at: f.0, say: "`$word` already writes $kind" } } }
         let r = Reader { src: src.clone(), at: f.1 + 1, end: f.2 - 1, kind: kind.clone() }
@@ -113,7 +138,12 @@ priv fn read_writings(mut lang: Language, src: str, found: Vec<(u64, u64, u64)>)
     if !lang.writes.is_empty() {
         let kinds: Vec<str> = [w.kind.clone() for w in lang.writes if lang.rules[w.rule].group == lang.start]
         if kinds.is_empty() { fail Problem { at: found[0].0, say: "nothing says what a word of `${lang.start}` writes, and that is where a source starts" } }
-        if kinds.contains("model") && kinds.contains("route") { fail Problem { at: found[0].0, say: "a language writes a model or routes, not both: each has a `prepare` of its own" } }
+        for i in 0..all.len() {
+            for j in 0..i {
+                if !kinds.contains(all[i].name) || !kinds.contains(all[j].name) { continue }
+                for x in all[i].always { if all[j].always.contains(x) { fail Problem { at: found[0].0, say: "a language writes a ${all[j].name} or ${all[i].name}, not both: each has a `$x` of its own" } } }
+            }
+        }
     }
 }
 
@@ -146,7 +176,7 @@ priv fn Reader.lit(mut r: Reader, mark: str) -> bool {
 priv fn Reader.block(mut r: Reader, lang: Language, around: Around) -> Vec<Bit> fails { Problem } {
     r.space()
     if r.at >= r.end || r.src.byte(r.at) != '{' { fail Problem { at: r.at, say: "expected a { here" } }
-    let past = block_end(r.src, r.at)?
+    let past = block_end(r.src, r.at, r.kind == BLOOD)?
     let inner = Reader { src: r.src.clone(), at: r.at + 1, end: past - 1, kind: r.kind.clone() }
     let mine = Around { rules: around.rules.clone(), sure: around.sure.clone() }
     let out = inner.bits(lang, mut mine)?
@@ -181,11 +211,25 @@ priv fn Reader.bits(mut r: Reader, lang: Language, mut around: Around) -> Vec<Bi
             from = r.at
             continue
         }
+        if c == '\'' && !in_text {
+            r.at = char_end(r.src, r.at, r.at + 1)
+            continue
+        }
         if c == '"' { if in_text { let _ = (try deep.pop()).ok() } else { deep.push(1) } }
-        if c == '{' { deep.push(2) }
+        if c == '{' && (!in_text || r.kind != BLOOD || r.src.byte(r.at - 1) == '$') { deep.push(2) }
         if c == '}' && !in_text { let _ = (try deep.pop()).ok() }
+        if c == '"' && r.kind == BLOOD && r.src[r.at..r.end].starts_with("\"\"\"") {
+            fail Problem { at: r.at, say: "a text over several lines would not stay on them: write it as one, with `\\n`" }
+        }
         if c != '$' {
             r.at += 1
+            continue
+        }
+        if r.kind == BLOOD && r.at + 1 < r.end && r.src.byte(r.at + 1) == '$' {
+            // Blood has holes of its own, whose `$` is written twice.
+            out.push(.Plain { text: r.src[from..r.at + 1].clone(), at: from })
+            r.at += 2
+            from = r.at
             continue
         }
         if r.at > from { out.push(.Plain { text: r.src[from..r.at].clone(), at: from }) }
@@ -350,7 +394,9 @@ priv fn tight(s: str) -> str { s.replace(" ", "").replace("\n", "") }
 @derive(Copy)
 pub struct From { at: u64, src: u64, exact: bool, by: u64 }
 
-pub struct Written { kind: str, text: str, from: Vec<From> }
+/// `code` is there when what is written is Blood: the source's types and functions, which its values are spelled by.
+/// `wrong` is the first thing that had no spelling.
+pub struct Written { kind: str, text: str, from: Vec<From>, code: Option<bs.code.Code> = .None, wrong: Option<Problem> = .None }
 
 priv fn Written.keep(mut w: Written, t: Tree, a: u64, b: u64) {
     w.from.push(From { at: w.text.len(), src: a, exact: true, by: 0 })
@@ -388,6 +434,26 @@ pub fn Language.written(lang: Language, t: Tree) -> Vec<Written> {
     out
 }
 
+/// The same as Blood, without the source's own types and functions.
+pub fn Language.written_native(lang: Language, t: Tree, code: bs.code.Code) -> Written fails { Problem } {
+    let out = Written { kind: BLOOD, text: "", from: [], code: .Some(code.clone()) }
+    for id in t.top {
+        if t.nodes[id].rule >= lang.own { continue }
+        t.write_node(lang, id, [], mut out)
+        out.add("\n", t.nodes[id].word.a, 0)
+    }
+    if out.wrong is .Some(p) { fail p.clone() }
+    out
+}
+
+/// Adds what `said` came to, or keeps what was wrong with it.
+priv fn Written.spell(mut w: Written, said: std.Result<str, Problem>, src: u64, by: u64) {
+    match said {
+        .Ok(s) => w.add(s, src, by),
+        .Err(e) => if w.wrong.is_none() { w.wrong = .Some(Problem { at: if e.at == 0 { src } else { e.at }, say: e.say.clone() }) },
+    }
+}
+
 priv fn Tree.write_node(t: Tree, lang: Language, id: u64, above: Vec<u64>, mut w: Written) {
     for x in lang.writes {
         if x.rule != t.nodes[id].rule || x.kind != w.kind { continue }
@@ -409,17 +475,26 @@ priv fn Tree.write(t: Tree, lang: Language, bits: Vec<Bit>, nodes: Vec<u64>, mut
             }
             .Slot { of, big, quoted, part } => match t.held(nodes, of) {
                 .Name(s) => if big { w.add(upper(t.text(s)), s.a, of.at) } else { w.keep(t, s.a, s.b) },
-                .Exp(e) => if part { w.add(t.as_name(e), t.exps[e].at.a, of.at) } else if quoted { t.write_quoted(e, of.at, mut w) } else { t.write_exp(e, of.at, mut w) },
+                .Exp(e) => if part { w.add(t.as_name(e), t.exps[e].at.a, of.at) } else if w.code is .Some(c) {
+                    let said = try c.unchecked(e, quoted)
+                    w.spell(said, t.exps[e].at.a, of.at)
+                } else if quoted { t.write_quoted(e, of.at, mut w) } else { t.write_exp(e, of.at, mut w) },
                 .Type(y) => t.write_type(y, here, of.at, mut w),
                 .Params { first, count } => for i in 0..count {
                     let x = t.params[first + i]
                     if i > 0 { w.add(", ", here, of.at) }
-                    w.keep(t, x.name.a, x.name.b)
+                    if w.code.is_some() { w.add(bs.code.blood_name(t.text(x.name)), x.name.a, of.at) } else { w.keep(t, x.name.a, x.name.b) }
                     w.add(": ", here, of.at)
                     t.write_type(x.of, x.name.a, of.at, mut w)
                 },
                 .Attrs { first, count } => for i in 0..count {
                     let x = t.attrs[first + i]
+                    if w.code is .Some(c) {
+                        let said = try c.unchecked(x.value, false)
+                        w.add("${if i > 0 { ", " } else { "" }}${bs.code.blood_name(t.text(x.name))}: ", x.name.a, of.at)
+                        w.spell(said, t.exps[x.value].at.a, of.at)
+                        continue
+                    }
                     if i > 0 { w.add(" ", here, of.at) }
                     w.keep(t, x.name.a, x.name.b)
                     w.add("=", here, of.at)
@@ -471,6 +546,11 @@ priv fn Tree.write(t: Tree, lang: Language, bits: Vec<Bit>, nodes: Vec<u64>, mut
 }
 
 priv fn Tree.write_type(t: Tree, y: u64, here: u64, by: u64, mut w: Written) {
+    if w.code is .Some(c) {
+        let said = try c.type_text(y)
+        w.spell(said, here, by)
+        return
+    }
     match t.types[y] {
         .Named(s) => w.keep(t, s.a, s.b),
         .List(of) => {

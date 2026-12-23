@@ -1,0 +1,7 @@
+/// BloodScript's engine: reads a language's words, a source in them, the types and expressions every language shares,
+/// and writes them as Blood. It names no language: each is handed to it as a `bs.Dsl` (`dsl.blood`).
+Package {
+    name: "bloodscript-engine"
+    src: "."
+    caps: []
+}

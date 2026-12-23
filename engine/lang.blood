@@ -116,8 +116,8 @@ pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writi
 
 pub fn Tree.text(t: Tree, s: Span) -> str { t.src[s.a..s.b].clone() }
 
-priv fn letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' }
-priv fn digit(c: u8) -> bool { c >= '0' && c <= '9' }
+fn letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' }
+fn digit(c: u8) -> bool { c >= '0' && c <= '9' }
 
 /// The end of the text that opens at `at`, reading over holes and the texts inside them.
 priv fn text_end(src: str, at: u64) -> u64 fails { Problem } {
@@ -278,7 +278,10 @@ pub fn Problem.show(p: Problem, file: str, src: str) -> str {
 // ── A language's own source ─────────────────────────────────────────────────
 
 /// Reads a `.lang`: `language NAME`, `start GROUP`, then one line per word.
-pub fn Language.read(whole: str) -> Language fails { Problem } {
+pub fn Language.read(whole: str) -> Language fails { Problem } { Language.read_with(whole, [])? }
+
+/// The same, what it writes held to `all`: the languages there are to write.
+pub fn Language.read_with(whole: str, all: Vec<Dsl>) -> Language fails { Problem } {
     let (src, writings) = take_writings(whole)?
     let lang = Language { name: "", start: "", rules: [] }
     let doc = ""
@@ -308,7 +311,7 @@ pub fn Language.read(whole: str) -> Language fails { Problem } {
         }
     }
     lang.own = lang.rules.len()
-    read_writings(mut lang, whole, writings)?
+    read_writings(mut lang, whole, writings, all)?
     lang
 }
 
@@ -420,7 +423,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
 // ── Parsing with a language ─────────────────────────────────────────────────
 
 /// How deep blocks and expressions may nest: past it the source is refused, before the stack is.
-const DEEPEST: u64 = 200
+priv const DEEPEST: u64 = 200
 
 priv struct Parser { toks: Vec<Tok>, pos: u64 = 0, depth: u64 = 0, tree: Tree }
 

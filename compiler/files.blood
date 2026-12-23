@@ -1,8 +1,6 @@
-/// Reading `.bs` files: what language each is in, and the files it imports first.
+/// Reading `.bs` files: what language each is in, and the files it imports first. Which languages there are is
+/// told, as it is to the engine.
 namespace bs
-
-/// The languages here, by the word before `.bs` in a file's name.
-pub const KINDS: str = " page rules model route "
 
 /// `carrier.rules.bs` is of the kind `rules`; `hello.bs`, a script, has none.
 pub fn kind_of(path: str) -> str {
@@ -56,17 +54,6 @@ pub struct Wrong { say: str }
 
 pub fn wrong_in(p: Problem, file: str, src: str) -> Wrong { Wrong { say: p.show(file, src).trim().clone() } }
 
-/// The words of one of the languages here.
-pub fn words_of(kind: str) -> str {
-    let own = match kind {
-        "page" => bs.code.PAGE,
-        "rules" => bs.code.RULES,
-        "model" => bs.code.MODEL,
-        _ => bs.code.ROUTE,
-    }
-    "language $kind\nstart top\n\n${bs.code.SHARED}\n$own"
-}
-
 /// Every file read so far, what a file imports before the file itself.
 pub struct Files { done: Vec<bs.code.Brought> = [], open: Vec<str> = [] }
 
@@ -90,12 +77,12 @@ fn language_file(dir: str, kind: str) -> str needs { std.sys.Fs } {
     ""
 }
 
-/// Reads a language of one's own, its writings held to its words.
-pub fn read_language(path: str) -> Language needs { std.sys.Fs } fails { Wrong } {
+/// Reads a language of one's own, its writings held to its words and to the languages there are.
+pub fn read_language(all: Vec<Dsl>, path: str) -> Language needs { std.sys.Fs } fails { Wrong } {
     let src = try { std.sys.Fs.read_text(path)? } catch { _ => fail Wrong { say: "$path: cannot read this file" } }
     try {
-        let lang = Language.read(src)?
-        if lang.writes.is_empty() { fail Problem { at: 0, say: "nothing here says what the words write: add `write WORD as page { … }`" } }
+        let lang = Language.read_with(src, all)?
+        if lang.writes.is_empty() { fail Problem { at: 0, say: "nothing here says what the words write: add `write WORD as ${if all.is_empty() { BLOOD } else { all[0].name.clone() }} { … }`" } }
         if lang.rule(lang.start, "import").is_some() { fail Problem { at: src.find(" import ") ?? 0, say: "every language has `import` already, for the same thing" } }
         lang.share("language shared\nstart top\n\n${bs.code.SHARED}")?
         lang
@@ -103,11 +90,11 @@ pub fn read_language(path: str) -> Language needs { std.sys.Fs } fails { Wrong }
 }
 
 /// What a source in a language of one's own is written as, for whoever writes the language to read.
-pub fn expansion(path: str) -> str needs { std.sys.Fs } fails { Wrong } {
+pub fn expansion(all: Vec<Dsl>, path: str) -> str needs { std.sys.Fs } fails { Wrong } {
     let kind = kind_of(path)
     let words = language_file(folder(path), kind)
-    if KINDS.contains(" $kind ") || words.is_empty() { fail Wrong { say: "$path: this is not in a language of your own" } }
-    let lang = read_language(words)?
+    if dsl_of(all, kind).is_some() || words.is_empty() { fail Wrong { say: "$path: this is not in a language of your own" } }
+    let lang = read_language(all, words)?
     let src = try { std.sys.Fs.read_text(path)? } catch { _ => fail Wrong { say: "$path: cannot read this file" } }
     let tree = try { lang.parse(src)? } catch { Problem { at, say } => fail wrong_in(Problem { at, say }, path, src) }
     let out = ""
@@ -115,7 +102,7 @@ pub fn expansion(path: str) -> str needs { std.sys.Fs } fails { Wrong } {
         out.push("// ${w.kind}\n")
         let depth: u64 = 0
         let blank = false
-        for raw in w.text.split("\n") {
+        for raw in (if w.kind == BLOOD { native_text(all, path)? } else { w.text.clone() }).split("\n") {
             let line = raw.trim()
             if line.is_empty() {
                 blank = true
@@ -133,45 +120,61 @@ pub fn expansion(path: str) -> str needs { std.sys.Fs } fails { Wrong } {
     "${out.trim()}\n"
 }
 
-/// Types one source in a language that is here.
-fn typed(kind: str, name: str, path: str, tree: Tree, from: Vec<bs.code.Brought>) -> bs.code.Brought fails { Problem } {
-    let code = bs.code.Code.begin(Language.read(words_of(kind))?, tree, from)?
-    match kind {
-        "page" => code.page()?,
-        "rules" => code.rules()?,
-        "model" => code.model()?,
-        _ => code.routes_of()?,
+/// The Blood of a source without its marks, for whoever writes the language to read.
+fn native_text(all: Vec<Dsl>, path: str) -> str needs { std.sys.Fs } fails { Wrong } {
+    let files = Files {}
+    let i = files.read(all, path)?
+    let parts: Vec<bs.code.Brought> = [files.done[i].clone()]
+    for x in files.done[i].also { parts.push(x.clone()) }
+    let out = ""
+    for x in parts {
+        if x.kind != BLOOD { continue }
+        for line in x.said.split("\n") {
+            if line.starts_with("//# ") || line.starts_with("/// Written by") || line.starts_with("namespace ") { continue }
+            out.push("$line\n")
+        }
     }
-    let said = if kind == "model" { code.model_blood(name, path)? } else { "" }
-    bs.code.Brought { file: path.clone(), name: name.clone(), kind: kind.clone(), code: move code, said: move said }
+    out
+}
+
+/// Types a source in a language of the list and writes it.
+fn compiled(d: Dsl, name: str, path: str, tree: Tree, from: Vec<bs.code.Brought>) -> bs.code.Brought fails { Problem } {
+    let code = bs.code.Code.begin(Language.read(d.source())?, tree, from, d.kept)?
+    let compile = d.compile
+    // Blood cannot see into a function that is a value, so what it answers with is copied to be kept.
+    match compile(move code, name, path) {
+        .Ok(made) => bs.code.Brought { file: path.clone(), name: name.clone(), kind: d.name.clone(), code: made.code.clone(), said: made.blood.clone() },
+        .Err(e) => fail e.clone(),
+    }
 }
 
 /// Reads and types a file and all it imports.
-pub fn Files.read(mut f: Files, path: str) -> u64 needs { std.sys.Fs } fails { Wrong } {
+pub fn Files.read(mut f: Files, all: Vec<Dsl>, path: str) -> u64 needs { std.sys.Fs } fails { Wrong } {
     if f.find(path) is .Some(i) { return i }
     let src = try { std.sys.Fs.read_text(path)? } catch { _ => fail Wrong { say: "$path: cannot read this file" } }
     let kind = kind_of(path)
-    if !is_source(path) { fail Wrong { say: "$path: the name says what a file is written in, as `stock.page.bs` does; the languages here are$KINDS" } }
-    let own = !KINDS.contains(" $kind ")
+    if !is_source(path) { fail Wrong { say: "$path: the name says what a file is written in, as `stock.page.bs` does; the languages here are${names_of(all)}" } }
+    let here = dsl_of(all, kind)
+    let own = here.is_none()
     let words = if own { language_file(folder(path), kind) } else { "" }
-    if own && words.is_empty() { fail Wrong { say: "$path: there is no $kind.lang.bs beside it or above to say what `$kind` is${near(kind, ["$k" for k in KINDS.trim().split(" ")])}" } }
+    if own && words.is_empty() { fail Wrong { say: "$path: there is no $kind.lang.bs beside it or above to say what `$kind` is${near(kind, [d.name.clone() for d in all])}" } }
     let name = stem(path)
     if !is_name(name) { fail Wrong { say: "$path: a file is named in small letters, digits and `_`: Blood takes its name from it" } }
     for x in f.done { if x.name == name && x.file != path { fail Wrong { say: "$path: `$name` is already the name of ${x.file}" } } }
     f.open.push(path.clone())
-    let lang = if own { read_language(words)? } else { try { Language.read(words_of(kind))? } catch { Problem { at, say } => fail wrong_in(Problem { at, say }, path, src) } }
+    let lang = if here is .Some(d) { try { Language.read(all[d].source())? } catch { Problem { at, say } => fail wrong_in(Problem { at, say }, path, src) } } else { read_language(all, words)? }
     let made = try {
         let tree = lang.parse(src)?
         let from: Vec<bs.code.Brought> = []
         for one in bs.code.imports(lang, tree)? {
             let to = joined(folder(path), one.0)
-            if !is_source(to) { fail Problem { at: one.1, say: "import a file written in one of these languages:$KINDS, or in one of your own" } }
+            if !is_source(to) { fail Problem { at: one.1, say: "import a file written in one of these languages:${names_of(all)}, or in one of your own" } }
             if f.open.contains(to) { fail Problem { at: one.1, say: "${one.0} imports this file, itself or through another" } }
             if !(std.sys.Fs.exists(to) ?? false) { fail Problem { at: one.1, say: "there is no ${one.0}" } }
-            let i = f.read(to)?
+            let i = f.read(all, to)?
             from.push(f.done[i].clone())
         }
-        if own { expanded(lang, tree, words, name, path, from)? } else { typed(kind, name, path, tree, from)? }
+        if here is .Some(d) { compiled(all[d], name, path, tree, from)? } else { expanded(all, lang, tree, words, name, path, from)? }
     } catch {
         Problem { at, say } => fail wrong_in(Problem { at, say }, path, src),
         Wrong { say } => fail Wrong { say },
@@ -183,39 +186,42 @@ pub fn Files.read(mut f: Files, path: str) -> u64 needs { std.sys.Fs } fails { W
 
 /// Types what a source in a language of one's own is written as. A mistake in it is placed in the source; when it is
 /// in what the language wrote and not in what the source said, the line of the language that wrote it is named too.
-fn expanded(lang: Language, tree: Tree, words: str, name: str, path: str, from: Vec<bs.code.Brought>) -> bs.code.Brought needs { std.sys.Fs } fails { Problem } {
-    let all: Vec<bs.code.Brought> = []
+fn expanded(all: Vec<Dsl>, lang: Language, tree: Tree, words: str, name: str, path: str, from: Vec<bs.code.Brought>) -> bs.code.Brought needs { std.sys.Fs } fails { Problem } {
+    let done: Vec<bs.code.Brought> = []
     for w in lang.written(tree) {
+        let known: Vec<bs.code.Brought> = [x.clone() for x in from]
+        for x in done { known.push(x.clone()) }
+        if w.kind == BLOOD {
+            done.push(native(lang, tree, name, path, known, done.is_empty())?)
+            continue
+        }
         let one = try {
-            let own = Language.read(words_of(w.kind))?
+            let .Some(d) = dsl_of(all, w.kind) else { fail Problem { at: 0, say: "there is no language `${w.kind}`" } }
+            let own = Language.read(all[d].source())?
             let inner = own.parse(w.text)?
             inner.source = tree.src.clone()
             inner.from = [x for x in w.from]
             if !bs.code.imports(own, inner)?.is_empty() { fail Problem { at: 0, say: "a language's own writing imports nothing: the source that needs a file imports it" } }
-            let known: Vec<bs.code.Brought> = [x.clone() for x in from]
-            for x in all { known.push(x.clone()) }
-            typed(w.kind, name, path, inner, known)?
+            compiled(all[d], name, path, inner, known)?
         } catch { Problem { at, say } => {
             let .Some(o) = origin(w.from, at) else { fail Problem { at: 0, say } }
             if o.exact || o.by == 0 { fail Problem { at: o.src, say } }
             let text = std.sys.Fs.read_text(words) ?? ""
             fail Problem { at: o.src, say: "$say (${w.kind} written by $words:${line_of(text, o.by)})" }
         } }
-        all.push(move one)
+        done.push(move one)
     }
-    let .Some(first) = (try all.remove(0)).ok() else { fail Problem { at: 0, say: "this language writes nothing" } }
-    for x in move all { first.also.push(move x) }
+    let .Some(first) = (try done.remove(0)).ok() else { fail Problem { at: 0, say: "this language writes nothing" } }
+    for x in move done { first.also.push(move x) }
     first
 }
 
+/// What a file's Blood is called: `shop.model.blood`, or for Blood a language of its own wrote, by that language.
+pub fn blood_file(x: bs.code.Brought) -> str { "${x.name}.${if x.kind == BLOOD { kind_of(x.file) } else { x.kind.clone() }}.blood" }
+
 /// One file as Blood.
 pub fn blood_of(x: bs.code.Brought) -> str {
-    let out = match x.kind {
-        "page" => x.code.blood_library(x.name, x.file),
-        "rules" => x.code.rules_blood(x.name, x.file),
-        "model" => x.said.clone(),
-        _ => x.code.routes_blood(x.name, x.file),
-    }
+    let out = x.said.clone()
     // The rest of the file is of the same namespace, which is said once.
     for y in x.also {
         let more = blood_of(y)
@@ -224,4 +230,11 @@ pub fn blood_of(x: bs.code.Brought) -> str {
         out.push(more[at + mark.len()..more.len()])
     }
     out
+}
+
+/// What the compiler is given for a `.bs` file, or what is wrong with it.
+pub fn blood_with(all: Vec<Dsl>, path: str) -> str needs { std.sys.Fs } fails { Wrong } {
+    let files = Files {}
+    let i = files.read(all, path)?
+    fold(blood_of(files.done[i]))
 }

@@ -33,108 +33,110 @@ fn read(path: str) -> str needs { std.sys.Fs } fails { Problem } {
     }
 }
 
-pub fn main() -> u8 {
-    provide { std.sys.Host } {
-        let args = std.os.args()
-        let n = args.len()
-        let verb = if n > 0 { args[0].clone() } else { "" }
-        // The file a mistake is in, for the message.
-        let file = if n > 1 { args[1].clone() } else { "" }
-        if verb.ends_with(".bs") {
-            file = verb.clone()
-            return try {
-                let program = bs.script.built(file, read(file)?)?
-                let rest: Vec<str> = []
-                for i in 1..n { rest.push(args[i].clone()) }
-                bs.script.run(program, rest)?
-            } catch {
-                Problem { at, say } => {
-                    std.sys.Stdio.eprintln(Problem { at, say }.show(file, std.sys.Fs.read_text(file) ?? "").trim())
-                    2
-                }
-                bs.script.Refused { say } => {
-                    std.sys.Stdio.eprintln(say)
-                    2
-                }
-            }
-        }
-        try {
-            if APP.contains(" $verb ") && !file.ends_with(".bs") {
-                let home = bs.script.home()
-                let blood = bs.script.blood()
-                let rest: Vec<str> = []
-                for i in 1..n { rest.push(args[i].clone()) }
-                if verb == "gen" {
-                    let _ = bs.app.generate(home)?
-                } else if verb == "run" {
-                    let made = bs.app.blood(blood, home, "build", ["--dev", "-o", "gen/app"])?
-                    if made != 0 { return made }
-                    return bs.script.run("${bs.app.root()?}gen/app", rest)?
-                } else {
-                    return bs.app.blood(blood, home, verb, rest)?
-                }
-            } else if verb == "new" && n == 2 {
-                bs.app.begin(bs.script.home(), file)?
-                std.sys.Stdio.write_out("cd $file && bs run\n")?
-            } else if verb == "language" && n == 1 {
-                std.sys.Stdio.write_out(words_of("page"))?
-            } else if verb == "types" && n == 2 {
-                std.sys.Stdio.write_out(Language.read(read(file)?)?.types())?
-            } else if verb == "tree" && n == 3 {
-                let lang = if kind_of(file) == "lang" { read_language(file)? } else { Language.read(read(file)?)? }
-                file = args[2].clone()
-                std.sys.Stdio.write_out(lang.parse(read(file)?)?.json(lang))?
-            } else if verb == "check" && n == 2 && kind_of(file) == "lang" {
-                let _ = read_language(file)?
-            } else if verb == "expand" && n == 2 {
-                std.sys.Stdio.write_out(expansion(file)?)?
-            } else if verb == "check" && n == 2 {
-                let files = Files {}
-                let _ = files.read(file)?
-            } else if verb == "blood" && n == 2 {
-                let files = Files {}
-                let i = files.read(file)?
-                std.sys.Stdio.write_out(blood_of(files.done[i]))?
-            } else if verb == "page" && n == 3 {
-                let files = Files {}
-                let at = files.read(file)?
-                let dir = args[2].clone()
-                std.sys.Fs.make_dir_all("$dir/blood")?
-                for x in files.done {
-                    if x.file == file { std.sys.write_text("$dir/blood/${x.name}.blood", x.code.blood(x.name, x.file))? } else { std.sys.write_text("$dir/blood/${x.name}.blood", blood_of(x))? }
-                    // A language of one's own may write its page after its model.
-                    let parts: Vec<bs.code.Brought> = [y.clone() for y in x.also]
-                    parts.push(x.clone())
-                    for y in parts {
-                        if y.kind != "page" { continue }
-                        std.sys.write_text("$dir/${x.name}.js", y.code.react(x.file))?
-                        std.sys.write_text("$dir/${x.name}.d.ts", y.code.react_types(x.file))?
-                    }
-                }
-                std.sys.write_text("$dir/${files.done[at].name}.json", files.done[at].code.manifest())?
-            } else {
-                std.sys.Stdio.eprintln(USAGE)
-                return 2
-            }
-            0
+pub fn main() -> u8 { provide { std.sys.Host } { command(languages()) } }
+
+/// `bs`, for the languages it is given. A `main` that calls it with one more is a `bs` that has that one too.
+pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
+    let args = std.os.args()
+    let n = args.len()
+    let verb = if n > 0 { args[0].clone() } else { "" }
+    // The file a mistake is in, for the message.
+    let file = if n > 1 { args[1].clone() } else { "" }
+    if verb.ends_with(".bs") {
+        file = verb.clone()
+        return try {
+            let program = bs.script.built(all, file, read(file)?)?
+            let rest: Vec<str> = []
+            for i in 1..n { rest.push(args[i].clone()) }
+            bs.script.run(program, rest)?
         } catch {
             Problem { at, say } => {
-                let src = std.sys.Fs.read_text(file) ?? ""
-                std.sys.Stdio.eprintln(Problem { at, say }.show(file, src).trim())
-                1
+                std.sys.Stdio.eprintln(Problem { at, say }.show(file, std.sys.Fs.read_text(file) ?? "").trim())
+                2
             }
-            Wrong { say } => {
+            bs.script.Refused { say } => {
                 std.sys.Stdio.eprintln(say)
-                1
+                2
             }
-            bs.app.Stop { say } => {
-                std.sys.Stdio.eprintln(say)
-                1
+        }
+    }
+    try {
+        if APP.contains(" $verb ") && !file.ends_with(".bs") {
+            let home = bs.script.home()
+            let blood = bs.script.blood()
+            let rest: Vec<str> = []
+            for i in 1..n { rest.push(args[i].clone()) }
+            if verb == "gen" {
+                let _ = bs.app.generate(all, home)?
+            } else if verb == "run" {
+                let made = bs.app.blood(all, blood, home, "build", ["--dev", "-o", "gen/app"])?
+                if made != 0 { return made }
+                return bs.script.run("${bs.app.root()?}gen/app", rest)?
+            } else {
+                return bs.app.blood(all, blood, home, verb, rest)?
             }
-            std.sys.IoError { .. } => {
-                std.sys.Stdio.eprintln("bs: could not write what was asked for")
-                1
+        } else if verb == "new" && n == 2 {
+            bs.app.begin(bs.script.home(), file)?
+            std.sys.Stdio.write_out("cd $file && bs run\n")?
+        } else if verb == "language" && n == 1 {
+            std.sys.Stdio.write_out(bs.code.page().source())?
+        } else if verb == "types" && n == 2 {
+            std.sys.Stdio.write_out(Language.read(read(file)?)?.types())?
+        } else if verb == "tree" && n == 3 {
+            let lang = if kind_of(file) == "lang" { read_language(all, file)? } else { Language.read(read(file)?)? }
+            file = args[2].clone()
+            std.sys.Stdio.write_out(lang.parse(read(file)?)?.json(lang))?
+        } else if verb == "check" && n == 2 && kind_of(file) == "lang" {
+            let _ = read_language(all, file)?
+        } else if verb == "expand" && n == 2 {
+            std.sys.Stdio.write_out(expansion(all, file)?)?
+        } else if verb == "check" && n == 2 {
+            let files = Files {}
+            let _ = files.read(all, file)?
+        } else if verb == "blood" && n == 2 {
+            let files = Files {}
+            let i = files.read(all, file)?
+            std.sys.Stdio.write_out(blood_of(files.done[i]))?
+        } else if verb == "page" && n == 3 {
+            let files = Files {}
+            let at = files.read(all, file)?
+            let dir = args[2].clone()
+            std.sys.Fs.make_dir_all("$dir/blood")?
+            for x in files.done {
+                if x.file == file { std.sys.write_text("$dir/blood/${x.name}.blood", bs.code.Page { c: x.code.clone() }.blood(x.name, x.file))? } else { std.sys.write_text("$dir/blood/${x.name}.blood", blood_of(x))? }
+                // A language of one's own may write its page after its model.
+                let parts: Vec<bs.code.Brought> = [y.clone() for y in x.also]
+                parts.push(x.clone())
+                for y in parts {
+                    if y.kind != "page" { continue }
+                    let page = bs.code.Page { c: y.code.clone() }
+                    std.sys.write_text("$dir/${x.name}.js", page.react(x.file))?
+                    std.sys.write_text("$dir/${x.name}.d.ts", page.react_types(x.file))?
+                }
             }
+            std.sys.write_text("$dir/${files.done[at].name}.json", bs.code.Page { c: files.done[at].code.clone() }.manifest())?
+        } else {
+            std.sys.Stdio.eprintln(USAGE)
+            return 2
+        }
+        0
+    } catch {
+        Problem { at, say } => {
+            let src = std.sys.Fs.read_text(file) ?? ""
+            std.sys.Stdio.eprintln(Problem { at, say }.show(file, src).trim())
+            1
+        }
+        Wrong { say } => {
+            std.sys.Stdio.eprintln(say)
+            1
+        }
+        bs.app.Stop { say } => {
+            std.sys.Stdio.eprintln(say)
+            1
+        }
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("bs: could not write what was asked for")
+            1
         }
     }
 }

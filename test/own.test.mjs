@@ -42,7 +42,7 @@ test('a mistake in the language is placed in the language', () => {
   for (const [from, to, says] of [
     ['= $says', '= $say', 'form.lang.bs:57:28: there is no slot `say` here; did you mean says?'],
     ['write field', 'write feild', 'form.lang.bs:47:7: there is no word `feild`; did you mean field?'],
-    ['as model', 'as modl', 'form.lang.bs:14:15: a language writes one of rules page model route, not `modl`'],
+    ['as model', 'as modl', 'form.lang.bs:14:15: a language writes one of page rules model route blood, not `modl`'],
     [
       'write note as page { p { = $says } }',
       '',
@@ -116,4 +116,118 @@ test('a page of one has its React twin', () => {
   assert.equal(status, 0, stderr);
   assert.match(readFileSync(join(dir, 'out/contact.js'), 'utf8'), /function ContactForm/);
   assert.match(readFileSync(join(dir, 'out/contact.d.ts'), 'utf8'), /ContactListProps/);
+});
+
+test('a language may write Blood, which Blood types on the lines of the source', () => {
+  const dir = work('own-blood');
+  const put = (name, text) => writeFileSync(join(dir, name), text);
+  const lang = `language price
+start top
+
+// What something costs, step by step.
+top price = name:name of:type "=" is:expr [named says:expr] body:{step}
+step over = limit:expr adds:expr
+step note = says:expr
+
+write price as blood {
+  /// Every $name: a comment goes nowhere, { or not.
+  pub fn $name(it: $of) -> i64 {
+    let sum: i64 = $is
+    $body
+    sum
+  }
+
+  $if says { pub const \${name}_named: str = $says }
+
+  pub struct \${Name}Line {
+    pub sum: i64
+    pub said: str
+  }
+
+  pub fn \${name}_line(it: $of) -> \${Name}Line {
+    let sum = $name(it)
+    let mark: u8 = if sum
+      > 100 { '{' } else { '"' }
+    let half = std.text.join([
+      "$$sum"
+      "half is \${is}"
+    ], ", ")
+    match mark {
+      '{' => \${Name}Line {
+        sum
+        said: "$name: $$half \\"{\\""
+      }
+      _ => \${Name}Line { sum, said: half }
+    }
+  }
+}
+write over as blood { if sum > $limit { sum += $adds } }
+write note as blood {
+  let _ = $says
+}
+`;
+  const source = `import "tax.rules.bs"
+type Basket { sum: int  name: text }
+fn twice(n: int) -> int = n * 2
+
+price total Basket = it.sum + tax(it.sum) named "a \\"$5\\"" {
+  over 100 twice(len(it.name))
+
+  note "{it.name} at {it.sum / 4}, {it.sum > 5 ? "dear" : "cheap"}"
+}
+`;
+  put('tax.rules.bs', 'rules tax(sum: int) -> int first {\n  when sum > 100 then sum - 100\n  otherwise 0\n}\n');
+  put('price.lang.bs', lang);
+  put('shop.price.bs', source);
+  put('package.blood', 'Package { name: "shoptill", entry: "shoptill.main" }\n');
+  // What a template wrote is Blood, so a file that imports the source reaches it as it reaches any Blood.
+  put(
+    'till.rules.bs',
+    'import "shop.price.bs"\nuse total(it: Basket) -> int from "shop.total"\nrules size(b: Basket) -> text first {\n  when total(b) > 100 then "big"\n  otherwise "small"\n}\n',
+  );
+  put(
+    'main.blood',
+    `namespace shoptill
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        for b in [shop.Basket { sum: 120, name: "naïve" }, shop.Basket { sum: 50, name: "tea" }] {
+            let line = shop.total_line(b)
+            std.sys.Stdio.eprintln("$\{line.sum} $\{line.said} $\{shop.total_named} $\{till.size(b)}")
+        }
+    }
+    0
+}
+`.replaceAll('$\\', '$'),
+  );
+  const built = run(dir, 'build', '--dev', '-o', 'gen/app');
+  assert.equal(built.status, 0, built.stdout + built.stderr);
+  assert.equal(
+    spawnSync(join(dir, 'gen/app'), { encoding: 'utf8' }).stderr,
+    '150 total: 150, half is 140 "{" a "$5" big\n50 50, half is 50 a "$5" small\n',
+  );
+
+  const said = (text, words = lang) => {
+    put('shop.price.bs', text);
+    put('price.lang.bs', words);
+    const { stdout, stderr } = run(dir, 'check');
+    return stdout + stderr;
+  };
+  // What the engine knows is said with its column, before Blood is asked.
+  assert.match(said(source.replace('twice(len', 'twise(len')), /^shop\.price\.bs:6:12: there is no function `twise`; did you mean twice\?/);
+  assert.match(
+    said(source.replace('total Basket', 'total Baskit')),
+    /^shop\.price\.bs:5:\d+: there is no type `Baskit`; did you mean Basket\?/,
+  );
+  assert.match(said(source.replace('n * 2', '"{n}"')), /^shop\.price\.bs:3:\d+: expected int here, and this is text/);
+  // What only Blood knows is said at the line it was written for.
+  assert.match(said(source.replace('over 100 ', 'over it.name ')), /shop\.price\.bs:6\b/);
+  assert.match(said(source.replace('len(it.name)', 'len(it.nane)')), /shop\.price\.bs:6\b/);
+  assert.match(said(source, lang.replace('sum += $adds', 'summ += $adds')), /shop\.price\.bs:6\b/);
+  assert.match(said(source, lang.replace('"half is', '"""half is')), /^price\.lang\.bs:\d+:\d+: a text over several lines/);
+
+  put('price.lang.bs', lang);
+  put('shop.price.bs', source);
+  const shown = run(dir, 'expand', 'shop.price.bs');
+  assert.match(shown.stdout, /^\/\/ blood\n/);
+  assert.match(shown.stdout, /if sum > 100i64 { sum \+= twice\(bs\.text\.count\(it\.name\)\) }/);
 });

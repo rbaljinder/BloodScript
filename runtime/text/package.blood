@@ -1,0 +1,6 @@
+/// Texts and numbers as every BloodScript file means them. `bs` copies it into each app that uses it.
+Package {
+    name: "bloodscript-text"
+    src: "."
+    caps: []
+}

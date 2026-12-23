@@ -392,7 +392,8 @@ is `name`, `expr`, `type`, `params`, `attrs` or a block `{group}`, which `name:-
 `_` is any word, and a line with no word is a statement that is only a value. `import`, `type`, `use` and `fn` are in every
 language already.
 
-**What they are written as.** `write WORD as page`, `model`, `rules` or `route`, in the order they need each other. Inside:
+**What they are written as.** `write WORD as page`, `model`, `rules` or `route`, in the order they need each other, or
+`write WORD as blood`, which is for what none of them says. Inside:
 
 | | |
 |---|---|
@@ -410,11 +411,51 @@ What is written is then checked like any page or model. A mistake in what the fi
 language says is placed in the language when it can be seen there, and otherwise in the file with the line of the language that
 wrote it: `contact.form.bs:1:1: there is no element h22; did you mean h2? (page written by form.lang.bs:33)`.
 
+**Written as Blood.** The template is Blood, laid out as you like:
+
+```
+top price = name:name of:type "=" is:expr body:{step}
+step over = limit:expr adds:expr
+
+write price as blood {
+  pub fn $name(it: $of) -> i64 {
+    let sum: i64 = $is
+    $body
+    sum
+  }
+}
+write over as blood { if sum > $limit { sum += $adds } }
+```
+
+`price total Basket = it.sum + tax(it.sum) { over 100 twice(len(it.name)) }` is then `shop.total` for any Blood in the app. A type is
+written as Blood's, and a value as Blood that means what it does elsewhere: `len` counts characters, `/` gives a number. A function or
+a type that is not there is said with its column. The rest Blood types itself, once the app is built or checked, and what it says is
+said of the line in your file. Blood's own holes have two `$`: `"$$sum of $name"`. A `.bs` file that imports this one has its types
+and `fn`s; it reaches what the template wrote by `use total(it: Basket) -> int from "shop.total"`.
+
 ```sh
 bs expand contact.form.bs                    # what it is written as, to read
 bs check form.lang.bs                        # what is wrong with the language itself
 bs tree form.lang.bs contact.form.bs         # the tree, as JSON, for tools
 ```
+
+### One that works things out
+
+A template repeats and chooses. A language that has to calculate, or hold one word to another, has Blood of its own: a package that
+gives the engine a `bs.Dsl`, which is its name, its words and a function from a typed source to Blood. That is how `rules` is made, in
+[`languages/rules`](languages/rules/rules.blood), under a hundred and fifty lines over nothing but what is `pub` in [`engine`](engine/dsl.blood). Such a
+language is compiled into `bs` beforehand, so it takes a `main` that names it:
+
+```
+pub fn main() -> u8 {
+    let all = bs.languages()
+    all.push(scale.language())
+    provide { std.sys.Host } { bs.command(all) }
+}
+```
+
+That `bs` then has `.scale.bs` files wherever it has `.page.bs`: checked, built, imported by the others, and written by a `.lang.bs`.
+[`test/dsl.test.mjs`](test/dsl.test.mjs) does all of this from outside. The engine is as young as the rest and its names will change.
 
 ## Scripts
 
@@ -505,8 +546,8 @@ Every sample and message on it is read from this repository when it is built, an
   addresses is only counted by a `limit` without `by`.
 - **Pages** have no hooks or state of their own, no `pre`, custom elements or raw HTML, and are drawn whole,
   not streamed.
-- **A language of your own** is written as the languages here, and not as Blood: for what they cannot say, `use` a Blood function. It
-  repeats and chooses, and does not calculate. What a word is written as is typed only once a file uses the word. One file gives a
-  model or routes, not both.
+- **A language of your own**, as a `.lang.bs`, repeats and chooses, and does not calculate: one that does is built into a `bs` beforehand.
+  What a word is written as is typed only once a file uses the word. One file gives a model or routes, not both. In `as blood` a value has
+  no `Name { … }` or `?.`: put those in a `fn`. `bs check FILE` does not ask Blood, and `bs check` in the app does.
 - `int` is 64 bits in Blood and a double in JavaScript, so sums past 2^53 differ in a page's React twin.
 - The compiler stops at the first mistake. Nothing but Linux has been tried.

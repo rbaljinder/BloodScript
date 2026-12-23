@@ -1,0 +1,8 @@
+/// The languages `bs` comes with. Each is on this list as anyone's would be, and nowhere else.
+namespace bs
+
+/// In the order they are named in a message.
+pub fn languages() -> Vec<Dsl> { [bs.code.page(), bs.rules.language(), bs.code.model(), bs.code.route()] }
+
+/// The Blood of a `.bs` file, for a Blood compiler that reads them itself (`direct/`).
+pub fn blood_for(path: str) -> str needs { std.sys.Fs } fails { Wrong } { blood_with(languages(), path)? }

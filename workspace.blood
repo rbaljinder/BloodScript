@@ -1,1 +1,1 @@
-Workspace { members: ["compiler", "runtime"] }
+Workspace { members: ["engine", "languages/rules", "compiler", "runtime", "runtime/text"] }

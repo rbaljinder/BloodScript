@@ -58,10 +58,20 @@ test "a flag is there when its word is on the same line" {
 
 priv const NOTE: str = "language note\nstart top\ntop note = name:name given:params body:{line}\nline _ = [loud:flag] value:expr attrs:attrs\nline gap =\n\n"
 
+/// Languages to write, by their names alone.
+priv fn some() -> Vec<Dsl> {
+    let out: Vec<Dsl> = []
+    for name in ["page", "rules", "model", "route"] {
+        out.push(Dsl { name: "$name", words: "", compile: nothing, always: if name == "model" || name == "route" { ["prepare"] } else { [] } })
+    }
+    out
+}
+priv fn nothing(move code: bs.code.Code, _space: str, _file: str) -> std.Result<bs.code.Made, Problem> { .Ok(bs.code.Made { code, blood: "" }) }
+
 /// What `src` is written as, the runs of space in it as one.
 priv fn wrote(writing: str, src: str) -> str {
     try {
-        let lang = Language.read("$NOTE$writing")?
+        let lang = Language.read_with("$NOTE$writing", some())?
         let out = ""
         for w in lang.written(lang.parse(src)?) { out.push("${w.kind}: ${w.text} ") }
         std.text.join([x.clone() for x in out.replace("\n", " ").split(" ") if !x.is_empty()], " ")
@@ -92,7 +102,8 @@ test "what a language writes is held to its words" {
     assert wrote("write note as page { $$each _ in name { } }", "") == "${NOTE.len() + 32}: `name` is not a block"
     assert wrote("write note as page { \"$$body\" }", "") == "${NOTE.len() + 22}: `body` is a block, which does not go in a text"
     assert wrote("write note as page { $$if name { } }", "") == "${NOTE.len() + 25}: `name` is always there: ask what it is, as `$$if name == …`"
-    assert wrote("write note as model { }\nwrite note as route { }", "") == "${at}a language writes a model or routes, not both: each has a `prepare` of its own"
+    assert wrote("write note as model { }\nwrite note as route { }", "") == "${at}a language writes a model or route, not both: each has a `prepare` of its own"
+    assert wrote("write note as modl { }", "") == "${NOTE.len() + 14}: a language writes one of page rules model route blood, not `modl`"
 }
 
 test "what was written says where it came from" {
@@ -105,4 +116,11 @@ test "what was written says where it came from" {
         if here is .Some(a) && p is .Some(b) { "${a.src} ${a.exact} ${b.src} ${b.exact} ${b.by - NOTE.len()}" } else { "nothing" }
     } catch { Problem { say, .. } => say.clone() }
     assert made == "8 true 2 false 21"
+}
+
+test "Blood is put on the lines it is for, its own line ends kept as what parts it" {
+    let at_two = "namespace a\n//# 2\npub fn f(b: Foo, c: Option<Bar>) {\n    g()\n    h()\n}\npub const N: u64 =\n    3\n"
+    assert fold(at_two) == "namespace a\npub fn f(b: Foo, c: Option<Bar>) { g(); h() } pub const N: u64 = 3\n"
+    let arms = "//# 1\npub fn f(\n    a: u64\n    b: u64\n) -> Foo\n    needs { x.Y } {\n    match g(a, b) {\n        .One => a\n            + 1\n        .Two => Foo {\n            a\n            b: [\n                1\n                2\n            ]\n        }\n    }\n}\n"
+    assert fold(arms) == "pub fn f( a: u64, b: u64 ) -> Foo needs { x.Y } { match g(a, b) { .One => a + 1, .Two => Foo { a, b: [ 1, 2 ] } } }\n"
 }

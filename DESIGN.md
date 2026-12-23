@@ -1,6 +1,6 @@
 # Design
 
-BloodScript is a set of small languages for building apps in Blood, and the kit they are made with. Three things hold
+BloodScript is an engine for small typed languages that become Blood, and a set of them for building apps. Three things hold
 everywhere:
 
 1. **It compiles.** A page, a rule, a model and a route become Blood, and Blood becomes a native program or WebAssembly. Nothing
@@ -15,31 +15,66 @@ everywhere:
  shop.model.bs   carrier.rules.bs   site.page.bs   orders.route.bs        main.blood
        │                │                │               │                     │
        └────────────────┴───────┬────────┴───────────────┘                     │
-              the kit: words → parser, placed errors, tree      lang.blood     │
-                                │                                              │
+        engine/                 │                                              │
+              words → parser, placed errors, tree               lang.blood     │
               shared types, functions, expressions, imports     code.blood     │
                                 │                                              │
-              a checker and a writer for each language          page, rules,   │
-                                │                               model, route   │
+                     a `bs.Dsl` for each language ◄── languages/rules          │
+                                │                     compiler/: page, model, route
+                                │                     and anyone's             │
+              values and types as Blood                         value.blood    │
               each line kept on its line                        fold.blood     │
                                 │                                              │
                             Blood source ◄─────────────────────────────────────┘
-                                │                 runtime/: page, data, route, web, kafka, sqs
+                                │                 runtime/: text, page, data, route, web, kafka, sqs
                            blood build
 ```
 
-A language is a list of words (`const RULES` in `rules.blood` is ten lines), a checker over the tree and a writer. What a type is,
-what `a.b ?? c` means and how one file imports another is in `code.blood` once, for all of them.
+**The engine names no language.** A language is a `bs.Dsl` (`engine/dsl.blood`): the word before `.bs`, its words, and one function that
+types a source and gives its Blood. What a type is, what `a.b ?? c` means and how one file imports another is in the engine once, for all
+of them. `compiler/languages.blood` is the list `bs` is built with, and the only place that has it. What used to be a case in the engine for
+one language is something any may say of itself:
+
+- **what its Blood stands on.** A `Runtime` is a file, the others it needs, its C, and what an app's `package.blood` has to have for it.
+  An app gets those whose namespace is called in what was written.
+- **what it gives a file that imports it**: types, functions, and pieces, which take values by name, as a component does. A function says
+  whether it reaches outside, and whether it changes what is there. A route asks for a piece whose role is `component` and never for a page.
+- **what it takes for itself**: names no source may use, and functions it writes in every file, which is why a model and a route are not
+  written by one language.
+
+**A language is a package's worth.** One package can add nothing to another's types and see nothing that is `priv` in it, so what a language
+needs of the engine the engine has to offer, and that is marked `pub`. (Blood 0.0.19 lets the rest through too; none of ours uses it.)
+`rules` is a package over the engine alone, and has what a stranger's would. The page, model and route languages are still in one package
+with the command line, but on the other side of the same wall from the engine. The engine itself may touch nothing: it reads no files and
+has no capability.
+
+**What is not settled.** The types are a closed list, with a browser's `action` and a password's `secret` among them, since they are of a
+page and a route and the engine should not know them. The names a value is written with (`p.value`, `p.give`, `Hold`) are what grew here,
+and nobody else has tried them.
 
 ## A language of one's own
 
-`form.lang.bs` is a language's words and, for each, a template of what it is written as in the languages here. A file in it is
-parsed by the kit, written out as text, and that text goes to the page's or the model's own checker. So a new language has types,
-errors and both writers without a line of compiler, and is as fast, as it is gone by the time Blood sees anything.
+There are two, by what the language has to do.
 
-**Why a template and not a program.** The first sketch had a writer in Blood that was handed the tree. It would have to be compiled
-and run in the middle of a compile, which `gen/` could do and a `blood` that reads `.bs` could not without running strange code
-inside the compiler. A template is only read. It cannot loop for ever or touch a file, and gives the same answer every time.
+**A template.** `form.lang.bs` is a language's words and, for each, what it is written as: in another language, or in Blood. A file in it is
+parsed by the engine and written out as text, and that text goes to the page's or the model's own checker, or to Blood. So a new language
+has types, errors and both writers without a line of compiler, and is as fast, as it is gone by the time Blood sees anything.
+
+**A program.** A language that calculates, or holds one word to another, is a `bs.Dsl` with a function in Blood, compiled into `bs` (or
+into a `blood` that reads `.bs`) before any source is read.
+
+**Why both, when this said a template and not a program.** The first sketch had a writer in Blood that was handed the tree, and it was put
+aside because it would have to be compiled and run in the middle of a compile: `gen/` could do that, and a `blood` that reads `.bs` could
+not without running strange code inside the compiler. That holds, and is why an app's own language is still a template. It is only read; it
+cannot loop for ever or touch a file, and gives the same answer every time. What was wrong was to stop there. Our own four languages were
+programs, so ours could do what nobody else's could, and `as page` or `as model` was the furthest a language of one's own could reach.
+Compiled in beforehand, by whoever builds the `bs`, a program is no stranger to the compiler than ours are; and a template that may write
+Blood reaches whatever Blood does.
+
+**What Blood types and what the engine does.** In a template for a page the names are the page's, and the engine checks every value. In one
+for Blood they are Blood's: the engine knows the source's types and functions, and says what is wrong with those, and spells its values so
+that they mean the same (`/` gives a number, `len` counts characters; `runtime/text` has a small trait for each). The rest is typed once, by
+Blood, on lines that are the source's. Such a mistake has a line and no column.
 
 **Where a mistake is.** Every run of text written out keeps where it came from: copied from the file, byte for byte, or put there by
 a line of the language. The checkers work on the text and know nothing of this; the place is looked up when there is something to
@@ -51,12 +86,13 @@ expression gets to say `it`. So a language should say which names it gives.
 ## Two ways into the compiler
 
 **`gen/`** works with the `blood` that is installed. `bs` writes `gen/shop.model.blood` when it has changed, runs `blood`, and
-puts the names of the `.bs` files back into what it says.
+puts the names of the `.bs` files back into what it says. Where several statements share a line, `fold.blood` parts them as Blood would
+have read their line ends: with a comma among fields, arms and values, and a `;` between statements.
 
 **Direct** is a `blood` that takes `.bs` as source. Blood's compiler asks for a file's text in one place and lists a package's
 files in another; `direct/blood.patch` turns `.bs` into Blood at the first and lets the second see it, and the front end goes in
-as a package, `pkg/bs`, unchanged. Blood's own incremental build then covers `.bs` files: in a trial an edit to a rule rebuilt in
-about a second. Both ways give Blood the same text, so there is one compiler to keep right.
+as a package, `pkg/bs`, unchanged, engine and languages together. Blood's own incremental build then covers `.bs` files: in a trial
+an edit to a rule rebuilt in about a second. Both ways give Blood the same text, so there is one compiler to keep right.
 
 Direct is better, and costs a fork: five minutes to build, and again for every Blood release. The way out is for Blood to have
 such a door itself, a front end named for an extension. That is for its authors to want.
@@ -123,4 +159,6 @@ the HTML is what it would have drawn, so a test writes random pages and compares
 
 ## Still to do
 
-1. Languages shared between apps, as a package.
+1. Page, model and route as packages of their own, as rules is, and with them types that a language adds: `action` and `secret` leave the
+   engine.
+2. Languages shared between apps, as a package.

@@ -55,16 +55,16 @@ priv fn put(path: str, text: str) needs { std.sys.Fs } fails { Stop } {
 pub struct Made { root: str, files: Vec<(str, str)> }
 
 /// Writes `gen/`, and says every mistake in every file, not the first alone.
-pub fn generate(home: str) -> Made needs { std.sys.Fs } fails { Stop } {
+pub fn generate(all: Vec<bs.Dsl>, home: str) -> Made needs { std.sys.Fs } fails { Stop } {
     let root_ = root()?
     let files = bs.Files {}
     let said: Vec<str> = []
     for path in sources(root_)? {
         if bs.kind_of(path) == "lang" {
-            try { let _ = bs.read_language("$root_$path")? } catch { bs.Wrong { say } => said.push(say) }
+            try { let _ = bs.read_language(all, "$root_$path")? } catch { bs.Wrong { say } => said.push(say) }
             continue
         }
-        let _ = try { files.read("$root_$path")? } catch {
+        let _ = try { files.read(all, "$root_$path")? } catch {
             bs.Wrong { say } => {
                 if !said.contains(say) { said.push(say) }
                 files.open = []
@@ -77,25 +77,23 @@ pub fn generate(home: str) -> Made needs { std.sys.Fs } fails { Stop } {
     let gen = "${made.root}gen"
     let keep: Vec<str> = []
     try { std.sys.Fs.make_dir_all(gen)? } catch { _ => fail stop(gen) }
-    let uses = ""
+    let whole = ""
     for x in files.done {
         let text = bs.fold(bs.blood_of(x))
-        let name = "${x.name}.${x.kind}.blood"
+        let name = bs.blood_file(x)
         put("$gen/$name", text)?
         keep.push(name.clone())
         made.files.push((name, x.file.clone()))
-        for part in PARTS { if text.contains("bs.$part.") && !uses.contains(" $part ") { uses.push(" $part ") } }
+        whole.push(text)
     }
-    if (uses.contains(" web ") || uses.contains(" kafka ") || uses.contains(" sqs ")) && !uses.contains(" route ") { uses.push(" route ") }
-    if uses.contains(" route ") && !uses.contains(" data ") { uses.push(" data ") }
-    for part in PARTS {
-        if !uses.contains(" $part ") { continue }
-        put("$gen/bs_$part.blood", read(if part == "page" { "$home/runtime/page.blood" } else { "$home/runtime/$part/$part.blood" })?)?
-        keep.push("bs_$part.blood")
-    }
-    if uses.contains(" kafka ") {
-        put("$gen/bs_kafka.c", read("$home/runtime/kafka/kafka.c")?)?
-        if !read("${made.root}package.blood")?.contains("bs_kafka_") { fail Stop { say: KAFKA } }
+    for one in bs.runtimes(all, whole) {
+        put("$gen/bs_${one.name}.blood", read(bs.joined("$home/runtime/", one.file))?)?
+        keep.push("bs_${one.name}.blood")
+        for file in one.c {
+            let at = bs.folder(file).len()
+            put("$gen/bs_${file[at..file.len()]}", read(bs.joined("$home/runtime/", file))?)?
+        }
+        if one.asks is .Some(ask) && ask.after.is_empty() && !read("${made.root}package.blood")?.contains(ask.has) { fail Stop { say: ask.say.clone() } }
     }
     // What a file that is gone left behind would still be compiled.
     for x in std.sys.Fs.list(gen) ?? [] {
@@ -120,21 +118,6 @@ pub fn begin(home: str, name: str) needs { std.sys.Fs } fails { Stop } {
         put("$name/${if file == "gitignore" { ".gitignore" } else { file }}", text)?
     }
 }
-
-/// What an app that uses Kafka has to say of itself: Blood lets no package link C unasked.
-const KAFKA: str = """
-    package.blood: a route here uses Kafka, which librdkafka does. Add this to the package, for Blood to link it:
-
-        ffi: Ffi {
-            symbols: ["bs_kafka_*"]
-            common: Link { c_sources: ["gen/bs_kafka.c"], libs: ["rdkafka"] }
-        }
-
-    and install librdkafka with its headers: `apt-get install librdkafka-dev`, `brew install librdkafka`.
-    """
-
-/// The modules an app may stand on, each copied in when something it wrote names it.
-const PARTS: [str; 6] = ["page", "data", "route", "web", "kafka", "sqs"]
 
 /// What Blood said, about the files a person wrote: `gen/shop.model.blood:12:80` is line 12 of `shop.model.bs`.
 pub fn Made.said(m: Made, text: str) -> str needs { std.sys.Fs } {
@@ -190,8 +173,8 @@ priv fn no_column(line: str, path: str) -> str {
 }
 
 /// Runs `blood VERB …` over the app, and says what it said.
-pub fn blood(program: str, home: str, verb: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
-    let made = generate(home)?
+pub fn blood(all: Vec<bs.Dsl>, program: str, home: str, verb: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    let made = generate(all, home)?
     let cmd = std.sys.command(program)
     std.sys.arg(mut cmd, verb)
     for a in args { std.sys.arg(mut cmd, a) }
@@ -202,8 +185,12 @@ pub fn blood(program: str, home: str, verb: str, args: Vec<str>) -> u8 needs { s
     if !said.trim().is_empty() { std.sys.Stdio.eprintln(said.trim_end()) }
     let more = made.said("${done.stderr}")
     if !more.trim().is_empty() { std.sys.Stdio.eprintln(more.trim_end()) }
-    if !good && more.contains("sql.") && !read("${made.root}package.blood")?.contains("\"sql\"") {
-        std.sys.Stdio.eprintln("A model or a route keeps things in a database: give package.blood the `sql` package, as `bs new` does.")
+    if !good {
+        for d in all {
+            for one in d.runtime {
+                if one.asks is .Some(ask) && !ask.after.is_empty() && more.contains(ask.after) && !read("${made.root}package.blood")?.contains(ask.has) { std.sys.Stdio.eprintln(ask.say) }
+            }
+        }
     }
     if good { 0 } else { 1 }
 }

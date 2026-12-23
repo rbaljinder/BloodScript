@@ -18,9 +18,11 @@ fi
 mkdir "$src"
 (cd "$from" && git archive HEAD) | tar -x -C "$src"
 mkdir "$src/pkg/bs"
-for name in lang write code value page page_blood react rules model route files fold; do
-  cp "$here/compiler/$name.blood" "$src/pkg/bs/"
+# The engine, the languages, and what they draw on, as one package: none of its files says what package it is in.
+for name in "$here"/engine/*.blood "$here"/languages/*/*.blood "$here/runtime/text/text.blood"; do
+  case "$name" in */package.blood | *_tests.blood) ;; *) cp "$name" "$src/pkg/bs/" ;; esac
 done
+for name in files languages page page_blood react model route; do cp "$here/compiler/$name.blood" "$src/pkg/bs/"; done
 cp "$here/runtime/page.blood" "$src/pkg/bs/runtime_page.blood"
 printf '%s\n' "/// BloodScript's front end: .page.bs, .rules.bs and the rest, as Blood." 'Package { name: "bs" }' > "$src/pkg/bs/package.blood"
 cd "$src"

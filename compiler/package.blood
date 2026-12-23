@@ -1,8 +1,8 @@
-/// The BloodScript compiler: the language kit (`lang.blood`) and the page language built on it.
+/// The BloodScript compiler: the engine, the languages that come with it, and the command line over both.
 Package {
     name: "bloodscript"
     src: "."
     entry: "bs.main"
-    deps: [Dep { name: "bloodscript-page" }]
+    deps: [Dep { name: "bloodscript-engine" }, Dep { name: "bloodscript-rules" }, Dep { name: "bloodscript-page" }]
     caps: [.Fs, .Env, .Stdio, .Process, .Clock, .Net, .Tty, .Random]
 }

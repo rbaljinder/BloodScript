@@ -2,5 +2,6 @@
 Package {
     name: "bloodscript-page"
     src: "."
+    deps: [Dep { name: "bloodscript-text" }]
     caps: []
 }

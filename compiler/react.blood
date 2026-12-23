@@ -9,19 +9,19 @@ fn js_name(s: str) -> str { if listed(JS_WORDS, s) { "${s}$$" } else { s.clone()
 
 fn js_text(s: str) -> str { bs.quoted(s).replace("\u{2028}", "\\u2028").replace("\u{2029}", "\\u2029") }
 
-fn Code.js(p: Code, e: u64) -> str {
-    let x = p.tree.exps[e]
+fn Page.js(p: Page, e: u64) -> str {
+    let x = p.c.tree.exps[e]
     match x.ex {
         .Yes => "true",
         .No => "false",
-        .Int | .Num => p.tree.text(x.at),
-        .Lit => js_text(p.literal(e)),
-        .Name => js_name(p.tree.text(x.at)),
-        .Field { of, name } => "${p.js(of)}.${p.tree.text(name)}",
-        .Reach { of, name } => "${p.js(of)}?.${p.tree.text(name)}",
+        .Int | .Num => p.c.tree.text(x.at),
+        .Lit => js_text(p.c.literal(e)),
+        .Name => js_name(p.c.tree.text(x.at)),
+        .Field { of, name } => "${p.js(of)}.${p.c.tree.text(name)}",
+        .Reach { of, name } => "${p.js(of)}?.${p.c.tree.text(name)}",
         .Say { first, count } => {
             let parts: Vec<str> = ["\"\""]
-            for i in 0..count { parts.push(p.js(p.tree.ids[first + i])) }
+            for i in 0..count { parts.push(p.js(p.c.tree.ids[first + i])) }
             "(${std.text.join(parts, " + ")})"
         }
         .Not(of) => "!${p.js_when(of)}",
@@ -36,16 +36,16 @@ fn Code.js(p: Code, e: u64) -> str {
         .Make { first, count } => {
             let fields: Vec<str> = []
             for i in 0..count {
-                let a = p.tree.attrs[first + i]
-                fields.push("${p.tree.text(a.name)}: ${p.js(a.value)}")
+                let a = p.c.tree.attrs[first + i]
+                fields.push("${p.c.tree.text(a.name)}: ${p.js(a.value)}")
             }
             "({ ${std.text.join(fields, ", ")} })"
         }
         .Call { first, count } => {
-            let name = p.tree.text(x.at)
+            let name = p.c.tree.text(x.at)
             let args: Vec<str> = []
-            for i in 0..count { args.push(p.js(p.tree.ids[first + i])) }
-            if name == "len" && p.ty[p.tree.ids[first]] == TEXT { return "Array.from(${args[0]}).length" }
+            for i in 0..count { args.push(p.js(p.c.tree.ids[first + i])) }
+            if name == "len" && p.c.ty[p.c.tree.ids[first]] == TEXT { return "Array.from(${args[0]}).length" }
             if name == "trim" { return "${args[0]}.replace(/^[ \\t\\r\\n]+|[ \\t\\r\\n]+$$/g, '')" }
             if name == "len" { return "${args[0]}.length" }
             if name == "join" { return "${args[0]}.join(${args[1]})" }
@@ -58,11 +58,11 @@ fn Code.js(p: Code, e: u64) -> str {
     }
 }
 
-fn Code.js_when(p: Code, e: u64) -> str { if p.is_maybe(p.ty[e]) { "(${p.js(e)} != null)" } else { p.js(e) } }
+fn Page.js_when(p: Page, e: u64) -> str { if p.c.is_maybe(p.c.ty[e]) { "(${p.js(e)} != null)" } else { p.js(e) } }
 
-fn Code.js_nodes(p: Code, first: u64, count: u64) -> Vec<str> {
+fn Page.js_nodes(p: Page, first: u64, count: u64) -> Vec<str> {
     let out: Vec<str> = []
-    for i in 0..count { out.push(p.js_node(p.tree.ids[first + i])) }
+    for i in 0..count { out.push(p.js_node(p.c.tree.ids[first + i])) }
     out
 }
 
@@ -96,31 +96,31 @@ fn js_made(of: str, props: Vec<str>, nodes: Vec<str>) -> str {
     "${if nodes.len() > 1 { "$$jsxs" } else { "$$jsx" }}($of, ${if all.is_empty() { "{}" } else { "{ ${std.text.join(all, ", ")} }" }})"
 }
 
-fn Code.js_node(p: Code, n: u64) -> str {
-    let w = p.word(n)
-    if w == "=" { return p.js(p.exp_slot(n, 0)) }
+fn Page.js_node(p: Page, n: u64) -> str {
+    let w = p.c.word(n)
+    if w == "=" { return p.js(p.c.exp_slot(n, 0)) }
     if w == "slot" { return "$$slot" }
     if w == "if" {
-        let yes = if p.slot(n, 1) is .Nodes { first, count } { js_one(p.js_nodes(first, count)) } else { "null" }
-        let no = if p.slot(n, 2) is .Nodes { first, count } { js_one(p.js_nodes(first, count)) } else { "null" }
-        return "(${p.js_when(p.exp_slot(n, 0))} ? $yes : $no)"
+        let yes = if p.c.slot(n, 1) is .Nodes { first, count } { js_one(p.js_nodes(first, count)) } else { "null" }
+        let no = if p.c.slot(n, 2) is .Nodes { first, count } { js_one(p.js_nodes(first, count)) } else { "null" }
+        return "(${p.js_when(p.c.exp_slot(n, 0))} ? $yes : $no)"
     }
     if w == "each" {
-        let list = p.exp_slot(n, 2)
-        let item = if p.slot(n, 0) is .Name(s) { js_name(p.tree.text(s)) } else { "$$item" }
-        let index = if p.slot(n, 1) is .Name(s) { js_name(p.tree.text(s)) } else { "$$index" }
-        let key = if p.slot(n, 3) is .Exp(k) { p.js(k) } else { index.clone() }
-        let body = if p.slot(n, 4) is .Nodes { first, count } { p.js_nodes(first, count) } else { [] }
-        let from = if p.is_maybe(p.ty[list]) { "(${p.js(list)} ?? [])" } else { p.js(list) }
+        let list = p.c.exp_slot(n, 2)
+        let item = if p.c.slot(n, 0) is .Name(s) { js_name(p.c.tree.text(s)) } else { "$$item" }
+        let index = if p.c.slot(n, 1) is .Name(s) { js_name(p.c.tree.text(s)) } else { "$$index" }
+        let key = if p.c.slot(n, 3) is .Exp(k) { p.js(k) } else { index.clone() }
+        let body = if p.c.slot(n, 4) is .Nodes { first, count } { p.js_nodes(first, count) } else { [] }
+        let from = if p.c.is_maybe(p.c.ty[list]) { "(${p.js(list)} ?? [])" } else { p.js(list) }
         return "$from.map(($item, $index) => ${if body.len() > 1 { "$$jsxs" } else { "$$jsx" }}($$Fragment, { children: ${if body.len() == 1 { body[0].clone() } else { "[${std.text.join(body, ", ")}]" }} }, $key))"
     }
-    let tag = p.tree.text(p.tree.nodes[n].word)
+    let tag = p.c.tree.text(p.c.tree.nodes[n].word)
     let props: Vec<str> = []
-    if p.slot(n, 0) is .Attrs { first, count } {
+    if p.c.slot(n, 0) is .Attrs { first, count } {
         let styles: Vec<str> = []
         for i in 0..count {
-            let a = p.tree.attrs[first + i]
-            let said = p.tree.text(a.name)
+            let a = p.c.tree.attrs[first + i]
+            let said = p.c.tree.text(a.name)
             if !big(tag) && said.starts_with("style.") {
                 let css = said[6..said.len()].clone()
                 styles.push("${camel(css)}: ${p.js(a.value)}")
@@ -128,39 +128,39 @@ fn Code.js_node(p: Code, n: u64) -> str {
         }
         let styled = false
         for i in 0..count {
-            let a = p.tree.attrs[first + i]
-            if !big(tag) && p.tree.text(a.name).starts_with("style.") {
+            let a = p.c.tree.attrs[first + i]
+            if !big(tag) && p.c.tree.text(a.name).starts_with("style.") {
                 if !styled { props.push("style: { ${std.text.join(styles, ", ")} }") }
                 styled = true
                 continue
             }
-            let name = if big(tag) { p.tree.text(a.name) } else { react_attr(p.tree.text(a.name)) }
+            let name = if big(tag) { p.c.tree.text(a.name) } else { react_attr(p.c.tree.text(a.name)) }
             props.push("${if name.contains("-") { js_text(name) } else { name }}: ${p.js(a.value)}")
         }
     }
-    let nodes = if p.slot(n, 1) is .Nodes { first, count } { p.js_nodes(first, count) } else { [] }
+    let nodes = if p.c.slot(n, 1) is .Nodes { first, count } { p.js_nodes(first, count) } else { [] }
     js_made(if big(tag) { tag.clone() } else { js_text(tag) }, props, nodes)
 }
 
 /// What this page has from others, from their twins beside it.
-fn Code.js_imports(p: Code, mut out: str) {
+fn Page.js_imports(p: Page, mut out: str) {
     let from: Vec<str> = []
-    for f in p.funcs { if !f.module.is_empty() && !from.contains(f.module) { from.push(f.module.clone()) } }
-    for c in p.comps { if !c.module.is_empty() && !from.contains(c.module) { from.push(c.module.clone()) } }
+    for f in p.c.funcs { if !f.module.is_empty() && !from.contains(f.module) { from.push(f.module.clone()) } }
+    for c in p.c.pieces { if !c.module.is_empty() && !from.contains(c.module) { from.push(c.module.clone()) } }
     for m in from {
-        let names: Vec<str> = [js_name(f.name) for f in p.funcs if f.module == m]
-        for c in p.comps { if c.module == m { names.push(c.name.clone()) } }
+        let names: Vec<str> = [js_name(f.name) for f in p.c.funcs if f.module == m]
+        for c in p.c.pieces { if c.module == m { names.push(c.name.clone()) } }
         out.push("import { ${std.text.join(names, ", ")} } from './$m.js';\n")
     }
 }
 
-pub fn Code.react(p: Code, file: str) -> str {
+pub fn Page.react(p: Page, file: str) -> str {
     let out = "// Written by BloodScript from $file. Edit that, not this.\nimport { Fragment as $$Fragment, jsx as $$jsx, jsxs as $$jsxs } from 'react/jsx-runtime';\n"
     p.js_imports(mut out)
-    if p.tree.src.contains("group(") { out.push("\nconst $$group = (n) => String(n).replace(/\\B(?=(\\d{3})+$$)/g, ',');\n") }
+    if p.c.tree.src.contains("group(") { out.push("\nconst $$group = (n) => String(n).replace(/\\B(?=(\\d{3})+$$)/g, ',');\n") }
     let used: u64 = 0
-    for f in p.funcs {
-        if !f.module.is_empty() || f.acts { continue }
+    for f in p.c.funcs {
+        if !f.module.is_empty() || f.acts() { continue }
         let args: Vec<str> = [js_name(x.name) for x in f.params]
         if f.path.is_empty() {
             out.push("\nexport function ${js_name(f.name)}(${std.text.join(args, ", ")}) {\n  return ${p.js(f.value)};\n}\n")
@@ -174,60 +174,61 @@ pub fn Code.react(p: Code, file: str) -> str {
         out.push("const ${js_name(f.name)} = (${std.text.join(args, ", ")}) => $$call($used, { ${std.text.join(given, ", ")} });\n")
         used += 1
     }
-    for c in p.comps {
+    for c in p.c.pieces {
         if !c.path.is_empty() { continue }
         let taken: Vec<str> = []
         for x in c.params {
             let local = js_name(x.name)
             taken.push(if local == x.name { local } else { "${x.name}: $local" })
         }
-        if c.slots { taken.push("children: $$slot") }
+        if c.marks.contains("slot") { taken.push("children: $$slot") }
         let from = if taken.is_empty() { "" } else { "{ ${std.text.join(taken, ", ")} }" }
-        out.push("\nexport function ${c.name}($from) {\n  return ${js_one(p.js_nodes(c.first, c.count))};\n}\n")
+        let nodes = if p.c.slot(c.node, 2) is .Nodes { first, count } { p.js_nodes(first, count) } else { [] }
+        out.push("\nexport function ${c.name}($from) {\n  return ${js_one(nodes)};\n}\n")
     }
     out
 }
 
-fn Code.ts(p: Code, t: u64) -> str {
-    match p.tys[t] {
+fn Page.ts(p: Page, t: u64) -> str {
+    match p.c.tys[t] {
         .Text | .Secret => "string",
         .Int | .Num => "number",
         .Bool => "boolean",
         .Action => "(...args: any[]) => unknown",
         .List(of) => "readonly (${p.ts(of)})[]",
-        .Maybe(of) => "${if p.tys[of] is .Action { "(${p.ts(of)})" } else { p.ts(of) }} | null | undefined",
-        .Record(r) => p.records[r].name.clone(),
+        .Maybe(of) => "${if p.c.tys[of] is .Action { "(${p.ts(of)})" } else { p.ts(of) }} | null | undefined",
+        .Record(r) => p.c.records[r].name.clone(),
     }
 }
 
-fn Code.ts_fields(p: Code, fields: Vec<Field>) -> str {
+fn Page.ts_fields(p: Page, fields: Vec<Field>) -> str {
     let out = ""
-    for f in fields { out.push("  ${f.name}${if p.is_maybe(f.ty) { "?" } else { "" }}: ${p.ts(f.ty)};\n") }
+    for f in fields { out.push("  ${f.name}${if p.c.is_maybe(f.ty) { "?" } else { "" }}: ${p.ts(f.ty)};\n") }
     out
 }
 
-pub fn Code.react_types(p: Code, file: str) -> str {
+pub fn Page.react_types(p: Page, file: str) -> str {
     let out = "// Written by BloodScript from $file. Edit that, not this.\nimport type { ReactElement, ReactNode } from 'react';\n"
-    for r in p.records { out.push("\nexport interface ${r.name} {\n${p.ts_fields(r.fields)}}\n") }
+    for r in p.c.records { out.push("\nexport interface ${r.name} {\n${p.ts_fields(r.fields)}}\n") }
     let used = false
-    for f in p.funcs {
+    for f in p.c.funcs {
         if !f.path.is_empty() {
-            used = used || f.called()
+            used = used || called(f)
             continue
         }
         let args: Vec<str> = ["${js_name(x.name)}: ${p.ts(x.ty)}" for x in f.params]
         out.push("\nexport function ${js_name(f.name)}(${std.text.join(args, ", ")}): ${p.ts(f.result)};\n")
     }
     if used { out.push("\nexport function connect(module: { call(which: number, args: object): unknown }): void;\n") }
-    for c in p.comps {
+    for c in p.c.pieces {
         if !c.path.is_empty() { continue }
-        out.push("\nexport interface ${c.name}Props {\n${p.ts_fields(c.params)}${if c.slots { "  children?: ReactNode;\n" } else { "" }}}\nexport function ${c.name}(props: ${c.name}Props): ReactElement;\n")
+        out.push("\nexport interface ${c.name}Props {\n${p.ts_fields(c.params)}${if c.marks.contains("slot") { "  children?: ReactNode;\n" } else { "" }}}\nexport function ${c.name}(props: ${c.name}Props): ReactElement;\n")
     }
     out
 }
 
 /// What a host needs to know of a compiled page.
-pub fn Code.manifest(p: Code) -> str {
-    let names: Vec<str> = [bs.quoted(c.name) for c in p.comps if c.path.is_empty()]
+pub fn Page.manifest(p: Page) -> str {
+    let names: Vec<str> = [bs.quoted(c.name) for c in p.c.pieces if c.path.is_empty()]
     "{ \"components\": [${std.text.join(names, ", ")}] }\n"
 }

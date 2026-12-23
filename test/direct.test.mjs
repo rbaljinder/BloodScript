@@ -19,6 +19,12 @@ describe('blood compiles .bs files itself', options, () => {
       );
     });
 
+  /** What a page is drawn with. */
+  const draws = (app) => {
+    cpSync(join(ROOT, 'runtime/page.blood'), join(app, 'bs_page.blood'));
+    cpSync(join(ROOT, 'runtime/text/text.blood'), join(app, 'bs_text.blood'));
+  };
+
   test('a page and the rules it imports, and what is wrong with them', async () => {
     const app = work('direct');
     const put = (name, text) => writeFileSync(join(app, name), text);
@@ -34,7 +40,7 @@ pub fn main() -> u8 {
 }
 `,
     );
-    cpSync(join(ROOT, 'runtime/page.blood'), join(app, 'bs_page.blood'));
+    draws(app);
     for (const name of ['carrier.rules.bs', 'label.page.bs']) cpSync(join(ROOT, 'examples', name), join(app, name));
     const program = async () => {
       const { status, all } = await run(app, blood, ['build', '--dev', '-o', 'ship']);
@@ -64,7 +70,7 @@ pub fn main() -> u8 {
     const from = join(ROOT, 'test/apps/model');
     for (const name of ['package.blood', 'package.lock', 'main.blood', 'shop.model.bs']) cpSync(join(from, name), join(app, name));
     cpSync(join(ROOT, 'runtime/data/data.blood'), join(app, 'bs_data.blood'));
-    cpSync(join(ROOT, 'runtime/page.blood'), join(app, 'bs_page.blood'));
+    draws(app);
     const { status, all } = await run(app, blood, ['build', '--dev', '-o', 'app']);
     assert.equal(status, 0, all);
     assert.equal((await run(app, join(app, 'app'), [])).stdout, readFileSync(join(from, 'expected.txt'), 'utf8'));
@@ -83,7 +89,7 @@ pub fn main() -> u8 {
       'orders.route.bs',
     ])
       cpSync(join(from, name), join(app, name));
-    cpSync(join(ROOT, 'runtime/page.blood'), join(app, 'bs_page.blood'));
+    draws(app);
     for (const part of ['data', 'route', 'web']) cpSync(join(ROOT, `runtime/${part}/${part}.blood`), join(app, `bs_${part}.blood`));
     const { status, all } = await run(app, blood, ['build', '--dev', '-o', 'app']);
     assert.equal(status, 0, all);
@@ -107,7 +113,7 @@ pub fn main() -> u8 {
     const app = work('direct-desk');
     const from = join(ROOT, 'examples/desk');
     for (const name of readdirSync(from)) if (/\w\.(bs|blood|lock)$/.test(name)) cpSync(join(from, name), join(app, name));
-    cpSync(join(ROOT, 'runtime/page.blood'), join(app, 'bs_page.blood'));
+    draws(app);
     for (const part of ['data', 'route', 'web']) cpSync(join(ROOT, `runtime/${part}/${part}.blood`), join(app, `bs_${part}.blood`));
     const { status, all } = await run(app, blood, ['build', '--dev', '-o', 'app']);
     assert.equal(status, 0, all);

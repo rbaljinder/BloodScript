@@ -1,0 +1,7 @@
+/// The rules language, over what the engine offers to anyone's.
+Package {
+    name: "bloodscript-rules"
+    src: "."
+    deps: [Dep { name: "bloodscript-engine" }]
+    caps: []
+}
