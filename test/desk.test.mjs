@@ -18,7 +18,7 @@ test('a form asks, keeps and shows, from what it says it asks', async () => {
   };
   const built = blood('build', '--dev', '-o', 'gen/app');
   assert.equal(built.status, 0, built.all);
-  const port = 30000 + (process.pid % 10000);
+  const port = 10000 + (process.pid % 2000);
   const site = `http://127.0.0.1:${port}`;
   const server = spawn(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: String(port) } });
   try {
@@ -38,12 +38,11 @@ test('a form asks, keeps and shows, from what it says it asks', async () => {
       fetch(site + path, { method: 'POST', body: new URLSearchParams(body), headers: { cookie }, redirect: 'manual' });
     const get = (path, cookie = '') => fetch(site + path, { headers: { cookie, accept: 'text/html' }, redirect: 'manual' });
     const goes = (answer, to) => assert.deepEqual([answer.status, answer.headers.get('location')], [303, to]);
-    goes(await post('/contact', { name: 'Ada <b>', order: '7', message: 'It broke' }), '/thanks');
+    goes(await post('/', { name: 'Ada <b>', order: '7', message: 'It broke' }), '/thanks');
 
     // What was sent is for who works here. The first to come leads, and nobody comes first twice.
     goes(await get('/inbox'), '/sign-in');
     assert.equal((await fetch(`${site}/inbox`)).status, 401);
-    goes(await get('/sign-in'), '/start');
     assert.equal((await post('/start', { email: 'a', name: 'a', password: 'short' })).status, 422);
     const kept = (answer) => answer.headers.get('set-cookie').split(';')[0];
     const first = await post('/start', { email: 'ada@x', name: 'Ada', password: 'correct horse' });
@@ -63,12 +62,12 @@ test('a form asks, keeps and shows, from what it says it asks', async () => {
       assert.equal(answer.status, 422);
       return answer.text();
     };
-    const unread = await back('/contact', { name: 'Bo "B"', order: 'seven', phone: '123' });
+    const unread = await back('/', { name: 'Bo "B"', order: 'seven', phone: '123' });
     assert.match(unread, /name="name" value="Bo &quot;B&quot;"\/><\/label>/);
     assert.match(unread, /name="order" value="seven"\/><strong class="wrong">This is a whole number\.<\/strong>/);
     assert.match(unread, /name="message" value=""\/><strong class="wrong">This is needed\.<\/strong>/);
     assert.match(unread, /name="phone" value="123"\/><\/label>/);
-    const refused = await back('/contact', { name: '  ', order: '0', message: 'x' });
+    const refused = await back('/', { name: '  ', order: '0', message: 'x' });
     assert.match(refused, /Say who you are\.<\/strong>.*value="0"\/><strong class="wrong">Order numbers start at 1\./);
     assert.match(await back('/call', { phone: '12' }), /value="12"\/><strong class="wrong">A number we can call/);
     assert.doesNotMatch(await (await get('/inbox', ada)).text(), /Bo|<td>0</);

@@ -26,6 +26,7 @@ fn Page.js(p: Page, e: u64) -> str {
         }
         .Not(of) => "!${p.js_when(of)}",
         .Minus(of) => "(-${p.js(of)})",
+        .Do(of) => p.js(of),
         .Pick { when, yes, no } => "(${p.js_when(when)} ? ${p.js(yes)} : ${p.js(no)})",
         .Two { op, a, b } => match op {
             .And | .Or => "(${p.js_when(a)} ${op.sign()} ${p.js_when(b)})",

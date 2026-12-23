@@ -80,22 +80,22 @@ component List(cars: [Car]) {
     said(
       dir,
       'api.route.bs',
-      'type Ask { name: text  size: int }\n\nroute hello { from get "/hello/{name}" (name: text)  reply "Hi {nmae}" }\n\nroute ask {\n  from post "/ask" as it: Ask\n  check size: it.sze > 0 else "No."\n  reply it.name\n}\n',
+      '// Two.\npost "/hello" (name: text) { reply "Hi {nmae}" }\n\npost "/ask" (name: text, size: int) {\n  check size: sze > 0 else "No."\n  reply name\n}\n',
     ),
-    ['3: there is no `nmae` here; did you mean name?', '7: Ask has no `sze`; did you mean size?'],
+    ['2: there is no `nmae` here; did you mean name?', '5: there is no `sze` here; did you mean size?'],
   );
   assert.deepEqual(
     said(
       dir,
       'after.flow.bs',
-      'type Order { code: text  total: int }\n\nflow big from topic "sold" as it: Order\n  -> filter it.totl > 100\n  -> to queue "big" with it\n\nflow small from topic "sold" as order: Order\n  -> filter ordr.total < 10\n  -> to queue "small" with order\n',
+      'type Order { code: text  total: int }\n\nflow big from topic "sold" as it: Order\n  -> given it.totl > 100\n  -> to queue "big" with it\n\nflow small from topic "sold" as order: Order\n  -> given ordr.total < 10\n  -> to queue "small" with order\n',
     ),
     ['4: Order has no `totl`; did you mean total?', '8: there is no `ordr` here; did you mean order?'],
   );
   assert.deepEqual(
     said(
       dir,
-      'one.web.bs',
+      'one.route.bs',
       'type Ask { name: text  size: int }\n\napi "/api" {\n  get "/hello/{name}" (name: text) -> "Hi {nmae}"\n  get "/size/{size}" (size: int) -> size + szie\n}\n',
     ),
     ['4: there is no `nmae` here; did you mean name?', '5: there is no `szie` here; did you mean size?'],
@@ -183,7 +183,6 @@ test('one mistake is said once', async () => {
           filter: (path) => !/\/(gen|public|node_modules|dist|\.blood)(\/|$)/.test(path),
         });
       }
-      cpSync(join(ROOT, 'test/apps/route/till.model.bs'), join(dir, 'test/apps/flow/till.model.bs'));
       for (let job = jobs.pop(); job; job = jobs.pop()) {
         const was = readFileSync(join(dir, job.file));
         writeFileSync(join(dir, job.file), job.text);

@@ -1,0 +1,15 @@
+type Order { code: text  amount: int  hook: text }
+type Job { code: text  round: int }
+
+flow arrives from kafka "orders-in" as order: Order
+  -> log "{order.code} from {header("source") ?? "nowhere"}"
+  -> given order.amount > 0
+  -> to kafka "orders-out" with order key=order.code  source="wires"
+  -> to sqs "jobs" with Job { code = order.code  round = 1 } source="wires"
+  -> to http order.hook with order source="wires"
+
+flow again from kafka "orders-out" as order: Order
+  -> log "again {order.code} {header("key") ?? "none"} {header("source") ?? "none"}"
+
+flow job from sqs "jobs" as job: Job
+  -> log "job {job.code} {header("source") ?? "none"}"

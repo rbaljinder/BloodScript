@@ -153,12 +153,12 @@ pub fn main() -> u8 {
   }
   file('parcels.rules.bs', rule('true'));
   // It said that this one stays in the app, and a route holds to that without knowing what it is.
-  const route = (what) => `import "parcel.scale.bs"\ntype Ask { of: int }\nroute a {\n  from post "/" as it: Ask\n  reply ${what}\n}\n`;
+  const route = (what) => `import "parcel.scale.bs"\npost "/" (of: int) {\n  reply ${what}\n}\n`;
   file('parcel.scale.bs', typed('type Kept { of: int  by: weight }\nuse kept(of: int) -> Kept from "app.kept"\n'));
-  file('ask.route.bs', route('it.of'));
+  file('ask.route.bs', route('of'));
   assert.equal(bs('check', 'ask.route.bs').stderr, '');
-  file('ask.route.bs', route('kept(it.of)'));
-  assert.match(bs('check', 'ask.route.bs').stderr, /^ask\.route\.bs:5:9: `Kept\.by` is a secret, and would be sent with this/);
+  file('ask.route.bs', route('kept(of)'));
+  assert.match(bs('check', 'ask.route.bs').stderr, /^ask\.route\.bs:3:9: `Kept\.by` is a secret, and would be sent with this/);
   rmSync(join(app, 'ask.route.bs'));
   // What is written as Blood is in no language here, and may name what any of them adds.
   file(

@@ -1,5 +1,5 @@
 // For other programs.
-import "who.web.bs"
+import "who.route.bs"
 import "shop.model.bs"
 
 api "/api" for me {
@@ -10,7 +10,7 @@ api "/api" for me {
   post  "/parts"       (sku: text, name: text, price: int) for me.lead {
     check sku: !part(sku) else "There is a part with that number."
     check price: price > 0 else "A price is in cents, from 1."
-    created sell(sku, name, price)
+    created do sell(sku, name, price)
   }
-  patch "/parts/{sku}" (sku: text, more: int) for me.lead -> stock(sku, more)
+  patch "/parts/{sku}" (sku: text, more: int) for me.lead -> do stock(sku, more)
 }

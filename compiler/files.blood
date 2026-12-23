@@ -136,6 +136,7 @@ pub fn expansion(all: Vec<Dsl>, path: str) -> str needs { std.sys.Fs, std.sys.En
     let tree = try { lang.parse(src)? } catch { Problem { at, say } => fail wrong_in(Problem { at, say }, path, src) }
     let out = ""
     for w in lang.written(tree) {
+        if w.text.trim().is_empty() { continue }
         out.push("// ${w.kind}\n")
         let depth: u64 = 0
         let blank = false
@@ -224,6 +225,7 @@ pub fn Files.read(mut f: Files, all: Vec<Dsl>, path: str) -> u64 needs { std.sys
     let kind = kind_of(path)
     if !is_source(path) { fail Wrong { say: "$path: the name says what a file is written in, as `stock.page.bs` does; the languages here are${kinds_of(all)}" } }
     let here = dsl_of(all, kind)
+    if here is .Some(d) && !all[d].under.is_empty() { fail Wrong { say: "$path: `$kind` is what a ${all[d].under} is written out as, and no file is in it: name this one ${stem(path)}.${all[d].under}.bs" } }
     let words = Words { from: "", text: "" }
     if here.is_none() {
         let .Some(w) = words_for(all, path)? else { fail Wrong { say: "$path: there is no $kind.lang.bs beside it or above to say what `$kind` is${near(kind, ["$k" for k in kinds_of(all).trim().split(" ")])}${not_here(path)}" } }
@@ -293,6 +295,7 @@ fn types_of(all: Vec<Dsl>) -> Vec<Own> {
 /// in what the language wrote and not in what the source said, the line of the language that wrote it is named too.
 fn expanded(all: Vec<Dsl>, lang: Language, tree: Tree, words: Words, name: str, path: str, from: Vec<bs.code.Brought>) -> bs.code.Brought fails { Problem } {
     let done: Vec<bs.code.Brought> = []
+    let brought = bs.code.imports(lang, tree)?
     for w in lang.written(tree) {
         let known: Vec<bs.code.Brought> = [x.clone() for x in from]
         for x in done { known.push(x.clone()) }
@@ -300,16 +303,22 @@ fn expanded(all: Vec<Dsl>, lang: Language, tree: Tree, words: Words, name: str, 
             done.push(native(lang, tree, name, path, known, done.is_empty(), types_of(all))?)
             continue
         }
+        let places: Vec<From> = [x for x in w.from]
+        for i in 0..brought.len() { places.push(From { at: w.text.len() + 1 + i, src: brought[i].1, exact: true, by: 0 }) }
         let one = try {
             let .Some(d) = dsl_of(all, w.kind) else { fail Problem { at: 0, say: "there is no language `${w.kind}`" } }
             let own = Language.read(all[d].source())?
             let inner = own.parse(w.text)?
             inner.source = tree.src.clone()
-            inner.from = [x for x in w.from]
+            inner.from = [x for x in places]
+            inner.imported = [w.text.len() + 1 + i for i in 0..brought.len()]
             if !bs.code.imports(own, inner)?.is_empty() { fail Problem { at: 0, say: "a language's own writing imports nothing: the source that needs a file imports it" } }
-            compiled(all[d], name, path, inner, known)?
+            // What a source says for all it is written as may name a type that only one of them adds.
+            let whole = all[d].clone()
+            whole.types = types_of(all)
+            compiled(whole, name, path, inner, known)?
         } catch { Problem { at, say } => {
-            let .Some(o) = origin(w.from, at) else { fail Problem { at: 0, say } }
+            let .Some(o) = origin(places, at) else { fail Problem { at: 0, say } }
             if o.exact || o.by == 0 { fail Problem { at: o.src, say } }
             fail Problem { at: o.src, say: "$say (${w.kind} written by ${words.from}:${line_of(words.text, o.by)})" }
         } }

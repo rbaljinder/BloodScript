@@ -1,4 +1,4 @@
 // Who works here, and how they sign in. A file imports this one to say who may use what is in it.
 import "shop.model.bs"
 
-signin me from person by_email at "/sign-in" then "/bench"
+signin me from person find by_email at "/sign-in" out "/sign-out" then "/bench"

@@ -170,7 +170,7 @@ test('what somebody else keeps is read and changed as if it were ours', async (t
         url.pathname = name;
         db = url.href;
       }
-      const port = 30000 + (process.pid % 10000) + (kind === 'SQLite' ? 0 : 1);
+      const port = 20000 + (process.pid % 2000) + (kind === 'SQLite' ? 0 : 1);
       const { RATES_KEY: _, ...rest } = process.env;
       const env = { ...rest, PORT: String(port), DATABASE: db, BANK_KEY: 'b1', RATES_KEY: 'r1' };
       const server = spawn(join(app, 'gen/app'), { cwd, env });
@@ -311,11 +311,11 @@ test('and what cannot be is refused where it is written', () => {
   );
   const over = 'import "b.resource.bs"\n';
   assert.match(
-    wrong('w.web.bs', `${over}post "/x" (n: int) { do pay(n)  go "/" }`),
-    /^w\.web\.bs:2:25: `pay` changes what is somebody else's.*send to a `queue`/,
+    wrong('w.route.bs', `${over}post "/x" (n: int) { do pay(n)  go "/" }`),
+    /^w\.route\.bs:2:25: `pay` changes what is somebody else's.*send to a `queue`/,
   );
   assert.match(
-    wrong('w.web.bs', `${over}api "/x" { get "/y" -> pay(1) }`),
+    wrong('w.route.bs', `${over}api "/x" { get "/y" -> do pay(1) }`),
     /`pay` changes what is somebody else's|a `get` changes nothing/,
   );
   assert.match(wrong('p.page.bs', `${over}component A() { b { who(1) ?? "" } }`), /^p\.page\.bs:2:\d+:/);

@@ -65,16 +65,16 @@ function open(shown) {
   for (const r of routes) {
     const text = r.replace(/\s+/g, ' ');
     if (!/ for me /.test(text)) return `not for me: ${text}`;
-    const calls = [...text.matchAll(/\b(?:filter|do|reply) (?:([a-z_]+)\(([^()]*(?:\([^()]*\))?[^()]*)\))/g)].map((m) => [
+    const calls = [...text.matchAll(/\b(?:given|do|reply) (?:([a-z_]+)\(([^()]*(?:\([^()]*\))?[^()]*)\))/g)].map((m) => [
       m[0].split(' ')[0],
       m[1],
       m[2],
     ]);
-    const asked = calls.find((c) => c[0] === 'filter' && /\bme\.id\b/.test(c[2]));
+    const asked = calls.find((c) => c[0] === 'given' && /\bme\.id\b/.test(c[2]));
     const key = asked?.[2].split(', ')[0];
     for (const [word, name, args] of calls) {
       if (/\bme\.id\b/.test(args)) continue;
-      if (asked && word !== 'filter' && args.split(', ').includes(key)) continue;
+      if (asked && word !== 'given' && args.split(', ').includes(key)) continue;
       return `${name}(${args}) is asked for anybody: ${text}`;
     }
   }
@@ -99,7 +99,7 @@ test('no route of a resource that is served to its owner tells or changes what i
   // One that is open is told of, so that none being told of says something.
   assert.match(open('route served_a { from get "/a" (id: int) for me reply m_one(id) }'), /for anybody/);
   assert.match(
-    open('route served_a { from post "/a/{id}" (id: int, which: int) for me filter one(id, me.id) do more(which) reply one(id, me.id) }'),
+    open('route served_a { from post "/a/{id}" (id: int, which: int) for me given one(id, me.id) do more(which) reply one(id, me.id) }'),
     /for anybody/,
   );
   assert.match(open('route served_a { from get "/a" for anyone reply all(me.id) }'), /not for me/);
@@ -113,10 +113,10 @@ test('no route of a resource that is served to its owner tells or changes what i
       const n = next++;
       writeFileSync(join(dir, `k${n}.resource.bs`), all[n]);
       writeFileSync(
-        join(dir, `w${n}.web.bs`),
-        `import "shop.model.bs"\nimport "k${n}.resource.bs"\nsignin me from person by_email at "/in" then "/"\napi "/v" for me { serve kept at "/kept" who=me.id }\n`,
+        join(dir, `w${n}.route.bs`),
+        `import "shop.model.bs"\nimport "k${n}.resource.bs"\nsignin me from person find by_email at "/in" out "/out" then "/"\napi "/v" for me { serve kept at "/kept" who=me.id }\n`,
       );
-      const wrong = (await run(['check', `w${n}.web.bs`])).join('').split('\n')[0];
+      const wrong = (await run(['check', `w${n}.route.bs`])).join('').split('\n')[0];
       if (wrong) {
         const why = wrong
           .replace(/^\S+ /, '')
@@ -126,7 +126,7 @@ test('no route of a resource that is served to its owner tells or changes what i
         continue;
       }
       served++;
-      const [shown] = await run(['expand', `w${n}.web.bs`]);
+      const [shown] = await run(['expand', `w${n}.route.bs`]);
       const is = open(shown);
       if (is) bad.push(`${is}\n${all[n]}`);
     }

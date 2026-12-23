@@ -56,7 +56,7 @@ priv fn gather_parts(all: Vec<bs.Dsl>, x: Script, file: str, home: str) -> Vec<P
                 if bs.blood_of(x).contains("bs.data.") { fail bs.Problem { at: one.at, say: "a script has no database, and ${x.file} needs one: that is for an app, as `bs new` makes" } }
             }
         } else {
-            fail bs.Problem { at: one.at, say: "a script imports `.blood` files and those of the languages here:${bs.names_of(all)}" }
+            fail bs.Problem { at: one.at, say: "a script imports `.blood` files and those of the languages here:${bs.kinds_of(all)}" }
         }
     }
     let whole = ""

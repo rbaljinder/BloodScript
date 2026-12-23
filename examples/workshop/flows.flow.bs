@@ -27,7 +27,7 @@ flow report from topic "finished" as id: int
 // The bank may tell us of one payment more than once.
 flow paid from files "payments" as it: Payment
   -> once by it.reference for 90d
-  -> filter !pay(it.job)
+  -> given !do pay(it.job)
   -> to files "look-at-these" with it
 
 flow restock every 1h

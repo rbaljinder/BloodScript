@@ -2,7 +2,7 @@ import "shop.model.bs"
 import "customers.resource.bs"
 import "after.flow.bs"
 
-signin me from person by_email at "/sign-in" then "/v1/orders"
+signin me from person find by_email at "/sign-in" out "/sign-out" then "/v1/orders"
 
 api "/v1" for me {
   serve customers at "/customers" for me.staff

@@ -1,14 +1,15 @@
-// All the app answers, a line each. `bs language web` prints the words there are.
+// All the app answers, a line each. `bs language route` prints the words there are.
 import "notes.model.bs"
 import "site.page.bs"
 import "after.flow.bs"
 
 serve "public" at "/assets"
+style "/assets/site.css"
 
 page "/" "Notes" -> Notes notes=notes()
 
 post "/notes" (body: text) {
-  to topic "written" with write(body)
+  to topic "written" with do write(body)
   go "/"
 }
 post "/notes/{id}/done" (id: int) {
@@ -21,7 +22,7 @@ api "/api" {
   get  "/notes" -> notes()
   post "/notes" (body: text) {
     check body: len(trim(body)) > 0 else "A note says something."
-    let id = write(body)
+    let id = do write(body)
     to topic "written" with id
     created id
   }

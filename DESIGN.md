@@ -64,12 +64,20 @@ the folders it serves) goes through it as texts it does not read. So a file of r
 one check of who takes from which queue. A flow that is handed a route says that it cannot run one. The engine itself may touch nothing: it reads no files and
 has no capability.
 
-**A framework is words over words.** Bloodwork is two languages. `route` is a program: what a request has, who is signed in, and what is held
-of an answer. `web`, the one an app is written in, is a template over routes and pages (`languages/bloodwork/web.blood`), and nothing in it is out of
-reach of an app: `bs language web` prints it, and a `web.lang.bs` beside an app's files is used in its stead. Any `bs.Dsl` may come with
-templates so. The short words are therefore no second framework to keep right. What a line of an API cannot say, a route can, in the same app.
+**A framework is words over words.** Bloodwork is `route`: a page, a form, an API in a line each. Those lines are a template over pages and over `web`, an inner
+language in Blood that knows what a request has, who is signed in, and what is held of an answer. There were two languages once, and both were
+shown: one to write and one for what the first could not say. People who had never seen either took the second for the way to write an app, so
+the short one has what it lacked and the name, and no file is in the other. It is still there to be read: `bs expand` prints a file as it is written out,
+`bs language web` the words it is written in, and a `route.lang.bs` beside an app's files is used in place of ours.
 
-**What an app reaches by is Blood's to hand out.** Blood has services, and `provide`. A `task` or a `use` says which of the app's own it needs, the
+**What changes something says `do`.** `if do pay(id) { … }`, `let id = do open(name)`. The compiler knew before which calls change what is there, and refused
+one in a `get`; whoever read the line did not. One word for it, wherever the call stands, is held both ways: a change without it is refused,
+and so is a `do` of something that only asks. A function in Blood that may reach outside is known only to its author, so either will do.
+
+**What the rest needs is `given`.** A `filter` for what does not hold and a `given` for what is not there were one thought, and the
+same step does both: `given job = card(id)`, `given order.total > 0`. In a flow nothing more is done with the message; on the web it is not found.
+
+**What an app reaches by is Blood's to hand out.** Blood has services, and `provide`. A `use` says which of the app's own it needs, the
 need goes with a file to whoever imports it, and all of them are on the app's `run`. So there is no container, no name to look up while it
 runs and no app that starts with one missing: Blood refuses a `main` that does not provide it. A test provides another.
 
@@ -158,7 +166,7 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
 - **A form that is not right is answered by a function of its own.** `typed` and `wrong` are types made from the type that is asked, so
   a misspelt field is an error, and each goes to a component whose type has the same names. Whatever cannot be read is told first,
   all at once, since a check needs values to look at.
-- **Who may is the first thing a route says.** The usual hole is the route somebody forgot, so a file with a `session` has none that
+- **Who may is part of the line.** The usual hole is the route somebody forgot, so a file with a `session` has none that
   says nothing. `me` is a row of the app's own, by a query of its own, looked up for each request, so who was let go or lost a right
   loses it at once. Under `for anyone` it is a value that may be missing, and the types hold a route to that.
 - **A secret is a type, and not a rule to remember.** What is kept of a password can be kept and held to a password. No other word takes one,

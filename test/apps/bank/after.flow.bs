@@ -2,11 +2,11 @@ import "bank.resource.bs"
 import "till.model.bs"
 
 type Due { sale: int  card: text  cents: int }
-task stumble(sale: int) from "bank_app.stumble"
+use stumble(sale: int) from "bank_app.stumble" fails
 
 // What comes after the money is taken fails the first time, and it is all tried again.
 flow collect from queue "due" as it: Due retry 4 after 1s
-  -> let got = take(it.card, it.cents, "sale {it.sale}")
+  -> let got = do take(it.card, it.cents, "sale {it.sale}")
   -> do paid_by(it.sale, got.id)
   -> do stumble(it.sale)
   failed -> let had = card(it.card)

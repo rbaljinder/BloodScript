@@ -1,5 +1,5 @@
-// The flow language: what it refuses, that a broker's words are written as a route's are, and that an app may have
-// flows and routes together. What flows do is in `route.test.mjs`, which runs one app written both ways.
+// The flow language: what it refuses, that it reaches a broker, and that an app may have
+// flows and routes together. What flows do is in `queues.test.mjs`.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -50,7 +50,7 @@ const CASES = [
   ],
   [
     'flow a from queue "x" as it: int -> given n = it -> log "x"',
-    '1:47: `given` is for what may be missing, and this is int, which is always there: use `let`',
+    '1:47: `given` is for what may be missing, and this is int, which is always there: say it as `let n = …`, or what has to hold of it',
   ],
   ['flow a from queue "x" as it: int -> each n in it { log "x" }', '1:47: `each` goes through a list, and this is int'],
   [
@@ -76,60 +76,42 @@ test('says what is wrong with a flow, where, and the way out', () => {
   for (const [source, want] of CASES) assert.equal(blood('a.flow.bs', source).replace(/^a\.flow\.bs:/, ''), want, source);
 });
 
-test('writes to and takes from a broker as a route does', () => {
-  const plain = (text) =>
-    text
-      .split('\n')
-      .filter((l) => !l.startsWith('//'))
-      .join('\n')
-      .replace(/^.*Written by.*$/m, '');
+test('writes to and takes from a broker', () => {
   const flow = blood(
     'same.flow.bs',
-    'flow a from kafka "in" as it: int -> filter it > 0 -> to sqs "out" with it key="{it}" -> to kafka "out" after 1m\nflow b from sqs "in" as it: int retry 2 after 1m -> to http "https://example.com/{it}" with it\n',
-  );
-  const route = blood(
-    'same.route.bs',
-    'route a { from kafka "in" as it: int  filter it > 0  to sqs "out" with it key="{it}"  to kafka "out" after 1m }\nroute b { from sqs "in" as it: int  retry 2 after 1m  to http "https://example.com/{it}" with it }\n',
+    'flow a from kafka "in" as it: int -> given it > 0 -> to sqs "out" with it key="{it}" -> to kafka "out" after 1m\nflow b from sqs "in" as it: int retry 2 after 1m -> to http "https://example.com/{it}" with it\n',
   );
   assert.match(flow, /bs\.kafka\.take\("same\.a", "in"\)/);
-  assert.equal(plain(flow), plain(route));
+  assert.match(flow, /"out:http" => bs\.http\.send\(message_\)\?/);
 });
 
 test('takes how often it runs for one thing, and how soon it tries again for another', () => {
-  for (const said of [
-    blood('t.flow.bs', 'flow t every 1h retry 7 after 30s -> log "x"'),
-    blood('t.route.bs', 'route t { from timer 1h  retry 7 after 30s  log "x" }'),
-  ]) {
-    assert.match(said, /bs\.route\.timer\("t\.t", 3600000\)/);
-    assert.match(said, /"route:t\.t" => \(7, 30000\)/);
-  }
+  const said = blood('t.flow.bs', 'flow t every 1h retry 7 after 30s -> log "x"');
+  assert.match(said, /bs\.route\.timer\("t\.t", 3600000\)/);
+  assert.match(said, /"route:t\.t" => \(7, 30000\)/);
 });
 
 test('is one app with the routes of a file that imports it, and not the other way about', () => {
   put('later.flow.bs', 'flow sent from topic "sent" as id: int -> log "{id}"\nflow q from queue "q" as id: int -> log "{id}"\n');
   assert.match(
-    blood('front.route.bs', 'import "later.flow.bs" route a { from post "/a"  to topic "sent" with 1  missing }'),
-    /"route:later\.sent" => later\.sent_\(message\)\?/,
+    blood('front.route.bs', 'import "later.flow.bs" post "/a" { to topic "sent" with 1  missing }'),
+    /"route:later\.sent" => later\.sent_\(message_\)\?/,
   );
-  assert.equal(
-    blood('front.route.bs', 'import "later.flow.bs" route b { from queue "q" as it: int  log "x" }'),
-    'front.route.bs:1:24: `later.q` takes from queue "q" already, and a message goes to one route: send to a `topic` for each to have it',
-  );
-  put('web.route.bs', 'route a { from post "/a"  missing }');
+  put('front.route.bs', 'post "/a" { missing }');
   assert.match(
-    blood('back.flow.bs', 'import "web.route.bs" flow b every 1h -> log "x"'),
-    /`web\.a` takes from `post`, which no flow does: have `web` import this file instead/,
+    blood('back.flow.bs', 'import "front.route.bs" flow b every 1h -> log "x"'),
+    /`front\.post_a` takes from `post`, which no flow does: have `front` import this file instead/,
   );
 });
 
 test('is an app of its own, with no model and no web', async () => {
   const app = work('flow-app');
-  for (const name of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'test/apps/route', name), join(app, name));
+  for (const name of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'test/apps/till', name), join(app, name));
   writeFileSync(
     join(app, 'post.flow.bs'),
     `type Letter { to: text  lines: [text] }
 flow sort from files "in" as it: Letter
-  -> filter len(it.lines) > 0
+  -> given len(it.lines) > 0
   -> each line in it.lines { to queue "lines" with "{it.to}: {line}" }
 
 flow write from queue "lines" as line: text -> to files "out" with line

@@ -77,6 +77,7 @@ pub fn Code.value(p: Code, e: u64, hold: Hold) -> str {
             out
         }
         .Not(of) => "!(${p.condition_of(of)})",
+        .Do(of) => p.value(of, hold),
         .Minus(of) => "(-(${p.value(of, .Lent)}))",
         .Pick { when, yes, no } => "(if ${p.when(when)} { ${p.give(yes, p.ty[e], .Kept)} } else { ${p.give(no, p.ty[e], .Kept)} })",
         .Two { op, a, b } => p.two(e, op, a, b),
@@ -236,6 +237,7 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
             "$out\""
         }
         .Not(of) => "(!${p.unchecked(of, false)?})",
+        .Do(of) => p.unchecked(of, false)?,
         .Minus(of) => "(-${p.unchecked(of, false)?})",
         .Pick { when, yes, no } => "(if ${p.unchecked(when, false)?} { ${p.unchecked(yes, false)?} } else { ${p.unchecked(no, false)?} })",
         .Two { op, a, b } => {

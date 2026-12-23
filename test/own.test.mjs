@@ -42,7 +42,7 @@ test('a mistake in the language is placed in the language', () => {
   for (const [from, to, says] of [
     ['= $says', '= $say', 'form.lang.bs:57:28: there is no slot `say` here; did you mean says?'],
     ['write field', 'write feild', 'form.lang.bs:47:7: there is no word `feild`; did you mean field?'],
-    ['as model', 'as modl', 'form.lang.bs:14:15: a language writes one of page rules model flow resource route blood, not `modl`'],
+    ['as model', 'as modl', 'form.lang.bs:14:15: a language writes one of page rules model flow resource web blood, not `modl`'],
     [
       'write note as page { p { = $says } }',
       '',
@@ -57,12 +57,12 @@ test('a mistake in the language is placed in the language', () => {
 
 test('what a file of one gives is typed where it is imported', () => {
   assert.equal(
-    wrong('desk.route.bs', 'it.order,', 'it.ordr,', 'desk.route.bs'),
-    'desk.route.bs:26:37: ContactSent has no `ordr`; did you mean order?',
+    wrong('desk.route.bs', '(name, order,', '(name, ordr,', 'desk.route.bs'),
+    'desk.route.bs:15:46: there is no `ordr` here; did you mean order?',
   );
   assert.equal(
-    wrong('desk.route.bs', 'it.order,', 'it.name,', 'desk.route.bs'),
-    'desk.route.bs:26:34: expected int here, and this is text',
+    wrong('desk.route.bs', '(name, order,', '(name, name,', 'desk.route.bs'),
+    'desk.route.bs:15:46: expected int here, and this is text',
   );
 });
 

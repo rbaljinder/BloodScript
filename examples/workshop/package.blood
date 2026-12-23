@@ -1,4 +1,4 @@
-/// A bike workshop: bookings, quotes, parts, staff and an API, with the web in a language of its own, `web.lang.bs`.
+/// A bike workshop: bookings, quotes, parts, staff and an API, with the web in a language of its own, `route.lang.bs`.
 Package {
     name: "workshop"
     entry: "workshop.main"

@@ -32,11 +32,11 @@ try {
   execFileSync(BS, ['gen'], { cwd: orders });
   const PAIRS = [
     [
-      'route',
-      'orders.route',
-      50,
-      63,
-      'What arrives, what is done with it, and where it goes. An order that fails is tried again, then set aside.',
+      'flow',
+      'after.flow',
+      11,
+      20,
+      'What arrives, a step for each arrow, and where it goes. An order that fails is tried again, then set aside.',
     ],
     [
       'model',
@@ -69,22 +69,22 @@ try {
   const SLIPS = [
     ['orders', 'shop.model.bs', '  country: text\n  total', '  land: text\n  total', 'Rename a column, and forget who uses it'],
     ['orders', 'site.page.bs', 'order.customer.name }', 'order.customer.nmae }', 'Misspell a field, two tables away, in a page'],
-    ['orders', 'orders.route.bs', 'lines: len(order.lines) > 0', 'lines: order.total', 'Ask a number whether it is true'],
+    ['orders', 'orders.route.bs', 'lines: len(lines) > 0', 'lines: total', 'Ask a number whether it is true'],
     ['desk', 'form.lang.bs', 'h2 { = $title }', 'h22 { = $title }', 'Get a word wrong in a language of your own'],
   ];
   const REFUSED = [
-    ['store', 'api.web.bs', 'api "/v1" for me {', 'api "/v1" {', 'Forget to say who may use it'],
-    ['store', 'api.web.bs', 'for me.staff -> waiting()', 'for me.staff -> ship(1)', 'Change something when all they did was look'],
+    ['store', 'api.route.bs', 'api "/v1" for me {', 'api "/v1" {', 'Forget to say who may use it'],
+    ['store', 'api.route.bs', 'for me.staff -> waiting()', 'for me.staff -> do ship(1)', 'Change something when all they did was look'],
     [
       'store',
-      'api.web.bs',
+      'api.route.bs',
       'to queue "charge" with Charge { order = id  card = card  cents = due }',
       'do charge(id, card, due)',
       'Charge a card before the order is safely kept',
     ],
     [
       'store',
-      'api.web.bs',
+      'api.route.bs',
       'let found = product(sku)\n    let left = found?.left ?? 0',
       'let found = product(sku)\n    let left = found.left',
       'Trust that what they asked for is there',
@@ -108,10 +108,10 @@ try {
   let lines = 0;
   const webs = {};
   for (const x of ['front', 'who', 'bench', 'api', 'flows']) {
-    webs[x] = read(join(ROOT, `examples/workshop/${x}.${x === 'flows' ? 'flow' : 'web'}.bs`)).split('\n');
+    webs[x] = read(join(ROOT, `examples/workshop/${x}.${x === 'flows' ? 'flow' : 'route'}.bs`)).split('\n');
     lines += webs[x].length - 1;
   }
-  const shops = { api: 'api.web.bs', after: 'after.flow.bs', price: 'price.rules.bs', test: 'after_tests.blood' };
+  const shops = { api: 'api.route.bs', after: 'after.flow.bs', price: 'price.rules.bs', test: 'after_tests.blood' };
   for (const x of Object.keys(shops)) webs[x] = read(join(ROOT, 'examples/store', shops[x])).split('\n');
   const piece = (name, file, start, end) => {
     const web = webs[file];
@@ -135,7 +135,7 @@ try {
   // A line of either app for each thing Bloodwork has words for. One that no app has any more stops the build.
   const all = Object.values(webs)
     .flat()
-    .concat(read(join(ROOT, 'examples/store/who.web.bs')).split('\n'));
+    .concat(read(join(ROOT, 'examples/store/who.route.bs')).split('\n'));
   const USES = [
     ['page "/bench"', 'A page, given what it draws'],
     ['form "/"', 'A page that asks, and keeps what was typed until it is right'],
@@ -158,10 +158,10 @@ try {
 
   // A new app, as `bs new` makes it.
   execFileSync(BS, ['new', 'fresh'], { cwd: work, stdio: 'ignore' });
-  put('started', `1\n${read(join(work, 'fresh/front.web.bs'))}`);
+  put('started', `1\n${read(join(work, 'fresh/front.route.bs'))}`);
 
   // The store's API, and what it answers when it is asked, now.
-  put('api', `1\n${read(join(ROOT, 'examples/store/api.web.bs'))}`);
+  put('api', `1\n${read(join(ROOT, 'examples/store/api.route.bs'))}`);
   const shop = await store(BS, join(work, 'store'));
   try {
     const { ask } = shop;

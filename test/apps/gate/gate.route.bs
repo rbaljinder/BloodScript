@@ -1,40 +1,33 @@
 import "staff.model.bs"
 
-session me from person to "/"
+session me from person at "/"
 
-type SignIn { email: text  password: text }
-type Change { old: text  new: text }
-type Note { says: text }
+api "" for anyone {
+  get "/" -> me ? me.email : "nobody"
+}
 
-route home { from get "/"  for anyone  reply me ? me.email : "nobody" }
+post "/hire" (email: text, password: text) for anyone {
+  signin do hire(email, secret(password))
+  reply shown()
+}
 
-route hired { from post "/hire" as it: SignIn  for anyone  signin hire(it.email, secret(it.password))  reply shown() }
-
-route signed_in {
-  from post "/sign-in" as it: SignIn
-  for anyone
-  limit 3 per 1h by it.email on email
-  let found = by_email(it.email)
-  check password: matches(it.password, found?.secret) else "No."
+post "/sign-in" (email: text, password: text) for anyone {
+  limit 3 per 1h by email on email
+  let found = by_email(email)
+  check password: matches(password, found?.secret) else "No."
   check password: found else "No."
-  wrong { reply wrong }
   signin found.id
   reply "in"
 }
 
 // By who they are, and with nothing said of a form.
-route changed {
-  from post "/change" as it: Change
-  for me
+post "/change" (old: text, new: text) for me {
   limit 2 per 1h by me.id on old else "Later."
-  filter matches(it.old, me.secret)
+  given matches(old, me.secret)
   reply "changed"
 }
 
-// For all of them together.
-route noted {
-  from post "/note" as it: Note
-  for anyone
-  limit 20 per 1s on says else "Not so fast."
-  reply len(it.says)
+post "/note" (says: text) for anyone {
+  limit 20 per 1s by "everybody" on says else "Not so fast."
+  reply len(says)
 }

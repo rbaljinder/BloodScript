@@ -66,11 +66,9 @@ pub fn Flows.key(p: Flows, e: u64) fails { bs.Problem } {
     if p.c.ty[e] != bs.code.TEXT && p.c.ty[e] != bs.code.INT { fail bs.code.wrong(p.c.tree.exps[e].at.a, "one is known by a text or an int, and this is ${p.c.ty_name(p.c.ty[e])}") }
 }
 
-/// Reads the functions, and the words every file of messages has: `message`, `header`, and a `task` for each function
-/// of Blood that reaches outside.
+/// Reads the functions, and the words every file of messages has: `message` and `header`.
 pub fn Flows.begin(mut p: Flows) fails { bs.Problem } {
     p.c.may = .Changes
-    p.c.does = "do"
     p.c.hands = NEXT
     p.c.records.push(bs.code.Record {
         name: "Message", path: "bs.route.Message", at: 0, hidden: true
@@ -80,17 +78,7 @@ pub fn Flows.begin(mut p: Flows) fails { bs.Problem } {
     p.c.functions()?
     for i in 0..p.c.funcs.len() { if p.c.funcs[i].acts() && p.c.funcs[i].caller.is_empty() { p.c.funcs[i].caller = "a ${p.noun}" } }
     let maybe = p.c.intern(.Maybe(bs.code.TEXT))
-    p.c.funcs.push(bs.code.Func { name: "header", params: [bs.code.Field { name: "name", ty: bs.code.TEXT }], result: maybe, path: "message.header", mine: false })
-    for n in p.c.tree.top.clone() {
-        if p.c.word(n) != "task" { continue }
-        let .Name(s) = p.c.slot(n, 0) else { continue }
-        let .Params { first, count } = p.c.slot(n, 1) else { continue }
-        let params = p.c.fields_of(first, count)?
-        let gives = p.c.slot(n, 2) is .Type(_)
-        let result = if p.c.slot(n, 2) is .Type(t) { p.c.type_of(t)? } else { bs.code.BOOL }
-        let path = p.c.path_text(p.c.exp_slot(n, 3))?
-        p.c.add_func(s, bs.code.Func { name: p.c.tree.text(s), params, result, path, effect: .Reaches, caller: "a ${p.noun}", quiet: !gives, needs: p.c.needs_text(n, 4)? })?
-    }
+    p.c.funcs.push(bs.code.Func { name: "header", params: [bs.code.Field { name: "name", ty: bs.code.TEXT }], result: maybe, path: "message_.header", mine: false })
     p.c.bodies()?
 }
 
@@ -157,7 +145,7 @@ pub fn Flows.alone(p: Flows, i: u64) fails { bs.Problem } {
 /// which is asked of each as it comes.
 pub fn Flows.start(mut p: Flows, r: Flow) -> Vec<bs.code.Local> fails { bs.Problem } {
     let i = p.c.records.find_index({ x => x.path == "bs.route.Message" }) ?? 0
-    let scope: Vec<bs.code.Local> = [bs.code.Local { name: "message", ty: p.c.intern(.Record(i)), place: "message" }]
+    let scope: Vec<bs.code.Local> = [bs.code.Local { name: "message", ty: p.c.intern(.Record(i)), place: "message_" }]
     if r.gathers is .Some(g) && p.c.slot(g, 0) is .Exp(e) {
         p.c.check(e, [scope[0].clone(), bs.code.Local { name: r.one.clone(), ty: r.one_of, place: bs.code.blood_name(r.one) }])?
         p.key(e)?
@@ -185,12 +173,6 @@ pub fn Flows.step(mut p: Flows, n: u64, mut scope: Vec<bs.code.Local>, r: Flow) 
             p.key(e)?
             let _ = p.span(p.c.exp_slot(n, 1))?
         }
-        "filter" => {
-            let e = p.c.exp_slot(n, 0)
-            p.c.check(e, scope)?
-            p.c.condition(e)?
-            scope = p.c.known(e, scope)
-        }
         "let" => {
             let .Name(s) = p.c.slot(n, 0) else { return }
             let name = p.fresh(s, scope)?
@@ -199,21 +181,18 @@ pub fn Flows.step(mut p: Flows, n: u64, mut scope: Vec<bs.code.Local>, r: Flow) 
             scope.push(bs.code.Local { name: name.clone(), ty: p.c.ty[e], place: bs.code.blood_name(name) })
         }
         "given" => {
-            let .Name(s) = p.c.slot(n, 0) else { return }
-            let name = p.fresh(s, scope)?
             let e = p.c.exp_slot(n, 1)
             p.c.check(e, scope)?
-            if !p.c.is_maybe(p.c.ty[e]) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "`given` is for what may be missing, and this is ${p.c.ty_name(p.c.ty[e])}, which is always there: use `let`") }
+            let .Name(s) = p.c.slot(n, 0) else {
+                p.c.condition(e)?
+                scope = p.c.known(e, scope)
+                return
+            }
+            let name = p.fresh(s, scope)?
+            if !p.c.is_maybe(p.c.ty[e]) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "`given` is for what may be missing, and this is ${p.c.ty_name(p.c.ty[e])}, which is always there: say it as `let ${p.c.tree.text(s)} = …`, or what has to hold of it") }
             scope.push(bs.code.Local { name: name.clone(), ty: p.c.base(p.c.ty[e]), place: bs.code.blood_name(name) })
         }
-        "do" => {
-            let e = p.c.exp_slot(n, 0)
-            let acts = p.c.tree.exps[e].ex is .Call { .. } && p.c.func(p.c.tree.text(p.c.tree.exps[e].at)) is .Some(f) && p.c.funcs[f].acts()
-            if !acts { fail bs.code.wrong(p.c.tree.exps[e].at.a, "`do` is for a change or a task; this has no effect") }
-            p.c.doing = true
-            p.c.check(e, scope)?
-            p.c.doing = false
-        }
+        "do" => p.c.done(p.c.exp_slot(n, 0), scope)?,
         "log" => {
             let e = p.c.exp_slot(n, 0)
             p.c.check(e, scope)?
@@ -333,7 +312,7 @@ fn Part.marks(q: Part) -> Vec<str> {
     out
 }
 
-fn parts_of(marks: Vec<str>) -> Vec<Part> {
+pub fn parts_of(marks: Vec<str>) -> Vec<Part> {
     let out: Vec<Part> = []
     for m in marks {
         let x: Vec<str> = ["$y" for y in m.split("\t")]

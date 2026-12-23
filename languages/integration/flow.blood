@@ -21,9 +21,6 @@ fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Ma
 }
 
 pub const FLOW: str = """
-    // A function written in Blood that reaches outside: it needs what a flow has, and fails with `bs.route.Failed`.
-    top task = name:name params:params ["->" result:type] from path:expr [needs service:expr]
-
     // What happens by itself: where it starts, then a step for each arrow. It starts `from` something that arrives, a
     // `queue`, a `topic`, `files` where they are put, a `kafka` topic or an `sqs` queue; or `every` so often. One that
     // fails is tried again, five times where nothing is said, and when that does not help it goes where `failed` says.
@@ -35,11 +32,9 @@ pub const FLOW: str = """
     // Waits for so many, or for so long after the first, those `by` one key together, and goes on with them all as a list.
     step gather = [by key:expr] until most:expr or long:expr as all:name
 
-    // Goes no further unless it holds.
-    step filter = test:expr
     step let = name:name "=" value:expr
-    // What the rest needs: when it is not there, it goes no further.
-    step given = name:name "=" value:expr
+    // What the rest needs, `given job = card(id)` or `given job.open`: when it is not there, or does not hold, it goes no further.
+    step given = [name:name "="] value:expr
 
     step if = test:expr body:{step}
     step choose = cases:{case}
@@ -49,7 +44,7 @@ pub const FLOW: str = """
     // For each of a list.
     step each = item:name in list:expr body:{step}
 
-    // A change to the data, or a task.
+    // Whatever changes something is called with `do`, here and wherever its answer is wanted: `let id = do open(name)`.
     step do = what:expr
     step log = what:expr
 

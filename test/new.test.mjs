@@ -30,7 +30,7 @@ test('a new app runs, and does what it says', async () => {
   assert.match(readFileSync(join(app, 'package.blood'), 'utf8'), /name: "jotter"/);
   const built = spawnSync(bs, ['build', '--dev', '-o', 'gen/app'], { cwd: app, encoding: 'utf8' });
   assert.equal(built.status, 0, built.stdout + built.stderr);
-  const port = 40000 + (process.pid % 20000);
+  const port = 16000 + (process.pid % 2000);
   const site = `http://127.0.0.1:${port}`;
   const server = spawn(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: String(port) } });
   try {
@@ -48,7 +48,7 @@ test('a new app runs, and does what it says', async () => {
     assert.match(page, /<li class="open">milk &amp; &lt;eggs&gt;<form action="\/notes\/1\/done" method="post">/);
     await until(/note 1 was written/);
     assert.match(await (await post('/notes/1/done', {})).text(), /<li class="done">milk/);
-    assert.equal((await post('/notes', {})).status, 400);
+    assert.equal((await post('/notes', {})).status, 422);
     const api = (body) =>
       fetch(`${site}/api/notes`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
     const made = await api({ body: 'bread' });

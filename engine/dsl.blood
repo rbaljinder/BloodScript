@@ -25,6 +25,8 @@ pub struct Dsl {
     types: Vec<Own> = []
     /// Languages that are templates over this one, and come with it.
     templates: Vec<Template> = []
+    /// The language over this one that a file is in, when no file is in this one: it is only what that one is written out as.
+    under: str = ""
     /// What a file of it can be written as besides Blood, on request: `bs NAME FILE DIR`.
     forms: Option<Forms> = .None
 }
@@ -76,9 +78,10 @@ pub fn dsl_of(all: Vec<Dsl>, name: str) -> Option<u64> { all.find_index({ d => d
 /// Every name on the list, a space around each: ` page rules `.
 pub fn names_of(all: Vec<Dsl>) -> str { " ${std.text.join([d.name.clone() for d in all], " ")} " }
 
-/// The same with the templates, which a file may be in and no template is written as.
+/// Every kind a file may be in: with the templates, which no template is written as, and without what only they write.
 pub fn kinds_of(all: Vec<Dsl>) -> str {
-    let out = names_of(all)
+    let out = " "
+    for d in all { if d.under.is_empty() { out.push("${d.name} ") } }
     for d in all { for t in d.templates { out.push("${t.name} ") } }
     out
 }

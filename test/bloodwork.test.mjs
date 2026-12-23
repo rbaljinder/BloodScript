@@ -22,29 +22,29 @@ query person(who: int) -> Person? { from Person  where id == who }
 query by_email(address: text) -> Person? { from Person  where email == address }
 change add_one(address: text) -> int { add Person { email = address  name = ""  secret = "" } }
 `;
-const HEAD = 'import "people.model.bs"\nsignin me from person by_email at "/sign-in" then "/"\n';
+const HEAD = 'import "people.model.bs"\nsignin me from person find by_email at "/sign-in" out "/sign-out" then "/"\n';
 
 test('its words are there for any app, and an app may have others', () => {
   put('people.model.bs', PEOPLE.replace('  secret = ""', '').replace('secret: secret', 'secret: secret?'));
-  const made = blood('front.web.bs', `${HEAD}api "/api" for me { get "/one" -> 1 }`);
+  const made = blood('front.route.bs', `${HEAD}api "/api" for me { get "/one" -> 1 }`);
   assert.match(made, /pub fn get_api_one_/);
-  const words = bs('language', 'web').stdout;
+  const words = bs('language', 'route').stdout;
   assert.match(words, /^top api = /m);
   // The nearest file with the words is what counts, to change them or to have more.
-  put('web.lang.bs', words.replace('top api =', 'top data =').replace('write api as', 'write data as').replaceAll('api.', 'data.'));
+  put('route.lang.bs', words.replace('top api =', 'top data =').replace('write api as', 'write data as').replaceAll('api.', 'data.'));
   assert.match(
-    blood('front.web.bs', `${HEAD}api "/api" for me { get "/one" -> 1 }`),
-    /^front\.web\.bs:3:1: `api` is not a word here \(signin, .*data/,
+    blood('front.route.bs', `${HEAD}api "/api" for me { get "/one" -> 1 }`),
+    /^front\.route\.bs:3:1: `api` is not a word here.*data/,
   );
-  assert.equal(blood('front.web.bs', `${HEAD}data "/api" for me { get "/one" -> 1 }`), made);
-  rmSync(join(dir, 'web.lang.bs'));
-  assert.match(bs('language', 'wbe').stderr, /there is no language `wbe` here; there are .* route web /);
+  assert.equal(blood('front.route.bs', `${HEAD}data "/api" for me { get "/one" -> 1 }`), made);
+  rmSync(join(dir, 'route.lang.bs'));
+  assert.match(bs('language', 'wbe').stderr, /there is no language `wbe` here; there are .* resource route /);
   assert.match(blood('a.wbe.bs', 'x'), /there is no wbe\.lang\.bs beside it or above to say what `wbe` is/);
 });
 
 test('an answer says what it is', () => {
   const made = blood(
-    'say.web.bs',
+    'say.route.bs',
     `import "people.model.bs"
 api "/api" {
   post "/a" (n: int) { check n: n > 1 else "Too few."  created n }
@@ -57,39 +57,39 @@ api "/api" {
 });
 
 test('keys are for whoever is signed in', () => {
-  assert.match(blood('keys.web.bs', `${HEAD}keys "/keys" for me`), /bs\.web\.new_key\(me\.id, name\)\?/);
+  assert.match(blood('keys.route.bs', `${HEAD}keys "/keys" for me`), /bs\.web\.new_key\(me\.id, name\)\?/);
   assert.match(
-    blood('keys.web.bs', 'import "people.model.bs"\nkeys "/keys" for me'),
-    /^keys\.web\.bs:2:\d+: .*`bs language web`:\d+|^keys\.web\.bs:2:\d+:/,
+    blood('keys.route.bs', 'import "people.model.bs"\nkeys "/keys" for me'),
+    /^keys\.route\.bs:2:\d+: /,
   );
   // What makes one changes something, so nobody gets one by being sent to an address.
   assert.match(
-    blood('mint.web.bs', `${HEAD}api "/api" for me { get "/mint" -> new_key(me.id, "x") }`),
-    /^mint\.web\.bs:3:\d+: a `get` changes nothing/,
+    blood('mint.route.bs', `${HEAD}api "/api" for me { get "/mint" -> do new_key(me.id, "x") }`),
+    /^mint\.route\.bs:3:\d+: a `get` changes nothing/,
   );
 });
 
 test('a function that reaches by a service of the app says so, and all who have it do', () => {
-  put('post.flow.bs', 'task tell(to: text) from "post.tell" needs "post.Mailer"\nflow a every 1h -> do tell("x")\n');
+  put('post.flow.bs', 'use tell(to: text) from "post.tell" needs "post.Mailer" fails\nflow a every 1h -> do tell("x")\n');
   put(
-    'rate.web.bs',
+    'rate.route.bs',
     'use rate(of: text) -> number? from "bank.rate" needs "bank.Rates, post.Mailer"\napi "/rates" { get "/{of}" (of: text) -> rate(of) }\n',
   );
-  const all = blood('all.web.bs', 'import "post.flow.bs"\nimport "rate.web.bs"\napi "/api" { get "/one" -> 1 }\n');
+  const all = blood('all.route.bs', 'import "post.flow.bs"\nimport "rate.route.bs"\napi "/api" { get "/one" -> 1 }\n');
   for (const line of all.split('\n').filter((x) => /^pub fn (run|once|get_api_one_)\(/.test(x)))
     assert.match(line, /post\.Mailer, bank\.Rates[ ,]/);
   // One that always answers is not asked whether it failed.
-  assert.match(bs('blood', 'rate.web.bs').stdout, /bank\.rate\(of\)(?!\?)/);
+  assert.match(bs('blood', 'rate.route.bs').stdout, /bank\.rate\(of\)(?!\?)/);
   assert.match(bs('blood', 'post.flow.bs').stdout, /post\.tell\("x"\)\?/);
 });
 
 test('and what cannot be is refused where it is written', () => {
   const USE = 'use tell(to: text) -> bool from "post.tell" needs ';
   for (const [file, text, says] of [
-    ['a.web.bs', `${USE}"post.mailer"\n`, /^a\.web\.bs:1:52: `post\.mailer` is not a service of Blood/],
-    ['a.web.bs', `${USE}"Mailer"\n`, /`Mailer` is not a service of Blood/],
-    ['a.web.bs', `${USE}post\n`, /^a\.web\.bs:1:51: a service is written as a text/],
-    ['a.web.bs', `${USE}"post.Mailer"\nfn f() -> bool = tell("a")\npost "/x" { reply f() }`, /^a\.web\.bs:2:18: `tell` reaches outside/],
+    ['a.route.bs', `${USE}"post.mailer"\n`, /^a\.route\.bs:1:52: `post\.mailer` is not a service of Blood/],
+    ['a.route.bs', `${USE}"Mailer"\n`, /`Mailer` is not a service of Blood/],
+    ['a.route.bs', `${USE}post\n`, /^a\.route\.bs:1:51: a service is written as a text/],
+    ['a.route.bs', `${USE}"post.Mailer"\nfn f() -> bool = tell("a")\npost "/x" { reply f() }`, /^a\.route\.bs:2:18: `tell` reaches outside/],
     ['a.flow.bs', `${USE}"post.Mailer"\nfn f() -> bool = tell("a")\n`, /^a\.flow\.bs:2:18: `tell` reaches outside, and only a flow calls/],
     [
       'a.page.bs',

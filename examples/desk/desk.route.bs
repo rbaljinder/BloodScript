@@ -2,130 +2,58 @@ import "contact.form.bs"
 import "callback.form.bs"
 import "staff.model.bs"
 import "rooms.page.bs"
+import "after.flow.bs"
 
 serve "public" at "/assets"
-
-// Who is signed in. Every route says who may use it, or does not compile.
-session me from person to "/sign-in" for 30d
+style "/assets/site.css"
 
 // ── What anybody may do ──
 
-route ask {
-  from get "/"
-  for anyone
-  answer ContactForm action="/contact" titled "Write to us" styled "/assets/site.css"
-}
-
-route sent {
-  from post "/contact" as it: ContactSent
-  for anyone
-  check name: len(trim(it.name)) > 0 else "Say who you are."
-  check order: it.order > 0 else "Order numbers start at 1."
-  wrong { answer ContactForm action="/contact" typed=typed wrong=wrong titled "Write to us" styled "/assets/site.css" }
-
-  let id = contact_save(it.name, it.order, it.message, it.phone)
-  to queue "sent" with id
+form "/" "Write to us" (name: text, order: int, message: text, phone: text?) for anyone -> ContactForm action="/" {
+  check name: len(trim(name)) > 0 else "Say who you are."
+  check order: order > 0 else "Order numbers start at 1."
+  to queue "sent" with do contact_save(name, order, message, phone)
   go "/thanks"
 }
+page "/thanks" "Thank you" for anyone -> Thanks
 
-route thanks {
-  from get "/thanks"
-  for anyone
-  answer Thanks titled "Thank you" styled "/assets/site.css"
-}
-
-route call {
-  from get "/call"
-  for anyone
-  answer CallbackForm action="/call" titled "Ask for a call" styled "/assets/site.css"
-}
-
-route called {
-  from post "/call" as it: CallbackSent
-  for anyone
-  check phone: len(trim(it.phone)) > 5 else "A number we can call has at least six digits."
-  wrong { answer CallbackForm action="/call" typed=typed wrong=wrong titled "Ask for a call" styled "/assets/site.css" }
-
-  do callback_save(it.phone)
+form "/call" "Ask for a call" (phone: text) for anyone -> CallbackForm action="/call" {
+  check phone: len(trim(phone)) > 5 else "A number we can call has at least six digits."
+  do callback_save(phone)
   go "/"
-}
-
-route told {
-  from queue "sent" as id: int
-  log "message {id} is waiting for an answer"
 }
 
 // ── Who works here ──
 
-type SignIn { email: text  password: text }
-type NewPerson { email: text  name: text  password: text }
+// Every address says who may use it, or does not compile. The pages for signing in are this app's own.
+session me from person at "/sign-in"
 
-route sign_in {
-  from get "/sign-in"
-  for anyone
-  choose {
-    when how_many() == 0 { go "/start" }
-    when me { go "/inbox" }
-    otherwise { answer SignIn titled "Sign in" styled "/assets/site.css" }
-  }
-}
-
-route signed_in {
-  from post "/sign-in" as it: SignIn
-  for anyone
-  limit 10 per 15m by it.email on password else "That is too many tries. Wait a quarter of an hour, and try again."
-  let found = by_email(it.email)
+form "/sign-in" "Sign in" (email: text, password: text) for anyone -> SignIn {
+  limit 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
+  let found = by_email(email)
   // The same words whether it is the address or the password, so neither says who works here.
-  check password: matches(it.password, found?.secret) else "That is not the address and password of anybody here."
+  check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
   check password: found else "That is not the address and password of anybody here."
-  wrong { answer SignIn typed=typed wrong=wrong titled "Sign in" styled "/assets/site.css" }
   signin found.id
   go "/inbox"
 }
-
-route inbox {
-  from get "/inbox"
-  for me
-  answer Inbox me=me rows=contact_all() titled "Inbox" styled "/assets/site.css"
-}
-
-route signed_out {
-  from post "/sign-out"
-  for anyone
+post "/sign-out" for anyone {
   signout
   go "/sign-in"
 }
 
-// The first to come leads, and once there is somebody this is no longer here.
-route start {
-  from get "/start"
-  for anyone
-  filter how_many() == 0
-  answer Hire title="Who leads this desk?" to="/start" titled "Start" styled "/assets/site.css"
-}
+page "/inbox" "Inbox" for me -> Inbox me=me rows=contact_all()
 
-route started {
-  from post "/start" as it: NewPerson
-  for anyone
-  filter how_many() == 0
-  check password: len(it.password) > 7 else "At least eight characters."
-  wrong { answer Hire title="Who leads this desk?" to="/start" typed=typed wrong=wrong titled "Start" styled "/assets/site.css" }
-  signin hire(it.email, it.name, true, secret(it.password))
+// The first to come leads, and once there is somebody this is no longer here.
+form "/start" "Start" (email: text, name: text, password: text) for anyone given how_many() == 0 -> Hire title="Who leads this desk?" to="/start" {
+  check password: len(password) > 7 else "At least eight characters."
+  signin do hire(email, name, true, secret(password))
   go "/inbox"
 }
 
-route staff {
-  from get "/people"
-  for me.lead
-  answer People me=me rows=people() titled "People" styled "/assets/site.css"
-}
-
-route hired {
-  from post "/people" as it: NewPerson
-  for me.lead
-  check email: !by_email(it.email) else "Somebody here has that address."
-  check password: len(it.password) > 7 else "At least eight characters."
-  wrong { answer People me=me rows=people() typed=typed wrong=wrong titled "People" styled "/assets/site.css" }
-  do hire(it.email, it.name, false, secret(it.password))
+form "/people" "People" (email: text, name: text, password: text) for me.lead -> People me=me rows=people() {
+  check email: !by_email(email) else "Somebody here has that address."
+  check password: len(password) > 7 else "At least eight characters."
+  do hire(email, name, false, secret(password))
   go "/people"
 }

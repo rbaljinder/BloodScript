@@ -1,5 +1,5 @@
 // For whoever works here.
-import "who.web.bs"
+import "who.route.bs"
 import "shop.model.bs"
 import "judge.rules.bs"
 import "site.page.bs"
@@ -28,7 +28,7 @@ post "/jobs/{id}/parts" (id: int, sku: text, count: int) for me {
 post "/jobs/{id}/quote" (id: int, labour: int) for me {
   given job = card(id)
   let off = discount(parts_cost(id), labour, visits(job.bike.customer.id))
-  if quote(id, labour, off) { to queue "quoted" with id }
+  if do quote(id, labour, off) { to queue "quoted" with id }
   go "/bench"
 }
 
@@ -39,6 +39,6 @@ post "/jobs/{id}/answer" (id: int, says: text) for me {
 }
 
 post "/jobs/{id}/done" (id: int) for me {
-  if finish(id) { to topic "finished" with id }
+  if do finish(id) { to topic "finished" with id }
   go "/bench"
 }

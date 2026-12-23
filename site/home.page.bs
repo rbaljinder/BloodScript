@@ -35,7 +35,7 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
   main {
     section id="files" class="files" {
       div class="lead" {
-        h2 { "Line 56 is still line 56" }
+        h2 { "Line 16 is still line 16" }
         p { "These are from a shop’s orders. What you write stands beside the Blood it becomes. Each statement keeps its line, so when Blood itself finds a mistake it names the line you wrote." }
       }
       div class="tabs" role="tablist" aria-label="The four languages" {
@@ -52,7 +52,7 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
           }
         }
       }
-      p class="under" { "The query, the page and the route all know that " code { "order.total" } " is an " code { "int" } ". Ordinary Blood calls them, as " code { "shop.order(7)?" } ", and they call Blood, with " code { "use" } "." }
+      p class="under" { "The query, the page and the flow all know that " code { "order.total" } " is an " code { "int" } ". Ordinary Blood calls them, as " code { "shop.order(7)?" } ", and they call Blood, with " code { "use" } "." }
     }
 
     section id="app" class="app" {
@@ -60,7 +60,7 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
         h2 { "A shop’s whole API, in one file" }
         p { "A catalogue, customers, orders, payment and stock. A call that only asks, or only changes something, is one line. The longer ones have something to check first. Each says what comes in, who may ask, and what goes back." }
       }
-      Code lines=api label="The shop’s API, api.web.bs"
+      Code lines=api label="The shop’s API, api.route.bs"
       h3 class="asked" { "What it answers" }
       p class="soft" { "The build that made this page started the shop and asked it these." }
       Answers answers=answers
@@ -167,10 +167,10 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
         div {
           h3 { "Runs, with tests" }
           ul {
-            li { "Pages, rules, models, flows and routes, and languages of your own" }
+            li { "Pages, rules, models, flows, resources and the web, and languages of your own" }
             li { "SQLite and Postgres 16, Kafka through librdkafka, SQS against ElasticMQ" }
             li { "Databases that follow the model when it changes, or stop and say why" }
-            li { "Forms that come back as they were typed, sign-in, keys for programs, APIs, and who may use a route" }
+            li { "Forms that come back as they were typed, sign-in, keys for programs, APIs, and who may use what" }
             li { "Languages that write Blood, or that have Blood code of their own built into a " code { "bs" } }
             li { "A language of your own, given to other apps as a package" }
             li { "The patched compiler, held to the same programs as " code { "bs" } }

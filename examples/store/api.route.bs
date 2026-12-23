@@ -1,5 +1,5 @@
 // A shop, for other programs: its catalogue, customers, orders, payment and stock.
-import "who.web.bs"
+import "who.route.bs"
 import "shop.model.bs"
 import "price.rules.bs"
 import "after.flow.bs"
@@ -16,23 +16,24 @@ api "/v1" for me {
   post "/people" (email: text, name: text, password: text) for anyone {
     check email: has(email, "@") && !by_email(email) else "That address will not do, or somebody has it."
     check password: len(password) > 7 else "At least eight characters."
-    created join_in(email, name, false, secret(password))
+    created do join_in(email, name, false, secret(password))
   }
 
   // Staff keep it. A crate list is one body, and all of it is put away or none.
   post "/products" (sku: text, name: text, price: int) for me.staff {
     check sku: !product(sku) else "There is a product with that number."
     check price: price > 0 else "A price is in cents, from 1."
-    created list(sku, name, price)
+    created do list(sku, name, price)
   }
-  post "/deliveries" (crates: [Crate]) for me.staff -> unpack(crates)
+  post "/deliveries" (crates: [Crate]) for me.staff -> do unpack(crates)
 
   // Orders, one of them, and what was paid for it: ?state=paid. Everybody has their own, and somebody else's is not there.
   serve orders at "/orders" who=me.id
 
   post "/orders"      (ship_to: text) {
     check ship_to: len(trim(ship_to)) > 9 else "Where does it go?"
-    created order(open(me.id, ship_to), me.id)
+    let id = do open(me.id, ship_to)
+    created order(id, me.id)
   }
 
   post "/orders/{id}/lines" (id: int, sku: text, count: int) {
@@ -52,14 +53,14 @@ api "/v1" for me {
     check id: mine.state == "open" && len(mine.lines) > 0 else "There is nothing to pay."
     let sum = costs(id)
     let due = sum - discount(sum, paid_before(me.id))
-    if pay(id, due) { to queue "charge" with Charge { order = id  card = card  cents = due } }
+    if do pay(id, due) { to queue "charge" with Charge { order = id  card = card  cents = due } }
     reply order(id, me.id)
   }
 
   // For the warehouse.
   get  "/waiting"          for me.staff -> waiting()
   post "/orders/{id}/ship" (id: int) for me.staff {
-    if ship(id) { to topic "shipped" with id }
+    if do ship(id) { to topic "shipped" with id }
     reply waiting()
   }
 }

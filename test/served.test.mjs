@@ -61,7 +61,7 @@ test('a resource is served in a line, whatever is behind it', async (t) => {
         db = url.href;
       }
       Object.assign(there.state, { limit: 5000, down: false });
-      const port = 31000 + (process.pid % 9000) + (kind === 'SQLite' ? 0 : 1);
+      const port = 22000 + (process.pid % 2000) + (kind === 'SQLite' ? 0 : 1);
       const server = spawn(join(app, 'gen/app'), {
         cwd,
         env: { ...process.env, PORT: `${port}`, DATABASE: db, OLD: 'old.db', BANK_KEY: 'b1' },
@@ -105,7 +105,7 @@ test('a resource is served in a line, whatever is behind it', async (t) => {
         assert.equal((await ada('GET', '/v1/customers/99'))[0], 404);
         assert.deepEqual(await ada('PATCH', '/v1/customers/2', { name: 'Beau' }), [200, { id: 2, name: 'Beau', email: 'Bo@x' }]);
         assert.equal((await ada('PATCH', '/v1/customers/99', { name: 'Nobody' }))[0], 404);
-        assert.equal((await ada('PATCH', '/v1/customers/2', {}))[0], 400);
+        assert.equal((await ada('PATCH', '/v1/customers/2', {}))[0], 422);
         assert.equal((await bo('GET', '/v1/customers'))[0], 403);
 
         // Another database's, which is read by the names of its columns.
@@ -179,7 +179,7 @@ test('a resource is served in a line, whatever is behind it', async (t) => {
 test('what a resource cannot be, and what cannot be served, is said where it is written', async () => {
   const run = (args, cwd) => new Promise((go) => execFile(bs, args, { cwd }, (_, out, err) => go(out + err)));
   const shop = readFileSync(join(APP, 'shop.model.bs'), 'utf8');
-  const say = async (body, web, kind = 'web') => {
+  const say = async (body, web, kind = 'route') => {
     const dir = work('served');
     writeFileSync(join(dir, 'shop.model.bs'), shop);
     writeFileSync(
@@ -192,7 +192,7 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
   const read = (call) => `resource c of Customer {\n  read customer(id: int) -> Customer? from customer_by(id)\n  ${call}\n}`;
   const one = read('read all() -> [Customer] from search("")');
   const mine = (call) => `resource o of Kept {\n  read order(which: int, who: int) -> Kept? from order_of(which, who)\n  ${call}\n}`;
-  const HELD = 'import "shop.model.bs"\nsignin me from person by_email at "/in" then "/"\napi "/v" for me { serve o at "/o" who=me.id }';
+  const HELD = 'import "shop.model.bs"\nsignin me from person find by_email at "/in" out "/out" then "/"\napi "/v" for me { serve o at "/o" who=me.id }';
   const cases = [
     [say(read('read x(id: int) -> Kept? from customer_by(id)')), /^a\.resource\.bs:6:\d+: expected Kept\? here, and this is Customer\?/],
     [say(read('read x(id: int) from remove(id)')), /expected `->` here/],
@@ -221,13 +221,13 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
     [say(read('read x(id: int) -> int from bank.get "/x" keep "soon"')), /how long is written with no quotes/],
     [say(read('read again(id: int) -> Customer? from again(id)')), /there is no function `again`/],
     [say(one, 'api "/v" { serve c at "/c" }'), /^$/],
-    [say(one, 'api "/v" { serve d at "/c" }'), /^f\.web\.bs:2:18: there is no resource `d`; did you mean c\?/],
+    [say(one, 'api "/v" { serve d at "/c" }'), /^f\.route\.bs:2:18: there is no resource `d`; did you mean c\?/],
     [say(one, 'api "/v" { serve c at "c/" }'), /a resource is served under an address such as "\/customers"/],
     [say(one, 'api "/v" { serve c at "/c" whom=1 }'), /nothing `c` has takes a `whom`/],
-    [say(one, 'api "/v" { serve c at "/c" id="1" }'), /^f\.web\.bs:2:\d+: expected int here, and this is text/],
+    [say(one, 'api "/v" { serve c at "/c" id="1" }'), /^f\.route\.bs:2:\d+: expected int here, and this is text/],
     [
       say(read('do told(id: int) from bank.post "/x"'), 'api "/v" { serve c at "/c" }'),
-      /^f\.web\.bs:2:18: `told` changes what is somebody else's.*send to a `queue`/,
+      /^f\.route\.bs:2:18: `told` changes what is somebody else's.*send to a `queue`/,
     ],
     [
       say(read('do told(id: int) from bank.post "/x"'), 'api "/v" { serve c at "/c"  post "/c/{which}/told" (which: int) { reply 1 } }'),
@@ -245,7 +245,7 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
     // What is held to whoever asks is held to them in all of it: a name that differs does not open the rest.
     [
       say(mine('read charged(id: int) -> int? from bank.get "/o/{id}"'), HELD),
-      /^f\.web\.bs:4:\d+: `charged` takes no `who`, and is not about one, which is found by its `which`: it would tell anybody of what is somebody else's\. Have it take that, or write get "\/v\/o\/charged" out/,
+      /^f\.route\.bs:4:\d+: `charged` takes no `who`, and is not about one, which is found by its `which`: it would tell anybody of what is somebody else's\. Have it take that, or write get "\/v\/o\/charged" out/,
     ],
     [say(mine('read charged(which: int) -> int? from bank.get "/o/{which}"'), HELD), /^$/],
     [say(mine('read states() -> int from 3'), HELD), /`states` takes no `who`/],
@@ -271,11 +271,11 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
   for (const [i, [said, says]] of cases.entries()) assert.match(await said, says, `case ${i}`);
 
   // What a line stands for can be read.
-  const shown = await run(['expand', 'front.web.bs'], APP);
+  const shown = await run(['expand', 'front.route.bs'], APP);
   assert.match(
     shown,
-    /from patch "\/v1\/orders\/\{id\}" \(id: int, place: text\) for me filter order\(id, me\.id\) do move\(id, place\) reply order\(id, me\.id\)/,
+    /from patch "\/v1\/orders\/\{id\}" \(id: int, place: text\) for me given order\(id, me\.id\) do move\(id, place\) reply order\(id, me\.id\)/,
   );
-  assert.match(shown, /from post "\/v1\/orders" \(place: text\) for me reply order\(begin\(me\.id, place\), me\.id\) status 201/);
+  assert.match(shown, /from post "\/v1\/orders" \(place: text\) for me reply order\(do begin\(me\.id, place\), me\.id\) status 201/);
   assert.equal(shown.match(/from post "\/v1\/customers\/\{id\}\/raise"/g).length, 1);
 });

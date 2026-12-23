@@ -77,10 +77,10 @@ test("an app's own goes before a package's, a package's before those that come w
   assert.match(bs(['blood', 'till.notice.bs']).stdout, /"its own"/);
   rmSync(join(at, 'app/notice.lang.bs'));
 
-  assert.match(bs(['language', 'web']).stdout, /^\/\/ The web in a line each/);
-  put('notices/web.lang.bs', 'language web\nstart top\ntop web = name:name\nwrite web as page { component $Name() { p { "web" } } }\n');
-  put('app/all.web.bs', 'web sale\n');
-  assert.match(bs(['expand', 'all.web.bs']).stdout, /component Sale\(\)/);
+  assert.match(bs(['language', 'route']).stdout, /^\/\/ The web in a line each/);
+  put('notices/route.lang.bs', 'language route\nstart top\ntop route = name:name\nwrite route as page { component $Name() { p { "web" } } }\n');
+  put('app/all.route.bs', 'route sale\n');
+  assert.match(bs(['expand', 'all.route.bs']).stdout, /component Sale\(\)/);
 
   mkdirSync(join(at, 'signs'));
   put('signs/package.blood', 'Package { name: "signs" }\n');

@@ -41,7 +41,7 @@ test('an order goes from open to shipped', async () => {
           { sku: 'desk', count: 'ten' },
         ],
       }),
-      [400, { error: '`crates` is not of the shape this takes' }],
+      no('crates', 'This is not of the shape it has to be.'),
     );
     assert.equal((await call('GET', '/products/lamp'))[1].left, 0);
     assert.equal(

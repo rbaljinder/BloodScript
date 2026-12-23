@@ -9,7 +9,7 @@ import { compiler } from '../bs.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const app = join(root, 'examples/orders');
-const port = 20000 + (process.pid % 20000);
+const port = 18000 + (process.pid % 2000);
 const site = `http://127.0.0.1:${port}`;
 mkdirSync(join(root, 'dist'), { recursive: true });
 const cwd = mkdtempSync(join(root, 'dist/orders-'));
@@ -96,7 +96,7 @@ test('what cannot be asked is refused', async () => {
       headers: { 'content-type': 'application/json' },
     });
     assert.equal(r.status, 422);
-    return Object.entries(await r.json()).filter(([, why]) => why !== null);
+    return Object.entries((await r.json()).wrong);
   };
   assert.deepEqual(
     (await refused({ name: 'x', total: 'much' })).map(([name, why]) => `${name}: ${why}`),

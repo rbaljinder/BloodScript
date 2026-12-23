@@ -12,7 +12,7 @@ test('a repair goes from booked to billed', async () => {
   cpSync(join(ROOT, 'examples/workshop'), app, { recursive: true, filter: (from) => !/\/(gen|\.blood|app\.db.*)$/.test(from) });
   const built = spawnSync(compiler(), ['build', '--dev', '-o', 'gen/app'], { cwd: app, encoding: 'utf8' });
   assert.equal(built.status, 0, built.stdout + built.stderr);
-  const port = 40000 + (process.pid % 10000);
+  const port = 24000 + (process.pid % 2000);
   const site = `http://127.0.0.1:${port}`;
   const server = spawn(join(app, 'gen/app'), {
     cwd: app,

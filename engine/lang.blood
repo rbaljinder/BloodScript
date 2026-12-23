@@ -44,6 +44,8 @@ pub enum Ex {
     Two { op: Op, a: u64, b: u64 }
     Pick { when: u64, yes: u64, no: u64 }
     Call { first: u64, count: u64 }
+    /// `do pay(id)`: a call that is made for what it changes, wherever its answer is wanted.
+    Do(u64)
     /// A record written out, `Order { id = 7 }`: `count` of `Tree.attrs` from `first`.
     Make { first: u64, count: u64 }
 }
@@ -94,6 +96,8 @@ pub struct Tree {
     /// When this was written by a language of one's own: the source it was written from, and which part came from where.
     source: str = ""
     from: Vec<From> = []
+    /// And where each file it has was imported there, as places after its own end.
+    imported: Vec<u64> = []
 }
 
 /// `Text` is a value that is written as a text, `"/cards/{id}"`, which is known from any other by its first quote.
@@ -371,9 +375,9 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
         if word == "[" {
             let next = said[i + 1].clone()
             // An optional run is taken by looking at one token, so it opens with a word, a ( or a block.
-            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params" || said[i + 3] == "text" || said[i + 3] == "->")
+            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params" || said[i + 3] == "text" || said[i + 3] == "->" || said[i + 3] == "name" && toks[i + 4].kind == .Text)
             if toks[i + 1].kind == .Word && said[i + 2] == ":" && !block || next == "[" {
-                fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark, a text, params or a {block}" }
+                fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark, a text, params, a {block}, or a name and a mark" }
             }
             open.push(rule.parts.len())
             rule.parts.push(.Open(0))
@@ -562,6 +566,11 @@ priv fn Parser.starts(p: Parser, rule: Rule, i: u64) -> bool {
             .Attrs => true,
             .Params => p.is("("),
             .Text => p.peek().kind == .Text,
+            // A name alone could be the start of anything, so it is taken with the mark after it: `[it:name "="]`.
+            .Name => p.peek().kind == .Word && i + 1 < rule.parts.len() && rule.parts[i + 1] is .Literal(w) && {
+                let t = p.toks[std.num.min(p.pos + 1, p.toks.len() - 1)]
+                t.kind == .Mark && p.tree.text(t.at) == w
+            },
             _ => p.is("{") || rule.slots[s].chain && p.is("->"),
         },
         .Open(_) => false,
@@ -711,6 +720,14 @@ priv fn Parser.unary(mut p: Parser) -> u64 fails { Problem } {
         p.depth -= 1
         let b = p.tree.exps[of].at.b
         return if p.tree.src.byte(t.at.a) == '!' { p.add(.Not(of), t.at.a, b) } else { p.add(.Minus(of), t.at.a, b) }
+    }
+    if t.kind == .Word && p.said() == "do" && p.toks[p.pos + 1].kind == .Word {
+        p.deeper()?
+        p.pos += 1
+        let of = p.unary()?
+        p.depth -= 1
+        if !(p.tree.exps[of].ex is .Call { .. }) { fail Problem { at: p.tree.exps[of].at.a, say: "after `do` comes a call, as in `do pay(id)`" } }
+        return p.add(.Do(of), t.at.a, p.tree.exps[of].at.b)
     }
     let left: u64 = 0
     match t.kind {
@@ -940,6 +957,11 @@ priv fn Tree.exp_json(t: Tree, id: u64, mut out: str) {
         }
         .Not(of) => {
             out.push("{\"is\":\"not\",\"of\":")
+            t.exp_json(of, mut out)
+            out.push("}")
+        }
+        .Do(of) => {
+            out.push("{\"is\":\"do\",\"of\":")
             t.exp_json(of, mut out)
             out.push("}")
         }

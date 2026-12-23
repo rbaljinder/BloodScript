@@ -4,7 +4,7 @@ namespace bs.web
 /// What came with a request: the parts of its path, its query, and its body as a form or as JSON.
 /// `token` is what their browser keeps of a session and `key` what a program has instead of one, `page` whether it is a
 /// person asking for a page, `reads` whether whatever asks can show one, and `safe` whether they came over HTTPS.
-pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value, token: str = "", key: str = "", page: bool = false, reads: bool = false, safe: bool = false }
+pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value, token: str = "", key: str = "", page: bool = false, reads: bool = false, safe: bool = false, sheet: str = "" }
 
 /// A request this route cannot take, and why: `beside` as it is said beside the field itself.
 pub struct Bad { say: str, beside: str = "" }
@@ -18,10 +18,10 @@ pub fn why(all: Vec<Wrong>, name: str) -> Option<str> {
 }
 
 /// What is wrong, for whoever has no page to be told on. A program is given each by the name it asked with.
-pub fn told(ask: Ask, all: Vec<Wrong>) -> http.Response {
-    if ask.reads { return plain(422, std.text.join(["${x.name}: ${x.say}" for x in all], "\n")) }
+pub fn told(ask: Ask, all: Vec<Wrong>, status: i64 = 422) -> http.Response {
+    if ask.reads { return plain(status.to_u16(), std.text.join(["${x.name}: ${x.say}" for x in all], "\n")) }
     let each: Vec<str> = ["${std.json.encode(x.name)}:${std.json.encode(x.say)}" for x in all]
-    reply(422, "{\"error\":${std.json.encode(all[0].say)},\"wrong\":{${std.text.join(each, ",")}}}")
+    reply(status, "{\"error\":${std.json.encode(all[0].say)},\"wrong\":{${std.text.join(each, ",")}}}")
 }
 
 /// Whether what asks can show a page, as a browser does. `curl` and `fetch` do not say that they can.
@@ -43,7 +43,7 @@ pub fn sent(req: http.Request, correlation: str, move r: http.Response) -> http.
 
 priv fn header_is(req: http.Request, name: str, start: str) -> bool { std.text.ascii_lower_str(req.header(name) ?? "").starts_with(start) }
 
-pub fn ask(req: http.Request, names: Vec<str>) -> Ask fails { Bad } {
+pub fn ask(req: http.Request, names: Vec<str>, sheet: str) -> Ask fails { Bad } {
     let path: Vec<(str, str)> = []
     for i in 0..names.len() { path.push((names[i].clone(), req.param(i) ?? "")) }
     let given = http.Form.parse(std.bytes.to_str(req.query()) ?? "")
@@ -60,7 +60,7 @@ pub fn ask(req: http.Request, names: Vec<str>) -> Ask fails { Bad } {
     let safe = header_is(req, "x-forwarded-proto", "https")
     let shows = reads(req)
     let key = req.header("authorization") ?? ""
-    Ask { path, given, body, token: cookie(req.header("cookie") ?? "", kept_as(safe)), key: if std.text.ascii_lower_str(key).starts_with("bearer ") { key["bearer ".len()..key.len()].trim().clone() } else { "" }, page: req.method() is .Get && shows, reads: shows, safe }
+    Ask { path, given, body, token: cookie(req.header("cookie") ?? "", kept_as(safe)), key: if std.text.ascii_lower_str(key).starts_with("bearer ") { key["bearer ".len()..key.len()].trim().clone() } else { "" }, page: req.method() is .Get && shows, reads: shows, safe, sheet: sheet.clone() }
 }
 
 /// A field as text: from the path, then the body, then the query.

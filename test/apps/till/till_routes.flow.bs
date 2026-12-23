@@ -1,4 +1,3 @@
-// What `test/apps/route` does, as flows: `test/route.test.mjs` holds both to the same.
 import "till.model.bs"
 
 type Line { sku: text  count: int }
@@ -6,17 +5,17 @@ type Order { code: text  amount: int  lines: [Line] }
 type Done { code: text  amount: int }
 type Note { who: text  n: int }
 
-task fragile(code: text) from "till_app.fragile"
-task price(code: text) -> int from "till_app.price"
+use fragile(code: text) from "till_app.fragile" fails
+use price(code: text) -> int from "till_app.price" fails
 
 flow orders from queue "orders" as order: Order retry 3 after 1s
-  -> filter order.amount > 0
+  -> given order.amount > 0
   -> let extra = price(order.code)
   -> do sell(order.code, order.amount + extra)
   -> to topic "sold" with Done { code = order.code  amount = order.amount + extra } trace="t-{order.code}"
   -> to queue "late" with order.code after 1h
   -> each line in order.lines {
-    filter line.count > 0
+    given line.count > 0
     choose {
       when line.count > 9 { do see("many {line.sku}", "split") }
       when line.sku == "gift" { }

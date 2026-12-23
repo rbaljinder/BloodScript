@@ -115,12 +115,15 @@ priv fn read_writings(mut lang: Language, src: str, found: Vec<(u64, u64, u64)>,
     for f in found {
         let toks = lex(src, f.0, f.1)?
         let said: Vec<str> = [src[t.at.a..t.at.b].clone() for t in toks]
-        // `=` is a word too: the statement that is only a value.
-        if said.len() != 5 || said[2] != "as" { fail Problem { at: f.0, say: "what a word writes is said as `write WORD as KIND { … }`" } }
-        let word = said[1].clone()
-        let kind = said[3].clone()
-        if !all.is_empty() && kind != BLOOD && dsl_of(all, kind).is_none() { fail Problem { at: toks[3].at.a, say: "a language writes one of${names_of(all)}$BLOOD, not `$kind`" } }
-        let rule = lang.only(word, "", toks[1].at.a)?
+        // A word of two groups is told apart by its group, `write step signin as page`. `=` is a word too: the statement that is only a value.
+        let two = said.len() == 6 && said[3] == "as"
+        let skip: u64 = if two { 1 } else { 0 }
+        if !two && (said.len() != 5 || said[2] != "as") { fail Problem { at: f.0, say: "what a word writes is said as `write WORD as KIND { … }`" } }
+        let group = if two { said[1].clone() } else { "" }
+        let word = said[1 + skip].clone()
+        let kind = said[3 + skip].clone()
+        if !all.is_empty() && kind != BLOOD && dsl_of(all, kind).is_none() { fail Problem { at: toks[3 + skip].at.a, say: "a language writes one of${names_of(all)}$BLOOD, not `$kind`" } }
+        let rule = lang.only(word, group, toks[1 + skip].at.a)?
         for w in lang.writes { if w.rule == rule && w.kind == kind { fail Problem { at: f.0, say: "`$word` already writes $kind" } } }
         let r = Reader { src: src.clone(), at: f.1 + 1, end: f.2 - 1, kind: kind.clone() }
         let around = Around { rules: [rule] }
@@ -631,6 +634,10 @@ pub fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
         }
         .Not(of) => {
             w.add("!", a, by)
+            t.write_exp(of, by, mut w)
+        }
+        .Do(of) => {
+            w.add("do ", a, by)
             t.write_exp(of, by, mut w)
         }
         .Minus(of) => {

@@ -2,7 +2,7 @@
 import "orders.resource.bs"
 import "shop.model.bs"
 
-task tell(to: text, say: text) from "post.tell" needs "post.Mailer"
+use tell(to: text, say: text) from "post.tell" needs "post.Mailer" fails
 
 type Charge { order: int  card: text  cents: int }
 

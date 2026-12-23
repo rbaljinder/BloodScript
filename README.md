@@ -11,7 +11,7 @@ New, and moving. It is built against Blood **0.0.19**, on Linux.
 
 ## An app
 
-Four files of [`examples/orders`](examples/orders), a shop's orders over one SQLite file.
+Five files of [`examples/orders`](examples/orders), a shop's orders over one SQLite file.
 
 **`shop.model.bs`**: what is kept, and what is asked of it. The tables are made and grown to match when the app starts.
 
@@ -53,38 +53,42 @@ component One(order: Card) {
 }
 ```
 
-**`orders.route.bs`**: what arrives, what is done with it, and where it goes.
+**`orders.route.bs`**: what is asked over the web, and what is answered.
 
 ```
 import "shop.model.bs"
-import "carrier.rules.bs"
 import "site.page.bs"
+import "after.flow.bs"
 
-route one {
-  from get "/orders/{id}" as ask: Which
-  let found = order(ask.id)
-  choose {
-    when found { answer One order=found titled "Order {found.id}" }
-    otherwise { missing }
-  }
-}
+page "/" "Orders" -> Orders orders=orders()
+page "/orders/{id}" "Order {id}" (id: int) given found = order(id) -> One order=found
 
-route incoming {
-  from queue "incoming" as order: Incoming
-  retry 3 after 1s
-  failed { to files "dead" }
-
-  filter order.total > 0
-  let by = carrier(Parcel { country = order.country  total = order.total })
-  let known = customer(order.email)
-  let who = known ? known.id : register(order.name, order.email)
-  let id = place(who, order.country, order.total, by, order.lines)
-  each line in order.lines { to queue "stock" with line }
-  to files "outbox/{by}" with id
+post "/orders/{id}/pay" (id: int) {
+  if do pay(id) { to topic "paid" with id }
+  go "/orders/{id}"
 }
 ```
 
-One set of types and expressions runs through all four, so a column that is renamed is an error at its place in the page
+**`after.flow.bs`**: what nobody waits for.
+
+```
+flow incoming from queue "incoming" as order: Incoming retry 3 after 1s
+  -> given order.total > 0
+  -> let by = carrier(Parcel { country = order.country  total = order.total })
+  -> let known = customer(order.email)
+  -> let who = known ? known.id : do register(order.name, order.email)
+  -> let id = do place(who, order.country, order.total, by, order.lines)
+  -> each line in order.lines { to queue "stock" with line }
+  -> to files "outbox/{by}" with id
+  failed -> to files "dead"
+
+flow receipt from topic "paid" as id: int
+  -> to files "receipts" with "Order {id} is paid"
+```
+
+Whatever changes something is called with `do`, so a line without one changes nothing.
+
+One set of types and expressions runs through all five, so a column that is renamed is an error at its place in the page
 that shows it. Each is ordinary Blood once compiled: Blood code calls `shop.order(7)?`, `carrier.carrier(parcel)` or
 `site.OneProps { order }.html()`.
 
@@ -99,7 +103,7 @@ component Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
 ```
 
 The struct needs nothing added for it. What is said of it is held to what it is: a field it does not have, or has as something
-else, is an error at your line. A function that reaches a database or a file is a `task` in place of `use`.
+else, is an error at your line. A function that reaches a database or a file, and so may fail, says `fails` at the end.
 
 ## Building
 
@@ -174,7 +178,7 @@ flow report from topic "finished" as id: int
 
 flow paid from files "payments" as it: Payment
   -> once by it.reference for 90d
-  -> filter !pay(it.job)
+  -> given !do pay(it.job)
   -> to files "look-at-these" with it
 ```
 
@@ -186,16 +190,16 @@ flow paid from files "payments" as it: Payment
 | Amazon SQS | `sqs "jobs"` | `to sqs "jobs"`, and `.fifo` queues by `key` |
 | another program | | `to http "https://…"` |
 
-Between them: `let`, `given` for what the rest cannot do without, `filter`, `if`, `choose`, `each`, `do` a change or a `task` (a Blood
-function that reaches outside), and `log`. A flow sends as often as it likes, and goes on after. What it sends is what arrived, unless it says
+Between them: `let`, `given` for what the rest cannot do without, `if`, `choose`, `each`, `do` for a change or a Blood function that
+reaches outside, and `log`. A flow sends as often as it likes, and goes on after. What it sends is what arrived, unless it says
 `with` something else, and what follows it by name are headers. `bs language flow` prints all of it.
 
 **What Camel and Spring Integration have names for**, as steps of a flow:
 
 | | |
 |---|---|
-| message filter, content-based router, splitter | `filter`, `choose`, `each` |
-| content enricher | `let` and `given`, from a query, a rule or a `task` |
+| message filter, content-based router, splitter | `given`, `choose`, `each` |
+| content enricher | `let` and `given`, from a query, a rule or a function of your own |
 | aggregator | `gather by order.city until 20 or 10m as orders`: what follows has them all, as a list |
 | idempotent consumer | `once by payment.reference for 90d`: for what may come twice, as from Kafka and SQS |
 | publish and subscribe, wire tap | `topic`, which each flow that reads it has for itself, and sending anywhere on the way |
@@ -207,7 +211,7 @@ function that reaches outside), and `log`. A flow sends as often as it likes, an
 A gathered message is in the database until the rest have come, and a key is known for as long as you say, so neither is lost with a
 worker. There is no circuit breaker, throttle or resequencer yet.
 
-An app may be flows and nothing else: `flows.run()` goes on, and `flows.once()` handles what is waiting and returns. Or a file of routes
+An app may be flows and nothing else: `flows.run()` goes on, and `flows.once()` handles what is waiting and returns. Or a `route` file
 imports them, and they run beside its pages.
 
 **What it promises.** Everything goes through a table in the app's own database. A message is handled in one transaction with
@@ -318,12 +322,12 @@ and what it has besides is left. A 404, or no row, is what may be missing, being
 
 Everything about one asks for the one first. What is given on the line, `who=me.id`, is not asked of anybody, and holds each to their own: a call
 that neither takes it nor is about one that does would open what is somebody else's, so it stops the build. `for me.staff` says who may, as on any
-route. A route written out for the same address stands in place of the one served, and `bs expand api.web.bs` shows them all.
+route. A route written out for the same address stands in place of the one served, and `bs expand api.route.bs` shows them all.
 
 ### Asking somebody else
 
 - **They are never asked while a transaction is open.** Where one needs an answer it does not have, all it did is undone, they are asked, and it starts
-  again with the answer. So a handler that asks them does its own part more than once, which shows nowhere but in a `task` or a `log` before it.
+  again with the answer. So a handler that asks them does its own part more than once, which shows nowhere but in a function of your own or a `log` before it.
 - **What a flow was answered is kept**, for thirty days, with the message it was asked for. When a later step fails and the flow is tried again they are
   not asked again: one charge, however often what follows it fails. Should the app die between their answer and keeping it, or they take over a minute,
   they are asked again with the same `Idempotency-Key`, and it is theirs to know it.
@@ -350,11 +354,11 @@ A third is `bs.base.Also("ledger")` in the same way. A key goes as `Authorizatio
 
 ## Bloodwork
 
-The framework: what an app on the web is mostly made of, in a line each, in files such as `api.web.bs`. This is from
+The framework: what an app on the web is mostly made of, in a line each, in files such as `api.route.bs`. This is from
 [`examples/store`](examples/store), which is an API and nothing else:
 
 ```
-signin me from person by_email at "/sign-in" then "/v1/orders"
+signin me from person find by_email at "/sign-in" out "/sign-out" then "/v1/orders"
 keys "/v1/keys" for me
 
 api "/v1" for me {
@@ -363,9 +367,9 @@ api "/v1" for me {
   post "/products"    (sku: text, name: text, price: int) for me.staff {
     check sku: !product(sku) else "There is a product with that number."
     check price: price > 0 else "A price is in cents, from 1."
-    created list(sku, name, price)
+    created do list(sku, name, price)
   }
-  post "/deliveries"  (crates: [Crate]) for me.staff -> unpack(crates)
+  post "/deliveries"  (crates: [Crate]) for me.staff -> do unpack(crates)
 }
 ```
 
@@ -376,14 +380,17 @@ api "/v1" for me {
 | `post "/jobs/{id}/done" (id: int) for me { … }` | what a button does |
 | `api "/v1" for me { get … post … }` | data for other programs, as JSON |
 | `serve orders at "/orders" who=me.id` | in an `api`, all that a [resource](#resources) has |
-| `signin me from person by_email at "/sign-in" then "/"` | a session, the page that asks for it, and signing out |
+| `signin me from person find by_email at "/sign-in" out "/sign-out" then "/"` | a session, the page that asks for it, and signing out |
+| `session me from person at "/sign-in"` | a session, where the pages for signing in are your own |
 | `keys "/v1/keys" for me` | keys for programs, which act as whoever made them |
-| `serve "public" at "/assets"` | files as they are |
+| `serve "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
 
-In braces go `check`, `limit`, `let`, `given`, `if`, `choose`, `each`, `do`, `to`, `log`, and at the end
-`reply`, `created`, `go` or `missing`. `bs language web` prints them all, with what each is written as: routes, which the next part is
-about, and which a `.route.bs` file may have when a line does not say enough. For words of your own, save that as `web.lang.bs` beside
-your files and change it: the nearest one is used.
+In braces go `check`, `limit`, `let`, `given`, `if`, `choose`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `go` or
+`missing`; one that might end without an answer is an error, and so is a `get` or a `page` that changes something. `given found = order(id)`
+is not found when there is no such order, and a `reply` of something that is missing is a 404.
+
+`bs language route` prints all of it, with what each word is written as, which `bs expand` shows for a file of yours. For words of your own, save
+that as `route.lang.bs` beside your files and change it: the nearest one is used.
 
 **What an API answers.** 200, or 201 for `created`, or what `status` says; 204 for a change with nothing to tell, 404 for something that
 is not there. What is wrong comes as JSON, each `check` by the name that was asked with:
@@ -410,7 +417,7 @@ pub fn tell(to: str, say: str) needs { Mailer } fails { bs.route.Failed } { … 
 Whoever calls it says what it needs, and nothing else does:
 
 ```
-task tell(to: text, say: text) from "post.tell" needs "post.Mailer"        // after.flow.bs
+use tell(to: text, say: text) from "post.tell" needs "post.Mailer" fails    // after.flow.bs
 
 flow receipt from topic "paid" as id: int
   -> given order = sold(id)
@@ -424,87 +431,79 @@ provide { …, post.Folder("receipts") } { … api.run(port, cores)? }
 ```
 
 A test provides another, which keeps the letters to be read: [`examples/store/after_tests.blood`](examples/store/after_tests.blood), run with
-`bs test`. A `task` may fail, and is then tried again as the rest of its flow is; for one that always answers write
-`use rate(of: text) -> number? from "post.rate" needs "post.Rates"`. Either takes several, with commas between. What a request asks of
+`bs test`. One that `fails` is tried again as the rest of its flow is; one that always answers leaves that out,
+`use rate(of: text) -> number? from "post.rate" needs "post.Rates"`. Either takes several services, with commas between. What a request asks of
 somebody far away, others wait for: hand it to a `queue`, and let a flow do it.
 
-## Routes
-
-What is asked over the web: `from get "/orders/{id}"`, `post`, `put`, `patch` or `delete`. A route may also take from all that a flow does,
-with the steps in braces in place of arrows.
-
-A web route ends in `answer` a page, `reply` JSON, `go` or `missing`, and one that might not is an error. `bs check` holds a
-`get` to changing nothing. What is asked is one thing with `as it: ItsType`, or each by its own name with `(id: int)`. A
-`reply` of something that may be missing and is, is 404; of a change that answers with nothing, 204.
-
-**An app's routes stand in as many files as it likes.** A file imports another, and what is in that one is part of the app too, its
+**An app stands in as many files as it likes.** A file imports another, and what is in that one is part of the app too, its
 pages, its API and its flows, whatever it imports itself included:
 
 ```
-import "who.web.bs"     // the session, which every file imports that says who may use what is in it
-import "bench.web.bs"
-import "api.web.bs"
+import "who.route.bs"     // the session, which every file imports that says who may use what is in it
+import "bench.route.bs"
+import "api.route.bs"
 import "flows.flow.bs"
 ```
 
-`run` of the first is then the whole app. Files are held to each other as the lines of one are: two routes that take the same address
+`run` of the first is then the whole app. Files are held to each other as the lines of one are: two that take the same address
 or queue are a mistake, and so is one, however far down, that people can ask and that does not say who may. What waits for a flow
 waits for it by its file and its name, so let that be handled before you move the flow to another.
 [`examples/workshop`](examples/workshop) is a whole app of such files: bookings, quotes, parts, staff, an API and its flows.
 
-**A form that is not right** comes back as it was typed. A `check` names what was asked and says what is wrong when it does not hold,
-and `wrong` answers when any does not, or when what came cannot be read at all:
+**A form that is not right** comes back as it was typed. A `check` names what was asked and says what is wrong when it does not hold:
 
 ```
-route sent {
-  from post "/contact" as it: ContactSent
-  check name: len(trim(it.name)) > 0 else "Say who you are."
-  check order: it.order > 0 else "Order numbers start at 1."
-  wrong { answer ContactForm action="/contact" typed=typed wrong=wrong titled "Write to us" }
-
-  let id = contact_save(it.name, it.order, it.message, it.phone)
-  go "/inbox"
+form "/" "Write to us" (name: text, order: int, message: text, phone: text?) for anyone -> ContactForm action="/" {
+  check name: len(trim(name)) > 0 else "Say who you are."
+  check order: order > 0 else "Order numbers start at 1."
+  to queue "sent" with do contact_save(name, order, message, phone)
+  go "/thanks"
 }
 ```
 
-In `wrong`, `typed.name` is what was typed and `wrong.name` what is wrong with it, if anything. Either goes whole to a component that
-takes a type of the same names, and without a `wrong` a caller is told all of it as a 422. All checks that stand together are tried, those of one field until one fails;
-they come before anything is done, and after `check phone: it.phone else "…"` the phone is there. [`examples/desk`](examples/desk) has two such forms.
+The page is given `typed` and `wrong` beside what the line gives it: `typed.name` is what was typed and `wrong.name` what is wrong with it, if
+anything. It takes them by a type of the same names, `component ContactForm(action: text, typed: Sent?, wrong: Sent?)`. All checks that stand
+together are tried, those of one field until one fails; they come before anything is done, and after `check phone: phone else "…"` the phone is
+there. [`examples/desk`](examples/desk) has several such forms.
 
-**Who may use what** is part of the route. `session` says who is signed in, and from then on every web route in the file says who may
-use it, or it does not compile:
+**Who may use what** is part of the line. Once a file has a `signin` or a `session`, or imports one, everything in it says who may use it, or it does not
+compile:
 
 ```
-session me from person to "/sign-in" for 30d      // person(id: int) -> Person? is a query of the app's own
+session me from person at "/sign-in"               // person(id: int) -> Person? is a query of the app's own
 
-route inbox  { from get "/inbox"   for me        answer Inbox me=me rows=contact_all() }
-route staff  { from get "/people"  for me.lead   answer People me=me rows=people() }
+page "/inbox" "Inbox" for me -> Inbox me=me rows=contact_all()
 
-route signed_in {
-  from post "/sign-in" as it: SignIn
-  for anyone                                      // here `me` may be missing
-  limit 10 per 15m by it.email on password else "That is too many tries. Try again in a quarter of an hour."
-  let found = by_email(it.email)
-  check password: matches(it.password, found?.secret) else "That is not the address and password of anybody here."
+form "/people" "People" (email: text, name: text, password: text) for me.lead -> People me=me rows=people() {
+  check email: !by_email(email) else "Somebody here has that address."
+  check password: len(password) > 7 else "At least eight characters."
+  do hire(email, name, false, secret(password))
+  go "/people"
+}
+
+form "/sign-in" "Sign in" (email: text, password: text) for anyone -> SignIn {
+  limit 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
+  let found = by_email(email)
+  check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
   check password: found else "That is not the address and password of anybody here."
-  wrong { answer SignIn typed=typed wrong=wrong titled "Sign in" }
   signin found.id
   go "/inbox"
 }
 
-route signed_out { from post "/sign-out"  for anyone  signout  go "/sign-in" }     // or `signout everywhere`
+post "/sign-out" for anyone { signout  go "/sign-in" }     // or `signout everywhere`
 ```
 
-The first `for` is asked before anything of the request is read; a later one may ask of what was found, as `for order.owner_id == me.id`.
+`for` is asked before anything of the request is read, and `for anyone` is whoever comes, signed in or not. What hangs on what was found is a `given`,
+`given mine = order(id, me.id)`: somebody else's is then not there, which tells nobody that it is.
 Whoever is not signed in is sent to sign in, or told so with a 401 when it is no person asking for a page; whoever may not gets a 403.
 
 A column of the type `secret` holds what is kept of a password: `secret(password)` makes one (Argon2id, as other programs write it), and
 `matches` holds a password to it, taking as long when there is none. Nothing else can be done with it. A page that draws one, or a `reply`, `to` or
 `log` with one anywhere inside what it is given, does not compile. Blood code sees it as a `str`, and has to mind it itself.
 
-`limit` counts how often a route is asked, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
-answer is a 429 with `Retry-After`, through `wrong` when there is one, and nothing after the `limit` is done. Whoever is signed in by the route is counted
-anew. A route that uses `matches` has to have one. The count is by address and not by where they are, so somebody who knows an address can
+`limit` counts how often this is asked, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
+answer is a 429 with `Retry-After`, on the form when there is one, and nothing after the `limit` is done. Whoever is signed in there is counted
+anew. Whatever uses `matches` has to have one. The count is by address and not by where they are, so somebody who knows an address can
 keep its owner from signing in while they go on; whoever is in already stays in.
 
 The browser has a random token and the database only its hash. Behind a proxy that says `X-Forwarded-Proto: https` the cookie is
@@ -539,7 +538,7 @@ node bs.mjs build examples/listing.page.bs --with examples/shop.blood --native
 dist/listing/listing Listing < examples/listing.json      # the native binary
 ```
 
-A page drawn by a route is HTML alone. The last two lines build one as WebAssembly too, with a React twin that takes the HTML
+A page of a `route` file is HTML alone. The last two lines build one as WebAssembly too, with a React twin that takes the HTML
 over in the browser, for a host in JavaScript: `host.mjs` loads it. A test holds the two to each other byte for byte.
 
 ### In mistri
@@ -617,7 +616,7 @@ is `name`, `expr`, `type`, `params`, `attrs` or a block `{group}`, which `name:-
 `_` is any word, and a line with no word is a statement that is only a value. `import`, `type`, `use` and `fn` are in every
 language already.
 
-**What they are written as.** `write WORD as page`, `model`, `rules`, `flow` or `route`, in the order they need each other, or
+**What they are written as.** `write WORD as page`, `model`, `rules`, `flow` or `web`, in the order they need each other, or
 `write WORD as blood`, which is for what none of them says. Inside:
 
 | | |
@@ -803,7 +802,7 @@ Each answer is three queries at least: the session, the person, and what was ask
 - **`run(port, at_once)`** works on so many requests at a time, and on one unless told. The starter gives a request to each core.
   A route that may ask another program through a `resource` is not one of them while it waits: 32 such requests are worked on at once,
   128 more wait for their turn, and past that one is answered 503 with `Retry-After`. No other request waits for them, on whatever
-  connection, though requests on one connection are answered in order. What Blood of your own waits for, called as a `task` or a
+  connection, though requests on one connection are answered in order. What Blood of your own waits for, called as a
   service, is not known to be slow, and does hold up its one of `at_once`.
   Blood serves an app with such a route by epoll and not by io_uring, which costs its other requests some 15 µs each: a third fewer
   of the shortest reads a second. An app without one is served as it was.

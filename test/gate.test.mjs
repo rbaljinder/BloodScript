@@ -24,7 +24,7 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
         url.pathname = name;
         db = url.href;
       }
-      const port = 40000 + (process.pid % 10000) + (kind === 'SQLite' ? 0 : 10000);
+      const port = 12000 + (process.pid % 2000) + (kind === 'SQLite' ? 0 : 2000);
       const running = [];
       let words = '';
       try {
@@ -55,7 +55,10 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
         assert.deepEqual(guesses.map((g) => g.status).sort(), [422, 422, 422, 429, 429, 429, 429, 429, 429], words);
         const late = await ask('/sign-in', { email: 'ada@x', password: 'right' });
         assert.equal(late.status, 429);
-        assert.deepEqual(JSON.parse(late.text), { email: 'Too many tries. Wait a while, and try again.', password: null });
+        assert.deepEqual(JSON.parse(late.text), {
+          error: 'Too many tries. Wait a while, and try again.',
+          wrong: { email: 'Too many tries. Wait a while, and try again.' },
+        });
         assert.ok(Number(late.headers.get('retry-after')) > 3500);
 
         // Who was already in still is, and is counted by who they are.
@@ -63,7 +66,7 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
         assert.equal((await change('right')).text, '"changed"');
         assert.equal((await change('wrong')).status, 404);
         const more = await change('right');
-        assert.deepEqual([more.status, JSON.parse(more.text)], [429, { error: 'Later.' }]);
+        assert.deepEqual([more.status, JSON.parse(more.text)], [429, { error: 'Later.', wrong: { old: 'Later.' } }]);
 
         // All of them together, and only for as long as was said.
         const notes = async (many) =>

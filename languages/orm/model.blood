@@ -313,7 +313,7 @@ fn Model.touches(p: Model, e: u64) -> bool {
     match p.c.tree.exps[e].ex {
         .Name => p.c.place[e].starts_with("#"),
         .Field { of, name } => p.c.place[e].starts_with("#") || (p.c.place[e].is_empty() && p.touches(of)),
-        .Not(of) | .Minus(of) | .Reach { of, .. } => p.touches(of),
+        .Not(of) | .Minus(of) | .Do(of) | .Reach { of, .. } => p.touches(of),
         .Two { op, a, b } => p.touches(a) || p.touches(b),
         .Pick { when, yes, no } => p.touches(when) || p.touches(yes) || p.touches(no),
         .Make { first, count } => {
@@ -377,6 +377,7 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
         .Reach { of, .. } => fail bs.code.wrong(x.at.a, "in a query, what may be missing is read inside a condition: `row ? row.name : …`"),
         .Not(of) => "(NOT ${p.sql_when(mut q, of)?})",
         .Minus(of) => "(- ${p.sql(mut q, of)?})",
+        .Do(_) => fail bs.code.wrong(x.at.a, "a query asks and changes nothing"),
         .Pick { when, yes, no } => {
             let test_ = p.sql_when(mut q, when)?
             let from = q.args.len()

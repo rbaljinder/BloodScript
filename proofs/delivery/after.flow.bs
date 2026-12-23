@@ -2,7 +2,7 @@ import "till.model.bs"
 import "bank.resource.bs"
 
 // It may fail after the money is taken.
-task stumble(bill: int) from "delivery.stumble" needs "delivery.World"
+use stumble(bill: int) from "delivery.stumble" needs "delivery.World" fails
 
 // What is charged hangs on a rate that is another each time it is asked for, which is the worst there is.
 flow pay from queue "pay" as id: int retry 4 after 1s

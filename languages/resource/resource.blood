@@ -154,7 +154,7 @@ fn as_it_is(mut p: bs.code.Code, s: bs.Span, word: str) fails { bs.Problem } {
 fn changes(p: bs.code.Code, i: u64, at: u64, word: str) fails { bs.Problem } {
     if word == "read" && p.funcs[i].effect == .Changes { fail bs.code.wrong(at, "a `read` changes nothing, and `${p.funcs[i].name}` does: it is a `do`") }
     // What reaches by a service of the app does so for its effect, or it may: only whoever wrote it knows.
-    if word != "read" && p.funcs[i].effect != .Changes && p.funcs[i].needs.is_empty() { fail bs.code.wrong(at, "`${p.funcs[i].name}` changes nothing: this is a `read`") }
+    if word != "read" && p.funcs[i].effect != .Changes && !p.funcs[i].far { fail bs.code.wrong(at, "`${p.funcs[i].name}` changes nothing: this is a `read`") }
 }
 
 /// Whether one value goes in a path, after a `?` or in a column.
@@ -238,7 +238,8 @@ fn own(mut p: bs.code.Code, e: u64, mut f: bs.code.Func, word: str) fails { bs.P
     p.may = if word == "read" { .Reaches } else { .Changes }
     p.still = "a `read` changes nothing, and this does: it is a `do`"
     p.hands = "key_"
-    p.doing = f.quiet
+    // The word of the call says that it does something.
+    p.doing = word != "read" || f.quiet
     p.check(e, scope)?
     p.doing = false
     p.may = .None
@@ -281,7 +282,7 @@ fn under(p: bs.code.Code, e: u64) -> Vec<u64> {
             .Call { first, count } => for i in 0..count { left.push(p.tree.ids[first + i]) },
             .Say { first, count } => for i in 0..count { left.push(p.tree.ids[first + i]) },
             .Make { first, count } => for i in 0..count { left.push(p.tree.attrs[first + i].value) },
-            .Field { of, .. } | .Reach { of, .. } | .Not(of) | .Minus(of) => left.push(of),
+            .Field { of, .. } | .Reach { of, .. } | .Not(of) | .Minus(of) | .Do(of) => left.push(of),
             .Two { a, b, .. } => {
                 left.push(a)
                 left.push(b)

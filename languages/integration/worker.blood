@@ -45,14 +45,14 @@ pub struct Opening { before: str, first: u64, count: u64, after: str, each: bool
 pub fn Flows.write_step(p: Flows, n: u64, r: Flow, stop: str, pad: str) -> str {
     match p.c.word(n) {
         "once" => "${pad}if !bs.route.first(\"${p.space}.${r.name}\", ${p.c.as_text(p.c.exp_slot(n, 0))}, ${p.span(p.c.exp_slot(n, 1)) ?? 0})? { $stop }\n",
-        "filter" => {
-            let e = p.c.exp_slot(n, 0)
-            if p.c.bound[e].is_empty() { "${pad}if !(${p.c.condition_of(e)}) { $stop }\n" } else { "${pad}let .Some(${p.c.bound[e]}) = ${p.c.value(e, .Kept)} else { $stop }\n" }
-        }
         "let" => if p.c.slot(n, 0) is .Name(s) { "${pad}let ${bs.code.blood_name(p.c.tree.text(s))} = ${p.c.value(p.c.exp_slot(n, 1), .Kept)}\n" } else { "" },
-        "given" => if p.c.slot(n, 0) is .Name(s) { "${pad}let .Some(${bs.code.blood_name(p.c.tree.text(s))}) = ${p.c.value(p.c.exp_slot(n, 1), .Kept)} else { $stop }\n" } else { "" },
+        "given" => {
+            let e = p.c.exp_slot(n, 1)
+            let name = if p.c.slot(n, 0) is .Name(s) { bs.code.blood_name(p.c.tree.text(s)) } else { p.c.bound[e].clone() }
+            if name.is_empty() { "${pad}if !(${p.c.condition_of(e)}) { $stop }\n" } else { "${pad}let .Some($name) = ${p.c.value(e, .Kept)} else { $stop }\n" }
+        }
         "do" => "${pad}let _ = ${p.c.value(p.c.exp_slot(n, 0), .Lent)}\n",
-        "log" => "${pad}let log_ = ${p.c.value(p.c.exp_slot(n, 0), .Lent)}\n${pad}std.sys.Stdio.eprintln(\"${r.name} $${message.correlation}: $${log_}\")\n",
+        "log" => "${pad}let log_ = ${p.c.value(p.c.exp_slot(n, 0), .Lent)}\n${pad}std.sys.Stdio.eprintln(\"${r.name} $${message_.correlation}: $${log_}\")\n",
         _ => p.write_send(n, r, pad),
     }
 }
@@ -149,16 +149,16 @@ pub fn Flows.needs(p: Flows) -> str {
 /// One as the functions a worker calls: `body` is its steps, and `lost` those for when it is given up.
 pub fn Flows.write(p: Flows, r: Flow, body: str, lost: str) -> str {
     let needs = p.needs()
-    let read = if r.message.is_empty() { "" } else { "    let ${bs.code.blood_name(r.message)} = message.read<${p.c.blood_ty(r.of)}>(\"${p.c.ty_name(r.of)}\")?\n" }
-    let out = "\n${p.c.mark(p.c.tree.nodes[r.node].word.a)}pub fn ${r.name}_(message: bs.route.Message) $needs $FAILS {\n    let out_ = message.sending()\n$read$body}\n"
+    let read = if r.message.is_empty() { "" } else { "    let ${bs.code.blood_name(r.message)} = message_.read<${p.c.blood_ty(r.of)}>(\"${p.c.ty_name(r.of)}\")?\n" }
+    let out = "\n${p.c.mark(p.c.tree.nodes[r.node].word.a)}pub fn ${r.name}_(message_: bs.route.Message) $needs $FAILS {\n    let out_ = message_.sending()\n$read$body}\n"
     if r.gathers is .Some(g) {
         let key = if p.c.slot(g, 0) is .Exp(e) { p.c.as_text(e) } else { "\"\"" }
         let most = p.c.tree.text(p.c.tree.exps[p.c.exp_slot(g, 1)].at)
-        out.push("\n${p.c.mark(p.c.tree.nodes[g].word.a)}pub fn ${r.name}_one_(message: bs.route.Message) $needs $FAILS {\n    let ${bs.code.blood_name(r.one)} = message.read<${p.c.blood_ty(r.one_of)}>(\"${p.c.ty_name(r.one_of)}\")?\n    bs.route.gather(\"all:${p.space}.${r.name}\", $key, message, $most, ${p.span(p.c.exp_slot(g, 2)) ?? 0})?\n}\n")
+        out.push("\n${p.c.mark(p.c.tree.nodes[g].word.a)}pub fn ${r.name}_one_(message_: bs.route.Message) $needs $FAILS {\n    let ${bs.code.blood_name(r.one)} = message_.read<${p.c.blood_ty(r.one_of)}>(\"${p.c.ty_name(r.one_of)}\")?\n    bs.route.gather(\"all:${p.space}.${r.name}\", $key, message_, $most, ${p.span(p.c.exp_slot(g, 2)) ?? 0})?\n}\n")
     }
     if r.lost is .Some(x) {
         let at = p.c.mark(x.2)
-        out.push("\n${at}pub fn ${r.name}_failed_(message: bs.route.Message) $needs $FAILS {\n    let out_ = bs.route.Sending { id: \"$${message.id}.failed\", correlation: message.correlation.clone() }\n$read$lost}\n")
+        out.push("\n${at}pub fn ${r.name}_failed_(message_: bs.route.Message) $needs $FAILS {\n    let out_ = bs.route.Sending { id: \"$${message_.id}.failed\", correlation: message_.correlation.clone() }\n$read$lost}\n")
     }
     out
 }
@@ -191,27 +191,27 @@ pub fn Flows.worker(p: Flows, prepares: str, sweeps: str) -> str {
         if r.by == "topic" { topics.push("(${bs.code.text_literal(r.at)}, \"$known\")") }
         policy.push("        $q => (${r.tries}, ${r.wait}),\n")
         if r.gathers {
-            runs.push("        $q => ${call}_one_(message)?,\n")
+            runs.push("        $q => ${call}_one_(message_)?,\n")
             q = bs.code.text_literal("all:$known")
             queues.push(q.clone())
             takes.push("    if bs.route.gathered($q)? { sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { bs.route.hand_on($q)? } })? }\n")
             policy.push("        $q => (${r.tries}, ${r.wait}),\n")
         }
-        runs.push("        $q => ${call}_(message)?,\n")
-        if r.fails { fails_.push("        $q => ${call}_failed_(message)?,\n") }
+        runs.push("        $q => ${call}_(message_)?,\n")
+        if r.fails { fails_.push("        $q => ${call}_failed_(message_)?,\n") }
     }
     let out = "\npriv fn queues_() -> Vec<str> { [${std.text.join(queues, ", ")}] }\n\npriv fn outs_() -> Vec<str> { [${std.text.join(["\"out:$x\"" for x in outs], ", ")}] }\n"
     out.push("\n/// Makes the tables a route needs, and says which routes read which topics.\npub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {\n    bs.route.prepare()?\n$prepares${if p.far() { "    bs.http.prepare()?\n" } else { "" }}${if p.uses("kafka") { "    bs.kafka.prepare()?\n" } else { "" }}    bs.route.readers(\"${p.space}\", [${std.text.join(topics, ", ")}])?\n}\n")
     out.push("\npriv fn take_in_() $needs fails { sql.Error } {\n$takes}\n")
-    out.push("\npriv fn handle_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$runs        _ => {}\n    }\n}\n")
-    out.push("\npriv fn handle_failed_(message: bs.route.Message) $needs $FAILS {\n    match message.queue {\n$fails_        _ => {}\n    }\n}\n")
+    out.push("\npriv fn handle_(message_: bs.route.Message) $needs $FAILS {\n    match message_.queue {\n$runs        _ => {}\n    }\n}\n")
+    out.push("\npriv fn handle_failed_(message_: bs.route.Message) $needs $FAILS {\n    match message_.queue {\n$fails_        _ => {}\n    }\n}\n")
     let sends = ""
-    for x in outs { sends.push("        \"out:$x\" => ${if x == "files" { "bs.route.to_files" } else { "bs.$x.send" }}(message)?,\n") }
-    out.push("\npriv fn deliver_(message: bs.route.Message) $needs fails { bs.route.Failed } {\n    match message.queue {\n$sends        _ => {}\n    }\n}\n")
+    for x in outs { sends.push("        \"out:$x\" => ${if x == "files" { "bs.route.to_files" } else { "bs.$x.send" }}(message_)?,\n") }
+    out.push("\npriv fn deliver_(message_: bs.route.Message) $needs fails { bs.route.Failed } {\n    match message_.queue {\n$sends        _ => {}\n    }\n}\n")
     out.push("\npriv fn policy_(queue: str) -> (i64, i64) {\n    match queue {\n$policy        _ => (12, 2000),\n    }\n}\n")
     let far = p.far()
-    let once = "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { DOES(message)? } })?"
-    let worker = WORKER.replace("KEPT", if far { "whole_(message, Option<bs.route.Failed>.None)?" } else { once.replace("DOES(message)", "kept_(message)") }).replace("LOST", if far { "whole_(message, .Some(bs.route.Failed { say: f_.say.clone(), again: f_.again }))?" } else { once.replace("DOES(message)", "lost_(message, f_)") })
+    let once = "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { DOES(message_)? } })?"
+    let worker = WORKER.replace("KEPT", if far { "whole_(message_, Option<bs.route.Failed>.None)?" } else { once.replace("DOES(message_)", "kept_(message_)") }).replace("LOST", if far { "whole_(message_, .Some(bs.route.Failed { say: f_.say.clone(), again: f_.again }))?" } else { once.replace("DOES(message_)", "lost_(message_, f_)") })
     if far { worker.push(FAR) }
     out.push(worker.replace("SWEEP", "$sweeps${if far { "\n                bs.http.sweep(30)?" } else { "" }}").replace("NEEDS", needs).replace("TASKS", needs.replace(" }", ", std.tasks.Tasks }")))
     out
@@ -225,10 +225,10 @@ pub fn Flows.runs(p: Flows) -> str {
 /// All that is done with a message is one transaction, and somebody else is asked between two tries at it.
 const FAR: str = """
 
-priv fn whole_(message: bs.route.Message, lost: Option<bs.route.Failed>) NEEDS fails { sql.Error, bs.route.Failed } {
+priv fn whole_(message_: bs.route.Message, lost: Option<bs.route.Failed>) NEEDS fails { sql.Error, bs.route.Failed } {
     for _ in 0..100 {
         let asks_: str = try {
-            sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { if lost is .Some(f_) { lost_(message, f_)? } else { kept_(message)? } } })?
+            sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { if lost is .Some(f_) { lost_(message_, f_)? } else { kept_(message_)? } } })?
             return
         } catch {
             bs.route.Failed { say, again, far } => {
@@ -247,11 +247,11 @@ const WORKER: str = """
 
 /// Handles one message that is due in one of `queues`. Whether there was one.
 priv fn turn_(queues: Vec<str>) -> bool NEEDS fails { sql.Error } {
-    let .Some(message) = bs.route.claim(queues)? else { return false }
+    let .Some(message_) = bs.route.claim(queues)? else { return false }
     let wrong_: Option<bs.route.Failed> = try {
-        if message.queue.starts_with("out:") {
-            deliver_(message)?
-            bs.route.done(message)?
+        if message_.queue.starts_with("out:") {
+            deliver_(message_)?
+            bs.route.done(message_)?
         } else {
             KEPT
         }
@@ -261,26 +261,26 @@ priv fn turn_(queues: Vec<str>) -> bool NEEDS fails { sql.Error } {
         e => .Some(bs.route.why(e)),
     }
     if wrong_ is .Some(f_) {
-        std.sys.Stdio.eprintln("$${message.queue} $${message.correlation}: $${f_.say}")
+        std.sys.Stdio.eprintln("$${message_.queue} $${message_.correlation}: $${f_.say}")
         try { LOST } catch { _ => {
-            std.sys.Stdio.eprintln("$${message.queue} $${message.correlation}: what comes after that failed too")
-            let (most_, wait_) = policy_(message.queue)
-            let _ = bs.route.back(message, f_, most_, wait_)?
+            std.sys.Stdio.eprintln("$${message_.queue} $${message_.correlation}: what comes after that failed too")
+            let (most_, wait_) = policy_(message_.queue)
+            let _ = bs.route.back(message_, f_, most_, wait_)?
         } }
     }
     true
 }
 
-priv fn kept_(message: bs.route.Message) NEEDS fails { sql.Error, bs.route.Failed } {
-    handle_(message)?
-    bs.route.done(message)?
+priv fn kept_(message_: bs.route.Message) NEEDS fails { sql.Error, bs.route.Failed } {
+    handle_(message_)?
+    bs.route.done(message_)?
 }
 
 /// Puts it back for another try, or gives it up and does what is to be done then, which is one thing: given up and
 /// nothing done of it, it would be lost.
-priv fn lost_(message: bs.route.Message, why_: bs.route.Failed) NEEDS fails { sql.Error, bs.route.Failed } {
-    let (most_, wait_) = policy_(message.queue)
-    if bs.route.back(message, why_, most_, wait_)? { handle_failed_(message)? }
+priv fn lost_(message_: bs.route.Message, why_: bs.route.Failed) NEEDS fails { sql.Error, bs.route.Failed } {
+    let (most_, wait_) = policy_(message_.queue)
+    if bs.route.back(message_, why_, most_, wait_)? { handle_failed_(message_)? }
 }
 
 /// Handles all that is waiting now, and what comes of it, then returns.

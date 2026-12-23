@@ -1,0 +1,31 @@
+// What becomes of an order, wherever it came from.
+import "shop.model.bs"
+import "carrier.rules.bs"
+
+type Incoming { name: text  email: text  country: text  total: int  lines: [Item] }
+
+// They come as files too.
+flow inbox from files "inbox" as order: Incoming
+  -> to queue "incoming" source="files"
+
+flow incoming from queue "incoming" as order: Incoming retry 3 after 1s
+  -> given order.total > 0
+  -> let by = carrier(Parcel { country = order.country  total = order.total })
+  -> let known = customer(order.email)
+  -> let who = known ? known.id : do register(order.name, order.email)
+  -> let id = do place(who, order.country, order.total, by, order.lines)
+  -> log "order {id} from {header("source") ?? "the api"}, by {by}"
+  -> each line in order.lines { to queue "stock" with line }
+  -> to files "outbox/{by}" with id
+  failed -> to files "dead"
+
+flow stock from queue "stock" as line: Item
+  -> choose { when stock(line.sku) { } otherwise { do stocked(line.sku) } }
+  -> do take(line.sku, line.count)
+
+// Each of these has every payment for itself.
+flow receipt from topic "paid" as id: int
+  -> to files "receipts" with "Order {id} is paid"
+
+flow thanks from topic "paid" as id: int
+  -> log "thank whoever ordered {id}"

@@ -12,10 +12,10 @@ priv const TOLD: str = " type use fn "
 priv const PLAIN: str = " text int number bool true false "
 
 /// A piece that was blanked. `gave` is what it made, `used` every name in it, and `words` those of the language it was in.
-/// `part` has the names of the statement of the file it was in. `lost` when it may have made more than can be told: it was
+/// `text` is all of it, and `part` has the names of the statement of the file it was in. `lost` when it may have made more than can be told: it was
 /// a statement of the file itself, which its language knows best, or what was wrong with it was its own name, or it
 /// could not be read.
-priv struct Gone { at: Span, gave: Vec<str> = [], used: Vec<str> = [], words: Vec<str> = [], part: Vec<str> = [], lost: bool = false }
+priv struct Gone { at: Span, gave: Vec<str> = [], used: Vec<str> = [], words: Vec<str> = [], part: Vec<str> = [], text: str = "", lost: bool = false }
 
 /// `src` is the source as it is to be read next, as long as it ever was, so a place in it is a place in the source.
 /// `inside` has, for each mistake said, the names of the statement of the file that it is in.
@@ -90,7 +90,7 @@ pub fn Hunt.after_line(mut h: Hunt, p: Problem) -> bool {
     let part = h.src[at.a..at.b].clone()
     if !block && !at_margin(part) { return false }
     if block && [x.clone() for x in part.split("\n") if at_margin(x)].len() > 1 { return false }
-    h.gone.push(Gone { at, gave, used })
+    h.gone.push(Gone { at, gave, used, text: part.clone() })
     h.src = blanked(h.src, at)
     let .Ok(left) = (try take_writings(h.src)) else { return false }
     if left.0.split("\n").any({ x => !x.trim().is_empty() && !at_margin(x) && !x.trim().starts_with("//") }) { return false }
@@ -226,6 +226,8 @@ priv fn Hunt.free(h: Hunt, p: Problem, own: Vec<str>) -> bool {
     let line = line_span(h.src, p.at)
     for g in h.gone {
         if g.at.a <= line.b && g.at.a >= line.a || g.at.b <= line.b && g.at.b >= line.a { return false }
+        // An address that nothing has may be of what is gone.
+        if quoted_in(p.say) is .Some(x) && g.text.contains(x) { return false }
         for x in g.gave { if place.any({ y => akin(x, y) }) || marked.any({ y => akin(x, y) }) || own.any({ y => akin(x, y) }) { return false } }
         for x in g.words { if marked.contains(x) && !place.contains(x) { return false } }
         // It may have been where this was seen to be there.
@@ -253,6 +255,13 @@ priv fn about(lang: Language, src: str, p: Problem) -> Vec<str> {
     if p.say.contains("`") { return out }
     let known = names_in(src)
     [x.clone() for x in names_in(p.say) if x.byte(0) <= 'Z' && known.contains(x)]
+}
+
+/// The first text that a message quotes, with its quotes.
+priv fn quoted_in(say: str) -> Option<str> {
+    let a = say.find("\"") ?? return .None
+    let b = say.find_from("\"", a + 1) ?? return .None
+    .Some(say[a..b + 1].clone())
 }
 
 /// The names in the pieces of a message that stand between a pair of `.
@@ -313,7 +322,7 @@ priv fn Language.has_word(lang: Language, word: str) -> bool { lang.rules.any({ 
 
 /// What the statements in `s` made and used.
 priv fn Tree.gone(t: Tree, lang: Language, s: Span) -> Gone {
-    let out = Gone { at: s, used: names_in(t.src[s.a..s.b]), part: t.top_names(s.a) }
+    let out = Gone { at: s, used: names_in(t.src[s.a..s.b]), text: t.src[s.a..s.b].clone(), part: t.top_names(s.a) }
     for n in 0..t.nodes.len() {
         let x = t.span(n)
         if x.a < s.a || x.b > s.b { continue }
@@ -424,7 +433,7 @@ priv fn Hunt.mend_top(mut h: Hunt, s: Span, wrong: Problem) {
 /// What lines that do not parse made and used, as far as their words tell. `top` is the word of the statement of the
 /// file they are in.
 priv fn Language.gone_text(lang: Language, src: str, s: Span, top: str) -> Gone {
-    let out = Gone { at: s, used: names_in(src[s.a..s.b]), lost: true }
+    let out = Gone { at: s, used: names_in(src[s.a..s.b]), text: src[s.a..s.b].clone(), lost: true }
     let typed = lang.names_first(top)
     let whole = src[s.a..s.b].clone()
     let first = true
