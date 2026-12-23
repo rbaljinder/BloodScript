@@ -62,11 +62,11 @@ for (const [nodes, want] of CASES) {
 test("a type is its language's own", () => {
   assert.equal(
     say('component C(k: secret) { p { "x" } }'),
-    '1:16: there is no type `secret`: there are text, int, number, bool, and those a file or its imports have',
+    '1:16: there is no type `secret`: there are text, int, number, bool, day, time, and those a file or its imports have',
   );
   assert.equal(
     say('component C(k: secrt) { p { "x" } }'),
-    '1:16: there is no type `secrt`: there are text, int, number, bool, and those a file or its imports have',
+    '1:16: there is no type `secrt`: there are text, int, number, bool, day, time, and those a file or its imports have',
   );
 });
 

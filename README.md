@@ -135,7 +135,7 @@ door, so `bs` is the way to start.
     add Line { order = which  product = what  count = many  cost = cents }
   }
   ```
-- There is no type for a date or a time yet: `created: text`, or an `int`, until there is.
+- A column may be a [`day` or a `time`](#days-and-times), and start from what the clock says: `added: day = today()`.
 - A table of another file cannot be queried from this one yet; its queries and changes can be called.
 
 **When a model changes**, tables, columns and indexes that are new are made. Anything that could lose something is said in the model:
@@ -529,9 +529,9 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 `note?.text` reads on from what may be missing, and may then be missing itself.
 `= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`, `slot` (the block a
 component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
-[`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `action`,
-`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed` and `group`.
-What a `select` or a `textarea` holds is its `value`, as in React.
+[`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `day`, `time`, `action`,
+`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed` and `group`, and
+those of [days and times](#days-and-times). What a `select` or a `textarea` holds is its `value`, as in React.
 
 ```sh
 node bs.mjs build examples/listing.page.bs --with examples/shop.blood --native
@@ -556,6 +556,52 @@ Forecourt fixture all 60 vehicles, the Vehicles list and the Dealers list come o
 
 **Drawing is not what a visitor waits for**: it is under 3% of the request, and the difference is lost in the noise. The
 rest is mistri's own work around the page: reading, the row policy, and the data the client starts from.
+
+## Days and times
+
+Every language has two types for them. A `day` is a date with no time, and a `time` is an instant, to the millisecond. **Both are UTC**: `today()`
+is the day it is in UTC, whatever zone the machine is in. This is from the library in [`test/apps/library`](test/apps/library):
+
+```
+// library.model.bs
+table Loan { book: Book  who: text  out: time = now()  due: day = today() + 21d  back: time? }
+
+change renew(loan: int, most: day) -> bool { update Loan { due = due + 7d } where id == loan && !back && due + 7d <= most }
+query late(at: day) -> [Loan] { from Loan  where !back && due < at  sort due }
+
+// fines.rules.bs
+rules fine(due: day, today: day) -> int {
+  when today <= due then 0 because "It is not late."
+  otherwise days(due, today) * 50 because "It was due on {due}, {days(due, today)} days ago."
+}
+
+// front.web.bs
+form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() {
+  check until: until > today() else "A day after {today()}."
+  do lend_since(1, who, since ?? now(), until)
+  go "/"
+}
+```
+
+| | |
+|---|---|
+| `now()`, `today()` | what the clock says |
+| `now() - 30m`, `due + 7d` | moved, by `s`, `m`, `h` or `d`. A day is moved by whole days |
+| `day(at)`, `day("2026-12-23")` | the day a time is on, and one that is written out, which has to be one there is |
+| `days(from, to)` | how many days lie between two days, as an `int`. `to - from` is refused |
+| `<`, `==`, `sort` | a day with a day, and a time with a time |
+| `format(due, "dddd D MMMM YYYY")` | spelled your way, from `YYYY` `MMMM` `MMM` `MM` `DD` `D` `dddd` `ddd` `HH` `mm` `ss` |
+
+- **For a reader** they are `23 Dec 2026` and `23 Dec 2026, 16:48`, in a text or drawn on a page. **For a program** they are `2026-12-23` and
+  `2026-12-23T16:48:05.000Z`: in JSON, in a queue, and as an attribute, so `input type="date" value=due` and `time dateTime=at` work.
+- **Coming in**, by a path, a query, a form or JSON, they are read from the same, and what cannot be read is a 400, or is said beside its field.
+  What `<input type="date">` and `datetime-local` send is read as it comes. A time may say its zone, `+09:00`; one that says none is in UTC.
+- **`now()` and `today()` are not for rules, pages or a `fn`**: those answer the same for the same, which is what makes a rule one you can test and a
+  page one that React draws again as it was. Take the day in, as `today: day`, and let whoever calls say it.
+- **In a database** they are `date` and `timestamptz` in Postgres, and in SQLite texts that sort as they should.
+- **In Blood** they are `bs.time.Day` and `bs.time.Time`: `bs.time.on(2026, 12, 23)?`, `d.date()` for a `std.time.Date` and `t.stamp()` for a
+  `std.time.Timestamp`, and `bs.time.day_of` and `bs.time.at` back.
+- Not there: a number of days from a value (`due + n`), how long lies between two times other than in days, and any zone but UTC.
 
 ## A language of your own
 

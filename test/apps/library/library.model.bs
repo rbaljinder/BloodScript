@@ -1,0 +1,30 @@
+// Who has which book, since when, and until when.
+table Book { title: text unique  added: day = today() }
+
+table Loan {
+  book: Book
+  who: text
+  out: time = now()
+  due: day = today() + 21d
+  back: time?
+}
+
+// What was reminded of, with the times as they came by the queue.
+table Note { loan: int  due: day  sent: time  seen: time = now() }
+
+type Shown { id: int  who: text  out: time  due: day  back: time?  warn: day  until: time  on: day  long: int  book: Titled }
+type Titled { title: text  added: day }
+
+change buy(name: text) -> int { add Book { title = name } }
+change lend(book: int, who: text, until: day?) -> int { add Loan { book_id = book  who = who  due = until ?? today() + 21d } }
+change lend_since(book: int, who: text, at: time, until: day) -> int { add Loan { book_id = book  who = who  out = at  due = until } }
+change renew(loan: int, most: day) -> bool { update Loan { due = due + 7d } where id == loan && !back && due + 7d <= most }
+change give_back(loan: int, at: time?) -> bool { update Loan { back = at ?? now() } where id == loan && !back }
+change noted(for_loan: int, by: day, at: time) { add Note { loan = for_loan  due = by  sent = at } }
+
+query card(which: int) -> Shown? { from Loan  where id == which  let warn = due - 3d  let until = out + 36h  let on = day(out)  let long = days(day(out), due) }
+query late(at: day) -> [Loan] { from Loan  where !back && due < at  sort due  sort out down }
+query lent(from: time?, on: day?) -> [Loan] { from Loan  where (from ? out >= from : true) && (on ? day(out) == on : true)  sort out down }
+query recent() -> int { from Loan  where out > now() - 1h  count }
+query short(most: int) -> [Loan] { from Loan  where days(day(out), due) <= most  sort days(day(out), due) }
+query notes() -> [Note] { from Note  sort seen }

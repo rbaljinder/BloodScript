@@ -68,7 +68,7 @@ pub struct Ask {
 }
 
 /// What the engine itself writes calls of, whatever the language.
-pub fn text_runtime() -> Runtime { Runtime { name: "text", file: "text/text.blood" } }
+pub fn own_runtimes() -> Vec<Runtime> { [Runtime { name: "text", file: "text/text.blood" }, Runtime { name: "time", file: "time/time.blood", needs: ["text"] }] }
 
 /// Template writings may be in Blood itself, which is no language on a list.
 pub const BLOOD: str = "blood"
@@ -96,7 +96,7 @@ pub fn Dsl.source(d: Dsl) -> str { "language ${d.name}\nstart top\n\n${bs.code.S
 
 /// The runtimes that `text` calls and those they stand on, in the order of the list.
 pub fn runtimes(all: Vec<Dsl>, text: str) -> Vec<Runtime> {
-    let known: Vec<Runtime> = [text_runtime()]
+    let known = own_runtimes()
     for d in all { for r in d.runtime { if !known.any({ k => k.name == r.name }) { known.push(r.clone()) } } }
     let used: Vec<str> = [k.name.clone() for k in known if text.contains("bs.${k.name}.")]
     let i: u64 = 0

@@ -1,0 +1,7 @@
+// What a late book costs, in cents. What day it is comes from whoever asks, so the same is answered for the same.
+rules fine(due: day, today: day) -> int {
+  when today <= due then 0 because "It is not late."
+  when today >= day("2026-12-24") && today <= day("2027-01-01") then 0 because "We are shut until {format(day("2027-01-02"), "D MMMM")}."
+  when days(due, today) > 30 then 1500 because "It was due on {due}."
+  otherwise days(due, today) * 50 because "It was due on {due}, {days(due, today)} days ago."
+}

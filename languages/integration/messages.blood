@@ -69,6 +69,7 @@ pub fn Flows.key(p: Flows, e: u64) fails { bs.Problem } {
 /// Reads the functions, and the words every file of messages has: `message` and `header`.
 pub fn Flows.begin(mut p: Flows) fails { bs.Problem } {
     p.c.may = .Changes
+    p.c.clock = true
     p.c.hands = NEXT
     p.c.records.push(bs.code.Record {
         name: "Message", path: "bs.route.Message", at: 0, hidden: true

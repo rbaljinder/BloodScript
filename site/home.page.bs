@@ -180,7 +180,6 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
           h3 { "Not yet" }
           ul {
             li { "Anything but Linux and Blood 0.0.19" }
-            li { "A type for a date or a time" }
             li { "Resetting a forgotten password, uploads, and pages sent as they are drawn" }
           }
         }

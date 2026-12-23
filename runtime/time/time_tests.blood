@@ -1,0 +1,41 @@
+namespace bs.time
+
+@derive(Copy, std.Json)
+struct Loan { due: Day, out: Option<Time>, back: Option<Day> }
+
+test "a day is read, written and moved" {
+    let d = parse_day("2026-12-23")?
+    assert d.iso() == "2026-12-23" && d.shown() == "23 Dec 2026" && d == on(2026, 12, 23)? && day_of(d.date()) == d
+    assert d.moved(9 * DAY).iso() == "2027-01-01" && d < d.moved(DAY) && days(d, on(2027, 1, 1)?) == 9 && days(on(2027, 1, 1)?, d) == -9
+    assert parse_day("2024-02-28")?.moved(DAY).iso() == "2024-02-29" && parse_day("2100-02-28")?.moved(DAY).iso() == "2100-03-01"
+    assert format(d, "dddd D MMMM YYYY") == "Wednesday 23 December 2026" && format(d, "DD.MM.YYYY (ddd)") == "23.12.2026 (Wed)"
+    assert on(1, 1, 1)?.moved(-DAY).iso() == "0001-01-01" && on(9999, 12, 31)?.moved(DAY).iso() == "9999-12-31"
+}
+
+test "what is no day is none" {
+    for s in ["2026-02-29", "2026-13-01", "2026-00-10", "2026-1-1", "26-01-01", "2026-12-23T00:00", " 2026-12-23", "0000-01-01", "", "today"] { assert (try parse_day(s)).is_err() }
+}
+
+test "a time is read however it is written" {
+    let t = parse_time("2026-12-23T16:48:05.123Z")?
+    assert t.iso() == "2026-12-23T16:48:05.123Z" && t.shown() == "23 Dec 2026, 16:48" && field(t) == "2026-12-23T16:48"
+    for s in ["2026-12-23 16:48:05.123+00", "2026-12-23T18:18:05.123+01:30", "2026-12-23T11:48:05.123456-0500"] { assert parse_time(s)? == t }
+    assert parse_time("2026-12-23T16:48")?.iso() == "2026-12-23T16:48:00.000Z" && day(t) == on(2026, 12, 23)?
+    assert t.moved(8 * 3600000).iso() == "2026-12-24T00:48:05.123Z" && at(t.stamp()) == t
+    let old = parse_time("1969-12-31T23:59:59.999Z")?
+    assert old.ms == -1 && old.iso() == "1969-12-31T23:59:59.999Z" && day(old).iso() == "1969-12-31"
+    for s in ["2026-12-23", "2026-12-23T24:00", "2026-12-23T16:60", "2026-12-23T16:48:", "2026-12-23T16:48:05.", "2026-12-23T16:48z", "2026-12-23T16:48:05+1", "0001-01-01T00:00+01:00"] { assert (try parse_time(s)).is_err() }
+}
+
+test "JSON has both as text" {
+    let l = std.json.decode<Loan>("{\"due\":\"2026-12-23\",\"out\":\"2026-12-01T09:00Z\"}")?
+    assert std.json.encode(l) == "{\"due\":\"2026-12-23\",\"out\":\"2026-12-01T09:00:00.000Z\",\"back\":null}"
+    assert (try std.json.decode<Loan>("{\"due\":\"soon\"}")).is_err() && (try std.json.decode<Loan>("{}")).is_err() && (try std.json.decode<Loan>("{\"due\":5}")).is_err()
+}
+
+test "now is what the clock says" {
+    provide { std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.Duration { ns: 1798044485123456789 })
+        assert now().iso() == "2026-12-23T16:48:05.123Z" && today().iso() == "2026-12-23"
+    }
+}

@@ -90,6 +90,12 @@ pub fn Ask.num(a: Ask, name: str) -> Option<f64> fails { Bad } {
     .Some(try { std.num.parse_f64(s.trim())? } catch { _ => fail Bad { say: "`$name` is a number", beside: "This is a number." } })
 }
 
+/// A day or a time, which JSON has as the same text a form sends. `what` is said of one that is no such thing.
+pub fn Ask.spelled<T: std.Json>(a: Ask, name: str, what: str) -> Option<T> fails { Bad } {
+    let .Some(s) = a.find(name) else { return Option<T>.None }
+    .Some(try { std.json.decode<T>(std.json.encode(s.trim()))? } catch { _ => fail Bad { say: "`$name` is $what", beside: "This is $what." } })
+}
+
 /// A box that is not ticked sends nothing, so nothing is false.
 pub fn Ask.bool(a: Ask, name: str) -> Option<bool> { .Some(match a.find(name) ?? "" { "" | "false" | "0" | "off" => false, _ => true }) }
 

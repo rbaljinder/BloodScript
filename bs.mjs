@@ -83,6 +83,7 @@ export function build(page, { withFiles = [], out, native = false } = {}) {
   execFileSync(compiler(), ['page', page, dir], { stdio: ['ignore', 'inherit', 'inherit'] });
   cpSync(join(HERE, 'runtime/page/page.blood'), join(work, 'bs_page.blood'));
   cpSync(join(HERE, 'runtime/text/text.blood'), join(work, 'bs_text.blood'));
+  cpSync(join(HERE, 'runtime/time/time.blood'), join(work, 'bs_time.blood'));
   for (const file of withFiles) cpSync(file, join(work, basename(file)));
   writeFileSync(
     join(work, 'package.blood'),

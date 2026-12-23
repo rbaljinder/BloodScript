@@ -772,7 +772,7 @@ fn Routes.write_answer(p: Routes, mut w: Steps, n: u64, pad: str) {
 /// How a field of what is asked is read, as a value of its type.
 fn Routes.read_field(p: Routes, f: bs.code.Field) -> str {
     let of = p.f.c.base(f.ty)
-    let how = if of == bs.code.INT { "int(\"${f.name}\")?" } else if of == bs.code.NUM { "num(\"${f.name}\")?" } else if of == bs.code.BOOL { "bool(\"${f.name}\")" } else if of == bs.code.TEXT { "text(\"${f.name}\")" } else { "json<${p.f.c.blood_ty(of)}>(\"${f.name}\")?" }
+    let how = if of == bs.code.INT { "int(\"${f.name}\")?" } else if of == bs.code.NUM { "num(\"${f.name}\")?" } else if of == bs.code.BOOL { "bool(\"${f.name}\")" } else if of == bs.code.TEXT { "text(\"${f.name}\")" } else if p.f.c.dated(of) { "spelled<${p.f.c.blood_ty(of)}>(\"${f.name}\", \"${if of == bs.code.DAY { "a day, as 2026-12-23" } else { "a time, as 2026-12-23T16:48Z" }}\")?" } else { "json<${p.f.c.blood_ty(of)}>(\"${f.name}\")?" }
     if p.f.c.is_maybe(f.ty) { "ask_.$how" } else { "bs.web.there(ask_.$how, \"${f.name}\")?" }
 }
 

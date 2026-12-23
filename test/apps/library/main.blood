@@ -1,0 +1,38 @@
+/// Serves on the port `PORT` names, over the database `DATABASE` names, a file or a Postgres address.
+namespace library_app
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
+        let port = std.num.parse_u16(std.sys.Env.var("PORT") ?? "") ?? 8080
+        let at = std.sys.Env.var("DATABASE") ?? "app.db"
+        try {
+            if at.starts_with("postgres:") {
+                let pool = sql.pg.Pool.open_url(at)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } { provide { bs.base.As("old"), bs.http.With([]) } { serve(port)? } }
+            } else {
+                provide { sql.sqlite.Open(at, sql.sqlite.OpenOptions { trusted: true, readers: 8 }) } { provide { bs.base.As("old"), bs.http.With([]) } { serve(port)? } }
+            }
+            0
+        } catch {
+            bs.data.Unfit { say } => gone(say),
+            bs.route.Failed { say, .. } => gone(say),
+            e => gone(bs.route.why(e).say),
+        }
+    }
+}
+
+fn serve(port: u16) needs { std.sys.Host, std.tasks.Tasks, sql.Db, http.Client, bs.http.Keys, bs.base.Bases } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
+    library.prepare()?
+    // Blood of one's own makes a day and reads one.
+    let new = on(2026, 2, 28)
+    std.sys.Stdio.eprintln("the day after ${new.shown()} is ${new.moved(86400000).iso()}, in ${new.date().year}")
+    front.run(port, 4)?
+}
+
+fn on(year: i64, month: i64, day: i64) -> bs.time.Day { bs.time.on(year, month, day) ?? bs.time.Day { n: 0 } }
+
+fn gone(say: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(say)
+    1
+}

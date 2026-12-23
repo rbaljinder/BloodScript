@@ -30,6 +30,9 @@ pub enum Ty {
     Int
     Num
     Bool
+    /// A date, and an instant. `bs.time` is what both are in Blood.
+    Day
+    Time
     List(u64)
     Maybe(u64)
     Record(u64)
@@ -41,6 +44,8 @@ pub const TEXT: u64 = 0
 pub const INT: u64 = 1
 pub const NUM: u64 = 2
 pub const BOOL: u64 = 3
+pub const DAY: u64 = 4
+pub const TIME: u64 = 5
 
 pub struct Field { name: str, ty: u64 }
 /// `path` is what Blood calls it: empty for one written here.
@@ -129,11 +134,16 @@ pub struct Code {
     /// The key a `keyed` function is given here, as Blood, and what is said where one may not change what it reaches.
     hands: str = "\"\""
     apart: str = ""
+    /// Whether what is written here may ask what time it is. What it answers is then not the same each time, so a language
+    /// says so itself where that is to be expected, and has the clock provided.
+    clock: bool = false
     /// Names the language keeps for itself.
     kept: Vec<str> = []
 }
 
-pub const BUILTINS: str = " len join fixed group has starts trim "
+/// Those about days and times. A value may go by one of these names as well, `day` being what many a value is.
+const DATED: str = " now today day days format "
+pub const BUILTINS: str = " len join fixed group has starts trim now today day days format "
 pub fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
 priv const BLOOD_WORDS: str = " _ all as assert break buf bundle catch const continue copy default defer dyn else ensures enum errdefer extern fail fails false fn for fork from if impl in is layer let linear loop match move mut namespace needs priv prop provide pub quote race race_ok recur region requires return scope self service shareable simd struct test trait true try type view where while with_timeout async await and or not use static unsafe package "
@@ -162,6 +172,8 @@ pub fn Code.ty_name(p: Code, t: u64) -> str {
         .Int => "int",
         .Num => "number",
         .Bool => "bool",
+        .Day => "day",
+        .Time => "time",
         .List(of) => "[${p.ty_name(of)}]",
         .Maybe(of) => "${p.ty_name(of)}?",
         .Record(r) => p.records[r].name.clone(),
@@ -225,7 +237,7 @@ pub fn Code.exp_slot(p: Code, node: u64, i: u64) -> u64 { if p.slot(node, i) is 
 /// The type of that name.
 fn Code.named(p: Code, s: bs.Span) -> Ty fails { bs.Problem } {
     let name = p.tree.text(s)
-    let known: Vec<str> = ["text", "int", "number", "bool"]
+    let known: Vec<str> = ["text", "int", "number", "bool", "day", "time"]
     for i in 0..known.len() { if known[i] == name { return p.tys[i] } }
     for i in 0..p.mine {
         if p.owns[i].name == name { return .Own(i) }
@@ -348,7 +360,7 @@ pub fn imports(lang: bs.Language, tree: bs.Tree) -> Vec<(str, u64)> fails { bs.P
 
 /// Reads the words every language shares: imports, then types, then functions. `from` is the imports, in order.
 pub fn Code.begin(lang: bs.Language, tree: bs.Tree, from: Vec<Brought>, kept: Vec<str> = [], types: Vec<bs.Own> = []) -> Code fails { bs.Problem } {
-    let p = Code { lang: lang.clone(), tree: tree.clone(), tys: [.Text, .Int, .Num, .Bool], kept: kept.clone(), owns: types.clone(), mine: types.len() }
+    let p = Code { lang: lang.clone(), tree: tree.clone(), tys: [.Text, .Int, .Num, .Bool, .Day, .Time], kept: kept.clone(), owns: types.clone(), mine: types.len() }
     let tops = p.tree.top.clone()
     let at = imports(lang, tree)?
     for i in 0..from.len() { p.bring(from[i], if i < at.len() { at[i].1 } else if i < tree.imported.len() { tree.imported[i] } else { 0 })? }
@@ -409,8 +421,9 @@ pub fn Code.functions(mut p: Code) fails { bs.Problem } {
 
 /// Types the bodies of the functions written here. Each is only an expression, whatever its language may do elsewhere.
 pub fn Code.bodies(mut p: Code) fails { bs.Problem } {
-    let may = p.may
+    let (may, clock) = (p.may, p.clock)
     p.may = .None
+    p.clock = false
     for i in 0..p.funcs.len() {
         if !p.funcs[i].path.is_empty() || p.funcs[i].written { continue }
         let scope = p.scope_of(p.funcs[i].params.clone(), 0)?
@@ -420,6 +433,7 @@ pub fn Code.bodies(mut p: Code) fails { bs.Problem } {
         p.fits(e, want)?
     }
     p.may = may
+    p.clock = clock
 }
 
 pub fn Code.add_func(mut p: Code, s: bs.Span, move f: Func) fails { bs.Problem } {
@@ -544,7 +558,7 @@ pub fn Code.scope_of(p: Code, params: Vec<Field>, at: u64) -> Vec<Local> fails {
 
 /// Whether a value may not be called this. What reaches outside is always called by its file's name too, so
 /// a name may be both what is asked and what it answered.
-pub fn Code.taken(p: Code, name: str) -> bool { if p.func(name) is .Some(f) { !p.funcs[f].acts() || p.funcs[f].path.is_empty() } else { is_builtin(name) } }
+pub fn Code.taken(p: Code, name: str) -> bool { if p.func(name) is .Some(f) { !p.funcs[f].acts() || p.funcs[f].path.is_empty() } else { is_builtin(name) && !listed(DATED, name) } }
 
 /// Whether record `r` holds `goal` without a list between them, which has no size.
 priv fn Code.holds(p: Code, r: u64, goal: u64, depth: u64) -> bool {
@@ -598,7 +612,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             for i in 0..count {
                 let x = p.tree.ids[first + i]
                 p.check(x, scope)?
-                if p.ty[x] != TEXT && p.ty[x] != INT && p.ty[x] != NUM {
+                if !p.shown(p.ty[x]) {
                     fail wrong(p.tree.exps[x].at.a, "a text holds a text or a number, and this is ${p.ty_name(p.ty[x])}${if p.is_maybe(p.ty[x]) { ": say what stands in with `??`" } else { "" }}")
                 }
             }
@@ -680,6 +694,11 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                     BOOL
                 }
                 .Lt | .Le | .Gt | .Ge => {
+                    if p.dated(p.base(p.ty[a])) || p.dated(p.base(p.ty[b])) {
+                        for x in [a, b] { if p.is_maybe(p.ty[x]) { fail wrong(p.tree.exps[x].at.a, "this may be missing, and is ${p.ty_name(p.ty[x])}: say what stands in with `??`") } }
+                        let _ = p.same(a, b)?
+                        return p.is(e, BOOL)
+                    }
                     p.number(a)?
                     p.number(b)?
                     BOOL
@@ -694,6 +713,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                     INT
                 }
                 _ => {
+                    if p.dated(p.base(p.ty[a])) || p.dated(p.base(p.ty[b])) || (p.tree.long(b) && op != .Mul) { return p.is(e, p.moved(op, a, b)?) }
                     if p.ty[a] == TEXT || p.ty[b] == TEXT { fail wrong(at, "texts are put together in one: \"{a} {b}\"") }
                     p.number(a)?
                     p.number(b)?
@@ -730,8 +750,21 @@ priv fn Code.check_make(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
     p.intern(.Record(r))
 }
 
+/// The type of what `op` gives: a day or a time so much later, or so much before.
+priv fn Code.moved(p: Code, op: bs.Op, a: u64, b: u64) -> u64 fails { bs.Problem } {
+    let at = p.tree.exps[b].at.a
+    let t = p.ty[a]
+    if op == .Sub && p.dated(t) && p.dated(p.ty[b]) { fail wrong(at, "how many days lie between two is `days(from, to)`${if t == DAY && p.ty[b] == DAY { "" } else { ", and the day a time is on is `day(…)`" }}") }
+    if !(op is .Add | .Sub) || !p.dated(t) || !p.tree.long(b) {
+        if p.is_maybe(t) { fail wrong(p.tree.exps[a].at.a, "this may be missing, and is ${p.ty_name(t)}: say what stands in with `??`") }
+        fail wrong(at, "a day or a time is moved by how long, which stands after it: `today() + 7d`, `now() - 30m`")
+    }
+    if t == DAY && p.span(b)? % 86400000 != 0 { fail wrong(at, "a day is moved by whole days, and `${p.tree.text(p.tree.exps[b].at)}` is not that") }
+    t
+}
+
 /// How many values one of `BUILTINS` takes.
-pub fn takes(name: str) -> u64 { if name == "len" || name == "group" || name == "trim" { 1 } else { 2 } }
+pub fn takes(name: str) -> u64 { if name == "now" || name == "today" { 0 } else if name == "len" || name == "group" || name == "trim" || name == "day" { 1 } else { 2 } }
 
 fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
     let known: Vec<str> = [x.name.clone() for x in p.funcs]
@@ -762,7 +795,8 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
     for i in 0..count { p.check(p.tree.ids[first + i], scope)? }
     if is_builtin(name) {
         let wants = takes(name)
-        if count != wants { fail wrong(at, "`$name` takes $wants, and this gives $count") }
+        if count != wants { fail wrong(at, "`$name` takes ${if wants == 0 { "nothing" } else { "$wants" }}, and this gives $count") }
+        if listed(DATED, name) { return p.check_dated(at, name, first)? }
         let a = p.tree.ids[first]
         if name == "len" {
             if p.ty[a] != TEXT && !(p.tys[p.ty[a]] is .List(_)) { fail wrong(at, "`len` counts a list, or the characters of a text, and this is ${p.ty_name(p.ty[a])}") }
@@ -806,6 +840,63 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
     p.funcs[f].result
 }
 
+/// The type of a call of one of `DATED`.
+priv fn Code.check_dated(p: Code, at: u64, name: str, first: u64) -> u64 fails { bs.Problem } {
+    if name == "now" || name == "today" {
+        let ty: u64 = if name == "now" { TIME } else { DAY }
+        if !p.clock { fail wrong(at, "`$name()` answers something else each time, and what is written here is to answer the same for the same: take it in, as `$name: ${p.ty_name(ty)}`") }
+        return ty
+    }
+    let a = p.tree.ids[first]
+    let here = p.tree.exps[a].at.a
+    let missing = if p.is_maybe(p.ty[a]) { ": say what stands in with `??`" } else { "" }
+    if name == "day" {
+        if p.ty[a] == TIME { return DAY }
+        if p.ty[a] == DAY { fail wrong(here, "this is a day already") }
+        if !(p.tree.exps[a].ex is .Lit) || p.tree.long(a) { fail wrong(here, "`day` is the day a time is on, or one that is written out, `day(\"2026-12-23\")`, and this is ${p.ty_name(p.ty[a])}$missing") }
+        if written_day(p.literal(a)) is .None { fail p.no_day(a) }
+        return DAY
+    }
+    let b = p.tree.ids[first + 1]
+    if name == "days" {
+        for x in [a, b] {
+            p.fits(x, DAY)?
+        }
+        return INT
+    }
+    if !p.dated(p.ty[a]) { fail wrong(here, "`format` spells a day or a time, and this is ${p.ty_name(p.ty[a])}$missing") }
+    if !(p.tree.exps[b].ex is .Lit) || p.tree.long(b) { fail wrong(p.tree.exps[b].at.a, "how a day is spelled is written out, as in \"D MMMM YYYY\"") }
+    let how = p.literal(b)
+    let i: u64 = 0
+    while i < how.len() {
+        let j = i + 1
+        while j < how.len() && how.byte(j) == how.byte(i) { j += 1 }
+        let part = how[i..j].clone()
+        let c = how.byte(i)
+        i = j
+        if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') || part == "T" || part == "Z" { continue }
+        if !listed(DAY_PARTS, part) && !listed(TIME_PARTS, part) { fail wrong(p.tree.exps[b].at.a, "`$part` is no part of a day or a time: there are ${std.text.join(["$x" for x in "$DAY_PARTS$TIME_PARTS".trim().split(" ") if !x.is_empty()], ", ")}") }
+        if p.ty[a] == DAY && listed(TIME_PARTS, part) { fail wrong(p.tree.exps[b].at.a, "a day has no `$part`: that is a part of a time") }
+    }
+    TEXT
+}
+
+/// What `format` puts parts of a day and of a time in the place of. What is no letter stands as it is, and so do `T` and `Z`.
+const DAY_PARTS: str = " YYYY MMMM MMM MM DD D dddd ddd "
+const TIME_PARTS: str = " HH mm ss "
+
+fn Code.no_day(p: Code, e: u64) -> bs.Problem { wrong(p.tree.exps[e].at.a, "there is no day `${p.literal(e)}`: one is written as 2026-12-23") }
+
+/// How many days after 1970-01-01 the one that is written out is.
+pub fn written_day(s: str) -> Option<i64> {
+    let .Ok(d) = try std.time.parse_date(s) else { return Option<i64>.None }
+    if d.year < 1 { Option<i64>.None } else { .Some(std.time.days_from_civil(d)) }
+}
+
+pub fn Code.dated(p: Code, t: u64) -> bool { t == DAY || t == TIME }
+
+priv fn Code.is(mut p: Code, e: u64, t: u64) { p.ty[e] = t }
+
 pub fn Code.number(p: Code, e: u64) fails { bs.Problem } {
     if p.ty[e] != INT && p.ty[e] != NUM { fail wrong(p.tree.exps[e].at.a, "expected a number here, and this is ${p.ty_name(p.ty[e])}${if p.is_maybe(p.ty[e]) { ": say what stands in with `??`" } else { "" }}") }
 }
@@ -830,18 +921,25 @@ fn Code.shaped(p: Code, have: u64, want: u64) -> bool {
 }
 
 pub fn Code.fits(p: Code, e: u64, want: u64) fails { bs.Problem } {
-    if !p.fits_ty(p.ty[e], want) { fail wrong(p.tree.exps[e].at.a, "expected ${p.ty_name(want)} here, and this is ${p.ty_name(p.ty[e])}${if p.is_maybe(p.ty[e]) && !p.is_maybe(want) { ": say what stands in with `??`" } else { "" }}") }
+    if !p.fits_ty(p.ty[e], want) { fail wrong(p.tree.exps[e].at.a, "expected ${p.ty_name(want)} here, and this is ${p.ty_name(p.ty[e])}${if p.is_maybe(p.ty[e]) && !p.is_maybe(want) { ": say what stands in with `??`" } else { p.as_day(e, p.base(want)) }}") }
 }
 
-/// Whether it is a text, a number or a bool, which can be compared and sorted.
+/// What to write where a day is wanted, or something is held to one, and `e` is a time or a text.
+priv fn Code.as_day(p: Code, e: u64, want: u64) -> str {
+    if want == DAY && p.ty[e] == TIME { return ": the day it is on is `day(…)`" }
+    if want == DAY && p.tree.exps[e].ex is .Lit && !p.tree.long(e) { return ": a day that is written out is `day(\"2026-12-23\")`" }
+    ""
+}
+
+/// Whether it is a text, a number, a bool, a day or a time, which can be compared and sorted.
 pub fn Code.simple(p: Code, t: u64) -> bool { p.shown(t) || p.tys[t] is .Bool }
-/// Whether it has a spelling to show a reader: a text or a number.
-pub fn Code.shown(p: Code, t: u64) -> bool { p.tys[t] is .Text | .Int | .Num }
+/// Whether it has a spelling to show a reader: all of those but a bool.
+pub fn Code.shown(p: Code, t: u64) -> bool { p.tys[t] is .Text | .Int | .Num | .Day | .Time }
 
 priv fn Code.same(p: Code, a: u64, b: u64) -> u64 fails { bs.Problem } {
     if p.fits_ty(p.ty[a], p.ty[b]) { return p.ty[b] }
     if p.fits_ty(p.ty[b], p.ty[a]) { return p.ty[a] }
-    fail wrong(p.tree.exps[b].at.a, "this is ${p.ty_name(p.ty[b])}, and what it is set against is ${p.ty_name(p.ty[a])}")
+    fail wrong(p.tree.exps[b].at.a, "this is ${p.ty_name(p.ty[b])}, and what it is set against is ${p.ty_name(p.ty[a])}${p.as_day(b, p.base(p.ty[a]))}${p.as_day(a, p.base(p.ty[b]))}")
 }
 
 pub fn Code.piece(p: Code, role: str, name: str) -> Option<u64> { p.pieces.find_index({ x => x.name == name && x.role == role }) }
