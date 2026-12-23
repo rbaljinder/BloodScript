@@ -183,6 +183,9 @@ pub fn Flows.step(mut p: Flows, n: u64, mut scope: Vec<bs.code.Local>, r: Flow) 
         }
         "given" => {
             let e = p.c.exp_slot(n, 1)
+            if p.c.slot(n, 0) is .Name(s) && scope.any({ l => l.name == p.c.tree.text(s) }) {
+                fail bs.code.wrong(p.c.tree.src.find_from("=", s.b) ?? s.a, "`=` gives a name its value: two are compared with `==`")
+            }
             p.c.check(e, scope)?
             let .Name(s) = p.c.slot(n, 0) else {
                 p.c.condition(e)?

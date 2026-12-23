@@ -152,22 +152,22 @@ test('a word from elsewhere is told once, with what is written here', () => {
 });
 
 test('a name that comes with another file is said to be of it', () => {
-  writeFileSync(join(dir, 'clock.rules.bs'), 'type Day { n: int }\nfn today() -> int = 1\n');
-  writeFileSync(join(dir, 'late.rules.bs'), 'fn today() -> int = 2\n');
-  assert.deepEqual(said('rules', 'import "clock.rules.bs"\nfn today() -> int = 3'), [
-    '2:4: there is already a function `today`, which is of `clock.rules`',
+  writeFileSync(join(dir, 'clock.rules.bs'), 'type Shift { n: int }\nfn due_day() -> int = 1\n');
+  writeFileSync(join(dir, 'late.rules.bs'), 'fn due_day() -> int = 2\n');
+  assert.deepEqual(said('rules', 'import "clock.rules.bs"\nfn due_day() -> int = 3'), [
+    '2:4: there is already a function `due_day`, which is of `clock.rules`',
   ]);
-  assert.deepEqual(said('rules', 'import "clock.rules.bs"\ntype Day { n: int }'), [
-    '2:6: there is already a type `Day`, which is of `clock.rules`',
+  assert.deepEqual(said('rules', 'import "clock.rules.bs"\ntype Shift { n: int }'), [
+    '2:6: there is already a type `Shift`, which is of `clock.rules`',
   ]);
   assert.deepEqual(said('rules', 'import "clock.rules.bs"\nimport "late.rules.bs"'), [
-    '2:9: there is already a function `today`, which is of `clock.rules`, and late.rules has one too',
+    '2:9: there is already a function `due_day`, which is of `clock.rules`, and late.rules has one too',
   ]);
   // The same function of Blood may be told of in each file that calls it.
-  writeFileSync(join(dir, 'when.rules.bs'), 'use now(n: int) -> int from "clock.now"\nfn soon() -> int = now(1)\n');
-  assert.deepEqual(said('rules', 'import "when.rules.bs"\nuse now(n: int) -> int from "clock.now"\nfn late() -> int = now(2)'), []);
-  assert.deepEqual(said('rules', 'import "when.rules.bs"\nuse now(n: text) -> int from "clock.now"'), [
-    '2:5: there is already a function `now`, which is of `clock`',
+  writeFileSync(join(dir, 'when.rules.bs'), 'use later(n: int) -> int from "clock.later"\nfn soon() -> int = later(1)\n');
+  assert.deepEqual(said('rules', 'import "when.rules.bs"\nuse later(n: int) -> int from "clock.later"\nfn late() -> int = later(2)'), []);
+  assert.deepEqual(said('rules', 'import "when.rules.bs"\nuse later(n: text) -> int from "clock.later"'), [
+    '2:5: there is already a function `later`, which is of `clock`',
   ]);
 });
 
