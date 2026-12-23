@@ -30,7 +30,7 @@ const CASES = [
     '1:13: nothing arrives from `quue`; did you mean queue?: it is one of files queue topic kafka sqs',
   ],
   ['flow a from timer 1h as it: int -> log "x"', '1:13: what is done from time to time says how often: `flow a every 1h`'],
-  ['flow a every mondy at 08:30 -> log "x"', '1:14: how often is `1h`, `day` or a day of the week, as in `every day at 7:00`; did you mean monday?'],
+  ['flow a every mondy at 08:30 -> log "x"', '1:14: how often is `1h`, `day`, a day of the week or `month`, as in `every day at 7:00`; did you mean monday?'],
   ['flow a every 1h at 8:30 -> log "x"', '1:20: a time of day goes with whole days: `every day at 7:00`'],
   ['flow a every day at 24:00 -> log "x"', '1:21: a time of day goes from 0:00 to 23:59'],
   ['flow a every "soon" -> log "x"', '1:15: how long is written with no quotes: 30s, 10m, 1h or 1d'],
@@ -92,6 +92,8 @@ test('takes how often it runs for one thing, and how soon it tries again for ano
   const said = blood('t.flow.bs', 'flow t every 1h retry 7 after 30s -> log "x"');
   assert.match(said, /bs\.route\.timer\("t\.flow\.t", 3600000, Option<i64>\.None\)/);
   assert.match(said, /"route:t\.flow\.t" => \(7, 30000\)/);
+  // A month has no one length.
+  assert.match(blood('t.flow.bs', 'flow t every month at 6:00 -> log "x"'), /bs\.route\.timer\("t\.flow\.t", 0, Option<i64>\.Some\(21600000\)\)/);
 });
 
 test('is one app with the routes of a file that imports it, and not the other way about', () => {

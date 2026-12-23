@@ -7,9 +7,9 @@ priv fn day(s: str) -> bs.time.Day { bs.time.parse_day(s) ?? bs.time.Day { n: 0 
 
 fn names(all: Vec<rooms.model.Room>) -> str { std.text.join([r.name.clone() for r in all], " ") }
 
-fn steps() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
-    rooms.model.prepare()?
-    show("again", "${rooms.model.unprepared()?.len()}")
+fn steps() needs { sql.Db, std.sys.Clock, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
+    desk.model.prepare()?
+    show("again", "${rooms.model.unprepared()?.len()} ${desk.model.unprepared()?.len()}")
     for x in [("attic", 3i64, 40i64), ("hall", 1, 200), ("cellar", 0, 20), ("den", 2, 90)] { let _ = rooms.model.Room.add(rooms.model.NewRoom { name: x.0.clone(), floor: x.1, price: x.2 })? }
     show("all", names(rooms.model.rooms(.None, [], .None)?))
     show("under", names(rooms.model.rooms(.Some(100), [], .None)?))
@@ -22,6 +22,7 @@ fn steps() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     show("book", "${ada > 0} ${rooms.model.book(1, a, "Bo")? is .Some(_)} ${rooms.model.book(9, a, "Bo")? is .Some(_)} ${hall > 0} ${rooms.model.book(1, b, "Bo")? is .Some(_)}")
     show("month", "${rooms.model.month(day("2024-02-29"))?.len()} ${rooms.model.month(b)?.len()} ${rooms.model.month(day("2024-04-01"))?.len()}")
     show("ends", std.json.encode(rooms.model.ends()?))
+    show("spelled", rooms.model.spelled(bs.time.Time { ms: 1709197505000 })?[0].said)
     show("some", "${rooms.model.some([a], ["asked"])?} ${rooms.model.some([a, b], ["asked", "off"])?} ${rooms.model.some([], ["asked"])?} ${rooms.model.some([a], ["sure"])?}")
     show("soon", "${rooms.model.soon(day("2024-02-05"))?} ${rooms.model.soon(day("2024-02-11"))?}")
     show("settle", "${rooms.model.settle(1, true, .Some(5))?} ${rooms.model.settle(1, true, .None)?} ${rooms.model.settle(hall, false, .Some(1))?} ${rooms.model.settle(hall, false, .None)?} ${rooms.model.settle(77, false, .None)?}")
@@ -31,6 +32,13 @@ fn steps() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     show("tidy", "${rooms.model.tidy(1, a)?} ${rooms.model.tidy(1, day("2024-02-11"))?} ${rooms.model.tidy(0, day("2024-02-11"))?}")
     // The second is not there, so the first is where it was.
     show("move", "${rooms.model.r#move([1, 99], b)?} ${rooms.model.r#move([1, 7], b)?} ${rooms.model.r#move([], b)?} ${rooms.model.month(a)?.len()} ${rooms.model.r#move([1], b)?} ${rooms.model.month(a)?.len()}")
+    let got = desk.model.hand(1, "A1", "Eve")? ?? 0
+    show("hand", "${got > 0} ${desk.model.hand(1, "A2", "Eve")? is .Some(_)} ${desk.model.hand(9, "A2", "Eve")? is .Some(_)}")
+    let held = desk.model.keys(.Some(3))?
+    show("keys", "${held.len()} ${std.json.encode(held)} ${desk.model.keys(.Some(1))?.len()} ${desk.model.keys(.None)?.len()}")
+    show("busy", std.json.encode(desk.model.busy(1)?))
+    show("asked", "${desk.model.asked("tt")?}")
+    show("rename", "${desk.model.rename(1, "loft")?} ${desk.model.rename(99, "loft")?} ${names(rooms.model.rooms(.None, [3], .None)?)}")
 }
 
 pub fn main() -> u8 {

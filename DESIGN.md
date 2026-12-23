@@ -170,6 +170,9 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
   that did it inside its transaction stopped every other change meanwhile. The handler stops where it needs one, what it did is undone, and it runs
   again with what that came to, as it does when somebody else has to be asked. The answer is of that password and that secret, so should the
   secret change between the two runs it is worked out anew; and the try is counted in the run that answers, before the answer is told.
+- **What goes from file to file is looked at last.** Types hold what is imported. An address, a form's field and a queue's name are texts, and one
+  that is misspelled is found by whoever clicks. So a language may say what is wrong with an app's files together (`Dsl.whole`), asked once each is right by
+  itself. It says only what it can be sure of: an address with a hole in it matches any that has something there, and where a name is worked out nothing is said.
 - **Who may is part of the line.** The usual hole is the route somebody forgot, so a file with a `signin` has none that
   says nothing. `me` is a row of the app's own, by a query of its own, looked up for each request, so who was let go or lost a right
   loses it at once. Under `for anyone` it is a value that may be missing, and the types hold a route to that.
@@ -235,7 +238,8 @@ week, and a page that does is drawn differently by React a moment later. Whoever
 engine flag says which languages those are, and Blood says the rest: a function that asks `needs { std.sys.Clock }`.
 
 **One answer in both databases.** Postgres has types for these and SQLite has texts, so a few things (`due + 7d`, the day of a time, days between)
-are SQL of two kinds. Both are written at compile time and the open database picks. How a day is spelled for a reader is not asked of either.
+are SQL of two kinds. Both are written at compile time and the open database picks. How a day is spelled is put together from its parts, since neither says the
+names of days and months for sure in English.
 
 **A type in the engine, where it might have been one a language adds.** A model, a route, a flow and a page have to mean the same by it, and so
 does the language somebody writes tomorrow.

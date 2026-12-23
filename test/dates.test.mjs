@@ -87,7 +87,7 @@ test('what makes no sense of a day or a time is refused where it is written', ()
     ['d - d < 5', 'how many days lie between two is `days(from, to)`'],
     ['t - t < 5', 'how many days lie between two is `days(from, to)`, and the day a time is on is `day(…)`'],
     ['m + 7d < d', 'this may be missing, and is day?: say what stands in with `??`'],
-    ['m < d', 'this may be missing, and is day?: say what stands in with `??`'],
+    ['m < d', 'this may be missing, and is day?: ask first, `m && m < …`, or say what stands in with `??`'],
     ['t < d', 'this is day, and what it is set against is time: the day it is on is `day(…)`'],
     ['t == d', 'this is day, and what it is set against is time: the day it is on is `day(…)`'],
     ['d == "2026-12-23"', 'this is text, and what it is set against is day: a day that is written out is `day("2026-12-23")`'],
@@ -123,7 +123,7 @@ test('what makes no sense of a day or a time is refused where it is written', ()
   );
   assert.match(
     blood('two.model.bs', 'table A { due: day }\nquery a() -> [B] { from A  let due = "{due}" }\ntype B { due: text }\n'),
-    /day is spelled in Blood, not in the database/,
+    /in a query a day says how it is spelled: `format\(due, "YYYY-MM-DD"\)`/,
   );
   assert.match(blood('two.model.bs', 'table A { due: day = "soon" }\n'), /expected day here, and this is text/);
   for (const [name, ours] of [

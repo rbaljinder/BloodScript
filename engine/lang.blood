@@ -132,8 +132,9 @@ pub enum Part {
 pub struct Rule { group: str, word: str, doc: str, parts: Vec<Part>, slots: Vec<SlotRule> }
 
 /// `own` is how many of the rules are the language's, before those every typed language shares. `instead` has words that
-/// people know from elsewhere, each with what is written here.
-pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writing> = [], own: u64 = 0, instead: Vec<(str, str)> = [] }
+/// people know from elsewhere, each with what is written here. `once` has those that stand once in a file, and what to do
+/// where a second one seems wanted.
+pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writing> = [], own: u64 = 0, instead: Vec<(str, str)> = [], once: Vec<(str, str)> = [] }
 
 // ── Reading text ────────────────────────────────────────────────────────────
 
@@ -399,6 +400,10 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
         for j in 1..k + 1 { if toks[j].kind == .Word { lang.instead.push((said[j].clone(), unescape(what[1..what.len() - 1].clone()))) } }
         return
     }
+    if said[0] == "once" && n == 4 && said[2] == ":" && toks[3].kind == .Text {
+        lang.once.push((said[1].clone(), unescape(said[3][1..said[3].len() - 1].clone())))
+        return
+    }
     if toks[0].kind != .Word { fail Problem { at: from, say: "a line is `GROUP WORD = what follows`" } }
     let rule = Rule { group: said[0].clone(), word: "", doc: doc.clone(), parts: [], slots: [] }
     let i: u64 = 1
@@ -499,6 +504,12 @@ pub fn Language.parse(lang: Language, src: str) -> Tree fails { Problem } {
     let p = Parser { toks: lex(src, 0, src.len())?, tree: Tree { src: src.clone() } }
     while p.peek().kind != .End {
         let id = p.statement(lang, lang.start)?
+        for (word, why) in lang.once {
+            if lang.rules[p.tree.nodes[id].rule].word != word { continue }
+            if p.tree.top.find({ x => p.tree.nodes[x].rule == p.tree.nodes[id].rule }) is .Some(x) {
+                fail Problem { at: p.tree.nodes[id].word.a, say: "there is one `$word`, and line ${line_of(src, p.tree.nodes[x].word.a)} has it: $why" }
+            }
+        }
         p.tree.top.push(id)
     }
     p.tree
@@ -1094,6 +1105,7 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
                 for x in items { p.tree.ids.push(x) }
                 left = p.add(.List { first, count: items.len() }, t.at.a, b)
             } else {
+                if p.is("{") && p.pos + 2 < p.toks.len() && p.toks[p.pos + 1].kind == .Word && " : = , } ".contains(" ${p.tree.text(p.toks[p.pos + 2].at)} ") { fail Problem { at: t.at.a, say: "a value with fields says its type: `Order { id = 7, note = \"Now\" }`, of a `type Order { id: int  note: text }`" } }
                 if !p.take("(") { fail p.off(lang, "expected a value here, and ${p.found()}") }
                 left = p.expr(lang)?
                 if p.take("where") {
@@ -1109,6 +1121,11 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
         if !may { let _ = p.take(".") }
         let name = p.name()?
         left = p.add(if may { .Reach { of: left, name } } else { .Field { of: left, name } }, p.tree.exps[left].at.a, name.b)
+    }
+    // Only where it touches: in a list of values another may stand beside this one.
+    if p.is("[") && p.peek().at.a == p.tree.exps[left].at.b && (p.tree.exps[left].ex is .Name || p.tree.exps[left].ex is .Field { .. }) {
+        let list = p.tree.text(p.tree.exps[left].at)
+        fail Problem { at: p.peek().at.a, say: "nothing is taken out of a list by its place: `first($list)` is the first, which may be missing, and `each one in $list` goes through them" }
     }
     left
 }
@@ -1153,6 +1170,11 @@ pub fn quoted(s: str) -> str {
     let out = std.bytes.Bytes.new()
     std.json.push_str(mut out, s)
     out.to_str() ?? "\"\""
+}
+
+/// The same said from the other side: `a < b` is `b > a`.
+pub fn Op.turned(op: Op) -> Op {
+    match op { .Lt => .Gt, .Le => .Ge, .Gt => .Lt, .Ge => .Le, _ => op }
 }
 
 pub fn Op.sign(op: Op) -> str {

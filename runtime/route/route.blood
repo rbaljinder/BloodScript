@@ -264,8 +264,11 @@ pub fn why(e: sql.Error) -> Failed { Failed { say: "the database said ${std.text
 
 /// One message for each `every` that has begun, whichever of the app's workers sees it first. `from` is one of the moments
 /// it begins at. Where that is said, an app that has never run waits for the next, and does not do at noon what is for seven.
+/// Every 0 is every month, `from` so long into its first day.
 pub fn timer(route: str, every: i64, from: Option<i64>) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
-    let slot = (now() - (from ?? 0)) / every
+    let since = now() - (from ?? 0)
+    let day = std.time.civil_from_days(since / 86400000)
+    let slot = if every == 0 { day.year.to_i64() * 12 + day.month.to_i64() } else { since / every }
     let key = "timer:$route:$slot"
     if !bs.data.rows("SELECT \"id\" FROM \"bs_message\" WHERE \"key\" = ?", [sql.text(key)])?.is_empty() { return }
     let queue = "route:$route"

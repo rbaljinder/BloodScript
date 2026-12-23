@@ -58,20 +58,7 @@ pub struct Made { root: str, files: Vec<(str, str)> }
 pub fn generate(all: Vec<bs.Dsl>, home: str) -> Made needs { std.sys.Fs, std.sys.Env } fails { Stop } {
     let root_ = root()?
     let files = bs.Files {}
-    let said: Vec<str> = []
-    for path in sources(root_)? {
-        if bs.kind_of(path) == "lang" {
-            try { let _ = bs.read_language(all, "$root_$path")? } catch { bs.Wrong { say } => said.push(say) }
-            continue
-        }
-        let _ = try { files.read(all, "$root_$path")? } catch {
-            bs.Wrong { say } => {
-                if !said.contains(say) { said.push(say) }
-                files.open = []
-                0u64
-            }
-        }
-    }
+    let said = files.together(all, ["$root_$path" for path in sources(root_)?])
     if !said.is_empty() { fail Stop { say: std.text.join(said, "\n\n") } }
     let made = Made { root: root_, files: [] }
     let gen = "${made.root}gen"

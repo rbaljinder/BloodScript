@@ -29,7 +29,9 @@ query small(under: int) -> [Room] { from Room  where cheap(price, under) && !has
 query room(id: int) -> Room? { from Room  where Room.id == id }
 query on(room: int, day: day) -> int { from Booking  where Booking.room.id == room && Booking.day == day && state != "off"  count }
 query month(on: day) -> [Booking] { from Booking  where day >= month_start(on) && day <= month_end(on)  sort day }
-query ends() -> [End] { from Booking  let first = month_start(day)  let last = month_end(day)  sort id }
+query ends() -> [End] { from Booking  let first = month_start(day)  let last = month_end(day)  let said = format(day, "ddd dddd, D MMM (MMMM) YYYY / DD.MM.")  sort id }
+query spelled(at: time) -> [Clock] { from Room  let said = format(at, "D MMM YYYYTHH:mm:ss, dddd")  sort id  limit 1 }
+type Clock { said: text }
 query some(days: [day], states: [Booking.state]) -> int { from Booking  where has(days, day) && has(states, state)  count }
 query soon(from: day) -> int { from Booking  where near(day, from) && long(room.name)  count }
 query notes(id: int) -> [Note] { from Note  where Note.booking.id == id  sort Note.id }
@@ -46,7 +48,7 @@ query plan(from: day, states: [Booking.state]) -> [Plan] {
 }
 type Plan { name: text  next: [Brief]  every: [Brief] }
 type Brief { day: day  who: text }
-type End { first: day  last: day }
+type End { first: day  last: day  said: text }
 
 // The row is only there once, whoever asks.
 change book(room: int, day: day, who: text) -> int? {

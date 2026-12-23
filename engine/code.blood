@@ -155,7 +155,7 @@ pub struct Code {
 
 /// Those about days and times.
 const DATED: str = " now today day days format hour minute years months add_months month_start month_end "
-pub const BUILTINS: str = " len count join fixed round floor ceil min max sum group has starts trim now today day days format hour minute years months add_months month_start month_end "
+pub const BUILTINS: str = " len count first join fixed round floor ceil min max sum group has starts trim now today day days format hour minute years months add_months month_start month_end "
 const STD: str = "std"
 pub fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
@@ -816,6 +816,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                     for i in 0..p.records[r].fields.len() { if p.records[r].fields[i].name == word { found = .Some(i) } }
                     let .Some(i) = found else {
                         let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
+                        if known.contains("${word}_id") { fail wrong(name.a, "${p.records[r].name} has no `$word`, only which one it is, `${word}_id`: for more of it, answer with a type of your own that has it, `type Mine { $word: … }`") }
                         fail wrong(name.a, "${p.records[r].name} has no `$word`${bs.near(word, known)}")
                     }
                     if !p.place[of].is_empty() { p.place[e] = "${p.place[of]}.${blood_name(word)}" }
@@ -898,10 +899,11 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                 }
                 .Lt | .Le | .Gt | .Ge => {
                     if p.dated(p.base(p.ty[a])) || p.dated(p.base(p.ty[b])) {
-                        for x in [a, b] { if p.is_maybe(p.ty[x]) { fail wrong(p.tree.exps[x].at.a, "this may be missing, and is ${p.ty_name(p.ty[x])}: say what stands in with `??`") } }
+                        p.there(op, a, b)?
                         let _ = p.same(a, b)?
                         return p.is(e, BOOL)
                     }
+                    p.there(op, a, b)?
                     p.number(a)?
                     p.number(b)?
                     BOOL
@@ -1039,6 +1041,16 @@ priv fn Code.copies(mut p: Code, first: u64, count: u64, names: Vec<(str, u64, b
     from
 }
 
+/// Whether both sides of a `<` are there to be held to each other.
+priv fn Code.there(p: Code, op: bs.Op, a: u64, b: u64) fails { bs.Problem } {
+    for x in [a, b] {
+        if !p.is_maybe(p.ty[x]) { continue }
+        let path = p.path(x)
+        let how = if path.is_empty() { "" } else { "ask first, `$path && $path ${if x == a { op.sign() } else { op.turned().sign() }} …`, or " }
+        fail wrong(p.tree.exps[x].at.a, "this may be missing, and is ${p.ty_name(p.ty[x])}: ${how}say what stands in with `??`")
+    }
+}
+
 /// The type of what `op` gives: a day or a time so much later, or so much before.
 priv fn Code.moved(p: Code, op: bs.Op, a: u64, b: u64) -> u64 fails { bs.Problem } {
     let at = p.tree.exps[b].at.a
@@ -1053,7 +1065,7 @@ priv fn Code.moved(p: Code, op: bs.Op, a: u64, b: u64) -> u64 fails { bs.Problem
 }
 
 /// How many values one of `BUILTINS` takes.
-pub fn takes(name: str) -> u64 { if name == "now" || name == "today" { 0 } else if name == "len" || name == "count" || name == "floor" || name == "ceil" || name == "hour" || name == "minute" || name == "group" || name == "trim" || name == "day" || name == "round" || name == "sum" || name == "month_start" || name == "month_end" { 1 } else { 2 } }
+pub fn takes(name: str) -> u64 { if name == "now" || name == "today" { 0 } else if name == "len" || name == "count" || name == "first" || name == "floor" || name == "ceil" || name == "hour" || name == "minute" || name == "group" || name == "trim" || name == "day" || name == "round" || name == "sum" || name == "month_start" || name == "month_end" { 1 } else { 2 } }
 
 fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
     let known: Vec<str> = [x.name.clone() for x in p.funcs]
@@ -1065,6 +1077,7 @@ fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
         "month_last" | "last_of_month" | "end_of_month" | "endOfMonth" => "write `month_end(day)`",
         "startsWith" | "starts_with" | "startswith" => "write `starts(whole, part)`",
         "toFixed" => "write `fixed(n, 2)`, which gives a text, or `round(n)`, which gives an int",
+        "head" | "at" | "nth" | "one" => "write `first(list)`, which may be missing",
         "int" | "trunc" | "parseInt" | "toInt" | "percent" => "write `round(n)`, as in `round(sum * 10 / 100)`",
         "abs" => "write `max(n, -n)`",
         "minutes" | "hours" | "seconds" | "interval" | "duration" => "how long is a number of them: `at + n * 1m`",
@@ -1104,7 +1117,7 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
         p.place[e] = STD
         for i in 0..count {
             let a = p.tree.ids[first + i]
-            if name == "sum" || name == "len" || name == "count" { p.check_each(a, scope)? } else { p.check(a, scope)? }
+            if name == "sum" || name == "len" || name == "count" || name == "first" || name == "join" && i == 0 { p.check_each(a, scope)? } else { p.check(a, scope)? }
         }
         let wants = takes(name)
         if count != wants { fail wrong(at, "`$name` takes ${if wants == 0 { "nothing" } else { "$wants" }}, and this gives $count") }
@@ -1140,6 +1153,10 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
             p.fits(a, TEXT)?
             return TEXT
         }
+        if name == "first" {
+            let .List(of) = p.tys[p.ty[a]] else { fail wrong(p.tree.exps[a].at.a, "`first` is of a list, and this is ${p.ty_name(p.ty[a])}") }
+            return if p.is_maybe(of) { of } else { p.intern(.Maybe(of)) }
+        }
         let b = p.tree.ids[first + 1]
         if name == "has" && p.tys[p.ty[a]] is .List(of) {
             if !p.simple(of) {
@@ -1155,6 +1172,10 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
             return BOOL
         }
         if name == "join" {
+            if p.tys[p.ty[a]] is .List(of) && p.tys[of] is .Record(r) {
+                let list = p.path(p.rows_of(a))
+                fail wrong(p.tree.exps[a].at.a, "`join` puts texts together, and this is ${p.ty_name(p.ty[a])}: say which text of each, `join(${if list.is_empty() { "…" } else { list }}.${if p.records[r].fields.find({ f => p.is_text(f.ty) }) is .Some(f) { f.name.clone() } else { "…" }}, \", \")`")
+            }
             let texts = p.intern(.List(TEXT))
             p.fits(a, texts)?
             p.fits(b, TEXT)?
@@ -1315,7 +1336,7 @@ priv fn Code.check_dated(p: Code, at: u64, name: str, first: u64) -> u64 fails {
     if name == "day" {
         if p.ty[a] == TIME { return DAY }
         if p.ty[a] == DAY { fail wrong(here, "this is a day already") }
-        if !(p.tree.exps[a].ex is .Lit) || p.tree.long(a) { fail wrong(here, "`day` is the day a time is on, or one that is written out, `day(\"2026-12-23\")`, and this is ${p.ty_name(p.ty[a])}$missing") }
+        if !(p.tree.exps[a].ex is .Lit) || p.tree.long(a) { fail wrong(here, "`day` is the day a time is on, or one that is written out, `day(\"2026-12-23\")`, and this is ${p.ty_name(p.ty[a])}${if p.tree.exps[a].ex is .Say { .. } { ": the first of a month is `month_start(day)`, and one so long after it `month_start(day) + n * 1d`" } else { missing }}") }
         if written_day(p.literal(a)) is .None { fail p.no_day(a) }
         return DAY
     }

@@ -129,6 +129,7 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
         let never = !all && dead(p, [tests[i]], true).is_none()
         fail bs.code.wrong(p.tree.exps[tests[i]].at.a, if never { "this rule is never reached: whatever it holds for, one above it has answered" } else { "this never holds, whatever is asked" })
     }
+    if count == 0 { fail bs.code.wrong(s.a, "`${p.tree.text(s)}` says nothing yet: `when … then …` and `otherwise …` last, or rows, `| > 100 | \"IN\" | 5`") }
     if !all && !closed { fail bs.code.wrong(s.a, "`${p.tree.text(s)}` has no answer when no rule holds: end it with `otherwise`") }
 }
 

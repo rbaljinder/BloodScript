@@ -1,0 +1,36 @@
+// What the desk keeps beside the rooms, over the tables of another file.
+import "rooms.model.bs"
+
+table Key { room: Room  booking: Booking?  code: text  out: bool = false  since: day = today() }
+
+query keys(floor: int?) -> [Held] {
+  from Key
+  where room.floor == floor if floor
+  let guest = booking?.who
+  sort code
+}
+type Held { code: text  room: Room  guest: text?  booking: Stay? }
+type Stay { who: text  room: Room }
+
+// Tables of the other file, asked here.
+query busy(least: int) -> [Busy] {
+  from Room
+  where count(bookings where state != "off") >= least
+  let days = len(bookings)
+  let takings = sum(bookings.cost)
+  sort name
+}
+type Busy { name: text  days: int  takings: int  bookings: [Day] }
+type Day { day: day  who: text }
+query asked(name: text) -> int { from Booking  where has(room.name, name) && state == "asked"  count }
+
+change hand(room: int, code: text, who: text) -> int? {
+  let it = room(room)
+  if !it { stop }
+  add Booking as stay { room = it.id  day = day("2024-05-01")  who = who  cost = it.price } else stop
+  add Key { room = it.id  booking = stay  code = code  out = true }
+}
+change rename(id: int, name: text) -> bool {
+  update Room { name = name } where Room.id == id else stop
+  delete Key where Key.room.name == name && !out
+}

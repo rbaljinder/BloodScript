@@ -69,6 +69,11 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
         const more = await change('right');
         assert.deepEqual([more.status, JSON.parse(more.text)], [429, { error: 'Later.', wrong: { old: 'Later.' } }]);
 
+        // `for me.nick` is for whoever has one.
+        assert.deepEqual([(await ask('/nicked', {}, cookie)).status, (await ask('/nicked', {})).status], [403, 401]);
+        assert.equal((await ask('/nick', { nick: 'Al' }, cookie)).text, 'true');
+        assert.equal((await ask('/nicked', {}, cookie)).text, '2');
+
         // A password that takes long is worked out with nothing held, so a change that comes after it is not kept waiting.
         await ask('/hire', { email: 'slow@x', password: 'right' });
         const costs = '$argon2id$v=19$m=65536,t=8,p=1$c29tZXNhbHQ$c29tZXNhbHRzb21lc2FsdHNvbWVzYWx0MTIzNDU2Nzg';

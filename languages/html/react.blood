@@ -56,13 +56,14 @@ fn Page.js(p: Page, e: u64) -> str {
             let args: Vec<str> = []
             if p.c.is_std(e) && name == "sum" { return "${p.js_each(p.c.tree.ids[first])}.reduce((n, x) => n + x, 0)" }
             if p.c.is_std(e) && (name == "len" || name == "count") && !p.c.is_text(p.c.ty[p.c.tree.ids[first]]) { return "${p.js_each(p.c.tree.ids[first])}.length" }
+            if p.c.is_std(e) && name == "first" { return "(${p.js_each(p.c.tree.ids[first])}[0] ?? null)" }
+            if p.c.is_std(e) && name == "join" { return "${p.js_each(p.c.tree.ids[first])}.join(${p.js(p.c.tree.ids[first + 1])})" }
             for i in 0..count { args.push(p.js(p.c.tree.ids[first + i])) }
             if !p.c.is_std(e) { return "${p.js_fn(name)}(${std.text.join(args, ", ")})" }
             if name == "round" { return "((n) => Math.sign(n) * Math.min(9007199254740992, Math.round(Math.abs(n))) || 0)(${args[0]})" }
             if name == "min" || name == "max" { return "((a, b) => (a ${if name == "min" { "<" } else { ">" }} b ? a : b))(${args[0]}, ${args[1]})" }
             if name == "len" && p.c.is_text(p.c.ty[p.c.tree.ids[first]]) { return "Array.from(${args[0]}).length" }
             if name == "trim" { return "${args[0]}.replace(/^[ \\t\\r\\n]+|[ \\t\\r\\n]+$$/g, '')" }
-            if name == "join" { return "${args[0]}.join(${args[1]})" }
             if name == "fixed" { return "(${args[0]}).toFixed(${args[1]})" }
             if name == "has" { return "${args[0]}.includes(${args[1]})" }
             if name == "starts" { return "${args[0]}.startsWith(${args[1]})" }

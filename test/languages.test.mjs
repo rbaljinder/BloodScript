@@ -48,7 +48,7 @@ const RULES = [
     'rules a(c: text) -> int {\n  | len(c) |\n  | > 0 | 2\n}',
     '1:7: `a` may have no answer when `len(c)` is 0: say what it is for all the rest, `| _ | …` last',
   ],
-  ['rules a(n: int) -> int {\n}', '1:7: `a` has no rows: one goes `| > 100 | "IN" | 5`'],
+  ['rules a(n: int) -> int {\n}', '1:7: `a` says nothing yet: `when … then …` and `otherwise …` last, or rows, `| > 100 | "IN" | 5`'],
   ['rules a(n: int, c: text) -> int {\n  | _ | 1\n}', '2:3: this row has 1 cell, and `a` looks at 2: n, c'],
   ['rules a(n: int) -> int {\n  | 1 | 2 |\n  | _ | 3\n}', '2:3: this row has no answer: it goes `| … | … | answer`, with no `|` after that'],
   ['rules a(n: int) -> int {\n  | "x" | 2\n  | _ | 3\n}', '2:6: this is text, and what it is set against is int'],
@@ -108,7 +108,8 @@ const MODEL = [
   ],
   ['query a() -> Order { limit 1 }', '3:7: there may be no such row, so this answers with `Order?`'],
   ['query a() -> [Order] { where totl > 1 }', '3:30: there is no `totl` here; did you mean total?'],
-  ['query a() -> [Order] { where payer.name == "x" }', '3:30: `payer` may be missing: read it inside `if`, or as `?.name`'],
+  // One that points at nobody has nothing in any column there, and is left out.
+  ['query a() -> [Order] { where payer.name == "x" }', ''],
   ['query a() -> [Order] { where payer?.name == "x" }', ''],
   [
     'query a() -> [Order] { where (payer?.name ?? "") == "x" }',
@@ -132,7 +133,7 @@ const MODEL = [
   ],
   [
     'fn b(n: int) -> int = n\nquery a() -> [Order] { where b(total) > 1 }',
-    '4:30: `b` is worked out in Blood, and what it is given is in the database: ask for the rows, then use it',
+    '',
   ],
   ['table A { b: B }\ntable B { a: A }', '3:7: A and B point at each other, so neither can be made first'],
   ['query prepare() -> [Order] { limit 1 }', '3:7: `prepare` is what brings a database up to the model'],

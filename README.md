@@ -115,7 +115,7 @@ else, is an error at your line. A function that reaches a database or a file, an
 ## Building
 
 ```sh
-bs check        # what is wrong, at its line in the .bs file, whether BloodScript or Blood found it
+bs check        # what is wrong, at its line in the .bs file, whether BloodScript or Blood found it, and between the files
 bs run          # build, and run
 bs build -o app # what `blood build` does
 bs test
@@ -237,7 +237,9 @@ discount_why(â€¦)` they use `off.answer` and `off.because`.
   `count(orders where !sent)`, `sum(orders.lines.count)`. In a `where` a bare name is the row's own. The rows themselves, but only some:
   `let open = (tasks where !done)`.
 - `page: int = 1` is what one is when it is not given, in a `query`, a `change`, a `fn`, a `component` and what a route asks.
-- A table of another file cannot be queried from this one yet; its queries and changes can be called.
+- An app's tables may be spread over files. With `import "rooms.model.bs"` a table here may point at one of there, and a query or a change here be
+  of it: `table Key { room: Room }`. What columns there are is said where the table is.
+- `format(day, "YYYY-MM")` spells a day or a time in a query as it does [anywhere else](#days-and-times).
 
 **When a model changes**, tables, columns and indexes that are new are made. Anything that could lose something is said in the model:
 
@@ -285,7 +287,7 @@ flow paid from files "payments" as it: Payment
 
 | | starts `from` | goes to |
 |---|---|---|
-| this app | `queue "stock"`, `topic "paid"`, `every 1h`, `every day at 7:30` or `every monday at 8:00` | `to queue "stock" with line after 10m`, `to topic "paid"` |
+| this app | `queue "stock"`, `topic "paid"`, `every 1h`, `every day at 7:30`, `every monday at 8:00` or `every month at 6:00`, on its first day | `to queue "stock" with line after 10m`, `to topic "paid"` |
 | files | `files "inbox"` | `to files "outbox/{by}"` |
 | Kafka | `kafka "orders-in"` | `to kafka "orders-out" with order key=order.code` |
 | Amazon SQS | `sqs "jobs"` | `to sqs "jobs"`, and `.fifo` queues by `key` |
@@ -495,6 +497,18 @@ is not found when there is no such order, and a `reply` of something that is mis
 `bs language route` prints all of it, with what each word is written as, which `bs expand` shows for a file of yours. For words of your own, save
 that as `route.lang.bs` beside your files and change it: the nearest one is used.
 
+**What goes from one file to another is held to it.** Once every file is right by itself, `bs check`, `build` and `run` look at them together: an address in an
+`href`, an `action` or a `go` that no route answers, or only for another method; a name that a form sends and nothing asks for, or that is asked
+for and not sent; a queue nobody takes from; a flow that takes something else than what is sent.
+
+```
+site.page.bs:58:31: `/pitches/{id}` asks for no `fone`; did you mean phone?
+front.route.bs:26:7: nothing answers at `/thank`; did you mean /thanks?
+```
+
+Addresses that something else answers, a proxy or Blood of your own, are said once: `elsewhere "/blog"`. `bs check a.page.bs a.route.bs` does this for some files
+alone. The [compiler that reads `.bs` itself](#direct) goes a file at a time, and does not.
+
 **What an API answers.** 200, or 201 for `created`, or what `status` says; 204 for a change with nothing to tell, 404 for something that
 is not there. What is wrong comes as JSON, each `check` by the name that was asked with:
 
@@ -611,7 +625,8 @@ post "/sign-out" for anyone { signout  go "/sign-in" }     // or `signout everyw
 
 `for` is asked before anything of the request is read, and `for anyone` is whoever comes, signed in or not. What hangs on what was found is a `given`,
 `given mine = order(id, me.id)`: somebody else's is then not there, which tells nobody that it is.
-Whoever is not signed in is sent to sign in, or told so with a 401 when it is no person asking for a page; whoever may not gets a 403.
+Whoever is not signed in is sent to sign in, or told so with a 401 when it is no person asking for a page; whoever may not gets a 403. `for me.firm`, of what may be missing, is for whoever has one, and from there on it is there.
+There is one `signin` in an app. Two kinds of people are one table, with a column for what each is, `role: "guest" | "staff"`, and `for me.role == "staff"`.
 
 A column of the type `secret` holds what is kept of a password: `secret(password)` makes one (Argon2id, as other programs write it), and
 `matches` holds a password to it, taking as long when there is none. Both are slow on purpose, and are worked out with no
@@ -650,7 +665,7 @@ component was given) and `fn` are the rest of it, and `style.background-color=â€
 `[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has(text, part)`
 and `has(list, one)`, `starts`, `join`, `fixed`, `group`, `round`, `floor`, `ceil`, `min`, `max`, `sum` and `count`, and
 those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int` again, a half going away from nothing. `sum(lines.cost)` and `count(jobs where paid)` are
-of any list, and `[a, b]` is one that is written out.
+of any list, as are `first(jobs where paid)`, which may be missing, and `join(jobs.title, ", ")`; `[a, b]` is one that is written out.
 After `if x && x > 3`, or on the other side of `!x ||`, a value that may be missing is there. What a `select` or a `textarea` holds is its
 `value`, as in React, or say `option value="2" selected=(many == 2)` and `textarea { = about }`.
 
@@ -795,7 +810,8 @@ What somebody would write from habit can be answered with what is written here, 
 instead input, textbox: "a field is its name and its type: `email: text \"Your email\"`"
 ```
 
-`and`, `null`, `string`, `for` and the like are answered so in every language.
+`and`, `null`, `string`, `for` and the like are answered so in every language. A word that stands once in a file says what to do when a second
+seems wanted: `once signin: "one table of people signs everybody in"`.
 
 **What they are written as.** `write WORD as page`, `model`, `rules`, `flow` or `web`, in the order they need each other, or
 `write WORD as blood`, which is for what none of them says. Inside:

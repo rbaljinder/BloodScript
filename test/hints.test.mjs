@@ -205,6 +205,9 @@ write one as page { li { = $says } }
   put('list.lang.bs', lang('instead for: "there is one of each"'));
   put('buy.list.bs', 'list buy {\n  for "milk"\n}\n');
   assert.equal(check('buy.list.bs'), 'buy.list.bs:2:3: there is no `for` here: there is one of each');
+  put('list.lang.bs', lang('once list: "put it all in that one"'));
+  put('buy.list.bs', 'list buy {\n  one "milk"\n}\nlist more {\n  one "tea"\n}\n');
+  assert.equal(check('buy.list.bs'), 'buy.list.bs:4:1: there is one `list`, and line 1 has it: put it all in that one');
   put('list.lang.bs', lang('instead item "x"'));
   assert.match(
     check('list.lang.bs'),

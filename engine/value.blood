@@ -230,6 +230,15 @@ fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str
     if (name == "len" || name == "count") && !p.is_text(p.ty[a]) && (p.tree.exps[a].ex is .Where { .. } || p.spread(a).is_some()) {
         return "{ let sum${e}_: i64 = 0; ${p.through(a, "sum${e}_ += 1")}; sum${e}_ }"
     }
+    if name == "first" {
+        // One that is there and has nothing is the first all the same.
+        let .List(of) = p.tys[p.ty[a]] else { return "" }
+        let one = "first${e}_"
+        return "{ let $one: Option<${p.blood_ty(of)}> = .None; ${p.through(a, "if $one.is_none() { $one = .Some(${p.each_one(a)}.clone()) }")}; $one${if p.is_maybe(of) { " ?? .None" } else { "" }} }"
+    }
+    if name == "join" && (p.tree.exps[a].ex is .Where { .. } || p.spread(a).is_some()) {
+        return "{ let all${e}_: Vec<str> = []; ${p.through(a, "all${e}_.push(${p.each_one(a)}.clone())")}; std.text.join(all${e}_, ${p.value(p.tree.ids[first + 1], .Lent)}) }"
+    }
     let args: Vec<str> = [p.value(p.tree.ids[first + i], .Lent) for i in 0..count]
     if name == "has" && p.tys[p.ty[a]] is .List(of) { return "bs.text.holds(${args[0]}, ${p.give(p.tree.ids[first + 1], of, .Kept)})" }
     match name {
@@ -351,6 +360,7 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
                     "has" => "${args[0]}.contains(${args[1]})",
                     "starts" => "${args[0]}.starts_with(${args[1]})",
                     "join" => "std.text.join(${args[0]}, ${args[1]})",
+                    "first" => "${args[0]}.first()",
                     "day" if p.tree.exps[p.tree.ids[first]].ex is .Lit => blood_day(p.literal(p.tree.ids[first])),
                     "now" | "today" | "day" | "days" | "format" | "hour" | "minute" | "years" | "months" | "add_months" | "month_start" | "month_end" => "bs.time.$name(${std.text.join(args, ", ")})",
                     _ => "bs.text.$name(${args[0]})",

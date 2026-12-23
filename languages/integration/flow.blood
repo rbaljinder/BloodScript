@@ -59,7 +59,7 @@ pub const FLOW: str = """
     instead aggregate, batch, collect: "write `gather until 100 or 1d as all`, as the first step"
     instead dedupe, idempotent, unique: "write `once by payment.reference for 90d`"
     instead delay, wait, sleep: "what is sent may wait: `to queue \\"later\\" after 10m`"
-    instead cron, schedule, daily, weekly: "write `every day at 7:00`, `every monday at 8:30` or `every 1h`, before the first `->`"
+    instead cron, schedule, daily, weekly, monthly: "write `every day at 7:00`, `every monday at 8:30`, `every month at 6:00` or `every 1h`, before the first `->`"
     instead queue, topic, files, http, kafka, sqs, send, publish, emit: "what goes somewhere goes `to` it: `to queue \\"stock\\"`"
     instead call, run, task, set: "what changes something is called with `do`: `do paid(id)`"
     instead catch, try, error: "write `failed -> …`, last in the flow"
@@ -112,7 +112,8 @@ fn Flows.flow(mut p: Flows, n: u64) fails { bs.Problem } {
 /// The days of the week, from the first Monday there is.
 const WEEK: str = "monday tuesday wednesday thursday friday saturday sunday"
 
-/// `every 1h`, `every day at 7:00`, `every monday at 8:30`.
+/// `every 1h`, `every day at 7:00`, `every monday at 8:30`, `every month at 6:00`: on its first day. A month has no one length,
+/// so it is every 0.
 fn Flows.often(mut p: Flows, mut r: Flow, e: u64, hour: bs.Value, minute: bs.Value) fails { bs.Problem } {
     let x = p.c.tree.exps[e]
     let said = p.c.tree.text(x.at)
@@ -123,8 +124,11 @@ fn Flows.often(mut p: Flows, mut r: Flow, e: u64, hour: bs.Value, minute: bs.Val
         if week.find_index({ d => d == said }) is .Some(i) {
             r.every = 604800000
             from = .Some((4 + i.to_i64()) * day)
+        } else if said == "month" {
+            r.every = 0
+            from = .Some(0)
         } else if said == "day" { r.every = 86400000 } else if said == "hour" { r.every = 3600000 } else if said == "minute" { r.every = 60000 } else {
-            fail bs.code.wrong(x.at.a, "how often is `1h`, `day` or a day of the week, as in `every day at 7:00`${bs.near(said, week)}")
+            fail bs.code.wrong(x.at.a, "how often is `1h`, `day`, a day of the week or `month`, as in `every day at 7:00`${bs.near(said, week)}")
         }
     } else { r.every = p.span(e)? }
     if hour is .Exp(h) && minute is .Exp(m) {

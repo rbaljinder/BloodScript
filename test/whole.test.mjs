@@ -1,0 +1,89 @@
+/** What is wrong with an app's files together, each of them right by itself. */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { compiler } from '../bs.mjs';
+import { work } from './fixtures.mjs';
+
+const bs = compiler();
+const dir = work('whole');
+const files = {
+  'front.route.bs': `import "site.page.bs"
+import "after.flow.bs"
+elsewhere "/blog"
+files "public" at "/assets"
+page "/" "Home" (kind: text?) -> Home kind=kind
+page "/jobs/{id}" "Job" (id: int) -> Job id=id
+form "/ask" "Ask" (name: text, phone: text, note: text?) -> Ask {
+  to queue "asked" with Asked { name = name  phone = phone }
+  go "/jobs/7"
+}
+post "/jobs/{id}/done" (id: int) {
+  to topic "done" with id
+  go "/"
+}
+`,
+  'site.page.bs': `component Home(kind: text?) {
+  a href="/?kind=big" { = kind ?? "big" }
+  a href="/jobs/{len(kind ?? "")}" { "One" }
+  a href="/blog/new" { "Elsewhere" }
+  a href="/assets/a.css" { "A file" }
+  a href="https://example.com/x" { "Another's" }
+}
+component Entry(name: text, label: text) { label { = label  input name=name } }
+component Act(to: text, says: text) { form method="post" action=to { button { = says } } }
+component Job(id: int) { Act to="/jobs/{id}/done" says="Done" }
+component Ask(typed: fields, wrong: fields) {
+  form method="post" action="/ask" {
+    Entry name="name" label="Name"
+    Entry name="phone" label="Phone"
+    textarea name="note"
+    button { "Send" }
+  }
+}
+`,
+  'after.flow.bs': `type Asked { name: text  phone: text }
+flow asked from queue "asked" as it: Asked -> log it.name
+flow done from topic "done" as id: int -> log "{id}"
+`,
+};
+
+/** What is said when `from` is written `to` in one of the files: each first line. */
+const said = (file, from, to) => {
+  for (const [name, text] of Object.entries(files)) {
+    const now = name === file ? text.replace(from, to) : text;
+    if (name === file) assert.notEqual(now, text, from);
+    writeFileSync(join(dir, name), now);
+  }
+  const { status, stderr } = spawnSync(bs, ['check', ...Object.keys(files)], { cwd: dir, encoding: 'utf8' });
+  const lines = stderr.split('\n').filter((l) => /^\S+\.bs:/.test(l));
+  assert.equal(status, lines.length ? 1 : 0, stderr);
+  return lines;
+};
+
+test('files that go together have nothing said of them', () => assert.deepEqual(said(), []));
+
+for (const [file, from, to, ...want] of [
+  ['site.page.bs', '/jobs/{len', '/job/{len', 'site.page.bs:3:10: nothing answers at `/job/{…}`; did you mean /jobs/{id}?'],
+  ['site.page.bs', '/blog/new', '/blag/new', 'site.page.bs:4:11: nothing answers at `/blag/new`'],
+  ['site.page.bs', '?kind', '?knd', 'site.page.bs:2:11: `/` asks for no `knd`; did you mean kind?'],
+  // Written where the component is used, and wrong there.
+  ['site.page.bs', '{id}/done', '{id}/dne', 'site.page.bs:10:33: nothing answers at `/jobs/{…}/dne`; did you mean /jobs/{id}/done?'],
+  ['site.page.bs', 'name="phone"', 'name="fone"', 'site.page.bs:14:17: `/ask` asks for no `fone`; did you mean phone?'],
+  ['site.page.bs', /\n.*name="phone".*/, '', 'site.page.bs:12:30: `/ask` asks for `phone` too, and nothing here sends it'],
+  ['site.page.bs', 'action="/ask"', 'action="/jobs/7"', 'site.page.bs:12:30: nothing takes a `post` at `/jobs/7`, only a `get`'],
+  ['front.route.bs', 'go "/jobs/7"', 'go "/jbs/7"', 'front.route.bs:9:7: nothing answers at `/jbs/7`; did you mean /jobs/{id}?'],
+  [
+    'after.flow.bs',
+    'topic "done"',
+    'topic "dome"',
+    'front.route.bs:12:13: nothing reads the topic "done"; did you mean dome?',
+    'after.flow.bs:3:23: nothing is sent to the topic "dome"; did you mean done?',
+  ],
+  ['front.route.bs', 'queue "asked"', 'queue "aksed"', 'front.route.bs:8:13: nothing takes what is put in the queue "aksed"; did you mean asked?', 'after.flow.bs:2:24: nothing is sent to the queue "asked"; did you mean aksed?'],
+  ['after.flow.bs', 'as id: int', 'as id: text', 'front.route.bs:12:13: the flow that reads "done", in after.flow, takes text, and this is int'],
+]) {
+  test(`${from} written ${to || 'not at all'}`, () => assert.deepEqual(said(file, from, to), want));
+}

@@ -11,7 +11,7 @@ pub fn language() -> bs.Dsl {
     runtime.push(bs.Runtime { name: "web", file: "web/web.blood", needs: ["route"] })
     runtime.push(bs.Runtime { name: "lane", file: "lane/lane.blood", needs: ["web"] })
     // The type is the one a model has: `secret(…)` makes what a column of it keeps.
-    bs.Dsl { name: "web", under: "route", words: WORDS, compile: route_made, unfold: .Some(served), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }], templates: [bs.Template { name: "route", text: ROUTE_WORDS }], runtime }
+    bs.Dsl { name: "web", under: "route", words: WORDS, compile: route_made, unfold: .Some(served), whole: .Some(whole), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }], templates: [bs.Template { name: "route", text: ROUTE_WORDS }], runtime }
 }
 
 const SECRET: str = "secret"
@@ -42,6 +42,9 @@ const WORDS: str = """
     // All of a resource, `serve orders at "/orders" for me who=me.id`: what it has many of, one by its id, and what is done with one. A param given here is not asked for, so `who=me.id` keeps
     // each to their own. A route written out for the same address stands in place of this.
     top serve = what:expr at at:expr [for who:expr] given:attrs
+
+    // What is under this address is answered by something else, which is beside this app: a link there is no mistake.
+    top elsewhere = at:expr
 
     // The style sheet of every page, said once in an app.
     top style = sheet:expr
@@ -129,6 +132,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
             let at = p.f.written(p.f.c.exp_slot(n, 1), "an address")?
             if !at.starts_with("/") || at.len() < 2 || at.ends_with("/") { fail bs.code.wrong(p.f.c.tree.exps[p.f.c.exp_slot(n, 1)].at.a, "files are served at an address such as \"/assets\"") }
         }
+        if p.f.c.word(n) == "elsewhere" { if !p.f.written(p.f.c.exp_slot(n, 0), "an address")?.starts_with("/") { fail bs.code.wrong(p.f.c.tree.exps[p.f.c.exp_slot(n, 0)].at.a, "an address of this site starts with /, as \"/blog\"") } }
         if p.f.c.word(n) == "style" { let _ = p.f.written(p.f.c.exp_slot(n, 0), "a style sheet")? }
         if p.f.c.word(n) == "route" { p.route(n)? }
     }
@@ -161,6 +165,8 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
                 scope.push(known_as)
             }
             scope.push(me)
+            // `for me.firm` lets in who has one, and there it is from then on.
+            if p.f.c.path(a) != ANYONE && p.f.c.path(a) != w.name { scope = p.f.c.known(a, scope) }
         }
         let sure = p.steps(first, count, scope, i, .Route)?
         p.f.c.may = .Changes
@@ -174,7 +180,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
 
 fn Routes.session(mut p: Routes, n: u64) fails { bs.Problem } {
     let at = p.f.c.tree.nodes[n].word.a
-    if p.who.is_some() { fail bs.code.wrong(at, "there is one `signin` in an app${if p.who is .Some(w) && !w.space.is_empty() { ", and `${w.space}` has it" } else { "" }}") }
+    if p.who.is_some() { fail bs.code.wrong(at, "there is one `signin` in an app${if p.who is .Some(w) && !w.space.is_empty() { ", and `${w.space}` has it: one table of people signs everybody in, with a column for what each is" } else { "" }}") }
     let .Name(s) = p.f.c.slot(n, 0) else { return }
     let .Name(b) = p.f.c.slot(n, 1) else { return }
     let name = p.f.c.tree.text(s)
@@ -313,7 +319,7 @@ fn Routes.allowed(mut p: Routes, e: u64, scope: Vec<bs.code.Local>) fails { bs.P
     let .Some(w) = p.who else { return }
     if p.f.c.path(e) == ANYONE { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`anyone` is said first or not at all") }
     p.f.c.check(e, scope)?
-    if p.f.c.path(e) != w.name && p.f.c.ty[e] != bs.code.BOOL { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`for` takes `anyone`, `${w.name}`, or what has to hold, and this is ${p.f.c.ty_name(p.f.c.ty[e])}") }
+    if p.f.c.path(e) != w.name && p.f.c.ty[e] != bs.code.BOOL && !p.f.c.is_maybe(p.f.c.ty[e]) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`for` takes `anyone`, `${w.name}`, or what has to hold, and this is ${p.f.c.ty_name(p.f.c.ty[e])}") }
 }
 
 /// Where steps stand: some words belong in one place alone.
@@ -478,7 +484,10 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
                 if within != .Route { fail bs.code.wrong(at, "`for` stands in the route itself") }
                 if done { fail bs.code.wrong(at, "who may is asked before anything is done") }
                 // The first was typed with less in scope, before the rest.
-                if p.allows(route) != .Some(e) { p.allowed(e, scope)? }
+                if p.allows(route) != .Some(e) {
+                    p.allowed(e, scope)?
+                    scope = p.f.c.known(e, scope)
+                }
             }
             "signin" | "signout" => {
                 if p.who.is_none() { fail bs.code.wrong(at, NOBODY) }
@@ -675,7 +684,7 @@ fn Routes.write_steps(p: Routes, mut w: Steps, first: u64, count: u64, pad: str)
         match word {
             "for" => {
                 let e = p.f.c.exp_slot(n, 0)
-                if p.allows(w.r) != .Some(e) && p.who is .Some(who) && p.f.c.path(e) != who.name { w.out.push("${pad}if !(${p.f.c.condition_of(e)}) { return bs.web.plain(403, \"This is not yours to use.\") }\n") }
+                if p.allows(w.r) != .Some(e) && p.who is .Some(who) && p.f.c.path(e) != who.name { w.out.push(p.refuses(e, pad)) }
             }
             "signin" => if p.who is .Some(who) { w.out.push("${pad}set_ = bs.web.enter(ask_, ${p.f.c.value(p.f.c.exp_slot(n, 0), .Lent)}, ${who.long})?\n${if p.limits(w.r).is_empty() { "" } else { "${pad}bs.web.forgive(tried_)?\n" }}") },
             "allow" => {
@@ -771,8 +780,14 @@ fn Routes.write_who(p: Routes, r: bs.integration.Flow) -> str {
     let at = p.f.c.mark(p.f.c.tree.exps[e].at.a)
     if p.f.c.path(e) == ANYONE { return "$at    let $me = ${who_}(ask_)?\n" }
     let out = "$at    let .Some($me) = ${who_}(ask_)? else { return bs.web.unknown(ask_, ${bs.code.text_literal(w.to)}) }\n"
-    if p.f.c.path(e) != w.name { out.push("    if !(${p.f.c.condition_of(e)}) { return bs.web.plain(403, \"This is not yours to use.\") }\n") }
+    if p.f.c.path(e) != w.name { out.push(p.refuses(e, "    ")) }
     out
+}
+
+/// Stops whoever this does not hold of.
+fn Routes.refuses(p: Routes, e: u64, pad: str) -> str {
+    let no = "return bs.web.plain(403, \"This is not yours to use.\")"
+    "${pad}if !(${p.f.c.condition_of(e)}) { $no }\n${p.f.c.bindings(e, no, pad)}"
 }
 
 /// Whether the web here keeps anything of its own: who is signed in, or how often one asked.

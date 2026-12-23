@@ -19,6 +19,9 @@ pub const ROUTE_WORDS: str = """
     // The files of a folder, served as they are.
     top files = folder:expr at at:expr
 
+    // What is under this address is answered by something beside this app, so a link there is no mistake: `elsewhere "/blog"`.
+    top elsewhere = at:expr
+
     // The style sheet of every page, said once in an app.
     top style = sheet:expr
 
@@ -80,6 +83,7 @@ pub const ROUTE_WORDS: str = """
     instead get, put, patch, delete: "data for other programs goes in an `api`: `api \\"/v1\\" \\{ get \\"/orders\\" -> orders() }`"
     instead route, router, endpoint, app, controller: "each address has a line: `page`, `form` or `post`, and calls for other programs in an `api`"
     instead login, auth, authenticate: "write `signin me from person find by_email at \\"/sign-in\\" out \\"/sign-out\\" then \\"/\\"`"
+    once signin: "one table of people signs everybody in, with a column for what each is, `role: \\"guest\\" | \\"staff\\"`, and `for me.role == \\"staff\\"` says who may"
     instead session: "write `signin me from person at \\"/sign-in\\"`, where your own form is, or with `find by_email` to have the page written"
     instead logout: "write `signout`"
     instead guard, authorize, only: "who may stands in the line: `page \\"/bench\\" \\"Bench\\" for me.staff -> Bench`"
@@ -147,6 +151,7 @@ pub const ROUTE_WORDS: str = """
     }
 
     write files as web { files $$folder at $$at }
+    write elsewhere as web { elsewhere $$at }
     write style as web { style $$sheet }
 
     write page as web {

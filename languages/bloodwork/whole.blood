@@ -1,0 +1,381 @@
+/// What only an app as a whole can be held to: that an address somebody is sent to is answered, that what a form sends is what is
+/// asked for there, and that what goes to a queue is taken from it, as what it is.
+///
+/// Each file is right by itself when this is asked. It reads the files as they were typed: routes and flows as they were
+/// written out, and pages for their links and forms.
+namespace bs.bloodwork
+
+/// Something asked with a request. One that is `left` out is no mistake.
+struct Asked { name: str, left: bool }
+
+/// A route, by the parts of its address.
+struct There { by: str, at: str, parts: Vec<str>, asks: Vec<Asked> }
+
+/// An address as it was written: `\u{1}` where there is a value in it.
+struct Sent { by: str, to: str, asks: Vec<str>, at: u64 }
+
+/// The files of an app, all of what they were written as.
+struct Whole { files: Vec<bs.code.Brought> = [], there: Vec<There> = [], folders: Vec<str> = [], out: Vec<(str, bs.Problem)> = [] }
+
+const HOLE: str = "\u{1}"
+
+/// What is wrong with the files of an app together, each with the file it is in.
+fn whole(all: Vec<bs.code.Brought>) -> Vec<(str, bs.Problem)> {
+    let w = Whole {}
+    let left = [x.clone() for x in all]
+    while (try left.pop()).ok() is .Some(x) {
+        for y in x.also { left.push(y.clone()) }
+        w.files.push(x.clone())
+    }
+    for x in w.files.clone() { if x.kind == "web" { w.routes(x.code) } }
+    // An app whose routes are all in Blood answers what only it knows.
+    if !w.there.is_empty() {
+        for x in w.files.clone() {
+            if x.kind == "page" { w.pages(x) }
+            if x.kind == "web" { w.goes(x) }
+        }
+    }
+    w.queues()
+    w.out.clone()
+}
+
+fn Whole.wrong(mut w: Whole, x: bs.code.Brought, at: u64, say: str) {
+    let t = x.code.tree
+    let place = at
+    if !t.from.is_empty() {
+        let .Some(o) = bs.origin(t.from, at) else { return }
+        place = o.src
+    }
+    // What a language of one's own writes twice is said once.
+    if !w.out.any({ y => y.0 == x.file && y.1.at == place && y.1.say == say }) { w.out.push((x.file.clone(), bs.Problem { at: place, say: say.clone() })) }
+}
+
+// ── What is answered ────────────────────────────────────────────────────────
+
+fn Whole.routes(mut w: Whole, c: bs.code.Code) {
+    for n in c.tree.top {
+        let word = c.word(n)
+        if word == "files" { w.folders.push(c.literal(c.exp_slot(n, 1))) }
+        if word == "elsewhere" { w.folders.push(c.literal(c.exp_slot(n, 0))) }
+        if word != "route" { continue }
+        let .Nodes { first, count } = c.slot(n, 1) else { continue }
+        for i in 0..count {
+            let s = c.tree.ids[first + i]
+            if c.word(s) != "from" { continue }
+            let .Name(by) = c.slot(s, 0) else { continue }
+            let .Some(at) = written(c, c.exp_slot(s, 1), true) else { continue }
+            let asks: Vec<Asked> = []
+            if c.slot(s, 2) is .Params { first: a, count: many } && !(c.slot(s, 3) is .Set) {
+                for k in 0..many {
+                    let p = c.tree.params[a + k]
+                    let left = p.start.is_some() || match c.tree.types[p.of] {
+                        .Maybe(_) | .List(_) => true,
+                        .Named(t) => c.tree.text(t) == "bool",
+                        _ => false,
+                    }
+                    asks.push(Asked { name: c.tree.text(p.name), left })
+                }
+            }
+            w.there.push(There { by: c.tree.text(by), parts: ["$x" for x in at.split("/")], at, asks })
+        }
+    }
+}
+
+/// A text as it is written. A hole of a route's address is kept by its name, `{id}`, and any other is `HOLE`.
+fn written(c: bs.code.Code, e: u64, names: bool) -> Option<str> {
+    match c.tree.exps[e].ex {
+        .Lit => .Some(c.literal(e)),
+        .Say { first, count } => {
+            let out = ""
+            for i in 0..count {
+                let x = c.tree.ids[first + i]
+                out.push(if c.tree.exps[x].ex is .Lit { c.literal(x) } else if names { "{${c.path(x)}}" } else { HOLE.clone() })
+            }
+            .Some(out)
+        }
+        _ => .None,
+    }
+}
+
+// ── What is asked ───────────────────────────────────────────────────────────
+
+/// What a component was given for one of its params, as far as it is written out, and where that stands in the file being looked at.
+struct Given { name: str, said: str, at: u64 }
+
+/// The body of a page, seen from whoever draws it: with what its component was `given`, and, in one that another draws, where
+/// that other names it. Everything wrong in there is of whoever gave it.
+struct View { c: bs.code.Code, given: Vec<Given> = [], from: Option<u64> = .None, deep: u64 = 0 }
+
+fn View.at(v: View, e: u64) -> u64 {
+    if v.c.tree.exps[e].ex is .Name && v.given.find({ g => g.name == v.c.path(e) }) is .Some(g) { return g.at }
+    v.from ?? v.c.tree.exps[e].at.a
+}
+
+/// A text as far as it is known, `HOLE` for what is not.
+fn View.said(v: View, e: u64) -> Option<str> {
+    match v.c.tree.exps[e].ex {
+        .Name => if v.given.find({ g => g.name == v.c.path(e) }) is .Some(g) { .Some(g.said.clone()) } else { .None },
+        .Say { first, count } => .Some(std.text.join([v.said(v.c.tree.ids[first + i]) ?? HOLE.clone() for i in 0..count], "")),
+        _ => written(v.c, e, false),
+    }
+}
+
+/// The addresses an expression may be: either of `a ? b : c`.
+fn View.addresses(v: View, by: str, e: u64) -> Vec<Sent> {
+    if v.c.tree.exps[e].ex is .Pick { yes, no, .. } {
+        let out = v.addresses(by, yes)
+        for x in v.addresses(by, no) { out.push(x.clone()) }
+        return out
+    }
+    let .Some(all) = v.said(e) else { return [] }
+    // In a component that is drawn by another, only what that gives it is news.
+    if v.from.is_some() && (View { c: v.c.clone() }).said(e) == .Some(all.clone()) { return [] }
+    // Another site's, or one that is only known once the app runs.
+    if !all.starts_with("/") || all.starts_with("//") || all.starts_with("/$HOLE") && !all[1..all.len()].contains("/") { return [] }
+    let end = all.find("#") ?? all.len()
+    let mark = std.num.min(all.find("?") ?? end, end)
+    let asks: Vec<str> = []
+    if mark < end { asks = [before(x.clone(), "=") for x in all[mark + 1..end].clone().split("&")] }
+    [Sent { by: by.clone(), to: all[0..mark].clone(), asks, at: v.at(e) }]
+}
+
+/// What a component draws, given what it is at node `n`.
+fn Whole.inside(w: Whole, v: View, n: u64) -> Option<View> {
+    if v.deep > 8 { return .None }
+    let .Some(i) = v.c.piece(ANSWERS, v.c.tree.text(v.c.tree.nodes[n].word)) else { return .None }
+    let one = v.c.pieces[i].clone()
+    let c = if one.module.is_empty() { v.c.clone() } else if w.files.find({ x => x.name == one.module && x.kind == "page" }) is .Some(x) { x.code.clone() } else { return .None }
+    let given: Vec<Given> = []
+    if v.c.slot(n, 0) is .Attrs { first, count } {
+        for k in 0..count {
+            let a = v.c.tree.attrs[first + k]
+            if v.said(a.value) is .Some(said) { given.push(Given { name: v.c.tree.text(a.name), said, at: v.at(a.value) }) }
+        }
+    }
+    .Some(View { c, given, from: .Some(v.from ?? v.c.tree.nodes[n].word.a), deep: v.deep + 1 })
+}
+
+/// Where a component's own nodes are, in the file that has it.
+fn View.body(v: View, tag: str) -> Vec<u64> {
+    let .Some(i) = v.c.piece(ANSWERS, tag) else { return [] }
+    let .Nodes { first, count } = v.c.slot(v.c.pieces[i].node, 2) else { return [] }
+    [v.c.tree.ids[first + k] for k in 0..count]
+}
+
+fn before(s: str, mark: str) -> str { s[0..s.find(mark) ?? s.len()].clone() }
+
+/// Whether what is asked for may be this. How many parts are the same as they are written, to tell which is meant.
+fn There.takes(r: There, to: str) -> Option<u64> {
+    let parts: Vec<str> = ["$x" for x in to.split("/")]
+    if parts.len() != r.parts.len() { return .None }
+    let same: u64 = 0
+    for i in 0..parts.len() {
+        if parts[i] == r.parts[i] { same += 1 } else if r.parts[i].starts_with("{") { if parts[i].is_empty() { return .None } } else if !parts[i].contains(HOLE) { return .None }
+    }
+    .Some(same)
+}
+
+/// The route that answers, and what is wrong when there is none.
+fn Whole.answers(mut w: Whole, x: bs.code.Brought, s: Sent) -> Option<There> {
+    for f in w.folders { if s.to == f || s.to.starts_with("$f/") { return .None } }
+    let best: Option<There> = .None
+    let least: u64 = 0
+    let other = ""
+    for r in w.there {
+        let .Some(same) = r.takes(s.to) else { continue }
+        if r.by != s.by { other = r.by.clone() } else if best.is_none() || same > least {
+            best = .Some(r.clone())
+            least = same
+        }
+    }
+    if best.is_some() { return best }
+    let shown = s.to.replace(HOLE, "{…}")
+    if !other.is_empty() {
+        w.wrong(x, s.at, if s.by == "get" { "nothing is shown at `$shown`: it is a `$other`, which a form or a button asks for" } else { "nothing takes a `${s.by}` at `$shown`, only a `$other`" })
+        return .None
+    }
+    // Held to each other with whatever is asked for in the holes, and told by their names.
+    let known: Vec<str> = [filled(r.at, shown) for r in w.there if r.by == s.by]
+    let near = bs.near(shown, known)
+    let like = ""
+    for r in w.there { if r.by == s.by && !near.is_empty() && near == bs.near(shown, [filled(r.at, shown)]) { like = "; did you mean ${r.at}?" } }
+    w.wrong(x, s.at, "nothing answers at `$shown`$like")
+    .None
+}
+
+/// A route's address with what stands at the same place in another in each of its holes.
+fn filled(at: str, by: str) -> str {
+    let all: Vec<str> = ["$x" for x in by.split("/")]
+    let i: u64 = 0
+    let out: Vec<str> = []
+    for x in at.split("/") {
+        out.push(if x.contains("{") && i < all.len() { all[i].clone() } else { "$x" })
+        i += 1
+    }
+    std.text.join(out, "/")
+}
+
+/// Holds what goes along with an address to what is asked for there. `sure` when nothing else can go along with it.
+fn Whole.along(mut w: Whole, x: bs.code.Brought, r: There, s: Sent, more: Vec<(str, u64)>, sure: bool) {
+    let given: Vec<str> = []
+    let names: Vec<(str, u64)> = [(a.clone(), s.at) for a in s.asks if !a.contains(HOLE)]
+    for m in more { names.push(m.clone()) }
+    let known: Vec<str> = [a.name.clone() for a in r.asks]
+    let odd = false
+    for (name, at) in names {
+        given.push(name.clone())
+        if !known.contains(name) { odd = true }
+        if !known.contains(name) { w.wrong(x, at, "`${r.at}` asks for no `$name`${bs.near(name, known)}") }
+    }
+    // One that is missing may be the one that is misspelled.
+    if odd || !sure || s.asks.any({ a => a.contains(HOLE) }) { return }
+    let short: Vec<str> = ["`${a.name}`" for a in r.asks if !a.left && !given.contains(a.name) && !r.at.contains("{${a.name}}")]
+    if !short.is_empty() { w.wrong(x, s.at, "`${r.at}` asks for ${std.text.join(short, ", ")} too, and nothing here sends ${if short.len() == 1 { "it" } else { "them" }}") }
+}
+
+fn Whole.goes(mut w: Whole, x: bs.code.Brought) {
+    let v = View { c: x.code.clone() }
+    for n in 0..v.c.tree.nodes.len() {
+        if v.c.word(n) != "go" { continue }
+        for s in v.addresses("get", v.c.exp_slot(n, 0)) { if w.answers(x, s) is .Some(r) { w.along(x, r, s, [], true) } }
+    }
+}
+
+// ── Pages ───────────────────────────────────────────────────────────────────
+
+fn Whole.pages(mut w: Whole, x: bs.code.Brought) {
+    let v = View { c: x.code.clone() }
+    for n in v.c.tree.top.clone() { if v.c.word(n) == "component" && v.c.slot(n, 2) is .Nodes { first, count } { for k in 0..count { w.node(x, v, v.c.tree.ids[first + k]) } } }
+}
+
+/// The nodes that stand in one.
+fn View.under(v: View, n: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..v.c.lang.rules[v.c.tree.nodes[n].rule].slots.len() { if v.c.slot(n, i) is .Nodes { first, count } { for k in 0..count { out.push(v.c.tree.ids[first + k]) } } }
+    out
+}
+
+fn Whole.node(mut w: Whole, x: bs.code.Brought, v: View, n: u64) {
+    if v.c.word(n) == "_" {
+        let tag = v.c.tree.text(v.c.tree.nodes[n].word)
+        if bs.code.big(tag) {
+            if w.inside(v, n) is .Some(inner) { for k in inner.body(tag) { w.node(x, inner, k) } }
+        } else if tag == "a" || tag == "area" {
+            if v.attr(n, "href") is .Some(e) { for s in v.addresses("get", e) { if w.answers(x, s) is .Some(r) { w.along(x, r, s, [], true) } } }
+        } else if tag == "form" && v.attr(n, "action") is .Some(e) {
+            let by = if v.attr(n, "method") is .Some(m) { std.text.ascii_lower_str(v.said(m) ?? "get") } else { "get" }
+            let f = Form {}
+            for s in v.addresses(by, e) {
+                if f.names.is_empty() { f.look(w, v, n) }
+                if w.answers(x, s) is .Some(r) { w.along(x, r, s, f.names, f.sure) }
+            }
+        }
+        if v.attr(n, "formAction") is .Some(e) { for s in v.addresses("post", e) { let _ = w.answers(x, s) } }
+    }
+    for k in v.under(n) { w.node(x, v, k) }
+}
+
+fn View.attr(v: View, n: u64, name: str) -> Option<u64> {
+    let .Attrs { first, count } = v.c.slot(n, 0) else { return .None }
+    for i in 0..count { if v.c.tree.text(v.c.tree.attrs[first + i].name) == name { return .Some(v.c.tree.attrs[first + i].value) } }
+    .None
+}
+
+/// What a form sends, by name. It is not `sure` when something in it is only known once it is drawn, or it has a button that
+/// sends it to another address.
+struct Form { names: Vec<(str, u64)> = [], sure: bool = true }
+
+fn Form.look(mut f: Form, w: Whole, v: View, n: u64) {
+    if v.c.word(n) == "slot" { f.sure = false }
+    if v.c.word(n) == "_" {
+        let tag = v.c.tree.text(v.c.tree.nodes[n].word)
+        if bs.code.big(tag) { if w.inside(v, n) is .Some(inner) { for k in inner.body(tag) { f.look(w, inner, k) } } else { f.sure = false } }
+        if v.attr(n, "formAction").is_some() { f.sure = false }
+        if bs.code.listed(" input select textarea button ", tag) && v.attr(n, "name") is .Some(e) {
+            let name = v.said(e) ?? HOLE.clone()
+            if name.contains(HOLE) { f.sure = false } else { f.names.push((name, v.at(e))) }
+        }
+    }
+    for k in v.under(n) { f.look(w, v, k) }
+}
+
+// ── Queues ──────────────────────────────────────────────────────────────────
+
+/// One end of a queue or a topic: what goes in there or comes out, when it is said.
+struct End { file: u64, by: str, name: str, ty: Option<u64>, at: u64 }
+
+fn Whole.queues(mut w: Whole) {
+    let sent: Vec<End> = []
+    let read: Vec<End> = []
+    for i in 0..w.files.len() {
+        let x = w.files[i]
+        if x.kind != "web" && x.kind != "flow" { continue }
+        for n in 0..x.code.tree.nodes.len() {
+            let word = x.code.word(n)
+            if word != "to" && word != "flow" { continue }
+            let first: u64 = if word == "to" { 0 } else { 1 }
+            let .Name(b) = x.code.slot(n, first) else { continue }
+            let by = x.code.tree.text(b)
+            if by != "queue" && by != "topic" || !(x.code.slot(n, first + 1) is .Exp(_)) { continue }
+            let e = x.code.exp_slot(n, first + 1)
+            // One that is named by a value may be any of them.
+            if !(x.code.tree.exps[e].ex is .Lit) { return }
+            let ty = if word == "to" { if x.code.slot(n, 2) is .Exp(v) { Option<u64>.Some(x.code.ty[v]) } else { Option<u64>.None } } else { taken(x.code, n) }
+            let end = End { file: i, by, name: x.code.literal(e), ty, at: x.code.tree.exps[e].at.a }
+            if word == "to" { sent.push(end) } else { read.push(end) }
+        }
+    }
+    for s in sent {
+        let known: Vec<str> = [r.name.clone() for r in read if r.by == s.by]
+        if !known.contains(s.name) {
+            let near = bs.near(s.name, known)
+            if s.by == "queue" { w.wrong(w.files[s.file].clone(), s.at, "nothing takes what is put in the queue \"${s.name}\"${if near.is_empty() { ": `flow ${name_of(s.name)} from queue \"${s.name}\" as it: ItsType`" } else { near }}") } else if !near.is_empty() { w.wrong(w.files[s.file].clone(), s.at, "nothing reads the topic \"${s.name}\"$near") }
+            continue
+        }
+        for r in read {
+            if r.by != s.by || r.name != s.name { continue }
+            let (.Some(a), .Some(b)) = (s.ty, r.ty) else { continue }
+            let (from, to) = (w.files[s.file].code.clone(), w.files[r.file].code.clone())
+            let why = unlike(from, a, to, b, 0)
+            if !why.is_empty() { w.wrong(w.files[s.file].clone(), s.at, "the flow that reads \"${s.name}\", in ${bs.space_of(w.files[r.file].file)}, takes ${to.ty_name(b)}, and this is ${from.ty_name(a)}${why.trim_end()}") }
+        }
+    }
+    for r in read {
+        let near = bs.near(r.name, [s.name.clone() for s in sent if s.by == r.by])
+        if !sent.any({ s => s.by == r.by && s.name == r.name }) && !near.is_empty() { w.wrong(w.files[r.file].clone(), r.at, "nothing is sent to the ${r.by} \"${r.name}\"$near") }
+    }
+}
+
+/// A name a flow may have, out of a queue's.
+fn name_of(s: str) -> str { std.text.ascii_lower_str(s).replace("-", "_").replace(".", "_").replace(" ", "_") }
+
+/// The type a flow says it takes.
+fn taken(c: bs.code.Code, n: u64) -> Option<u64> {
+    let .Type(of) = c.slot(n, 4) else { return .None }
+    let own = c.clone()
+    (try own.type_of(of)).ok()
+}
+
+/// Why one thing cannot be read as another, or nothing when it can: ` with no \`total\``. What is written with more than is read is fine.
+fn unlike(from: bs.code.Code, a: u64, to: bs.code.Code, b: u64, deep: u64) -> str {
+    let no = " "
+    if deep > 6 { return "" }
+    if from.is_maybe(a) && !to.is_maybe(b) { return no }
+    let (x, y) = (from.base(a), to.base(b))
+    if from.is_text(x) && to.is_text(y) { return "" }
+    match (from.tys[x], to.tys[y]) {
+        (.List(i), .List(j)) => unlike(from, i, to, j, deep + 1),
+        (.Record(i), .Record(j)) => {
+            for f in to.records[j].fields {
+                let .Some(g) = from.records[i].fields.find({ z => z.name == f.name }) else {
+                    if to.is_maybe(f.ty) || !f.start.is_empty() { continue }
+                    return ", which has no `${f.name}`"
+                }
+                if !unlike(from, g.ty, to, f.ty, deep + 1).is_empty() { return ", whose `${f.name}` is ${from.ty_name(g.ty)} and not ${to.ty_name(f.ty)}" }
+            }
+            ""
+        }
+        (.Int, .Num) => "",
+        _ => if from.tys[x] == to.tys[y] && !(from.tys[x] is .Record(_) | .List(_) | .Own(_)) { "" } else if from.tys[x] is .Own(_) { "" } else { no },
+    }
+}

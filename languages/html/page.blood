@@ -299,6 +299,8 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
     p.c.bodies()?
     // What is written here and not in Blood, the browser gets as well.
     for i in 0..p.c.funcs.len() { if p.c.funcs[i].mine && p.c.funcs[i].path.is_empty() { p.c.funcs[i].twin = true } }
+    // Of what else an imported file has, a table or a session, a page draws nothing.
+    p.c.pieces = [x.clone() for x in p.c.pieces if x.role == COMPONENT]
     let own = p.c.pieces.len()
     // What each component takes first, so any may use any other.
     for n in p.c.tree.top.clone() {

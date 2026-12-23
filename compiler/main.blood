@@ -13,6 +13,7 @@ const USAGE: str = """
     For one file:
     bs SCRIPT.bs ARGS...        run a script, building it the first time
     bs check FILE.KIND.bs       say what is wrong with a file, or nothing
+    bs check FILE... FILE       the same of several, and what is wrong with them together
     bs blood FILE.KIND.bs       print the Blood a file becomes
     FORMS
 
@@ -123,6 +124,10 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
         } else if verb == "check" && n == 2 {
             let files = Files {}
             let _ = files.read(all, file)?
+        } else if verb == "check" && n > 2 && args.all({ x => x == verb || !kind_of(x).is_empty() }) {
+            let files = Files {}
+            let said = files.together(all, [args[i].clone() for i in 1..n])
+            if !said.is_empty() { fail Wrong { say: std.text.join(said, "\n\n") } }
         } else if verb == "blood" && n == 2 {
             let files = Files {}
             let i = files.read(all, file)?

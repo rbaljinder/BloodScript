@@ -31,3 +31,7 @@ post "/note" (says: text) for anyone {
   allow 20 per 1s by "everybody" on says else "Not so fast."
   reply len(says)
 }
+
+// For whoever has one, and there it is a text.
+post "/nick" (nick: text) for me { reply do known_as(me.id, nick) }
+post "/nicked" for me.nick { reply len(me.nick) }

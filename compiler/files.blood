@@ -233,6 +233,25 @@ pub fn Files.read(mut f: Files, all: Vec<Dsl>, path: str) -> u64 needs { std.sys
     f.done.len() - 1
 }
 
+/// Reads each of these files, and holds them to each other once each is right by itself. All that is wrong.
+pub fn Files.together(mut f: Files, all: Vec<Dsl>, paths: Vec<str>) -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
+    let said: Vec<str> = []
+    for path in paths {
+        try { if kind_of(path) == "lang" { let _ = read_language(all, path)? } else { let _ = f.read(all, path)? } } catch {
+            Wrong { say } => {
+                if !said.contains(say) { said.push(say) }
+                f.open = []
+            }
+        }
+    }
+    if !said.is_empty() { return said }
+    for d in all {
+        let .Some(whole) = d.whole else { continue }
+        for x in whole(f.done) { said.push(wrong_in(x.1, x.0, std.sys.Fs.read_text(x.0) ?? "").say.clone()) }
+    }
+    said
+}
+
 /// Types `src`, which is the file `one` or that file with some of it blanked.
 fn Files.typed(mut f: Files, all: Vec<Dsl>, one: Source, src: str) -> bs.code.Brought needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
     let tree = one.lang.parse(src)?

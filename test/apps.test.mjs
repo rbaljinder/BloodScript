@@ -52,7 +52,7 @@ test('a change asks, decides and stops, the same in SQLite and Postgres', async 
   const app = join(ROOT, 'test/apps/rooms');
   const built = run(app, bs, ['build', '--dev', '-o', 'gen/app']);
   assert.equal(built.status, 0, built.all);
-  const wants = `again: 0
+  const wants = `again: 0 0
 all: attic cellar den hall
 under: attic cellar den
 floors: cellar hall
@@ -60,7 +60,8 @@ both: attic
 small: attic
 book: true false false true true
 month: 2 1 0
-ends: [{"first":"2024-02-01","last":"2024-02-29"},{"first":"2024-02-01","last":"2024-02-29"},{"first":"2024-03-01","last":"2024-03-31"}]
+ends: [{"first":"2024-02-01","last":"2024-02-29","said":"Sat Saturday, 10 Feb (February) 2024 / 10.02."},{"first":"2024-02-01","last":"2024-02-29","said":"Sat Saturday, 10 Feb (February) 2024 / 10.02."},{"first":"2024-03-01","last":"2024-03-31","said":"Sun Sunday, 31 Mar (March) 2024 / 31.03."}]
+spelled: 29 Feb 2024T09:05:05, Thursday
 some: 2 3 0 0
 soon: 2 0
 settle: true false false true false
@@ -69,6 +70,11 @@ plan: [{"name":"hall","next":[],"every":[{"day":"2024-02-10","who":"Bo"}]},{"nam
 about: [{"says":"sure","name":"attic"}] 0
 tidy: false true false
 move: false false true 2 true 1
+hand: true false false
+keys: 1 [{"code":"A1","room":{"id":1,"name":"attic","floor":3,"price":40},"guest":"Eve","booking":{"who":"Eve","room":{"id":1,"name":"attic","floor":3,"price":40}}}] 0 1
+busy: [{"name":"attic","days":3,"takings":125,"bookings":[{"day":"2024-04-01","who":"Ada"},{"day":"2024-03-31","who":"Bo"},{"day":"2024-05-01","who":"Eve"}]}]
+asked: 2
+rename: true false loft
 `;
   await t.test('SQLite', () => assert.equal(run(app, join(app, 'gen/app'), []).stdout, wants));
   const server = process.env.BS_TEST_PG;
