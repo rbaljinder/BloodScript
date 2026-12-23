@@ -44,6 +44,10 @@ pub enum Ex {
     Two { op: Op, a: u64, b: u64 }
     Pick { when: u64, yes: u64, no: u64 }
     Call { first: u64, count: u64 }
+    /// `flat = 3` in a call: what one of its values is, said by name.
+    Named { name: Span, of: u64 }
+    /// What a call leaves out, which may be missing.
+    Gone
     /// `do pay(id)`: a call that is made for what it changes, wherever its answer is wanted.
     Do(u64)
     /// A record written out, `Order { id = 7 }`: `count` of `Tree.attrs` from `first`.
@@ -192,7 +196,9 @@ pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } {
                 continue
             }
             if i < to && letter(src.byte(i)) { fail Problem { at: a, say: "a name cannot start with a digit" } }
-            if i - a > 1 && c == '0' && kind == .Int { fail Problem { at: a, say: "a number has no leading zero" } }
+            let hour = i + 1 < to && src.byte(i) == ':' && digit(src.byte(i + 1)) || a >= 2 && src.byte(a - 1) == ':' && digit(src.byte(a - 2))
+            // `08:30` is a time of day, where a language has one.
+            if i - a > 1 && c == '0' && kind == .Int && !hour { fail Problem { at: a, say: "a number has no leading zero" } }
             if i - a > 15 && kind == .Int { fail Problem { at: a, say: "this number is past what JavaScript counts exactly" } }
             out.push(Tok { kind, at: Span { a, b: i } })
         } else if c == '"' {
@@ -491,7 +497,7 @@ pub fn Language.elsewhere(lang: Language, word: str) -> str {
         "or" | "OR" => "write `||`",
         "not" | "NOT" => "write `!x`",
         "is" => "write `==`, or `!x` to ask whether `x` is missing",
-        "null" | "nil" | "none" | "None" | "NULL" | "undefined" => "`!x` asks whether `x` is missing, and what is missing is left out where it would be given",
+        "null" | "nil" | "none" | "None" | "NULL" | "undefined" => "`!x` asks whether `x` is missing, and what is missing is left out: `Order { id = 7 }`, `add(name)`, or `add(name, note = said)` for one after it",
         "True" | "TRUE" => "write `true`",
         "False" | "FALSE" => "write `false`",
         "return" => "nothing is returned by a word: a `fn` answers with the one expression it is, `fn twice(n: int) -> int = n * 2`",
@@ -989,7 +995,12 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
                 p.pos += 1
                 let args: Vec<u64> = []
                 while !p.is(")") {
-                    args.push(p.expr(lang)?)
+                    if p.peek().kind == .Word && p.pos + 1 < p.toks.len() && p.toks[p.pos + 1].kind != .Text && p.tree.text(p.toks[p.pos + 1].at) == "=" {
+                        let name = p.name()?
+                        p.want(lang, "=")?
+                        let of = p.expr(lang)?
+                        args.push(p.add(.Named { name, of }, name.a, p.tree.exps[of].at.b))
+                    } else { args.push(p.expr(lang)?) }
                     if !p.take(",") { break }
                 }
                 p.want(lang, ")")?
@@ -1168,6 +1179,12 @@ priv fn Tree.exp_json(t: Tree, id: u64, mut out: str) {
             out.push("{\"is\":\"call\",\"name\":${quoted(t.text(e.at))},\"args\":")
             t.exps_json(first, count, mut out)
         }
+        .Named { name, of } => {
+            out.push("{\"is\":\"named\",\"name\":${quoted(t.text(name))},\"of\":")
+            t.exp_json(of, mut out)
+            out.push("}")
+        }
+        .Gone => out.push("{\"is\":\"value\",\"value\":null}"),
         .Make { first, count } => {
             out.push("{\"is\":\"make\",\"name\":${quoted(t.text(e.at))},\"fields\":{")
             for i in 0..count {

@@ -1,6 +1,7 @@
 import "tickets.model.bs"
 import "price.rules.bs"
 import "site.page.bs"
+import "night.flow.bs"
 
 signin me from person find by_email at "/in" out "/out" then "/"
 keys "/keys" for me.staff
@@ -12,7 +13,7 @@ page "/" "Events" (tone: text?) for anyone -> Home events=running(now() - 36500d
 form "/events/{id}" "{event.title}" (id: int, name: text, code: text, many: int) for anyone
   given event = event(id) -> Buy event=event taken=passes(id) {
   check name: len(trim(name)) > 0 else "Who is it?"
-  let added = do join(id, name, code)
+  let added = do join(id, code=code, name=name, many=many)
   check code: added && len(code) > 2 else "A longer one."
   check many: do take(id, many) else "There are not so many left."
   go "/events/{id}"
@@ -21,11 +22,14 @@ form "/events/{id}" "{event.title}" (id: int, name: text, code: text, many: int)
 post "/hire" (name: text, email: text, password: text, staff: bool) for anyone { reply do hire(name, email, secret(password), staff) }
 
 api "/v1" for me.staff {
-  post "/events" (title: text, starts: time, minutes: int, left: int, about: text?, tone: text?) -> do plan(title, starts, minutes, left, about, me.id, tone)
+  post "/events" (title: text, starts: time, minutes: int, left: int, about: text?, tone: text?) -> do plan(title, starts, minutes, left, by=me.id, tone=tone, about=about)
   get "/events" (at: time, tone: text?) -> running(at, tone)
   get "/toned" (tone: text?) -> toned(tone)
   get "/other" (tone: text?) -> other(tone)
   get "/thirds" (most: int) -> thirds(most)
+  get "/sold" -> sold()
+  get "/best" -> best()
+  get "/nights" -> nights()
   get "/price" (cents: int, starts: time, at: time, max: int?) -> price_why(cents, starts, at, max)
   post "/admit" (code: text) {
     check code: len(code) > 2 else "That is no code."

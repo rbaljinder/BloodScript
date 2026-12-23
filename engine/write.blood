@@ -673,6 +673,12 @@ pub fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
             }
             w.add(")", a, by)
         }
+        .Named { name, of } => {
+            w.keep(t, name.a, name.b)
+            w.add(" = ", a, by)
+            t.write_exp(of, by, mut w)
+        }
+        .Gone => {}
         .Make { first, count } => {
             w.keep(t, x.at.a, x.at.b)
             w.add(" {", a, by)

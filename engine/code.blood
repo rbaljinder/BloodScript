@@ -145,7 +145,7 @@ pub struct Code {
 
 /// Those about days and times.
 const DATED: str = " now today day days format "
-pub const BUILTINS: str = " len join fixed round min max group has starts trim now today day days format "
+pub const BUILTINS: str = " len join fixed round min max sum group has starts trim now today day days format "
 const STD: str = "std"
 pub fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
@@ -249,6 +249,11 @@ fn Code.named(p: Code, s: bs.Span) -> Ty fails { bs.Problem } {
     for i in 0..p.records.len() {
         if p.records[i].name == name { return .Record(i) }
         known.push(p.records[i].name.clone())
+    }
+    for n in p.tree.top {
+        if p.word(n) != "type" && p.lang.rules[p.tree.nodes[n].rule].slots.len() > 0 && p.slot(n, 0) is .Name(x) && p.tree.text(x) == name {
+            fail wrong(s.a, "`$name` is a ${p.word(n)}, which no type holds: hold what is wanted of it, as in `type ${name}Row { id: int }`")
+        }
     }
     fail wrong(s.a, "there is no type `$name`${bs.other_type(name, known)}")
 }
@@ -656,7 +661,11 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
     }
     let ty = match p.tree.exps[e].ex {
         .Yes | .No => BOOL,
-        .Int => INT,
+        .Int => {
+            let said = p.tree.text(p.tree.exps[e].at)
+            if said.len() > 1 && said.starts_with("0") { fail wrong(at, "a number has no leading zero") }
+            INT
+        }
         .Num => NUM,
         .Lit => TEXT,
         .Say { first, count } => {
@@ -781,6 +790,9 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             }
         }
         .Call { first, count } => p.check_call(e, first, count, scope)?,
+        .Named { name, .. } => fail wrong(at, "a value is given by name to a function: `f(${p.tree.text(name)} = …)`"),
+        // Its type is what is left out, said where that was found.
+        .Gone => return,
         .Make { first, count } => p.check_make(e, first, count, scope)?,
     }
     p.ty[e] = ty
@@ -823,7 +835,7 @@ priv fn Code.moved(p: Code, op: bs.Op, a: u64, b: u64) -> u64 fails { bs.Problem
 }
 
 /// How many values one of `BUILTINS` takes.
-pub fn takes(name: str) -> u64 { if name == "now" || name == "today" { 0 } else if name == "len" || name == "group" || name == "trim" || name == "day" || name == "round" { 1 } else { 2 } }
+pub fn takes(name: str) -> u64 { if name == "now" || name == "today" { 0 } else if name == "len" || name == "group" || name == "trim" || name == "day" || name == "round" || name == "sum" { 1 } else { 2 } }
 
 fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
     let known: Vec<str> = [x.name.clone() for x in p.funcs]
@@ -863,12 +875,20 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
     // What it is given is not done by the same word.
     let doing = p.doing
     p.doing = false
-    for i in 0..count { p.check(p.tree.ids[first + i], scope)? }
     // One of the file's own goes before it, but for a call that could not be of that one: a change without its `do`, or what
     // reaches outside from where nothing may.
     let mine = p.func(name) is .Some(f) && !(p.funcs[f].effect == .Changes && !doing) && !(p.funcs[f].acts() && p.may == .None)
-    if is_builtin(name) && !mine {
+    if !mine && is_builtin(name) {
         p.place[e] = STD
+        for i in 0..count {
+            let a = p.tree.ids[first + i]
+            // `sum(lines.cost)` is of a field that each of them has, which nothing else asks a list for.
+            if name == "sum" && p.spread(a) is .Some(x) {
+                p.check(x.0, scope)?
+                if p.each_has(a, x.0, x.1)? is .Some(ty) { return ty }
+            }
+            p.check(a, scope)?
+        }
         let wants = takes(name)
         if count != wants { fail wrong(at, "`$name` takes ${if wants == 0 { "nothing" } else { "$wants" }}, and this gives $count") }
         if listed(DATED, name) { return p.check_dated(at, name, first)? }
@@ -880,6 +900,10 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
         if name == "round" {
             p.number(a)?
             return INT
+        }
+        if name == "sum" {
+            if p.tys[p.ty[a]] is .List(of) && (of == INT || of == NUM) { return of }
+            fail wrong(p.tree.exps[a].at.a, "`sum` adds up a list of numbers, or a field of each in a list, `sum(lines.cost)`, and this is ${p.ty_name(p.ty[a])}")
         }
         if name == "min" || name == "max" {
             let other = p.tree.ids[first + 1]
@@ -911,17 +935,75 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
         return TEXT
     }
     let .Some(f) = p.func(name) else { fail p.no_function(at, name) }
+    let first = p.given_each(e, f, first, count)?
+    let count = p.funcs[f].params.len()
+    for i in 0..count { p.check(p.tree.ids[first + i], scope)? }
     if p.funcs[f].acts() && p.may == .None { fail wrong(at, "`$name` reaches outside, and ${if p.funcs[f].caller.is_empty() { "nothing here calls" } else { "only ${p.funcs[f].caller} calls" }} such a function: pass in what it answers") }
     if p.funcs[f].effect == .Changes && p.may == .Reaches { fail wrong(at, p.still) }
     if p.funcs[f].effect == .Changes && p.funcs[f].keyed && !p.apart.is_empty() { fail wrong(at, "`$name` ${p.apart}") }
     if p.funcs[f].effect == .Changes && !doing { fail wrong(at, "`$name` changes something: `do $name(…)`") }
-    if count != p.funcs[f].params.len() { fail wrong(at, "`$name` takes ${p.funcs[f].params.len()}, and this gives $count") }
     for i in 0..count {
         let want = p.funcs[f].params[i].ty
-        p.fits(p.tree.ids[first + i], want)?
+        let a = p.tree.ids[first + i]
+        if p.tree.exps[a].ex is .Gone { p.ty[a] = want } else { p.fits(a, want)? }
     }
     if p.funcs[f].quiet && !doing { fail wrong(at, "`$name` answers with nothing: `do $name(…)`") }
     p.funcs[f].result
+}
+
+/// A call's values in the order the function takes them: those given by name put in their places, and in the place of one
+/// that may be missing and is left out, that it is. Where they are, in `Tree.ids`.
+priv fn Code.given_each(mut p: Code, e: u64, f: u64, first: u64, count: u64) -> u64 fails { bs.Problem } {
+    let at = p.tree.exps[e].at.a
+    let name = p.funcs[f].name.clone()
+    let takes_: Vec<(str, bool)> = [(x.name.clone(), p.is_maybe(x.ty)) for x in p.funcs[f].params]
+    let given = [Option<u64>.None for _ in takes_]
+    let named = false
+    for i in 0..count {
+        let a = p.tree.ids[first + i]
+        if p.tree.exps[a].ex is .Named { name: called, of } {
+            named = true
+            let one = p.tree.text(called)
+            let .Some(k) = takes_.find_index({ x => x.0 == one }) else { fail wrong(called.a, "`$name` takes no `$one`${bs.near(one, [x.0.clone() for x in takes_])}") }
+            if given[k].is_some() { fail wrong(called.a, "`$one` is given twice") }
+            given[k] = .Some(of)
+        } else {
+            if named { fail wrong(p.tree.exps[a].at.a, "what is given with no name comes first, in the order `$name` takes it") }
+            if i >= takes_.len() { fail wrong(at, "`$name` takes ${if takes_.is_empty() { "nothing" } else { "${takes_.len()}" }}, and this gives $count") }
+            given[i] = .Some(a)
+        }
+    }
+    if !named && count == takes_.len() { return first }
+    let out: Vec<u64> = []
+    for k in 0..takes_.len() {
+        if given[k] is .Some(a) {
+            out.push(a)
+            continue
+        }
+        if !takes_[k].1 { fail wrong(at, "`$name` takes ${takes_.len()}, and this gives $count: there is no `${takes_[k].0}`") }
+        p.tree.exps.push(bs.Exp { ex: .Gone, at: p.tree.exps[e].at })
+        p.ty.push(TEXT)
+        p.place.push("")
+        p.bound.push("")
+        out.push(p.tree.exps.len() - 1)
+    }
+    let from = p.tree.ids.len()
+    for a in out { p.tree.ids.push(a) }
+    p.tree.exps[e].ex = .Call { first: from, count: out.len() }
+    from
+}
+
+/// `lines.cost`: the list, and what is asked of each in it.
+pub fn Code.spread(p: Code, a: u64) -> Option<(u64, str)> { if p.tree.exps[a].ex is .Field { of, name } { .Some((of, p.tree.text(name))) } else { .None } }
+
+/// The type of a number that each in a list has, by the name `field`.
+priv fn Code.each_has(p: Code, a: u64, list: u64, field: str) -> Option<u64> fails { bs.Problem } {
+    let .List(of) = p.tys[p.ty[list]] else { return Option<u64>.None }
+    let .Record(r) = p.tys[of] else { return Option<u64>.None }
+    let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
+    let .Some(f) = p.records[r].fields.find({ f => f.name == field }) else { fail wrong(p.tree.exps[a].at.a, "${p.records[r].name} has no `$field`${bs.near(field, known)}") }
+    if f.ty != INT && f.ty != NUM { fail wrong(p.tree.exps[a].at.a, "`sum` adds up numbers, and `$field` is ${p.ty_name(f.ty)}") }
+    .Some(f.ty)
 }
 
 /// The type of a call of one of `DATED`.
@@ -1001,7 +1083,7 @@ fn Code.shaped(p: Code, have: u64, want: u64) -> bool {
     let .Record(h) = p.tys[have] else { return false }
     let .Record(w) = p.tys[want] else { return false }
     if !p.records[h].loose { return false }
-    p.records[w].fields.all({ f => p.records[h].fields.any({ g => g.name == f.name && p.fits_ty(g.ty, f.ty) }) })
+    p.records[w].fields.all({ f => p.records[h].fields.any({ g => g.name == f.name && p.fits_ty(g.ty, f.ty) }) || (p.is_maybe(f.ty) && !p.records[h].fields.any({ g => g.name == f.name })) })
 }
 
 pub fn Code.fits(p: Code, e: u64, want: u64) fails { bs.Problem } {

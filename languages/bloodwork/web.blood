@@ -585,9 +585,12 @@ fn Routes.shown_again(p: Routes, name: str, at: u64, given: bs.Value, scope: Vec
         if said != "typed" && said != "wrong" || p.f.c.path(a.value) != said { continue }
         let .Some(l) = scope.find({ x => x.name == said }) else { continue }
         let .Record(r) = p.f.c.tys[l.ty] else { continue }
+        let mine: Vec<str> = if p.f.c.pieces[i].params.find({ x => x.name == said }) is .Some(x) && p.f.c.tys[p.f.c.base(x.ty)] is .Record(w) { [f.name.clone() for f in p.f.c.records[w].fields] } else { [] }
+        // One that nobody asks for may be another form's; one that is nearly what is asked is misspelt.
+        let asked: Vec<str> = [g.name.clone() for g in p.f.c.records[r].fields if !mine.contains(g.name)]
         if p.f.c.pieces[i].params.find({ x => x.name == said }) is .Some(x) {
-            if p.f.c.tys[p.f.c.base(x.ty)] is .Record(w) && p.f.c.records[w].fields.find({ f => !p.f.c.records[r].fields.any({ g => g.name == f.name }) }) is .Some(f) {
-                fail bs.code.wrong(at, "`$name` takes `$said: ${p.f.c.ty_name(x.ty)}`, which has `${f.name}`, and that is not asked here")
+            if p.f.c.tys[p.f.c.base(x.ty)] is .Record(w) && p.f.c.records[w].fields.find({ f => !p.f.c.records[r].fields.any({ g => g.name == f.name }) && (!p.f.c.is_maybe(f.ty) || !bs.near(f.name, asked).is_empty()) }) is .Some(f) {
+                fail bs.code.wrong(at, "`$name` takes `$said: ${p.f.c.ty_name(x.ty)}`, which has `${f.name}`, and that is not asked here${bs.near(f.name, asked)}")
             }
             continue
         }

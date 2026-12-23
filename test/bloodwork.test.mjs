@@ -57,7 +57,7 @@ api "/api" {
 });
 
 test('keys are for whoever is signed in', () => {
-  assert.match(blood('keys.route.bs', `${HEAD}keys "/keys" for me`), /bs\.web\.new_key\(me\.id, name\)\?/);
+  assert.match(blood('keys.route.bs', `${HEAD}keys "/keys" for me`), /bs\.web\.new_key\(me_v_\.id, name\)\?/);
   assert.match(
     blood('keys.route.bs', 'import "people.model.bs"\nkeys "/keys" for me'),
     /^keys\.route\.bs:2:\d+: /,

@@ -115,7 +115,7 @@ test('what makes no sense of a day or a time is refused where it is written', ()
   ])
     if (want instanceof RegExp) assert.match(said(body), want, body);
     else assert.equal(said(body), want, body);
-  assert.match(blood('two.rules.bs', 'fn now() -> int = 1\n'), /there is already a function `now`/);
+  assert.match(blood('two.rules.bs', 'fn now() -> int = 1\n'), /pub fn now\(\) -> i64/, 'a name of its own goes before what every file has');
   assert.match(blood('two.page.bs', 'component A() { = today() }\n'), /`today\(\)` answers something else each time/);
   assert.match(
     blood('two.page.bs', 'component A(due: day) { a href="/on/{due}" { "x" } }\n'),

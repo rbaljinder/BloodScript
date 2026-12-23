@@ -16,3 +16,9 @@ test "a value is counted, said and divided by what it is" {
     assert said("a") == "a" && said(3i64) == "3" && said(1.5f64) == "1.5"
     assert number(3i64) / number(2.0f64) == 1.5
 }
+
+test "a number is rounded away from nothing" {
+    for (n, want) in [(2.5, 3), (-2.5, -3), (2.4999, 2), (0.49999999999999994, 0), (-0.4, 0), (892.5, 893), (7.0, 7), (1e300, 9007199254740992), (0.0 / 0.0, 0)] {
+        assert round(n) == want
+    }
+}

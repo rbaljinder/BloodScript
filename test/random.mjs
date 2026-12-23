@@ -56,6 +56,7 @@ export function page(seed, count) {
       () => `fixed(f, ${r.upTo(4)})`,
       () => 'join(words, ", ")',
       () => 'twice(t)',
+      () => r.pick(['said(t)', 'said(t, n=n)', 'said(of=t, m=mt)', 'said(t, m=t, n=mn)']),
       () => 'trim(t)',
       () => '(mi && mi.note ? mi.note : t)',
       () => r.pick(['"{d}"', '"{ts}{t}"', '"{(md ?? d)}"']),
@@ -63,7 +64,7 @@ export function page(seed, count) {
       () => 'format(ts + 90s, "HH:mm:ss, D")',
       () => (d > 0 ? `(${bool(d - 1, item)} ? ${text(d - 1, item)} : ${text(d - 1, item)})` : 't'),
     ])();
-  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))', 'round(n * 2.5)', 'round(-n / 2)', 'min(n, 2)', 'max(len(t), n)', '(mn && mn > 3 ? 1 : 2)']);
+  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))', 'round(n * 2.5)', 'round(-n / 2)', 'min(n, 2)', 'max(len(t), n)', '(mn && mn > 3 ? 1 : 2)', 'sum(list.size)']);
   const number = () => r.pick(['f', '2.5', 'n / 2', 'f + n', '-f', '(mn ?? 1)', 'max(f, n)', 'min(2.5, f)']);
   const bool = (d, item) =>
     r.pick([
@@ -173,6 +174,7 @@ export function page(seed, count) {
   const TAKES =
     't: text, u: text, n: int, f: number, b: bool, mt: text?, mn: int?, list: [Item], words: [text], mi: Item?, d: day, ts: time, md: day?, mat: time?';
   return `type Item { name: text  size: int  note: text? }
+fn said(of: text, n: int?, m: text?) -> text = "{of}{(n ?? 7)}{(m ?? "none")}"
 fn twice(of: text) -> text = "{of}{of}"
 component Frame(label: text, tone: text?) { = label
   slot

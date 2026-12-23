@@ -183,7 +183,7 @@ pub fn Flows.worker(p: Flows, prepares: str, sweeps: str) -> str {
         let q = bs.code.text_literal(queue)
         queues.push(q.clone())
         if r.by == "files" { takes.push("    bs.route.files(\"$known\", ${bs.code.text_literal(r.at)})?\n") }
-        if r.by == "timer" { takes.push("    bs.route.timer(\"$known\", ${r.every})?\n") }
+        if r.by == "timer" { takes.push("    bs.route.timer(\"$known\", ${r.every}, ${if r.from is .Some(f) { "Option<i64>.Some($f)" } else { "Option<i64>.None" }})?\n") }
         if r.by == "kafka" || r.by == "sqs" {
             // One that cannot be reached holds up no other.
             let bad = if r.by == "kafka" { "bs.kafka.Down { say, .. }" } else { "bs.route.Failed { say, .. }" }

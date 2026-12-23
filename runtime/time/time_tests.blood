@@ -39,3 +39,11 @@ test "now is what the clock says" {
         assert now().iso() == "2026-12-23T16:48:05.123Z" && today().iso() == "2026-12-23"
     }
 }
+
+test "as many times as a value says, and no further than the last day" {
+    assert far(90, 60000) == 5400000
+    assert far(-3, 86400000) == -259200000
+    assert far(2, -60000) == -120000
+    assert far(9223372036854775807, 86400000) <= 1000000000000000
+    assert far(-9223372036854775807, 86400000) >= -1000000000000000
+}

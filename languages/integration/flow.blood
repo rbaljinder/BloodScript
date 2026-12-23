@@ -24,7 +24,7 @@ pub const FLOW: str = """
     // What happens by itself: where it starts, then a step for each arrow. It starts `from` something that arrives, a
     // `queue`, a `topic`, `files` where they are put, a `kafka` topic or an `sqs` queue; or `every` so often. One that
     // fails is tried again, five times where nothing is said, and when that does not help it goes where `failed` says.
-    top flow = name:name [from by:name at:expr as it:name ":" of:type] [every span:expr] [retry times:expr after wait:expr] steps:->{step} [failed lost:->{step}]
+    top flow = name:name [from by:name at:expr as it:name ":" of:type] [every span:expr] [at hour:expr ":" minute:expr] [retry times:expr after wait:expr] steps:->{step} [failed lost:->{step}]
 
     // Of those that say the same, only the first goes on, for as long as is said: Kafka and SQS may bring one twice.
     step once = by key:expr for long:expr
@@ -59,6 +59,7 @@ pub const FLOW: str = """
     instead aggregate, batch, collect: "write `gather until 100 or 1d as all`, as the first step"
     instead dedupe, idempotent, unique: "write `once by payment.reference for 90d`"
     instead delay, wait, sleep: "what is sent may wait: `to queue \\"later\\" after 10m`"
+    instead cron, schedule, daily, weekly: "write `every day at 7:00`, `every monday at 8:30` or `every 1h`, before the first `->`"
     instead queue, topic, files, http, kafka, sqs, send, publish, emit: "what goes somewhere goes `to` it: `to queue \\"stock\\"`"
     instead call, run, task, set: "what changes something is called with `do`: `do paid(id)`"
     instead catch, try, error: "write `failed -> …`, last in the flow"
@@ -84,7 +85,7 @@ fn Flows.read(mut p: Flows) fails { bs.Problem } {
 
 fn Flows.flow(mut p: Flows, n: u64) fails { bs.Problem } {
     let .Name(s) = p.c.slot(n, 0) else { return }
-    let .Nodes { first, count } = p.c.slot(n, 8) else { return }
+    let .Nodes { first, count } = p.c.slot(n, 10) else { return }
     let r = Flow { name: p.named(s)?, node: n, first, count }
     if p.c.slot(n, 1) is .Name(by) {
         r.by = p.c.tree.text(by)
@@ -97,16 +98,43 @@ fn Flows.flow(mut p: Flows, n: u64) fails { bs.Problem } {
         p.source(mut r, p.c.exp_slot(n, 2), p.c.slot(n, 3), p.c.slot(n, 4), p.c.tree.nodes[n].word.a)?
     } else if p.c.slot(n, 5) is .Exp(e) {
         r.by = "timer"
-        r.at = p.written(e, "how often")?
-        r.every = p.span(e)?
+        p.often(mut r, e, p.c.slot(n, 6), p.c.slot(n, 7))?
     } else { fail bs.code.wrong(s.a, "say where `${r.name}` starts: `from queue \"${r.name}\" as it: ItsType`, or `every 1h`") }
-    if p.c.slot(n, 6) is .Exp(times) && p.c.slot(n, 7) is .Exp(wait) {
+    if p.c.slot(n, 8) is .Exp(times) && p.c.slot(n, 9) is .Exp(wait) {
         r.tries = p.times(times, "how often")?
         r.wait = p.span(wait)?
     }
     if count > 0 && p.c.word(p.c.tree.ids[first]) == "gather" { p.gathering(mut r, p.c.tree.ids[first])? }
-    if p.c.slot(n, 9) is .Nodes { first: a, count: c } { r.lost = .Some((a, c, p.c.tree.nodes[if c > 0 { p.c.tree.ids[a] } else { n }].word.a)) }
+    if p.c.slot(n, 11) is .Nodes { first: a, count: c } { r.lost = .Some((a, c, p.c.tree.nodes[if c > 0 { p.c.tree.ids[a] } else { n }].word.a)) }
     p.flows.push(r)
+}
+
+/// The days of the week, from the first Monday there is.
+const WEEK: str = "monday tuesday wednesday thursday friday saturday sunday"
+
+/// `every 1h`, `every day at 7:00`, `every monday at 8:30`.
+fn Flows.often(mut p: Flows, mut r: Flow, e: u64, hour: bs.Value, minute: bs.Value) fails { bs.Problem } {
+    let x = p.c.tree.exps[e]
+    let said = p.c.tree.text(x.at)
+    let day: i64 = 86400000
+    let week: Vec<str> = ["$d" for d in WEEK.split(" ")]
+    let from: Option<i64> = .None
+    if x.ex is .Name {
+        if week.find_index({ d => d == said }) is .Some(i) {
+            r.every = 604800000
+            from = .Some((4 + i.to_i64()) * day)
+        } else if said == "day" { r.every = 86400000 } else if said == "hour" { r.every = 3600000 } else if said == "minute" { r.every = 60000 } else {
+            fail bs.code.wrong(x.at.a, "how often is `1h`, `day` or a day of the week, as in `every day at 7:00`${bs.near(said, week)}")
+        }
+    } else { r.every = p.span(e)? }
+    if hour is .Exp(h) && minute is .Exp(m) {
+        let parts: Vec<u64> = [if p.c.tree.exps[y].ex is .Int { std.num.parse_u64(p.c.tree.text(p.c.tree.exps[y].at)) ?? 99 } else { 99 } for y in [h, m]]
+        if parts[0] > 23 || parts[1] > 59 { fail bs.code.wrong(p.c.tree.exps[h].at.a, "a time of day goes from 0:00 to 23:59") }
+        if r.every % 86400000 != 0 { fail bs.code.wrong(p.c.tree.exps[h].at.a, "a time of day goes with whole days: `every day at 7:00`") }
+        from = .Some((from ?? 0) + parts[0].to_i64() * 3600000 + parts[1].to_i64() * 60000)
+    }
+    r.at = said
+    r.from = from
 }
 
 fn Flows.steps(mut p: Flows, first: u64, count: u64, given: Vec<bs.code.Local>, r: Flow, within: Within) fails { bs.Problem } {

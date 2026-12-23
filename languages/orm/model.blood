@@ -100,7 +100,7 @@ pub const MODEL: str = """
     instead take, top, first: "write `limit 5`; a query that answers with `Book?` gives the first"
     instead like, contains: "write `where has(title, part)`"
     instead join, inner, left: "a row is reached by the column that points there, as `Order.customer.name`"
-    instead avg, average, min, max: "a query may answer with a `count` or a `sum`; for the most, `sort total down` and `limit 1`"
+    instead avg, average, min, max: "a query may answer with a `count` or a `sum`; for the most, `sort total down` and `limit 1`. Of the rows that point at each it goes `let paid = sum(gifts.amount)`"
     """
 
 /// `to` is the table a column points at, by its place among the tables.
@@ -483,6 +483,17 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
                     if m.name == last { return "(SELECT count(*) FROM ${dq(p.tables[m.table].sql)} AS \"one\" WHERE \"one\".${dq(m.back)} = ${dq(alias)}.\"id\")" }
                 }
             }
+            if name == "sum" && p.c.spread(a) is .Some(x) {
+                let (at, alias, last) = p.reach(mut q, p.own(q.table, p.c.path(x.0)))
+                for m in p.tables[at].many {
+                    if m.name != last { continue }
+                    let .Some(c) = p.tables[m.table].cols.find({ c => c.name == x.1 }) else { continue }
+                    let whole = p.c.ty[e] == bs.code.INT
+                    // What is done with the sum stands outside: Blood's SQLite takes a sum inside such a question only by itself.
+                    return "CAST(COALESCE((SELECT sum(\"one\".${dq(c.sql)}) FROM ${dq(p.tables[m.table].sql)} AS \"one\" WHERE \"one\".${dq(m.back)} = ${dq(alias)}.\"id\"), ${if whole { "0" } else { "0.0" }}) AS ${if whole { "BIGINT" } else { "DOUBLE PRECISION" }})"
+                }
+            }
+            if name == "sum" { fail bs.code.wrong(x.at.a, "in a query, `sum` is of a column of the rows that point here, as in `sum(lines.cost)`") }
             if name == "day" {
                 let of = p.sql(mut q, a)?
                 return either("substr($of, 1, 10)", "CAST($of AT TIME ZONE 'UTC' AS DATE)")
@@ -838,7 +849,8 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let end = " ORDER BY ${std.text.join(by, ", ")}"
     if !many {
         end.push(" LIMIT 1")
-        if limit.is_some() { fail bs.code.wrong(at, "this answers with one row already") }
+        if limit is .Some(e) && !(p.c.tree.exps[e].ex is .Int && p.c.tree.text(p.c.tree.exps[e].at) == "1") { fail bs.code.wrong(p.c.tree.exps[e].at.a, "this answers with one row, the first: for several it is `-> [${p.c.records[r].name}]`") }
+        limit = .None
     }
     if limit is .Some(e) { end.push(" LIMIT ${p.sql(mut q, e)?}") } else if skip.is_some() && many { fail bs.code.wrong(at, "`skip` goes with `limit`") }
     if skip is .Some(e) { end.push(" OFFSET ${p.sql(mut q, e)?}") }

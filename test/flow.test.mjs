@@ -30,6 +30,9 @@ const CASES = [
     '1:13: nothing arrives from `quue`; did you mean queue?: it is one of files queue topic kafka sqs',
   ],
   ['flow a from timer 1h as it: int -> log "x"', '1:13: what is done from time to time says how often: `flow a every 1h`'],
+  ['flow a every mondy at 08:30 -> log "x"', '1:14: how often is `1h`, `day` or a day of the week, as in `every day at 7:00`; did you mean monday?'],
+  ['flow a every 1h at 8:30 -> log "x"', '1:20: a time of day goes with whole days: `every day at 7:00`'],
+  ['flow a every day at 24:00 -> log "x"', '1:21: a time of day goes from 0:00 to 23:59'],
   ['flow a every "soon" -> log "x"', '1:15: how long is written with no quotes: 30s, 10m, 1h or 1d'],
   ['flow a from queue "x" as it: int every 1h -> log "x"', '1:40: a flow starts from one thing: `from queue`, or `every` so often'],
   [
@@ -87,7 +90,7 @@ test('writes to and takes from a broker', () => {
 
 test('takes how often it runs for one thing, and how soon it tries again for another', () => {
   const said = blood('t.flow.bs', 'flow t every 1h retry 7 after 30s -> log "x"');
-  assert.match(said, /bs\.route\.timer\("t\.flow\.t", 3600000\)/);
+  assert.match(said, /bs\.route\.timer\("t\.flow\.t", 3600000, Option<i64>\.None\)/);
   assert.match(said, /"route:t\.flow\.t" => \(7, 30000\)/);
 });
 

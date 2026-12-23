@@ -217,7 +217,7 @@ pub fn retry_failed() -> i64 needs { sql.Db, std.sys.Clock } fails { sql.Error }
 
 /// Forgets what was done long ago. Until then a second copy of a message is known for one.
 pub fn sweep(days: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
-    let _ = bs.data.run("DELETE FROM \"bs_message\" WHERE \"state\" = 'done' AND \"made\" < ?", [sql.int(now() - days * 86400000)])?
+    let _ = bs.data.run("DELETE FROM \"bs_message\" WHERE \"state\" = 'done' AND \"made\" < ? AND \"key\" NOT LIKE 'timer:%'", [sql.int(now() - days * 86400000)])?
     let _ = bs.data.run("DELETE FROM \"bs_once\" WHERE \"due\" < ?", [sql.int(now())])?
 }
 
@@ -262,12 +262,25 @@ pub fn why(e: sql.Error) -> Failed { Failed { say: "the database said ${std.text
 
 // ── Sources and places of this machine ──────────────────────────────────────
 
-/// One message for each `every` that has begun, whichever of the app's workers sees it first.
-pub fn timer(route: str, every: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
-    let slot = now() / every
+/// One message for each `every` that has begun, whichever of the app's workers sees it first. `from` is one of the moments
+/// it begins at. Where that is said, an app that has never run waits for the next, and does not do at noon what is for seven.
+pub fn timer(route: str, every: i64, from: Option<i64>) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let slot = (now() - (from ?? 0)) / every
     let key = "timer:$route:$slot"
     if !bs.data.rows("SELECT \"id\" FROM \"bs_message\" WHERE \"key\" = ?", [sql.text(key)])?.is_empty() { return }
-    let _ = put(key, "route:$route", "", "null", [], key, now())?
+    let queue = "route:$route"
+    let known = bs.data.rows("SELECT \"id\" FROM \"bs_message\" WHERE \"queue\" = ? LIMIT 1", [sql.text(queue)])?
+    if known.is_empty() && from.is_some() {
+        // Kept as done in one step, so no worker finds it before that is said.
+        let _ = bs.data.run(
+            "INSERT INTO \"bs_message\" (\"key\", \"queue\", \"to\", \"body\", \"headers\", \"correlation\", \"tries\", \"due\", \"made\", \"state\", \"said\") VALUES (?, ?, '', 'null', '[]', ?, 0, ?, ?, 'done', '') ON CONFLICT DO NOTHING",
+            [sql.text(key), sql.text(queue), sql.text(key), sql.int(now()), sql.int(now())],
+        )?
+        return
+    }
+    let _ = put(key, queue, "", "null", [], key, now())?
+    // The sweep leaves the last one: with it gone, what is for once a month would be done again a week later.
+    let _ = bs.data.run("DELETE FROM \"bs_message\" WHERE \"queue\" = ? AND \"state\" = 'done' AND \"key\" <> ?", [sql.text(queue), sql.text(key)])?
 }
 
 /// Each file in a folder as a message, then moved to `.done`. A file still being written is left until it has

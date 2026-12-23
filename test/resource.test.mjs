@@ -277,7 +277,9 @@ test('what somebody else keeps is read and changed as if it were ours', async (t
 
         await meanwhile(port, there);
       } finally {
-        server.kill('SIGKILL');
+        await new Promise((go) => server.once('exit', go).kill('SIGKILL'));
+        // The bank still answers what was asked just before, and must not count it as the next app's.
+        while (there.state.now > 0) await new Promise((go) => setTimeout(go, 20));
       }
     });
   }

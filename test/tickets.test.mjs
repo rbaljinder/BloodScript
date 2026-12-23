@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { compiler } from '../bs.mjs';
 import { ROOT, work } from './fixtures.mjs';
@@ -23,14 +24,29 @@ test('tickets', async (t) => {
         db = Object.assign(new URL(pg), { pathname: name }).href;
       }
       const at = `http://127.0.0.1:${port + (process.pid % 2000)}`;
-      const one = spawn(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: at.split(':')[2], DATABASE: db } });
-      let words = '';
-      one.stderr.on('data', (d) => (words += d));
-      try {
-        for (let i = 0; !words.includes('http:'); i++) {
-          assert.ok(i < 100, words);
+      let one;
+      let words;
+      const until = async (what) => {
+        for (let i = 0; !(await what()); i++) {
+          assert.ok(i < 200, words);
           await new Promise((go) => setTimeout(go, 100));
         }
+      };
+      const start = async () => {
+        words = '';
+        one = spawn(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: at.split(':')[2], DATABASE: db } });
+        one.stderr.on('data', (d) => (words += d));
+        await until(() => words.includes('http:'));
+      };
+      const stop = () => new Promise((go) => one.once('exit', go).kill());
+      const alter = (what) => {
+        if (kind === 'Postgres') return assert.equal(spawnSync('psql', [db, '-qc', what], { encoding: 'utf8' }).stderr, '');
+        const file = new DatabaseSync(db, { timeout: 5000 });
+        file.exec(what);
+        file.close();
+      };
+      try {
+        await start();
         let cookie = '';
         const ask = async (method, path, body, headers = {}) => {
           const form = body instanceof URLSearchParams;
@@ -134,8 +150,26 @@ test('tickets', async (t) => {
         assert.deepEqual(await taken(jazz), [0, 2]);
         assert.deepEqual([rock, talk].length, 2);
 
-        // A change that is a check.
+        // What the rows that point at each come to, and the first of them.
         await enter('ada');
+        const sold = [{ title: 'Jazz', sold: 3, most: 90, cost: 3 }, { title: 'Rock', sold: 0, most: 45, cost: 0 }, { title: 'Talk', sold: 0, most: 200, cost: 0 }];
+        assert.deepEqual(await get('/v1/sold'), sold);
+        assert.deepEqual(await get('/v1/best'), { ...sold[0], most: 0 });
+
+        // What is for midnight is not done because the app was put up at noon. It is once the next has come, and not again
+        // when what was done long ago is forgotten.
+        const nights = () => get('/v1/nights');
+        assert.equal(await nights(), 0);
+        alter(`update bs_message set key = 'timer:night.flow.nightly:0' where key like 'timer:%'`);
+        await until(async () => (await nights()) === 1);
+        await until(async () => (alter(`update bs_message set made = 0 where state = 'done' and key like 'timer:%'`), true));
+        await stop();
+        await start();
+        await new Promise((go) => setTimeout(go, 2500));
+        assert.equal(await nights(), 1);
+        assert.equal(words.includes('nightly'), false, words);
+
+        // A change that is a check.
         const admit = async (code) => {
           const x = await ask('POST', '/v1/admit', { code });
           return [x.status, x.json.wrong ?? x.json];
@@ -144,8 +178,8 @@ test('tickets', async (t) => {
         assert.deepEqual(await admit('abc'), [200, 'in']);
         assert.deepEqual(await admit('abc'), [422, { code: 'Used already.' }]);
       } finally {
-        one.kill();
-        if (kind === 'Postgres') await new Promise((go) => one.once('exit', go)).then(() => psql(`drop database ${name}`));
+        await stop();
+        if (kind === 'Postgres') psql(`drop database ${name}`);
       }
     });
   }

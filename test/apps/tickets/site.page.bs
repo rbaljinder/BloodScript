@@ -1,5 +1,6 @@
 import "tickets.model.bs"
-type Notes { name: text?  code: text?  many: text? }
+// One of these for every form there is: `seat` is another's.
+type Notes { name: text?  code: text?  many: text?  seat: text? }
 
 component Home(events: [Event]) {
   each event in events by event.id { p { a href="/events/{event.id}" { = event.title } } }

@@ -9,8 +9,10 @@ table Event {
   about: text?
   by: Person
   tone: text?
+  passes: [Pass]
 }
-table Pass { event: Event  name: text  code: text  used: time? }
+table Night { on: day unique }
+table Pass { event: Event  name: text  code: text  many: int  cost: number = 1.5  used: time? }
 
 query person(id: int) -> Person? { from Person  where Person.id == id }
 query by_email(email: text) -> Person? { from Person  where Person.email == email }
@@ -20,14 +22,19 @@ query running(at: time, tone: text?) -> [Event] { from Event  where starts + min
 query toned(tone: text?) -> [Event] { from Event  where Event.tone == tone }
 query other(tone: text?) -> [Event] { from Event  where !(Event.tone == tone) && Event.tone != "loud" }
 query passes(event: int) -> int { from Pass  where Pass.event.id == event  count }
+type Sold { title: text  sold: int  most: int  cost: number }
+query sold() -> [Sold] { from Event  let sold = sum(passes.many)  let cost = sum(passes.cost)  let most = max(left, minutes)  sort sum(passes.many) down  sort title }
+query best() -> Sold? { from Event  let sold = sum(passes.many)  let cost = sum(passes.cost)  let most = left  sort sum(passes.many) down  limit 1 }
+query nights() -> int { from Night  count }
 query thirds(most: int) -> [Event] { from Event  where round(left / 3) == most || min(left, minutes) == most }
 
 change hire(name: text, email: text, secret: secret, staff: bool) -> int { add Person { name = name  email = email  secret = secret  staff = staff } }
 change plan(title: text, starts: time, minutes: int, left: int, about: text?, by: int, tone: text?) -> int {
   add Event { title = title  starts = starts  minutes = minutes  left = left  about = about  by = by  tone = tone }
 }
-change join(event: int, name: text, code: text) -> bool {
-  add Pass { event = event  name = name  code = code }
+change join(event: int, name: text, code: text, used: time?, many: int?) -> bool {
+  add Pass { event = event  name = name  code = code  used = used  many = many ?? 1 }
 }
+change night(on: day) { add Night { on = on } }
 change take(event: int, many: int) -> bool { update Event { left = left - many } where id == event && left >= many }
 change admit(code: text, at: time) -> bool { update Pass { used = at } where Pass.code == code && !used }

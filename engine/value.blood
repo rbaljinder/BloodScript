@@ -83,6 +83,8 @@ pub fn Code.value(p: Code, e: u64, hold: Hold) -> str {
         .Minus(of) => "(-(${p.value(of, .Lent)}))",
         .Pick { when, yes, no } => "(if ${p.when(when)} { ${p.give(yes, p.ty[e], .Kept)} } else { ${p.give(no, p.ty[e], .Kept)} })",
         .Two { op, a, b } => p.two(e, op, a, b),
+        .Named { of, .. } => p.value(of, hold),
+        .Gone => "${p.blood_ty(p.ty[e])}.None",
         .Make { first, count } => {
             let .Record(r) = p.tys[p.ty[e]] else { return "" }
             let fields: Vec<str> = []
@@ -151,6 +153,10 @@ pub fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
         for f in p.records[w].fields {
             let name = blood_name(f.name)
             let same = p.records[h].fields.any({ g => g.name == f.name && g.ty == f.ty })
+            if !p.records[h].fields.any({ g => g.name == f.name }) {
+                fields.push("$name: .None")
+                continue
+            }
             fields.push(if same { "$name: ${p.value(e, .Lent)}.$name.clone()" } else { "$name: .Some(${p.value(e, .Lent)}.$name.clone())" })
         }
         return "${p.blood_ty(want)} { ${std.text.join(fields, ", ")} }"
@@ -186,6 +192,10 @@ pub fn Code.bindings(p: Code, e: u64, stop: str, pad: str) -> str {
 /// A call of one of the functions every file has.
 fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str {
     let a = p.tree.ids[first + 0]
+    if name == "sum" {
+        let (list, each_) = if p.spread(a) is .Some(x) && p.tys[p.ty[x.0]] is .List(_) { (x.0, ".${blood_name(x.1)}") } else { (a, "") }
+        return "{ let sum${e}_: ${p.blood_ty(p.ty[e])} = ${if p.ty[e] == INT { "0" } else { "0.0" }}; for one${e}_ in ${p.value(list, .Lent)} { sum${e}_ += one${e}_$each_ }; sum${e}_ }"
+    }
     let args: Vec<str> = [p.value(p.tree.ids[first + i], .Lent) for i in 0..count]
     match name {
         "len" => if p.ty[a] == TEXT { "bs.text.length(${args[0]})" } else { "${args[0]}.len().to_i64()" },
@@ -309,6 +319,6 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
             if count != p.funcs[f].params.len() { fail wrong(x.at.a, "`$name` takes ${p.funcs[f].params.len()}, and this gives $count") }
             "${if p.funcs[f].path.is_empty() { blood_name(name) } else { p.funcs[f].path.clone() }}(${std.text.join(args, ", ")})${if p.funcs[f].acts() && !p.funcs[f].sure { "?" } else { "" }}"
         }
-        .Reach { .. } | .Make { .. } => fail wrong(x.at.a, "this is not written as Blood from here: put it in a `fn` of this file, and call that"),
+        .Reach { .. } | .Make { .. } | .Named { .. } | .Gone => fail wrong(x.at.a, "this is not written as Blood from here: put it in a `fn` of this file, and call that"),
     }
 }

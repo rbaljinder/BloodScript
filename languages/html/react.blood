@@ -39,6 +39,8 @@ fn Page.js(p: Page, e: u64) -> str {
             .Add | .Sub if p.c.dated(p.c.ty[a]) => "$$moved(${p.js(a)}, ${if op == .Sub { "-" } else { "" }}${p.js_far(b)})",
             _ => "(${p.js(a)} ${op.sign()} ${p.js(b)})",
         },
+        .Named { of, .. } => p.js(of),
+        .Gone => "null",
         .Make { first, count } => {
             let fields: Vec<str> = []
             for i in 0..count {
@@ -50,6 +52,11 @@ fn Page.js(p: Page, e: u64) -> str {
         .Call { first, count } => {
             let name = p.c.tree.text(x.at)
             let args: Vec<str> = []
+            if p.c.is_std(e) && name == "sum" {
+                let a = p.c.tree.ids[first]
+                if p.c.spread(a) is .Some(x) && p.c.tys[p.c.ty[x.0]] is .List(_) { return "${p.js(x.0)}.reduce((n, x) => n + x.${x.1}, 0)" }
+                return "${p.js(a)}.reduce((n, x) => n + x, 0)"
+            }
             for i in 0..count { args.push(p.js(p.c.tree.ids[first + i])) }
             if !p.c.is_std(e) { return "${p.js_fn(name)}(${std.text.join(args, ", ")})" }
             if name == "round" { return "((n) => Math.sign(n) * Math.round(Math.abs(n)) || 0)(${args[0]})" }
