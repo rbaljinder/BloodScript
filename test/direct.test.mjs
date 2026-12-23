@@ -105,7 +105,7 @@ pub fn main() -> u8 {
   test('an app with a language of its own', async () => {
     const app = work('direct-desk');
     const from = join(ROOT, 'examples/desk');
-    for (const name of readdirSync(from)) if (/\.(bs|blood|lock)$/.test(name)) cpSync(join(from, name), join(app, name));
+    for (const name of readdirSync(from)) if (/\w\.(bs|blood|lock)$/.test(name)) cpSync(join(from, name), join(app, name));
     cpSync(join(ROOT, 'runtime/page.blood'), join(app, 'bs_page.blood'));
     for (const part of ['data', 'route', 'web']) cpSync(join(ROOT, `runtime/${part}/${part}.blood`), join(app, `bs_${part}.blood`));
     const { status, all } = await run(app, blood, ['build', '--dev', '-o', 'app']);
