@@ -60,6 +60,8 @@ change forget(address: text) -> int {
 
 query unsaid() -> int { from Order  where !note  count }
 
+query long(than: int, spaced: text) -> [Customer] { from Customer  where len(name) > than && trim(spaced) != "" && trim("  {email}\n") == email  sort id }
+
 type Mean { total: number }
 query mean() -> [Mean] { from Order  where total / 2 > 100.5  sort total }
 

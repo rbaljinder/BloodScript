@@ -64,6 +64,7 @@ pub fn main() -> u8 {
     const from = join(ROOT, 'test/apps/model');
     for (const name of ['package.blood', 'package.lock', 'main.blood', 'shop.model.bs']) cpSync(join(from, name), join(app, name));
     cpSync(join(ROOT, 'runtime/data/data.blood'), join(app, 'bs_data.blood'));
+    cpSync(join(ROOT, 'runtime/page.blood'), join(app, 'bs_page.blood'));
     const { status, all } = await run(app, blood, ['build', '--dev', '-o', 'app']);
     assert.equal(status, 0, all);
     assert.equal((await run(app, join(app, 'app'), [])).stdout, readFileSync(join(from, 'expected.txt'), 'utf8'));
@@ -117,7 +118,7 @@ pub fn main() -> u8 {
     put('form.lang.bs', 'h2 {', 'h22 {');
     assert.match(
       (await run(app, blood, ['check'])).all,
-      /there is no element `h22`; did you mean h2\? \(page written by .*form\.lang\.bs:30\)/,
+      /there is no element `h22`; did you mean h2\? \(page written by .*form\.lang\.bs:33\)/,
     );
     put('form.lang.bs', '', '');
     put('contact.form.bs', 'order: int', 'order: itn');

@@ -30,13 +30,31 @@ test('a form asks, keeps and shows, from what it says it asks', async () => {
     };
     await until(/http:/);
     const asked = await (await fetch(site)).text();
-    assert.match(asked, /<h2>Write to us<\/h2><p>We answer within a day\.<\/p><label>Your name<input required="" name="name"\/><\/label>/);
-    assert.match(asked, /<input type="number" required="" name="order"\/>.*<input name="phone"\/>/);
+    assert.match(
+      asked,
+      /<h2>Write to us<\/h2><p>We answer within a day\.<\/p><label>Your name<input required="" name="name" value=""\/><\/label>/,
+    );
+    assert.match(asked, /<input type="number" required="" name="order" value=""\/>.*<input name="phone" value=""\/>/);
     const post = (path, body) => fetch(site + path, { method: 'POST', body: new URLSearchParams(body) });
     const inbox = await (await post('/contact', { name: 'Ada <b>', order: '7', message: 'It broke' })).text();
     assert.match(inbox, /<th>Order number<\/th>.*<tr><td>Ada &lt;b&gt;<\/td><td>7<\/td><td>It broke<\/td><td><\/td><\/tr>/);
     await until(/message 1 is waiting/);
-    assert.equal((await post('/contact', { name: 'Ada', order: 'seven', message: 'x' })).status, 400);
+
+    // What cannot be taken comes back as it was typed, with what is wrong beside it, and nothing is kept of it.
+    const back = async (path, body) => {
+      const answer = await post(path, body);
+      assert.equal(answer.status, 422);
+      return answer.text();
+    };
+    const unread = await back('/contact', { name: 'Bo "B"', order: 'seven', phone: '123' });
+    assert.match(unread, /name="name" value="Bo &quot;B&quot;"\/><\/label>/);
+    assert.match(unread, /name="order" value="seven"\/><strong class="wrong">This is a whole number\.<\/strong>/);
+    assert.match(unread, /name="message" value=""\/><strong class="wrong">This is needed\.<\/strong>/);
+    assert.match(unread, /name="phone" value="123"\/><\/label>/);
+    const refused = await back('/contact', { name: '  ', order: '0', message: 'x' });
+    assert.match(refused, /Say who you are\.<\/strong>.*value="0"\/><strong class="wrong">Order numbers start at 1\./);
+    assert.match(await back('/call', { phone: '12' }), /value="12"\/><strong class="wrong">A number we can call/);
+    assert.doesNotMatch(await (await fetch(`${site}/inbox`)).text(), /Bo|<td>0</);
     assert.match(await (await fetch(`${site}/call`)).text(), /<h2>Ask for a call<\/h2><label>Phone<input/);
   } finally {
     server.kill('SIGKILL');

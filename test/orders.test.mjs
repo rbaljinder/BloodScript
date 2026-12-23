@@ -87,7 +87,24 @@ test('what cannot be asked is refused', async () => {
   assert.equal(await code('/orders/none'), 400);
   assert.equal(await code('/nowhere'), 404);
   assert.equal(await code('/api/orders', { method: 'POST', body: '{', headers: { 'content-type': 'application/json' } }), 400);
-  assert.equal(await code('/api/orders', { method: 'POST', body: '{"name":"x"}', headers: { 'content-type': 'application/json' } }), 400);
+  // Whoever sends an order is told all that is wrong with it, by the names it has them by.
+  const refused = async (body) => {
+    const r = await fetch(`${site}/api/orders`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json' },
+    });
+    assert.equal(r.status, 422);
+    return Object.entries(await r.json()).filter(([, why]) => why !== null);
+  };
+  assert.deepEqual(
+    (await refused({ name: 'x', total: 'much' })).map(([name, why]) => `${name}: ${why}`),
+    ['email: This is needed.', 'country: This is needed.', 'total: This is a whole number.', 'lines: This is needed.'],
+  );
+  assert.deepEqual(await refused({ ...ada, email: 'ada', lines: [] }), [
+    ['email', 'This is no e-mail address.'],
+    ['lines', 'An order has a line at least.'],
+  ]);
   assert.equal(await code('/orders/2/pay', { method: 'POST', headers: { origin: 'https://elsewhere.example' } }), 403);
   assert.equal(await code('/assets/site.css'), 200);
   assert.equal(await code('/assets/..%2forders.db'), 400);

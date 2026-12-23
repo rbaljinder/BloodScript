@@ -300,10 +300,16 @@ fn Code.draw_element(p: Code, mut d: Draw, n: u64, tag: str) {
     if tag == "img" { p.draw_preload(mut d, n) }
     d.pend.push("<$tag")
     d.text = .No
+    // What a `select` or a `textarea` holds is no attribute in HTML: it is the option that is chosen, or the text inside.
+    let held: Option<u64> = .None
     if p.slot(n, 0) is .Attrs { first, count } {
         let mine = p.ordered(tag, first, count)
         let styled = false
         for a in mine {
+            if p.tree.text(a.name) == "value" {
+                held = .Some(a.value)
+                if tag == "select" || tag == "textarea" { continue }
+            }
             let rule = attr_rule(tag, p.tree.text(a.name)) ?? AttrRule.Handler
             if rule is .Handler { continue }
             if !(rule is .Style(_)) {
@@ -326,15 +332,32 @@ fn Code.draw_element(p: Code, mut d: Draw, n: u64, tag: str) {
         d.pend.push("/>")
         return
     }
+    if tag == "option" && held is .Some(e) {
+        d.flush()
+        d.line("o_.option(${p.as_text(e)})")
+    }
     d.pend.push(">")
     if tag == "picture" {
         d.flush()
         d.line("o_.quiet += 1")
     }
+    if (tag == "select" || tag == "textarea") && held is .Some(e) {
+        d.flush()
+        let maybe = p.is_maybe(p.ty[e])
+        let v = if maybe { "some${e}_" } else { p.value(e, .Lent) }
+        let of = p.base(p.ty[e])
+        let said = if of == INT { "\"$${$v}\"" } else if of == NUM { "bs.page.num($v)" } else { v }
+        let line = "o_.${if tag == "select" { "choose" } else { "area" }}($said)"
+        d.line(if maybe { "if ${p.value(e, .Lent)} is .Some(some${e}_) { $line }" } else { line })
+    }
     if p.slot(n, 1) is .Nodes { first, count } { p.draw_all(mut d, first, count) }
     if tag == "picture" {
         d.flush()
         d.line("o_.quiet -= 1")
+    }
+    if tag == "select" && held.is_some() {
+        d.flush()
+        d.line("o_.chosen = .None")
     }
     d.pend.push("</$tag>")
     d.text = .No

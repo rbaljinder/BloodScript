@@ -78,6 +78,9 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
 - **A worker has a message for a minute.** If it dies the message is due again. If it is only slow, another takes over, and the
   first cannot finish: marking done asks that the count of tries is still its own.
 - **Three workers in a process**: taking in, handling, delivering. A broker that does not answer holds up neither of the others.
+- **A form that is not right is answered by a function of its own.** `said` and `wrong` are types made from the type that is asked, so
+  a misspelt field is an error, and each goes to a component whose type has the same names. Whatever cannot be read is told first,
+  all at once, since a check needs values to look at.
 - **Kafka without a consumer group.** Where a route has read to is a row, moved in the transaction that keeps what was read. That is
   more exact than a group's offsets. The price is that every process reads every partition, and the table
   drops what a neighbour had first.
@@ -107,8 +110,6 @@ the HTML is what it would have drawn, so a test writes random pages and compares
 
 ## Still to do
 
-1. Forms that are shown again, with what was typed and what is wrong with it, when their checks do not hold. The words can be a
-   language of one's own, as `examples/desk` begins to; the page and the route need the means.
-2. Languages shared between apps, as a package.
-3. Sign-in, sessions and who may do what.
-4. Migrations beyond adding.
+1. Languages shared between apps, as a package.
+2. Sign-in, sessions and who may do what.
+3. Migrations beyond adding.

@@ -127,6 +127,25 @@ Steps are `filter`, `let`, `choose`, `split`, `do` a change or a `task` (a Blood
 web route ends in `answer` a page, `reply` JSON, `go` or `missing`, and one that might not is an error. `bs check` holds a
 `get` to changing nothing.
 
+**A form that is not right** comes back as it was typed. A `check` names what was asked and says what is wrong when it does not hold,
+and `wrong` answers when any does not, or when what came cannot be read at all:
+
+```
+route sent {
+  from post "/contact" as it: ContactSent
+  check name: len(trim(it.name)) > 0 else "Say who you are."
+  check order: it.order > 0 else "Order numbers start at 1."
+  wrong { answer ContactForm action="/contact" said=said wrong=wrong titled "Write to us" }
+
+  let id = contact_save(it.name, it.order, it.message, it.phone)
+  go "/inbox"
+}
+```
+
+In `wrong`, `said.name` is what was typed and `wrong.name` what is wrong with it, if anything. Either goes whole to a component that
+takes a type of the same names, and `reply wrong` tells a caller of an API. All checks that stand together are tried, those of one field until one fails;
+they come before anything is done, and after `check phone: it.phone else "…"` the phone is there. [`examples/desk`](examples/desk) has two such forms.
+
 **What it promises.** Everything goes through a table in the app's own database. A message is handled in one transaction with
 the changes it makes *and the messages it sends*: the outbox pattern, with no way to send around it. So:
 
@@ -177,7 +196,8 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 `= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`, `slot` (the block a
 component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `action`,
-`[T]`, `T?` and the ones a page declares. The functions built in are `len`, `join`, `fixed` and `group`.
+`[T]`, `T?` and the ones a page declares. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed` and `group`.
+What a `select` or a `textarea` holds is its `value`, as in React.
 
 ```sh
 node bs.mjs build examples/listing.page.bs --with examples/shop.blood --native
@@ -277,7 +297,7 @@ language already.
 
 What is written is then checked like any page or model. A mistake in what the file says is placed in the file. One in what the
 language says is placed in the language when it can be seen there, and otherwise in the file with the line of the language that
-wrote it: `contact.form.bs:1:1: there is no element h22; did you mean h2? (page written by form.lang.bs:30)`.
+wrote it: `contact.form.bs:1:1: there is no element h22; did you mean h2? (page written by form.lang.bs:33)`.
 
 ```sh
 bs expand contact.form.bs                    # what it is written as, to read
@@ -365,7 +385,7 @@ Some suites want something to run against, and are skipped without it:
 - **SQS** is tested against ElasticMQ and AWS's published way of signing, not against AWS.
 - **The web server** listens on this machine alone, for a proxy to stand before. No sessions, sign-in or uploads. A post from
   another site is refused.
-- **Pages** have no hooks or state of their own, no `select`, `textarea`, `pre`, custom elements or raw HTML, and are drawn whole,
+- **Pages** have no hooks or state of their own, no `pre`, custom elements or raw HTML, and are drawn whole,
   not streamed.
 - **A language of your own** is written as the languages here, and not as Blood: for what they cannot say, `use` a Blood function. It
   repeats and chooses, and does not calculate. What a word is written as is typed only once a file uses the word. One file gives a

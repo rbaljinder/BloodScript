@@ -30,6 +30,8 @@ fn steps() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     }
     show("noted", json(shop.Order.get(second)?))
     show("missing notes", "${shop.unsaid()?}")
+    show("long", json([c.name.clone() for c in shop.long(11, " x ")?]))
+    show("long", "${shop.long(12, "x")?.len()} ${shop.long(1, " \n")?.len()}")
     show("mean", json(shop.mean()?))
     show("labels", json(shop.labels(1)?))
     let twice = try { shop.Customer.add(shop.NewCustomer { name: "Again", email: "ada@x" })? } catch {

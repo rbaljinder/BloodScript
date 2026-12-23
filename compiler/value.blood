@@ -89,6 +89,7 @@ fn Code.value(p: Code, e: u64, hold: Hold) -> str {
         .Call { first, count } => {
             let name = p.tree.text(x.at)
             let args: Vec<str> = []
+            if name == "len" && p.ty[p.tree.ids[first]] == TEXT { return "bs.page.length(${p.value(p.tree.ids[first], .Lent)})" }
             if name == "len" { return "${p.value(p.tree.ids[first], .Lent)}.len().to_i64()" }
             if name == "fixed" {
                 return "bs.page.fixed(${p.give(p.tree.ids[first], NUM, .Lent)}, ${p.tree.text(p.tree.exps[p.tree.ids[first + 1]].at)}u64)"
@@ -101,7 +102,7 @@ fn Code.value(p: Code, e: u64, hold: Hold) -> str {
                 let want = if p.func(name) is .Some(f) { p.funcs[f].params[i].ty } else { p.ty[y] }
                 args.push(p.give(y, want, .Lent))
             }
-            let called = if name == "join" { "std.text.join" } else if name == "group" { "bs.page.group" } else { blood_name(name) }
+            let called = if name == "join" { "std.text.join" } else if name == "group" { "bs.page.group" } else if name == "trim" { "bs.page.trim" } else { blood_name(name) }
             if p.func(name) is .Some(f) && !p.funcs[f].path.is_empty() { called = p.funcs[f].path.clone() }
             let acts = if p.func(name) is .Some(f) { p.funcs[f].acts } else { false }
             "$called(${std.text.join(args, ", ")})${if acts { "?" } else { "" }}"
@@ -125,6 +126,15 @@ fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
     let have = p.ty[e]
     if have == want { return p.value(e, hold) }
     if want == NUM { return "(${p.value(e, .Lent)}).to_f64()" }
+    if p.shaped(have, want) && p.tys[have] is .Record(h) && p.tys[want] is .Record(w) {
+        let fields: Vec<str> = []
+        for f in p.records[w].fields {
+            let name = blood_name(f.name)
+            let same = p.records[h].fields.any({ g => g.name == f.name && g.ty == f.ty })
+            fields.push(if same { "$name: ${p.value(e, .Lent)}.$name.clone()" } else { "$name: .Some(${p.value(e, .Lent)}.$name.clone())" })
+        }
+        return "${p.blood_ty(want)} { ${std.text.join(fields, ", ")} }"
+    }
     ".Some(${p.give(e, p.base(want), .Kept)})"
 }
 

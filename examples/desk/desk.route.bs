@@ -10,6 +10,10 @@ route ask {
 
 route sent {
   from post "/contact" as it: ContactSent
+  check name: len(trim(it.name)) > 0 else "Say who you are."
+  check order: it.order > 0 else "Order numbers start at 1."
+  wrong { answer ContactForm action="/contact" said=said wrong=wrong titled "Write to us" styled "/assets/site.css" }
+
   let id = contact_save(it.name, it.order, it.message, it.phone)
   to queue "sent" with id
   go "/inbox"
@@ -27,6 +31,9 @@ route call {
 
 route called {
   from post "/call" as it: CallbackSent
+  check phone: len(trim(it.phone)) > 5 else "A number we can call has at least six digits."
+  wrong { answer CallbackForm action="/call" said=said wrong=wrong titled "Ask for a call" styled "/assets/site.css" }
+
   do callback_save(it.phone)
   go "/"
 }

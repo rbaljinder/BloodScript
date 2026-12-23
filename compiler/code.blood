@@ -42,7 +42,8 @@ pub const ACTION: u64 = 4
 
 pub struct Field { name: str, ty: u64 }
 /// `path` is what Blood calls it: empty for one written here.
-pub struct Record { name: str, path: str, fields: Vec<Field>, at: u64, doc: str = "" }
+/// `loose` when it goes wherever a type with the same fields does, by whatever name.
+pub struct Record { name: str, path: str, fields: Vec<Field>, at: u64, doc: str = "", loose: bool = false }
 
 /// A function an expression may call. `module` is the page it came from, whose React twin has it too.
 pub struct Func {
@@ -93,7 +94,7 @@ pub struct Code {
     doing: bool = false
 }
 
-pub const BUILTINS: str = " len join fixed group has starts "
+pub const BUILTINS: str = " len join fixed group has starts trim "
 fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
 const BLOOD_WORDS: str = " _ all as assert break buf bundle catch const continue copy default defer dyn else ensures enum errdefer extern fail fails false fn for fork from if impl in is layer let linear loop match move mut namespace needs priv prop provide pub quote race race_ok recur region requires return scope self service shareable simd struct test trait true try type view where while with_timeout async await and or not use static unsafe package "
@@ -570,16 +571,20 @@ fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<Local
     let at = p.tree.exps[e].at.a
     let name = p.tree.text(p.tree.exps[e].at)
     for i in 0..count { p.check(p.tree.ids[first + i], scope)? }
-    let wants: u64 = if name == "len" || name == "group" { 1 } else { 2 }
+    let wants: u64 = if name == "len" || name == "group" || name == "trim" { 1 } else { 2 }
     if is_builtin(name) {
         if count != wants { fail wrong(at, "`$name` takes $wants, and this gives $count") }
         let a = p.tree.ids[first]
         if name == "len" {
-            if !(p.tys[p.ty[a]] is .List(_)) { fail wrong(at, "`len` counts a list, and this is ${p.ty_name(p.ty[a])}") }
+            if p.ty[a] != TEXT && !(p.tys[p.ty[a]] is .List(_)) { fail wrong(at, "`len` counts a list, or the characters of a text, and this is ${p.ty_name(p.ty[a])}") }
             return INT
         }
         if name == "group" {
             p.fits(a, INT)?
+            return TEXT
+        }
+        if name == "trim" {
+            p.fits(a, TEXT)?
             return TEXT
         }
         let b = p.tree.ids[first + 1]
@@ -625,7 +630,15 @@ fn Code.condition(p: Code, e: u64) fails { bs.Problem } {
 }
 
 pub fn Code.fits_ty(p: Code, have: u64, want: u64) -> bool {
-    have == want || (have == INT && want == NUM) || (p.is_maybe(want) && p.fits_ty(have, p.base(want)))
+    have == want || (have == INT && want == NUM) || (p.is_maybe(want) && p.fits_ty(have, p.base(want))) || p.shaped(have, want)
+}
+
+/// Whether `have` is what a route has for each thing it asks, and `want` a type that has some of those.
+fn Code.shaped(p: Code, have: u64, want: u64) -> bool {
+    let .Record(h) = p.tys[have] else { return false }
+    let .Record(w) = p.tys[want] else { return false }
+    if !p.records[h].loose { return false }
+    p.records[w].fields.all({ f => p.records[h].fields.any({ g => g.name == f.name && p.fits_ty(g.ty, f.ty) }) })
 }
 
 fn Code.fits(p: Code, e: u64, want: u64) fails { bs.Problem } {

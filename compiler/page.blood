@@ -24,9 +24,9 @@ pub const PAGE: str = """
     """
 
 /// Elements React draws by rules of their own that a page does not have yet.
-const NOT_YET: str = " html head body title meta link style script base template noscript select option optgroup textarea pre listing plaintext xmp object menuitem annotation-xml "
+const NOT_YET: str = " html head body title meta link style script base template noscript pre listing plaintext xmp object menuitem annotation-xml "
 /// Every element there is, so a misspelled word is a mistake and not an element of that name.
-const TAGS: str = " a abbr address area article aside audio b bdi bdo blockquote br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr i iframe img input ins kbd label legend li main map mark menu meter nav ol output p picture progress q rp rt ruby s samp search section small source span strong sub summary sup table tbody td tfoot th thead time tr track u ul var video wbr svg circle clipPath defs desc ellipse feBlend feColorMatrix feComposite feDropShadow feFlood feGaussianBlur feMerge feMergeNode feOffset filter foreignObject g image line linearGradient marker mask path pattern polygon polyline radialGradient rect stop switch symbol text textPath tspan "
+const TAGS: str = " a abbr address area article aside audio b bdi bdo blockquote br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr i iframe img input ins kbd label legend li main map mark menu meter nav ol optgroup option output p picture progress q rp rt ruby s samp search section select small source span strong sub summary sup table tbody td textarea tfoot th thead time tr track u ul var video wbr svg circle clipPath defs desc ellipse feBlend feColorMatrix feComposite feDropShadow feFlood feGaussianBlur feMerge feMergeNode feOffset filter foreignObject g image line linearGradient marker mask path pattern polygon polyline radialGradient rect stop switch symbol text textPath tspan "
 pub const VOID: str = " area br col embed hr img input param source track wbr "
 
 pub fn is_void(tag: str) -> bool { listed(VOID, tag) }
@@ -119,6 +119,8 @@ pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
     if n == "contentEditable" || n == "spellCheck" || n == "draggable" || n == "focusable" || n.starts_with("data-") || n.starts_with("aria-") { return .Said(n) }
     if n == "cols" || n == "rows" || n == "size" || n == "span" { return .Count(n) }
     if n == "rowSpan" || n == "start" { return .Number(n) }
+    if tag == "option" && n == "selected" { fail Refused { say: "which one is chosen is said where they stand: `select value=…`" } }
+    if tag == "select" && n == "multiple" { fail Refused { say: "a page does not draw a `select` that takes several yet" } }
     if tag == "img" && (n == "integrity" || n == "type") { fail Refused { say: "an image has no `$n`" } }
     if listed(DASHED, n) { return .Text(dashed(n)) }
     if n.starts_with("xlink") || n.starts_with("xml") { fail Refused { say: "`$n` is not an attribute a page writes" } }
@@ -228,6 +230,15 @@ fn Code.check_element(mut p: Code, n: u64, tag: str, scope: Vec<Local>) fails { 
             fail wrong(p.tree.exps[a.value].at.a, "`${p.tree.text(a.name)}` takes $want, and this is ${p.ty_name(p.ty[a.value])}")
         }
         given.push(name)
+    }
+    if tag == "textarea" && !(p.slot(n, 1) is .Missing) { fail wrong(at, "what a `textarea` holds is its `value`") }
+    if tag == "option" {
+        let told = false
+        for i in 0..count {
+            let a = p.tree.attrs[first + i]
+            if p.tree.text(a.name) == "value" && !p.is_maybe(p.ty[a.value]) { told = true }
+        }
+        if !told { fail wrong(at, "an `option` has a `value`, which is what is sent") }
     }
 }
 

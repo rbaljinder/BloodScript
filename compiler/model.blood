@@ -310,6 +310,12 @@ fn Code.sql(p: Code, mut q: Sql, e: u64) -> str fails { bs.Problem } {
         .Call { first, count } => {
             let name = p.tree.text(x.at)
             let a = p.tree.ids[first]
+            if name == "len" && p.ty[a] == TEXT { return "length(${p.sql(mut q, a)?})" }
+            if name == "trim" {
+                let whole = p.sql(mut q, a)?
+                q.args.push("sql.text(\" \\t\\r\\n\")")
+                return "trim($whole, ?)"
+            }
             if name == "len" {
                 let (at, alias, last) = p.reach(mut q, p.path(a))
                 for m in p.tables[at].many {

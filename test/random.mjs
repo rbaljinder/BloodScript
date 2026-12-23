@@ -41,9 +41,10 @@ export function page(seed, count) {
       () => `fixed(f, ${r.upTo(4)})`,
       () => 'join(words, ", ")',
       () => 'twice(t)',
+      () => 'trim(t)',
       () => (d > 0 ? `(${bool(d - 1, item)} ? ${text(d - 1, item)} : ${text(d - 1, item)})` : 't'),
     ])();
-  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'n % 2', item ? 'it.size' : 'n']);
+  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n']);
   const number = () => r.pick(['f', '2.5', 'n / 2', 'f + n', '-f', '(mn ?? 1)']);
   const bool = (d, item) =>
     r.pick([
@@ -88,6 +89,8 @@ export function page(seed, count) {
         required: () => bool(0, item),
         readOnly: () => 'true',
       }),
+      ...(tag === 'textarea' && { value: () => r.pick(['t', 'n', 'mt', '"\\n{t}"']), rows: () => int(item), required: () => 'b' }),
+      ...(tag === 'select' && { value: () => r.pick(['t', 'n', 'mt', 'mn', 'f']), name: () => 't' }),
       ...(tag === 'button' && {
         name: () => 't',
         value: () => 't',
@@ -117,7 +120,7 @@ export function page(seed, count) {
       drawn,
       drawn,
       () => {
-        const tag = r.pick(['div', 'span', 'p', 'a', 'button', 'form', 'svg', 'td', 'label', 'video', 'picture', 'strong']);
+        const tag = r.pick(['div', 'span', 'p', 'a', 'button', 'form', 'svg', 'td', 'label', 'video', 'picture', 'strong', 'optgroup']);
         return `${tag}${attributes(tag, item)}${r.chance(6) ? '' : ` {\n${nodes(d - 1, item)}\n}`}`;
       },
       () => {
@@ -127,6 +130,9 @@ export function page(seed, count) {
       () =>
         `if ${bool(1, item)} {\n${nodes(d - 1, item)}\n}${r.chance(2) ? '' : ` else ${r.chance(3) ? `if ${bool(0, item)} { ${node(d - 1, item)} }` : `{\n${nodes(d - 1, item)}\n}`}`}`,
       () => `if mt { = mt\n"{mt}{t}"\nb title=mt { = mt } } else { ${nodes(d - 1, item)} }`,
+      () => `textarea${attributes('textarea', item)}`,
+      () =>
+        `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', '""'])}${attributes('option', item)} { ${drawn()} }`).join('\n')}\neach one, at in list { option value=one.name { = one.name = at } }\n}`,
       () => `if mn { = mn + 1 }`,
       () => `each it, at in list by "{at}" {\n${nodes(d - 1, true)}\n}`,
       () => `each word in words { = word }`,

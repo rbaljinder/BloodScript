@@ -12,6 +12,8 @@ pub struct Out {
     images: Vec<Image> = []
     /// Whether a `style` is open: it is only there when one of its properties is.
     styled: bool = false
+    /// What the `select` being drawn holds, for the option that says so.
+    chosen: Option<str> = .None
 }
 
 priv struct Image { key: str, link: str, high: bool }
@@ -54,6 +56,18 @@ pub fn Out.raw(mut o: Out, s: str) { escape_into(mut o.html, s) }
 @inline
 pub fn Out.raw_int(mut o: Out, n: i64) { o.html.push_i64(n) }
 pub fn Out.raw_num(mut o: Out, n: f64) { o.html.push_str(num(n)) }
+
+pub fn Out.choose(mut o: Out, held: str) { o.chosen = .Some(held.clone()) }
+
+pub fn Out.option(mut o: Out, value: str) {
+    if o.chosen is .Some(held) && held == value { o.html.push_str(" selected=\"\"") }
+}
+
+/// The text in a `textarea`. A browser drops a line end that comes first, so there is one for it to drop.
+pub fn Out.area(mut o: Out, held: str) {
+    if held.starts_with("\n") { o.html.push_str("\n") }
+    escape_into(mut o.html, held)
+}
 
 /// `href`, `src`, `action`: an empty `src` or `href` is left out except on a link, and a `javascript:`
 /// address is replaced as React replaces it.
@@ -215,6 +229,24 @@ pub fn num(n: f64) -> str {
 pub fn fixed(n: f64, digits: u64) -> str {
     if n.is_nan() || n.abs() >= 1e21 { return num(n) }
     std.text.fmt_f64_fixed(if n == 0.0 { 0.0 } else { n }, digits)
+}
+
+/// How many characters a text has, and not its bytes: `naïve` has five.
+pub fn length(s: str) -> i64 {
+    let n: i64 = 0
+    for i in 0..s.len() { if s.byte(i) & 0xC0 != 0x80 { n += 1 } }
+    n
+}
+
+priv fn is_gap(c: u8) -> bool { c == ' ' || c == '\t' || c == '\r' || c == '\n' }
+
+/// A text without the spaces and line ends around it.
+pub fn trim(s: str) -> str {
+    let a: u64 = 0
+    let b = s.len()
+    while a < b && is_gap(s.byte(a)) { a += 1 }
+    while b > a && is_gap(s.byte(b - 1)) { b -= 1 }
+    s[a..b].clone()
 }
 
 /// `1234567` as `1,234,567`.

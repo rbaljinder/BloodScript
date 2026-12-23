@@ -12,6 +12,8 @@ missing notes: 3
 save: true
 noted: {"id":2,"customer_id":2,"total":1500,"paid":false,"note":"ring twice"}
 missing notes: 2
+long: ["Bob's \"shop\""]
+long: 0 0
 mean: [{"total":900.0},{"total":1500.0}]
 labels: [{"id":2,"says":"noted ring twice","big":true,"customer":{"id":2,"name":"Bob's \"shop\""}},{"id":3,"says":"order 3 of Ada","big":false,"customer":{"id":1,"name":"Ada"}}]
 twice: -1

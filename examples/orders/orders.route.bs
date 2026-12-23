@@ -34,6 +34,10 @@ route paid {
 
 route api {
   from post "/api/orders" as order: Incoming
+  check email: has(order.email, "@") else "This is no e-mail address."
+  check lines: len(order.lines) > 0 else "An order has a line at least."
+  wrong { reply wrong }
+
   to queue "incoming"
   reply message.correlation status 202
 }

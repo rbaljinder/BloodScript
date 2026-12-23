@@ -76,6 +76,7 @@ test('models', () => {
 
 const HEAD = 'import "ok.model.bs"\ntype Ask { id: int }\n';
 const from = (body, by = 'queue "q" as it: Ask') => `${HEAD}route a {\n  from ${by}\n  ${body}\n}`;
+const ASK = 'post "/" as it: Ask';
 const ROUTE = [
   ['route a { log "x" }', '1:7: a route starts with `from`'],
   [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post folder queue topic timer kafka sqs'],
@@ -99,6 +100,21 @@ const ROUTE = [
     '7:1: `a` takes from queue "q" already, and a message goes to one route: send to a `topic` for each to have it',
   ],
   [from('to queue "z" with Ask { ids = 1 }'), '5:27: Ask has no `ids`; did you mean id?'],
+  [
+    from('check id: it.id > 0 else "x"'),
+    '5:3: nobody waits to be told what is wrong: `check` is for `get` and `post`, and `filter` for the rest',
+  ],
+  [from('wrong { }'), '5:3: nobody waits to be told what is wrong: `wrong` is for `get` and `post`'],
+  [from('check idd: it.id > 0 else "x"  reply 1', ASK), '5:9: Ask has no `idd`; did you mean id?'],
+  [from('check id: it.id else "x"  reply 1', ASK), '5:13: a condition is a bool or a value that may be missing, and this is int'],
+  [from('check id: it.id > 0 else it.id  reply 1', ASK), '5:28: expected text here, and this is int'],
+  [from('do forget(it.id)  check id: it.id > 0 else "x"  reply 1', ASK), '5:21: a check comes before anything is done'],
+  [from('wrong { }  reply 1', ASK), '5:3: `wrong` may end without an answer: end it with `answer`, `reply`, `go` or `missing`'],
+  [from('wrong { reply 1 }  wrong { reply 1 }  reply 1', ASK), '5:22: a route has one `wrong`'],
+  [from('wrong { do forget(1)  reply 1 }  reply 1', ASK), '5:11: what was sent is not right, so nothing is done with it'],
+  [from('wrong { reply said.idd }  reply 1', ASK), '5:22: Said_a has no `idd`; did you mean id?'],
+  [from('wrong { reply it.id }  reply 1', ASK), '5:17: there is no `it` here'],
+  [from('wrong { reply 1 }  reply 1', 'post "/"'), '5:3: nothing is asked, so nothing can be wrong'],
   [from('to queue "z" with Ask { }'), '5:21: Ask needs `id`: int'],
 ];
 

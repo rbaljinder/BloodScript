@@ -4,8 +4,19 @@ namespace bs.web
 /// What came with a request: the parts of its path, its query, and its body as a form or as JSON.
 pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value }
 
-/// A request this route cannot take, and why.
-pub struct Bad { say: str }
+/// A request this route cannot take, and why: `beside` as it is said beside the field itself.
+pub struct Bad { say: str, beside: str = "" }
+
+/// What is wrong with one thing that was asked.
+pub struct Wrong { name: str, say: str }
+
+pub fn why(all: Vec<Wrong>, name: str) -> Option<str> {
+    for x in all { if x.name == name { return .Some(x.say.clone()) } }
+    Option<str>.None
+}
+
+/// What is wrong, for whoever has no page to be told on.
+pub fn told(all: Vec<Wrong>) -> http.Response { plain(400, std.text.join(["${x.name}: ${x.say}" for x in all], "\n")) }
 
 priv fn header_is(req: http.Request, name: str, start: str) -> bool { std.text.ascii_lower_str(req.header(name) ?? "").starts_with(start) }
 
@@ -37,18 +48,18 @@ pub fn Ask.find(a: Ask, name: str) -> Option<str> {
     Option<str>.None
 }
 
-pub fn there<T: std.Clone>(v: Option<T>, name: str) -> T fails { Bad } { match v { .Some(x) => x.clone(), .None => fail Bad { say: "`$name` is missing" } } }
+pub fn there<T: std.Clone>(v: Option<T>, name: str) -> T fails { Bad } { match v { .Some(x) => x.clone(), .None => fail Bad { say: "`$name` is missing", beside: "This is needed." } } }
 
 pub fn Ask.text(a: Ask, name: str) -> Option<str> { a.find(name) }
 
 pub fn Ask.int(a: Ask, name: str) -> Option<i64> fails { Bad } {
     let .Some(s) = a.find(name) else { return Option<i64>.None }
-    .Some(try { std.num.parse_i64(s.trim())? } catch { _ => fail Bad { say: "`$name` is a whole number" } })
+    .Some(try { std.num.parse_i64(s.trim())? } catch { _ => fail Bad { say: "`$name` is a whole number", beside: "This is a whole number." } })
 }
 
 pub fn Ask.num(a: Ask, name: str) -> Option<f64> fails { Bad } {
     let .Some(s) = a.find(name) else { return Option<f64>.None }
-    .Some(try { std.num.parse_f64(s.trim())? } catch { _ => fail Bad { say: "`$name` is a number" } })
+    .Some(try { std.num.parse_f64(s.trim())? } catch { _ => fail Bad { say: "`$name` is a number", beside: "This is a number." } })
 }
 
 /// A box that is not ticked sends nothing, so nothing is false.
@@ -57,7 +68,7 @@ pub fn Ask.bool(a: Ask, name: str) -> Option<bool> { .Some(match a.find(name) ??
 pub fn Ask.json<T: std.Json>(a: Ask, name: str) -> Option<T> fails { Bad } {
     let held = try { a.body.get(name)? } catch { _ => return Option<T>.None }
     if held is .Null { return Option<T>.None }
-    .Some(try { std.json.decode<T>(std.json.encode(held))? } catch { std.json.Bad { .. } => fail Bad { say: "`$name` is not of the shape this takes" } })
+    .Some(try { std.json.decode<T>(std.json.encode(held))? } catch { std.json.Bad { .. } => fail Bad { say: "`$name` is not of the shape this takes", beside: "This is not of the shape it has to be." } })
 }
 
 /// What a request is known by. A caller may give the correlation, as `X-Correlation-Id`.
