@@ -154,7 +154,7 @@ const by = (body, from = 'post "/" (id: int) for me') => `${IN}${from} {\n  ${bo
 const api = (call) => `${HEAD}api "/a" {\n  ${call}\n}`;
 // One where there is something with a secret in it, and one that knows a password.
 const kept = (body, from) =>
-  by(body, from).replace('signin me', 'type Kept { id: int  key: secret }\nuse kept(id: int) -> Kept from "x.kept"\nsession me');
+  by(body, from).replace('signin me', 'type Kept { id: int  key: secret }\nuse kept(id: int) -> Kept from "x.kept"\nsignin me');
 const ROUTE = [
   [api('kue "/q" -> 1'), "3:3: there is no `kue`: it is one of get post put patch delete"],
   [api('put "/{id}" (id: int) -> id'), ""],
@@ -215,15 +215,15 @@ const ROUTE = [
   [by('go "/"').replace('from order', 'from pay'), "3:16: `pay` has to answer who has an id, as `query pay(id: int) -> Person?`"],
   [from('signin 1  go "/"'), "3:3: nothing says who signs in here: `signin me from person find by_email at \"/sign-in\" out \"/sign-out\" then \"/\"`, once in an app"],
   [from('go "/"', 'post "/" for me'), "2:1: nothing says who signs in here: `signin me from person find by_email at \"/sign-in\" out \"/sign-out\" then \"/\"`, once in an app"],
-  [kept('reply kept(1)'), "5:1: there is no `session` here: write `signin me from person at \"/sign-in\"`, where your own form is, or with `find by_email` to have the page written"],
-  [kept('reply kept(1).key'), "5:1: there is no `session` here: write `signin me from person at \"/sign-in\"`, where your own form is, or with `find by_email` to have the page written"],
-  [kept('to queue "q" with kept(1)  reply 1'), "5:1: there is no `session` here: write `signin me from person at \"/sign-in\"`, where your own form is, or with `find by_email` to have the page written"],
-  [kept('log "{kept(1).key}"  reply 1'), "5:1: there is no `session` here: write `signin me from person at \"/sign-in\"`, where your own form is, or with `find by_email` to have the page written"],
-  [kept('reply kept(1).key == secret("x")'), "5:1: there is no `session` here: write `signin me from person at \"/sign-in\"`, where your own form is, or with `find by_email` to have the page written"],
-  [kept('reply len(kept(1).key)'), "5:1: there is no `session` here: write `signin me from person at \"/sign-in\"`, where your own form is, or with `find by_email` to have the page written"],
-  [kept('reply 1', 'post "/x" (it: Kept) for me'), "5:1: there is no `session` here: write `signin me from person at \"/sign-in\"`, where your own form is, or with `find by_email` to have the page written"],
-  [kept('reply matches("x", kept(1).key)'), "5:1: there is no `session` here: write `signin me from person at \"/sign-in\"`, where your own form is, or with `find by_email` to have the page written"],
-  [kept('allow 3 per 1h by id on id  reply matches("x", kept(1).key)'), "5:1: there is no `session` here: write `signin me from person at \"/sign-in\"`, where your own form is, or with `find by_email` to have the page written"],
+  [kept('reply kept(1)'), "8:9: `Kept.key` is a secret, and would be sent with this: send a type that has the rest"],
+  [kept('reply kept(1).key'), "8:9: a secret is not for sending"],
+  [kept('to queue "q" with kept(1)  reply 1'), "8:21: `Kept.key` is a secret, and would be sent with this: send a type that has the rest"],
+  [kept('log "{kept(1).key}"  reply 1'), "8:9: a text holds a text or a number, and this is secret"],
+  [kept('reply kept(1).key == secret("x")'), "8:9: only texts, numbers and bools are compared, and this is secret"],
+  [kept('reply len(kept(1).key)'), "8:9: `len` counts a list, or the characters of a text, and this is secret"],
+  [kept('reply 1', 'post "/x" (it: Kept) for me'), "7:1: a secret does not come from outside, and `Kept.key` is one: ask for a text, and keep `secret(…)` of it"],
+  [kept('reply matches("x", kept(1).key)'), "8:9: `matches` tells whether a password is right, so say first how often one may try: `allow 10 per 15m by email on password`"],
+  [kept('allow 3 per 1h by id on id  reply matches("x", kept(1).key)'), ""],
   [by('allow 3 per 1h by me.id on id  allow 1 per 1m by id on id else "Later."  reply 1'), ""],
   [from('allow 3 per 1h by id on id  reply 1'), ""],
   [by('allow 3 per 1h by id on it  reply 1'), "6:27: what is asked has no `it`; did you mean id?"],
