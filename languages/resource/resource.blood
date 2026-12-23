@@ -47,7 +47,7 @@ pub const WORDS: str = """
     // Makes a new one, changes one or removes one, which whoever serves the resource wants to know.
     call add = name:name [params:params ["->" result:type] from what:expr [path:text]]
     call change = name:name [params:params ["->" result:type] from what:expr [path:text]]
-    call remove = name:name [params:params from what:expr [path:text]]
+    call delete = name:name [params:params from what:expr [path:text]]
     """
 
 /// What a resource is to a file that imports it, beside its functions: a piece of this role. Its one param is what it is
@@ -132,7 +132,7 @@ fn read(mut p: bs.code.Code) -> Vec<Call> fails { bs.Problem } {
         for i in 0..count {
             let call = p.tree.ids[first + i]
             let word = p.word(call)
-            if bs.code.listed(" add change remove ", word) && marks.any({ m => m.starts_with("$word ") }) { fail bs.code.wrong(p.tree.nodes[call].word.a, "a resource has one `$word`: another way to do it is a `do`") }
+            if bs.code.listed(" add change delete ", word) && marks.any({ m => m.starts_with("$word ") }) { fail bs.code.wrong(p.tree.nodes[call].word.a, "a resource has one `$word`: another way to do it is a `do`") }
             let .Name(x) = p.slot(call, 0) else { continue }
             if p.slot(call, 1) is .Missing { as_it_is(mut p, x, word)? } else { out.push(read_call(mut p, call, here, sources)?) }
             marks.push("$word ${p.tree.text(x)}")
@@ -166,8 +166,8 @@ fn read_call(mut p: bs.code.Code, n: u64, here: Source, sources: Vec<Source>) ->
     let at = p.tree.nodes[n].word.a
     let .Name(s) = p.slot(n, 0) else { fail bs.code.wrong(at, "this has no name") }
     let .Params { first, count } = p.slot(n, 1) else { fail bs.code.wrong(at, "this takes nothing") }
-    // A `remove` has nothing to give, so it has no slot for a result.
-    let k: u64 = if word == "remove" { 2 } else { 3 }
+    // A `delete` has nothing to give, so it has no slot for a result.
+    let k: u64 = if word == "delete" { 2 } else { 3 }
     let params = p.fields_of(first, count)?
     let gives = k == 3 && p.slot(n, 2) is .Type(_)
     let result = if k == 3 && p.slot(n, 2) is .Type(t) { p.type_of(t)? } else { bs.code.BOOL }
@@ -282,9 +282,13 @@ fn under(p: bs.code.Code, e: u64) -> Vec<u64> {
         out.push(x)
         match p.tree.exps[x].ex {
             .Call { first, count } => for i in 0..count { left.push(p.tree.ids[first + i]) },
-            .Say { first, count } => for i in 0..count { left.push(p.tree.ids[first + i]) },
+            .Say { first, count } | .List { first, count } => for i in 0..count { left.push(p.tree.ids[first + i]) },
             .Make { first, count } => for i in 0..count { left.push(p.tree.attrs[first + i].value) },
-            .Field { of, .. } | .Reach { of, .. } | .Not(of) | .Minus(of) | .Do(of) => left.push(of),
+            .Field { of, .. } | .Reach { of, .. } | .Not(of) | .Minus(of) | .Do(of) | .Named { of, .. } => left.push(of),
+            .Where { of, holds } => {
+                left.push(of)
+                left.push(holds)
+            }
             .Two { a, b, .. } => {
                 left.push(a)
                 left.push(b)
@@ -355,7 +359,7 @@ fn asked(p: bs.code.Code, far: Source, by: str, path: u64, f: bs.code.Func, s: b
         if !(p.tree.exps[x].ex is .Name) { fail bs.code.wrong(from, "a path holds names, as in \"/orders/{id}\"") }
         let name = p.tree.text(p.tree.exps[x].at)
         let .Some(i) = f.params.find_index({ y => y.name == name }) else { fail bs.code.wrong(from, "`${f.name}` takes no `$name`${bs.near(name, [y.name.clone() for y in f.params])}") }
-        if f.params[i].ty != bs.code.TEXT && f.params[i].ty != bs.code.INT && !p.dated(f.params[i].ty) { fail bs.code.wrong(from, "a path has a text or an int in it, and `$name` is ${p.ty_name(f.params[i].ty)}") }
+        if !p.is_text(f.params[i].ty) && f.params[i].ty != bs.code.INT && !p.dated(f.params[i].ty) { fail bs.code.wrong(from, "a path has a text or an int in it, and `$name` is ${p.ty_name(f.params[i].ty)}") }
         names.push(i)
     }
     if !parts[0].starts_with("/") || parts.any({ x => x.contains("?") }) { fail bs.code.wrong(here, "a path starts with `/` and has no `?`: what the path has no place for goes after one by itself") }

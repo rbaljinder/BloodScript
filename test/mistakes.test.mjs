@@ -68,7 +68,7 @@ component List(cars: [Car]) {
     said(
       dir,
       'shop.model.bs',
-      'table Car {\n  make: text\n  price: intt\n}\n\nquery cars(brand: text) -> [Car] { from Car  where make == brnd }\nquery count_of() -> int { from Car  count }\nchange sell(which: int) -> bool { remove Car where id == wich }\n',
+      'table Car {\n  make: text\n  price: intt\n}\n\nquery cars(brand: text) -> [Car] { from Car  where make == brnd }\nquery count_of() -> int { from Car  count }\nchange sell(which: int) -> bool { delete Car where id == wich }\n',
     ),
     [
       '3: there is no type `intt`; did you mean int?',

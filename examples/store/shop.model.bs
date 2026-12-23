@@ -21,7 +21,7 @@ query people() -> [Person] { from Person }
 query products(like: text, under: int?, page: int) -> [Item] {
   from Product
   where has(name, like)
-  where under ? price < under : true
+  where price < under if under
   sort price
   skip (page - 1) * 20
   limit 20
@@ -31,7 +31,7 @@ query product(sku: text) -> Product? { from Product  where Product.sku == sku }
 query orders(who: int, only: text?) -> [Brief] {
   from Order
   where by.id == who
-  where only ? state == only : true
+  where state == only if only
   sort id down
   limit 50
 }

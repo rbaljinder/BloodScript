@@ -10,7 +10,7 @@ table Job {
   bike: Bike
   fault: text
   urgent: bool = false
-  state: text = "new" indexed      // new, quoted, agreed, declined or done
+  state: "new" | "quoted" | "agreed" | "declined" | "done" = "new" indexed
   labour: int = 0
   taken_off: int = 0
   reason: text = ""
@@ -29,7 +29,7 @@ type Owner { id: int  name: text  phone: text }
 type Ridden { what: text  customer: Owner }
 type Piece { sku: text  name: text }
 type Used { id: int  count: int  cost: int  part: Piece }
-type Card { id: int  fault: text  urgent: bool  state: text  labour: int  taken_off: int  reason: text  paid: bool
+type Card { id: int  fault: text  urgent: bool  state: Job.state  labour: int  taken_off: int  reason: text  paid: bool
   bike: Ridden  lines: [Used] }
 
 query person(id: int) -> Person? { from Person  where Person.id == id }
@@ -42,7 +42,7 @@ query parts_cost(which: int) -> int { from Line  where job.id == which  sum cost
 query visits(who: int) -> int { from Job  where bike.customer.id == who && state == "done"  count }
 
 // What is still to do, the urgent first, or all in one state when that is asked.
-query board(only: text?) -> [Card] {
+query board(only: Job.state?) -> [Card] {
   from Job
   where only ? state == only : state != "done" && state != "declined"
   sort urgent down
@@ -71,7 +71,16 @@ change use_part(job: int, piece: int, count: int, each: int) -> bool {
 change quote(id: int, labour: int, taken_off: int, reason: text) -> bool {
   update Job { state = "quoted"  labour = labour  taken_off = taken_off  reason = reason } where Job.id == id && state == "new"
 }
-change answered(id: int, says: text) -> bool { update Job { state = says } where Job.id == id && state == "quoted" }
+
+// What was taken for one that is declined goes back on the shelf.
+change answered(id: int, says: "agreed" | "declined") -> bool {
+  update Job { state = says } where Job.id == id && state == "quoted" else stop
+  let job = card(id)
+  if job && says == "declined" {
+    each x in job.lines { update Part { left = left + x.count } where Part.sku == x.part.sku }
+  }
+}
+
 change finish(id: int) -> bool { update Job { state = "done" } where Job.id == id && state == "agreed" }
 
 change sell(sku: text, name: text, price: int) -> int { add Part { sku = sku  name = name  price = price } }

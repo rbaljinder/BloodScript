@@ -4,7 +4,7 @@ import "shop.model.bs"
 import "judge.rules.bs"
 import "site.page.bs"
 
-page "/bench" "The bench" (only: text?) for me -> Bench me=me jobs=board(only) only=only
+page "/bench" "The bench" (only: Job.state?) for me -> Bench me=me jobs=board(only) only=only
 page "/parts" "Parts"                   for me -> Parts me=me parts=parts()
 
 page "/jobs/{id}" "{job.bike.what}" (id: int) for me given job = card(id) -> Work me=me job=job parts=parts()
@@ -32,8 +32,7 @@ post "/jobs/{id}/quote" (id: int, labour: int) for me {
   go "/bench"
 }
 
-post "/jobs/{id}/answer" (id: int, says: text) for me {
-  check says: says == "agreed" || says == "declined" else "It is agreed or it is declined."
+post "/jobs/{id}/answer" (id: int, says: "agreed" | "declined") for me {
   do answered(id, says)
   go "/jobs/{id}"
 }

@@ -36,11 +36,13 @@ fn Page.js(p: Page, e: u64) -> str {
                 let sides: Vec<str> = [if maybe { "(${p.js(x)} ?? null)" } else { p.js(x) } for x in [a, b]]
                 "(${sides[0]} ${if op == .Eq { "===" } else { "!==" }} ${sides[1]})"
             }
-            .Add | .Sub if p.c.dated(p.c.ty[a]) => "$$moved(${p.js(a)}, ${if op == .Sub { "-" } else { "" }}${p.js_far(b)})",
+            .Add | .Sub if p.c.dated(p.c.ty[a]) => "$$moved(${if p.c.ty[e] == p.c.ty[a] { p.js(a) } else { "`$${${p.js(a)}}T00:00:00.000Z`" }}, ${if op == .Sub { "-" } else { "" }}${p.js_far(b)})",
             _ => "(${p.js(a)} ${op.sign()} ${p.js(b)})",
         },
         .Named { of, .. } => p.js(of),
-        .Gone => "null",
+        .List { first, count } => "[${std.text.join([p.js(p.c.tree.ids[first + i]) for i in 0..count], ", ")}]",
+        .Where { of, .. } => p.js(of),
+        .Gone => if p.c.place[e].is_empty() { "null" } else { js_start(p.c.place[e]) },
         .Make { first, count } => {
             let fields: Vec<str> = []
             for i in 0..count {
@@ -52,18 +54,14 @@ fn Page.js(p: Page, e: u64) -> str {
         .Call { first, count } => {
             let name = p.c.tree.text(x.at)
             let args: Vec<str> = []
-            if p.c.is_std(e) && name == "sum" {
-                let a = p.c.tree.ids[first]
-                if p.c.spread(a) is .Some(x) && p.c.tys[p.c.ty[x.0]] is .List(_) { return "${p.js(x.0)}.reduce((n, x) => n + x.${x.1}, 0)" }
-                return "${p.js(a)}.reduce((n, x) => n + x, 0)"
-            }
+            if p.c.is_std(e) && name == "sum" { return "${p.js_each(p.c.tree.ids[first])}.reduce((n, x) => n + x, 0)" }
+            if p.c.is_std(e) && (name == "len" || name == "count") && !p.c.is_text(p.c.ty[p.c.tree.ids[first]]) { return "${p.js_each(p.c.tree.ids[first])}.length" }
             for i in 0..count { args.push(p.js(p.c.tree.ids[first + i])) }
             if !p.c.is_std(e) { return "${p.js_fn(name)}(${std.text.join(args, ", ")})" }
-            if name == "round" { return "((n) => Math.sign(n) * Math.round(Math.abs(n)) || 0)(${args[0]})" }
+            if name == "round" { return "((n) => Math.sign(n) * Math.min(9007199254740992, Math.round(Math.abs(n))) || 0)(${args[0]})" }
             if name == "min" || name == "max" { return "((a, b) => (a ${if name == "min" { "<" } else { ">" }} b ? a : b))(${args[0]}, ${args[1]})" }
-            if name == "len" && p.c.ty[p.c.tree.ids[first]] == bs.code.TEXT { return "Array.from(${args[0]}).length" }
+            if name == "len" && p.c.is_text(p.c.ty[p.c.tree.ids[first]]) { return "Array.from(${args[0]}).length" }
             if name == "trim" { return "${args[0]}.replace(/^[ \\t\\r\\n]+|[ \\t\\r\\n]+$$/g, '')" }
-            if name == "len" { return "${args[0]}.length" }
             if name == "join" { return "${args[0]}.join(${args[1]})" }
             if name == "fixed" { return "(${args[0]}).toFixed(${args[1]})" }
             if name == "has" { return "${args[0]}.includes(${args[1]})" }
@@ -71,11 +69,37 @@ fn Page.js(p: Page, e: u64) -> str {
             if name == "group" { return "$$group(${args[0]})" }
             if name == "day" && p.c.tree.exps[p.c.tree.ids[first]].ex is .Lit { return args[0].clone() }
             if name == "day" { return "${args[0]}.slice(0, 10)" }
-            if name == "days" || name == "format" { return "$$$name(${args[0]}, ${args[1]})" }
+            if name == "floor" || name == "ceil" { return "(Math.max(-9007199254740992, Math.min(9007199254740992, Math.$name(${args[0]}))) || 0)" }
+            if name == "hour" || name == "minute" { return "Number(${args[0]}.slice(${if name == "hour" { "11, 13" } else { "14, 16" }}))" }
+            if name == "month_start" { return "(${args[0]}.slice(0, 8) + '01')" }
+            if name == "month_end" { return "$$month_end(${args[0]})" }
+            if name == "days" || name == "format" || name == "years" || name == "months" || name == "add_months" { return "$$$name(${args[0]}, ${args[1]})" }
             "${js_name(name)}(${std.text.join(args, ", ")})"
         }
     }
 }
+
+/// A list as `sum`, `len` and `count` go through it: what each in one has, and those for which something holds.
+fn Page.js_each(p: Page, e: u64) -> str {
+    if p.c.spread(e) is .Some(x) { return "${p.js_each(x.0)}.${if p.c.deep(e) { "flatMap" } else { "map" }}((x) => x.${x.1})" }
+    let .Where { of, holds } = p.c.tree.exps[e].ex else { return p.js(e) }
+    let rows = p.c.rows_of(of)
+    let .List(item) = p.c.tys[p.c.ty[rows]] else { return p.js(of) }
+    let .Record(r) = p.c.tys[item] else { return p.js(of) }
+    let names = [if js_name(f.name) == f.name { f.name.clone() } else { "${f.name}: ${js_name(f.name)}" } for f in p.c.records[r].fields]
+    let out = "${p.js_each(rows)}.filter(({ ${std.text.join(names, ", ")} }) => ${p.js_when(holds)})"
+    // What is asked of each comes after, since by then its row is no longer there.
+    let more = ""
+    let at = of
+    while at != rows && p.c.spread(at) is .Some(x) {
+        more = ".map((x) => x.${x.1})$more"
+        at = x.0
+    }
+    "$out$more"
+}
+
+/// A value written out as Blood, for a script.
+fn js_start(s: str) -> str { if s.ends_with(" {}") { "{}" } else if s.starts_with("\"") { s.replace("$$$$", "$$") } else { s.replace("i64", "").replace(".to_f64()", "") } }
 
 /// What a function is called by. Where a value here has its name, by one of its own.
 fn Page.js_fn(p: Page, name: str) -> str { if p.hides(name) { "${name}$$fn" } else { js_name(name) } }
@@ -83,6 +107,7 @@ fn Page.js_fn(p: Page, name: str) -> str { if p.hides(name) { "${name}$$fn" } el
 /// Whether something in this file is called what a function is.
 fn Page.hides(p: Page, name: str) -> bool {
     if p.c.funcs.any({ f => f.params.any({ x => x.name == name }) }) || p.c.pieces.any({ c => c.params.any({ x => x.name == name }) }) { return true }
+    if p.c.tree.exps.any({ x => x.ex is .Where { .. } }) && p.c.records.any({ r => r.fields.any({ x => x.name == name }) }) { return true }
     p.c.tree.nodes.any({ n => bs.code.listed(" each ", p.c.tree.text(n.word)) && [0u64, 1].any({ i => p.c.tree.slots[n.first + i] is .Name(s) && p.c.tree.text(s) == name }) })
 }
 
@@ -229,7 +254,7 @@ pub fn Page.react(p: Page, file: str) -> str {
         let taken: Vec<str> = []
         for x in c.params {
             let local = js_name(x.name)
-            taken.push(if local == x.name { local } else { "${x.name}: $local" })
+            taken.push("${if local == x.name { local.clone() } else { "${x.name}: $local" }}${if x.start.is_empty() { "" } else { " = ${js_start(x.start)}" }}")
         }
         if c.marks.contains("slot") { taken.push("children: $$slot") }
         let from = if taken.is_empty() { "" } else { "{ ${std.text.join(taken, ", ")} }" }
@@ -237,7 +262,7 @@ pub fn Page.react(p: Page, file: str) -> str {
         out.push("\nexport function ${c.name}($from) {\n  return ${js_one(nodes)};\n}\n")
     }
     let said = out[dated..out.len()].clone()
-    if ["$$shown(", "$$format(", "$$days(", "$$moved("].any({ x => said.contains(x) }) { out = "${out[0..dated]}$DATES$said" }
+    if ["$$shown(", "$$format(", "$$days(", "$$moved(", "$$years(", "$$months(", "$$add_months(", "$$month_end("].any({ x => said.contains(x) }) { out = "${out[0..dated]}$DATES$said" }
     out
 }
 
@@ -262,12 +287,24 @@ const DATES: str = """
     const $$format = (x, how) => how.replace(/([A-Za-z])\\1*/g, (part) => $$parts[part]?.(x) ?? part);
     const $$shown = (x) => x && $$format(x, x.length > 10 ? 'D MMM YYYY, HH:mm' : 'D MMM YYYY');
     const $$days = (from, to) => (Date.parse(to) - Date.parse(from)) / 86400000;
+    const $$months = (from, to) => ((a, b) => (b[0] - a[0]) * 12 + b[1] - a[1] - (b[2] < a[2]))(from.split('-').map(Number), to.split('-').map(Number));
+    const $$years = (from, to) => Math.floor($$months(from, to) / 12);
+    const $$add_months = (x, n) => {
+      const [y, m, d] = x.split('-').map(Number);
+      const all = y * 12 + m - 1 + n;
+      if (all < 12) return '0001-01-01';
+      if (all >= 120000) return '9999-12-31';
+      const on = (at, day) => { const t = new Date(0); t.setUTCFullYear(Math.floor(at / 12), at % 12, day); return t; };
+      return on(all, Math.min(d, on(all + 1, 0).getUTCDate())).toISOString().slice(0, 10);
+    };
+    const $$month_end = (x) => { const t = new Date(0); t.setUTCFullYear(+x.slice(0, 4), +x.slice(5, 7), 0); return t.toISOString().slice(0, 10); };
     const $$moved = (x, ms) => new Date(Math.min(253402300799999, Math.max(-62135596800000, Date.parse(x) + ms))).toISOString().slice(0, x.length);
 
     """
 
 
 fn Page.ts(p: Page, t: u64) -> str {
+    if p.c.few_of(t) is .Some(_) { return p.c.ty_name(t) }
     match p.c.tys[t] {
         // A day and a time are as JSON has them, `2026-12-23` and `2026-12-23T16:48:00.000Z`.
         .Text | .Day | .Time => "string",
@@ -288,7 +325,7 @@ fn Page.ts(p: Page, t: u64) -> str {
 
 fn Page.ts_fields(p: Page, fields: Vec<bs.code.Field>) -> str {
     let out = ""
-    for f in fields { out.push("  ${f.name}${if p.c.is_maybe(f.ty) { "?" } else { "" }}: ${p.ts(f.ty)};\n") }
+    for f in fields { out.push("  ${f.name}${if p.c.is_maybe(f.ty) || !f.start.is_empty() { "?" } else { "" }}: ${p.ts(f.ty)};\n") }
     out
 }
 

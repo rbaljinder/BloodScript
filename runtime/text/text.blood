@@ -58,6 +58,12 @@ pub fn num(n: f64) -> str {
     out.to_str() ?? "0"
 }
 
+/// Whether something is in a list.
+pub fn holds<T: Eq>(all: Vec<T>, one: T) -> bool {
+    for x in all { if x == one { return true } }
+    false
+}
+
 /// `n.toFixed(digits)`.
 pub fn fixed(n: f64, digits: u64) -> str {
     if n.is_nan() || n.abs() >= 1e21 { return num(n) }
@@ -71,6 +77,10 @@ pub fn round(n: f64) -> i64 {
     let whole = n.trunc()
     whole.to_i64() + if (n - whole).abs() < 0.5 { 0i64 } else if n < 0.0 { -1i64 } else { 1i64 }
 }
+
+/// The whole number below, and the one above.
+pub fn floor(n: f64) -> i64 { round(std.f64.floor(n)) }
+pub fn ceil(n: f64) -> i64 { round(std.f64.ceil(n)) }
 
 /// How many characters a text has, and not its bytes: `naïve` has five.
 pub fn length(s: str) -> i64 {

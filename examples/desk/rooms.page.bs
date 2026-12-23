@@ -1,9 +1,7 @@
 import "staff.model.bs"
 import "contact.form.bs"
 
-// What somebody typed in one of these, or what is wrong with it.
-type SignNotes { email: text?  password: text? }
-type HireNotes { email: text?  name: text?  password: text? }
+// `typed` is what somebody typed in one of these, and `wrong` what is wrong with it.
 
 component Ask(label: text, name: text, type: text, value: text?, wrong: text?) {
   label {
@@ -15,21 +13,21 @@ component Ask(label: text, name: text, type: text, value: text?, wrong: text?) {
 
 component Thanks() { p { "Thank you. We answer within a day." } }
 
-component SignIn(typed: SignNotes?, wrong: SignNotes?) {
+component SignIn(typed: fields, wrong: fields) {
   form method="post" action="/sign-in" {
     h2 { "Sign in" }
-    Ask label="E-mail" name="email" type="email" value=typed?.email wrong=wrong?.email
-    Ask label="Password" name="password" type="password" wrong=wrong?.password
+    Ask label="E-mail" name="email" type="email" value=typed.email wrong=wrong.email
+    Ask label="Password" name="password" type="password" wrong=wrong.password
     button { "Sign in" }
   }
 }
 
-component Hire(title: text, to: text, typed: HireNotes?, wrong: HireNotes?) {
+component Hire(title: text, to: text, typed: fields, wrong: fields) {
   form method="post" action=to {
     h2 { = title }
-    Ask label="E-mail" name="email" type="email" value=typed?.email wrong=wrong?.email
-    Ask label="Name" name="name" type="text" value=typed?.name wrong=wrong?.name
-    Ask label="Password" name="password" type="password" wrong=wrong?.password
+    Ask label="E-mail" name="email" type="email" value=typed.email wrong=wrong.email
+    Ask label="Name" name="name" type="text" value=typed.name wrong=wrong.name
+    Ask label="Password" name="password" type="password" wrong=wrong.password
     button { "Add" }
   }
 }
@@ -45,7 +43,7 @@ component Room(me: Person) {
 
 component Inbox(me: Person, rows: [Contact]) { Room me=me { ContactList rows=rows } }
 
-component People(me: Person, rows: [Person], typed: HireNotes?, wrong: HireNotes?) {
+component People(me: Person, rows: [Person], typed: fields, wrong: fields) {
   Room me=me {
     ul { each one in rows by one.id { li { = one.name  if one.lead { " (lead)" } } } }
     Hire title="Add somebody" to="/people" typed=typed wrong=wrong

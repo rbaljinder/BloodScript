@@ -493,6 +493,13 @@ priv fn Tree.write(t: Tree, lang: Language, bits: Vec<Bit>, nodes: Vec<u64>, mut
                     if w.code.is_some() { w.add(bs.code.blood_name(t.text(x.name)), x.name.a, of.at) } else { w.keep(t, x.name.a, x.name.b) }
                     w.add(": ", here, of.at)
                     t.write_type(x.of, x.name.a, of.at, mut w)
+                    if x.start is .Some(e) {
+                        w.add(" = ", here, of.at)
+                        if w.code is .Some(c) {
+                            let said = try c.unchecked(e, false)
+                            w.spell(said, t.exps[e].at.a, of.at)
+                        } else { t.write_exp(e, of.at, mut w) }
+                    }
                 },
                 .Attrs { first, count } => for i in 0..count {
                     let x = t.attrs[first + i]
@@ -576,6 +583,10 @@ priv fn Tree.write_type(t: Tree, y: u64, here: u64, by: u64, mut w: Written) {
         .Maybe(of) => {
             t.write_type(of, here, by, mut w)
             w.add("?", here, by)
+        }
+        .Among { first, count } => for i in 0..count {
+            if i > 0 { w.add(" | ", here, by) }
+            t.write_exp(t.ids[first + i], by, mut w)
         }
     }
 }
@@ -673,10 +684,23 @@ pub fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
             }
             w.add(")", a, by)
         }
+        .List { first, count } => {
+            w.add("[", a, by)
+            for i in 0..count {
+                if i > 0 { w.add(", ", a, by) }
+                t.write_exp(t.ids[first + i], by, mut w)
+            }
+            w.add("]", a, by)
+        }
         .Named { name, of } => {
             w.keep(t, name.a, name.b)
             w.add(" = ", a, by)
             t.write_exp(of, by, mut w)
+        }
+        .Where { of, holds } => {
+            t.write_exp(of, by, mut w)
+            w.add(" where ", a, by)
+            t.write_exp(holds, by, mut w)
         }
         .Gone => {}
         .Make { first, count } => {

@@ -10,12 +10,13 @@ component Piece(name: text, now: text) {
   li { h3 { = name } p { slot } p class="now" { = now } }
 }
 
-component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], hook: [Line], api: [Line], size: text) {
+component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], table: [Line], why: [Answer], gaps: [Slip], hook: [Line], api: [Line], size: text) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { ScriptName }
       a href="#files" { "Languages" }
       a href="#app" { "An API" }
+      a href="#decide" { "Decisions" }
       a href="#slips" { "Mistakes" }
       a href="#own" { "Your own" }
       a href="#inside" { "Inside" }
@@ -71,6 +72,18 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
         li { b { "A " code { "get" } " changes nothing." } " Have one call a change, and that does not compile either." }
       }
       p class="under" { "The words are Bloodwork’s, a small framework over these languages. " a href="bloodwork.html#payment" { "Follow one payment through this shop" } ", from the call to the bank and the receipt." }
+    }
+
+    section id="decide" class="slips" {
+      div class="lead" {
+        h2 { "A decision, as the table it is" }
+        p { "Each column asks about one thing, and the first row that holds answers. A page, a flow, a call and other rules use it as a function. Where a question comes before the others, or one decision goes by another, the same word takes " code { "when … then" } " and " code { "let" } " in place of rows." }
+      }
+      Code lines=table label="A decision table, judge.rules.bs"
+      h3 class="asked" { "It says why" }
+      Answers answers=why
+      h3 class="asked" { "Every case has an answer, and every row can give one" }
+      Slips slips=gaps
     }
 
     section id="slips" class="slips" {

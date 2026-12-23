@@ -27,13 +27,15 @@ export const props = (r) => ({
   b: r.chance(2),
   mt: r.pick([undefined, null, ...WORDS]),
   mn: r.pick([undefined, null, 0, 7]),
-  list: Array.from({ length: r.upTo(4) }, () => ({ name: r.pick(WORDS), size: r.upTo(3), note: r.pick([undefined, null, 'n', '']) })),
+  list: Array.from({ length: r.upTo(4) }, () => ({ name: r.pick(WORDS), size: r.upTo(3), note: r.pick([undefined, null, 'n', '']), kin: Array.from({ length: r.upTo(3) }, () => ({ age: r.upTo(5) - 2, on: r.chance(2) })) })),
   words: Array.from({ length: r.upTo(4) }, () => r.pick(WORDS)),
   d: r.pick(DAYS),
   ts: r.pick(TIMES),
   md: r.pick([undefined, null, ...DAYS]),
   mat: r.pick([undefined, null, ...TIMES]),
-  mi: r.pick([undefined, null, { name: r.pick(WORDS), size: r.upTo(3), note: r.pick([undefined, null, 'n', '']) }]),
+  mi: r.pick([undefined, null, { name: r.pick(WORDS), size: r.upTo(3), note: r.pick([undefined, null, 'n', '']), kin: [] }]),
+  few: r.pick(['s', 'l']),
+  typed: r.pick([{}, { a: r.pick(WORDS) }, { a: 'x', c: r.pick([null, ...WORDS]) }]),
 });
 
 const quote = (s) => `"${s.replace(/[\\"{]/g, '\\$&').replace(/\n/g, '\\n')}"`;
@@ -59,20 +61,21 @@ export function page(seed, count) {
       () => r.pick(['said(t)', 'said(t, n=n)', 'said(of=t, m=mt)', 'said(t, m=t, n=mn)']),
       () => 'trim(t)',
       () => '(mi && mi.note ? mi.note : t)',
-      () => r.pick(['"{d}"', '"{ts}{t}"', '"{(md ?? d)}"']),
+      () => r.pick(['"{d}"', '"{ts}{t}"', '"{(md ?? d)}"', '"{(d + 90m)}"', '"{add_months(d, n)}"', '"{month_end(add_months(d, n))}"', '"{month_start(day(ts))} {month_end(d)}"', 'join([t, "-", "{n}"], "/")', '"{add_months(d, n * 11)}"']),
+      () => r.pick(['few', '(few == "s" ? t : few)', '(typed.a ?? few)', '(typed.b ?? t)', '"{(typed.c ?? "no")}"']),
       () => `format(${r.pick(['d', 'ts', 'day(ts) - 400d'])}, ${r.pick(['"dddd D MMMM YYYY"', '"ddd DD.MM, MMM"', '"YYYY-MM-DDT"'])})`,
       () => 'format(ts + 90s, "HH:mm:ss, D")',
       () => (d > 0 ? `(${bool(d - 1, item)} ? ${text(d - 1, item)} : ${text(d - 1, item)})` : 't'),
     ])();
-  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))', 'round(n * 2.5)', 'round(-n / 2)', 'min(n, 2)', 'max(len(t), n)', '(mn && mn > 3 ? 1 : 2)', 'sum(list.size)']);
+  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))', 'round(n * 2.5)', 'round(f)', 'floor(f)', 'ceil(-f)', 'round(-n / 2)', 'min(n, 2)', 'max(len(t), n)', '(mn && mn > 3 ? 1 : 2)', 'sum(list.size)', 'count(list where size > 1)', 'sum(list.size where note && size < 2)', 'sum(list.kin.age)', 'count(list.kin where on)', 'sum(list.kin.age where age > 0 || on)', 'len(list.kin)', 'count(list)', 'floor(f / 1000)', 'ceil(n * 0.3)', 'hour(ts)', 'minute(ts)', 'years(d, day(ts))', 'months(d, day(ts))', 'more(n)', 'more(n, by=3)', 'add(n)', 'add(n, all=false)', 'len([n, 3])', 'sum([n, 2, len(t)])', 'count([t])']);
   const number = () => r.pick(['f', '2.5', 'n / 2', 'f + n', '-f', '(mn ?? 1)', 'max(f, n)', 'min(2.5, f)']);
   const bool = (d, item) =>
     r.pick([
       () => 'b',
       () => 'true',
-      () => r.pick(['d < day(ts)', 'd + 7d >= (md ?? d)', 'ts - 30m == ts', 'day("2024-02-29") == d', '!md', 'ts + n * 90m > ts', 'd - n * 7d < d', 'max(d, day(ts)) == d']),
+      () => r.pick(['d < day(ts)', 'd + 7d >= (md ?? d)', 'ts - 30m == ts', 'day("2024-02-29") == d', '!md', 'ts + n * 90m > ts', 'd - n * 7d < d', 'max(d, day(ts)) == d', 'd + 7h < ts', 'add_months(d, 1) > day(ts)', 'has([d, day(ts)], month_start(d))', 'has([few, "l"], "s")', 'few == "s"', 'few != "l"']),
       () => r.pick(['mt == t', 't != mt', 'mt == mi?.note', 'mn == n', 'mn != 7', 'md == d', 'mat != ts', 'mi?.size == 1']),
-      () => r.pick(['(mt && len(mt) > 1 || false)', '(mi && mi.note && mi.note == t || false)', '(!mt || mt == t)', '(!md || !mn || mn > 1 && md > d)']),
+      () => r.pick(['(mt && len(mt) > 1 || false)', '(mi && mi.note && mi.note == t || false)', '(!mt || mt == t)', '(!md || !mn || mn > 1 && md > d)', 'has(words, t)', 'has([t, "a"], (mt ?? "a"))', 'has([n, 2, 0], n % 3)', 'has([f, n], n)']),
       () => `${int(item)} > ${int(item)}`,
       () => `${number()} <= ${int(item)}`,
       () => `t ${r.pick(['==', '!='])} ${text(0, item)}`,
@@ -166,15 +169,19 @@ export function page(seed, count) {
       () => `if mt && len(mt) > 1 && mn { = mt = mn }`,
       () => `each it, at in list by "{at}" {\n${nodes(d - 1, true)}\n}`,
       () => `each word in words { = word }`,
+      () => `each one in ${r.pick(['[t, "z"]', '[mt, t]', '[n, 2.5]', '[d]'])} { = one }`,
       () =>
         `Frame label=${text(0, item)}${r.chance(2) ? ` tone=${r.pick(['mt', 't'])}` : ''}${r.chance(4) ? '' : ` {\n${nodes(d - 1, item)}\n}`}`,
       () => `Bare n=${r.pick(['n', 'f', '2'])}`,
     ])();
   };
   const TAKES =
-    't: text, u: text, n: int, f: number, b: bool, mt: text?, mn: int?, list: [Item], words: [text], mi: Item?, d: day, ts: time, md: day?, mat: time?';
-  return `type Item { name: text  size: int  note: text? }
+    't: text, u: text, n: int, f: number, b: bool, mt: text?, mn: int?, list: [Item], words: [text], mi: Item?, d: day, ts: time, md: day?, mat: time?, few: "s" | "l", typed: fields';
+  return `type Kin { age: int  on: bool }
+type Item { name: text  size: int  note: text?  kin: [Kin] }
 fn said(of: text, n: int?, m: text?) -> text = "{of}{(n ?? 7)}{(m ?? "none")}"
+fn more(n: int, by: int = 2) -> int = n * by
+fn add(n: int, all: bool = true, by: text = "$x i64", much: number = 2, less: int = -1) -> int = all ? n + len(by) + less : n
 fn twice(of: text) -> text = "{of}{of}"
 component Frame(label: text, tone: text?) { = label
   slot

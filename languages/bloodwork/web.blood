@@ -343,6 +343,7 @@ fn Routes.route(mut p: Routes, n: u64) fails { bs.Problem } {
             r.message = "asked_"
             // With a path of its own it is taken to be written elsewhere, and this one is written nowhere: each field is a name.
             let fields = p.f.c.fields_of(a, c)?
+            for i in 0..c { if fields[i].ty == bs.code.BOOL && fields[i].start == "true" { fail bs.code.wrong(p.f.c.tree.params[a + i].name.a, "a box that is not ticked sends nothing, so a bool that is not given is false: ask it the other way round") } }
             if p.f.c.slot(x, 3) is .Set {
                 fields = [f.clone() for f in fields if r.at.contains("{${f.name}}")]
                 if fields.is_empty() {
@@ -529,13 +530,14 @@ fn Routes.changes(p: Routes, e: u64) -> bool {
             for i in 0..count { if p.changes(p.f.c.tree.ids[first + i]) { return true } }
             false
         }
-        .Say { first, count } => {
+        .Say { first, count } | .List { first, count } => {
             for i in 0..count { if p.changes(p.f.c.tree.ids[first + i]) { return true } }
             false
         }
         .Two { a, b, .. } => p.changes(a) || p.changes(b),
         .Pick { when, yes, no } => p.changes(when) || p.changes(yes) || p.changes(no),
-        .Not(a) | .Minus(a) | .Do(a) => p.changes(a),
+        .Not(a) | .Minus(a) | .Do(a) | .Named { of: a, .. } => p.changes(a),
+        .Where { of, holds } => p.changes(of) || p.changes(holds),
         .Field { of, .. } | .Reach { of, .. } => p.changes(of),
         _ => false,
     }
@@ -590,12 +592,12 @@ fn Routes.shown_again(p: Routes, name: str, at: u64, given: bs.Value, scope: Vec
         let asked: Vec<str> = [g.name.clone() for g in p.f.c.records[r].fields if !mine.contains(g.name)]
         if p.f.c.pieces[i].params.find({ x => x.name == said }) is .Some(x) {
             if p.f.c.tys[p.f.c.base(x.ty)] is .Record(w) && p.f.c.records[w].fields.find({ f => !p.f.c.records[r].fields.any({ g => g.name == f.name }) && (!p.f.c.is_maybe(f.ty) || !bs.near(f.name, asked).is_empty()) }) is .Some(f) {
-                fail bs.code.wrong(at, "`$name` takes `$said: ${p.f.c.ty_name(x.ty)}`, which has `${f.name}`, and that is not asked here${bs.near(f.name, asked)}")
+                fail bs.code.wrong(at, "`$name` ${if p.f.c.records[w].open { "draws `$said.${f.name}`" } else { "takes `$said: ${p.f.c.ty_name(x.ty)}`, which has `${f.name}`" }}, and that is not asked here${bs.near(f.name, asked)}")
             }
             continue
         }
-        let fields: Vec<str> = ["${f.name}: text?" for f in p.f.c.records[r].fields]
-        fail bs.code.wrong(at, "when something is wrong `$name` is shown again, with what was typed and what is wrong with it: have it take `typed: ${name}Said?, wrong: ${name}Said?`, with `type ${name}Said { ${std.text.join(fields, "  ")} }`")
+        let first_ = p.f.c.records[r].fields[0].name.clone()
+        fail bs.code.wrong(at, "when something is wrong `$name` is shown again, with what was typed and what is wrong with it: have it take `typed: fields, wrong: fields`, and draw `typed.${first_}` and `wrong.${first_}`")
     }
 }
 
@@ -632,7 +634,6 @@ fn Routes.answers(mut p: Routes, n: u64, scope: Vec<bs.code.Local>) fails { bs.P
     let .Name(s) = p.f.c.slot(n, 0) else { return }
     p.shown_again(p.f.c.tree.text(s), s.a, p.f.c.slot(n, 1), scope)?
     p.f.c.check_given(ANSWERS, p.f.c.tree.text(s), s.a, p.f.c.slot(n, 1), scope)?
-    if p.f.c.piece(ANSWERS, p.f.c.tree.text(s)) is .Some(c) && p.f.c.pieces[c].marks.contains("slot") { fail bs.code.wrong(s.a, "${p.f.c.tree.text(s)} draws what it is given in a `slot`, so it goes in a page, not in an answer") }
     if p.f.c.slot(n, 2) is .Exp(e) {
         p.f.c.check(e, scope)?
         p.f.c.fits(e, bs.code.TEXT)?
@@ -815,7 +816,7 @@ fn Routes.write_answer(p: Routes, mut w: Steps, n: u64, pad: str) {
     let props: Vec<str> = []
     for x in p.f.c.pieces[c].params {
         if p.f.c.unseen(x.ty) { continue }
-        let said = ".None"
+        let said = if x.start.is_empty() { ".None" } else { x.start.clone() }
         for i in 0..count {
             let a = p.f.c.tree.attrs[first + i]
             if p.f.c.tree.text(a.name) == x.name { said = p.f.c.give(a.value, x.ty, .Kept) }
@@ -830,8 +831,8 @@ fn Routes.write_answer(p: Routes, mut w: Steps, n: u64, pad: str) {
 /// How a field of what is asked is read, as a value of its type.
 fn Routes.read_field(p: Routes, f: bs.code.Field) -> str {
     let of = p.f.c.base(f.ty)
-    let how = if of == bs.code.INT { "int(\"${f.name}\")?" } else if of == bs.code.NUM { "num(\"${f.name}\")?" } else if of == bs.code.BOOL { "bool(\"${f.name}\")" } else if of == bs.code.TEXT { "text(\"${f.name}\")" } else if p.f.c.dated(of) { "spelled<${p.f.c.blood_ty(of)}>(\"${f.name}\", \"${if of == bs.code.DAY { "a day, as 2026-12-23" } else { "a time, as 2026-12-23T16:48Z" }}\")?" } else { "json<${p.f.c.blood_ty(of)}>(\"${f.name}\")?" }
-    if p.f.c.is_maybe(f.ty) { "ask_.$how" } else { "bs.web.there(ask_.$how, \"${f.name}\")?" }
+    let how = if of == bs.code.INT { "int(\"${f.name}\")?" } else if of == bs.code.NUM { "num(\"${f.name}\")?" } else if of == bs.code.BOOL { "bool(\"${f.name}\")" } else if p.f.c.few_of(of) is .Some(all) { "one_of(\"${f.name}\", [${std.text.join([bs.code.text_literal(x) for x in all], ", ")}])?" } else if p.f.c.is_text(of) { "text(\"${f.name}\")" } else if p.f.c.dated(of) { "spelled<${p.f.c.blood_ty(of)}>(\"${f.name}\", \"${if of == bs.code.DAY { "a day, as 2026-12-23" } else { "a time, as 2026-12-23T16:48Z" }}\")?" } else { "json<${p.f.c.blood_ty(of)}>(\"${f.name}\")?" }
+    if p.f.c.is_maybe(f.ty) { "ask_.$how" } else if !f.start.is_empty() { "(if ask_.$how is .Some(given_) { given_.clone() } else { ${f.start} })" } else { "bs.web.there(ask_.$how, \"${f.name}\")?" }
 }
 
 fn Routes.blood(p: Routes, space: str, file: str) -> str {

@@ -34,28 +34,28 @@ const RULES = [
   ],
   ['rules a(n: int) -> int {\n  let n = 1\n  otherwise n\n}', '2:7: `n` is already something here'],
   ['rules a(n: int) -> int {\n  otherwise 1\n  let m = 1\n}', '3:3: nothing is reached after `otherwise`'],
-  ['table a(n: int, c: text) -> int {\n  | < 5 | _ | 1\n  | _ | "IN" | 2\n  | _ | _ | 3\n}', ''],
-  ['table a(n: int, c: text) -> int {\n  | < 5 | _ | 1\n  | 1..3 | "IN" | 2\n  | _ | _ | 3\n}', '3:3: this row is never reached: whatever it holds for, one above it has answered'],
-  ['table a(n: int) -> int {\n  | 3..3 | 2\n  | _ | 3\n}', '2:3: this row never holds, whatever is asked'],
+  ['rules a(n: int, c: text) -> int {\n  | < 5 | _ | 1\n  | _ | "IN" | 2\n  | _ | _ | 3\n}', ''],
+  ['rules a(n: int, c: text) -> int {\n  | < 5 | _ | 1\n  | 1..3 | "IN" | 2\n  | _ | _ | 3\n}', '3:3: this row is never reached: whatever it holds for, one above it has answered'],
+  ['rules a(n: int) -> int {\n  | 3..3 | 2\n  | _ | 3\n}', '2:3: this row never holds, whatever is asked'],
   [
-    'table a(n: int, c: text) -> int {\n  | < 5 | _ | 1\n  | _ | "IN", "FR" | 2\n}',
+    'rules a(n: int, c: text) -> int {\n  | < 5 | _ | 1\n  | _ | "IN", "FR" | 2\n}',
     '1:7: `a` has no answer when `n` is 5 and `c` is none of "IN", "FR": add a row for that, or `| _ | _ | …` last',
   ],
-  ['table a(due: day) -> int {\n  | < day("2026-12-24") | 2\n  | > day("2026-12-24") | 3\n}', '1:7: `a` has no answer when `due` is 2026-12-24: add a row for that, or `| _ | …` last'],
-  ['table a(note: text?) -> int {\n  | "x" | 2\n  | != "x" | 3\n}', '1:7: `a` has no answer when `note` is missing: add a row for that, or `| _ | …` last'],
-  ['table a(n: int, most: int) -> int {\n  | < most | _ | 2\n  | >= most | _ | 3\n}', '1:7: `a` may have no answer: say what it is for all the rest, `| _ | _ | …` last'],
+  ['rules a(due: day) -> int {\n  | < day("2026-12-24") | 2\n  | > day("2026-12-24") | 3\n}', '1:7: `a` has no answer when `due` is 2026-12-24: add a row for that, or `| _ | …` last'],
+  ['rules a(note: text?) -> int {\n  | "x" | 2\n  | != "x" | 3\n}', '1:7: `a` has no answer when `note` is missing: add a row for that, or `| _ | …` last'],
+  ['rules a(n: int, most: int) -> int {\n  | < most | _ | 2\n  | >= most | _ | 3\n}', '1:7: `a` may have no answer: say what it is for all the rest, `| _ | _ | …` last'],
   [
-    'table a(c: text) -> int {\n  | len(c) |\n  | > 0 | 2\n}',
+    'rules a(c: text) -> int {\n  | len(c) |\n  | > 0 | 2\n}',
     '1:7: `a` may have no answer when `len(c)` is 0: say what it is for all the rest, `| _ | …` last',
   ],
-  ['table a(n: int) -> int {\n}', '1:7: `a` has no rows: one goes `| > 100 | "IN" | 5`'],
-  ['table a(n: int, c: text) -> int {\n  | _ | 1\n}', '2:3: this row has 1 cell, and `a` looks at 2: n, c'],
-  ['table a(n: int) -> int {\n  | 1 | 2 |\n  | _ | 3\n}', '2:3: this row has no answer: it goes `| … | … | answer`, with no `|` after that'],
-  ['table a(n: int) -> int {\n  | "x" | 2\n  | _ | 3\n}', '2:6: this is text, and what it is set against is int'],
-  ['table a(n: int) -> int {\n  | ! | 2\n  | _ | 3\n}', '2:5: `!` is a cell for what is missing, and `n` never is'],
-  ['table a(n: int) -> int {\n  | n | n |\n  | _ | _ | 3\n}', '2:9: `n` has a column already'],
+  ['rules a(n: int) -> int {\n}', '1:7: `a` has no rows: one goes `| > 100 | "IN" | 5`'],
+  ['rules a(n: int, c: text) -> int {\n  | _ | 1\n}', '2:3: this row has 1 cell, and `a` looks at 2: n, c'],
+  ['rules a(n: int) -> int {\n  | 1 | 2 |\n  | _ | 3\n}', '2:3: this row has no answer: it goes `| … | … | answer`, with no `|` after that'],
+  ['rules a(n: int) -> int {\n  | "x" | 2\n  | _ | 3\n}', '2:6: this is text, and what it is set against is int'],
+  ['rules a(n: int) -> int {\n  | ! | 2\n  | _ | 3\n}', '2:5: `!` is a cell for what is missing, and `n` never is'],
+  ['rules a(n: int) -> int {\n  | n | n |\n  | _ | _ | 3\n}', '2:9: `n` has a column already'],
   [
-    'type P { n: int }\ntable a(p: P) -> int {\n  | 1 | 2\n  | _ | 3\n}',
+    'type P { n: int }\nrules a(p: P) -> int {\n  | 1 | 2\n  | _ | 3\n}',
     '3:5: a cell is held to a text, a number, a bool, a day or a time, and `p` is P: have a first row that says what of it is looked at, as `| p.n |`',
   ],
   ['import "nowhere.rules.bs"', '1:9: there is no nowhere.rules.bs'],
@@ -70,6 +70,14 @@ const SHOP = `table Customer { name: text  orders: [Order] by customer }
 table Order { customer: Customer  payer: Customer?  total: int = 0  note: text? }
 `;
 const MODEL = [
+  ['table T { state: "new" | "new" }', '3:27: "new" is already one of them'],
+  ['table T { state: "new" | done }', '3:26: expected another text, as in `"new" | "paid"`, and there is `done`'],
+  ['table T { state: "new" | "old" = "odd" }', '3:35: "odd" is none of "new" | "old"; did you mean old?'],
+  ['table T { state: "new" | "done" = "new"  left: int }\nquery a() -> [T] { from T  where state == "dne" }', '4:44: "dne" is none of "new" | "done"; did you mean done?'],
+  ['table T { state: "new" | "done" = "new"  left: int }\nchange a(to: text) { update T { state = to } where id == 1 }', '4:41: expected "new" | "done" here, and this may be any text: say what it is one of where it comes from, as `"new" | "done"` and not `text`'],
+  ['table T { state: "new" | "done" = "new"  left: int }\nchange a(done: bool) { update T { state = done ? "done" : "nwe" } where id == 1 }', '4:60: "nwe" is none of "new" | "done"'],
+  ['table T { state: "new" | "done" = "new"  left: int }\ntype A { x: T.stat }', '4:13: `T` has no `stat`; did you mean state?'],
+  ['table T { state: "new" | "done" = "new"  left: int }\ntype A { x: B.y }\ntype B { y: A.x }', '4:13: `B.y` goes round: it is said to be what it is itself'],
   // What is passed in may be called what a column is, where no one could take the one for the other.
   ['query a(id: int) -> [Order] { where Order.id == id  sort Order.total down }', ''],
   ['query a(id: int, total: int) -> [Order] { where id == Order.id && Order.total >= total }', ''],
@@ -77,7 +85,7 @@ const MODEL = [
   ['query a(n: int) -> [Order] { where Order.id == n && Order.total > 1 }', ''],
   ['change a(id: int, note: text, total: int) -> bool { update Order { note = note, total = total } where Order.id == id }', ''],
   ['change a(name: text) -> int { add Customer { name = name } }', ''],
-  ['change a(id: int) { remove Order where Order.id == id }', ''],
+  ['change a(id: int) { delete Order where Order.id == id }', ''],
   ['query a(id: int) -> [Order] { where id == id }', /`id` is a column of Order and what is passed in as well/],
   ['query a(id: int) -> [Order] { where id == 1 }', /`id` is a column of Order and what is passed in as well/],
   ['query a(id: int) -> [Order] { where total == id }', /`id` is a column of Order and what is passed in as well/],
@@ -236,18 +244,18 @@ const ROUTE = [
   [`${IN}page "/x" "X" (id: int) for anyone given it = order(id) { if it.total == 0 { go "/" } } -> In`, ""],
   [`${IN}page "/x" "X" for anyone given 1 + 1 -> In`, "5:32: a condition is a bool or a value that may be missing, and this is int"],
   [`${IN}page "/x" "X" for anyone -> Inn`, "5:29: there is no component `Inn`; did you mean In?"],
-  [`${IN}form "/x" "X" (id: int) for anyone -> Bare { go "/" }`, "5:39: when something is wrong `Bare` is shown again, with what was typed and what is wrong with it: have it take `typed: BareSaid?, wrong: BareSaid?`, with `type BareSaid { id: text? }`"],
+  [`${IN}form "/x" "X" (id: int) for anyone -> Bare { go "/" }`, "5:39: when something is wrong `Bare` is shown again, with what was typed and what is wrong with it: have it take `typed: fields, wrong: fields`, and draw `typed.id` and `wrong.id`"],
   [`${IN}style "/a.css"\nstyle "/b.css"`, "5:1: every page of an app has the same `style`, and these files say two: /a.css and /b.css"],
 ];
 
 test('routes', () => {
   writeFileSync(
     join(dir, 'ok.model.bs'),
-    `${SHOP}change pay(which: int) -> bool { update Order { total = 0 } where id == which }\nchange forget(which: int) { remove Order where id == which }\nquery order(which: int) -> Order? { from Order  where id == which }`,
+    `${SHOP}change pay(which: int) -> bool { update Order { total = 0 } where id == which }\nchange forget(which: int) { delete Order where id == which }\nquery order(which: int) -> Order? { from Order  where id == which }`,
   );
   writeFileSync(
     join(dir, 'in.page.bs'),
-    'type Said { id: text? }\ncomponent In(typed: Said?, wrong: Said?) { p { = wrong?.id ?? "in" } }\ncomponent Bare() { p { "in" } }\n',
+    'component In(typed: fields, wrong: fields) { p { = wrong.id ?? "in" } }\ncomponent Bare() { p { "in" } }\n',
   );
   assert.deepEqual(
     ROUTE.map(([source]) => say('bad.route.bs', source)),

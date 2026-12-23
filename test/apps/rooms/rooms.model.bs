@@ -1,0 +1,82 @@
+// Rooms that are let by the day, and by one at a time.
+table Room { name: text unique  floor: int  price: int  bookings: [Booking] }
+
+table Booking {
+  room: Room
+  day: day
+  who: text
+  cost: int
+  state: "asked" | "sure" | "off" = "asked"
+  unique room, day
+}
+
+table Note { booking: Booking  says: text  about: Room? }
+
+// Conditions with a name, for the database to work out as well.
+fn low(floor: int, price: int) -> bool = floor < 2 || price < 50
+fn cheap(price: int, under: int) -> bool = price < under && low(1, price)
+fn near(on: day, from: day) -> bool = on >= from && on < from + 7d
+fn long(name: text?) -> bool = name ? len(name) > 3 : false
+
+query rooms(under: int?, floors: [int], part: text?) -> [Room] {
+  from Room
+  where price < under if under
+  where has(floors, floor) if len(floors) > 0
+  where has(name, part) if part
+  sort name
+}
+query small(under: int) -> [Room] { from Room  where cheap(price, under) && !has(["cellar", "a\"b"], name)  sort id }
+query room(id: int) -> Room? { from Room  where Room.id == id }
+query on(room: int, day: day) -> int { from Booking  where Booking.room.id == room && Booking.day == day && state != "off"  count }
+query month(on: day) -> [Booking] { from Booking  where day >= month_start(on) && day <= month_end(on)  sort day }
+query ends() -> [End] { from Booking  let first = month_start(day)  let last = month_end(day)  sort id }
+query some(days: [day], states: [Booking.state]) -> int { from Booking  where has(days, day) && has(states, state)  count }
+query soon(from: day) -> int { from Booking  where near(day, from) && long(room.name)  count }
+query notes(id: int) -> [Note] { from Note  where Note.booking.id == id  sort Note.id }
+query about(room: int) -> [Told] { from Note  where about.id == room  let name = about.name ?? "?"  let says = Note.says  sort id }
+type Told { says: text  name: text }
+
+// Some of the rows that point at each, and all of them by another name.
+query plan(from: day, states: [Booking.state]) -> [Plan] {
+  from Room
+  where len(bookings) > 0
+  let next = (bookings where day >= from && has(states, state))
+  let every = bookings
+  sort name down
+}
+type Plan { name: text  next: [Brief]  every: [Brief] }
+type Brief { day: day  who: text }
+type End { first: day  last: day }
+
+// The row is only there once, whoever asks.
+change book(room: int, day: day, who: text) -> int? {
+  let it = room(room)
+  if !it { stop }
+  add Booking as id { room = it.id  day = day  who = who  cost = it.price } else stop
+  add Note { booking = id  says = "{who} asked for {it.name}" }
+}
+
+change settle(id: int, yes: bool, extra: int?) -> bool {
+  if yes {
+    update Booking { state = "sure" } where Booking.id == id && state == "asked" else stop
+    if extra { update Booking { cost = cost + extra } where Booking.id == id }
+    add Note { booking = id  says = "sure"  about = 1 }
+  } else if extra {
+    stop
+  } else {
+    each n in notes(id) { delete Note where Note.id == n.id }
+    update Booking { state = "off" } where Booking.id == id
+  }
+}
+
+// Whether anything was changed, by the way that was taken.
+change tidy(room: int, on: day) -> bool {
+  if on(room, on) == 0 && room > 0 { add Note { booking = 1  says = "nothing on {room}" } }
+}
+
+change move(ids: [int], to: day) -> bool {
+  each id in ids {
+    if has([7, 8], id) { stop }
+    update Booking { day = to + 1d } where Booking.id == id else stop
+  }
+}

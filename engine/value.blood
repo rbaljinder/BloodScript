@@ -84,7 +84,10 @@ pub fn Code.value(p: Code, e: u64, hold: Hold) -> str {
         .Pick { when, yes, no } => "(if ${p.when(when)} { ${p.give(yes, p.ty[e], .Kept)} } else { ${p.give(no, p.ty[e], .Kept)} })",
         .Two { op, a, b } => p.two(e, op, a, b),
         .Named { of, .. } => p.value(of, hold),
-        .Gone => "${p.blood_ty(p.ty[e])}.None",
+        .Where { of, .. } => p.value(of, hold),
+        .List { .. } => p.listed_out(e, p.ty[e]),
+        // What a function says it is then, or that it is missing.
+        .Gone => if p.place[e].is_empty() { "${p.blood_ty(p.ty[e])}.None" } else { p.place[e].clone() },
         .Make { first, count } => {
             let .Record(r) = p.tys[p.ty[e]] else { return "" }
             let fields: Vec<str> = []
@@ -124,7 +127,7 @@ priv fn Code.two(p: Code, e: u64, op: bs.Op, a: u64, b: u64) -> str {
             "(${p.condition_of(a)} || ${if held.is_empty() { p.condition_of(b) } else { "($held && ${p.condition_of(b)})" }})"
         }
         .Else => "(if ${p.value(a, .Lent)} is .Some(some${a}_) { some${a}_${if p.plain(p.ty[e]) { "" } else { ".clone()" }} } else { ${p.give(b, p.ty[e], .Kept)} })",
-        .Add | .Sub if p.dated(p.ty[a]) => "bs.time.moved(${p.value(a, .Lent)}, ${p.later(op, b)})",
+        .Add | .Sub if p.dated(p.ty[a]) => "bs.time.moved(${if p.ty[e] == TIME && p.ty[a] == DAY { "bs.time.timed(${p.value(a, .Lent)})" } else { p.value(a, .Lent) }}, ${p.later(op, b)})",
         _ => {
             let t = if op == .Div || p.ty[a] == NUM || p.ty[b] == NUM { NUM } else if p.is_maybe(p.ty[b]) { p.ty[b] } else { p.ty[a] }
             // Which kind of `Some` this is, Blood does not see from the other side.
@@ -146,13 +149,17 @@ fn blood_day(s: str) -> str { "bs.time.Day { n: ${written_day(s) ?? 0}i64 }" }
 /// A value where `want` is asked for: an int given as a number, a value given as one that may be missing.
 pub fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
     let have = p.ty[e]
-    if have == want { return p.value(e, hold) }
+    if p.tree.exps[e].ex is .List { .. } {
+        let said = p.listed_out(e, p.base(want))
+        return if p.is_maybe(want) { ".Some($said)" } else { said }
+    }
+    if p.within(have, want) || p.is_text(have) && p.is_text(want) { return p.value(e, hold) }
     if want == NUM { return "(${p.value(e, .Lent)}).to_f64()" }
     if p.shaped(have, want) && p.tys[have] is .Record(h) && p.tys[want] is .Record(w) {
         let fields: Vec<str> = []
         for f in p.records[w].fields {
             let name = blood_name(f.name)
-            let same = p.records[h].fields.any({ g => g.name == f.name && g.ty == f.ty })
+            let same = p.records[h].fields.any({ g => g.name == f.name && p.within(g.ty, f.ty) })
             if !p.records[h].fields.any({ g => g.name == f.name }) {
                 fields.push("$name: .None")
                 continue
@@ -162,6 +169,13 @@ pub fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
         return "${p.blood_ty(want)} { ${std.text.join(fields, ", ")} }"
     }
     ".Some(${p.give(e, p.base(want), .Kept)})"
+}
+
+/// A list that is written out, as the kind of list that `want` is.
+fn Code.listed_out(p: Code, e: u64, want: u64) -> str {
+    let .List { first, count } = p.tree.exps[e].ex else { return "" }
+    let .List(of) = p.tys[want] else { return "" }
+    "{ let these${e}_: ${p.blood_ty(want)} = [${std.text.join([p.give(p.tree.ids[first + i], of, .Kept) for i in 0..count], ", ")}]; these${e}_ }"
 }
 
 pub fn Code.as_text(p: Code, e: u64) -> str {
@@ -189,19 +203,41 @@ pub fn Code.bindings(p: Code, e: u64, stop: str, pad: str) -> str {
     std.text.join(["${pad}let .Some(${p.bound[x]}) = ${p.value(x, .Kept)} else { $stop }\n" for x in p.binds(e)], "")
 }
 
+/// The same of a condition that did not hold.
+pub fn Code.bindings_not(p: Code, e: u64, stop: str, pad: str) -> str {
+    std.text.join(["${pad}let .Some(${p.bound[x]}) = ${p.value(x, .Kept)} else { $stop }\n" for x in p.binds(e, true)], "")
+}
+
+/// Goes through a list as `Code.check_each` typed it, doing `inner` for each.
+fn Code.through(p: Code, e: u64, inner: str) -> str {
+    if p.tree.exps[e].ex is .Where { of, holds } { return p.through(of, "if ${p.condition_of(holds)} { $inner }") }
+    if p.spread(e) is .Some(x) { return if p.deep(e) { p.through(x.0, "for one${e}_ in ${p.each_one(x.0)}.${blood_name(x.1)} { $inner }") } else { p.through(x.0, inner) } }
+    "for one${e}_ in ${p.value(e, .Lent)} { $inner }"
+}
+
+/// What each is called in there.
+fn Code.each_one(p: Code, e: u64) -> str {
+    if p.tree.exps[e].ex is .Where { of, .. } { return p.each_one(of) }
+    if p.spread(e) is .Some(x) && !p.deep(e) { "${p.each_one(x.0)}.${blood_name(x.1)}" } else { "one${e}_" }
+}
+
 /// A call of one of the functions every file has.
 fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str {
     let a = p.tree.ids[first + 0]
     if name == "sum" {
-        let (list, each_) = if p.spread(a) is .Some(x) && p.tys[p.ty[x.0]] is .List(_) { (x.0, ".${blood_name(x.1)}") } else { (a, "") }
-        return "{ let sum${e}_: ${p.blood_ty(p.ty[e])} = ${if p.ty[e] == INT { "0" } else { "0.0" }}; for one${e}_ in ${p.value(list, .Lent)} { sum${e}_ += one${e}_$each_ }; sum${e}_ }"
+        return "{ let sum${e}_: ${p.blood_ty(p.ty[e])} = ${if p.ty[e] == INT { "0" } else { "0.0" }}; ${p.through(a, "sum${e}_ += ${p.each_one(a)}")}; sum${e}_ }"
+    }
+    if (name == "len" || name == "count") && !p.is_text(p.ty[a]) && (p.tree.exps[a].ex is .Where { .. } || p.spread(a).is_some()) {
+        return "{ let sum${e}_: i64 = 0; ${p.through(a, "sum${e}_ += 1")}; sum${e}_ }"
     }
     let args: Vec<str> = [p.value(p.tree.ids[first + i], .Lent) for i in 0..count]
+    if name == "has" && p.tys[p.ty[a]] is .List(of) { return "bs.text.holds(${args[0]}, ${p.give(p.tree.ids[first + 1], of, .Kept)})" }
     match name {
-        "len" => if p.ty[a] == TEXT { "bs.text.length(${args[0]})" } else { "${args[0]}.len().to_i64()" },
+        "count" => "${args[0]}.len().to_i64()",
+        "len" => if p.is_text(p.ty[a]) { "bs.text.length(${args[0]})" } else { "${args[0]}.len().to_i64()" },
         "day" if p.tree.exps[a].ex is .Lit => blood_day(p.literal(a)),
         "fixed" => "bs.text.fixed(${p.give(a, NUM, .Lent)}, ${p.tree.text(p.tree.exps[p.tree.ids[first + 1]].at)}u64)",
-        "round" => if p.ty[a] == INT { args[0].clone() } else { "bs.text.round(${args[0]})" },
+        "round" | "floor" | "ceil" => if p.ty[a] == INT { args[0].clone() } else { "bs.text.$name(${args[0]})" },
         "min" | "max" => "{ let (a${e}_, b${e}_) = (${p.give(a, p.ty[e], .Kept)}, ${p.give(p.tree.ids[first + 1], p.ty[e], .Kept)}); if a${e}_ ${if name == "min" { "<" } else { ">" }} b${e}_ { a${e}_ } else { b${e}_ } }",
         "has" => "${args[0]}.contains(${args[1]})",
         "starts" => "${args[0]}.starts_with(${args[1]})",
@@ -235,7 +271,7 @@ pub fn Code.blood_shared(p: Code) -> str {
     for r in p.records {
         if r.hidden || !r.path.is_empty() { continue }
         out.push("\n${p.mark(r.at)}@derive(std.Json)\npub struct ${r.name} {\n")
-        for f in r.fields { out.push(blood_field(f.name, p.blood_ty(f.ty))) }
+        for f in r.fields { out.push(blood_field(f.name, "${p.blood_ty(f.ty)}${if r.open { " = .None" } else { "" }}")) }
         out.push("}\n")
     }
     for f in p.funcs {
@@ -250,12 +286,17 @@ pub fn Code.blood_shared(p: Code) -> str {
 /// A type as it was written, in Blood.
 pub fn Code.type_text(p: Code, id: u64) -> str fails { bs.Problem } {
     match p.tree.types[id] {
+        .Named(s) if p.tree.text(s).contains(".") => match p.part_of(s)? {
+            .Known(t) => p.blood_ty(t),
+            .Written(y) => p.type_text(y)?,
+        },
         .Named(s) => match p.named(s)? {
             .Own(i) if p.owns[i].blood.is_empty() => fail wrong(s.a, "`${p.owns[i].name}` is nothing in Blood"),
             .Own(i) => p.owns[i].blood.clone(),
             .Record(r) => if p.records[r].path.is_empty() { p.records[r].name.clone() } else { p.records[r].path.clone() },
             t => p.blood_ty(p.tys.find_index({ x => x == t }) ?? TEXT),
         },
+        .Among { .. } => "str",
         .List(of) => "Vec<${p.type_text(of)?}>",
         .Maybe(of) => "Option<${p.type_text(of)?}>",
     }
@@ -291,7 +332,7 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
         .Pick { when, yes, no } => "(if ${p.unchecked(when, false)?} { ${p.unchecked(yes, false)?} } else { ${p.unchecked(no, false)?} })",
         .Two { op, a, b } => {
             let left = p.unchecked(a, false)?
-            if (op is .Add | .Sub) && p.far(b) is .Some(f) { return "bs.time.moved($left, ${if f.times is .Some(n) { "bs.time.far(${p.unchecked(n, false)?}, ${if op == .Sub { "-" } else { "" }}${f.ms}i64)" } else { p.later(op, b) }})" }
+            if (op is .Add | .Sub) && p.far(b) is .Some(f) { return "bs.time.moved(${if f.ms % 86400000 == 0 { left.clone() } else { "bs.time.timed($left)" }}, ${if f.times is .Some(n) { "bs.time.far(${p.unchecked(n, false)?}, ${if op == .Sub { "-" } else { "" }}${f.ms}i64)" } else { p.later(op, b) }})" }
             let right = p.unchecked(b, false)?
             if op == .Div { "(bs.text.number($left) / bs.text.number($right))" } else if op == .Else { "($left.clone() ?? $right)" } else { "($left ${op.sign()} $right)" }
         }
@@ -303,15 +344,15 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
                 if count != takes(name) { fail wrong(x.at.a, "`$name` takes ${takes(name)}, and this gives $count") }
                 if name == "day" && p.tree.exps[p.tree.ids[first]].ex is .Lit && written_day(p.literal(p.tree.ids[first])) is .None { fail p.no_day(p.tree.ids[first]) }
                 return match name {
-                    "len" => "bs.text.count(${args[0]})",
+                    "len" | "count" => "bs.text.count(${args[0]})",
                     "fixed" => "bs.text.fixed(bs.text.number(${args[0]}), ${p.tree.text(p.tree.exps[p.tree.ids[first + 1]].at)}u64)",
-                    "round" => "bs.text.round(bs.text.number(${args[0]}))",
+                    "round" | "floor" | "ceil" => "bs.text.$name(bs.text.number(${args[0]}))",
                     "min" | "max" => "{ let (a_, b_) = (${args[0]}, ${args[1]}); if a_ ${if name == "min" { "<" } else { ">" }} b_ { a_ } else { b_ } }",
                     "has" => "${args[0]}.contains(${args[1]})",
                     "starts" => "${args[0]}.starts_with(${args[1]})",
                     "join" => "std.text.join(${args[0]}, ${args[1]})",
                     "day" if p.tree.exps[p.tree.ids[first]].ex is .Lit => blood_day(p.literal(p.tree.ids[first])),
-                    "now" | "today" | "day" | "days" | "format" => "bs.time.$name(${std.text.join(args, ", ")})",
+                    "now" | "today" | "day" | "days" | "format" | "hour" | "minute" | "years" | "months" | "add_months" | "month_start" | "month_end" => "bs.time.$name(${std.text.join(args, ", ")})",
                     _ => "bs.text.$name(${args[0]})",
                 }
             }
@@ -319,6 +360,6 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
             if count != p.funcs[f].params.len() { fail wrong(x.at.a, "`$name` takes ${p.funcs[f].params.len()}, and this gives $count") }
             "${if p.funcs[f].path.is_empty() { blood_name(name) } else { p.funcs[f].path.clone() }}(${std.text.join(args, ", ")})${if p.funcs[f].acts() && !p.funcs[f].sure { "?" } else { "" }}"
         }
-        .Reach { .. } | .Make { .. } | .Named { .. } | .Gone => fail wrong(x.at.a, "this is not written as Blood from here: put it in a `fn` of this file, and call that"),
+        .Reach { .. } | .Make { .. } | .Named { .. } | .Where { .. } | .List { .. } | .Gone => fail wrong(x.at.a, "this is not written as Blood from here: put it in a `fn` of this file, and call that"),
     }
 }

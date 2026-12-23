@@ -42,6 +42,36 @@ pub fn day(t: Time) -> Day { Day { n: held(std.i64.div_floor(t.ms, DAY), FIRST, 
 /// How many days from the one to the other: less than none when the other is before it.
 pub fn days(from: Day, to: Day) -> i64 { to.n - from.n }
 
+/// The first day of the month a day is in, and the last.
+pub fn month_start(d: Day) -> Day { Day { n: first_of(month_of(d)) } }
+pub fn month_end(d: Day) -> Day { Day { n: first_of(month_of(d) + 1) - 1 } }
+priv fn month_of(d: Day) -> i64 { let x = d.date(); x.year.to_i64() * 12 + x.month.to_i64() - 1 }
+
+/// How many whole years, or months, went by from the one to the other, as an age is counted: less than none before it.
+pub fn years(from: Day, to: Day) -> i64 { std.i64.div_floor(months(from, to), 12) }
+pub fn months(from: Day, to: Day) -> i64 {
+    let (a, b) = (from.date(), to.date())
+    (b.year.to_i64() - a.year.to_i64()) * 12 + b.month.to_i64() - a.month.to_i64() - (if b.day < a.day { 1i64 } else { 0i64 })
+}
+
+/// The same day of the month so many months on, or the last of a month that is shorter: a month after 31 January is
+/// 28 February.
+pub fn add_months(d: Day, n: i64) -> Day {
+    let x = d.date()
+    let all = x.year.to_i64() * 12 + x.month.to_i64() - 1 + (if n > 200000 { 200000 } else if n < -200000 { -200000 } else { n })
+    if all < 12 { return Day { n: FIRST } }
+    if all >= 120000 { return Day { n: LAST } }
+    let first = first_of(all)
+    let long = first_of(all + 1) - first
+    Day { n: first + (if x.day.to_i64() > long { long } else { x.day.to_i64() }) - 1 }
+}
+
+/// The day a month begins on, by how many months it is after the year 0.
+fn first_of(all: i64) -> i64 { std.time.days_from_civil(std.time.Date { year: (all / 12).to_i32(), month: std.time.Month((all % 12 + 1).to_u8()), day: 1 }) }
+
+pub fn hour(t: Time) -> i64 { std.i64.rem_floor(t.ms, DAY) / 3600000 }
+pub fn minute(t: Time) -> i64 { std.i64.rem_floor(t.ms, 3600000) / 60000 }
+
 // ── As text ─────────────────────────────────────────────────────────────────
 
 fn wide(n: i64, digits: u64) -> str {
@@ -94,6 +124,8 @@ pub trait Dated {
     fn iso(x: Self) -> str
     /// As a text and a page have it when nothing else is said.
     fn shown(x: Self) -> str
+    /// The time it is, or began.
+    fn timed(x: Self) -> Time
     /// The same, so many milliseconds later.
     fn moved(x: Self, ms: i64) -> Self
 }
@@ -102,6 +134,7 @@ impl Dated for Day {
     fn split(x: Day) -> (Day, i64) { (x, 0) }
     fn iso(x: Day) -> str { std.time.format_date(x.date()) }
     fn shown(x: Day) -> str { spell(x, 0, "D MMM YYYY") }
+    fn timed(x: Day) -> Time { Time { ms: x.n * DAY } }
     fn moved(x: Day, ms: i64) -> Day { Day { n: held(x.n + ms / DAY, FIRST, LAST) } }
 }
 
@@ -112,6 +145,7 @@ impl Dated for Time {
         "${d.iso()}T${spell(d, ms, "HH:mm:ss")}.${wide(ms % 1000, 3)}Z"
     }
     fn shown(x: Time) -> str { format(x, "D MMM YYYY, HH:mm") }
+    fn timed(x: Time) -> Time { x }
     fn moved(x: Time, ms: i64) -> Time { Time { ms: held(x.ms + ms, FIRST * DAY, LAST * DAY + DAY - 1) } }
 }
 
@@ -123,6 +157,7 @@ pub fn far(n: i64, ms: i64) -> i64 {
     (if n > most { most } else if n < -most { -most } else { n }) * ms
 }
 
+pub fn timed<T: Dated>(x: T) -> Time { x.timed() }
 pub fn moved<T: Dated>(x: T, ms: i64) -> T { x.moved(ms) }
 
 /// `format(due, "D MMMM YYYY")`: the letters are parts of it, and whatever else there is stands as it is.

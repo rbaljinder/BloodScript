@@ -9,7 +9,7 @@
 ///     read   past(id: int) -> [Invoice]             GET    /customers/{id}/past
 ///     add    join(name: text) -> int                POST   /customers           201, and the new one
 ///     change rename(id: int, name: text)            PATCH  /customers/{id}      the one, as it is then
-///     remove forget(id: int)                        DELETE /customers/{id}      204
+///     delete forget(id: int)                        DELETE /customers/{id}      204
 ///     do     invite(id: int)                        POST   /customers/{id}/invite
 ///
 /// The list is the first `read` that answers with one, which may tell less of each than the one does. Before anything about
@@ -94,16 +94,16 @@ fn Served.serve(mut s: Served) fails { bs.Problem } {
     for c in calls {
         let (word, f) = c
         let about = s.one.is_some() && s.p.funcs[f].params.any({ x => x.name == s.key })
-        if s.one.is_none() && (word == "change" || word == "remove") { fail bs.code.wrong(of.a, "`$name` has a `$word`, and nothing says which one: `read one(id: int) -> ${if of_ is .Some(x) { s.p.ty_name(x) } else { "Its" }}?`") }
-        if !about && (word == "change" || word == "remove") { fail bs.code.wrong(of.a, "`${s.p.funcs[f].name}` is a `$word`, and does not take the `${s.key}` that one is found by: have it take that, or say it as a `do`") }
+        if s.one.is_none() && (word == "change" || word == "delete") { fail bs.code.wrong(of.a, "`$name` has a `$word`, and nothing says which one: `read one(id: int) -> ${if of_ is .Some(x) { s.p.ty_name(x) } else { "Its" }}?`") }
+        if !about && (word == "change" || word == "delete") { fail bs.code.wrong(of.a, "`${s.p.funcs[f].name}` is a `$word`, and does not take the `${s.key}` that one is found by: have it take that, or say it as a `do`") }
         let whole = !listed && word == "read" && !about && s.p.tys[s.p.funcs[f].result] is .List(x) && s.p.tys[x] is .Record(_)
         if whole { listed = true }
-        let own = whole || s.one == .Some(f) || word == "add" || word == "change" || word == "remove"
+        let own = whole || s.one == .Some(f) || word == "add" || word == "change" || word == "delete"
         let at = "${s.path}${if about { "/{${s.key}}" } else { "" }}${if own { "" } else { "/${s.p.funcs[f].name.replace("_", "-")}" }}"
         let by = match word {
             "read" => "get",
             "change" => "patch",
-            "remove" => "delete",
+            "delete" => "delete",
             _ => "post",
         }
         if s.has(by, at) { continue }
@@ -128,6 +128,9 @@ fn Served.open_to_all(s: Served, f: u64, about: bool) -> Option<str> {
 
 /// Whether this is what a resource has many of, or any type at all when it does not say.
 fn one_of(p: bs.code.Code, ty: u64, of: Option<u64>) -> bool { if of is .Some(x) { ty == x } else { p.tys[ty] is .Record(_) } }
+
+/// What one is when it is not given, as it was written before it was Blood.
+fn started(x: bs.code.Field) -> str { if x.start.is_empty() { "" } else { " = ${if x.start.starts_with("\"") { x.start.replace("$$$$", "$$").replace("{", "\\{") } else { x.start.clone() }}" } }
 
 fn param_of(p: bs.code.Code, f: u64, name: str) -> u64 { if p.funcs[f].params.find({ x => x.name == name }) is .Some(x) { x.ty } else { bs.code.TEXT } }
 
@@ -175,7 +178,7 @@ fn Served.call(mut s: Served, f: u64) {
 }
 
 fn Served.route(mut s: Served, name: str, word: str, f: u64, by: str, at: str, about: bool) {
-    let asks: Vec<str> = ["${x.name}: ${s.p.ty_name(x.ty)}" for x in s.p.funcs[f].params if !s.gives(x.name)]
+    let asks: Vec<str> = ["${x.name}: ${s.p.ty_name(x.ty)}${started(x)}" for x in s.p.funcs[f].params if !s.gives(x.name)]
     s.say("route served_${name}_${s.p.funcs[f].name}${s.node} { from $by \"$at\" ")
     if !asks.is_empty() { s.say("(${std.text.join(asks, ", ")}) ") }
     if s.p.slot(s.node, 2) is .Exp(w) {

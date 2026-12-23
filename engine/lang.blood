@@ -43,9 +43,13 @@ pub enum Ex {
     Minus(u64)
     Two { op: Op, a: u64, b: u64 }
     Pick { when: u64, yes: u64, no: u64 }
+    /// `[a, b]`: the items are in `Tree.ids`.
+    List { first: u64, count: u64 }
     Call { first: u64, count: u64 }
     /// `flat = 3` in a call: what one of its values is, said by name.
     Named { name: Span, of: u64 }
+    /// `orders.total where sent`, in a call: those of a list for which something `holds`.
+    Where { of: u64, holds: u64 }
     /// What a call leaves out, which may be missing.
     Gone
     /// `do pay(id)`: a call that is made for what it changes, wherever its answer is wanted.
@@ -62,13 +66,16 @@ pub enum TypeEx {
     Named(Span)
     List(u64)
     Maybe(u64)
+    /// One of a few texts, `"new" | "paid"`: `count` of `Tree.ids` from `first`.
+    Among { first: u64, count: u64 }
 }
 
 @derive(Copy)
 pub struct Attr { name: Span, value: u64 }
 
 @derive(Copy)
-pub struct Param { name: Span, of: u64 }
+/// `start` is what it is when nothing is given, `= 20`.
+pub struct Param { name: Span, of: u64, start: Option<u64> = .None }
 
 @derive(Copy)
 pub enum Value {
@@ -195,7 +202,15 @@ pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } {
                 out.push(Tok { kind: .Long, at: Span { a, b: i } })
                 continue
             }
-            if i < to && letter(src.byte(i)) { fail Problem { at: a, say: "a name cannot start with a digit" } }
+            if i < to && letter(src.byte(i)) {
+                let end = i
+                while end < to && letter(src.byte(end)) { end += 1 }
+                let unit = src[i..end].clone()
+                let (much, months) = (src[a..i].clone(), " mo mon month months M y yr year years ".contains(" $unit "))
+                if months { fail Problem { at: a, say: "months are not all as long: a day so many later is `add_months(day, ${if unit.starts_with("y") { "$much * 12" } else { much }})`" } }
+                if " w week weeks ms min mins sec secs hr hrs hour hours day days ".contains(" $unit ") { fail Problem { at: a, say: "how long is written in seconds, minutes, hours or days: `30s`, `15m`, `2h`, `7d`" } }
+                fail Problem { at: a, say: "a name cannot start with a digit" }
+            }
             let hour = i + 1 < to && src.byte(i) == ':' && digit(src.byte(i + 1)) || a >= 2 && src.byte(a - 1) == ':' && digit(src.byte(a - 2))
             // `08:30` is a time of day, where a language has one.
             if i - a > 1 && c == '0' && kind == .Int && !hour { fail Problem { at: a, say: "a number has no leading zero" } }
@@ -580,15 +595,29 @@ priv fn Parser.off(p: Parser, lang: Language, say: str) -> Problem {
         let last = p.toks[p.pos - 1]
         let word = p.tree.text(last.at)
         if last.kind == .Word && (word == "not" || word == "NOT" || word == "return" || word == "await") { return Problem { at: last.at.a, say: "there is no `$word` here: ${lang.elsewhere(word)}" } }
-        if p.is("(") && last.kind == .Word && p.pos > 1 && p.tree.text(p.toks[p.pos - 2].at) == "." { return Problem { at: last.at.a, say: "a function stands before what it is given: `$word(…)`" } }
+        if p.is("(") && last.kind == .Word && p.pos > 1 && p.tree.text(p.toks[p.pos - 2].at) == "." {
+            if " contains includes any has some ".contains(" $word ") { return Problem { at: last.at.a, say: "a function stands before what it is given: whether something is in a text or a list is `has(whole, part)`" } }
+            return Problem { at: last.at.a, say: "a function stands before what it is given: `$word(…)`" }
+        }
+        if t.kind == .Word && p.said() == "in" { return Problem { at, say: "whether something is in a list is `has(list, it)`" } }
     }
     if p.is("[") && p.pos > 0 && p.toks[p.pos - 1].kind == .Word && p.touching(p.pos, "[") && p.tree.text(p.toks[p.pos + 1].at) == "]" { return Problem { at, say: "a list is written `[${p.tree.text(p.toks[p.pos - 1].at)}]`" } }
     if t.kind == .Word {
         let word = p.said()
         let ours = lang.elsewhere(word)
-        if !ours.is_empty() { return Problem { at, say: "there is no `$word` here: $ours" } }
+        // It may be somebody's own word as well, `left: int`, and then it is only out of place.
+        if !ours.is_empty() && !p.own_word(word) { return Problem { at, say: "there is no `$word` here: $ours" } }
     }
     Problem { at, say: say.clone() }
+}
+
+/// Whether this source has something that goes by the word, `left: int` or `one.left`.
+priv fn Parser.own_word(p: Parser, word: str) -> bool {
+    for i in 0..p.toks.len() - 1 {
+        if p.toks[i].kind != .Word || p.tree.text(p.toks[i].at) != word { continue }
+        if p.tree.text(p.toks[i + 1].at) == ":" || i > 0 && p.tree.text(p.toks[i - 1].at) == "." { return true }
+    }
+    false
 }
 
 priv fn Parser.want(mut p: Parser, lang: Language, mark: str) fails { Problem } {
@@ -825,7 +854,8 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
             while !p.is(")") {
                 let name = p.name()?
                 p.want(lang, ":")?
-                mine.push(Param { name, of: p.type_ex(lang)? })
+                let of = p.type_ex(lang)?
+                mine.push(Param { name, of, start: if p.take("=") { .Some(p.expr(lang)?) } else { .None } })
                 if !p.take(",") { break }
             }
             p.want(lang, ")")?
@@ -887,8 +917,28 @@ priv fn Parser.type_ex(mut p: Parser, lang: Language) -> u64 fails { Problem } {
     if p.take("[") {
         made = .List(p.type_ex(lang)?)
         p.want(lang, "]")?
+    } else if p.peek().kind == .Text {
+        let each: Vec<u64> = []
+        loop {
+            let t = p.peek()
+            if t.kind != .Text { fail p.off(lang, "expected another text, as in `\"new\" | \"paid\"`, and ${p.found()}") }
+            p.pos += 1
+            let x = p.say(lang, t.at)?
+            if !(p.tree.exps[x].ex is .Lit) || t.at.b - t.at.a < 3 { fail Problem { at: t.at.a, say: "what it is one of is written out: `\"new\" | \"paid\"`" } }
+            each.push(x)
+            if !p.take("|") { break }
+        }
+        let first = p.tree.ids.len()
+        for x in each { p.tree.ids.push(x) }
+        made = .Among { first, count: each.len() }
     } else {
-        made = .Named(p.name()?)
+        let s = p.name()?
+        // `Job.state`, the type that a part of something else has.
+        if p.is(".") && p.touching(p.pos, ".") && p.peek().at.a == s.b && p.toks[p.pos + 1].kind == .Word {
+            s.b = p.toks[p.pos + 1].at.b
+            p.pos += 2
+        }
+        made = .Named(s)
     }
     p.tree.types.push(made)
     if p.take("?") { p.tree.types.push(.Maybe(p.tree.types.len() - 1)) }
@@ -1000,7 +1050,14 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
                         p.want(lang, "=")?
                         let of = p.expr(lang)?
                         args.push(p.add(.Named { name, of }, name.a, p.tree.exps[of].at.b))
-                    } else { args.push(p.expr(lang)?) }
+                    } else {
+                        let of = p.expr(lang)?
+                        if p.take("where") {
+                            let holds = p.expr(lang)?
+                            of = p.add(.Where { of, holds }, p.tree.exps[of].at.a, p.tree.exps[of].at.b)
+                        }
+                        args.push(of)
+                    }
                     if !p.take(",") { break }
                 }
                 p.want(lang, ")")?
@@ -1025,9 +1082,26 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
             }
         }
         _ => {
-            if !p.take("(") { fail p.off(lang, "expected a value here, and ${p.found()}") }
-            left = p.expr(lang)?
-            p.want(lang, ")")?
+            if p.take("[") {
+                let items: Vec<u64> = []
+                while !p.is("]") {
+                    items.push(p.expr(lang)?)
+                    if !p.take(",") { break }
+                }
+                let b = p.peek().at.b
+                p.want(lang, "]")?
+                let first = p.tree.ids.len()
+                for x in items { p.tree.ids.push(x) }
+                left = p.add(.List { first, count: items.len() }, t.at.a, b)
+            } else {
+                if !p.take("(") { fail p.off(lang, "expected a value here, and ${p.found()}") }
+                left = p.expr(lang)?
+                if p.take("where") {
+                    let holds = p.expr(lang)?
+                    left = p.add(.Where { of: left, holds }, p.tree.exps[left].at.a, p.tree.exps[left].at.b)
+                }
+                p.want(lang, ")")?
+            }
         }
     }
     while p.is(".") || p.is("?.") {
@@ -1118,6 +1192,10 @@ priv fn Tree.node_json(t: Tree, lang: Language, id: u64, mut out: str) {
                     let x = t.params[first + j]
                     out.push("${if j > 0 { "," } else { "" }}{\"name\":${quoted(t.text(x.name))},\"type\":")
                     t.type_json(x.of, mut out)
+                    if x.start is .Some(e) {
+                        out.push(",\"start\":")
+                        t.exp_json(e, mut out)
+                    }
                     out.push("}")
                 }
                 out.push("]")
@@ -1159,6 +1237,7 @@ priv fn Tree.type_json(t: Tree, id: u64, mut out: str) {
             t.type_json(of, mut out)
             out.push("}")
         }
+        .Among { first, count } => out.push("{\"among\":[${std.text.join([quoted(unescape(t.text(t.exps[t.ids[first + i]].at))) for i in 0..count], ",")}]}"),
     }
 }
 
@@ -1179,9 +1258,20 @@ priv fn Tree.exp_json(t: Tree, id: u64, mut out: str) {
             out.push("{\"is\":\"call\",\"name\":${quoted(t.text(e.at))},\"args\":")
             t.exps_json(first, count, mut out)
         }
+        .List { first, count } => {
+            out.push("{\"is\":\"list\",\"items\":")
+            t.exps_json(first, count, mut out)
+        }
         .Named { name, of } => {
             out.push("{\"is\":\"named\",\"name\":${quoted(t.text(name))},\"of\":")
             t.exp_json(of, mut out)
+            out.push("}")
+        }
+        .Where { of, holds } => {
+            out.push("{\"is\":\"where\",\"of\":")
+            t.exp_json(of, mut out)
+            out.push(",\"test\":")
+            t.exp_json(holds, mut out)
             out.push("}")
         }
         .Gone => out.push("{\"is\":\"value\",\"value\":null}"),
@@ -1270,7 +1360,7 @@ pub fn upper(s: str) -> str {
 /// TypeScript for the tree `Tree.json` writes: one interface per word, one union per group.
 pub fn Language.types(lang: Language) -> str {
     let out = """
-        export type Type = string | { list: Type } | { maybe: Type };
+        export type Type = string | { list: Type } | { maybe: Type } | { among: string[] };
         export type Expr =
           | { is: 'value'; value: string | number | boolean }
           | { is: 'text'; parts: Expr[] }
@@ -1281,7 +1371,8 @@ pub fn Language.types(lang: Language) -> str {
           | { is: 'make'; name: string; fields: Record<string, Expr> }
           | { is: 'not' | 'minus'; of: Expr }
           | { is: 'op'; op: string; a: Expr; b: Expr }
-          | { is: 'pick'; when: Expr; yes: Expr; no: Expr };
+          | { is: 'pick'; when: Expr; yes: Expr; no: Expr }
+          | { is: 'list'; items: Expr[] };
 
         """
     let groups: Vec<str> = []

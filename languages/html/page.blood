@@ -201,7 +201,7 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         }
         if p.c.slot(n, 3) is .Exp(k) {
             p.c.check(k, inner)?
-            if p.c.ty[k] != bs.code.TEXT && p.c.ty[k] != bs.code.INT { fail bs.code.wrong(p.c.tree.exps[k].at.a, "a key is a text or an int, and this is ${p.c.ty_name(p.c.ty[k])}") }
+            if !p.c.is_text(p.c.ty[k]) && p.c.ty[k] != bs.code.INT { fail bs.code.wrong(p.c.tree.exps[k].at.a, "a key is a text or an int, and this is ${p.c.ty_name(p.c.ty[k])}") }
         }
         if p.c.slot(n, 4) is .Nodes { first, count } { p.check_nodes(first, count, inner)? }
     } else if w == "_" {
@@ -241,9 +241,9 @@ fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) 
         let ok = match rule {
             .Text(_) => p.c.shown(t),
             // A number would need its unit guessed, as React guesses `px`.
-            .Url(_) | .Style(_) => t == bs.code.TEXT,
+            .Url(_) | .Style(_) => p.c.is_text(t),
             .Flag(_) => p.c.ty[a.value] == bs.code.BOOL,
-            .Either(_) => t == bs.code.BOOL || t == bs.code.TEXT,
+            .Either(_) => t == bs.code.BOOL || p.c.is_text(t),
             .Said(_) => p.c.simple(t),
             .Count(_) | .Number(_) => t == bs.code.INT || t == bs.code.NUM,
             .Handler => p.c.own(t) == ACTION,
@@ -305,7 +305,10 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         if p.c.word(n) != "component" { continue }
         let .Name(s) = p.c.slot(n, 0) else { continue }
         let .Params { first, count } = p.c.slot(n, 1) else { continue }
+        // `typed: fields` is a text for each name that is asked of it here.
+        p.c.open = true
         let params = p.c.fields_of(first, count)?
+        p.c.open = false
         let name = p.c.type_name(s)?
         for r in p.c.records { if r.name == "${name}Props" { fail bs.code.wrong(s.a, "`${r.name}` is already a type") } }
         if p.c.piece(COMPONENT, name).is_some() { fail bs.code.wrong(s.a, "there is already a component `$name`") }
@@ -317,6 +320,7 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         let .Nodes { first, count } = p.c.slot(p.c.pieces[i].node, 2) else { continue }
         p.check_nodes(first, count, scope)?
     }
+    p.c.settle()
 }
 
 fn Page.has_slot(p: Page, first: u64, count: u64) -> bool {

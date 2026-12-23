@@ -202,8 +202,8 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
     [say(read('read x(id: int) -> int from old "SELECT 1"')), /`x` takes `id` and does nothing with it/],
     [say(read('do x(id: int) -> int from 1')), /a `do` is one call of what changes something/],
     [
-      say(read('remove a(id: int) from remove(id)\n  remove b(id: int) from remove(id)')),
-      /a resource has one `remove`: another way to do it is a `do`/,
+      say(read('delete a(id: int) from remove(id)\n  delete b(id: int) from remove(id)')),
+      /a resource has one `delete`: another way to do it is a `do`/,
     ],
     [say(read('read x(id: int) -> int from get "/x/{id}"')), /`get` of whom\? Say it as `bank\.get "\/…"`/],
     [say(read('read x(id: int) -> int from bnk.get "/x/{id}"')), /there is no source `bnk`; did you mean bank\?/],
@@ -235,12 +235,12 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
     ],
     [say(read('read person_(id: int) -> int from id')), /a name neither starts nor ends with `_`/],
     [
-      say('resource c {\n  remove gone(id: int) from remove(id)\n}', 'api "/v" { serve c at "/c" }'),
-      /has a `remove`, and nothing says which one/,
+      say('resource c {\n  delete gone(id: int) from remove(id)\n}', 'api "/v" { serve c at "/c" }'),
+      /has a `delete`, and nothing says which one/,
     ],
     [
-      say(read('remove gone(what: int) from remove(what)'), 'api "/v" { serve c at "/c" }'),
-      /`gone` is a `remove`, and does not take the `id`/,
+      say(read('delete gone(what: int) from remove(what)'), 'api "/v" { serve c at "/c" }'),
+      /`gone` is a `delete`, and does not take the `id`/,
     ],
     // What is held to whoever asks is held to them in all of it: a name that differs does not open the rest.
     [
@@ -253,14 +253,14 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
     // A function that is here already is one of a resource's by its name.
     [
       say(
-        'resource c of Customer {\n  read search\n  read customer_by\n  change set_name\n  remove remove\n}',
+        'resource c of Customer {\n  read search\n  read customer_by\n  change set_name\n  delete remove\n}',
         'api "/v" { serve c at "/c" }',
       ),
       /^$/,
     ],
     [say(read('read serch')), /^a\.resource\.bs:6:\d+: there is no function `serch` here to take as it is; did you mean search\?/],
     [say(read('read remove')), /a `read` changes nothing, and `remove` does: it is a `do`/],
-    [say(read('remove customer_by')), /`customer_by` changes nothing: this is a `read`/],
+    [say(read('delete customer_by')), /`customer_by` changes nothing: this is a `read`/],
     // What comes by two files is one.
     [say(one, 'import "shop.model.bs"\napi "/v" { get "/c" (id: int) -> customer_by(id) }'), /^$/],
     [

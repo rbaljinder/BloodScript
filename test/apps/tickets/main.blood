@@ -24,6 +24,7 @@ pub fn main() -> u8 {
 
 fn serve(port: u16) needs { std.sys.Host, std.tasks.Tasks, sql.Db } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
     tickets.model.prepare()?
+    cafe.model.prepare()?
     tickets.route.run(port)?
 }
 

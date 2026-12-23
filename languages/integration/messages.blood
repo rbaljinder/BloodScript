@@ -63,7 +63,7 @@ pub fn Flows.times(p: Flows, e: u64, what: str) -> str fails { bs.Problem } {
 
 /// What one message, or one who asks, is told apart by.
 pub fn Flows.key(p: Flows, e: u64) fails { bs.Problem } {
-    if p.c.ty[e] != bs.code.TEXT && p.c.ty[e] != bs.code.INT { fail bs.code.wrong(p.c.tree.exps[e].at.a, "one is known by a text or an int, and this is ${p.c.ty_name(p.c.ty[e])}") }
+    if !p.c.is_text(p.c.ty[e]) && p.c.ty[e] != bs.code.INT { fail bs.code.wrong(p.c.tree.exps[e].at.a, "one is known by a text or an int, and this is ${p.c.ty_name(p.c.ty[e])}") }
 }
 
 /// Reads the functions, and the words every file of messages has: `message` and `header`.

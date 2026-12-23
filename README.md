@@ -128,13 +128,14 @@ bs test
 some twenty lines. The same tests hold both to the same programs. It is a compiler of your own to keep until Blood has such a
 door, so `bs` is the way to start.
 
-## Rules and tables
+## Rules
 
-`rules` are read from the top, and the first that holds answers. Where every rule asks about the same things, a `table` says it shorter:
+`rules` are read from the top, and the first that holds answers. Where every rule asks about the same things,
+they go in rows, a cell for each, which is a decision table:
 
 ```
 // post.rules.bs
-table fee(weight: int, country: text, express: bool) -> int {
+rules fee(weight: int, country: text, express: bool) -> int {
   | < 1000     | "IN"       | _     | 4000
   | < 1000     | _          | true  | 9000 because "abroad, and by air"
   | < 1000     | _          | false | 7000
@@ -142,7 +143,7 @@ table fee(weight: int, country: text, express: bool) -> int {
   | _          | _          | _     | 20000 because "it goes by lorry"
 }
 
-table risk(total: int, owed: int?) -> text {
+rules risk(total: int, owed: int?) -> text {
   | _        | > 10000 | "high" because "too much is owed already"
   | >= 50000 | _       | "high"
   | _        | !       | "new"
@@ -165,13 +166,14 @@ rules approve(total: int, owed: int?) -> text {
 | `1000..5000` | from 1000 up to 5000, and not 5000 itself; `day("2026-12-24")..day("2027-01-02")` as well |
 | `!` | what is missing. No other cell but `_` holds for that |
 
-- **A column** is one of the things the table is given, in their order. Where it is something of them, a first row with no answer says so:
+- **A column** is one of the things the rules are given, in their order. Where it is something of them, a first row with no answer says so:
   `| parcel.weight | parcel.country | days(due, today) |`.
 - **A row that could never answer is a mistake, and so is a case that no row has**, told by an example:
   `` `fee` has no answer when `weight` is 1000 and `country` is none of "IN", "NP": add a row for that, or `| _ | _ | _ | …` last ``.
   What a cell holds to another value, as `< limit`, cannot be told apart so, and a last row of `_` is then asked for.
-- **`all`** after `-> [text]` answers with what every row that holds says, as it does for `rules`.
-- **`let`** in `rules` works something out once, for the rules after it. That is how one decision goes on from another.
+- **Every case is gone through**, so of a `state: "new" | "paid"` a table needs no last row once it has both, and is told of the one it forgot.
+- **`all`** after `-> [text]` answers with what every rule or row that holds says.
+- **`let`** works something out once, for the rules after it. That is how one decision goes on from another.
 - **Why** is what `fee_why` and `approve_why` answer: the `answer`, the `rule` or row that gave it, counted from 1, its `because`, and the
   `path`, what each decision said that it went by:
 
@@ -179,7 +181,7 @@ rules approve(total: int, owed: int?) -> text {
 {"answer":"ask for a deposit","rule":2,"because":"","path":["risk: too much is owed already"]}
 ```
 
-A set of rules or a table is a function, so a page, a flow, a route and other rules `import` its file and call it. Of a `let off =
+A set of rules is a function, so a page, a flow, a route and other rules `import` its file and call it. Of a `let off =
 discount_why(…)` they use `off.answer` and `off.because`.
 
 ## Models
@@ -196,14 +198,45 @@ discount_why(…)` they use `off.answer` and `off.because`.
     add Line { order = id  product = what  count = count  cost = cost }
   }
   ```
+  `else stop` may stand further on, and in an `each`, too: what was done before it is undone, so a list is sold whole or not at all.
+- **A change asks and decides** as it goes. It may call the queries of its file, which see what it has done so far, name what they answer with
+  `let`, and go one way or the other with `if`. `stop` is `else stop` by itself, and what a change stops for the lack of is there after it:
+
+  ```
+  table Booking { room: Room  day: day  who: text  cost: int  unique room, day }
+
+  change book(room: int, day: day, who: text) -> int? {
+    let it = room(room)
+    if !it { stop }
+    add Booking as id { room = it.id  day = day  who = who  cost = it.price } else stop
+    if it.price > 100 { add Note { booking = id  says = "{who} pays before the day" } }
+  }
+  ```
+- **`unique room, day`**, of two columns or three, is kept by the database, so of two people who book at once one has it. `else stop` after
+  an `add` is for that one that cannot be. Without it a row that is there already is an error, as it is for a single `unique` column.
+- **A `where` with an `if`** is asked only when that holds: `where price < under if under` leaves out nothing when `under` is not given.
+  `where has(states, state)` is for one of a list, and a `fn` of the file may be asked: `fn late(due: day, on: day) -> bool = due < on`,
+  `where late(due, today)`.
+- **One of a few texts** is written so, and anything else is a mistake, wherever it is given or asked about. `Job.state` is the type
+  that column has, for whatever else holds one, and a request that asks for one is held to it:
+
+  ```
+  table Job { fault: text  state: "new" | "agreed" | "done" = "new" }
+  query board(only: Job.state?) -> [Job] { from Job  where only ? state == only : state != "done" }
+  change finish(id: int) -> bool { update Job { state = "done" } where Job.id == id && state == "agreed" }
+  ```
 - A column may be a [`day` or a `time`](#days-and-times), and start from what the clock says: `added: day = today()`.
 - What is passed in may be called what a column is. The column is then `Order.id`, held to `id`, and in `{ email = email }` the first is the
   column; so is a bare `tone` beside `Order.tone` what is passed in. Anywhere else a bare `id` could be either it is refused, as is `id == id`. `sort Order.total` and the like may always be written out.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
-  is a time as long after another as a column says, and `round`, `min`, `max` and `customer?.name` work in a query too.
+  is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
+  then has nothing in any column: `where pen.id == which` leaves it out.
 - `len(lines)` and `sum(lines.cost)` are of the rows that point here:
   `query worn() -> [Worn] { from Part  let sold = sum(lines.cost)  sort sum(lines.cost) down }`. A query that answers with `Part?` gives the
-  first there is.
+  first there is. They may be some of the rows, and go through a list to its lists: `sum(orders.total where sent && total > 100)`,
+  `count(orders where !sent)`, `sum(orders.lines.count)`. In a `where` a bare name is the row's own. The rows themselves, but only some:
+  `let open = (tasks where !done)`.
+- `page: int = 1` is what one is when it is not given, in a `query`, a `change`, a `fn`, a `component` and what a route asks.
 - A table of another file cannot be queried from this one yet; its queries and changes can be called.
 
 **When a model changes**, tables, columns and indexes that are new are made. Anything that could lose something is said in the model:
@@ -387,7 +420,7 @@ and what it has besides is left. A 404, or no row, is what may be missing, being
 | any other `read` with that `id` | `GET /orders/{id}/payment` | |
 | `add` | `POST /orders` | 201 and the new one |
 | `change` | `PATCH /orders/{id}` | the one, as it is then |
-| `remove` | `DELETE /orders/{id}` | 204 |
+| `delete` | `DELETE /orders/{id}` | 204 |
 | `do` | `POST /orders/{id}/send-off` | |
 
 Everything about one asks for the one first. What is given on the line, `who=me.id`, is not asked of anybody, and holds each to their own: a call
@@ -532,7 +565,8 @@ form "/" "Write to us" (name: text, order: int, message: text, phone: text?) for
 ```
 
 The page is given `typed` and `wrong` beside what the line gives it: `typed.name` is what was typed and `wrong.name` what is wrong with it, if
-anything. It takes them by a type of the same names, each a `text?`, `component ContactForm(action: text, typed: Sent?, wrong: Sent?)`; several forms may share one type. All checks that stand
+anything. It takes them as `fields`, `component ContactForm(action: text, typed: fields, wrong: fields)`: whatever name is asked of one is there, as a
+`text?`, and one that no form of the page asks for is a mistake. All checks that stand
 together are tried, those of one field until one fails, and after `check phone: phone else "…"` the phone is there.
 A change that says whether it did anything is a check too, and one that fails after something was done undoes that:
 
@@ -613,8 +647,10 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 `= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`, `slot` (the block a
 component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `day`, `time`, `action`,
-`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has`, `starts`, `join`, `fixed`, `group`, `round`, `min`, `max` and `sum`, and
-those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int` again, a half going away from nothing.
+`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has(text, part)`
+and `has(list, one)`, `starts`, `join`, `fixed`, `group`, `round`, `floor`, `ceil`, `min`, `max`, `sum` and `count`, and
+those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int` again, a half going away from nothing. `sum(lines.cost)` and `count(jobs where paid)` are
+of any list, and `[a, b]` is one that is written out.
 After `if x && x > 3`, or on the other side of `!x ||`, a value that may be missing is there. What a `select` or a `textarea` holds is its
 `value`, as in React, or say `option value="2" selected=(many == 2)` and `textarea { = about }`.
 
@@ -671,10 +707,14 @@ form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() 
 | | |
 |---|---|
 | `now()`, `today()` | what the clock says |
-| `now() - 30m`, `due + 7d` | moved, by `s`, `m`, `h` or `d`. A day is moved by whole days |
+| `now() - 30m`, `due + 7d` | moved, by `s`, `m`, `h` or `d`. A day and so many hours is a time: `day + 7h` |
 | `at + minutes * 1m`, `due - n * 7d` | moved by as many as a value says |
 | `day(at)`, `day("2026-12-23")` | the day a time is on, and one that is written out, which has to be one there is |
 | `days(from, to)` | how many days lie between two days, as an `int`. `to - from` is refused |
+| `months(from, to)`, `years(from, to)` | how many whole ones went by, so `years(born, today)` is how old somebody is |
+| `add_months(day, 3)` | the same day of a later month, or its last one where that is shorter |
+| `month_start(day)`, `month_end(day)` | the first day of its month, and the last |
+| `hour(at)`, `minute(at)` | what a clock shows then |
 | `<`, `==`, `sort` | a day with a day, and a time with a time |
 | `format(due, "dddd D MMMM YYYY")` | spelled your way, from `YYYY` `MMMM` `MMM` `MM` `DD` `D` `dddd` `ddd` `HH` `mm` `ss` |
 
@@ -970,7 +1010,7 @@ Every sample and message on it is read from this repository when it is built, an
 - **What is somebody's stays theirs.** `test/theirs.test.mjs` writes every resource of up to three calls, 1,920 of them, and serves each with
   `who=me.id`. In each that compiles, every address hands on who is asking, or has asked for the one as theirs first. A call that takes `who` and
   does nothing with it is refused; that a query keeps to it is yours to see to.
-- **Rules always answer, and none is dead.** `test/rules.test.mjs` writes 6,200 sets of rules and 4,000 tables and holds each to every kind of thing it may be asked. The ones
+- **Rules always answer, and none is dead.** `test/rules.test.mjs` writes 6,200 sets of rules and 4,000 decision tables and holds each to every kind of thing it may be asked. The ones
   refused were those with a rule that is never the answer, and no others.
 - **Taken at their word**: Blood's compiler, the database, and a bank that does the same for a key it has seen.
 

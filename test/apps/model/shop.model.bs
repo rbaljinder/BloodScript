@@ -54,9 +54,9 @@ change place(who: int, items: [NewItem], total: int) -> int {
 change pay(id: int) -> bool { update Order { paid = true } where Order.id == id && !paid }
 
 change forget(address: text) -> bool {
-  remove Line where order.customer.email == address
-  remove Order where customer.email == address
-  remove Customer where email == address
+  delete Line where order.customer.email == address
+  delete Order where customer.email == address
+  delete Customer where email == address
 }
 
 query unsaid() -> int { from Order  where !note  count }

@@ -82,7 +82,7 @@ const row = (r) => {
   return { said: `| ${cells.map((c) => c[0]).join(' | ')} |`, holds: (x) => cells.every((c, i) => c[1](x[i])) };
 };
 const written = (name, rows, all) =>
-  `table ${name}(n: int, b: bool, t: text, o: int?) -> ${all ? '[int] all' : 'int'} {\n${rows
+  `rules ${name}(n: int, b: bool, t: text, o: int?) -> ${all ? '[int] all' : 'int'} {\n${rows
     .map((x, i) => `  ${x.said} ${i + 1}\n`)
     .join('')}}\n`;
 /** The row nothing there is could reach, from 1, and the cases that none has. */
@@ -190,14 +190,14 @@ test('what was decided on the way is told, and asked once', async () => {
   writeFileSync(
     join(dir, 'risk.rules.bs'),
     `type Debt { owed: int  since: day }
-table risk(total: int, debt: Debt?, today: day) -> text {
+rules risk(total: int, debt: Debt?, today: day) -> text {
   | total    | debt?.owed | today               |
   | _        | > 10000    | _                   | "high" because "too much is owed already"
   | >= 50000 | _          | < day("2026-12-24") | "odd"
   | >= 50000 | _          | _                   | "high"
   | _        | _          | _                   | "low"
 }
-table notes(how: text) -> [text] all {
+rules notes(how: text) -> [text] all {
   | "high"        | "ask twice"
   | "high", "odd" | "ring them" because "it is a risk of {how}"
 }

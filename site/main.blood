@@ -35,10 +35,14 @@ fn home_() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.
         let p = one.split("\t")
         answers.push(parts.page.Answer { asked: "${p[0]} ${p[1]}", sent: "${p[2]}", status: "${p[3]}", said: "${p[4]}" })
     }
+    let told: Vec<str> = ["$x" for x in read("why")?.split("\t")]
+    let why = [parts.page.Answer { asked: told[0].clone(), sent: "", status: told[1].clone(), said: told[2].clone() }]
     home.page.HomeProps {
-        pairs, slips: slips("slip")?, answers,
+        pairs, slips: slips("slip", 4)?, answers,
         words: paint.lines(read("form.lang")?, 1),
         form: paint.lines(read("contact.form")?, 1),
+        table: piece("table")?,
+        why, gaps: slips("table", 2)?,
         hook: paint.lines(read("hook")?, 1),
         api: piece("api")?,
         size: "${read("size")?.trim()}",
@@ -67,17 +71,17 @@ fn work() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.M
         uses.push(bloodwork.page.Word { code: paint.lines("${p[0]}", 1), about: "${p[1]}" })
     }
     bloodwork.page.BloodworkProps {
-        findings, moments, slips: slips("refused")?, uses, speeds,
+        findings, moments, slips: slips("refused", 4)?, uses, speeds,
         pay: piece("pay")?, sums: piece("sums")?, collect: piece("collect")?, bank: piece("bank")?, receipt: piece("receipt")?, tested: piece("tested")?,
         front: piece("front")?, booking: piece("form")?, quote: piece("quote")?, later: piece("later")?, started: piece("started")?,
         lines: "${read("lines")?.trim()}",
     }.html()
 }
 
-/// Four mistakes: what was done, then the compiler's words, `file:line:column: what`, and the line under them.
-fn slips(name: str) -> Vec<parts.page.Slip> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+/// Mistakes made on purpose: what was done, then the compiler's words, `file:line:column: what`, and the line under them.
+fn slips(name: str, count: u64) -> Vec<parts.page.Slip> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     let out: Vec<parts.page.Slip> = []
-    for i in 1..5 {
+    for i in 1..count + 1 {
         let all = read("$name$i")?
         let cut = all.find("\n") ?? 0
         let rest = "${all[cut + 1..all.len()]}"

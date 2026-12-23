@@ -30,6 +30,6 @@ resource orders of Kept {
   read   charged(id: int) -> int?                  from bank.get "/orders/{id}"
   add    begin(who: int, place: text) -> int       from open(who, place)
   change move(id: int, place: text)                from set_place(id, place)
-  remove cancel(id: int)                           from remove(id)
+  delete cancel(id: int)                           from remove(id)
   do     send_off(id: int)                         from set_state(id, "sent")
 }

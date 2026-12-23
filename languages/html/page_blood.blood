@@ -116,7 +116,7 @@ fn Page.pour_say(p: Page, mut d: Draw, e: u64, first: u64, count: u64, into: Int
     let solid = false
     for i in 0..count {
         let y = p.c.tree.ids[first + i]
-        if p.c.ty[y] != bs.code.TEXT || (p.c.tree.exps[y].ex is .Lit) { solid = true }
+        if !p.c.is_text(p.c.ty[y]) || (p.c.tree.exps[y].ex is .Lit) { solid = true }
     }
     if into is .Text {
         // With nothing certain in it the text may come out empty, which draws nothing at all.
@@ -278,7 +278,7 @@ fn Page.draw_component(p: Page, mut d: Draw, n: u64, tag: str) {
     let args = "mut o_"
     for x in p.c.pieces[c].params {
         if p.c.unseen(x.ty) { continue }
-        let said = ".None"
+        let said = if x.start.is_empty() { ".None" } else { x.start.clone() }
         if p.c.slot(n, 0) is .Attrs { first, count } {
             for i in 0..count {
                 let a = p.c.tree.attrs[first + i]
@@ -388,7 +388,7 @@ fn Page.draw_preload(p: Page, mut d: Draw, n: u64) {
             let a = p.c.tree.attrs[first + i]
             if p.c.tree.text(a.name) != name { continue }
             if name == "loading" && (p.c.tree.exps[a.value].ex is .Lit) && p.c.literal(a.value) == "lazy" { return }
-            said = if p.c.is_maybe(p.c.ty[a.value]) { p.c.value(a.value, .Kept) } else { ".Some(${if p.c.ty[a.value] == bs.code.TEXT { p.c.value(a.value, .Kept) } else { p.c.as_text(a.value) }})" }
+            said = if p.c.is_maybe(p.c.ty[a.value]) { p.c.value(a.value, .Kept) } else { ".Some(${if p.c.is_text(p.c.ty[a.value]) { p.c.value(a.value, .Kept) } else { p.c.as_text(a.value) }})" }
         }
         args.push(said)
     }
@@ -420,7 +420,7 @@ fn Page.blood_file(p: Page, space: str, file: str, told: bool) -> str {
         out.push("\n${p.c.mark(c.at)}/// What `${c.name}` is drawn from.\n${if told { "@derive(std.Json)\n" } else { "" }}pub struct ${c.name}Props {\n")
         for x in c.params {
             if p.c.unseen(x.ty) { continue }
-            out.push(bs.code.blood_field(x.name, p.c.blood_ty(x.ty)))
+            out.push(bs.code.blood_field(x.name, "${p.c.blood_ty(x.ty)}${if x.start.is_empty() { "" } else { " = ${x.start}" }}"))
             props.push("p_.${bs.code.blood_name(x.name)}")
         }
         out.push("}\n\npub fn ${c.name}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}${if c.marks.contains("slot") { ", slot_: (mut bs.page.Out) -> ()" } else { "" }}) {\n")

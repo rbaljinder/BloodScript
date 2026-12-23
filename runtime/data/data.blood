@@ -36,6 +36,19 @@ pub fn added(s: str, args: Vec<sql.Val>) -> i64 needs { sql.Db } fails { sql.Err
     sql.FromVal.from_val(got[0].vals[0])?
 }
 
+/// The same of one that adds nothing where such a row is there already.
+pub fn fresh(s: str, args: Vec<sql.Val>) -> Option<i64> needs { sql.Db } fails { sql.Error } {
+    let got = changed(s, args)?
+    if got.is_empty() { .None } else { .Some(sql.FromVal.from_val(got[0].vals[0])?) }
+}
+
+/// Texts as one, each between two of a mark that is in none: what has it is left out, and is looked for in vain.
+pub fn between(all: Vec<str>) -> str {
+    let out = "\u{1}"
+    for x in all { if !x.contains("\u{1}") { out.push("$x\u{1}") } }
+    out
+}
+
 /// How many rows a statement changed.
 pub fn run(s: str, args: Vec<sql.Val>) -> i64 needs { sql.Db } fails { sql.Error } {
     match sql.Db.run(.Auto, .Exec, s, args.view_of(), kept(s))? {
@@ -65,6 +78,13 @@ pub fn by(sqlite: str, postgres: str) -> str needs { sql.Db } { if sql.Db.dialec
 /// The keys from `at` that go in one statement: a database takes only so many values at once.
 pub fn part(keys: Vec<i64>, at: u64) -> Vec<sql.Val> { [sql.int(k) for k in keys[at..std.num.min(at + 500, keys.len())]] }
 
+/// The one and then the other.
+pub fn both(a: Vec<sql.Val>, b: Vec<sql.Val>) -> Vec<sql.Val> {
+    let out = a.clone()
+    for x in b { out.push(x.clone()) }
+    out
+}
+
 pub fn marks(n: u64) -> str {
     let out = ""
     for i in 0..n { out.push(if i == 0 { "?" } else { ", ?" }) }
@@ -85,7 +105,8 @@ pub enum Kind { Id, Int, Num, Text, Bool, Day, Time }
 pub struct Col { name: str, kind: Kind, maybe: bool = false, unique: bool = false, indexed: bool = false, start: str = "", to: str = "", was: str = "", how: str = "", with: Vec<sql.Val> = [] }
 
 /// `gone` are the columns there were, whose contents are given up.
-pub struct Table { name: str, cols: Vec<Col>, was: str = "", gone: Vec<str> = [] }
+/// `alone` has the columns that no two rows have the same in, together.
+pub struct Table { name: str, cols: Vec<Col>, was: str = "", gone: Vec<str> = [], alone: Vec<Vec<str>> = [] }
 
 /// Why a database cannot be brought to what the model says without a person deciding something.
 pub struct Unfit { say: str }
@@ -201,6 +222,11 @@ priv fn plan(tables: Vec<Table>, gone: Vec<str>) -> Vec<Step> needs { sql.Db } f
             if !have.is_empty() && indexes(now)?.contains(name) { continue }
             p.fills.push(Step { says: "CREATE ${if c.unique { "UNIQUE " } else { "" }}INDEX ${quoted(name)} ON ${quoted(t.name)} (${quoted(c.name)})" })
         }
+        for some in t.alone {
+            let name = index(t.name, std.text.join(some, "_"), true)
+            if !have.is_empty() && indexes(now)?.contains(name) { continue }
+            p.fills.push(Step { says: "CREATE UNIQUE INDEX ${quoted(name)} ON ${quoted(t.name)} (${std.text.join([quoted(x) for x in some], ", ")})" })
+        }
     }
     for g in gone { if !columns(g)?.is_empty() { p.last.push(Step { says: "DROP TABLE ${quoted(g)}" }) } }
     p.all()
@@ -246,11 +272,25 @@ priv fn table(mut p: Plan, t: Table, now: str, have: Vec<Has>) needs { sql.Db } 
             if !twice.is_empty() { fail Unfit { say: "$at is unique in the model, and there are rows with the same in it" } }
         }
     }
+    // As the columns are called now, when all of them are there.
+    for some in t.alone {
+        let old: Vec<str> = []
+        for x in some {
+            let was = if t.cols.find({ c => c.name == x }) is .Some(c) { c.was.clone() } else { "" }
+            if have.any({ h => h.name == x }) { old.push(x.clone()) } else if have.any({ h => h.name == was }) { old.push(was) }
+        }
+        if old.len() < some.len() || indexes(now)?.contains(index(now, std.text.join(old, "_"), true)) { continue }
+        let of = std.text.join([quoted(x) for x in old], ", ")
+        let twice = rows("SELECT count(*) FROM ${quoted(now)} WHERE ${std.text.join(["${quoted(x)} IS NOT NULL" for x in old], " AND ")} GROUP BY $of HAVING count(*) > 1 LIMIT 1", [])?
+        if !twice.is_empty() { fail Unfit { say: "${std.text.join(some, " and ")} are unique together in ${t.name}, says the model, and there are rows with the same in them" } }
+    }
     // An index of a name this gives and the model no longer has: of a column that is gone, or has another name, or is no longer unique.
     let wanted: Vec<str> = []
     for c in t.cols { if c.unique || c.indexed || !c.to.is_empty() { wanted.push(index(t.name, c.name, c.unique)) } }
+    for some in t.alone { wanted.push(index(t.name, std.text.join(some, "_"), true)) }
+    let names: Vec<str> = [x.name.clone() for x in have]
     for i in indexes(now)? {
-        let ours = have.any({ x => i == index(now, x.name, true) || i == index(now, x.name, false) })
+        let ours = have.any({ x => i == index(now, x.name, true) || i == index(now, x.name, false) }) || i.starts_with("${now}_") && i.ends_with("_one") && i.len() > now.len() + 5 && made_of(i[now.len() + 1..i.len() - 4].clone(), names)
         if ours && !wanted.contains(i) { p.names.push(Step { says: "DROP INDEX ${quoted(i)}" }) }
     }
     for x in have {
@@ -261,6 +301,11 @@ priv fn table(mut p: Plan, t: Table, now: str, have: Vec<Has>) needs { sql.Db } 
             fail Unfit { say: "${t.name}.${x.name} is not in the model, and no row can be added without it: say `drop ${x.name}`, or that another column `was ${x.name}`" }
         }
     }
+}
+
+/// Whether this is names of columns with a `_` between.
+priv fn made_of(s: str, names: Vec<str>) -> bool {
+    names.any({ x => s == x || s.starts_with("${x}_") && made_of(s[x.len() + 1..s.len()].clone(), names) })
 }
 
 /// What `fit` would do, as SQL.

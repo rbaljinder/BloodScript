@@ -1,0 +1,58 @@
+/// Changes that ask and decide, on SQLite or Postgres.
+namespace rooms
+
+priv fn show(what: str, v: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$what: $v\n") ?? () }
+
+priv fn day(s: str) -> bs.time.Day { bs.time.parse_day(s) ?? bs.time.Day { n: 0 } }
+
+fn names(all: Vec<rooms.model.Room>) -> str { std.text.join([r.name.clone() for r in all], " ") }
+
+fn steps() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
+    rooms.model.prepare()?
+    show("again", "${rooms.model.unprepared()?.len()}")
+    for x in [("attic", 3i64, 40i64), ("hall", 1, 200), ("cellar", 0, 20), ("den", 2, 90)] { let _ = rooms.model.Room.add(rooms.model.NewRoom { name: x.0.clone(), floor: x.1, price: x.2 })? }
+    show("all", names(rooms.model.rooms(.None, [], .None)?))
+    show("under", names(rooms.model.rooms(.Some(100), [], .None)?))
+    show("floors", names(rooms.model.rooms(.None, [0, 1, 31], .None)?))
+    show("both", names(rooms.model.rooms(.Some(100), [3, 1], .Some("t"))?))
+    show("small", names(rooms.model.small(60)?))
+    let (a, b) = (day("2024-02-10"), day("2024-03-31"))
+    let ada = rooms.model.book(1, a, "Ada")? ?? 0
+    let hall = rooms.model.book(2, a, "Bo")? ?? 0
+    show("book", "${ada > 0} ${rooms.model.book(1, a, "Bo")? is .Some(_)} ${rooms.model.book(9, a, "Bo")? is .Some(_)} ${hall > 0} ${rooms.model.book(1, b, "Bo")? is .Some(_)}")
+    show("month", "${rooms.model.month(day("2024-02-29"))?.len()} ${rooms.model.month(b)?.len()} ${rooms.model.month(day("2024-04-01"))?.len()}")
+    show("ends", std.json.encode(rooms.model.ends()?))
+    show("some", "${rooms.model.some([a], ["asked"])?} ${rooms.model.some([a, b], ["asked", "off"])?} ${rooms.model.some([], ["asked"])?} ${rooms.model.some([a], ["sure"])?}")
+    show("soon", "${rooms.model.soon(day("2024-02-05"))?} ${rooms.model.soon(day("2024-02-11"))?}")
+    show("settle", "${rooms.model.settle(1, true, .Some(5))?} ${rooms.model.settle(1, true, .None)?} ${rooms.model.settle(hall, false, .Some(1))?} ${rooms.model.settle(hall, false, .None)?} ${rooms.model.settle(77, false, .None)?}")
+    show("cost", "${if rooms.model.Booking.get(1)? is .Some(x) { "${x.cost} ${x.state}" } else { "" }} ${rooms.model.notes(1)?.len()} ${rooms.model.notes(hall)?.len()}")
+    show("plan", std.json.encode(rooms.model.plan(day("2024-03-01"), ["asked"])?))
+    show("about", "${std.json.encode(rooms.model.about(1)?)} ${rooms.model.about(2)?.len()}")
+    show("tidy", "${rooms.model.tidy(1, a)?} ${rooms.model.tidy(1, day("2024-02-11"))?} ${rooms.model.tidy(0, day("2024-02-11"))?}")
+    // The second is not there, so the first is where it was.
+    show("move", "${rooms.model.r#move([1, 99], b)?} ${rooms.model.r#move([1, 7], b)?} ${rooms.model.r#move([], b)?} ${rooms.model.month(a)?.len()} ${rooms.model.r#move([1], b)?} ${rooms.model.month(a)?.len()}")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            if std.sys.Env.var("DATABASE_URL") is .Some(url) {
+                let pool = sql.pg.Pool.open_url(url)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } { steps()? }
+            } else {
+                provide { sql.sqlite.Memory } { steps()? }
+            }
+            0
+        } catch {
+            bs.data.Unfit { say } => {
+                std.sys.Stdio.eprintln(say)
+                1
+            }
+            _ => {
+                std.sys.Stdio.eprintln("the database refused")
+                1
+            }
+        }
+    }
+}

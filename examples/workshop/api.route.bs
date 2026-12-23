@@ -3,7 +3,7 @@ import "who.route.bs"
 import "shop.model.bs"
 
 api "/api" for me {
-  get   "/jobs"      (only: text?)  -> board(only)
+  get   "/jobs"      (only: Job.state?)  -> board(only)
   get   "/jobs/{id}" (id: int)      -> card(id)
   get   "/parts"                    -> parts()
   get   "/parts/worn"               -> worn()

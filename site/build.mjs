@@ -65,11 +65,20 @@ try {
     }).join('\n'),
   );
 
+  // A decision table, the reason one was given, and what is said of it with a row that says nothing, and with a case left out.
+  const judge = read(join(ROOT, 'examples/workshop/judge.rules.bs')).split('\n');
+  const row = judge.findIndex((x, i) => x.startsWith('rules ') && judge[i + 1].trim().startsWith('|'));
+  put('table', `${row + 1}\n${judge.slice(row, judge.indexOf('}', row) + 1).join('\n')}\n`);
+  const why = app('workshop');
+  const facts = [12000, 4000, 7];
+  writeFileSync(join(why, 'why.bs'), `import "judge.rules.bs"\nsay(std.json.encode(judge.rules.discount_why(${facts.join(', ')})))\n`);
+  put('why', `discount_why(${facts.join(', ')})\t${execFileSync(BS, ['why.bs'], { cwd: why, encoding: 'utf8' }).trim()}`);
+
   // Mistakes, made on purpose. One that is no longer found stops the build.
   const SLIPS = [
     ['orders', 'shop.model.bs', '  country: text\n  total', '  land: text\n  total', 'Rename a column, and forget who uses it'],
     ['orders', 'site.page.bs', 'order.customer.name }', 'order.customer.nmae }', 'Misspell a field, two tables away, in a page'],
-    ['orders', 'orders.route.bs', 'lines: len(lines) > 0', 'lines: total', 'Ask a number whether it is true'],
+    ['workshop', 'shop.model.bs', 'state != "declined"', 'state != "refused"', 'Ask for a state that no job can be in'],
     ['desk', 'form.lang.bs', 'h2 { = $title }', 'h22 { = $title }', 'Get a word wrong in a language of your own'],
   ];
   const REFUSED = [
@@ -101,6 +110,11 @@ try {
       if (status !== 1 || !stderr.includes('^')) throw new Error(`nothing was said about “${did}”: ${stderr}`);
       put(`${sample}${i + 1}`, `${did}\n${stderr.split('\n\n')[0]}\n`);
     };
+  const TABLE = [
+    ['workshop', 'judge.rules.bs', '  | _       | _      | 0\n', '  | _       | < 4    | 0\n', 'Leave a case out'],
+    ['workshop', 'judge.rules.bs', '  | _       | _      | 0\n', '  | _       | _      | 0\n  | > 90000 | _      | 9000\n', 'Add a row under one that answers everything'],
+  ];
+  TABLE.forEach(slip('table'));
   SLIPS.forEach(slip('slip'));
   REFUSED.forEach(slip('refused'));
 

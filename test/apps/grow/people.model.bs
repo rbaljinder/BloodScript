@@ -10,7 +10,7 @@ table Person was Customer {
   drop nick: text?
 }
 
-table Visit { who: Person  at: text  long: number from minutes / 60  drop minutes: int }
+table Visit { who: Person  at: text  long: number from minutes / 60  drop minutes: int  unique who, at }
 
 drop Fax
 

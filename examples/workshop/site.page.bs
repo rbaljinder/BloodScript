@@ -4,8 +4,6 @@ use show(cents: int) -> text from "money.show"
 
 // ── For whoever has a bike ──
 
-type BookNotes { name: text?  phone: text?  bike: text?  fault: text? }
-
 component Ask(label: text, name: text, type: text?, value: text?, wrong: text?) {
   label {
     = label
@@ -14,13 +12,13 @@ component Ask(label: text, name: text, type: text?, value: text?, wrong: text?) 
   }
 }
 
-component Book(typed: BookNotes?, wrong: BookNotes?) {
+component Book(typed: fields, wrong: fields) {
   form class="card" method="post" action="/" {
     h1 { "Book a repair" }
-    Ask label="Your name" name="name" value=typed?.name wrong=wrong?.name
-    Ask label="Phone" name="phone" type="tel" value=typed?.phone wrong=wrong?.phone
-    Ask label="Your bike" name="bike" value=typed?.bike wrong=wrong?.bike
-    Ask label="What is wrong with it?" name="fault" value=typed?.fault wrong=wrong?.fault
+    Ask label="Your name" name="name" value=typed.name wrong=wrong.name
+    Ask label="Phone" name="phone" type="tel" value=typed.phone wrong=wrong.phone
+    Ask label="Your bike" name="bike" value=typed.bike wrong=wrong.bike
+    Ask label="What is wrong with it?" name="fault" value=typed.fault wrong=wrong.fault
     button { "Book" }
   }
 }
@@ -39,11 +37,11 @@ component Room(me: Person) {
   slot
 }
 
-component Tab(state: text, only: text?) {
+component Tab(state: Job.state, only: Job.state?) {
   a href="/bench?only={state}" aria-current=((only ?? "") == state ? "page" : "false") { = state }
 }
 
-component Bench(me: Person, jobs: [Card], only: text?) {
+component Bench(me: Person, jobs: [Card], only: Job.state?) {
   Room me=me {
     h1 { "{len(jobs)} on the bench" }
     p class="tabs" {
@@ -109,16 +107,14 @@ component Parts(me: Person, parts: [Part]) {
   }
 }
 
-type HireNotes { email: text?  name: text?  password: text? }
-
-component People(me: Person, rows: [Person], typed: HireNotes?, wrong: HireNotes?) {
+component People(me: Person, rows: [Person], typed: fields, wrong: fields) {
   Room me=me {
     h1 { "People" }
     ul { each one in rows by one.id { li { = one.name  if one.lead { " (lead)" } } } }
     form method="post" action="/people" {
-      Ask label="E-mail" name="email" type="email" value=typed?.email wrong=wrong?.email
-      Ask label="Name" name="name" value=typed?.name wrong=wrong?.name
-      Ask label="Password" name="password" type="password" wrong=wrong?.password
+      Ask label="E-mail" name="email" type="email" value=typed.email wrong=wrong.email
+      Ask label="Name" name="name" value=typed.name wrong=wrong.name
+      Ask label="Password" name="password" type="password" wrong=wrong.password
       button { "Add" }
     }
   }

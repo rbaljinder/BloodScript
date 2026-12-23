@@ -13,7 +13,7 @@ namespace bs.rules
 /// for any other; what holds or not is 1 or 0.
 ///
 /// `sure` when it may be any of them, whatever the rest is: what a value is that somebody hands in, and not what is worked out.
-struct Asked { name: str, sure: bool = true, day: bool = false, whole: bool = false, marks: Vec<f64> = [], texts: Vec<str> = [], points: Vec<f64> = [] }
+struct Asked { name: str, sure: bool = true, day: bool = false, whole: bool = false, marks: Vec<f64> = [], texts: Vec<str> = [], few: bool = false, points: Vec<f64> = [] }
 
 /// How a test asks: `of` is the place of an `Asked`.
 enum Asks {
@@ -199,7 +199,7 @@ fn Cases.path(c: Cases, e: u64) -> str {
 fn points(a: Asked) -> Vec<f64> {
     if !a.points.is_empty() { return a.points.clone() }
     if !a.texts.is_empty() {
-        let out: Vec<f64> = [-1.0]
+        let out: Vec<f64> = if a.few { [] } else { [-1.0] }
         for i in 0..a.texts.len() { out.push(i.to_f64()) }
         return out
     }
@@ -287,9 +287,14 @@ fn Cases.read(mut c: Cases, e: u64) -> u64 {
                     c.asked[of].marks.push(n)
                     return c.push(.Held { of, op: way, to: n })
                 }
-                if ty == bs.code.TEXT && c.p.tree.exps[right].ex is .Lit && (op == .Eq || op == .Ne) {
+                if c.p.is_text(ty) && c.p.tree.exps[right].ex is .Lit && (op == .Eq || op == .Ne) {
                     let of = c.place(name)
                     let said = c.p.literal(right)
+                    // Of one that is among a few, all of them are asked about, and there is no other.
+                    if c.p.few_of(ty) is .Some(all) && !c.asked[of].few {
+                        c.asked[of].few = true
+                        for x in all { c.asked[of].texts.push(x.clone()) }
+                    }
                     if !c.asked[of].texts.contains(said) { c.asked[of].texts.push(said.clone()) }
                     let i = c.asked[of].texts.find_index({ x => x == said }) ?? 0
                     return c.push(.Held { of, op: way, to: i.to_f64() })

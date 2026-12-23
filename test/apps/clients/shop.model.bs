@@ -8,7 +8,7 @@ query person(id: int) -> Person? { from Person  where Person.id == id }
 query by_email(email: text) -> Person? { from Person  where Person.email == email }
 query customer_by(id: int) -> Customer? { from Person  where Person.id == id }
 query search(like: text) -> [Customer] { from Person  where has(name, like)  sort id }
-query orders_of(who: int, only: text?) -> [Kept] { from Order  where by.id == who  where only ? state == only : true  sort id }
+query orders_of(who: int, only: text?) -> [Kept] { from Order  where by.id == who  where state == only if only  sort id }
 query order_of(id: int, who: int) -> Kept? { from Order  where Order.id == id && by.id == who }
 
 change join_in(name: text, email: text, staff: bool, secret: secret) -> int { add Person { name = name  email = email  staff = staff  secret = secret } }
@@ -16,4 +16,4 @@ change set_name(id: int, name: text) { update Person { name = name } where Perso
 change set_place(id: int, place: text) -> bool { update Order { place = place } where Order.id == id }
 change set_state(id: int, state: text) { update Order { state = state } where Order.id == id }
 change open(by: int, place: text) -> int { add Order { by = by  place = place } }
-change remove(id: int) { remove Order where Order.id == id }
+change remove(id: int) { delete Order where Order.id == id }

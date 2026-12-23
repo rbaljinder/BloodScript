@@ -48,6 +48,43 @@ test('a model answers the same from SQLite and Postgres', async (t) => {
   });
 });
 
+test('a change asks, decides and stops, the same in SQLite and Postgres', async (t) => {
+  const app = join(ROOT, 'test/apps/rooms');
+  const built = run(app, bs, ['build', '--dev', '-o', 'gen/app']);
+  assert.equal(built.status, 0, built.all);
+  const wants = `again: 0
+all: attic cellar den hall
+under: attic cellar den
+floors: cellar hall
+both: attic
+small: attic
+book: true false false true true
+month: 2 1 0
+ends: [{"first":"2024-02-01","last":"2024-02-29"},{"first":"2024-02-01","last":"2024-02-29"},{"first":"2024-03-01","last":"2024-03-31"}]
+some: 2 3 0 0
+soon: 2 0
+settle: true false false true false
+cost: 45 sure 2 0
+plan: [{"name":"hall","next":[],"every":[{"day":"2024-02-10","who":"Bo"}]},{"name":"attic","next":[{"day":"2024-03-31","who":"Bo"}],"every":[{"day":"2024-02-10","who":"Ada"},{"day":"2024-03-31","who":"Bo"}]}]
+about: [{"says":"sure","name":"attic"}] 0
+tidy: false true false
+move: false false true 2 true 1
+`;
+  await t.test('SQLite', () => assert.equal(run(app, join(app, 'gen/app'), []).stdout, wants));
+  const server = process.env.BS_TEST_PG;
+  await t.test('Postgres', { skip: !server && 'BS_TEST_PG names no server' }, () => {
+    const name = `bs_rooms_${process.pid}`;
+    assert.equal(run(app, 'psql', [server, '-qc', `create database ${name}`]).stderr, '');
+    try {
+      const url = new URL(server);
+      url.pathname = name;
+      assert.equal(run(app, join(app, 'gen/app'), [], { DATABASE_URL: url.href }).stdout, wants);
+    } finally {
+      run(app, 'psql', [server, '-qc', `drop database ${name}`]);
+    }
+  });
+});
+
 test('a database an older model left is brought to this one, and nothing is lost unasked', async (t) => {
   const app = join(ROOT, 'test/apps/grow');
   const built = run(app, bs, ['build', '--dev', '-o', 'gen/app']);
@@ -75,6 +112,7 @@ test('a database an older model left is brought to this one, and nothing is lost
       `${older} DROP INDEX "customer_email_one"; UPDATE "customer" SET "email" = 'x'`,
       /^person\.mail is unique in the model, and there are rows with the same in it/,
     ],
+    [`${older} INSERT INTO "visit" ("who_id", "at", "minutes") VALUES (2, 'noon', 5)`, /^who_id and at are unique together in visit, says the model/],
     [
       customer(', "plan" TEXT NOT NULL').split('INSERT')[0],
       /^person\.plan is not in the model, and no row can be added without it: say `drop plan`/,

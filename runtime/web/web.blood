@@ -94,6 +94,14 @@ pub fn Ask.num(a: Ask, name: str) -> Option<f64> fails { Bad } {
     .Some(try { std.num.parse_f64(s.trim())? } catch { _ => fail Bad { say: "`$name` is a number", beside: "This is a number." } })
 }
 
+/// One of a few texts. A choice that is left open sends an empty one, which is none.
+pub fn Ask.one_of(a: Ask, name: str, all: Vec<str>) -> Option<str> fails { Bad } {
+    let .Some(s) = a.find(name) else { return Option<str>.None }
+    if s.is_empty() { return Option<str>.None }
+    if all.contains(s) { return .Some(s) }
+    fail Bad { say: "`$name` is one of ${std.text.join(all, ", ")}", beside: "This is one of ${std.text.join(all, ", ")}." }
+}
+
 /// A day or a time, which JSON has as the same text a form sends. `what` is said of one that is no such thing.
 pub fn Ask.spelled<T: std.Json>(a: Ask, name: str, what: str) -> Option<T> fails { Bad } {
     let .Some(s) = a.find(name) else { return Option<T>.None }

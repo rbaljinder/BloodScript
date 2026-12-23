@@ -44,16 +44,16 @@ test('a mistake in a file is placed in it', () => {
 
 test('a mistake in the language is placed in the language', () => {
   for (const [from, to, says] of [
-    ['= $says', '= $say', 'form.lang.bs:57:28: there is no slot `say` here; did you mean says?'],
-    ['write field', 'write feild', 'form.lang.bs:47:7: there is no word `feild`; did you mean field?'],
+    ['= $says', '= $say', 'form.lang.bs:54:28: there is no slot `say` here; did you mean says?'],
+    ['write field', 'write feild', 'form.lang.bs:44:7: there is no word `feild`; did you mean field?'],
     ['as model', 'as modl', 'form.lang.bs:14:15: a language writes one of page rules model flow resource web blood, not `modl`'],
     [
       'write note as page { p { = $says } }',
       '',
-      'form.lang.bs:34:7: `note` may be in this block, and nothing says what it writes: add `write note as page { … }`',
+      'form.lang.bs:31:7: `note` may be in this block, and nothing says what it writes: add `write note as page { … }`',
     ],
     // What only shows once it is written is said of the file, with the line of the language that wrote it.
-    ['h2 {', 'h22 {', 'contact.form.bs:1:1: there is no element `h22`; did you mean h2? (page written by form.lang.bs:33)'],
+    ['h2 {', 'h22 {', 'contact.form.bs:1:1: there is no element `h22`; did you mean h2? (page written by form.lang.bs:30)'],
     ['sort id down', 'sort idd down', 'contact.form.bs:1:1: there is no `idd` here; did you mean id? (model written by form.lang.bs:20)'],
   ])
     assert.equal(wrong('form.lang.bs', from, to), says, to);

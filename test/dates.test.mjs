@@ -77,8 +77,8 @@ const said = (body, params = 'd: day, t: time, m: day?, n: int, s: text', gives 
 test('what makes no sense of a day or a time is refused where it is written', () => {
   const span = /^a day or a time is moved by how long, which stands after it: `today\(\) \+ 7d`, `now\(\) - 30m`$/;
   for (const [body, want] of [
-    ['d + 1h < d', 'a day is moved by whole days, and `1h` is not that'],
-    ['d - 36h < d', 'a day is moved by whole days, and `36h` is not that'],
+    ['d + 1h < d', 'this is day, and what it is set against is time: the day it is on is `day(…)`'],
+    ['d - 36h < d', 'this is day, and what it is set against is time: the day it is on is `day(…)`'],
     ['d + 1 < d', span],
     ['d * 2 < d', span],
     ['5 + 7d < 6', span],
@@ -96,7 +96,7 @@ test('what makes no sense of a day or a time is refused where it is written', ()
     ['day("0000-01-01") == d', 'there is no day `0000-01-01`: one is written as 2026-12-23'],
     ['day(s) == d', '`day` is the day a time is on, or one that is written out, `day("2026-12-23")`, and this is text'],
     ['day(d) == d', 'this is a day already'],
-    ['days(t, d) == 1', 'expected day here, and this is time: the day it is on is `day(…)`'],
+    ['days(t, d) == 1', '`days` goes from one day to another, and this is a time: the day it is on is `day(…)`'],
     ['days(m, d) == 1', 'expected day here, and this is day?: say what stands in with `??`'],
     ['format(d, s) == s', 'how a day is spelled is written out, as in "D MMMM YYYY"'],
     ['format(d, "HH:mm") == s', 'a day has no `HH`: that is a part of a time'],

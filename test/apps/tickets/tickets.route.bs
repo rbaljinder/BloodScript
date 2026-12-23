@@ -2,6 +2,8 @@ import "tickets.model.bs"
 import "price.rules.bs"
 import "site.page.bs"
 import "night.flow.bs"
+import "cafe.model.bs"
+import "cafe.page.bs"
 
 signin me from person find by_email at "/in" out "/out" then "/"
 keys "/keys" for me.staff
@@ -36,4 +38,31 @@ api "/v1" for me.staff {
     check code: do admit(code, now()) else "Used already."
     reply "in"
   }
+}
+
+// What `cafe.model.bs` is for, and what is given when nothing is.
+page "/cafe" "Cafe" (title: text = "All") for anyone -> Frame title=title
+form "/cafe/open" "Open" (name: text) for anyone -> Open {
+  check name: len(name) > 2 else "Name it."
+  go "/cafe"
+}
+api "/cafe" for anyone {
+  post "/cafes" (name: text, opened: day) -> do open(name, opened)
+  post "/goods" (name: text, left: int = 5, price: number) -> do stock(name, left, price)
+  get "/goods" -> goods()
+  get "/orders" -> orders()
+  post "/orders" (cafe: int, sent: time?, bits: [Bit]) {
+    check bits: do sell(cafe, sent, bits) else "Not all of that is left."
+    reply orders()
+  }
+  post "/sold" (cafe: int, bits: [Bit]) -> do sell(cafe, bits=bits)
+  post "/drops" (order: int, goods: int) -> do drop(order, goods)
+  post "/points" (points: int) { do score(points)  reply points() }
+  get "/spent" (since: time) -> spent(since)
+  get "/least" (since: time, least: int = 3) -> spent(since, least=least)
+  get "/wholes" -> wholes()
+  post "/added" (cafe: Whole, since: time, least: int) -> added(cafe, since, least)
+  get "/cafes" -> cafes()
+  get "/whens" (on: day, n: int) -> whens(on, n)
+  get "/when" (id: int, opened: day, on: day, n: int) -> when(id, opened, on, n)
 }

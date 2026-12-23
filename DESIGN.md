@@ -247,7 +247,8 @@ for each. It is a decision table, not Drools: rules do not write facts that set 
 from top to bottom, and it always ends. One decision goes on from another by calling it, in a `let` whose name the rules after it use:
 the order is the one it is written in, and `approve_why` tells the way that was taken.
 
-A `table` is the same with its tests in columns, and becomes the same `if`s. What it gains is that a cell can say little: how a value stands
+Rows are the same with the tests in columns, and become the same `if`s. They stand under the word `rules` too: `table` was a word for them
+once, and everybody who read it beside a model took it for the other kind. What it gains is that a cell can say little: how a value stands
 to one that is written out. So the compiler can go through every case there is, not only for a row that is never reached but for a case
 that has no row, and tells it with that case. Where a cell holds one value to another it cannot know, and says that it does not, by asking
 for a last row that holds for anything; it never tells of a gap that is not there.
@@ -263,7 +264,17 @@ skipped a year of releases takes the same road as one that did not. The price is
 lines to a table of their own, say) is a program you write. A comparison alone cannot tell a rename from a drop and an add, which is why it
 never guesses: without the word, nothing is lost.
 
+A column that is one of a few texts is a text in Blood and in the database, and a few only to the compiler: every place that a text gets
+into one is written in a `.bs` file, where it can be looked at, or comes in by a request, which is held to them. So a list may grow without
+moving a table. What another program writes there is not looked at.
+
+Blood's SQLite joins nothing in a question that is asked for each row, so the rows of a list's lists are asked for one inside another, in
+both databases. A sum over them takes the same indexes as the join would.
+
 ## Pages
+
+`typed` and `wrong` are `fields`: a type that has what is asked of it. What a form's page draws is then its whole declaration. It is looked up
+when a route hands them over, so a name that no form has is still found, and nothing that a form asks for is written a second time to be typed.
 
 A page is written twice, as Blood that draws HTML into a buffer and as a React component that takes it over. React can only do so if
 the HTML is what it would have drawn, so a test writes random pages and compares every byte.

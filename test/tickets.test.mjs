@@ -57,7 +57,7 @@ test('tickets', async (t) => {
             body: form ? body : body && JSON.stringify(body),
           });
           const text = await r.text();
-          return { status: r.status, text, json: text.startsWith('{') || text.startsWith('[') || /^"|^\d/.test(text) ? JSON.parse(text) : null, headers: r.headers };
+          return { status: r.status, text, json: text.startsWith('{') || text.startsWith('[') || /^"|^\d|^(true|false)$/.test(text) ? JSON.parse(text) : null, headers: r.headers };
         };
         const get = async (path) => {
           const r = await ask('GET', path);
@@ -155,6 +155,81 @@ test('tickets', async (t) => {
         const sold = [{ title: 'Jazz', sold: 3, most: 90, cost: 3 }, { title: 'Rock', sold: 0, most: 45, cost: 0 }, { title: 'Talk', sold: 0, most: 200, cost: 0 }];
         assert.deepEqual(await get('/v1/sold'), sold);
         assert.deepEqual(await get('/v1/best'), { ...sold[0], most: 0 });
+
+        // Months and hours, and sums two lists down or of some of the rows: the database has what the rows themselves come to,
+        // and both what is worked out here.
+        const put = async (path, body, status = 200) => {
+          const x = await ask('POST', `/cafe${path}`, body);
+          assert.equal(x.status, status, `${path}: ${x.text} ${words}`);
+          return x.json;
+        };
+        const opened = ['2024-01-31', '2024-02-29', '2023-12-31', '2020-03-01', '1999-10-15'];
+        const cafes = [];
+        for (const [i, day] of opened.entries()) cafes.push(await put('/cafes', { name: `Cafe ${i}`, opened: day }));
+        const tea = await put('/goods', { name: 'tea', price: 1.5 });
+        const pot = await put('/goods', { name: 'pot', left: 40, price: 20.25 });
+        const left = async () => (await get('/cafe/goods')).map((x) => x.left);
+        assert.deepEqual(await left(), [5, 40]);
+        const bits = (...all) => all.map(([id, count]) => ({ id, count }));
+        await put('/orders', { cafe: cafes[0], sent: '2026-12-01T10:00:00Z', bits: bits([tea, 1], [pot, 2], [pot, 3]) });
+        await put('/orders', { cafe: cafes[0], sent: '2026-11-01T10:00:00Z', bits: bits([pot, 7]) });
+        await put('/orders', { cafe: cafes[0], bits: bits([tea, 2]) });
+        await put('/orders', { cafe: cafes[1], sent: '2026-12-05T10:00:00Z', bits: bits([pot, 9]) });
+        await put('/orders', { cafe: cafes[2], bits: [] });
+
+        // The last of a list that is not there takes back all before it, and the order itself. So it does without a check.
+        const were = [await left(), await get('/cafe/orders')];
+        assert.deepEqual(were, [[2, 19], 5]);
+        const none = await ask('POST', '/cafe/orders', { cafe: cafes[1], bits: bits([pot, 1], [tea, 1], [tea, 2]) });
+        assert.deepEqual([none.status, none.json.wrong], [422, { bits: 'Not all of that is left.' }]);
+        await put('/sold', { cafe: cafes[1], bits: bits([pot, 1], [tea, 9], [pot, 1]) }, 404);
+        assert.deepEqual([await left(), await get('/cafe/orders')], were);
+        assert.equal(await put('/drops', { order: 5, goods: 99 }), false);
+        assert.deepEqual([await left(), await get('/cafe/orders')], were);
+
+        const since = '2026-11-15T00:00:00Z';
+        const wholes = await get('/cafe/wholes');
+        const sum = (list, of) => list.reduce((n, x) => n + of(x), 0);
+        for (const [path, least] of [['spent', 2], ['least', 3], ['least', 8]]) {
+          const said = await get(`/cafe/${path}?since=${since}${least === 8 ? '&least=8' : ''}`);
+          const wants = wholes.map(({ name, orders }) => {
+            const lines = orders.flatMap((o) => o.lines);
+            return {
+              name,
+              spent: sum(orders.filter((o) => o.sent && o.sent >= since), (o) => o.total),
+              waiting: orders.filter((o) => !o.sent || o.state !== 'sent').length,
+              lines: lines.length,
+              goods: sum(lines.filter((l) => l.count >= least), (l) => l.count),
+              worth: sum(lines, (l) => l.goods.price),
+              many: lines.filter((l) => l.goods.name === 'tea' || l.order.state === 'sent').length,
+              cheap: sum(lines.filter((l) => l.goods.price < least && l.order.total > 0), (l) => l.goods.price),
+            };
+          });
+          for (const [i, cafe] of wholes.entries()) assert.deepEqual(await put('/added', { cafe, since, least }), wants[i]);
+          assert.deepEqual(said, wants.sort((a, b) => b.spent - a.spent || (a.name < b.name ? -1 : 1)));
+          assert.equal(wants[0].spent, 9);
+        }
+
+        const whens = await get('/cafe/whens?on=2026-12-23&n=135');
+        for (const [i, cafe] of (await get('/cafe/cafes')).entries()) {
+          assert.deepEqual(await get(`/cafe/when?id=${cafe.id}&opened=${cafe.opened}&on=2026-12-23&n=135`), whens[i]);
+        }
+        assert.deepEqual(whens.map((x) => [x.next, x.back, x.years, x.months]), [
+          ['2024-02-29', '2022-12-31', 2, 34],
+          ['2024-03-29', '2023-01-29', 2, 33],
+          ['2024-01-31', '2022-11-30', 2, 35],
+          ['2020-04-01', '2019-02-01', 6, 81],
+          ['1999-11-15', '1998-09-15', 27, 326],
+        ]);
+        assert.deepEqual([whens[0].hour, whens[0].minute, whens[0].opens, whens[0].shuts, whens[0].early], [7, 15, '2024-01-31T07:00:00.000Z', '2024-02-05T15:00:00.000Z', '2024-01-30T22:30:00.000Z']);
+        assert.deepEqual(whens.map((x) => [x.low, x.high]), [1, 2, 3, 4, 5].map((id) => [Math.floor((id * 7) / 2 - 9), Math.ceil((id * 7) / 2 - 9)]));
+
+        // What is given when nothing is, and a word of Blood's own.
+        assert.deepEqual([await put('/points', { points: 3 }), await put('/points', { points: 4 })], [3, 7]);
+        assert.match((await ask('GET', '/cafe')).text, /<section class="slim"><h1>All -1 \$ &quot;x&quot;<\/h1><\/section>/);
+        assert.match((await ask('GET', '/cafe?title=One')).text, /<h1>One -1/);
+        const open = await ask('POST', '/cafe/open', new URLSearchParams({ name: 'ab' }));
+        assert.deepEqual([open.status, /<section class="wide"><h1>Open -1 !<\/h1><p>Named ab: Name it\.<\/p><\/section>/.test(open.text)], [422, true], open.text);
 
         // What is for midnight is not done because the app was put up at noon. It is once the next has come, and not again
         // when what was done long ago is forgotten.

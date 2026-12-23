@@ -30,33 +30,32 @@ const WORDS: str = """
     // A value the rules after it may ask of and answer with, worked out once.
     rule let = name:name "=" value:expr
 
-    // The same as a table: a row for each rule, and a cell for each thing that is looked at, which is what the table is
-    // given, or what its first row says when that has no answer.
-    top table = name:name params:params "->" result:type [all:flag] body:{row}
-
-    // A cell is `_` for anything, a value or some with a `,` between, `< 100`, `100..500` which ends before 500, or `!`
-    // for what is missing. Then comes the answer.
-    row "|" = cells:cells [answer:expr [because why:expr]]
+    // The same as rows of a decision table: a row for each rule, and a cell for each thing that is looked at, which is what
+    // the rules are given, or what the first row says when that has no answer. A cell is `_` for anything, a value or some
+    // with a `,` between, `< 100`, `100..500` which ends before 500, or `!` for what is missing. Then comes the answer.
+    rule "|" = cells:cells [answer:expr [because why:expr]]
 
     instead if, case, switch, match: "write `when total > 100 then 5`, and `otherwise` last"
     instead const, var, val: "what has a name is a `fn`, `fn twice(n: int) -> int = n * 2`, or in `rules` a `let`"
-    instead when, otherwise: "a table has rows, `| > 100 | \\"IN\\" | 5`, and `_` is a cell for anything"
-    instead decision, decide, row: "write `table fee(total: int, country: text) -> int \\{ | > 100 | \\"IN\\" | 5 }`"
+    instead table, decision, decide, row: "a decision table is `rules` with rows in it: `rules fee(total: int, country: text) -> int \\{ | > 100 | \\"IN\\" | 5 }`"
     """
 
 /// `carrier_why` answers with a `CarrierWhy`.
 fn why_type(name: str) -> str { "${bs.upper(name)}Why" }
 
-/// The words that make a decision.
-const SETS: str = " rules table "
+/// Whether these are written as the rows of a table.
+fn rows(p: bs.code.Code, n: u64) -> bool {
+    let (first, count) = body(p, n)
+    count > 0 && p.word(p.tree.ids[first]) == "|"
+}
 
-/// Whether this is a table, and where its rows or rules are.
+/// Where the rows or rules are.
 fn body(p: bs.code.Code, n: u64) -> (u64, u64) { if p.slot(n, 4) is .Nodes { first, count } { (first, count) } else { (0, 0) } }
 
 /// Takes and types what is written. What each table looks at, by its statement.
 fn read(mut p: bs.code.Code) -> Vec<(u64, Vec<Column>)> fails { bs.Problem } {
     p.functions()?
-    let sets: Vec<u64> = [n for n in p.tree.top if bs.code.listed(SETS, p.word(n))]
+    let sets: Vec<u64> = [n for n in p.tree.top if p.word(n) == "rules"]
     for n in sets {
         let .Name(s) = p.slot(n, 0) else { continue }
         let .Params { first, count } = p.slot(n, 1) else { continue }
@@ -87,7 +86,7 @@ fn read(mut p: bs.code.Code) -> Vec<(u64, Vec<Column>)> fails { bs.Problem } {
         let of = p.funcs[f].result
         if all && p.tys[of] is .List(x) { of = x }
         let scope = p.scope_of(p.funcs[f].params.clone(), s.a)?
-        if p.word(n) == "table" { looked.push((n, table(mut p, n, s, scope, of, all)?)) } else { rules(mut p, n, s, scope, of, all)? }
+        if rows(p, n) { looked.push((n, table(mut p, n, s, scope, of, all)?)) } else { rules(mut p, n, s, scope, of, all)? }
     }
     looked
 }
@@ -99,6 +98,7 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
     for i in 0..count {
         let r = p.tree.ids[first + i]
         let at = p.tree.nodes[r].word.a
+        if p.word(r) == "|" { fail bs.code.wrong(at, "these are rules, and this is a row of a table: write all as `when … then …`, or all as rows") }
         if closed { fail bs.code.wrong(at, "nothing is reached after `otherwise`") }
         let inner = scope.clone()
         let from: u64 = 0
@@ -149,7 +149,7 @@ fn let_place(name: str) -> str { "${name}_let_" }
 fn blood(p: bs.code.Code, looked: Vec<(u64, Vec<Column>)>, space: str, file: str) -> str {
     let out = p.opening(space, file)
     for n in p.tree.top {
-        if !bs.code.listed(SETS, p.word(n)) { continue }
+        if p.word(n) != "rules" { continue }
         let .Name(s) = p.slot(n, 0) else { continue }
         let .Some(f) = p.func(p.tree.text(s)) else { continue }
         let columns = if looked.find({ x => x.0 == n }) is .Some(x) { x.1.clone() } else { [] }
@@ -168,7 +168,7 @@ struct Writer { p: bs.code.Code, why: bool, traced: bool = false, out: str }
 fn Writer.set(mut w: Writer, n: u64, f: u64, columns: Vec<Column>) {
     let fun = w.p.funcs[if w.why { f + 1 } else { f }]
     let (first, count) = body(w.p, n)
-    let table = w.p.word(n) == "table"
+    let table = rows(w.p, n)
     let of = w.p.funcs[f].result
     let all = false
     if w.p.slot(n, 3) is .Set && w.p.tys[of] is .List(x) {
@@ -248,7 +248,7 @@ fn Writer.trace(mut w: Writer, e: u64, pad: str, path: str) {
     }
 }
 
-/// The calls of rules and tables that are made whatever comes, those inside another first.
+/// The calls of rules that are made whatever comes, those inside another first.
 fn decided_in(p: bs.code.Code, e: u64) -> Vec<u64> {
     let out: Vec<u64> = []
     match p.tree.exps[e].ex {
@@ -256,20 +256,20 @@ fn decided_in(p: bs.code.Code, e: u64) -> Vec<u64> {
             for i in 0..count { for x in decided_in(p, p.tree.ids[first + i]) { out.push(x) } }
             if decides(p, p.tree.text(p.tree.exps[e].at)) { out.push(e) }
         }
-        .Say { first, count } => for i in 0..count { for x in decided_in(p, p.tree.ids[first + i]) { out.push(x) } },
+        .Say { first, count } | .List { first, count } => for i in 0..count { for x in decided_in(p, p.tree.ids[first + i]) { out.push(x) } },
         .Make { first, count } => for i in 0..count { for x in decided_in(p, p.tree.attrs[first + i].value) { out.push(x) } },
         .Two { op, a, b } => {
             out = decided_in(p, a)
             if !(op is .And | .Or | .Else) { for x in decided_in(p, b) { out.push(x) } }
         }
         .Pick { when, .. } => out = decided_in(p, when),
-        .Field { of, .. } | .Reach { of, .. } | .Not(of) | .Minus(of) => out = decided_in(p, of),
+        .Field { of, .. } | .Reach { of, .. } | .Not(of) | .Minus(of) | .Named { of, .. } => out = decided_in(p, of),
         _ => {}
     }
     out
 }
 
-/// Whether this function is a set of rules or a table, here or in a file that is imported.
+/// Whether this function is a set of rules, here or in a file that is imported.
 fn decides(p: bs.code.Code, name: str) -> bool {
     let .Some(f) = p.func("${name}_why") else { return false }
     let of = p.funcs[f].result

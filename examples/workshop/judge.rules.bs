@@ -6,7 +6,7 @@ rules urgent(fault: text) -> bool {
 }
 
 // What is taken off a quote, in cents.
-table discount(parts: int, labour: int, visits: int) -> int {
+rules discount(parts: int, labour: int, visits: int) -> int {
   | parts   | visits |
   | > 50000 | _      | round(parts * 10 / 100)  because "a tenth off the parts of a large repair"
   | _       | > 4    | round(labour * 20 / 100) because "a fifth off the labour for a regular"
