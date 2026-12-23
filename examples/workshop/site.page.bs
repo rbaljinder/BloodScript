@@ -1,0 +1,124 @@
+import "shop.model.bs"
+
+use show(cents: int) -> text from "money.show"
+
+// ── For whoever has a bike ──
+
+type BookNotes { name: text?  phone: text?  bike: text?  fault: text? }
+
+component Ask(label: text, name: text, type: text?, value: text?, wrong: text?) {
+  label {
+    = label
+    input name=name type=(type ?? "text") value=value required=true
+    if wrong { strong class="wrong" { = wrong } }
+  }
+}
+
+component Book(said: BookNotes?, wrong: BookNotes?) {
+  form class="card" method="post" action="/" {
+    h1 { "Book a repair" }
+    Ask label="Your name" name="name" value=said?.name wrong=wrong?.name
+    Ask label="Phone" name="phone" type="tel" value=said?.phone wrong=wrong?.phone
+    Ask label="Your bike" name="bike" value=said?.bike wrong=wrong?.bike
+    Ask label="What is wrong with it?" name="fault" value=said?.fault wrong=wrong?.fault
+    button { "Book" }
+  }
+}
+
+component Thanks() { section class="card" { h1 { "It is booked" }  p { "We text you a price before we start." } } }
+
+// ── For whoever works here ──
+
+component Room(me: Person) {
+  nav {
+    a href="/bench" { "Bench" }
+    a href="/parts" { "Parts" }
+    if me.lead { a href="/people" { "People" } }
+    form method="post" action="/sign-out" { button { "Sign out {me.name}" } }
+  }
+  slot
+}
+
+component Tab(state: text, only: text?) {
+  a href="/bench?only={state}" aria-current=((only ?? "") == state ? "page" : "false") { = state }
+}
+
+component Bench(me: Person, jobs: [Card], only: text?) {
+  Room me=me {
+    h1 { "{len(jobs)} on the bench" }
+    p class="tabs" {
+      Tab state="new" only=only
+      Tab state="quoted" only=only
+      Tab state="agreed" only=only
+      Tab state="done" only=only
+    }
+    ul class="jobs" {
+      each job in jobs by job.id {
+        li class=(job.urgent ? "urgent" : "") {
+          a href="/jobs/{job.id}" { = job.bike.what }
+          span { = job.fault }
+          em { = job.state }
+        }
+      }
+    }
+  }
+}
+
+component Work(me: Person, job: Card, parts: [Part]) {
+  Room me=me {
+    h1 { = job.bike.what }
+    p { "For {job.bike.customer.name}, {job.bike.customer.phone}: {job.fault}" }
+    ul { each line in job.lines by line.id { li { "{line.count} × {line.part.name}: {show(line.cost)}" } } }
+    if job.state == "new" {
+      form method="post" class="row" action="/jobs/{job.id}/parts" {
+        label { "Part" select name="sku" { each part in parts by part.id { option value=part.sku { "{part.name} ({part.left} left)" } } } }
+        label { "How many" input name="count" type="number" min="1" value="1" }
+        button { "Add the part" }
+      }
+      form method="post" class="row" action="/jobs/{job.id}/quote" {
+        label { "Labour, in cents" input name="labour" type="number" min="0" required=true }
+        button { "Send the price" }
+      }
+    }
+    if job.state == "quoted" {
+      form method="post" class="row" action="/jobs/{job.id}/answer" {
+        button name="says" value="agreed" { "They agreed" }
+        button name="says" value="declined" { "They declined" }
+      }
+    }
+    if job.state == "agreed" { form method="post" action="/jobs/{job.id}/done" { button { "It is done" } } }
+  }
+}
+
+component Parts(me: Person, parts: [Part]) {
+  Room me=me {
+    h1 { "Parts" }
+    table {
+      thead { tr { th { "Part" }  th { "Price" }  th { "Left" } } }
+      tbody {
+        each part in parts by part.id {
+          tr {
+            td { = part.name }
+            td { = show(part.price) }
+            td { "{part.left}"  if part.coming { " (more are coming)" } }
+          }
+        }
+      }
+    }
+  }
+}
+
+type HireNotes { email: text?  name: text?  password: text? }
+
+component People(me: Person, rows: [Person], said: HireNotes?, wrong: HireNotes?) {
+  Room me=me {
+    h1 { "People" }
+    ul { each one in rows by one.id { li { = one.name  if one.lead { " (lead)" } } } }
+    form method="post" action="/people" {
+      Ask label="E-mail" name="email" type="email" value=said?.email wrong=wrong?.email
+      Ask label="Name" name="name" value=said?.name wrong=wrong?.name
+      Ask label="Password" name="password" type="password" wrong=wrong?.password
+      button { "Add" }
+    }
+  }
+}

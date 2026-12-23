@@ -1,0 +1,12 @@
+/// Sums in cents, exactly. Ordinary Blood, which every `.bs` file here can use.
+namespace money
+
+/// So many hundredths of a sum, a half cent rounded up.
+pub fn percent(cents: i64, of: i64) -> i64 { (cents * of + 50) / 100 }
+
+/// 12345 as 123.45
+pub fn show(cents: i64) -> str {
+    let whole = cents / 100
+    let rest = cents % 100
+    "$whole.${if rest < 10 { "0" } else { "" }}$rest"
+}

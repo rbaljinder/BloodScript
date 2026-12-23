@@ -1,0 +1,106 @@
+import "shop.model.bs"
+import "judge.rules.bs"
+import "site.page.bs"
+
+serve "/assets" from "public"
+signin me from person by_email at "/sign-in" then "/bench"
+
+// ── For whoever has a bike ──
+
+form "/" "Book a repair" (name: text, phone: text, bike: text, fault: text) for anyone -> Book {
+  check phone: len(trim(phone)) > 5 else "We need a number we can text."
+  let known = customer(phone)
+  let who = known ? known.id : meet(phone, name)
+  to queue "booked" with book(who, bike, fault, urgent(fault))
+  go "/thanks"
+}
+page "/thanks" "It is booked" for anyone -> Thanks
+
+// ── For whoever works here ──
+
+page "/bench" "The bench" (only: text?) for me -> Bench me=me jobs=board(only) only=only
+page "/parts" "Parts"                   for me -> Parts me=me parts=parts()
+
+page "/jobs/{id}" "{job.bike.what}" (id: int) for me given job = card(id) -> Work me=me job=job parts=parts()
+
+form "/people" "People" (email: text, name: text, password: text) for me.lead -> People me=me rows=people() {
+  check email: !by_email(email) else "Somebody here has that address."
+  check password: len(password) > 7 else "At least eight characters."
+  do hire(email, name, false, secret(password))
+  go "/people"
+}
+
+post "/jobs/{id}/parts" (id: int, sku: text, count: int) for me {
+  given job = card(id)
+  filter job.state == "new" && count > 0
+  given found = part(sku)
+  do use_part(id, found.id, count, found.price)
+  go "/jobs/{id}"
+}
+
+post "/jobs/{id}/quote" (id: int, labour: int) for me {
+  given job = card(id)
+  let off = discount(parts_cost(id), labour, visits(job.bike.customer.id))
+  if quote(id, labour, off) > 0 { to queue "quoted" with id }
+  go "/bench"
+}
+
+post "/jobs/{id}/answer" (id: int, says: text) for me {
+  filter says == "agreed" || says == "declined"
+  do answered(id, says)
+  go "/jobs/{id}"
+}
+
+post "/jobs/{id}/done" (id: int) for me {
+  if finish(id) > 0 { to topic "finished" with id }
+  go "/bench"
+}
+
+// ── For other programs ──
+
+api "/api" for me {
+  get   "/jobs"      (only: text?)  -> board(only)
+  get   "/jobs/{id}" (id: int)      -> card(id)
+  get   "/parts"                    -> parts()
+  get   "/parts/{sku}" (sku: text)  -> part(sku)
+  post  "/parts"       (sku: text, name: text, price: int) for me.lead {
+    check sku: !part(sku) else "There is a part with that number."
+    check price: price > 0 else "A price is in cents, from 1."
+    reply sell(sku, name, price)
+  }
+  patch "/parts/{sku}" (sku: text, more: int) for me.lead -> stock(sku, more)
+}
+
+// ── What is done afterwards ──
+
+queue "booked" id: int {
+  given job = card(id)
+  to folder "texts/{job.bike.customer.phone}" with "We have your {job.bike.what}. A price follows."
+}
+
+queue "quoted" id: int {
+  given job = card(id)
+  let total = parts_cost(id) + job.labour - job.taken_off
+  to folder "texts/{job.bike.customer.phone}"
+    with "Your {job.bike.what} comes to {show(total)}. Call us to agree."
+}
+
+topic "finished" ready id: int {
+  retry 5 "1m"
+  failed { to folder "look-at-these" with id }
+  given job = card(id)
+  to folder "texts/{job.bike.customer.phone}"
+    with "Your {job.bike.what} is ready."
+}
+topic "finished" bill id: int { to folder "invoices" with card(id) }
+
+every "1h" order_parts {
+  split part in running_out() {
+    to folder "orders" with Wanted { sku = part.sku  count = part.least * 3 }
+    do ordered(part.id)
+  }
+}
+
+folder "deliveries" box: [Wanted] { split it in box { do stock(it.sku, it.count) } }
+
+type Wanted { sku: text  count: int }

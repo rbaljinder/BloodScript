@@ -32,6 +32,8 @@ pub fn main() -> u8 {
                 words: paint.lines(read("form.lang")?, 1),
                 form: paint.lines(read("contact.form")?, 1),
                 hook: paint.lines(read("hook")?, 1),
+                api: piece("api")?, booking: piece("form")?, quote: piece("quote")?, later: piece("later")?, finished: piece("finished")?,
+                lines: "${read("lines")?.trim()}",
                 size: "${read("size")?.trim()}",
             }.html()
             std.sys.Stdio.write_out("${HEAD}${page.to_str() ?? ""}${FOOT}")?
@@ -43,6 +45,13 @@ pub fn main() -> u8 {
             }
         }
     }
+}
+
+/// A piece of a file: the number of its first line, then the lines.
+fn piece(name: str) -> Vec<home.Line> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let all = read(name)?
+    let cut = all.find("\n") ?? 0
+    paint.lines("${all[cut + 1..all.len()]}", std.num.parse_i64("${all[0..cut]}") ?? 1)
 }
 
 fn read(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } { std.sys.Fs.read_text("samples/$name")? }

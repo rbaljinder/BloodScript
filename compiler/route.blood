@@ -17,9 +17,10 @@ pub const ROUTE: str = """
     // What is done with one message. Its first step says where they come from.
     top route = name:name body:{step}
 
-    // `get` and `post` take a path, `folder` and `queue` a name, `topic` what others send there, `timer` how often,
-    // `kafka` a topic of its brokers and `sqs` a queue of its account.
-    step from = by:name at:expr [as message:name ":" of:type]
+    // `get`, `post`, `put`, `patch` and `delete` take a path, `folder` and `queue` a name, `topic` what others send there, `timer` how often,
+    // `kafka` a topic of its brokers and `sqs` a queue of its account. What a request has in it is one thing with
+    // `as it: ItsType`, or each by its own name with `takes (id: int)`.
+    step from = by:name at:expr [as message:name ":" of:type] [takes asks:params]
 
     // How often a message is tried, how long after the first time, and what is done when it is given up.
     step retry = times:expr every:expr
@@ -66,7 +67,11 @@ pub const ROUTE: str = """
     step go = at:expr
     """
 
-const SOURCES: str = " get post folder queue topic timer kafka sqs "
+const SOURCES: str = " get post put patch delete folder queue topic timer kafka sqs "
+const VERBS: str = " get post put patch delete "
+
+fn is_web(by: str) -> bool { listed(VERBS, by) }
+
 /// Words that say something of the whole route, and are no step of it.
 const APART: str = " from retry failed wrong "
 const TARGETS: str = " queue topic folder http kafka sqs "
@@ -74,8 +79,9 @@ const TARGETS: str = " queue topic folder http kafka sqs "
 /// What a route's Blood may use.
 const REACH: str = "sql.Db, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio"
 
-/// A route as read: `by` and `at` its source, and `parts` the names in a web path.
-pub struct Route { name: str, by: str, at: str, node: u64, message: str, of: u64, parts: Vec<str>, tries: str, wait: u64, headers: Vec<str> = [] }
+/// A route as read: `by` and `at` its source, and `parts` the names in a web path. What it asks is one `message`,
+/// or `loose` when each thing goes by its own name.
+pub struct Route { name: str, by: str, at: str, node: u64, message: str, of: u64, parts: Vec<str>, tries: str, wait: u64, headers: Vec<str> = [], loose: bool = false }
 
 /// Who is signed in: the name they go by, the query that finds them, where whoever is not is sent, and for how long.
 pub struct Who { name: str, by: u64, of: u64, to: str, long: u64, at: u64 }
@@ -145,9 +151,14 @@ pub fn Code.routes_of(mut p: Code) fails { bs.Problem } {
             }
         }
         let scope: Vec<Local> = [Local { name: "message", ty: message, place: "message" }]
-        if !r.message.is_empty() { scope.push(Local { name: r.message.clone(), ty: r.of, place: blood_name(r.message) }) }
+        if r.loose && p.tys[r.of] is .Record(x) {
+            for f in p.records[x].fields {
+                if p.taken(f.name) || listed(" message said wrong ", f.name) || p.who is .Some(w) && w.name == f.name { fail wrong(p.tree.nodes[r.node].word.a, "`${f.name}` is already something here, so what is asked goes by another name") }
+                scope.push(Local { name: f.name.clone(), ty: f.ty, place: blood_name(f.name) })
+            }
+        } else if !r.message.is_empty() { scope.push(Local { name: r.message.clone(), ty: r.of, place: blood_name(r.message) }) }
         let .Nodes { first, count } = p.slot(r.node, 1) else { continue }
-        let web = r.by == "get" || r.by == "post"
+        let web = is_web(r.by)
         p.still = r.by == "get"
         if web && p.who is .Some(w) {
             let .Some(a) = p.allows(r) else { fail wrong(p.tree.nodes[r.node].word.a, "say first who may use `${r.name}`: `allow anyone`, `allow ${w.name}`, or what has to hold of ${w.name}") }
@@ -271,7 +282,7 @@ fn Code.route(mut p: Code, n: u64) fails { bs.Problem } {
         r.by = p.tree.text(by)
         if !listed(SOURCES, r.by) { fail wrong(by.a, "nothing arrives from `${r.by}`${bs.near(r.by, ["$k" for k in SOURCES.trim().split(" ")])}: it is one of ${SOURCES.trim()}") }
         let e = p.exp_slot(x, 1)
-        r.at = if r.by == "get" || r.by == "post" { p.pattern(e)? } else { p.written(e, "where from")? }
+        r.at = if is_web(r.by) { p.pattern(e)? } else { p.written(e, "where from")? }
         if p.slot(x, 2) is .Name(m) && p.slot(x, 3) is .Type(t) {
             if r.by == "timer" { fail wrong(m.a, "a timer brings nothing with it") }
             r.message = p.tree.text(m)
@@ -280,11 +291,20 @@ fn Code.route(mut p: Code, n: u64) fails { bs.Problem } {
             r.of = p.type_of(t)?
             let inside = p.secret_in(r.of)
             if !inside.is_empty() { fail wrong(m.a, "a secret does not come from outside, and `$inside` is one: ask for a text, and keep `secret(…)` of it") }
-        } else if r.by != "timer" && r.by != "get" && r.by != "post" {
+        } else if p.slot(x, 4) is .Params { first: a, count: c } {
+            if !is_web(r.by) { fail wrong(at, "`takes` is for what a request asks: a message is one thing, as `from ${r.by} \"${r.at}\" as it: ItsType`") }
+            r.loose = true
+            r.message = "asked_"
+            // With a path it is taken to be written elsewhere, and this one is written nowhere: each field is a name of its own.
+            p.records.push(Record { name: "what is asked", path: "asked_", fields: p.fields_of(a, c)?, at, loose: true })
+            r.of = p.intern(.Record(p.records.len() - 1))
+            let inside = p.secret_in(r.of)
+            if !inside.is_empty() { fail wrong(at, "a secret does not come from outside, and `$inside` is one: ask for a text, and keep `secret(…)` of it") }
+        } else if r.by != "timer" && !is_web(r.by) {
             fail wrong(at, "say what arrives, as `from ${r.by} \"${r.at}\" as it: ItsType`")
         }
         if r.by == "timer" { r.wait = p.span(e)? }
-        if r.by == "get" || r.by == "post" { r.parts = p.web_parts(r, p.tree.exps[e].at.a)? }
+        if is_web(r.by) { r.parts = p.web_parts(r, p.tree.exps[e].at.a)? }
     }
     if r.by.is_empty() { fail wrong(s.a, "a route starts with `from`") }
     p.routes.push(r)
@@ -331,7 +351,7 @@ fn Code.web_parts(p: Code, r: Route, at: u64) -> Vec<str> fails { bs.Problem } {
 fn Code.steps(mut p: Code, first: u64, count: u64, given: Vec<Local>, r: u64, within: Within) -> bool fails { bs.Problem } {
     let scope = given.clone()
     let route = p.routes[r].clone()
-    let web = route.by == "get" || route.by == "post"
+    let web = is_web(route.by)
     let answered = false
     let done = false
     let seen = ""
@@ -350,7 +370,7 @@ fn Code.steps(mut p: Code, first: u64, count: u64, given: Vec<Local>, r: u64, wi
             if within != .Route { fail wrong(at, "`$word` stands in the route itself") }
             if listed(seen, word) { fail wrong(at, "a route has one `$word`") }
             seen.push(" $word ")
-            if word == "wrong" { p.wrongs(n, [l.clone() for l in given if l.name != route.message], r)? }
+            if word == "wrong" { p.wrongs(n, [l.clone() for l in given if !p.of_asked(route, l.name)], r)? }
             if word == "failed" {
                 if web { fail wrong(at, "a request is answered or it is not: `failed` is for what a worker does") }
                 let .Nodes { first: a, count: c } = p.slot(n, 0) else { continue }
@@ -359,7 +379,7 @@ fn Code.steps(mut p: Code, first: u64, count: u64, given: Vec<Local>, r: u64, wi
             continue
         }
         if listed(" answer reply missing go ", word) {
-            if !web { fail wrong(at, "nobody waits for an answer here: `$word` is for `get` and `post`") }
+            if !web { fail wrong(at, "nobody waits for an answer here: `$word` is for a request") }
             if within == .Split { fail wrong(at, "there is one answer, and this would give one for each") }
             p.answers(n, scope)?
             answered = true
@@ -376,7 +396,7 @@ fn Code.steps(mut p: Code, first: u64, count: u64, given: Vec<Local>, r: u64, wi
                 scope = p.known(e, scope)
             }
             "check" => {
-                if !web { fail wrong(at, "nobody waits to be told what is wrong: `check` is for `get` and `post`, and `filter` for the rest") }
+                if !web { fail wrong(at, "nobody waits to be told what is wrong: `check` is for a request, and `filter` for the rest") }
                 if within != .Route { fail wrong(at, "`check` stands in the route itself") }
                 if done { fail wrong(at, "a check comes before anything is done") }
                 let .Name(s) = p.slot(n, 0) else { continue }
@@ -395,7 +415,7 @@ fn Code.steps(mut p: Code, first: u64, count: u64, given: Vec<Local>, r: u64, wi
                 checks.push(e)
             }
             "limit" => {
-                if route.by != "post" { fail wrong(at, "how often is counted, and only a `post` changes anything") }
+                if route.by == "get" { fail wrong(at, "how often is counted, and a `get` changes nothing") }
                 if within != .Route { fail wrong(at, "`limit` stands in the route itself") }
                 for j in 0..i { if !listed("$APART allow limit ", p.word(p.tree.ids[first + j])) { fail wrong(at, "`limit` comes before what it limits, right after `allow`") } }
                 let .Name(s) = p.slot(n, 0) else { continue }
@@ -414,7 +434,7 @@ fn Code.steps(mut p: Code, first: u64, count: u64, given: Vec<Local>, r: u64, wi
             }
             "allow" => {
                 let e = p.exp_slot(n, 0)
-                if !web || p.who.is_none() { fail wrong(at, if web { "nothing says who is signed in: add `session me from person to \"/sign-in\"`" } else { "nobody asks for this: `allow` is for `get` and `post`" }) }
+                if !web || p.who.is_none() { fail wrong(at, if web { "nothing says who is signed in: add `session me from person to \"/sign-in\"`" } else { "nobody asks for this: `allow` is for a request" }) }
                 if within != .Route { fail wrong(at, "`allow` stands in the route itself") }
                 if done { fail wrong(at, "who may is asked before anything is done") }
                 // The first was typed with less in scope, before the rest.
@@ -491,6 +511,12 @@ fn Code.steps(mut p: Code, first: u64, count: u64, given: Vec<Local>, r: u64, wi
     answered
 }
 
+/// Whether a name holds what was asked, which `wrong` has as `said`, since it may not be of its type.
+fn Code.of_asked(p: Code, r: Route, name: str) -> bool {
+    if r.loose && p.tys[r.of] is .Record(x) { return p.records[x].fields.any({ f => f.name == name }) }
+    name == r.message
+}
+
 /// The field of what a route asks that goes by this name.
 fn Code.asked(p: Code, r: Route, name: str, at: u64) -> Field fails { bs.Problem } {
     if r.message.is_empty() { fail wrong(at, "say what is asked, as `from ${r.by} \"${r.at}\" as it: ItsType`") }
@@ -503,7 +529,7 @@ fn Code.asked(p: Code, r: Route, name: str, at: u64) -> Field fails { bs.Problem
 fn Code.wrongs(mut p: Code, n: u64, given: Vec<Local>, r: u64) fails { bs.Problem } {
     let route = p.routes[r].clone()
     let at = p.tree.nodes[n].word.a
-    if route.by != "get" && route.by != "post" { fail wrong(at, "nobody waits to be told what is wrong: `wrong` is for `get` and `post`") }
+    if !is_web(route.by) { fail wrong(at, "nobody waits to be told what is wrong: `wrong` is for a request") }
     let .Record(x) = p.tys[if route.message.is_empty() { TEXT } else { route.of }] else { fail wrong(at, "nothing is asked, so nothing can be wrong") }
     let .Nodes { first, count } = p.slot(n, 0) else { return }
     let maybe = p.intern(.Maybe(TEXT))
@@ -530,7 +556,7 @@ fn Code.sends(mut p: Code, n: u64, scope: Vec<Local>, r: Route) fails { bs.Probl
     if p.slot(n, 2) is .Exp(e) {
         p.check(e, scope)?
         p.sendable(e)?
-    } else if r.message.is_empty() { fail wrong(by.a, "say what is sent: `to $kind … with …`") }
+    } else if r.message.is_empty() || r.loose { fail wrong(by.a, "say what is sent: `to $kind … with …`") }
     if p.slot(n, 3) is .Exp(e) { let _ = p.span(e)? }
     let .Attrs { first, count } = p.slot(n, 4) else { return }
     for i in 0..count {
@@ -545,6 +571,9 @@ fn Code.sendable(p: Code, e: u64) fails { bs.Problem } {
     let inside = p.secret_in(p.ty[e])
     if !inside.is_empty() { fail wrong(p.tree.exps[e].at.a, if p.base(p.ty[e]) == SECRET { "a secret is not for sending" } else { "`$inside` is a secret, and would be sent with this: send a type that has the rest" }) }
 }
+
+/// Whether this calls something that answers with nothing.
+fn Code.is_quiet(p: Code, e: u64) -> bool { p.tree.exps[e].ex is .Call { .. } && p.func(p.tree.text(p.tree.exps[e].at)) is .Some(f) && p.funcs[f].quiet }
 
 fn Code.answers(mut p: Code, n: u64, scope: Vec<Local>) fails { bs.Problem } {
     let word = p.word(n)
@@ -561,8 +590,13 @@ fn Code.answers(mut p: Code, n: u64, scope: Vec<Local>) fails { bs.Problem } {
         p.fits(e, INT)?
     }
     if word == "reply" {
-        p.check(p.exp_slot(n, 0), scope)?
-        p.sendable(p.exp_slot(n, 0))?
+        let e = p.exp_slot(n, 0)
+        // One that answers with nothing is done, and that is said with 204.
+        p.doing = p.is_quiet(e)
+        if p.doing && p.slot(n, 1) is .Exp(c) { fail wrong(p.tree.exps[c].at.a, "this answers with nothing, which is always 204") }
+        p.check(e, scope)?
+        p.doing = false
+        p.sendable(e)?
         return
     }
     let .Name(s) = p.slot(n, 0) else { return }
@@ -656,7 +690,15 @@ fn Code.write_steps(p: Code, mut w: Steps, first: u64, count: u64, pad: str) {
             "go" => w.out.push("$pad${w.back("bs.web.go(${p.value(p.exp_slot(n, 0), .Lent)})")}\n"),
             "reply" => {
                 let code = if p.slot(n, 1) is .Exp(e) { p.value(e, .Lent) } else { w.code.clone() }
-                w.out.push("$pad${w.back("bs.web.reply($code, std.json.encode(${p.value(p.exp_slot(n, 0), .Kept)}))")}\n")
+                let e = p.exp_slot(n, 0)
+                if p.is_quiet(e) {
+                    w.out.push("${pad}let _ = ${p.value(e, .Lent)}\n$pad${w.back("bs.web.nothing()")}\n")
+                } else if p.is_maybe(p.ty[e]) {
+                    // What is asked for and is not there is not found.
+                    w.out.push("${pad}let .Some(found_) = ${p.value(e, .Kept)} else { ${w.back("bs.web.plain(404, \"There is nothing here.\")")} }\n$pad${w.back("bs.web.reply($code, std.json.encode(found_))")}\n")
+                } else {
+                    w.out.push("$pad${w.back("bs.web.reply($code, std.json.encode(${p.value(e, .Kept)}))")}\n")
+                }
             }
             "answer" => p.write_answer(mut w, n, pad),
             _ => {}
@@ -818,8 +860,8 @@ fn Code.header_names(p: Code) -> str {
 }
 
 pub fn Code.routes_blood(p: Code, space: str, file: str) -> str {
-    let webs: Vec<Route> = [r.clone() for r in p.routes if r.by == "get" || r.by == "post"]
-    let works: Vec<Route> = [r.clone() for r in p.routes if r.by != "get" && r.by != "post"]
+    let webs: Vec<Route> = [r.clone() for r in p.routes if is_web(r.by)]
+    let works: Vec<Route> = [r.clone() for r in p.routes if !is_web(r.by)]
     let serves: Vec<u64> = [n for n in p.tree.top if p.word(n) == "serve"]
     let outs: Vec<str> = []
     for n in p.tree.nodes {
@@ -837,13 +879,13 @@ pub fn Code.routes_blood(p: Code, space: str, file: str) -> str {
 
     for r in p.routes {
         let .Nodes { first, count } = p.slot(r.node, 1) else { continue }
-        let is_web = r.by == "get" || r.by == "post"
-        let w = Steps { r: r.clone(), turn: "return", web: is_web, sets: is_web && p.signs(first, count), space: space.clone() }
+        let web_one = is_web(r.by)
+        let w = Steps { r: r.clone(), turn: "return", web: web_one, sets: web_one && p.signs(first, count), space: space.clone() }
         p.write_steps(mut w, first, count, "    ")
         let at = p.mark(p.tree.nodes[r.node].word.a)
         let read = ""
         if !r.message.is_empty() {
-            if is_web {
+            if web_one {
                 let fields: Vec<str> = []
                 if p.tys[r.of] is .Record(x) { for f in p.records[x].fields { fields.push("${blood_name(f.name)}: ${p.read_field(f)}") } }
                 if p.has_wrong(r) && p.tys[r.of] is .Record(x) {
@@ -854,12 +896,16 @@ pub fn Code.routes_blood(p: Code, space: str, file: str) -> str {
                     }
                     if !read.is_empty() { read = "    let unread_: Vec<bs.web.Wrong> = []\n$read    if !unread_.is_empty() { return ${r.name}_wrong_(ask_, unread_, message, 422${p.me()})? }\n" }
                 }
-                read.push("    let ${blood_name(r.message)} = ${p.blood_ty(r.of)} { ${std.text.join(fields, ", ")} }\n")
+                if r.loose && p.tys[r.of] is .Record(x) {
+                    for f in p.records[x].fields { read.push("    let ${blood_name(f.name)} = ${p.read_field(f)}\n") }
+                } else {
+                    read.push("    let ${blood_name(r.message)} = ${p.blood_ty(r.of)} { ${std.text.join(fields, ", ")} }\n")
+                }
             } else {
                 read = "    let ${blood_name(r.message)} = message.read<${p.blood_ty(r.of)}>(\"${p.ty_name(r.of)}\")?\n"
             }
         }
-        if is_web {
+        if web_one {
             out.push("\n${at}priv fn ${r.name}_(ask_: bs.web.Ask, message: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    let out_ = message.sending()\n${if w.sets { "    let set_ = \"\"\n" } else { "" }}${p.write_who(r)}$read${w.out}}\n")
         } else {
             out.push("\n${at}priv fn ${r.name}_(message: bs.route.Message) $needs $FAILS {\n    let out_ = message.sending()\n$read${w.out}}\n")
@@ -1012,12 +1058,12 @@ fn Code.web_blood(p: Code, space: str, webs: Vec<Route>, serves: Vec<u64>, needs
     let runs = ""
     for i in 0..webs.len() {
         let r = webs[i]
-        adds.push("        b_.add(${if r.by == "get" { ".Get" } else { ".Post" }}, ${text_literal(r.at)}, $i)?\n")
+        adds.push("        b_.add(.${bs.upper(r.by)}, ${text_literal(r.at)}, $i)?\n")
         let parts: Vec<str> = [text_literal(x) for x in r.parts]
         let run = "${r.name}_(bs.web.ask(req_, [${std.text.join(parts, ", ")}])?, message)?"
         // What is drawn for one person is not kept for another.
         if p.who.is_some() { run = "bs.web.unkept($run)" }
-        runs.push("        $i => ${if r.by == "post" { "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${run} } })?" } else { run }},\n")
+        runs.push("        $i => ${if r.by != "get" { "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${run} } })?" } else { run }},\n")
     }
     for i in 0..serves.len() {
         let at = p.literal(p.exp_slot(serves[i], 0))
@@ -1036,7 +1082,7 @@ fn Code.web_blood(p: Code, space: str, webs: Vec<Route>, serves: Vec<u64>, needs
 const WEB: str = """
     fn handle(mut req_: http.Request) -> http.Response {
         if http.unmatched_response(req_) is .Some(r_) { return r_ }
-        if req_.method() is .Post && !bs.web.own(req_) { return bs.web.plain(403, "This was sent from another site.") }
+        if req_.method() != http.Method.Get && !bs.web.own(req_) { return bs.web.plain(403, "This was sent from another site.") }
         let message = bs.web.message(req_, NAMES)
         let answer_ = try { respond_(mut req_, message)? } catch {
             bs.web.Bad { say, .. } => bs.web.plain(400, say),

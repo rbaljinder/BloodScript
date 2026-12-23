@@ -1,0 +1,21 @@
+:root { color-scheme: light dark; --ink: light-dark(#1d1b19, #efeae4); --line: light-dark(#ddd6cd, #3d3833); --mark: light-dark(#a3271f, #ff8f80); }
+body { margin: 0 auto; padding: 1rem; max-width: 46rem; font: 1rem/1.5 system-ui, sans-serif; color: var(--ink); background: light-dark(#fbf9f6, #1a1816); }
+a { color: inherit; }
+nav, .tabs { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+nav form { margin-left: auto; }
+.card, form { display: grid; gap: .75rem; }
+nav form, li form { display: block; }
+.card { max-width: 24rem; margin: 3rem auto; }
+label { display: grid; gap: .25rem; }
+input, select { min-height: 2.75rem; box-sizing: border-box; }
+button { min-height: 2.75rem; }
+input, select, button { font: inherit; color: inherit; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: .4rem; background: transparent; }
+button { cursor: pointer; justify-self: start; }
+.jobs { list-style: none; padding: 0; }
+.jobs li { display: grid; grid-template-columns: 1fr 1.5fr auto; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.urgent a::before { content: "Today: "; color: var(--mark); font-weight: 600; }
+.wrong { color: var(--mark); }
+.tabs a[aria-current=page] { font-weight: 600; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .4rem 0; border-top: 1px solid var(--line); }
+.row { display: flex; flex-wrap: wrap; align-items: end; margin-top: 1.5rem; }

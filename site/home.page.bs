@@ -25,11 +25,12 @@ component Piece(name: text, now: text) {
   li { h3 { = name } p { slot } p class="now" { = now } }
 }
 
-component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: [Line], size: text) {
+component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: [Line], api: [Line], booking: [Line], quote: [Line], later: [Line], finished: [Line], lines: text, size: text) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { "BloodScript" }
       a href="#files" { "Languages" }
+      a href="#app" { "An app" }
       a href="#slips" { "Mistakes" }
       a href="#own" { "Your own" }
       a href="#inside" { "Inside" }
@@ -66,6 +67,31 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
         }
       }
       p class="under" { "The query, the page and the route all know that " code { "order.total" } " is an " code { "int" } ". Ordinary Blood calls them, as " code { "shop.order(7)?" } ", and they call Blood, with " code { "use" } "." }
+    }
+
+    section id="app" class="app" {
+      div class="lead" {
+        h2 { "An endpoint is one line" }
+        p { "A bike workshop takes bookings, prices repairs, keeps parts, texts its customers and answers other programs. All of its web is {lines} lines. This is its API: what comes in, who may ask, and what goes back." }
+      }
+      Code lines=api label="The workshop’s API, from front.web.bs"
+      ul class="notes" {
+        li { b { "Nothing there is a 404." } " " code { "card(id)" } " may find nothing, and its type says so." }
+        li { b { "Not a number is a 400," } " before any of your code runs, because " code { "id" } " is an " code { "int" } "." }
+        li { b { "Nobody is forgotten." } " Leave out who a call is for, and it does not compile." }
+        li { b { "A " code { "get" } " changes nothing." } " Have one call a change, and that does not compile either." }
+      }
+      div class="steps" {
+        div { div { h3 { "A page that asks" } p { "Until the phone number is right, the page comes back as it was typed, with the reason beside it." } } Code lines=booking label="The booking form, from front.web.bs" }
+        div { div { h3 { "What staff do with it" } p { "The rules say what comes off the price. The text to the customer waits its turn in a queue." } } Code lines=quote label="Sending a price, from front.web.bs" }
+        div { div { h3 { "And afterwards" } p { "It is kept in one step with the change that asked for it, so neither happens without the other." } } Code lines=later label="Texting a price, from front.web.bs" }
+        div { div { h3 { "Two who listen for one thing" } p { "The customer hears that it is ready, five tries if need be, and the invoice is written." } } Code lines=finished label="When a repair is finished, from front.web.bs" }
+      }
+      figure {
+        img src="bench.png" width="1520" height="800" alt="The workshop’s bench: three repairs, two of them marked Today because the rules found a brake and a fork" loading="lazy"
+        figcaption { "The same app, running. The rules put the brake and the fork first." }
+      }
+      p class="under" { "These words are not built in. They are a file in the app, " code { "web.lang.bs" } ", that says what each is written as, and they are what Bloodwork will start from." }
     }
 
     section id="slips" class="slips" {
@@ -158,7 +184,7 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
             li { "Pages, rules, models and routes, and languages of your own" }
             li { "SQLite and Postgres 16, Kafka through librdkafka, SQS against ElasticMQ" }
             li { "Databases that follow the model when it changes, or stop and say why" }
-            li { "Forms that come back as they were typed, sign-in, and who may use a route" }
+            li { "Forms that come back as they were typed, sign-in, APIs, and who may use a route" }
             li { "The patched compiler, held to the same programs as " code { "bs" } }
           }
         }
@@ -169,6 +195,8 @@ component Home(pairs: [Pair], slips: [Slip], words: [Line], form: [Line], hook: 
             li { "More than one mistake at a time from a file" }
             li { "A language that computes: today’s are templates, and that is what the engine work changes" }
             li { "Sharing a language as a package" }
+            li { "Keys for programs to sign in with: an API knows who asks by their session" }
+            li { "One app’s routes in more than one file" }
             li { "A measured number of requests a second" }
           }
         }

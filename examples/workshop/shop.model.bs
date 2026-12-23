@@ -1,0 +1,76 @@
+// What the workshop keeps. Money is in cents.
+
+table Person { email: text unique  name: text  lead: bool = false  secret: secret }
+
+table Customer { phone: text unique  name: text  bikes: [Bike] }
+
+table Bike { customer: Customer  what: text  jobs: [Job] }
+
+table Job {
+  bike: Bike
+  fault: text
+  urgent: bool = false
+  state: text = "new" indexed      // new, quoted, agreed, declined or done
+  labour: int = 0
+  taken_off: int = 0
+  lines: [Line]
+}
+
+table Line { job: Job  part: Part  count: int  cost: int }
+
+table Part { sku: text unique  name: text  price: int  left: int = 0  least: int = 2  coming: bool = false }
+
+// ── As pages, messages and other programs see them ──
+
+type Owner { id: int  name: text  phone: text }
+type Ridden { what: text  customer: Owner }
+type Piece { sku: text  name: text }
+type Used { id: int  count: int  cost: int  part: Piece }
+type Card { id: int  fault: text  urgent: bool  state: text  labour: int  taken_off: int  bike: Ridden  lines: [Used] }
+
+query person(who: int) -> Person? { from Person  where id == who }
+query by_email(address: text) -> Person? { from Person  where email == address }
+query people() -> [Person] { from Person  sort name }
+
+query customer(number: text) -> Customer? { from Customer  where phone == number }
+query card(which: int) -> Card? { from Job  where id == which }
+query parts_cost(which: int) -> int { from Line  where job.id == which  sum cost }
+query visits(who: int) -> int { from Job  where bike.customer.id == who && state == "done"  count }
+
+// What is still to do, the urgent first, or all in one state when that is asked.
+query board(only: text?) -> [Card] {
+  from Job
+  where only ? state == only : state != "done" && state != "declined"
+  sort urgent down
+  limit 200
+}
+
+query parts() -> [Part] { from Part  sort name }
+query part(code: text) -> Part? { from Part  where sku == code }
+query running_out() -> [Part] { from Part  where left < least && !coming }
+
+change meet(number: text, called: text) -> int { add Customer { phone = number  name = called } }
+
+change book(who: int, ride: text, wrong: text, soon: bool) -> int {
+  add Bike as it { customer = who  what = ride }
+  add Job { bike = it  fault = wrong  urgent = soon }
+}
+
+change use_part(which: int, piece: int, many: int, each: int) {
+  add Line { job = which  part = piece  count = many  cost = each * many }
+  update Part { left = left - many } where id == piece
+}
+
+change quote(which: int, work: int, off: int) -> int {
+  update Job { state = "quoted"  labour = work  taken_off = off } where id == which && state == "new"
+}
+change answered(which: int, says: text) -> int { update Job { state = says } where id == which && state == "quoted" }
+change finish(which: int) -> int { update Job { state = "done" } where id == which && state == "agreed" }
+
+change sell(code: text, called: text, cents: int) -> int { add Part { sku = code  name = called  price = cents } }
+change ordered(piece: int) { update Part { coming = true } where id == piece }
+change stock(code: text, many: int) -> int { update Part { left = left + many  coming = false } where sku == code }
+
+change hire(address: text, called: text, leads: bool, kept: secret) -> int {
+  add Person { email = address  name = called  lead = leads  secret = kept }
+}

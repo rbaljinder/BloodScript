@@ -81,6 +81,21 @@ try {
     put(`slip${i + 1}`, `${did}\n${stderr.split('\n\n')[0]}\n`);
   });
 
+  // The workshop's web, a piece at a time: from what a line starts with to the first that ends it.
+  const web = read(join(ROOT, 'examples/workshop/front.web.bs')).split('\n');
+  const piece = (name, start, end) => {
+    const a = web.findIndex((x) => x.startsWith(start));
+    const b = web.findIndex((x, i) => i >= a && x.startsWith(end));
+    if (a < 0 || b < a) throw new Error(`front.web.bs has no ${start}`);
+    put(name, `${a + 1}\n${web.slice(a, b + 1).join('\n')}\n`);
+  };
+  piece('api', 'api "/api"', '}');
+  piece('form', 'form "/"', 'page "/thanks"');
+  piece('quote', 'post "/jobs/{id}/quote"', '}');
+  piece('later', 'queue "quoted"', '}');
+  piece('finished', 'topic "finished" ready', 'topic "finished" bill');
+  put('lines', String(web.length - 1));
+
   put('contact.form', read(join(ROOT, 'examples/desk/contact.form.bs')));
   put('form.lang', read(join(ROOT, 'examples/desk/form.lang.bs')));
   const patch = read(join(ROOT, 'direct/blood.patch')).split('\n');

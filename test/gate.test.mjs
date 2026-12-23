@@ -26,12 +26,13 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
       }
       const port = 40000 + (process.pid % 10000) + (kind === 'SQLite' ? 0 : 10000);
       const running = [];
+      let words = '';
       try {
         for (const own of [port, port + 1]) {
           const one = spawn(join(app, 'gen/app'), { env: { ...process.env, PORT: String(own), DATABASE: db } });
           running.push(one);
           let said = '';
-          one.stderr.on('data', (d) => (said += d));
+          one.stderr.on('data', (d) => ((said += d), (words += d)));
           for (let i = 0; !said.includes('http:'); i++) {
             assert.ok(i < 100, said);
             await new Promise((go) => setTimeout(go, 100));
@@ -51,7 +52,7 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
         const cookie = ada.headers.get('set-cookie').split(';')[0];
 
         const guesses = await Promise.all(Array.from({ length: 9 }, () => ask('/sign-in', { email: 'ada@x', password: 'wrong' })));
-        assert.deepEqual(guesses.map((g) => g.status).sort(), [422, 422, 422, 429, 429, 429, 429, 429, 429]);
+        assert.deepEqual(guesses.map((g) => g.status).sort(), [422, 422, 422, 429, 429, 429, 429, 429, 429], words);
         const late = await ask('/sign-in', { email: 'ada@x', password: 'right' });
         assert.equal(late.status, 429);
         assert.deepEqual(JSON.parse(late.text), { email: 'Too many tries. Wait a while, and try again.', password: null });

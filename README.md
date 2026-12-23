@@ -137,7 +137,7 @@ and drop the old in the next. Nothing goes back by itself: take a copy first.
 
 | | takes from | sends to |
 |---|---|---|
-| the web | `get "/orders/{id}"`, `post "/orders"` | `http "https://…"` |
+| the web | `get "/orders/{id}"`, `post`, `put`, `patch`, `delete` | `http "https://…"` |
 | this app | `queue "stock"`, `topic "paid"`, `timer "1h"` | `queue "stock" … after "10m"`, `topic "paid"` |
 | files | `folder "inbox"` | `folder "outbox/{by}"` |
 | Kafka | `kafka "orders-in"` | `kafka "orders-out" with order key=order.code` |
@@ -145,7 +145,25 @@ and drop the old in the next. Nothing goes back by itself: take a copy first.
 
 Steps are `filter`, `let`, `choose`, `split`, `do` a change or a `task` (a Blood function that reaches outside), `log` and `to`; a
 web route ends in `answer` a page, `reply` JSON, `go` or `missing`, and one that might not is an error. `bs check` holds a
-`get` to changing nothing.
+`get` to changing nothing. What is asked is one thing with `as it: ItsType`, or each by its own name with `takes (id: int)`. A
+`reply` of something that may be missing and is, is 404; of a change that answers with nothing, 204.
+
+**An API in a line each** is a language of an app's own, [`examples/workshop/web.lang.bs`](examples/workshop/web.lang.bs), and what
+Bloodwork will start from:
+
+```
+api "/api" for me {
+  get   "/jobs"      (only: text?)  -> board(only)
+  get   "/jobs/{id}" (id: int)      -> card(id)
+  post  "/parts"     (sku: text, name: text, price: int) for me.lead {
+    check sku: !part(sku) else "There is a part with that number."
+    reply sell(sku, name, price)
+  }
+  patch "/parts/{sku}" (sku: text, more: int) for me.lead -> stock(sku, more)
+}
+```
+
+[`examples/workshop`](examples/workshop) is a whole app in it: bookings, quotes, parts, staff, an API, and what is done afterwards.
 
 **A form that is not right** comes back as it was typed. A `check` names what was asked and says what is wrong when it does not hold,
 and `wrong` answers when any does not, or when what came cannot be read at all:
@@ -347,6 +365,7 @@ language already.
 | | |
 |---|---|
 | `$name`, `${name}_all` | what the slot holds; `$Name` for a name with a capital |
+| `get${at}` | a text as part of a name: `/jobs/{id}` gives `get_jobs_by_id` |
 | `"Dear $name"` | the same in a text, where a value becomes a hole |
 | `$body` | every statement of a block, each as its own word is written |
 | `$each field in body with ", " { … }` | the statements of one word, with what goes between |

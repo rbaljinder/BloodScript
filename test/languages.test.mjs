@@ -92,7 +92,18 @@ const kept = (body, from) =>
   by(body, from).replace('type Ask', 'type Kept { id: int  key: secret }\nuse kept(id: int) -> Kept from "x.kept"\ntype Ask');
 const ROUTE = [
   ['route a { log "x" }', '1:7: a route starts with `from`'],
-  [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post folder queue topic timer kafka sqs'],
+  [from('log "x"', 'kue "q" as it: Ask'), '4:8: nothing arrives from `kue`: it is one of get post put patch delete folder queue topic timer kafka sqs'],
+  // What is asked by its own names.
+  [from('reply id', 'put "/{id}" takes (id: int)'), ''],
+  [from('reply pay(id)', 'delete "/{id}" takes (id: int)'), ''],
+  [from('reply forget(id)', 'delete "/{id}" takes (id: int)'), ''],
+  [from('reply forget(id) status 200', 'delete "/{id}" takes (id: int)'), '5:27: this answers with nothing, which is always 204'],
+  [from('reply pay(id)', 'get "/{id}" takes (id: int)'), '5:9: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
+  [from('reply 1', 'get "/{id}" takes (idd: int)'), '4:12: `id` is in the path, so what is asked has a field `id`'],
+  [from('reply 1', 'get "/" takes (message: text)'), '3:1: `message` is already something here, so what is asked goes by another name'],
+  [from('check idd: id > 0 else "x"  reply 1', 'post "/" takes (id: int)'), '5:9: what is asked has no `idd`; did you mean id?'],
+  [from('wrong { reply id }  reply 1', 'post "/" takes (id: int)'), '5:17: there is no `id` here'],
+  [from('log "x"', 'queue "q" takes (id: int)'), '4:3: `takes` is for what a request asks: a message is one thing, as `from queue "q" as it: ItsType`'],
   [from('log "x"', 'queue "q"'), '4:3: say what arrives, as `from queue "q" as it: ItsType`'],
   [from('do pay(it.id)', 'get "/{id}" as it: Ask'), '5:3: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
   // A change that answers is one too, wherever it is asked.
@@ -110,7 +121,7 @@ const ROUTE = [
     '3:1: `a` may end without an answer: end it with `answer`, `reply`, `go` or `missing`',
   ],
   [from('reply 1', 'get "/{which}" as it: Ask'), '4:12: `which` is in the path, so what is asked has a field `which`'],
-  [from('reply 1'), '5:3: nobody waits for an answer here: `reply` is for `get` and `post`'],
+  [from('reply 1'), '5:3: nobody waits for an answer here: `reply` is for a request'],
   [from('do len("x")'), '5:6: `do` is for a change or a task; this has no effect'],
   [from('let x = forget(it.id)'), '5:11: `forget` answers with nothing: `do forget(…)`'],
   [from('split x in it.id { }'), '5:14: `split` goes through a list, and this is int'],
@@ -124,9 +135,9 @@ const ROUTE = [
   [from('to queue "z" with Ask { ids = 1 }'), '5:27: Ask has no `ids`; did you mean id?'],
   [
     from('check id: it.id > 0 else "x"'),
-    '5:3: nobody waits to be told what is wrong: `check` is for `get` and `post`, and `filter` for the rest',
+    '5:3: nobody waits to be told what is wrong: `check` is for a request, and `filter` for the rest',
   ],
-  [from('wrong { }'), '5:3: nobody waits to be told what is wrong: `wrong` is for `get` and `post`'],
+  [from('wrong { }'), '5:3: nobody waits to be told what is wrong: `wrong` is for a request'],
   [from('check idd: it.id > 0 else "x"  reply 1', ASK), '5:9: Ask has no `idd`; did you mean id?'],
   [from('check id: it.id else "x"  reply 1', ASK), '5:13: a condition is a bool or a value that may be missing, and this is int'],
   [from('check id: it.id > 0 else it.id  reply 1', ASK), '5:28: expected text here, and this is int'],
@@ -147,7 +158,7 @@ const ROUTE = [
   [by('allow me  enter 1  reply 1', 'get "/x"'), '7:13: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
   [by('allow me  leave now  reply 1'), '7:19: one leaves `here`, in this browser, or `everywhere`'],
   [by('do forget(it.id)', 'queue "q" as it: Ask'), ''],
-  [by('allow me', 'queue "q" as it: Ask'), '7:3: nobody asks for this: `allow` is for `get` and `post`'],
+  [by('allow me', 'queue "q" as it: Ask'), '7:3: nobody asks for this: `allow` is for a request'],
   [by('allow me  reply 1').replace('allow anyone', 'allow me'), '4:34: whoever is not signed in is sent here, so it is for `anyone`'],
   [by('allow me  reply 1').replace('to "/in"', 'to "/inn"'), '2:27: no route here is `from get "/inn"`'],
   [by('allow me  reply 1').replace('from order', 'from all_orders'), '2:17: there is no query `all_orders`'],
@@ -186,7 +197,7 @@ const ROUTE = [
   ],
   [
     by('allow me  limit id to 3 per "1h"  reply 1', 'get "/x" as it: Ask'),
-    '7:13: how often is counted, and only a `post` changes anything',
+    '7:13: how often is counted, and a `get` changes nothing',
   ],
   [from('allow me  reply 1', ASK), '5:3: nothing says who is signed in: add `session me from person to "/sign-in"`'],
   [from('to queue "z" with Ask { }'), '5:21: Ask needs `id`: int'],

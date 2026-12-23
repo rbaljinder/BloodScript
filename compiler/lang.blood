@@ -358,10 +358,10 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
         let word = said[i].clone()
         if word == "[" {
             let next = said[i + 1].clone()
-            // An optional run is taken by looking at one token, so it opens with a word or a block.
-            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag")
+            // An optional run is taken by looking at one token, so it opens with a word, a ( or a block.
+            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params")
             if toks[i + 1].kind == .Word && said[i + 2] == ":" && !block || next == "[" {
-                fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark or a {block}" }
+                fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark, params or a {block}" }
             }
             open.push(rule.parts.len())
             rule.parts.push(.Open(0))
@@ -538,6 +538,7 @@ priv fn Parser.starts(p: Parser, rule: Rule, i: u64) -> bool {
         .Slot(s) => match rule.slots[s].kind {
             .Flag => p.is(rule.slots[s].name) && p.pos > 0 && !p.tree.src[p.toks[p.pos - 1].at.b..p.peek().at.a].contains("\n"),
             .Attrs => true,
+            .Params => p.is("("),
             _ => p.is("{"),
         },
         .Open(_) => false,

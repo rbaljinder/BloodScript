@@ -27,7 +27,7 @@ pub fn ask(req: http.Request, names: Vec<str>) -> Ask fails { Bad } {
     for i in 0..names.len() { path.push((names[i].clone(), req.param(i) ?? "")) }
     let given = http.Form.parse(std.bytes.to_str(req.query()) ?? "")
     let body = std.json.Value.Null
-    if req.method() is .Post {
+    if req.method() != http.Method.Get {
         if header_is(req, "content-type", "application/json") {
             body = try { std.json.decode_value_bytes(req.body_bytes(), 32)? } catch { std.json.Bad { at, .. } => fail Bad { say: "the body is not JSON, at byte $at" } }
         } else {
@@ -260,6 +260,9 @@ pub fn page(status: i64, title: str, sheet: str, body: std.bytes.Bytes) -> http.
 }
 
 pub fn reply(status: i64, body: str) -> http.Response { http.Response.text(status.to_u16(), body.clone()).with_content_type("application/json") }
+
+/// It is done, and there is no more to say.
+pub fn nothing() -> http.Response { http.Response.text(204, "") }
 
 pub fn go(to: str) -> http.Response { http.Response.text(303, "").with_header("Location", to) }
 

@@ -24,7 +24,8 @@ pub enum Bit {
     Plain { text: str, at: u64 }
     /// The word itself, which matters for a word that may be any, `_`.
     Word { up: u64, big: bool, quoted: bool }
-    Slot { of: Ref, big: bool, quoted: bool }
+    /// `part` when it stands in a name, as in `get${at}`: a text is then the words of it.
+    Slot { of: Ref, big: bool, quoted: bool, part: bool }
     /// Every statement of a block, each by what its own word writes.
     All { of: Ref }
     Each { of: Ref, rule: u64, with: str, bits: Vec<Bit> }
@@ -166,6 +167,7 @@ priv fn Reader.bits(mut r: Reader, lang: Language, mut around: Around) -> Vec<Bi
     // 1 for a text being read, 2 for a brace or a hole in a text.
     let deep: Vec<u8> = []
     let from = r.at
+    let named = false
     while r.at < r.end {
         let c = r.src.byte(r.at)
         let in_text = !deep.is_empty() && deep[deep.len() - 1] == 1
@@ -187,7 +189,11 @@ priv fn Reader.bits(mut r: Reader, lang: Language, mut around: Around) -> Vec<Bi
             continue
         }
         if r.at > from { out.push(.Plain { text: r.src[from..r.at].clone(), at: from }) }
-        out.push(r.hole(lang, mut around, in_text)?)
+        // What touches a name, or another part of one, is a part of it.
+        let joined = !in_text && if r.at > from { r.at > 0 && (letter(r.src.byte(r.at - 1)) || digit(r.src.byte(r.at - 1))) } else { named }
+        let bit = r.hole(lang, mut around, in_text, joined)?
+        named = bit is .Slot { .. } || bit is .Word { .. }
+        out.push(move bit)
         from = r.at
     }
     if r.end > from { out.push(.Plain { text: r.src[from..r.end].clone(), at: from }) }
@@ -240,7 +246,7 @@ priv fn Around.slot(a: Around, lang: Language, of: Ref) -> SlotRule {
 /// Counted from the outermost word, which a deeper one does not change.
 priv fn Around.key(a: Around, of: Ref) -> (u64, u64) { (a.rules.len() - 1 - of.up, of.slot) }
 
-priv fn Reader.hole(mut r: Reader, lang: Language, mut around: Around, in_text: bool) -> Bit fails { Problem } {
+priv fn Reader.hole(mut r: Reader, lang: Language, mut around: Around, in_text: bool, part: bool) -> Bit fails { Problem } {
     let at = r.at
     r.at += 1
     if !in_text && r.lit("each ") { return r.each(lang, around, at)? }
@@ -260,7 +266,7 @@ priv fn Reader.hole(mut r: Reader, lang: Language, mut around: Around, in_text: 
         .Exp => if big { fail Problem { at, say: "`${s.name}` is a value, and only a name has a capital" } },
         _ => if in_text || big { fail Problem { at, say: "`${s.name}` does not go here: only a name or a value goes in a text or has a capital" } },
     }
-    .Slot { of, big, quoted: in_text }
+    .Slot { of, big, quoted: in_text, part: part && s.kind is .Exp }
 }
 
 /// `$each field in body [with ","] { … }`
@@ -401,9 +407,9 @@ priv fn Tree.write(t: Tree, lang: Language, bits: Vec<Bit>, nodes: Vec<u64>, mut
                 let s = t.nodes[nodes[nodes.len() - 1 - up]].word
                 if big { w.add(upper(t.text(s)), s.a, 0) } else { w.keep(t, s.a, s.b) }
             }
-            .Slot { of, big, quoted } => match t.held(nodes, of) {
+            .Slot { of, big, quoted, part } => match t.held(nodes, of) {
                 .Name(s) => if big { w.add(upper(t.text(s)), s.a, of.at) } else { w.keep(t, s.a, s.b) },
-                .Exp(e) => if quoted { t.write_quoted(e, of.at, mut w) } else { t.write_exp(e, of.at, mut w) },
+                .Exp(e) => if part { w.add(t.as_name(e), t.exps[e].at.a, of.at) } else if quoted { t.write_quoted(e, of.at, mut w) } else { t.write_exp(e, of.at, mut w) },
                 .Type(y) => t.write_type(y, here, of.at, mut w),
                 .Params { first, count } => for i in 0..count {
                     let x = t.params[first + i]
@@ -477,6 +483,19 @@ priv fn Tree.write_type(t: Tree, y: u64, here: u64, by: u64, mut w: Written) {
             w.add("?", here, by)
         }
     }
+}
+
+/// A text as part of a name: `/jobs/{id}/done` is `_jobs_by_id_done`, and `/` alone is `_root`.
+priv fn Tree.as_name(t: Tree, e: u64) -> str {
+    let one = Written { kind: "", text: "", from: [] }
+    t.write_quoted(e, 0, mut one)
+    let out = ""
+    for i in 0..one.text.len() {
+        let c = one.text.byte(i)
+        if letter(c) || digit(c) { out.push(one.text[i..i + 1]) } else if c == '{' { out.push("by_") } else if c != '}' && !out.ends_with("_") { out.push("_") }
+    }
+    let kept = if out.ends_with("_") { out[0..out.len() - 1].clone() } else { out.clone() }
+    if kept.is_empty() && !out.is_empty() { "_root" } else { kept }
 }
 
 /// A value inside a text: its own words when it is one, or else a hole.
