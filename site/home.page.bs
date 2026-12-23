@@ -13,6 +13,9 @@ type Slip { did: text  file: text  said: text  code: text }
 // What was asked, how often it was answered in a second, and what 99 of 100 waited at most.
 type Speed { what: text  ours: text  within: text  node: text  node_within: text }
 
+// What the store was asked, and what it answered.
+type Answer { asked: text  sent: text  status: text  said: text }
+
 component Code(lines: [Line], label: text) {
   div class="code" role="group" aria-label=label tabIndex=0 {
     each line in lines by line.n {
@@ -28,7 +31,7 @@ component Piece(name: text, now: text) {
   li { h3 { = name } p { slot } p class="now" { = now } }
 }
 
-component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], words: [Line], form: [Line], hook: [Line], api: [Line], booking: [Line], quote: [Line], later: [Line], finished: [Line], twice: [Line], front: [Line], lines: text, size: text) {
+component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], answers: [Answer], words: [Line], form: [Line], hook: [Line], api: [Line], booking: [Line], quote: [Line], later: [Line], finished: [Line], twice: [Line], front: [Line], lines: text, size: text) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { "BloodScript" }
@@ -74,15 +77,32 @@ component Home(pairs: [Pair], slips: [Slip], speeds: [Speed], words: [Line], for
 
     section id="app" class="app" {
       div class="lead" {
-        h2 { "An endpoint is one line" }
-        p { "A bike workshop takes bookings, prices repairs, keeps parts, texts its customers and answers other programs. All of its web is {lines} lines, in five files. This is its API: what comes in, who may ask, and what goes back." }
+        h2 { "A shop’s whole API, in one file" }
+        p { "A catalogue, customers, orders, payment and stock. A call that only asks, or only changes something, is one line. The longer ones have something to check first. Each says what comes in, who may ask, and what goes back." }
       }
-      Code lines=api label="The workshop’s API, from api.web.bs"
+      Code lines=api label="The shop’s API, api.web.bs"
+      h3 class="asked" { "What it answers" }
+      p class="soft" { "The build that made this page started the shop and asked it these." }
+      ol class="answers" {
+        each a in answers by "{a.asked}{a.status}" {
+          li {
+            p { code { = a.asked } if len(a.sent) > 0 { " " code class="sent" { = a.sent } } }
+            p { b { = a.status } " " = a.said }
+          }
+        }
+      }
       ul class="notes" {
-        li { b { "Nothing there is a 404." } " " code { "card(id)" } " may find nothing, and its type says so." }
+        li { b { "Nothing there is a 404," } " and so is somebody else’s order. " code { "order(id, me.id)" } " may find nothing, and its type says so." }
         li { b { "Not a number is a 400," } " before any of your code runs, because " code { "id" } " is an " code { "int" } "." }
         li { b { "Nobody is forgotten." } " Leave out who a call is for, and it does not compile." }
         li { b { "A " code { "get" } " changes nothing." } " Have one call a change, and that does not compile either." }
+      }
+    }
+
+    section id="workshop" class="app" {
+      div class="lead" {
+        h2 { "Pages, forms, and what happens by itself" }
+        p { "A bike workshop takes bookings, prices repairs, keeps parts, texts its customers and answers other programs. All of its web is {lines} lines, in five files, in the same words." }
       }
       div class="steps" {
         div { div { h3 { "As many files as you like" } p { "Import a file, and what is in it is part of the app. Two that take the same address do not compile, and nor does one that leaves out who may use it." } } Code lines=front label="The top of front.web.bs" }

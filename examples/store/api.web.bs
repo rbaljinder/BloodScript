@@ -1,0 +1,64 @@
+// A shop, for other programs: its catalogue, customers, orders, payment and stock.
+import "who.web.bs"
+import "shop.model.bs"
+import "price.rules.bs"
+import "after.web.bs"
+
+api "/v1" for me {
+  // The catalogue is for anyone: ?like=lamp&under=5000&page=2
+  get  "/products"       (like: text?, under: int?, page: int?) for anyone -> products(like ?? "", under, page ?? 1)
+  get  "/products/{sku}" (sku: text) for anyone -> product(sku)
+
+  post "/people" (email: text, name: text, password: text) for anyone {
+    check email: has(email, "@") && !by_email(email) else "That address will not do, or somebody has it."
+    check password: len(password) > 7 else "At least eight characters."
+    reply join_in(email, name, false, secret(password))
+  }
+
+  // Staff keep it. A crate list is one body, and all of it is put away or none.
+  post "/products" (sku: text, name: text, price: int) for me.staff {
+    check sku: !product(sku) else "There is a product with that number."
+    check price: price > 0 else "A price is in cents, from 1."
+    reply list(sku, name, price)
+  }
+  post "/deliveries" (crates: [Crate]) for me.staff -> unpack(crates)
+
+  // Everybody has their own orders. Somebody else's is not there.
+  get  "/orders"      (state: text?) -> orders(me.id, state)
+  get  "/orders/{id}" (id: int)      -> order(id, me.id)
+  post "/orders"      (ship_to: text) {
+    check ship_to: len(trim(ship_to)) > 9 else "Where does it go?"
+    reply order(open(me.id, ship_to), me.id)
+  }
+
+  post "/orders/{id}/lines" (id: int, sku: text, count: int) {
+    given mine = order(id, me.id)
+    let found = product(sku)
+    let left = found?.left ?? 0
+    check id: mine.state == "open" else "This order is {mine.state}."
+    check sku: found else "There is no such product."
+    check count: count > 0 && count <= left else "There are {left} left."
+    if take(found.id, count) > 0 { do put(id, found.id, count, found.price * count) }
+    reply order(id, me.id)
+  }
+
+  post "/orders/{id}/pay" (id: int, card: text) {
+    limit card by me.id to 5 per "1h"
+    given mine = order(id, me.id)
+    check id: mine.state == "open" && len(mine.lines) > 0 else "There is nothing to pay."
+    let sum = costs(id)
+    let due = sum - discount(sum, paid_before(me.id))
+    if pay(id, due) > 0 {
+      to queue "charge" with Charge { order = id  card = card  cents = due }
+      to topic "paid" with id
+    }
+    reply order(id, me.id)
+  }
+
+  // For the warehouse.
+  get  "/waiting"          for me.staff -> waiting()
+  post "/orders/{id}/ship" (id: int) for me.staff {
+    if ship(id) > 0 { to topic "shipped" with id }
+    reply waiting()
+  }
+}

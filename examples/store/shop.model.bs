@@ -1,0 +1,50 @@
+// What the shop keeps. Money is in cents.
+table Person  { email: text unique  name: text  staff: bool = false  secret: secret  orders: [Order] }
+table Product { sku: text unique  name: text  price: int  left: int = 0 }
+table Order   { by: Person  ship_to: text  state: text = "open" indexed  total: int = 0  lines: [Line] }
+table Line    { order: Order  product: Product  count: int  cost: int }
+
+// What a caller sees. A query reads these fields and no others.
+type Item  { sku: text  name: text  price: int  left: int }
+type Of    { sku: text  name: text }
+type Bit   { count: int  cost: int  product: Of }
+type Buyer { name: text  email: text }
+type Full  { id: int  state: text  ship_to: text  total: int  by: Buyer  lines: [Bit] }
+type Brief { id: int  state: text  total: int }
+type Crate { sku: text  count: int }
+
+query person(who: int) -> Person? { from Person  where id == who }
+query by_email(address: text) -> Person? { from Person  where email == address }
+query people() -> [Person] { from Person }
+
+query products(like: text, under: int?, page: int) -> [Item] {
+  from Product
+  where has(name, like)
+  where under ? price < under : true
+  sort price
+  skip (page - 1) * 20
+  limit 20
+}
+query product(code: text) -> Product? { from Product  where sku == code }
+
+query orders(who: int, only: text?) -> [Brief] {
+  from Order
+  where by.id == who
+  where only ? state == only : true
+  sort id down
+  limit 50
+}
+query order(which: int, who: int) -> Full? { from Order  where id == which && by.id == who }
+query costs(which: int) -> int { from Line  where order.id == which  sum cost }
+query paid_before(who: int) -> int { from Order  where by.id == who && state == "paid"  count }
+query waiting() -> [Full] { from Order  where state == "paid"  sort id  limit 100 }
+
+change join_in(address: text, called: text, works: bool, kept: secret) -> int { add Person { email = address  name = called  staff = works  secret = kept } }
+change list(code: text, called: text, cents: int) -> int { add Product { sku = code  name = called  price = cents } }
+change unpack(crates: [Crate]) { each c in crates { update Product { left = left + c.count } where sku == c.sku } }
+change open(who: int, where_to: text) -> int { add Order { by = who  ship_to = where_to } }
+// Nothing when there are not so many left, however many ask at once.
+change take(what: int, many: int) -> int { update Product { left = left - many } where id == what && left >= many }
+change put(which: int, what: int, many: int, cents: int) { add Line { order = which  product = what  count = many  cost = cents } }
+change pay(which: int, sum: int) -> int { update Order { state = "paid"  total = sum } where id == which && state == "open" }
+change ship(which: int) -> int { update Order { state = "shipped" } where id == which && state == "paid" }

@@ -176,6 +176,10 @@ api "/api" for me {
 }
 ```
 
+[`examples/store`](examples/store) is an API and nothing else, in the same words: a catalogue to search, customers, orders of their own,
+payment with a `limit` on it, stock for staff, and what follows a payment. [`test/store.test.mjs`](test/store.test.mjs) has twelve callers
+want the last three of something, and four pay one order at once.
+
 **An app's routes stand in as many files as it likes.** A file imports another, and what is in that one is part of the app too, its
 pages, its API and its flows, whatever it imports itself included:
 

@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { store } from '../test/fixtures.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = dirname(HERE);
@@ -95,7 +96,6 @@ try {
     if (a < 0 || b < a) throw new Error(`${file}.web.bs has no ${start}`);
     put(name, `${a + 1}\n${web.slice(a, name === 'finished' ? b + 3 : b + 1).join('\n')}\n`);
   };
-  piece('api', 'api', 'api "/api"', '}');
   piece('form', 'front', 'form "/"', 'page "/thanks"');
   piece('quote', 'bench', 'post "/jobs/{id}/quote"', '}');
   piece('later', 'flows', 'flow price');
@@ -103,6 +103,49 @@ try {
   piece('twice', 'flows', '// The bank');
   put('front', `1\n${webs.front.slice(0, webs.front.findIndex((x) => x.startsWith('serve ')) + 1).join('\n')}\n`);
   put('lines', String(lines));
+
+  // The store's API, and what it answers when it is asked, now.
+  put('api', `1\n${read(join(ROOT, 'examples/store/api.web.bs'))}`);
+  const shop = await store(BS, join(work, 'store'));
+  try {
+    const { ask } = shop;
+    const answers = [];
+    const show = async (method, path, body) => {
+      const { status, text, again } = await ask(method, path, body);
+      const short = text.trim() + (again ? ` (Retry-After: ${again})` : '');
+      answers.push([method, path, body ? JSON.stringify(body) : '', status, short.replaceAll('\n', ' ')].join('\t'));
+    };
+    const quietly = async (path, body) => {
+      const { status, text } = await ask('POST', path, body);
+      if (status >= 400) throw new Error(`${path} answered ${status}: ${text}`);
+    };
+    await show('GET', '/v1/orders');
+    await quietly('/sign-in', { email: 'ada@x', password: 'correct horse' });
+    await quietly('/v1/products', { sku: 'lamp', name: 'Desk lamp', price: 4900 });
+    await quietly('/v1/products', { sku: 'desk', name: 'Oak desk', price: 45000 });
+    await show('POST', '/v1/deliveries', { crates: [{ sku: 'desk', count: 'ten' }] });
+    await quietly('/v1/deliveries', {
+      crates: [
+        { sku: 'lamp', count: 10 },
+        { sku: 'desk', count: 4 },
+      ],
+    });
+    await show('GET', '/v1/products?like=lamp&under=5000');
+    await quietly('/v1/orders', { ship_to: '12 Mill Lane, York' });
+    await quietly('/v1/orders/1/lines', { sku: 'lamp', count: 2 });
+    await show('POST', '/v1/orders/1/lines', { sku: 'desk', count: 9 });
+    await quietly('/v1/orders/1/lines', { sku: 'desk', count: 1 });
+    await show('POST', '/v1/orders/1/pay', { card: 'tok_1' });
+    await show('GET', '/v1/orders/2');
+    for (let i = 0; i < 4; i += 1) await ask('POST', '/v1/orders/1/pay', { card: 'tok_1' });
+    await show('POST', '/v1/orders/1/pay', { card: 'tok_1' });
+    const wants = '401 400 200 400 200 404 429';
+    const got = answers.map((x) => x.split('\t')[3]).join(' ');
+    if (got !== wants) throw new Error(`the store answered ${got} and not ${wants}`);
+    put('answers', answers.join('\n'));
+  } finally {
+    shop.close();
+  }
 
   // What `bench/api.mjs` measured last, ours beside Node's.
   const took = JSON.parse(read(join(ROOT, 'bench/result.json')));

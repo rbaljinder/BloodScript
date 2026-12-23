@@ -1,0 +1,316 @@
+/// What a compiled route stands on: one table of messages, in the app's own database.
+///
+/// A source puts what arrives in the table. A worker takes one, runs its route in a transaction, and marks it
+/// done in the same one. What the route sends goes in the table there too, so it is sent if and only if the
+/// route's changes were kept: the transactional outbox, with no other way to send. Sent messages are
+/// delivered from the table after, as often as it takes.
+///
+/// Each message has a key, made from the one it came of and its place in the route, so a route run twice
+/// sends what it sent before and the table keeps one.
+namespace bs.route
+
+@derive(std.Json)
+pub struct Header { name: str, value: str }
+
+pub struct Message {
+    /// The same however often it is tried, for a receiver to know it by.
+    id: str
+    /// Shared by everything that came of one thing arriving.
+    correlation: str
+    /// Where it waits: `queue:NAME`, `route:SPACE.NAME`, or `out:KIND` for what leaves.
+    queue: str = ""
+    /// For what leaves, where to.
+    to: str = ""
+    body: str = ""
+    headers: Vec<Header> = []
+    tries: i64 = 1
+    row: i64 = 0
+}
+
+pub fn Message.header(m: Message, name: str) -> Option<str> {
+    for h in m.headers { if std.text.ascii_lower_str(h.name) == std.text.ascii_lower_str(name) { return .Some(h.value.clone()) } }
+    Option<str>.None
+}
+
+/// Why a message could not be handled, and whether trying again may help.
+pub struct Failed { say: str, again: bool = true }
+
+/// The body as what the route says arrives.
+pub fn Message.read<T: std.Json>(m: Message, what: str) -> T fails { Failed } {
+    try { std.json.decode<T>(m.body)? } catch { std.json.Bad { at, .. } => fail Failed { say: "this is no $what, at byte $at", again: false } }
+}
+
+/// What a route is sending, one after another.
+pub struct Sending { id: str, correlation: str, count: i64 = 0 }
+
+pub fn Message.sending(m: Message) -> Sending { Sending { id: m.id.clone(), correlation: m.correlation.clone() } }
+
+pub fn now() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1000000 }
+
+pub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {
+    bs.data.fit([
+        bs.data.Table {
+            name: "bs_message"
+            cols: [
+                bs.data.Col { name: "id", kind: .Id }
+                bs.data.Col { name: "key", kind: .Text, unique: true }
+                bs.data.Col { name: "queue", kind: .Text }
+                bs.data.Col { name: "to", kind: .Text }
+                bs.data.Col { name: "body", kind: .Text }
+                bs.data.Col { name: "headers", kind: .Text }
+                bs.data.Col { name: "correlation", kind: .Text, indexed: true }
+                bs.data.Col { name: "tries", kind: .Int }
+                bs.data.Col { name: "due", kind: .Int, indexed: true }
+                bs.data.Col { name: "made", kind: .Int }
+                bs.data.Col { name: "state", kind: .Text }
+                bs.data.Col { name: "said", kind: .Text }
+            ]
+        }
+        bs.data.Table {
+            name: "bs_reader"
+            cols: [
+                bs.data.Col { name: "id", kind: .Id }
+                bs.data.Col { name: "key", kind: .Text, unique: true }
+                bs.data.Col { name: "topic", kind: .Text }
+                bs.data.Col { name: "route", kind: .Text }
+            ]
+        }
+        // Those that wait for more, as one row that grows, so two workers cannot each miss the other's.
+        bs.data.Table {
+            name: "bs_gather"
+            cols: [
+                bs.data.Col { name: "id", kind: .Id }
+                bs.data.Col { name: "key", kind: .Text, unique: true }
+                bs.data.Col { name: "queue", kind: .Text }
+                bs.data.Col { name: "first", kind: .Text }
+                bs.data.Col { name: "correlation", kind: .Text }
+                bs.data.Col { name: "times", kind: .Int }
+                bs.data.Col { name: "due", kind: .Int, indexed: true }
+                bs.data.Col { name: "body", kind: .Text }
+            ]
+        }
+        bs.data.Table {
+            name: "bs_once"
+            cols: [
+                bs.data.Col { name: "id", kind: .Id }
+                bs.data.Col { name: "key", kind: .Text, unique: true }
+                bs.data.Col { name: "due", kind: .Int, indexed: true }
+            ]
+        }
+    ], [])?
+}
+
+/// Puts a message in the table, unless it is there. Whether it was new.
+pub fn put(key: str, queue: str, to: str, body: str, headers: Vec<Header>, correlation: str, due: i64) -> bool needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    bs.data.run(
+        "INSERT INTO \"bs_message\" (\"key\", \"queue\", \"to\", \"body\", \"headers\", \"correlation\", \"tries\", \"due\", \"made\", \"state\", \"said\") VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'ready', '') ON CONFLICT DO NOTHING",
+        [sql.text(key), sql.text(queue), sql.text(to), sql.text(body), sql.text(std.json.encode(headers)), sql.text(correlation), sql.int(due), sql.int(now())],
+    )? > 0
+}
+
+/// Sends from a route: to a queue of this app, to every route that reads a topic, or out.
+pub fn send(mut s: Sending, kind: str, to: str, body: str, headers: Vec<Header>, wait: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    s.count += 1
+    let key = "${s.id}.${s.count}"
+    let due = now() + wait
+    if kind == "queue" {
+        let _ = put(key, "queue:$to", "", body, headers, s.correlation, due)?
+    } else if kind == "topic" {
+        for r in bs.data.rows("SELECT \"route\" FROM \"bs_reader\" WHERE \"topic\" = ? ORDER BY \"id\"", [sql.text(to)])? {
+            let route: str = sql.FromVal.from_val(r.vals[0])?
+            let _ = put("$key@$route", "route:$route", "", body, headers, s.correlation, due)?
+        }
+    } else {
+        let _ = put(key, "out:$kind", to, body, headers, s.correlation, due)?
+    }
+}
+
+/// Says which routes of `space` read which topics, and that no others do.
+pub fn readers(space: str, all: Vec<(str, str)>) needs { sql.Db } fails { sql.Error } {
+    let keys: Vec<str> = ["$space ${x.0} ${x.1}" for x in all]
+    for r in bs.data.rows("SELECT \"key\" FROM \"bs_reader\"", [])? {
+        let key: str = sql.FromVal.from_val(r.vals[0])?
+        if key.starts_with("$space ") && !keys.contains(key) { let _ = bs.data.run("DELETE FROM \"bs_reader\" WHERE \"key\" = ?", [sql.text(key)])? }
+    }
+    for i in 0..all.len() {
+        let _ = bs.data.run("INSERT INTO \"bs_reader\" (\"key\", \"topic\", \"route\") VALUES (?, ?, ?) ON CONFLICT DO NOTHING", [sql.text(keys[i]), sql.text(all[i].0), sql.text(all[i].1)])?
+    }
+}
+
+/// How long a worker has before a message it took is another's to take.
+const LEASE: i64 = 60000
+
+/// Takes the next message that is due in one of `queues`. It stays in the table, so if this worker dies it is taken again.
+pub fn claim(queues: Vec<str>) -> Option<Message> needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    if queues.is_empty() { return Option<Message>.None }
+    let at = now()
+    let args: Vec<sql.Val> = [sql.int(at)]
+    for q in queues { args.push(sql.text(q)) }
+    let next = "SELECT \"id\" FROM \"bs_message\" WHERE \"state\" = 'ready' AND \"due\" <= ? AND \"queue\" IN (${bs.data.marks(queues.len())}) ORDER BY \"due\", \"id\" LIMIT 1"
+    // Looking first keeps an idle worker from writing.
+    let first = bs.data.rows(next, args)?
+    if first.is_empty() { return Option<Message>.None }
+    let shared = sql.Db.dialect() is .Postgres
+    let which = "?"
+    let all: Vec<sql.Val> = [sql.int(at + LEASE)]
+    if shared {
+        // Many workers at once: each takes one that no other has its hand on.
+        which = "($next FOR UPDATE SKIP LOCKED)"
+        for a in args { all.push(a.clone()) }
+    } else {
+        // SQLite finds a row to change by an id it is given, and by what a query answers only by reading every row.
+        all.push(sql.int(sql.FromVal.from_val(first[0].vals[0])?))
+        all.push(sql.int(at))
+    }
+    let still = if shared { "" } else { " AND \"state\" = 'ready' AND \"due\" <= ?" }
+    let got = bs.data.changed("UPDATE \"bs_message\" SET \"tries\" = \"tries\" + 1, \"due\" = ? WHERE \"id\" = $which$still RETURNING \"id\", \"key\", \"queue\", \"to\", \"body\", \"headers\", \"correlation\", \"tries\"", all)?
+    for r in got {
+        let headers: str = sql.FromVal.from_val(r.vals[5])?
+        return .Some(Message {
+            row: sql.FromVal.from_val(r.vals[0])?
+            id: sql.FromVal.from_val(r.vals[1])?
+            queue: sql.FromVal.from_val(r.vals[2])?
+            to: sql.FromVal.from_val(r.vals[3])?
+            body: sql.FromVal.from_val(r.vals[4])?
+            headers: std.json.decode<Vec<Header>>(headers) ?? []
+            correlation: sql.FromVal.from_val(r.vals[6])?
+            tries: sql.FromVal.from_val(r.vals[7])?
+        })
+    }
+    Option<Message>.None
+}
+
+/// When what is over is due. Later than all that is waiting, so taking the next one does not read past what was done.
+const NEVER: i64 = 9000000000000000
+
+/// Marks a message done, in the transaction of what was done. Fails when it took so long that another has it.
+pub fn done(m: Message) needs { sql.Db } fails { sql.Error, Failed } {
+    if bs.data.run("UPDATE \"bs_message\" SET \"state\" = 'done', \"said\" = '', \"due\" = ? WHERE \"id\" = ? AND \"tries\" = ? AND \"state\" = 'ready'", [sql.int(NEVER), sql.int(m.row), sql.int(m.tries)])? == 0 {
+        fail Failed { say: "this took longer than a worker has, and another took it over" }
+    }
+}
+
+/// Puts a message back to be tried again, each time after twice as long, or gives it up. Whether it was given up.
+pub fn back(m: Message, why: Failed, most: i64, wait: i64) -> bool needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let over = !why.again || m.tries >= most
+    let pause = wait
+    for _ in 1..m.tries { if pause < 3600000 { pause *= 2 } }
+    bs.data.run(
+        "UPDATE \"bs_message\" SET \"state\" = ?, \"due\" = ?, \"said\" = ? WHERE \"id\" = ? AND \"tries\" = ? AND \"state\" = 'ready'",
+        [sql.text(if over { "failed" } else { "ready" }), sql.int(if over { NEVER } else { now() + pause }), sql.text(why.say), sql.int(m.row), sql.int(m.tries)],
+    )? > 0 && over
+}
+
+/// Gives what failed another go, after the reason for it is gone.
+pub fn retry_failed() -> i64 needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    bs.data.run("UPDATE \"bs_message\" SET \"state\" = 'ready', \"tries\" = 0, \"due\" = ? WHERE \"state\" = 'failed'", [sql.int(now())])?
+}
+
+/// Forgets what was done long ago. Until then a second copy of a message is known for one.
+pub fn sweep(days: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let _ = bs.data.run("DELETE FROM \"bs_message\" WHERE \"state\" = 'done' AND \"made\" < ?", [sql.int(now() - days * 86400000)])?
+    let _ = bs.data.run("DELETE FROM \"bs_once\" WHERE \"due\" < ?", [sql.int(now())])?
+}
+
+/// Whether a route has seen nothing by this key, for `ms` from now. It is kept with what the route does, so one that
+/// fails and is tried again is still the first.
+pub fn first(route: str, key: str, ms: i64) -> bool needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let at = now()
+    bs.data.run(
+        "INSERT INTO \"bs_once\" (\"key\", \"due\") VALUES (?, ?) ON CONFLICT (\"key\") DO UPDATE SET \"due\" = excluded.\"due\" WHERE \"bs_once\".\"due\" <= ?",
+        [sql.text("$route $key"), sql.int(at + ms), sql.int(at)],
+    )? > 0
+}
+
+/// Keeps a message until there are `most` by its key, or the first has waited `ms`. Then they go to `queue` as one list.
+pub fn gather(queue: str, by: str, m: Message, most: i64, ms: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let key = "$queue $by"
+    let got = bs.data.changed(
+        "INSERT INTO \"bs_gather\" (\"key\", \"queue\", \"first\", \"correlation\", \"times\", \"due\", \"body\") VALUES (?, ?, ?, ?, 1, ?, ?) ON CONFLICT (\"key\") DO UPDATE SET \"times\" = \"bs_gather\".\"times\" + 1, \"body\" = \"bs_gather\".\"body\" || ',' || excluded.\"body\" RETURNING \"times\"",
+        [sql.text(key), sql.text(queue), sql.text(m.id), sql.text(m.correlation), sql.int(now() + ms), sql.text(m.body)],
+    )?
+    let times: i64 = if got.is_empty() { 0 } else { sql.FromVal.from_val(got[0].vals[0])? }
+    if times >= most { together(queue, "\"key\" = ?", sql.text(key))? }
+}
+
+/// Whether any in `queue` have waited long enough.
+pub fn gathered(queue: str) -> bool needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    !bs.data.rows("SELECT \"id\" FROM \"bs_gather\" WHERE \"queue\" = ? AND \"due\" <= ? LIMIT 1", [sql.text(queue), sql.int(now())])?.is_empty()
+}
+
+pub fn hand_on(queue: str) needs { sql.Db, std.sys.Clock } fails { sql.Error } { together(queue, "\"due\" <= ?", sql.int(now()))? }
+
+priv fn together(queue: str, which: str, held: sql.Val) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    for r in bs.data.changed("DELETE FROM \"bs_gather\" WHERE \"queue\" = ? AND $which RETURNING \"first\", \"correlation\", \"body\"", [sql.text(queue), held.clone()])? {
+        let first: str = sql.FromVal.from_val(r.vals[0])?
+        let correlation: str = sql.FromVal.from_val(r.vals[1])?
+        let body: str = sql.FromVal.from_val(r.vals[2])?
+        let _ = put("$queue $first", queue, "", "[$body]", [], correlation, now())?
+    }
+}
+
+pub fn why(e: sql.Error) -> Failed { Failed { say: "the database said ${std.text.show(e)}" } }
+
+// ── Sources and places of this machine ──────────────────────────────────────
+
+/// One message for each `every` that has begun, whichever of the app's workers sees it first.
+pub fn timer(route: str, every: i64) needs { sql.Db, std.sys.Clock } fails { sql.Error } {
+    let slot = now() / every
+    let key = "timer:$route:$slot"
+    if !bs.data.rows("SELECT \"id\" FROM \"bs_message\" WHERE \"key\" = ?", [sql.text(key)])?.is_empty() { return }
+    let _ = put(key, "route:$route", "", "null", [], key, now())?
+}
+
+/// Each file in a folder as a message, then moved to `.done`. A file still being written is left until it has
+/// lain a second; one written aside and moved in is taken whole.
+pub fn files(route: str, dir: str) needs { sql.Db, std.sys.Clock, std.sys.Fs } fails { sql.Error } {
+    for f in std.sys.Fs.list(dir) ?? [] {
+        if f.name.starts_with(".") || !(f.kind is .File) { continue }
+        let path = "$dir/${f.name}"
+        let stat = try { std.sys.Fs.stat(path)? } catch { _ => continue }
+        if now() - stat.modified.ns / 1000000 < 1000 { continue }
+        let place = ".done"
+        let text = try { std.sys.Fs.read_text(path)? } catch { _ => {
+            place = ".unread"
+            ""
+        } }
+        if place == ".done" {
+            let key = "files:$route:${f.name}:${digest(text)}"
+            let _ = put(key, "route:$route", "", text, [Header { name: "file", value: f.name.clone() }], key, now())?
+        }
+        let _ = (try {
+            std.sys.Fs.make_dir_all("$dir/$place")?
+            std.sys.Fs.rename(path, "$dir/$place/${f.name}")?
+        }).ok()
+    }
+}
+
+/// Writes a message as a file, whole or not at all, under a name it always has.
+pub fn to_files(m: Message) needs { std.sys.Fs } fails { Failed } {
+    let name = "${digest(m.id)}.json"
+    try {
+        std.sys.Fs.make_dir_all(m.to)?
+        std.sys.write_text("${m.to}/.$name", m.body)?
+        std.sys.Fs.rename("${m.to}/.$name", "${m.to}/$name")?
+    } catch { _ => fail Failed { say: "cannot write into the folder ${m.to}" } }
+}
+
+pub fn digest(text: str) -> str {
+    let h = std.hash.Blake3.new()
+    h.update(std.bytes.of_str(text))
+    let sum = h.finish()
+    let out: Vec<u8> = []
+    for i in 0..16 { out.push(sum[i]) }
+    std.text.to_hex(out)
+}
+
+/// A piece of an address, so what a message says cannot lead out of the folder or the place it names.
+pub fn piece(text: str) -> str {
+    let out = ""
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        let plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || (c == '.' && i > 0)
+        out.push(if plain { text[i..i + 1] } else { "-" })
+    }
+    out
+}

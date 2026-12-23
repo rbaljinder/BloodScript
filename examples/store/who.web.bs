@@ -1,0 +1,3 @@
+import "shop.model.bs"
+
+signin me from person by_email at "/sign-in" then "/v1/orders"
