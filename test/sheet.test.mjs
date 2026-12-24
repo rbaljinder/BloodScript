@@ -28,11 +28,10 @@ test('what the sheet says is an app that runs', async () => {
   for (const x of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'test/apps/bills', x), join(app, x));
   writeFileSync(
     join(app, 'main.blood'),
-    readFileSync(join(ROOT, 'test/apps/bills/main.blood'), 'utf8').replace('bills.model', 'bakery.model'),
-  );
-  writeFileSync(
-    join(app, 'post.blood'),
-    'namespace post\n\npub fn mail(to: str, say: str) fails { bs.route.Failed } {\n    if to.is_empty() { fail bs.route.Failed { say: "nobody to tell: $say" } }\n}\n',
+    readFileSync(join(ROOT, 'test/apps/bills/main.blood'), 'utf8').replace('bills.model', 'bakery.model')
+      // It asks others over HTTP, which this one does not.
+      .replace('std.tasks.PoolTasks }', 'std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {}) }')
+      .replace('std.tasks.Tasks, sql.Db }', 'std.tasks.Tasks, sql.Db, http.Client }'),
   );
   bs('build', '--dev', '-o', 'gen/app');
 

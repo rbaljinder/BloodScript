@@ -961,7 +961,7 @@ fn told(s: str) -> str { if s.contains("\u{1}") { "bs.data.by(${bs.code.text_lit
 /// that is given besides whose.
 /// `keys` are what rows are grouped by, by their names; `there`, the columns a `where` has asked for.
 /// `used` are the names of a `let` that something after it goes by.
-struct Plan { used: Vec<str> = [], keys: Vec<str> = [], there: Vec<str> = [], cols: Vec<str> = [], takes: Vec<(str, u64)> = [], lists: Vec<(str, u64, str)> = [], at: u64 }
+struct Plan { used: Vec<str> = [], keys: Vec<str> = [], there: Vec<str> = [], cols: Vec<str> = [], takes: Vec<(str, u64)> = [], lists: Vec<(str, u64, str)> = [], nears: Vec<(u64, u64)> = [], at: u64 }
 
 fn Model.plan(p: Model, mut w: Lists, mut q: Sql, mut n: Plan, table: u64, prefix: str, r: u64) -> str fails { bs.Problem } {
     let t = p.tables[table]
@@ -1001,7 +1001,17 @@ fn Model.plan(p: Model, mut w: Lists, mut q: Sql, mut n: Plan, table: u64, prefi
             .List(_) => {
                 let .List(inner) = p.c.tys[f.ty] else { fail bs.code.wrong(n.at, "`${f.name}` of ${rec.name} is ${p.c.ty_name(f.ty)}, and in ${t.name} it is rows that point here, a list") }
                 let .Record(item) = p.c.tys[inner] else { fail bs.code.wrong(n.at, "`${f.name}` of ${rec.name} would be a list of rows, and is ${p.c.ty_name(f.ty)}") }
-                if !prefix.is_empty() { fail bs.code.wrong(n.at, "`$path` is a list inside a row that is pointed at, which one query does not read") }
+                if !prefix.is_empty() {
+                    // Many may point at one row, so what that has is asked for once, and by which row it is.
+                    let (_, alias, _) = p.reach(mut q, "${prefix}id")
+                    n.cols.push("${dq(alias)}.\"id\"")
+                    for m in t.many { if m.name == f.name {
+                        let (which, _) = p.list_of(mut w, m, item, n.at, .None)?
+                        n.nears.push((n.cols.len() - 1, which))
+                        read.push("$name: bs.data.beside(near${n.nears.len() - 1}_, r_.vals[${n.cols.len() - 1}])")
+                    } }
+                    continue
+                }
                 for m in t.many { if m.name == f.name { 
                     let (which, given) = p.list_of(mut w, m, item, n.at, .None)?
                     n.lists.push((f.name.clone(), which, given))
@@ -1058,8 +1068,16 @@ fn Model.list_of(p: Model, mut w: Lists, m: Many, item: u64, at: u64, held_by: O
     let with_ = if held_by.is_none() { "" } else { ", with_: Vec<sql.Val>" }
     let all = if held_by.is_none() { "" } else { "        some_ = bs.data.both(with_, some_)\n" }
     let says = "SELECT ${std.text.join(n.cols, ", ")} FROM ${dq(t)}${q.joined()} WHERE $test_${dq(t)}.${dq(m.back)} IN ("
-    w.said[which] = "\npriv fn list${which}_(keys_: Vec<i64>$with_) -> Vec<(i64, $ty)> needs { sql.Db } fails { sql.Error } {\n    let out_: Vec<(i64, $ty)> = []\n    let ids_: Vec<i64> = []\n    let at_: u64 = 0\n    while at_ < keys_.len() {\n        let some_ = bs.data.part(keys_, at_)\n        let sql_ = ${told(says)}\n        sql_.push(bs.data.marks(some_.len()))\n        sql_.push(${told(") ORDER BY ${dq(t)}.\"id\"")})\n$all        for r_ in bs.data.rows(sql_, some_)? {\n            ids_.push(sql.FromVal.from_val(r_.vals[1])?)\n            out_.push((sql.FromVal.from_val(r_.vals[0])?, $read))\n        }\n        at_ += 500\n    }\n${fill(n.lists, ".1")}    out_\n}\n"
+    w.said[which] = "\npriv fn list${which}_(keys_: Vec<i64>$with_) -> Vec<(i64, $ty)> needs { sql.Db } fails { sql.Error } {\n    let out_: Vec<(i64, $ty)> = []\n    let ids_: Vec<i64> = []\n    let at_: u64 = 0\n    while at_ < keys_.len() {\n        let some_ = bs.data.part(keys_, at_)\n        let sql_ = ${told(says)}\n        sql_.push(bs.data.marks(some_.len()))\n        sql_.push(${told(") ORDER BY ${dq(t)}.\"id\"")})\n$all${n.each_row("bs.data.rows(sql_, some_)", "        ")}            ids_.push(sql.FromVal.from_val(r_.vals[1])?)\n            out_.push((sql.FromVal.from_val(r_.vals[0])?, $read))\n        }\n        at_ += 500\n    }\n${fill(n.lists, ".1")}    out_\n}\n"
     (which, given)
+}
+
+/// The rows of `asks`, with what the rows they point at have asked for before any is read.
+fn Plan.each_row(n: Plan, asks: str, pad: str) -> str {
+    if n.nears.is_empty() { return "${pad}for r_ in $asks? {\n" }
+    let out = "${pad}let rows_ = $asks?\n"
+    for i in 0..n.nears.len() { out.push("${pad}let near${i}_ = bs.data.near(list${n.nears[i].1}_(bs.data.keys([r_.vals[${n.nears[i].0}].clone() for r_ in rows_])?)?)\n") }
+    "$out${pad}for r_ in rows_ {\n"
 }
 
 /// Puts each row of a list where it belongs.
@@ -1232,12 +1250,8 @@ fn Model.clear(mut p: Model, e: u64, row: Row) fails { bs.Problem } {
                 }
             }
             let compares = op == .Eq || op == .Ne || op == .Lt || op == .Le || op == .Gt || op == .Ge
-            // `state == state`: a column held to what is passed in under its name, whichever is which.
             let name = p.c.path(a)
-            if (op == .Eq || op == .Ne) && name == p.c.path(b) && row.shared.contains(name) && !row.apart.contains(name) {
-                if row.scope.find({ l => l.name == "${p.tables[row.table].name}.$name" }) is .Some(l) { p.c.meant.push((a, l.clone())) }
-                return
-            }
+            if (op == .Eq || op == .Ne) && !name.is_empty() && name == p.c.path(b) && row.shared.contains(name) { fail bs.code.wrong(p.c.tree.exps[b].at.a, "this holds `$name` to itself, which says nothing of a row: what is passed in is `$$$name`, as in `$name == $$$name`") }
             for (x, y) in [(a, b), (b, a)] {
                 let given = row.shared.contains(root_of(p.c.path(x)))
                 // `course.id == id`: every table has an `id`, and what points at another is not held to that of its own row.
@@ -1589,7 +1603,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     if skip is .Some(e) { end.push(" OFFSET ${p.rows(mut q, e)?}") }
     let out = "    let out_: Vec<${p.c.blood_ty(shape)}> = []\n"
     if lists { out.push("    let ids_: Vec<i64> = []\n") }
-    out.push("    for r_ in bs.data.rows(${told("SELECT ${std.text.join(plan.cols, ", ")} FROM ${dq(name)}${q.joined()}$test_$end")}, ${q.given()})? {\n")
+    out.push(plan.each_row("bs.data.rows(${told("SELECT ${std.text.join(plan.cols, ", ")} FROM ${dq(name)}${q.joined()}$test_$end")}, ${q.given()})", "    "))
     if lists { out.push("        ids_.push(sql.FromVal.from_val(r_.vals[0])?)\n") }
     out.push("        out_.push($read)\n    }\n${fill(plan.lists, "")}")
     out.push(if many { "    out_\n" } else { "    (try out_.pop()).ok()\n" })

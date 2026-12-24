@@ -19,7 +19,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
         .Int | .Num => p.c.tree.text(x.at),
         .Lit => js_text(p.c.literal(e)),
         .Name if p.c.place[e] == ".None" => "null",
-        .Name => if p.c.meant.any({ m => m.0 == e }) { "${js_name(p.c.tree.text(x.at))}$$one" } else { js_name(p.c.tree.text(x.at)) },
+        .Name => if p.c.tree.text(x.at).starts_with("$") { js_name(p.c.tree.text(x.at)[1..x.at.b - x.at.a].clone()) } else if p.c.meant.any({ m => m.0 == e }) { "${js_name(p.c.tree.text(x.at))}$$one" } else { js_name(p.c.tree.text(x.at)) },
         .Field { .. } if p.c.spread(e).is_some() => p.js_each(e),
         .Field { of, name } => "${p.js(of)}.${p.c.tree.text(name)}",
         .Reach { of, name } => "${p.js(of)}?.${p.c.tree.text(name)}",
@@ -40,7 +40,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
                 let sides: Vec<str> = [if maybe { "(${p.js(x)} ?? null)" } else { p.js(x) } for x in [a, b]]
                 "(${sides[0]} ${if op == .Eq { "===" } else { "!==" }} ${sides[1]})"
             }
-            .Add | .Sub if p.c.dated(p.c.ty[a]) => "$$moved(${if p.c.ty[e] == p.c.ty[a] { p.js(a) } else { "`$${${p.js(a)}}T00:00:00.000Z`" }}, ${if op == .Sub { "-" } else { "" }}${p.js_far(b)})",
+            .Add | .Sub if p.c.dated(p.c.ty[a]) => "$$moved(${if p.c.ty[a] != bs.code.DAY || p.c.ty[e] == bs.code.DAY && !p.c.dayed[e] { p.js(a) } else { "`$${${p.js(a)}}T00:00:00.000Z`" }}, ${if op == .Sub { "-" } else { "" }}${p.js_far(b)})",
             _ => "(${p.js(a)} ${op.sign()} ${p.js(b)})",
         },
         .Named { of, .. } => p.js(of),
@@ -217,7 +217,7 @@ fn Page.js_node(p: Page, n: u64) -> str {
         let from = if p.c.is_maybe(p.c.ty[list]) { "(${p.js(list)} ?? [])" } else { p.js(list) }
         if p.c.slot(n, 3) is .Exp(w) {
             let own: Vec<str> = if p.c.bares.find({ x => x.0 == n }) is .Some(x) { x.1.clone() } else { [] }
-            let of = std.text.join([if js_name(x) == x { x.clone() } else { "$x: ${js_name(x)}" } for x in own], ", ")
+            let of = std.text.join([if p.c.around.any({ y => y.0 == w && y.1 == x }) { "$x: ${js_name(x)}$$one" } else if js_name(x) == x { x.clone() } else { "$x: ${js_name(x)}" } for x in own], ", ")
             from.push(if own.is_empty() { ".filter(($item) => ${p.js_when(w)})" } else { ".filter(($item) => (({ $of }) => ${p.js_when(w)})($item))" })
         }
         let none = if p.c.slot(n, 6) is .Nodes { first, count } { js_one(p.js_nodes(first, count)) } else { "" }

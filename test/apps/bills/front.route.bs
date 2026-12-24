@@ -10,6 +10,7 @@ api "/api" {
   get "/hours" -> hours()
   get "/taxed" -> taxed()
   get "/some" (than: number) -> some(than)
+  get "/beside" (least: number) -> beside(least)
   get "/cheap" (than: number) -> cheap(than)
   get "/dear" (than: number) -> dear(than)
   get "/settled" -> settled()

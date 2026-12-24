@@ -91,6 +91,42 @@ pub fn marks(n: u64) -> str {
     out
 }
 
+/// Which rows some others point at, each once, by what the column that has them says: none where nothing is pointed at.
+pub fn keys(said: Vec<sql.Val>) -> Vec<i64> fails { sql.Error } {
+    let out: Vec<i64> = []
+    let seen = Map.new<i64, bool>()
+    for v in said {
+        if v.is_null() { continue }
+        let key: i64 = sql.FromVal.from_val(v)?
+        if (try seen.get(key)).is_ok() { continue }
+        let _ = seen.insert(key, true)
+        out.push(key)
+    }
+    out
+}
+
+/// What was read for some rows, by which of them it is of.
+pub fn near<T: std.Clone>(read: Vec<(i64, T)>) -> Map<i64, Vec<T>> {
+    let out = Map.new<i64, Vec<T>>()
+    // Each list is made in one place and put there once.
+    let at = Map.new<i64, u64>()
+    let all: Vec<(i64, Vec<T>)> = []
+    for x in read {
+        if (try at.get(x.0)).ok() is .Some(i) { all[i].1.push(x.1.clone()) } else {
+            let _ = at.insert(x.0, all.len())
+            all.push((x.0, [x.1.clone()]))
+        }
+    }
+    for x in all { let _ = out.insert(x.0, x.1.clone()) }
+    out
+}
+
+/// What the row that is pointed at here has of those: nothing where none is.
+pub fn beside<T: std.Clone>(near: Map<i64, Vec<T>>, at: sql.Val) -> Vec<T> {
+    let key: i64 = try { sql.FromVal.from_val(at)? } catch { _ => return [] }
+    if (try near.get(key)).ok() is .Some(all) { all.clone() } else { [] }
+}
+
 pub fn places(keys: Vec<i64>) -> Map<i64, u64> {
     let out = Map.new<i64, u64>()
     for i in 0..keys.len() { let _ = out.insert(keys[i], i) }

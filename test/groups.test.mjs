@@ -81,6 +81,12 @@ async function billed(app, port, db) {
       { weekday: 2, size: 'big', bills: 1, open: 0, owed: 0, longest: null },
     ].sort((a, b) => b.bills - a.bills || a.weekday - b.weekday || (a.size < b.size ? -1 : 1)));
 
+    // What the row it points at has a list of: read once for all that point there.
+    assert.deepEqual(await get('/beside?least=60'), [
+      { amount: 100, client: { name: 'Ada', bills: [{ amount: 100 }, { amount: 50.5 }, { amount: 45 }] } },
+      { amount: 70, client: { name: 'Bo', bills: [{ amount: 20 }, { amount: 70 }, { amount: 30 }, { amount: 25 }] } },
+    ]);
+    assert.deepEqual((await get('/beside?least=0')).map((x) => x.client.bills.length), [3, 3, 4, 4, 4, 4, 3]);
     assert.deepEqual(await get('/some?than=50'), [
       { name: 'Ada', bills: 2, both: 301 },
       { name: 'Ada', bills: 1, both: 90 },

@@ -70,6 +70,11 @@ query weekdays(big: number) -> [Weekday] {
   sort weekday
 }
 
+type Small { amount: number }
+type Owner { name: text  bills: [Small] }
+type Beside { amount: number  client: Owner }
+query beside(least: number) -> [Beside] { from Bill  where amount >= $least }
+
 type Some { name: text  bills: int  both: number }
 
 // By more than it answers with: whose they are, as two may have one name, and whether each is a big one.

@@ -101,7 +101,7 @@ test('a file may be called what is known of what arrived', () => {
 test('a few texts with a name are the same few in every file that has it', () => {
   const dir = work('few-names');
   put(dir, {
-    'base.model.bs': 'type Role = "owner" | "vet"\ntable Person { name: text  role: Role = "vet" }\nquery staff(role: Role) -> [Person] { from Person  where role == role }\n',
+    'base.model.bs': 'type Role = "owner" | "vet"\ntable Person { name: text  role: Role = "vet" }\nquery staff(role: Role) -> [Person] { from Person  where role == $role }\n',
     'pay.rules.bs': 'import "base.model.bs"\nrules rate(role: Role) -> int {\n  when role == "owner" then 3\n  when role == "vet" then 1\n}\n',
     'staff.page.bs': 'import "base.model.bs"\nimport "pay.rules.bs"\ncomponent Staff(all: [Person], only: Role?) { p { = rate("owner") } }\n',
     'who.route.bs': 'import "base.model.bs"\napi "/v1" for anyone { get "/staff" (role: Role) -> staff(role) }\n',

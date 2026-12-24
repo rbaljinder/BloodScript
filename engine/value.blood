@@ -134,7 +134,7 @@ priv fn Code.two(p: Code, e: u64, op: bs.Op, a: u64, b: u64) -> str {
         }
         .Else if p.is_maybe(p.ty[e]) => "(if ${p.value(a, .Lent)} is .Some(some${a}_) { ${p.blood_ty(p.ty[e])}.Some(some${a}_${if p.plain(p.base(p.ty[e])) { "" } else { ".clone()" }}) } else { ${p.give(b, p.ty[e], .Kept)} })",
         .Else => "(if ${p.value(a, .Lent)} is .Some(some${a}_) { some${a}_${if p.plain(p.ty[e]) { "" } else { ".clone()" }} } else { ${p.give(b, p.ty[e], .Kept)} })",
-        .Add | .Sub if p.dated(p.ty[a]) => "bs.time.moved(${if p.ty[e] == TIME && p.ty[a] == DAY { "bs.time.timed(${p.value(a, .Lent)})" } else { p.value(a, .Lent) }}, ${p.later(op, b)})",
+        .Add | .Sub if p.dated(p.ty[a]) => "bs.time.moved(${if (p.ty[e] == TIME || p.dayed[e]) && p.ty[a] == DAY { "bs.time.timed(${p.value(a, .Lent)})" } else { p.value(a, .Lent) }}, ${p.later(op, b)})",
         _ => {
             let t = if op == .Div || p.ty[a] == NUM || p.ty[b] == NUM { NUM } else if p.is_maybe(p.ty[b]) { p.ty[b] } else { p.ty[a] }
             // Which kind of `Some` this is, Blood does not see from the other side.

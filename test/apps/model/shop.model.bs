@@ -120,11 +120,11 @@ fn top(all: [Order]) -> int = max(all.total where paid) ?? 0
 query mine(customer: int?, total: int) -> [Order] {
   from Order
   where customer.id == customer if customer
-  where total != total
+  where total != $total
   sort id
 }
-query graded(grade: Grade?) -> [Customer] { from Customer  where grade == grade if grade }
-change regrade(id: int, grade: Grade) -> bool { update Customer { grade } where id == id && grade != grade }
+query graded(grade: Grade?) -> [Customer] { from Customer  where grade == $grade if $grade }
+change regrade(id: int, grade: Grade) -> bool { update Customer { grade } where id == $id && grade != $grade }
 
 change broken(who: int) -> int {
   add Order { customer = who }

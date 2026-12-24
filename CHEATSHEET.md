@@ -185,7 +185,7 @@ fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"
 ```
 // after.flow.bs : what happens by itself. It starts where something arrives or by the clock, and takes a step for each arrow.
 import "bakery.model.bs"
-use mail(to: text, say: text) from "post.mail" fails
+import "outside.resource.bs"
 
 flow tell from queue "ordered" as id: int retry 5 after 1m
   -> log "order {id}"
@@ -283,14 +283,18 @@ app "Counter" {
 ```
 
 ```
-// flour.resource.bs : what somebody else has, as if it were ours: `do refill(…)` in a flow, `flour()` in a route.
+// outside.resource.bs : what somebody else has or does, as if it were ours: `do mail(…)` in a flow, `flour()` in a route.
 source mill at "https://mill.example/v1"
+source sender at "https://mail.example/v1"
 
 type Flour { kind: text  sacks: int }
 
 resource mill_store {
   read flour() -> [Flour]                from mill.get "/flour"
   do   refill(kind: text, sacks: int)    from mill.post "/orders"
+}
+resource letters {
+  do   mail(to: text, say: text)         from sender.post "/letters"
 }
 ```
 
@@ -328,7 +332,7 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 | icons | `plus` `minus` `x` `check` `trash` `pencil_simple` `magnifying_glass` `gear` `user` `users` `house` `calendar` `clock` `package` `truck` `shopping_cart` `credit_card` `chart_bar` `list` `folder` `file` `envelope` `phone` `bell` `star` `heart` `warning` `info` `lock` `key` `ticket` `wrench` `bicycle` `car` `leaf` `coffee` `fork_knife` `book_open`, and some 150 more of Phosphor's |
 
 **Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`, and no two share a name. A type is not called `Map` `Set` `Box` `Option` `Copy` `Default` `Show`, as
-Blood has those, and a `source` is not called `get`, `post` or `delete`.
+Blood has those, and a `source` is not called `get`, `post` or `delete`. What a component takes is not called `children`, which is what stands in its block.
 
 **Values.** `text int number bool day time`, `[T]` a list, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. What is missing is `none`: `update Bike { rider = none }`,
 `where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, and it is there after `if x`, `given x`, `check a: x else …` or, in rules, the line `when !x then …`.
@@ -336,7 +340,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`.
 | | |
 |---|---|
 | texts and lists | `len(x)` `has(whole, part)` `starts(x, "a")` `trim(x)` `lower(x)` `upper(x)` `join(all.name, ", ")` `first(all)`. `all.name` is a list too, of what each has: `do told(all.name)` |
-| numbers | `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
+| numbers | `7 / 2` is 3.5, and `7 % 2` is 1. `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
 | of a table | a query may end in `count`, `sum cost`, `max cost` or `min cost`; the last two are `-> int?`, as there may be no row |
 | of a list | `count(all where paid)` `sum(all.cost where paid)`, and `max(all.cost)` and `min(all.cost)`, which may be missing: `max(all.cost) ?? 0`. The names after `where` are those of each. A query asks the same of the rows that point at its own: `let best = max(games.left where won)` |
 | of a group | after `group month = month_start(on)  who = by.name  kind`, as many as there are, which need not all be in the answer; and with every `let` after it: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
@@ -348,7 +352,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`.
 
 | | |
 |---|---|
-| a column, and what is passed in | `where kind == $kind if $kind`, `{ left = left - $by }`: the `$` marks what is passed in, and a bare name is the column. `add Order { on  note }` takes what goes by those names here, as `on = $on` |
+| a column, and what is passed in | in a query and a change: `where kind == $kind if $kind`, `{ left = left - $by }`: the `$` marks what is passed in, and a bare name is the column. `add Order { on  note }` takes what goes by those names here, as `on = $on` |
 | the order of a query | `from`, `let` and `where`, `group`, `sort`, then `limit` and `skip`, or `count`, `sum x`, `max x`, `min x`. A `let` is there by its name for the lines after it |
 | one of a few states | `where has(["new", "paid"], state)` |
 | no two at the same time | ask first, in the same change: `if clash(room, from, to) > 0 { stop }` |
@@ -363,9 +367,11 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`.
 | `off_why(…)` | what `off(…)` answers, with its reason: `.answer` and `.because`, a text, and `check on: may_order(on)` with no `else` tells the `because` by itself |
 | a rule that is never reached | is refused, `otherwise` as well: rules that hold for everything between them need none. `5..20` is up to 20 and not 20 itself |
 | an address | what changes in it is `{id}`, never `:id` |
-| a flow that fails | is tried again from its start, with all it changed undone. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own, as a mail, is done again |
-| `use mail(…) from "post.mail"` | `mail` in `post.blood`, written in Blood beside these files; `fails` when it may. `bs check` says how it begins while it is not there. With no Blood at all a mail goes by a `resource`, over the API of whoever sends them for you |
+| a flow that fails | is tried again from its start, with all it changed undone. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own is done again |
+| a function of your own Blood | `use rate(of: text) -> int from "money.rate" fails`, where `rate` is in `money.blood` beside these files; `fails` when it may. `bs check` says how that begins while it is not there. A letter needs none: it goes by a `resource`, over the API of whoever sends them for you |
 | `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in. A screen has `today()` anywhere, and no `now()` |
+| who asks | `me` is the row of who signed in; on a line `for anyone` it may be missing, `me?.id` |
+| what a form sends | a field left empty is `none` where it may be, `phone: text?`, and `option value="" { "Any" }` is that too. A box, `input type="checkbox" name="mends"`, is `true` when ticked and `false` when not |
 | only for whose it is | one `given` after another, up to three on the line of a `page`, a `form`, a `post` or a call of an `api`: `page "/pets/{id}" "{it.name}" (id: int) for me given it = pet(id) given it.owner.id == me.id -> Pet it=it` |
 | a `check` that fails | in a `form` the page comes back with it said beside the field; in a `post` of its own, or an `api`, whoever asked is told, with a 422 |
 | several `.ui.bs` files | one has the `app`, and imports the others: their `state`, `load`s and views are there as its own |

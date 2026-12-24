@@ -193,7 +193,7 @@ priv fn Hunt.stands(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
         // It may have been where a value was seen to be there.
         if g.at.a >= whole.a && g.at.b <= p.at && p.say.contains("may be missing") { return false }
         // Or where rows were put in groups, without which there is no list to add up.
-        if g.at.a >= whole.a && g.at.b <= whole.b && p.say.contains(" adds up a list of numbers") { return false }
+        if g.at.a >= whole.a && g.at.b <= whole.b && (p.say.contains(" adds up a list of numbers") || p.say.starts_with("nothing goes by `")) { return false }
         // A component without its `slot` takes no block, and a task that is lost has no effect.
         if !slip(p.say) && !g.part.is_empty() && names_in(p.say).contains(g.part[0]) || g.lost && p.say.contains(" has no effect") { return false }
         // A name like none that is here may be what is lost.

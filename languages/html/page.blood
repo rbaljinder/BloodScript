@@ -235,7 +235,7 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         }
         if p.c.slot(n, 3) is .Exp(w) {
             let item = if p.c.slot(n, 0) is .Name(s) { p.c.tree.text(s) } else { "" }
-            let bare = p.c.bare_of(of, p.c.local(item), inner)
+            let bare = p.c.bare_of(w, of, p.c.local(item), inner)
             if !p.c.says(w, item) && !bare.any({ x => p.c.says(w, x.name) }) { fail bs.code.wrong(p.c.tree.exps[w].at.a, "this is the same for every one of them, as nothing in it is of `$item`: write `$item.…`") }
             let own: Vec<str> = [x.name.clone() for x in bare if p.c.says(w, x.name)]
             for x in inner { bare.push(x.clone()) }
