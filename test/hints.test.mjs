@@ -427,10 +427,17 @@ const CASES = [
   ],
   [
     'page',
-    'type P { id: int }\nview A(all: [P]) { each p in all where it.id > 1 { p { = p.id } } }',
-    '2:40',
-    'each goes by the name it has here: `p.…`. It is `it` where it has none, as in `count(list where it.n > 1)`',
+    'type P { id: int }\nview A(all: [P], it: P) { each p in all where it.id > 1 { p { = p.id } } }',
+    '2:47',
+    '`it` is something else here already, so each goes by its name: `p.…`',
   ],
+  [
+    'page',
+    'type P { id: int }\nview A(all: [P]) { each p in all where it.di > 1 { p { = p.id } } }',
+    '2:43',
+    'P has no `di`; did you mean id?',
+  ],
+  ['rules', 'fn a(n: int) -> [int] = n where it > 2', '1:25', '`where` is asked of a list, and this is int'],
   [
     'ui',
     'state { on: bool = true }\napp "A" { button "x" { toast "Done" good  on = false } }',
@@ -552,6 +559,25 @@ test('and what is right is let be', () => {
     [
       'model',
       'table P { c: int  d: int = 0 }\nchange f(c: int, all: [int]) -> bool { let n = $c + 1  require $n > 2  add P as it { c = $n }  if $it > n { update P { d = $it } where id == $it }  each x in $all where $x > 1 { add P { c = $x } } }',
+    ],
+    // Some of a list are a list, and each is `it` in an `each` as well, where nothing else is called that.
+    ['rules', 'type P { n: int }\nfn a(all: [P]) -> [P] = all where it.n in 1..=3\nfn b(all: [P]) -> int = sum((all where it.n > 1).n)'],
+    [
+      'page',
+      'type P { id: int  n: int  due: date? }\nview A(all: [P], m: int) { let few = all where it.n > m  B few=few  B few=all where it.n < m  each p in few where it.due by p.id { p { = days(p.due, date("2024-01-01")) } } }\nview B(few: [P]) { p { = count(few) } }',
+    ],
+    ['page', 'type P { id: int }\nview A(all: [P], it: P) { each p in all where p.id > it.id { p { = p.id } } }'],
+    [
+      'model',
+      'table P { n: int  ks: [K] }\ntable K { p: P  m: int }\ntype O { id: int  n: int  ks: [Km] }\ntype Km { m: int }\nquery ps() -> [O] { from P  let ks = (ks where m > 2)  where n > 1 }\nchange c(m: int) { let some = ps() where it.n > m  each p in some where it.n < 9 { update P { n = $p.n + 1 } where id == $p.id } }',
+    ],
+    [
+      'ui',
+      'state { all: [int] = [1, 2]  few: [int] = [] }\napp "A" { let big = all where it > 1  text "{count(big)}"  button "x" { few = all where it > 1 } }',
+    ],
+    [
+      'flow',
+      'type P { id: int }\nflow a from queue "x" as all: [P] -> let big = all where it.id > 1 -> each p in big where it.id < 9 { log "{p.id}" }',
     ],
     // Between two, wherever a condition stands; and what an `if` or a `require` found is there with its `$` as well.
     ['rules', 'fn a(n: int, d: date) -> bool = n in 1..=5 && n + 1 !in n..n * 2 && d in d..d + 7d'],

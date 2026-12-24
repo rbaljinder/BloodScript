@@ -89,7 +89,7 @@ priv fn Code.written(p: Code, e: u64, hold: Hold) -> str {
         .Pick { when, yes, no } => "(if ${p.when(when)} { ${p.give(yes, p.ty[e], .Kept)} } else { ${p.give(no, p.ty[e], .Kept)} })",
         .Two { op, a, b } => p.two(e, op, a, b),
         .Named { of, .. } => p.value(of, hold),
-        .Where { of, .. } => p.value(of, hold),
+        .Where { .. } => p.gathered(e, ""),
         .Each { value, .. } => p.value(value, hold),
         .List { .. } => p.listed_out(e, p.ty[e]),
         // What a function says it is then, or that it is missing.

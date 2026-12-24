@@ -1227,7 +1227,12 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             p.intern(.List(p.ty[wide]))
         }
         .Each { .. } => p.ty[e],
-        .Where { of, .. } => fail wrong(at, "`where` is asked of a list by what goes through it: `sum(orders.total where paid)`, `count(orders where paid)`"),
+        .Where { of, .. } => {
+            p.check_each(e, scope)?
+            // The rows that point at one are read by its own query: there it is said which of them it wants.
+            if p.away(of) { fail wrong(at, "`where` is asked of a list by what goes through it: `sum(orders.total where paid)`, `count(orders where paid)`") }
+            return
+        }
         .Named { name, .. } => fail wrong(at, "a value is given by name to a function: `f(${p.tree.text(name)} = …)`"),
         // Only a language that has addresses takes one.
         .Typed { name, .. } => fail wrong(name.a, "`{${p.tree.text(name)}: …}` says what stands in an address, and here it is put into a text: `{${p.tree.text(name)}}`"),
@@ -1794,7 +1799,10 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
             }
         }
         if !away {
-            inner.push(Local { name: "it", ty: item, place: "one${rows}_" })
+            // Of some of a list, `(all where it.a) where it.b`, each is what it was there.
+            let each_ = rows
+            while p.tree.exps[each_].ex is .Where { of: from, .. } { each_ = p.rows_of(from) }
+            inner.push(Local { name: "it", ty: item, place: "one${each_}_" })
             let _ = p.which(holds, item, "it", inner)?
             p.ty[e] = p.ty[of]
             return
@@ -1913,6 +1921,23 @@ pub fn Code.says(p: Code, e: u64, name: str) -> bool {
     }
 }
 
+/// Has `it` go by a name in all of this but what is asked of another list, whose own that is.
+fn Code.called(mut p: Code, e: u64, name: bs.Span) {
+    match p.tree.exps[e].ex {
+        .Name => if p.tree.text(p.tree.exps[e].at) == "it" { p.tree.exps[e].at = name },
+        .Not(of) | .Minus(of) | .Do(of) | .Field { of, .. } | .Reach { of, .. } | .Named { of, .. } | .Where { of, .. } => p.called(of, name),
+        .Two { a, b, .. } => {
+            p.called(a, name)
+            p.called(b, name)
+        }
+        .Pick { when, yes, no } => for x in [when, yes, no] { p.called(x, name) },
+        .Each { of, value, said } => for x in [of, value, said] { p.called(x, name) },
+        .Say { first, count } | .Call { first, count } | .List { first, count } => for i in 0..count { p.called(p.tree.ids[first + i], name) },
+        .Make { first, count } => for i in 0..count { p.called(p.tree.attrs[first + i].value, name) },
+        _ => {}
+    }
+}
+
 fn in_name(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
 
 /// Whether a name stands anywhere in what was written there.
@@ -1943,10 +1968,22 @@ fn Code.only_id(mut p: Code, e: u64, scope: Vec<Local>) -> Option<(u64, str)> {
 /// Types the `where w` of an `each`, whose item goes by `name`: it has one, so what is asked of it goes by that,
 /// `each o in orders where o.paid`. What is known in its block, and what was asked for there.
 pub fn Code.which(mut p: Code, w: u64, of: u64, name: str, inner: Vec<Local>) -> Vec<Local> fails { bs.Problem } {
+    // `each o in orders where it.paid` says the same, as each is `it` wherever a list has a `where`. What is called `it` further out
+    // stays that.
+    if name != "it" && !name.is_empty() && p.says(w, "it") {
+        if find(inner, "it").is_none() && find(inner, name) is .Some(i) {
+            // Asked as it is written first, so that what is wrong is told where it stands.
+            let asked = inner.clone()
+            asked.push(Local { name: "it", ty: of, place: inner[i].place.clone() })
+            p.check(w, asked)?
+            let here = p.tree.src.len() + 1
+            p.tree.src.push(" $name")
+            p.called(w, bs.Span { a: here, b: p.tree.src.len() })
+        } else if !p.says(w, name) && !p.said_in(w, name) { fail wrong(p.tree.exps[w].at.a, "`it` is something else here already, so each goes by its name: `$name.…`") }
+    }
     let had = try p.check(w, inner)
     if had is .Err(why) {
         let said = why.say
-        if name != "it" && said.starts_with("there is no `it` here") { fail wrong(why.at, "each goes by the name it has here: `$name.…`. It is `it` where it has none, as in `count(list where it.n > 1)`") }
         if p.tys[of] is .Record(r) { for f in p.records[r].fields { if said.starts_with("there is no `${f.name}` here") { fail wrong(why.at, if name == "it" { "each of them is `it` here: `it.${f.name}`" } else { "each goes by a name here, so what it has is `$name.${f.name}`" }) } } }
         fail why
     }

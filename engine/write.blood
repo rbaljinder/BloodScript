@@ -749,9 +749,13 @@ pub fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
             t.write_exp(of, by, mut w)
         }
         .Where { of, holds } => {
+            // In brackets it is one value wherever it is put. `count(where paid)` has no list to say.
+            let whole = !(t.exps[of].ex is .Gone)
+            if whole { w.add("(", a, by) }
             t.write_exp(of, by, mut w)
             w.add(" where ", a, by)
             t.write_exp(holds, by, mut w)
+            if whole { w.add(")", a, by) }
         }
         .Each { said, .. } => t.write_exp(said, by, mut w),
         .Gone => {}

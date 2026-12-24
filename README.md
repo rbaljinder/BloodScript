@@ -306,6 +306,7 @@ why(discount(…))` they use `off.answer` and `off.because`.
 - In a query, and in what a change does to a row, **a name is a column, and `$name` is what was passed in**: `where state == $state if $state`,
   `{ left = left - $by }`, `add Line { order = $id }`. It is so always, so nobody has to know what columns there are, and what is passed in and never asked for is a mistake. Of a list
   that is here already, on a page, in a rule or in a flow, each is **`it`**, as in Kotlin, and every other name is what stands around: `count(orders where it.state == state)`.
+  Those of a list for which something holds are a list again, `let late = loans where it.due < today()`, and `each l in loans where it.late { … }` may call each `it` too.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
   then has nothing in any column: `where pen.id == $which` leaves it out.

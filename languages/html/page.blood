@@ -246,7 +246,7 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         }
         if p.c.slot(n, 3) is .Exp(w) {
             let item = if p.c.slot(n, 0) is .Name(s) { p.c.tree.text(s) } else { "" }
-            let _ = p.c.which(w, of, item, inner)?
+            inner = p.c.which(w, of, item, inner)?
         }
         if p.c.slot(n, 4) is .Exp(k) {
             p.c.check(k, inner)?

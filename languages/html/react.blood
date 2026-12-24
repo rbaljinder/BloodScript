@@ -45,7 +45,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
         },
         .Named { of, .. } => p.js(of),
         .List { first, count } => "[${std.text.join([p.js(p.c.tree.ids[first + i]) for i in 0..count], ", ")}]",
-        .Where { of, .. } => p.js(of),
+        .Where { .. } => p.js_each(e),
         .Each { value, .. } => p.js(value),
         .Typed { .. } => "",
         .Gone => if p.c.place[e].is_empty() { "null" } else { js_start(p.c.place[e]) },

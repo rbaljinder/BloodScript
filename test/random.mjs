@@ -123,6 +123,8 @@ export function page(seed, count) {
       '(min(list.size where it.note) ?? 0)',
       '(max([n, 2, len(t)]) ?? 1)',
       'count(list where it.size > 1)',
+      'sum((list where it.size > n).size)',
+      'count((list where it.name != t) where it.size > 1)',
       'count(n..n + 5 where it % 2 == 0)',
       'sum(1..=4 where it > n || it == 2)',
       'count(d..d + 9d where weekday(it) == 7)',
@@ -310,7 +312,7 @@ export function page(seed, count) {
       () => `textarea${attributes('textarea', item)}`,
       () => `textarea rows=2 { = ${r.pick(['t', 'n', 'mt', 'd', 'mat', '"\\n{t}"'])} }`,
       () =>
-        `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', 'd', '""'])}${r.chance(3) ? ` selected=${bool(0, item)}` : ''}${attributes('option', item)} { ${drawn()} }`).join('\n')}\neach one, at in list { option value=one.name { = one.name = at } }\n}`,
+        `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', 'd', '""'])}${r.chance(3) ? ` selected=${bool(0, item)}` : ''}${attributes('option', item)} { ${drawn()} }`).join('\n')}\n${r.pick(['each one, at in list', 'each one, at in list where it.size > n', 'each one, at in list where it.note && one.size != n', 'each one, at in (list where it.size > 0) where it.name != t'])} { option value=one.name { = one.name = at } }\n}`,
       () => `if mi?.${r.pick(['name', 'note', 'size'])} { ${node(d - 1, item)} } else { ${node(0, item)} }`,
       () => `if mi?.note { = mi.note\n= mi.name\n${node(d - 1, item)} } else { ${node(0, item)} }`,
       () => `if mi?.size && ${r.pick(['mi.size > 1', 'b', 'mi?.note'])} { = mi.name }`,

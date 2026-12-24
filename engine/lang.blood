@@ -1298,7 +1298,7 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
             }
             .Name(s)
         }
-        .Exp => .Exp(p.expr(lang)?),
+        .Exp => .Exp(p.listed(lang, r)?),
         .Text => {
             let t = p.peek()
             if t.kind != .Text { fail p.off(lang, "expected a text here, and ${p.found()}") }
@@ -1333,7 +1333,7 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
                 let name = p.dashed()?
                 // Of an element with a value under it, `button` and then `= says`, that is no attribute of the line before.
                 if p.beside() && p.take("=") {
-                    mine.push(Attr { name, value: p.expr(lang)? })
+                    mine.push(Attr { name, value: p.listed(lang, r)? })
                     p.between()
                     continue
                 }
@@ -1492,6 +1492,17 @@ priv fn Parser.expr_from(mut p: Parser, lang: Language, least: u64) -> u64 fails
     }
     p.depth -= 1
     left
+}
+
+/// A value, or those of a list for which something holds: `let late = loans where it.due < today()`. Where a line, or the one
+/// after it, may begin with a `where` of its own, as in a query, that stands in brackets.
+priv fn Parser.listed(mut p: Parser, lang: Language, r: u64) -> u64 fails { Problem } {
+    let of = p.expr(lang)?
+    if !p.is("where") || p.tree.exps[of].ex is .Lit | .Int | .Num || p.toks[p.pos + 1].kind == .Mark && !(" ( ! - [ ".contains(" ${p.tree.text(p.toks[p.pos + 1].at)} ")) { return of }
+    if lang.rules[r].parts.any({ x => x is .Literal(w) && w == "where" }) || lang.rule(lang.rules[r].group, "where").is_some() { return of }
+    p.pos += 1
+    let holds = p.expr(lang)?
+    p.add(.Where { of, holds }, p.tree.exps[of].at.a, p.tree.exps[of].at.b)
 }
 
 /// `n in 1..=5` is `n >= 1 && n <= 5`: no list is made to look for it in, and a database goes by its index. What is looked for is
