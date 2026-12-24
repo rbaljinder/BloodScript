@@ -112,3 +112,18 @@ test('a few texts with a name are the same few in every file that has it', () =>
   assert.match(said(dir, 'check', 'pay.rules.bs').all, /"nurse" is none of "owner" \| "vet"/);
   assert.match(said(dir, 'check', 'own.rules.bs').all, /there is already a type `Role`, which is of base\.model/);
 });
+
+test('a column may have a name that is a word in another language, and is given by it alone', () => {
+  const dir = work('one-name');
+  const names = ['order', 'having', 'join', 'select', 'insert', 'remove', 'filter', 'list', 'set', 'section', 'label', 'input'];
+  const kept = names.filter((n) => {
+    put(dir, { 'a.model.bs': `table A { ${n}: int }\n` });
+    return said(dir, 'check', 'a.model.bs').status === 0;
+  });
+  assert.ok(kept.includes('order') && kept.length > 6, kept.join());
+  for (const n of kept) {
+    put(dir, { 'a.model.bs': `table A { ${n}: int }\nchange put(${n}: int) { add A { ${n} } }\nchange move(id: int, ${n}: int) { update A { ${n} } where A.id == id }\n` });
+    const { status, all } = said(dir, 'check', 'a.model.bs');
+    assert.equal(status, 0, `${n}\n${all}`);
+  }
+});

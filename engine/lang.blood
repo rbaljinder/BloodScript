@@ -700,9 +700,10 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
         } else {
             found = lang.rule(group, "_")
             if found is .Some(r) {
-                // A name of someone's own is followed by the mark of its line. A word of another language is not.
-                let next = p.toks[p.pos + 1].at
-                if !lang.elsewhere(p.said()).is_empty() && !(lang.rules[r].mark() is .Some(mark) && p.tree.text(next) == mark) {
+                // Where a name has to have a mark after it, one without is a word of another language, when that has it. Where
+                // it need not, `{ order }` or `get "/orders"`, only whoever reads the tree can tell.
+                let next = p.tree.text(p.toks[p.pos + 1].at)
+                if lang.rules[r].parts[0] is .Literal(mark) && next != mark && next != "-" && !lang.elsewhere(p.said()).is_empty() {
                     fail Problem { at: t.at.a, say: "`${p.said()}` is not a word here: ${lang.elsewhere(p.said())}" }
                 }
                 word = p.dashed()?
