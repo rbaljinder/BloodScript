@@ -171,7 +171,10 @@ function* mistakes(src) {
   for (const m of code.matchAll(/[{}()[\]:=",.]/g)) yield src.slice(0, m.index) + src.slice(m.index + 1);
   let at = 0;
   for (const line of src.split('\n')) {
-    if (line.trim()) yield src.slice(0, at) + src.slice(at + line.length + 1);
+    // Of a line that has several columns, `said: date?  shift: int`, one is left out at a time: all of them are as many mistakes.
+    const parts = /^ +\w+: [^{}()]* {2}\w+: [^{}()]*$/.test(line) ? [...line.matchAll(/\w+: .*?(?= {2}|$)/g)] : [];
+    if (parts.length) for (const p of parts) yield src.slice(0, at + p.index) + src.slice(at + p.index + p[0].length);
+    else if (line.trim()) yield src.slice(0, at) + src.slice(at + line.length + 1);
     at += line.length + 1;
   }
 }

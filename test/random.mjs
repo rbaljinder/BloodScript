@@ -214,6 +214,9 @@ export function page(seed, count, without = new Set()) {
       () => (d > 0 ? `(mb && !(mb && b) || ${bool(d - 1, item)})` : '!mb'),
       () => (d > 0 ? `(mn || ${bool(d - 1, item)})` : 'b'),
     ])();
+  // What is there or not stands by itself.
+  const BARE = ['hidden', 'checked', 'required', 'readonly', 'disabled', 'novalidate', 'selected', 'autoplay', 'muted', 'playsinline'];
+  const given = (name, value) => (value === 'true' && BARE.includes(name) ? ` ${name}` : ` ${name}=${value}`);
   const attributes = (tag, item) => {
     const all = {
       class: () => text(1, item),
@@ -273,7 +276,7 @@ export function page(seed, count, without = new Set()) {
       .map((k) => [r.upTo(1000), k])
       .sort((a, b) => a[0] - b[0])
       .slice(0, r.upTo(5))
-      .map(([, k]) => ` ${k}=${all[k]()}`)
+      .map(([, k]) => given(k, all[k]()))
       .join('');
   };
   let lets = 0;
@@ -312,7 +315,7 @@ export function page(seed, count, without = new Set()) {
       () => `textarea${attributes('textarea', item)}`,
       () => `textarea rows=2 { = ${r.pick(['t', 'n', 'mt', 'd', 'mat', '"\\n{t}"'])} }`,
       () =>
-        `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', 'd', '""'])}${r.chance(3) ? ` selected=${bool(0, item)}` : ''}${attributes('option', item)} { ${drawn()} }`).join('\n')}\n${r.pick(['each one, at in list', 'each one, at in list where IT.size > n', 'each one, at in list where IT.note && one.size != n', 'each one, at in (list where it.size > 0) where IT.name != t']).replace('IT', item ? 'one' : 'it')} { option value=one.name { = one.name = at } }\n}`,
+        `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', 'd', '""'])}${r.chance(3) ? given('selected', bool(0, item)) : ''}${attributes('option', item)} { ${drawn()} }`).join('\n')}\n${r.pick(['each one, at in list', 'each one, at in list where IT.size > n', 'each one, at in list where IT.note && one.size != n', 'each one, at in (list where it.size > 0) where IT.name != t']).replace('IT', item ? 'one' : 'it')} { option value=one.name { = one.name = at } }\n}`,
       () => `if mi?.${r.pick(['name', 'note', 'size'])} { ${node(d - 1, item)} } else { ${node(0, item)} }`,
       () => `if mi?.note { = mi.note\n= mi.name\n${node(d - 1, item)} } else { ${node(0, item)} }`,
       () => `if mi?.size && ${r.pick(['mi.size > 1', 'b', 'mi?.note'])} { = mi.name }`,

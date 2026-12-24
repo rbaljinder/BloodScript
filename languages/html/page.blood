@@ -69,7 +69,7 @@ pub const PAGE: str = """
     node = value:expr
 
     // What HTML has as there or not: `input name="email" required`, or `disabled=(left == 0)`.
-    bare: "allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate inert itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected"
+    bare: "allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate hidden inert itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected"
 
     // What is written here for marks that other ways to write a page have.
     instead component, function, template, partial: "write `view Card(title: text) \\{ … }`"
