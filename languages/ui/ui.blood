@@ -11,7 +11,7 @@ namespace bs.raktui
 /// The language as the engine is told it.
 pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "ui", words: "$WORDS\n$BLOCK_WORDS\n$HINTS", compile: made, joins: true, told: " view on "
+        name: "ui", words: "$WORDS\n$BLOCK_WORDS\n$HINTS", compile: made, joins: true, asks: "api", told: " view on "
         runtime: [bs.Runtime {
             name: "ui", file: "ui/ui.blood", needs: ["text", "time"]
             asks: .Some(bs.Ask { has: "\"rakt\"", say: "bs: an app with a .ui.bs file draws with RaktUI: put a checkout of it beside the app, https://github.com/rbaljinder/RaktUI, and add `Dep { name: \"rakt\", caps: [.Fs], allow_ffi: true }`, `Dep { name: \"ui\", allow_ffi: true, allow_callbacks: [\"blood_ui_live_relayout_cb\"] }` and `Dep { name: \"ui.tokens\" }` to `deps` in package.blood. `node ui.mjs` does all of it" })
@@ -38,10 +38,14 @@ const WORDS: str = """
     node group = title:text body:{node}
 
     // An API that is asked over HTTP, and what it is asked: `read find(like: text) -> [Bike] from get "/bikes"`. What the path has
-    // no place for goes after a `?`, or in a body of JSON. `key` is what lets us in, and may be in the state.
-    top api = name:name at at:expr [key secret:expr] body:{call}
-    call read = name:name params:params "->" result:type from by:name path:text
-    call do = name:name params:params ["->" result:type] from by:name path:text
+    // no place for goes after a `?`, or in a body of JSON. `key` is what lets us in, and may be in the state. One of our own is
+    // `of "api/shop.route.bs"`: the routes there say what is asked and answered, `read find from get "/bikes"`.
+    top api = name:name at at:expr [of of:text] [key secret:expr] body:{call}
+    call read = name:name [params:params] ["->" result:type] from by:name path:text
+    call do = name:name [params:params] ["->" result:type] from by:name path:text
+
+    // What such a file says of itself, which is written out from its routes and never by hand.
+    top answers = by:name path:text params:params ["->" result:type] of file:text
 
     // What is loaded, and asked for again whenever what it is asked by is another, or something was changed there. It is a value
     // in the state, empty until it is there: `load bikes = find(search)`.
@@ -89,13 +93,15 @@ const WORDS: str = """
     // Takes the room that is left.
     node space =
     node card = [says:expr] attrs:marks body:{node} [actions acts:{node}] [foot feet:{node}]
-    // Enter in any of its fields does what stands after `send`.
-    node form = body:{node} send done:{step}
+    // Enter in any of its fields does what its `primary` button does, or what stands after `send`.
+    node form = body:{node} [send done:{step}]
 
     // One of what a block is made of, and what choosing or pressing it does: `item "Paid" "paid"`.
     node item = says:expr [of:expr] attrs:marks [body:{step}]
     // One of the things of a block that has a view for each: `part "History" { … }`.
     node part = says:expr [of:expr] attrs:marks body:{node}
+    // The same, in a `tabs`.
+    node tab = says:expr [of:expr] attrs:marks body:{node}
 
     // A row for each of a list in the state: `table "Jobs" each j in jobs by j.id { column "Ref" = j.ref }`.
     node table = says:expr each item:name in list:expr [where test:expr] by key:expr attrs:marks body:{column}
@@ -137,6 +143,8 @@ const WORDS: str = """
     step let = name:name "=" value:expr
     step if = test:expr body:{step} [else other:{step}]
     step do = what:expr
+    // Ends what is done here: `if !name { stop }`. What it was missing is there from then on.
+    step stop =
     // Opens a page of the app.
     step go = name:name
     // Says so in the corner of the window: `toast "Saved" good`.
@@ -188,6 +196,15 @@ const HINTS: str = """
     instead reload, refresh: "write `load bikes`, by the name of what is loaded"
     instead wait, timeout, delay: "write `after 3s \\{ … }`"
     instead onclick, click, press: "what a `button` does stands in the block after it, and what a `row` or a `col` does after `tap`"
+    instead stat, metric, kpi: "write `stat_card \\"Sold\\" 66`, or several beside each other as a `kpi_strip`"
+    instead timeline, feed, history: "write `activity_feed \\"What happened\\" \\{ item \\"Amina\\" \\"2 min ago\\" did=\\"closed\\" }`"
+    instead date_input, datepicker, date, calendar_field: "write `date_picker \\"Day\\" when`, where `when` is a `day?` in the `state`"
+    instead number_field, spinner, quantity: "write `number_input \\"How many\\" amount min=\\"0\\" max=\\"10\\"`"
+    instead dropdown, picker: "write `select \\"Size\\" size`, where `size` is one of a few texts, or `select \\"Who\\" who \\{ each p in staff \\{ item p.name p.id } }`"
+    instead submit: "write `button \\"Send\\" primary \\{ … }` in the `form`"
+    instead return, exit: "write `stop`, which ends what is done here"
+    instead image, img, picture: "write `artwork \\"Otter\\" height=90`"
+    instead link, a: "write `button \\"Open\\" ghost \\{ go jobs }`"
     instead option: "write `item \\"Paid\\" \\"paid\\"`"
     """
 /// A view that may be drawn here. `held` is what one written inside another is handed of what stood there, by its place in
@@ -236,6 +253,8 @@ struct Ui {
     more: Vec<(str, str, str)> = []
     /// What is there all the while the app runs, as a setting is: the field that has it, the file that finds it, and its type.
     told: Vec<(str, str, str)> = []
+    /// What it all begins with: each a parameter, what a window gives for it and what a page does.
+    starts: Vec<(str, str, str)> = []
     arranges: str = ""
     toasts: bool = false
     today: bool = false

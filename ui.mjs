@@ -91,7 +91,8 @@ for (const x of files) {
     if (!files.includes(one)) files.push(one);
   }
   mkdirSync(dirname(join(app, x)), { recursive: true });
-  copyFileSync(join(from, x), join(app, x));
+  // The routes that answer an API are read where they are: they are of its app, and no part of this one.
+  writeFileSync(join(app, x), x.endsWith('.ui.bs') ? text.replace(/^(\s*api\s+\w+\s+at\s.*?\sof\s+)"([^"]+)"/gm, (_, says, to) => `${says}"${resolve(from, dirname(x), to)}"`) : text);
 }
 const net = '.Clock, .Fs, .Net, .Process, .Random, .Scheduler';
 const caps = asks ? `caps: [${net}, .Env, .Stdio]` : 'caps: [.Fs, .Env, .Stdio, .Clock]';

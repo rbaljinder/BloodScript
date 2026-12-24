@@ -10,7 +10,7 @@ component Piece(name: text, now: text) {
   li { h3 { = name } p { slot } p class="now" { = now } }
 }
 
-component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], table: [Line], why: [Answer], gaps: [Slip], hook: [Line], api: [Line], screen: [Line], asked: [Line], basket: [Line], told: [Line], untold: text, size: text) {
+component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], table: [Line], why: [Answer], gaps: [Slip], hook: [Line], api: [Line], screen: [Line], asked: [Line], basket: [Line], told: [Line], untold: text, unasked: text, size: text) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { ScriptName }
@@ -86,8 +86,10 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
       h3 { "shop.ui.bs, all of it" }
       Code lines=screen label="shop.ui.bs"
       p class="under" { code { "load" } " asks again as one types, and after an order. " code { "loaded" } " draws the wait, and what went wrong, with a button to try again." }
-      h3 class="asked" { "What it asks, whose other end is a Bloodwork app" }
+      h3 class="asked" { "What it asks. The routes of the shop say what each call takes, what it answers and what a bike is" }
       Code lines=asked label="From api.ui.bs"
+      h3 class="asked" { "Ask for what no route answers, or read what a bike has not, and it is not built" }
+      div class="shown" tabIndex=0 { = unasked }
       h3 class="asked" { "An order, and what is said when there is none left" }
       Code lines=basket label="From basket.ui.bs"
     }

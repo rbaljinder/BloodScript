@@ -1,5 +1,5 @@
-// A bike as the API has it, and how one is shown.
-type Bike { id: int  name: text  price: int  left: int  about: text }
+// How a bike is shown. What one is, the API says.
+import "api.ui.bs"
 
 fn kroner(n: number) -> text = "{n} kr"
 

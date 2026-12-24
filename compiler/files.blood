@@ -276,6 +276,7 @@ fn Files.typed(mut f: Files, all: Vec<Dsl>, one: Source, src: str, mut lean: Lea
     if one.here is .Some(d) && all[d].joins {
         let whole = Joined { text: src.clone() }
         for x in bs.code.imports(one.lang, tree)? { f.join(all, one.lang, one.path, x.0, x.1, mut whole)? }
+        told_to(all, all[d].asks, one.lang, tree, one.path, .None, mut whole)?
         if !whole.parts.is_empty() { return f.typed_whole(all, one, src, whole, mut lean)? }
     }
     let from: Vec<bs.code.Brought> = []
@@ -320,7 +321,46 @@ fn Files.join(mut f: Files, all: Vec<Dsl>, lang: Language, by: str, name: str, a
     w.text.push("\n")
     w.parts.push((w.text.len(), to.clone(), at))
     w.text.push(src)
-    for x in bs.code.imports(lang, lang.parse(src)?)? { f.join(all, lang, to, x.0, at, mut w)? }
+    let tree = lang.parse(src)?
+    for x in bs.code.imports(lang, tree)? { f.join(all, lang, to, x.0, at, mut w)? }
+    if dsl_of(all, lang.name) is .Some(d) { told_to(all, all[d].asks, lang, tree, to, .Some(at), mut w)? }
+}
+
+/// Puts what the files answer that this one asks by `word` into `w`. Each is read by itself, as it may be of another app.
+fn told_to(all: Vec<Dsl>, word: str, lang: Language, tree: Tree, by: str, at: Option<u64>, mut w: Joined) needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
+    if word.is_empty() { return }
+    for n in tree.top {
+        let rule = lang.rules[tree.nodes[n].rule]
+        if rule.word != word { continue }
+        let .Some(i) = rule.slots.find_index({ x => x.name == "of" }) else { continue }
+        let .Exp(e) = tree.slots[tree.nodes[n].first + i] else { continue }
+        let here = tree.exps[e].at
+        let name = tree.text(here).replace("\"", "")
+        let to = joined(folder(by), name)
+        if w.parts.any({ x => x.1 == to }) { continue }
+        let place = at ?? here.a
+        if !is_source(to) || kind_of(to) == lang.name { fail Problem { at: place, say: "what an `$word` is `of` is the file that answers it, a `.route.bs`" } }
+        if !(std.sys.Fs.exists(to) ?? false) { fail Problem { at: place, say: "there is no $name" } }
+        let other = Files {}
+        let k = other.read(all, to)?
+        let got = other.done[k]
+        // What a file is written as may be of several languages, and any of them answers.
+        let parts: Vec<bs.code.Brought> = [got.clone()]
+        for x in got.also { parts.push(x.clone()) }
+        let told = ""
+        let answers = false
+        for x in parts {
+            let of_kind = dsl_of(all, x.kind) ?? all.len()
+            if of_kind == all.len() { continue }
+            let .Some(tell) = all[of_kind].tells else { continue }
+            answers = true
+            told.push(tell(x, to))
+        }
+        if !answers { fail Problem { at: place, say: "$name answers nobody: what an `$word` is `of` is a `.route.bs`" } }
+        w.text.push("\n")
+        w.parts.push((w.text.len(), to.clone(), place))
+        w.text.push(told)
+    }
 }
 
 /// Types a file and those of its kind that it imports as the one they are. What is wrong with them together is placed where the
@@ -396,7 +436,10 @@ fn Files.missed(f: Files, one: Source, p: Problem) -> Problem needs { std.sys.Fs
     } else if p.say.starts_with("nothing says ") {
         let parts: Vec<str> = p.say.split("`")
         if parts.len() < 3 { return p.clone() }
-        (parts[1].split(" ")[0].clone(), "")
+        // Only what stands at the top of a file like this one can be imported from another.
+        let word: str = parts[1].split(" ")[0].clone()
+        if one.lang.rule(one.lang.start, word).is_none() { return p.clone() }
+        (word, "")
     } else { return p.clone() }
     if word.is_empty() && name.is_empty() { return p.clone() }
     for at in others_of(one.path) {

@@ -1,5 +1,6 @@
 // A bike shop: what it has comes from the API in `api/`, and what is ordered goes there.
 import "api.ui.bs"
+import "bike.ui.bs"
 import "basket.ui.bs"
 
 state { search: text = "" }

@@ -53,6 +53,7 @@ test('what is wrong is said by what to write', () => {
     ['config { env: text }', '`env` is there already'],
     ['config { on: day }', 'a setting is a `text`, a `url`'],
     ['config { a: int } config { b: int }', 'there is one `config`'],
+    ['config { port: int = 80 } for prodution { port = 1 }', 'nothing is run as `prodution`; did you mean production?'],
     ['for production { }', 'say what the app is told from outside'],
     ['env { port: int }', 'what is another in one place stands in `for production { … }`'],
   ];

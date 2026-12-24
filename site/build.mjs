@@ -272,6 +272,18 @@ try {
   const untold = spawnSync(join(work, 'store/gen/app'), { cwd: join(work, 'store'), encoding: 'utf8', env: { ...bare, APP_ENV: 'production' } });
   if (untold.status !== 1 || !untold.stderr.includes('PAYMENTS_KEY')) throw new Error(`the store started without its key: ${untold.stderr}`);
   put('untold', untold.stderr);
+  // The same screens, asking for an address that is not there and a field that a bike has not.
+  const cycles = app('bikes');
+  const swap = (name, a, b) => {
+    const was = read(join(cycles, name));
+    if (!was.includes(a)) throw new Error(`${name} has no ${a}`);
+    writeFileSync(join(cycles, name), was.replace(a, b));
+    const { stderr } = spawnSync(BS, ['check', 'shop.ui.bs'], { cwd: cycles, encoding: 'utf8' });
+    writeFileSync(join(cycles, name), was);
+    if (!stderr) throw new Error(`${name} is not held to the routes`);
+    return stderr.trim();
+  };
+  put('unasked', `${swap('api.ui.bs', '"/orders"', '"/order"')}\n\n${swap('bike.ui.bs', 'bike.price', 'bike.cost')}\n`);
 
   // What `bench/api.mjs` measured last, ours beside Node's.
   const took = JSON.parse(read(join(ROOT, 'bench/result.json')));

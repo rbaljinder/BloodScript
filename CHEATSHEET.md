@@ -211,7 +211,7 @@ state {
 theme look="lumen" palette="teal" dark=night
 
 on take(who: text) {
-  add orders { by = who  cakes  state = "new"  on = day("2026-12-24") }
+  add orders { by = who  cakes  state = "new"  on = today() }
   toast "Taken" good said=who
   go all
 }
@@ -232,7 +232,7 @@ app "Bakery" about="Orders" width=1200 height=800 {
       text_field "Who for" by required
       number_input "Cakes" cakes framed
       form_actions { button "Take it" primary disabled=(by == "") { do take(by) } }
-    } send { do take(by) } }
+    } }
   }
   drawer "Order" opened {
     Line title="By" { text opened.by }
@@ -246,43 +246,69 @@ view Line(title: text) { row { text title muted  space  slot } }
 // bakery.config.bs : what is another where the app runs. `ORDERS_KEY` and the rest are variables there, or lines of `.env` on your desk.
 config {
   port: int = 8080
-  orders_url: url = "http://localhost:8080/v1"
+  orders_url: url = "http://localhost:8080/api"
   orders_key: secret
   mail_from: text?
   log: "quiet" | "loud" = "loud"
 }
-for production { orders_url = "https://bakery.example/v1"  log = "quiet" }
+for production { orders_url = "https://bakery.example/api"  log = "quiet" }
 ```
 
 ```
-// counter.ui.bs : an app that asks an API. In a `.resource.bs` it is `source bakery at config.orders_url key config.orders_key`.
+// counter.ui.bs : an app that asks the API of `front.route.bs`: the routes there say what each call takes and answers, and bring their types.
 import "bakery.config.bs"
 
-type Order { id: int  by: text }
-
-api bakery at config.orders_url key config.orders_key {
-  read find(like: text) -> [Order]  from get "/orders"
-  do   bake(id: int)                from post "/orders/{id}/baked"
+api bakery at config.orders_url of "front.route.bs" key config.orders_key {
+  read find  from get "/cakes"
+  do   order from post "/orders"
 }
 state { looking: text = "" }
-load orders = find(looking)
+load cakes = find()
 
 app "Counter" {
   input "Search" looking
-  loaded orders {
-    each o in orders by o.id {
-      row { text o.by  space  button "Baked" disabled=sending { send bake(o.id) { toast "Baked" good } failed why { toast "Not baked" error said=why } } }
-    } else { text "No orders" }
+  loaded cakes {
+    each c in cakes where has(lower(c.name), lower(looking)) by c.id {
+      row {
+        text c.name
+        space
+        button "One for today" disabled=sending {
+          send order(today(), [Want { cake = c.id  count = 1 }]) { toast "Ordered" good } failed why { toast "Not ordered" error said=why }
+        }
+      }
+    } else { text "No such cake" }
   }
 }
 ```
 
 **Told from outside.** `config` is a value to whoever imports a `.config.bs`: `config.port`, `config.env == "production"`. What has no value there has to be set, or the app does not start. A `secret` has none, ever, and is
-only for what lets the app in somewhere. `load` is asked for again when what it is asked by changes, and after a `send`.
+only for what lets the app in somewhere.
+
+**An API** that is somebody else's says itself what it takes: `api wire at "https://api.wire.example" { read rate(from: text) -> Rate? from get "/rates/{from}" }`. A `load` stands at the top, with a condition if it
+has one, `load one = find(id) where opened`, and is asked for again when what it is asked by changes, and after a `send`. `loaded one { … } else { … }` draws it: a list, or what is there by then, with no `if`.
 
 **In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. One of a few is given bare or by name, `badge "Late" critical` or
-`tone=critical`. A control changes what it is about in the `state`; a `button` says what it does. `row` `col` `card` `grid columns=3` `form` `tabs` hold others. A view may have a `state` of its own, draws its block at `slot`,
-and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. What is missing is `none`, and a `dialog`, `drawer` or `confirm` is open while what it is about is there, or `true`.
+`tone=critical`. A control changes what it is about in the `state`; a `button` says what it does. A view may have a `state` of its own, draws its block at `slot`,
+and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. What is missing is `none`. `dialog` `drawer` and `confirm` stand in the `app` or a `page`, never in a view, and are open while what they are about
+is there, or `true`. Enter in a `form` does what its `primary` button does.
+
+| | |
+|---|---|
+| holds others | `row` `col` `card "Title"` `grid columns=3` `scroll height=200` `form` `form_columns columns=2`, each with its `{ … }`, `field "Label" { … }`, and `tabs "About" { tab "History" { … }  tab "People" { … } }` `accordion { part "Why?" { … } }` |
+| typed | `text_field "Name" name required` `text_area "Notes" words rows=3` `number_input "How many" n min="0" max="10" framed` `money_field "Price" price` `password_input "Password" secret framed` `slider "Loud" n min=0 max=100` `rating "Stars" stars max=5` |
+| a day, a time | `date_picker "Day" when clearable framed`, about a `day?`, and `time_input "Time" clock framed`, about a text |
+| yes or no | `check_field "Keep me in" on` `switch_row "News" on description="Once a month."` |
+| one of a few texts | `segmented_control "Size" size` `select "Size" size framed` `radio_group "Size" size`, with nothing more when `size` is of a `type` of a few texts |
+| one of a list | `select "Who" who framed { each p in staff { item p.name p.id } }`, and `combobox` for a long one. What stands second is what `who` becomes. Several: `multi_select` `checkbox_group` about a list |
+| marks | `heading "A"` `text "b" muted sm` `eyebrow "C"` `badge "Late" critical` `avatar "Amina"` `person "Amina" second="Baker"` `callout "Saved" good said="…"` `empty_state "None" said="Add one." icon=package` |
+| figures | `stat_card "Sold" 66 delta="8%" trend=up` `meter 30 max=45 shown="30 of 45"` `progress_bar 3 5 label="Three of five"` `radial_gauge 72 max=100` `kpi_strip { item "Sold" "66" }` |
+| lists | `facts { item "Due" "Friday" }` `item_list { item "Heron" note="City" meta="£5" { … } }` `activity_feed "Lately" { item "Amina" "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
+| charts | `bar_chart "Sold" each m in months at m.name height=160 { series "Cakes" = m.sold  series "Aim" = m.aim }`, `line_chart` `area_chart` `stacked_bar_chart` alike, and `donut_chart "By kind" { each s in sums { item s.name s.sold } }` |
+| does something | `button "Save" primary icon=check { … }`, or `secondary` `outline` `ghost` `danger`; `icon_button "Edit" pencil_simple ghost { … }` `dropdown_menu "More" { item "Remove" danger { … } }` |
+| over the rest | `dialog "New" asking { … } foot { … }` `drawer "Order" opened { … }` `confirm "Really?" leaving { … }`, and `toast "Saved" good` |
+| what is done | `n = n + 1` `it.done = true` `add todos { said = draft }` `update todos { done = true } where late` `delete todos where done` `do save(it.id)` `go orders` `load cakes` `send order(…) { … }` `after 3s { … }` `toast "Saved" good` `if x { … } else { … }` `let y = …` `if !when { stop }` |
+| tones | `neutral` `info` `good` `warning` `critical` `accent` |
+| icons | `plus` `minus` `x` `check` `trash` `pencil_simple` `magnifying_glass` `gear` `user` `users` `house` `calendar` `clock` `package` `truck` `shopping_cart` `credit_card` `chart_bar` `list` `folder` `file` `envelope` `phone` `bell` `star` `heart` `warning` `info` `lock` `key` `ticket` `wrench` `bicycle` `car` `leaf` `coffee` `fork_knife` `book_open`, and some 150 more of Phosphor's |
 
 **Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`.
 
@@ -310,6 +336,8 @@ and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done b
 | no two at the same time | ask first, in the same change: `if clash(room, from, to) > 0 { stop }` |
 | `change … -> int` | the id of the first row it adds. With an `else stop` in it `-> int?`, or `-> bool` for whether anything was changed |
 | `add … else stop` | stops where there is one already of what is `unique` |
+| an `update` that finds no row | changes nothing, and the change goes on: `else stop` where that is not what is meant |
+| each of a few | `type Kind = "sweet" | "savoury"` goes by its name as a list too: `each k in Kind { … }`, `len(Kind)` |
 | A `type` cannot hold a table's rows | say which columns: `type Buyer { name: text }`, and `by: Buyer`. A query, or a component, may take the table itself |
 | `do` | before every change, in a route, a flow or another change, and every `use` that does something; a query or a rule has none |
 | `given x = order(id)` | not found when there is none; in a flow, nothing more is done. `given do take(id)` the same, where nothing was changed |
@@ -318,7 +346,7 @@ and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done b
 | an address | what changes in it is `{id}`, never `:id` |
 | a flow that fails | is tried again from its start, with all it changed undone. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own, as a mail, is done again |
 | `use mail(…) from "post.mail"` | `mail` in `post.blood`, written in Blood beside these files; `fails` when it may |
-| `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in |
+| `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in. A screen has `today()` anywhere, and no `now()` |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |
 | `by`, `where`, `sort` | a row is reached by its column: `by.name`, `lines.cake.name`; there is no `join` |

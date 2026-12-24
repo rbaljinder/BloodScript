@@ -449,6 +449,8 @@ fn Whole.queues(mut w: Whole) {
         }
     }
     for r in read {
+        // The two are read apart: a queue by whoever is first, a topic by all.
+        if !sent.any({ s => s.by == r.by && s.name == r.name }) && sent.find({ s => s.name == r.name }) is .Some(s) { w.wrong(w.files[r.file].clone(), r.at, "\"${r.name}\" is a ${s.by}, in ${bs.space_of(w.files[s.file].file)}, and this reads a ${r.by}: `from ${s.by} \"${r.name}\"`") }
         let near = bs.near(r.name, [s.name.clone() for s in sent if s.by == r.by])
         if !sent.any({ s => s.by == r.by && s.name == r.name }) && !near.is_empty() { w.wrong(w.files[r.file].clone(), r.at, "nothing is sent to the ${r.by} \"${r.name}\"$near") }
     }

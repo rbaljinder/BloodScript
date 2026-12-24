@@ -158,6 +158,8 @@ pub struct Code {
     apart: str = ""
     /// Whether what is written here may ask what time it is. What it answers is then not the same each time, so a language
     /// says so itself where that is to be expected, and has the clock provided.
+    /// What `today()` is where whoever draws has been told the day, as a window is: empty for one that asks the clock.
+    today: str = ""
     clock: bool = false
     /// Whether it may ask for a code that nobody has: `uuid()`.
     chance: bool = false
@@ -213,6 +215,9 @@ pub fn Code.among(mut p: Code, of: Vec<str>) -> u64 {
 
 /// What one of this type may be, when that is one of a few texts.
 pub fn Code.few_of(p: Code, t: u64) -> Option<Vec<str>> { if p.few.find({ x => x.0 == t }) is .Some(x) { .Some(x.1.clone()) } else { Option<Vec<str>>.None } }
+
+/// What a few texts go by, `Stage`, or empty where they were written out in place.
+pub fn Code.few_name(p: Code, t: u64) -> str { if p.sets.find({ x => x.ty == t }) is .Some(x) { x.name.clone() } else { "" } }
 
 /// Whether that is a name for a few texts.
 fn Code.is_few(p: Code, name: str) -> bool { p.sets.any({ x => x.name == name }) }
@@ -857,6 +862,12 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             if p.func(path) is .Some(f) && p.funcs[f].bare {
                 p.tree.exps[e].ex = .Call { first: p.tree.ids.len(), count: 0 }
                 p.check(e, scope)?
+                return
+            }
+            // Every one of a few texts, in their order, by the name they go by: `each k in Kind`.
+            if p.sets.find({ x => x.name == path }) is .Some(x) && p.few_of(x.ty) is .Some(all) {
+                p.ty[e] = p.intern(.List(x.ty))
+                p.place[e] = "[${std.text.join([text_literal(one) for one in all], ", ")}]"
                 return
             }
             let known: Vec<str> = [l.name.clone() for l in scope]
@@ -1600,6 +1611,7 @@ priv fn Code.on_day(mut p: Code, e: u64) {
 priv fn Code.check_dated(mut p: Code, at: u64, name: str, first: u64) -> u64 fails { bs.Problem } {
     if name == "now" || name == "today" {
         let ty: u64 = if name == "now" { TIME } else { DAY }
+        if name == "now" && !p.today.is_empty() { fail wrong(at, "what is drawn here knows the day, `today()`, and not the time of it: a time comes with what is loaded") }
         if !p.clock { fail wrong(at, "`$name()` answers something else each time, and what is written here is to answer the same for the same: take it in, as `$name: ${p.ty_name(ty)}`") }
         return ty
     }

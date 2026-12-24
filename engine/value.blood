@@ -279,6 +279,7 @@ fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str
         "join" => "std.text.join(${args[0]}, ${args[1]})",
         "group" | "trim" | "lower" | "upper" => "bs.text.$name(${args[0]})",
         "uuid" => "bs.data.uuid()?",
+        "today" if !p.today.is_empty() => p.today.clone(),
         _ => "bs.time.$name(${std.text.join(args, ", ")})",
     }
 }

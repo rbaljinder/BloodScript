@@ -883,7 +883,9 @@ An app with a `page` in it has RaktUI's shell around them, with the way between 
 - **A view may remember.** Its `state` is its own, one for each place it is drawn, and an item keeps it by its `by` when the list changes.
 - **A control is about something in the `state`**, and changes it: `check_field it.said it.done`, `select "Stage" only`. What it keeps for itself, whether a list is open or which month a calendar shows, is kept for it. Of anything else, a block says what it does.
 - **An `action`** is something to do that a view is given: `drop=do forget(it.id)`, and `do drop` does it.
-- **What is done** is written as it is: `n = n + 1`, `it.done = true`, `add todos { … }`, `update todos { … } where …`, `delete todos where …`, `do keep(draft)`, `after 3s { … }`, `toast "Saved" good`. An item is not touched once its list was taken from: `bs check` says so.
+- **A `form`** does on Enter what its `primary` button does; one with none says it after itself, `form { … } send { … }`.
+- **`today()`** is the day the window was opened on, in a `state` as well: `on: day = today()`.
+- **What is done** is written as it is: `if !name { stop }` ends it there, and after that `name` is there; `n = n + 1`, `it.done = true`, `add todos { … }`, `update todos { … } where …`, `delete todos where …`, `do keep(draft)`, `after 3s { … }`, `toast "Saved" good`. An item is not touched once its list was taken from: `bs check` says so.
 - **`theme`** is one of RaktUI's looks and palettes, and may change while the app runs: `theme look=look palette="teal" dark=night`. A palette may be a color of one's own, `palette="#2d4fd6"`.
 
 ```sh
@@ -899,13 +901,21 @@ The last one uses the app by the names of what is on it, and says what is there 
 **An app is as many files as it likes.** One that imports another has all of it, what it remembers, does and draws, as if it stood there itself:
 `import "basket.ui.bs"`.
 
-**It asks an API**, as [`examples/bikes`](examples/bikes) does, whose other end is a Bloodwork app in `examples/bikes/api`:
+**It asks an API**, as [`examples/bikes`](examples/bikes) does, whose other end is a Bloodwork app in `examples/bikes/api`. The routes there are
 
 ```
-api shop at config.shop_url {
-  read find(like: text) -> [Bike]         from get "/bikes"
-  read bike(id: int) -> Bike?             from get "/bikes/{id}"
-  do   order(id: int, name: text) -> Bike from post "/orders"
+api "/v1" for anyone {
+  get  "/bikes"  (like: text?)          -> bikes(like ?? "")
+  post "/orders" (id: int, name: text) { … created wanted }
+}
+```
+
+and that is where a screen has it from what each takes, what it answers and what a `Bike` is. Nothing of it is written twice:
+
+```
+api shop at config.shop_url of "api/api.route.bs" {
+  read find  from get "/bikes"
+  do   order from post "/orders"
 }
 
 load bikes = find(search)
@@ -920,6 +930,8 @@ app "Spoke & Co" {
 }
 ```
 
+- **Both ends are held to each other.** Rename a column, and `bs check` says which screen read it: `Bike has no `price``. An address that no route answers, or answers to another method, is refused with those there are.
+  Only what the routes say is read: nothing of the server is in the app. The API of somebody else says itself what it takes and answers: `read rate(from: text) -> Rate? from get "/rates/{from}"`, with a `type Rate` beside it.
 - **`load`** is a value in the state, and is asked for again whenever what it is asked by is another: here, as one types. `load bike = bike(id) where opened` waits until that holds.
 - **`loaded`** draws placeholders until it is there, and when it is refused says why, with a button to ask again. What stands after its `else` is for one thing that there is none of.
 - **`send`** changes something, and `sending` is true until there is an answer. What the API said when it refused is in `why`; with no `failed` it is told in a toast.

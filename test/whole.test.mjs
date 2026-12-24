@@ -84,6 +84,7 @@ for (const [file, from, to, ...want] of [
   ['site.page.bs', '/jobs/{len(kind ?? "")}', '/jobs/seven', 'site.page.bs:3:11: `id` of `/jobs/{id}` is int, and this is `seven`'],
   ['site.page.bs', 'form method="post" action="/ask"', 'form', 'site.page.bs:12:3: this sends what is typed in the address, as a `get`, and what is asked for here takes a `post`: `form method="post"`'],
   ['front.route.bs', 'go "/jobs/7"', 'go "/jbs/7"', 'front.route.bs:9:7: nothing answers at `/jbs/7`; did you mean /jobs/{id}?'],
+  ['after.flow.bs', 'topic "done"', 'queue "done"', 'after.flow.bs:3:23: "done" is a topic, in front.route, and this reads a queue: `from topic "done"`'],
   [
     'after.flow.bs',
     'topic "done"',

@@ -1,9 +1,8 @@
-// What the shop is asked: `api/` is the other end of it.
-import "bike.ui.bs"
+// What the shop is asked. The routes in `api/` say what each takes and answers, and what a `Bike` is.
 import "shop.config.bs"
 
-api shop at config.shop_url {
-  read find(like: text) -> [Bike]         from get "/bikes"
-  read bike(id: int) -> Bike?             from get "/bikes/{id}"
-  do   order(id: int, name: text) -> Bike from post "/orders"
+api shop at config.shop_url of "api/api.route.bs" {
+  read find  from get "/bikes"
+  read bike  from get "/bikes/{id}"
+  do   order from post "/orders"
 }

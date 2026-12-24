@@ -3,7 +3,9 @@
 namespace bs.raktui
 
 /// An API, and where it is.
-struct Api { name: str, at: str, key: u64 }
+///
+/// `of` is the file whose routes answer it, and `under` what those have before the paths here, once one of them has said so.
+struct Api { name: str, at: str, key: u64, of: str = "", under: Option<str> = .None }
 
 /// One thing it is asked: which function here, of which API, how, and the path as a text and a parameter's place, in turns.
 struct Asks { func: u64, api: u64, by: str, parts: Vec<str>, holes: Vec<u64>, gives: bool }
@@ -37,21 +39,27 @@ fn Ui.apis(mut u: Ui, there: Vec<bs.code.Local>) fails { bs.Problem } {
         if u.apis.any({ x => x.name == name }) { fail bs.code.wrong(s.a, "there is already an api `$name`") }
         let at = u.c.exp_slot(n, 1)
         let from = u.c.tree.exps[at].at.a
+        let of = if u.c.slot(n, 2) is .Exp(e) { u.c.literal(e) } else { "" }
         if !(u.c.tree.exps[at].ex is .Lit) {
             // One that is told from outside is in the state from the start, and is no other after.
             let path = u.c.path(at)
             if bs.code.find(there, path[0..path.find(".") ?? path.len()].clone()).is_none() { fail bs.code.wrong(from, "an api is at one address, written out or a setting of the app: `api $name at \"http://localhost:8080/v1\"`, or `at config.${name}_url`, from a `.config.bs`") }
             u.c.check(at, there)?
             if !u.c.is_text(u.c.ty[at]) { fail bs.code.wrong(from, "an address is a `url`, and `$path` is ${u.c.ty_name(u.c.ty[at])}") }
-            u.apis.push(Api { name, at: u.c.value(at, .Kept), key: u.c.exp_slot(n, 2) })
-            if u.c.slot(n, 3) is .Nodes { first, count } { for i in 0..count { u.asked(u.c.tree.ids[first + i])? } }
+            u.apis.push(Api { name, at: u.c.value(at, .Kept), key: u.c.exp_slot(n, 3), of })
+            if u.c.slot(n, 4) is .Nodes { first, count } { for i in 0..count { u.asked(u.c.tree.ids[first + i])? } }
             continue
         }
         let place = u.c.literal(at)
         if !place.starts_with("http://") && !place.starts_with("https://") && !place.starts_with("/") { fail bs.code.wrong(from, "an address starts with `http://` or `https://`, or with `/` on the server that a page comes from") }
         if place.ends_with("/") { place = place[0..place.len() - 1].clone() }
-        u.apis.push(Api { name, at: bs.code.text_literal(place), key: u.c.exp_slot(n, 2) })
-        let .Nodes { first, count } = u.c.slot(n, 3) else { continue }
+        let path = place.clone()
+        if !place.starts_with("/") {
+            let host = place[(place.find("://") ?? 0) + 3..place.len()].clone()
+            path = host[host.find("/") ?? host.len()..host.len()].clone()
+        }
+        u.apis.push(Api { name, at: bs.code.text_literal(place), key: u.c.exp_slot(n, 3), of, under: .Some(path) })
+        let .Nodes { first, count } = u.c.slot(n, 4) else { continue }
         for i in 0..count { u.asked(u.c.tree.ids[first + i])? }
     }
 }
@@ -60,9 +68,15 @@ fn Ui.asked(mut u: Ui, n: u64) fails { bs.Problem } {
     let .Name(s) = u.c.slot(n, 0) else { return }
     let reads = u.c.word(n) == "read"
     let name = u.c.tree.text(s)
-    let params = u.params(n, 1)?
-    let gives = u.c.slot(n, 2) is .Type(_)
-    let result = if u.c.slot(n, 2) is .Type(t) { u.c.type_of(t)? } else { bs.code.BOOL }
+    // Which statement says what it takes and gives: its own, or that of the route.
+    let says = if u.apis[u.apis.len() - 1].of.is_empty() { n } else { u.route_of(n)? }
+    let one: u64 = if says == n { 1 } else { 2 }
+    if says == n && !(u.c.slot(n, 1) is .Params { .. }) || says == n && reads && !(u.c.slot(n, 2) is .Type(_)) {
+        fail bs.code.wrong(s.a, "say what `$name` is asked${if reads { " and what it answers: `read $name(like: text) -> [Bike] from get \"/bikes\"`" } else { ": `do $name(id: int) from post \"/orders\"`" }}. Of an API of our own its routes say so: `api … of \"api.route.bs\" { … }`")
+    }
+    let params = u.params(says, one)?
+    let gives = u.c.slot(says, one + 1) is .Type(_)
+    let result = if u.c.slot(says, one + 1) is .Type(t) { u.c.type_of(t)? } else { bs.code.BOOL }
     if !u.c.stays_in(result).is_empty() { fail bs.code.wrong(s.a, "a secret does not come from outside") }
     let .Name(b) = u.c.slot(n, 3) else { return }
     let by = u.c.tree.text(b)
@@ -96,6 +110,47 @@ fn Ui.asked(mut u: Ui, n: u64) fails { bs.Problem } {
     u.asks.push(Asks { func: u.c.funcs.len() - 1, api: u.apis.len() - 1, by, parts, holes, gives })
 }
 
+/// The route that answers what the call `n` of the last API asks, by how it is asked and where.
+fn Ui.route_of(mut u: Ui, n: u64) -> u64 fails { bs.Problem } {
+    let k = u.apis.len() - 1
+    let (of, name) = (u.apis[k].of.clone(), u.apis[k].name.clone())
+    let .Name(b) = u.c.slot(n, 3) else { return n }
+    let by = u.c.tree.text(b)
+    if u.c.slot(n, 1) is .Params { .. } || u.c.slot(n, 2) is .Type(_) { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "$of says what this is asked and what it answers: `${u.c.word(n)} ${if u.c.slot(n, 0) is .Name(s) { u.c.tree.text(s) } else { "" }} from $by …`") }
+    let here = u.c.tree.exps[u.c.exp_slot(n, 4)].at
+    let path = unquoted(u.c.tree.text(here))
+    let file = of.clone()
+    while file.starts_with("../") || file.starts_with("./") { file = file[(file.find("/") ?? 0) + 1..file.len()].clone() }
+    let hit: Option<u64> = .None
+    let least: u64 = 18446744073709551615
+    let known: Vec<str> = []
+    let ways: Vec<str> = []
+    for m in u.c.tree.top.clone() {
+        if u.c.word(m) != "answers" || !u.c.literal(u.c.exp_slot(m, 4)).ends_with(file) { continue }
+        let at = unquoted(u.c.tree.text(u.c.tree.exps[u.c.exp_slot(m, 1)].at))
+        let .Name(w) = u.c.slot(m, 0) else { continue }
+        if at.ends_with(path) && (if u.apis[k].under is .Some(x) { at == "$x$path" } else { true }) {
+            ways.push("`${u.c.tree.text(w)}`")
+            if u.c.tree.text(w) == by && at.len() < least {
+                hit = .Some(m)
+                least = at.len()
+            }
+        }
+        if u.c.tree.text(w) == by { known.push(if u.apis[k].under is .Some(x) && at.starts_with(x) { at[x.len()..at.len()].clone() } else if u.apis[k].under.is_some() || at.split("/").len() < 3 { at.clone() } else { at[1 + (at[1..at.len()].find("/") ?? 0)..at.len()].clone() }) }
+    }
+    let .Some(m) = hit else {
+        let under = if u.apis[k].under is .Some(x) && !x.is_empty() { " under `$x`" } else { "" }
+        fail bs.code.wrong(here.a, if !ways.is_empty() { "$of answers $path$under to ${std.text.join(ways, " and ")}, not to `$by`" } else { "$of answers no `$by \"$path\"`$under${if bs.near(path, known).is_empty() { ": it has ${if known.is_empty() { "none by `$by`" } else { std.text.join(known, ", ") }}" } else { bs.near(path, known) }}" })
+    }
+    if u.apis[k].under.is_none() {
+        let at = unquoted(u.c.tree.text(u.c.tree.exps[u.c.exp_slot(m, 1)].at))
+        u.apis[k].under = .Some(at[0..at.len() - path.len()].clone())
+    }
+    m
+}
+
+fn unquoted(s: str) -> str { s.replace("\"", "") }
+
 /// Which of `asks` a call is of.
 fn Ui.ask_of(u: Ui, e: u64) -> Option<u64> {
     if !(u.c.tree.exps[e].ex is .Call { .. }) { return .None }
@@ -111,7 +166,7 @@ fn Ui.loaded(mut u: Ui, mut state: Vec<bs.code.Local>, mut cells: Vec<bs.code.Fi
         let name = u.c.tree.text(s)
         u.c.plain_name(name, s.a)?
         if bs.code.find(state, name).is_some() { fail bs.code.wrong(s.a, "`$name` is already in the `state`") }
-        if u.c.func(name).is_some() { fail bs.code.wrong(s.a, "`$name` is already a function here: what is loaded goes by another name than what asks for it") }
+        if u.c.func(name) is .Some(f) && !u.asks.any({ x => x.func == f }) { fail bs.code.wrong(s.a, "`$name` is already a function here: what is loaded goes by another name than what asks for it") }
         let what = u.c.exp_slot(n, 1)
         let at = u.c.tree.exps[what].at
         let .Some(k) = u.ask_of(what) else { fail bs.code.wrong(at.a, "what is loaded is what an api answers: `load $name = …(…)`, where that is a `read` of an `api`") }
@@ -231,7 +286,7 @@ fn Ui.send(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     let took = "_"
     if u.c.slot(n, 1) is .Name(s) {
         let name = u.c.tree.text(s)
-        if !one.gives { fail bs.code.wrong(s.a, "`${f.name}` answers with nothing: `send ${f.name}(…) \\{ … }`") }
+        if !one.gives { fail bs.code.wrong(s.a, "`${f.name}` answers with nothing: `send ${f.name}(…) { … }`") }
         u.free(name, s.a, scope)?
         took = u.c.local(name)
         after.push(bs.code.Local { name, ty: f.result, place: took.clone() })

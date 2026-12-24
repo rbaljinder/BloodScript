@@ -42,6 +42,15 @@ test('what is wrong is said by what to write', () => {
     ['let n = 1', '`n` is already here'],
     ['each r in rows { button "x" { delete rows where id == r.id  n = r.id } }', '`r` may be gone by now'],
     ['each r in rows { button "x" { if on { rows = [] }  r.id = 2 } }', '`r` may be gone by now'],
+    ['form { input "x" name }', 'say what Enter does in here'],
+    ['form { button "a" primary { n = 1 }  button "b" primary { n = 2 } }', 'this form has two `primary` buttons'],
+    ['button "x" { stop  n = 1 }', 'this is never done'],
+    ['select "x" n { each r in rows { item "{r.id}" value=r.id } }', 'stands second, with no name'],
+    ['text format(now(), "HH:mm")', 'knows the day, `today()`, and not the time'],
+    ['stat "Sold" 6', 'write `stat_card "Sold" 66`'],
+    ['timeline "x" { }', 'write `activity_feed'],
+    ['date_input "x" n', 'write `date_picker "Day" when`'],
+    ['image "x"', 'write `artwork "Otter" height=90`'],
   ];
   for (const [body, why] of wrong) {
     const { status, stdout, stderr } = said(body);
@@ -70,6 +79,56 @@ test('what is wrong with what an API is asked', () => {
   }
 });
 
+test('a name may be missing until a step has stopped for the lack of it, and an icon and a tone go by either name', () => {
+  const at = work('ui');
+  const app = (step) => {
+    writeFileSync(
+      join(at, 'x.ui.bs'),
+      `state { name: text?  code: text = ""  on: day = today()  soon: day? = today() + 7d }
+on save(n: int) {
+  ${step}
+  toast "Saved {name}" good
+  code = ""
+  on = today()
+}
+app "A" {
+  form { text_field "Code" code  button "Save" primary icon=plus { do save(1) }  button "Drop" critical { code = "" } }
+  tabs "T" { tab "One" { text "1" }  part "Two" { text "2" } }
+}
+`,
+    );
+    const { stdout, stderr } = spawnSync(bs, ['check', join(at, 'x.ui.bs')], { encoding: 'utf8' });
+    return stdout + stderr;
+  };
+  assert.equal(app('if !name { stop }'), '');
+  assert.match(app('if !name { code = "?" }'), /x\.ui\.bs:4:17: a text holds a text or a number, and this is text\?/);
+});
+
+test('what an API of ours takes and answers is said by its routes', () => {
+  const at = work('ui');
+  mkdirSync(join(at, 'api'), { recursive: true });
+  const put = (name, text) => writeFileSync(join(at, name), text);
+  put('api/package.blood', 'Package { name: "api"  entry: "app.main" }\n');
+  put('api/shop.model.bs', 'type Kind = "city" | "race"\ntable Bike { name: text  kind: Kind = "city"  till: day? }\nquery bikes(like: text) -> [Bike] { from Bike  where has(name, like) }\nquery bike(id: int) -> Bike? { from Bike  where Bike.id == id }\nchange drop_it(id: int) -> bool { delete Bike where Bike.id == id }\n');
+  put('api/api.route.bs', 'import "shop.model.bs"\napi "/v1" for anyone {\n  get "/bikes" (like: text = "") -> bikes(like)\n  get "/bikes/{id}" (id: int) -> bike(id)\n  post "/bikes/{id}/drop" (id: int) { check id: do drop_it(id) else "Gone."  reply bikes("") }\n}\n');
+  const app = (calls, body = '', url = 'http://localhost/v1') => {
+    put('a.ui.bs', `api shop at "${url}" of "api/api.route.bs" { ${calls} }\nload all = find("x")\napp "A" { loaded all { each b in all by b.id { text b.name  badge b.kind  ${body} } } }\n`);
+    const { stdout, stderr } = spawnSync(bs, ['check', join(at, 'a.ui.bs')], { encoding: 'utf8' });
+    return stdout + stderr;
+  };
+  const find = 'read find from get "/bikes"';
+  assert.equal(app(`${find}  do drop from post "/bikes/{id}/drop"`, 'if b.till { text "{b.till}" }  button "x" { send drop(b.id) }'), '');
+  // A name may be asked by itself: what is loaded goes by the name of what asks for it.
+  assert.match(app(find, 'text b.price'), /Bike has no `price`/);
+  assert.match(app('read find from get "/bicycles"'), /answers no `get "\/bicycles"` under `\/v1`/);
+  assert.match(app('read find from get "/bikes"', '', 'http://localhost/v2'), /under `\/v2`: it has \/v1\/bikes/);
+  assert.match(app(`${find}  do drop from put "/bikes/{id}/drop"`), /to `post`, not to `put`/);
+  assert.match(app('read find(like: text) -> [Bike] from get "/bikes"'), /says what this is asked and what it answers/);
+  put('api/api.route.bs', 'import "shop.model.bs"\napi "/v1" for anyone { get "/bikes" (like: int) -> bikes("{lik}") }\n');
+  // What is wrong with the routes is said of them.
+  assert.match(app(find), /api\.route\.bs:2:\d+: there is no `lik` here/);
+});
+
 test('an app is as many files as it likes', () => {
   const at = work('ui');
   const put = (name, text) => writeFileSync(join(at, name), text);
@@ -89,6 +148,61 @@ test('every block is in the gallery', () => {
   assert.deepEqual(words.filter((x) => !new RegExp(`\\b${x}\\b`).test(gallery)), []);
   const { status, stdout, stderr } = spawnSync(bs, ['check', join(ROOT, 'examples/ui/gallery.ui.bs')], { encoding: 'utf8' });
   assert.equal(status, 0, stdout + stderr);
+});
+
+test('the name of a few texts is all of them', () => {
+  const at = work('ui');
+  const say = (name, text) => {
+    writeFileSync(join(at, name), text);
+    const { stdout, stderr } = spawnSync(bs, ['blood', join(at, name)], { encoding: 'utf8' });
+    return stdout + stderr;
+  };
+  const kind = 'type Kind = "sweet" | "savoury"\n';
+  assert.match(
+    say('a.ui.bs', `${kind}state { kind: Kind = "sweet" }\napp "A" { select "Kind" kind { each k in Kind { item "One {k}" k } }  row { each k in Kind by k { badge k } } }`),
+    /for k in \["sweet", "savoury"\]/,
+  );
+  assert.match(
+    say('b.page.bs', `${kind}component P(now: Kind?) { each k in Kind { a href="/?kind={k}" { = k } }  p { "{len(Kind)}" } }`),
+    /for k in \["sweet", "savoury"\]/,
+  );
+});
+
+test('every component as the cheat sheet writes it', () => {
+  const sheet = readFileSync(join(ROOT, 'CHEATSHEET.md'), 'utf8');
+  const rows = [...sheet.slice(sheet.indexOf('| holds others')).matchAll(/^\| ([\w ,]+) \| (.*) \|$/gm)].map((x) => [x[1], [...x[2].matchAll(/`([^`]+)`/g)].map((y) => y[1])]);
+  const of = (name) => rows.find((x) => x[0] === name)[1];
+  const filled = (x) => x.replaceAll('{ … }', '{ }').replaceAll('"…"', '"-"').replaceAll('= …', '= 1').replaceAll('(…)', '(1)').replace('if x', 'if on');
+  const whole = (x) => /^\w+ /.test(x);
+  const drawn = ['holds others', 'typed', 'a day, a time', 'yes or no', 'one of a few texts', 'one of a list', 'marks', 'figures', 'lists', 'charts', 'does something'].flatMap(of).filter(whole);
+  const over = of('over the rest').filter((x) => whole(x) && !x.startsWith('toast'));
+  const steps = of('what is done');
+  assert.ok(drawn.length > 40 && steps.length > 12, `${drawn.length} ${steps.length}`);
+  const at = work('ui');
+  writeFileSync(
+    join(at, 'x.ui.bs'),
+    `type Size = "s" | "l"
+type Row { id: int  name: text  sold: number  aim: number  said: text  done: bool  late: bool }
+state {
+  name: text = ""  words: text = ""  secret: text = ""  price: text = ""  clock: text = ""  draft: text = ""
+  n: number = 1  step: int = 1  stars: number?  when: day?  who: int?  on: bool = false  size: Size = "s"
+  staff: [Row] = []  months: [Row] = []  sums: [Row] = []  todos: [Row] = []
+  asking: bool = false  opened: Row?  leaving: Row?
+}
+api shop at "/v1" { read find() -> [Row] from get "/a"  do order(id: int) from post "/a" }
+load cakes = find()
+on save(id: int) { n = 2 }
+app "A" { page orders "Orders" {
+${drawn.map((x) => filled(x) + (/^(grid|card|scroll|form_columns) /.test(x) ? ' { }' : '')).join('\n')}
+${over.map(filled).join('\n')}
+${steps.map((x) => (x.startsWith('it.') ? `each it in todos by it.id { button "x" { ${x} } }` : `button "x" { ${filled(x).replace('add todos { said = draft }', 'add todos { said = draft  name = ""  sold = 1  aim = 1  done = false  late = false }')} }`)).join('\n').replace('do save(it.id)', 'do save(1)')}
+} }
+`,
+  );
+  const { stdout, stderr } = spawnSync(bs, ['check', join(at, 'x.ui.bs')], { encoding: 'utf8' });
+  assert.equal(stdout + stderr, '');
+  const icons = readFileSync(join(ROOT, 'languages/ui/blocks.blood'), 'utf8').match(/^ {4}icons (.*)$/m)[1].split(' ');
+  assert.deepEqual(of('icons').filter((x) => !icons.includes(x)), []);
 });
 
 const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find((x) => x && existsSync(join(x, 'rakt/package.blood')));

@@ -18,12 +18,16 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     u.c.pieces = [x.clone() for x in u.c.pieces if x.role == VIEW]
     u.action = u.c.own_type(ACTION)
     u.c.still = "what changes something is done when something is pressed, and not when this is drawn"
+    // A window is told the day as it opens, and what is remembered begins with that in hand.
+    u.c.clock = true
+    u.c.today = "bs.ui.the_day(s.today_)"
     let cells: Vec<bs.code.Field> = []
     let app: Option<u64> = .None
     let theme: Option<u64> = .None
     for n in u.c.tree.top.clone() {
         let w = u.c.word(n)
         if w == "state" {
+            u.c.today = "bs.ui.the_day(today_)"
             for x in u.cells(n, [], state)? {
                 state.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: "s.${bs.code.blood_name(x.name)}" })
                 cells.push(x.clone())
@@ -34,6 +38,7 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
             if w == "app" { app = .Some(n) } else { theme = .Some(n) }
         }
     }
+    u.c.today = "bs.ui.the_day(s.today_)"
     u.loaded(mut state, mut cells)?
     if !u.asks.is_empty() {
         for x in [("sent_", "Vec<(i64, Msg)>", "[]"), ("asks_", "Vec<bs.far.Ask>", "[]"), ("got_", "Result<str, str>", ".Ok(\"\")"), ("count_", "i64", "0")] { u.more.push((x.0.clone(), x.1.clone(), x.2.clone())) }
@@ -97,7 +102,12 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
         u.msgs.push(("Tick_", "        .Tick_ => {\n            s.ticking_ = false\n            let _ = s.toasts_.pass(250)\n        }\n"))
         screen.push("    rakt.toast_region(mut v, t_, \"toasts\", s.toasts_) { id_, _act => Msg.Toast_ { id_ } }\n")
     }
-    if u.today { u.more.push(("today_", "str", "\"\"")) }
+    if cells.any({ x => x.start.contains("today_") }) || u.fns.contains("s.today_") || u.overs.contains("s.today_") || u.arranges.contains("s.today_") || screen.contains("s.today_") || loads.contains("s.today_") || u.msgs.any({ x => x.1.contains("s.today_") }) { u.today = true }
+    if u.today {
+        u.more.push(("today_", "str", "today_.clone()"))
+        u.starts.push(("today_: str", "bs.ui.today()", "today.clone()"))
+    }
+    for x in u.told { u.starts.push(("${x.0}: ${x.2}", x.0.clone(), x.0.clone())) }
     let out = u.c.opening(space, file)
     out.push("\n/// What is remembered.\npub struct State {\n")
     for x in cells { out.push("    pub ${bs.code.blood_name(x.name)}: ${u.c.blood_ty(x.ty)},\n") }
@@ -105,7 +115,7 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     for k in u.keeps { out.push("    k${k.0}_: Vec<(ui.Id, ${k.1})>,\n") }
     for x in u.more { out.push("    ${x.0}: ${x.1},\n") }
     for x in u.told { out.push("    ${x.0}: ${x.2},\n") }
-    out.push("}\n\n/// What it all begins as.\npub fn first_(${std.text.join(["${x.0}: ${x.2}" for x in u.told], ", ")}) -> State {\n    State {\n")
+    out.push("}\n\n/// What it all begins as.\npub fn first_(${std.text.join([x.0.clone() for x in u.starts], ", ")}) -> State {\n    State {\n")
     for x in u.told { out.push("        ${x.0}: ${x.0}.clone(),\n") }
     for x in cells { out.push("        ${bs.code.blood_name(x.name)}: ${x.start},\n") }
     for m in u.mine { out.push("        own${m.n}_: [],\n") }
@@ -139,8 +149,8 @@ ${if u.toasts { "        if s.toasts_.len() > 0 && !s.ticking_ {\n            s.
 
 /// Opens the window, and is back when it is closed.
 pub fn run() -> u8 needs { ${if far { "ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio" } else { "ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock" }} } {
-${std.text.join(["    let is_${x.0} = try ${x.1}.load()\n    let ${x.0} = match move is_${x.0} {\n        .Ok(x_) => x_,\n        .Err(e_) => {\n            std.sys.Stdio.eprintln(e_.say)\n            return 1u8\n        }\n    }\n" for x in u.told], "")}    let s = first_(${std.text.join([x.0.clone() for x in u.told], ", ")})
-${if u.today { "    s.today_ = bs.ui.today()\n" } else { "" }}    let wears = wears_(s)
+${std.text.join(["    let is_${x.0} = try ${x.1}.load()\n    let ${x.0} = match move is_${x.0} {\n        .Ok(x_) => x_,\n        .Err(e_) => {\n            std.sys.Stdio.eprintln(e_.say)\n            return 1u8\n        }\n    }\n" for x in u.told], "")}    let s = first_(${std.text.join([x.1.clone() for x in u.starts], ", ")})
+    let wears = wears_(s)
     bs.${if far { "far" } else { "ui" }}.run($title, $width, $height, wears, move s${if far { ", Msg.Nothing_" } else { "" }}) { mut s, mut t => arrange_(mut s, mut t) }
 }
 
@@ -148,8 +158,8 @@ pub const TITLE: str = $title
 
 /// What a page begins with, on the day `today` there. It asks the page for the look it wears, and was made for one place, `where_`.
 pub fn begun(mut t: rakt.Theme, today: str, where_: str) -> State {
-${std.text.join(["    let ${x.0} = ${x.1}.fixed(where_)\n" for x in u.told], "")}    let s = first_(${std.text.join([x.0.clone() for x in u.told], ", ")})
-${if u.today { "    s.today_ = today.clone()\n" } else { "" }}    arrange_(mut s, mut t)
+${std.text.join(["    let ${x.0} = ${x.1}.fixed(where_)\n" for x in u.told], "")}    let s = first_(${std.text.join([x.2.clone() for x in u.starts], ", ")})
+    arrange_(mut s, mut t)
     bs.ui.wear(mut t, wears_(s))
     s
 }
@@ -269,10 +279,10 @@ fn Ui.draw(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str,
         "card" => u.card(mut out, n, key, scope, pad)?,
         "form" => {
             let .Nodes { first, count } = u.c.slot(n, 0) else { return }
-            let .Nodes { first: sends, count: many } = u.c.slot(n, 1) else { return }
+            let .Nodes { first: sends, count: many } = if u.c.slot(n, 1) is .Nodes { .. } { u.c.slot(n, 1) } else { u.primary(n)? } else { return }
             out.push("${pad}rakt.form(mut v, ${u.does(sends, many, scope)?}) ${u.apart(n, first, count, scope)?}\n")
         }
-        "item" | "part" => fail bs.code.wrong(at_, "`$w` is one of what a block is made of, a `select` or a `tabs`, and stands in the block of one")
+        "item" | "part" | "tab" => fail bs.code.wrong(at_, "`$w` is one of what a block is made of, a `select` or a `tabs`, and stands in the block of one")
         "page" | "group" => fail bs.code.wrong(at_, "a `$w` stands in the `app` itself")
         "table" => u.table(mut out, n, key, scope, pad)?,
         "board" => u.board(mut out, n, key, scope, pad)?,
@@ -301,7 +311,7 @@ fn Ui.one(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str) 
         let _ = u.closed("one$n", body, u.slotted(n), scope)
         out.push("$pad    one${n}_($HANDS${u.around(scope).1}${if u.slotted(n) { ", { v => slot_(mut v) }" } else { "" }})\n")
     } else {
-        if w != "part" { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "here stands a `part` for each: `part \"History\" \\{ … }`") }
+        if w != "part" && w != "tab" { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "here stands a `part` for each: `part \"History\" { … }`") }
         if u.c.slot(n, 3) is .Nodes { first, count } { out.push(u.under(first, count, scope, "$pad    ", true)?) }
     }
     out.push("$pad}\n${pad}cell_ += 1\n")
@@ -335,6 +345,20 @@ fn Ui.card_of(mut u: Ui, mut out: str, n: u64, key: str, got: Vec<(str, str)>, s
     body.push(u.under(first, count, scope, "    ", true)?)
     if foot is .Nodes { first: a, count: b } { body.push("    v.col(\"foot_\", ui.Box { h: .Hug, pad: ui.Insets { left: 0.0, right: 0.0, top: t_.gap(.Md), bottom: 0.0 } }) { v => rakt.card_foot(mut v, t_, ${u.piece("foot$n", a, b, scope)?}) }\n") }
     out.push("${pad}rakt.card_frame(mut v, t_, $key, $spec) ${u.closed("in$n", body, u.has_slot(first, count), scope)}\n")
+}
+
+/// What Enter does in a form that has no `send`: what its one `primary` button does.
+fn Ui.primary(u: Ui, form: u64) -> bs.Value fails { bs.Problem } {
+    let (a, b) = (u.c.tree.nodes[form].word.a, u.c.tree.nodes[form].end)
+    let hit: Option<u64> = .None
+    for n in 0..u.c.tree.nodes.len() {
+        let x = u.c.tree.nodes[n]
+        if x.word.a <= a || x.end > b || u.c.word(n) != "button" || !u.marks(n, 1).any({ m => m.alone && m.name == "primary" }) { continue }
+        if hit.is_some() { fail bs.code.wrong(x.word.a, "this form has two `primary` buttons, so say which Enter does, after it: `form { … } send { … }`") }
+        hit = .Some(n)
+    }
+    let .Some(n) = hit else { fail bs.code.wrong(a, "say what Enter does in here: a `button \"Send\" primary { … }` in the form is that, or `send { … }` after it") }
+    u.c.slot(n, 2)
 }
 
 /// What a control is about: something in the state, as a step reaches it.
@@ -513,14 +537,14 @@ fn Ui.does(mut u: Ui, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str 
 
 fn Ui.do_(mut u: Ui, mut out: str, e: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
     let at = u.c.tree.exps[e].at
-    if u.c.tree.exps[e].ex is .Name && u.handed(u.c.tree.text(at), scope).is_some() { fail bs.code.wrong(at.a, "`${u.c.tree.text(at)}` is given to this view as one thing to do, so it is done alone: `\\{ do ${u.c.tree.text(at)} }`") }
+    if u.c.tree.exps[e].ex is .Name && u.handed(u.c.tree.text(at), scope).is_some() { fail bs.code.wrong(at.a, "`${u.c.tree.text(at)}` is given to this view as one thing to do, so it is done alone: `{ do ${u.c.tree.text(at)} }`") }
     u.c.may = .Changes
     u.c.done(e, scope)?
     u.c.may = .None
     let .Call { first, count } = u.c.tree.exps[e].ex else { return }
     let name = u.c.tree.text(at)
     let .Some(f) = u.c.func(name) else { return }
-    if u.asks.any({ x => x.func == f }) { fail bs.code.wrong(at.a, "`$name` is answered by `${u.apis[u.asks[u.asks.find_index({ x => x.func == f }) ?? 0].api].name}`, and nobody waits for that: `send $name(…) \\{ … }`, with what is done once it is") }
+    if u.asks.any({ x => x.func == f }) { fail bs.code.wrong(at.a, "`$name` is answered by `${u.apis[u.asks[u.asks.find_index({ x => x.func == f }) ?? 0].api].name}`, and nobody waits for that: `send $name(…) { … }`, with what is done once it is") }
     if !u.c.funcs[f].written || !u.c.funcs[f].path.is_empty() { fail bs.code.wrong(at.a, "`$name` reaches outside of what is drawn, which a window does not wait for yet: what is done here is an `on`") }
     let args = ""
     out.push("${pad}{\n")
@@ -565,12 +589,24 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
                 out.push("${pad}let ${u.c.local(name)}: ${u.c.blood_ty(u.c.ty[e])} = ${u.c.value(e, .Kept)}\n")
                 scope.push(bs.code.Local { name: name.clone(), ty: u.c.ty[e], place: u.c.local(name) })
             }
+            "stop" => {
+                if i + 1 < count { fail bs.code.wrong(u.c.tree.nodes[u.c.tree.ids[first + i + 1]].word.a, "this is never done, as `stop` before it ends what is done here") }
+                out.push("${pad}return\n")
+            }
             "if" => {
                 let when = u.c.exp_slot(n, 0)
                 u.c.check(when, scope)?
                 u.c.condition(when)?
                 let inner = u.c.known(when, scope)
                 out.push("${pad}if ${u.c.when(when)} {\n")
+                if u.c.slot(n, 1) is .Nodes { first: a, count: many } && many > 0 && u.c.word(u.c.tree.ids[a + many - 1]) == "stop" && !(u.c.slot(n, 2) is .Nodes { .. }) {
+                    // What it stopped for the lack of is there for all that follows.
+                    u.steps(mut out, a, many, inner, "$pad    ")?
+                    out.push("$pad}\n")
+                    scope = u.c.known_not(when, scope)
+                    out.push(u.c.bindings_not(when, "return", pad))
+                    continue
+                }
                 if u.c.slot(n, 1) is .Nodes { first, count } { u.steps(mut out, first, count, inner, "$pad    ")? }
                 if u.c.slot(n, 2) is .Nodes { first, count } {
                     out.push("$pad} else {\n")

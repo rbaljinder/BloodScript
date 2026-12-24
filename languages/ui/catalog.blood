@@ -114,7 +114,7 @@ fn Ui.marks(u: Ui, n: u64, i: u64) -> Vec<Mark> {
 /// What was given by name, each as Blood and by where it goes.
 fn Ui.taken(mut u: Ui, word: str, marks: Vec<Mark>, may: Vec<Room>, scope: Vec<bs.code.Local>) -> Vec<(str, str)> fails { bs.Problem } {
     let out: Vec<(str, str)> = []
-    for m in marks {
+    for m in [u.meant(x, may) for x in marks] {
         let room: Option<Room> = .None
         let said = ""
         if m.alone {
@@ -143,6 +143,16 @@ fn Ui.taken(mut u: Ui, word: str, marks: Vec<Mark>, may: Vec<Room>, scope: Vec<b
     }
     out
 }
+
+/// What RaktUI calls one thing in one place and another in the next goes by either name in both: an `icon` where only one that
+/// leads is taken, and `critical` for the `danger` of a button.
+fn Ui.meant(u: Ui, m: Mark, may: Vec<Room>) -> Mark {
+    let other = if m.name == "icon" && !m.alone { "leading" } else if m.name == "critical" && m.alone { "danger" } else if m.name == "danger" && m.alone { "critical" } else { return m.clone() }
+    Mark { name: if !takes(may, m.name) && takes(may, other) { other } else { m.name.clone() }, at: m.at, e: m.e, alone: m.alone }
+}
+
+/// Whether one of these is of that name, or may be that.
+fn takes(may: Vec<Room>, name: str) -> bool { may.any({ r => r.name() == name || r.kind.starts_with(":") && variant(few_name(r.kind), name).is_some() }) }
 
 /// What is likely meant, or all there is to give.
 fn Ui.near_mark(u: Ui, name: str, may: Vec<Room>) -> str {
@@ -188,7 +198,7 @@ fn Ui.of_kind(mut u: Ui, r: Room, e: u64, scope: Vec<bs.code.Local>) -> str fail
     if kind == "fn" {
         let name = u.c.tree.text(u.c.tree.exps[e].at)
         if u.c.tree.exps[e].ex is .Name && u.c.func(name) is .Some(f) && u.c.funcs[f].params.len() == 1 && u.c.funcs[f].params[0].ty == bs.code.NUM && u.c.is_text(u.c.funcs[f].result) { return may_be(r.kind, if u.c.funcs[f].path.is_empty() { bs.code.blood_name(name) } else { u.c.funcs[f].path.clone() }) }
-        fail bs.code.wrong(at, "`${r.name()}` is a function of yours that says a number: `fn pounds(n: number) -> text = \"£\\{n}\"`, and `${r.name()}=pounds`")
+        fail bs.code.wrong(at, "`${r.name()}` is a function of yours that says a number: `fn pounds(n: number) -> text = \"£{n}\"`, and `${r.name()}=pounds`")
     }
     if kind == "str" { return may_be(r.kind, u.owned(e, scope)?) }
     // One of each in a list is a list of those: `values=sales.sold`.

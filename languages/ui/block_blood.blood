@@ -176,7 +176,7 @@ fn Ui.sends(mut u: Ui, mut out: str, n: u64, b: Block, cell: Option<Par>, about:
     if cell is .None {
         // What is pressed, a menu, or a chart that is only read.
         if to.kind == "press" {
-            let .Nodes { first, count } = body else { fail bs.code.wrong(at, "say what `${b.word}` does: `${b.word} … \\{ … }`") }
+            let .Nodes { first, count } = body else { fail bs.code.wrong(at, "say what `${b.word}` does: `${b.word} … { … }`") }
             got.push((to.name.clone(), u.does(first, count, scope)?))
         } else if to.kind == "pick" {
             got.push((to.name.clone(), "{ ix_ => if ix_ < do${n}_.len() && do${n}_[ix_] is .Some(m_) { m_.clone() } else { Msg.Nothing_ } }"))
@@ -352,12 +352,13 @@ fn Ui.item(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     let l = u.listing.clone()
     let at = u.c.tree.nodes[n].word.a
     let want = if l.part { "part" } else { "item" }
-    if u.c.word(n) != want { fail bs.code.wrong(at, "here stands an `$want` for each: `$want \"…\"${if l.part { " \\{ … }" } else { "" }}`") }
+    if u.c.word(n) != want && !(l.part && u.c.word(n) == "tab") { fail bs.code.wrong(at, "here stands an `$want` for each: `$want \"…\"${if l.part { " { … }" } else { "" }}`") }
     let firsts = [f.name.clone() for f in fields(l.of) if f.or.is_none() && f.kind != "icon" && !f.kind.starts_with("@") && f.name != "id"]
     if firsts.is_empty() { firsts.push(if l.of == "Entity" || l.of == "ListOption" || l.of == "MenuItem" { "label" } else { "title" }) }
     let all = rooms(l.of, "it")
     let may = [r.clone() for r in all if !firsts.contains(r.name()) || r.path.contains("spec.")]
     let (second, marks) = u.second(n, "of", u.marks(n, 2), may, scope)
+    if marks.find({ m => m.name == "value" }) is .Some(m) && !may.any({ r => r.name() == "value" }) && l.chooses.is_some() { fail bs.code.wrong(m.at, "what choosing an `$want` makes of it stands second, with no name: `$want p.name p.id`") }
     let got = u.taken(want, marks, may, scope)?
     let says = u.c.exp_slot(n, 0)
     let first = if l.of == "IconLine" { "said" } else { firsts[0].clone() }

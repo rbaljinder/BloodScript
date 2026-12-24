@@ -11,7 +11,7 @@ pub fn language() -> bs.Dsl {
     runtime.push(bs.Runtime { name: "web", file: "web/web.blood", needs: ["route"] })
     runtime.push(bs.Runtime { name: "lane", file: "lane/lane.blood", needs: ["web"] })
     // The type is the one a model has: `secret(…)` makes what a column of it keeps.
-    bs.Dsl { name: "web", under: "route", words: WORDS, compile: route_made, unfold: .Some(served), whole: .Some(whole), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }], templates: [bs.Template { name: "route", text: ROUTE_WORDS }], runtime }
+    bs.Dsl { name: "web", under: "route", words: WORDS, compile: route_made, unfold: .Some(served), whole: .Some(whole), tells: .Some(tells), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }], templates: [bs.Template { name: "route", text: ROUTE_WORDS }], runtime }
 }
 
 const SECRET: str = "secret"

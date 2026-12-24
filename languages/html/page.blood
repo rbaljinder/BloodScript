@@ -185,6 +185,7 @@ fn Page.check_nodes(mut p: Page, first: u64, count: u64, scope: Vec<bs.code.Loca
     for i in 0..count {
         let n = p.c.tree.ids[first + i]
         if p.c.word(n) != "let" {
+            if i > 0 { p.beside(p.c.tree.ids[first + i - 1], n)? }
             p.check_node(n, inner)?
             continue
         }
@@ -197,6 +198,15 @@ fn Page.check_nodes(mut p: Page, first: u64, count: u64, scope: Vec<bs.code.Loca
         if i + 1 == count { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "nothing stands after this to use `$name`") }
         inner.push(bs.code.Local { name: name.clone(), ty: p.c.ty[e], place: p.c.local(name) })
     }
+}
+
+/// A text right after an element that has nothing in it, `button "Save"`, was meant to stand in it.
+fn Page.beside(p: Page, before: u64, n: u64) fails { bs.Problem } {
+    let (a, b) = (p.c.tree.nodes[before], p.c.tree.nodes[n])
+    if p.c.word(before) != "_" || p.c.tree.src[b.word.a..b.word.a + 1] != "\"" || p.c.tree.src[a.end..b.word.a].contains("\n") { return }
+    let tag = p.c.tree.text(a.word)
+    if is_void(tag) || !(p.c.slot(before, 1) is .Missing) { return }
+    fail bs.code.wrong(b.word.a, "what a `$tag` has in it stands in { }: `$tag { \"…\" }`")
 }
 
 fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {

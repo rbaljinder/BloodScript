@@ -1,5 +1,6 @@
 // The basket: what is in it, what is done with it, and how it is drawn.
 import "api.ui.bs"
+import "bike.ui.bs"
 
 state {
   basket: [Bike] = []

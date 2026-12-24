@@ -22,6 +22,8 @@ pub fn language() -> bs.Dsl {
 const SECRET: str = "secret"
 /// Where an app runs when nobody says: at the desk of whoever writes it.
 const HERE: str = "dev"
+/// What the places an app runs in are called, by most.
+const USUAL: Vec<str> = ["production", "staging", "development", "preview", "test", "web"]
 
 const WORDS: str = """
     // What the app is told from outside. Each has a type, `text`, `url`, `int`, `number`, `bool`, `secret`, one of a few texts or a
@@ -69,6 +71,9 @@ fn read(move c: bs.code.Code, space: str) -> Read fails { bs.Problem } {
         let env = r.c.tree.text(s)
         r.c.plain_name(env, s.a)?
         if env == HERE { fail bs.code.wrong(s.a, "what stands in `config` is what it all is in `$HERE`: write it there") }
+        // Nothing else says that no such place is ever run as.
+        let meant = if USUAL.contains(env) { "" } else { bs.near(env, USUAL) }
+        if !meant.is_empty() { fail bs.code.wrong(s.a, "nothing is run as `$env`$meant") }
         if r.envs.contains(env) { fail bs.code.wrong(s.a, "there is already a `for $env`") }
         r.envs.push(env)
     }

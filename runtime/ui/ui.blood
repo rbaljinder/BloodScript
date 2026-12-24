@@ -186,6 +186,9 @@ pub fn told(said: str, tone: rakt.Tone) -> rakt.TableCell { if tone == .Neutral 
 /// Today, as RaktUI's calendars have a day.
 pub fn today() -> str needs { std.sys.Clock } { bs.time.iso(bs.time.today()) }
 
+/// The day an app was told it is.
+pub fn the_day(said: str) -> bs.time.Day { day(said) ?? bs.time.Day { n: 0 } }
+
 /// The day `n` days after the first of 1970.
 pub fn day_after(n: i64) -> str { bs.time.iso(bs.time.Day { n }) }
 pub fn day(said: str) -> Option<bs.time.Day> { (try bs.time.parse_day(said)).ok() }

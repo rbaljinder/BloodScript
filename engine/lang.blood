@@ -512,7 +512,8 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
 priv const DEEPEST: u64 = 200
 
 /// `valued` is where the last expression ended.
-priv struct Parser { toks: Vec<Tok>, pos: u64 = 0, depth: u64 = 0, valued: u64 = 0, tree: Tree }
+/// `held` is where a value starts that a block of its statement follows: `each k in Kind { … }` makes no `Kind`.
+priv struct Parser { toks: Vec<Tok>, pos: u64 = 0, depth: u64 = 0, valued: u64 = 0, held: Option<u64> = .None, tree: Tree }
 
 pub fn Language.parse(lang: Language, src: str) -> Tree fails { Problem } {
     let p = Parser { toks: lex(src, 0, src.len())?, tree: Tree { src: src.clone() } }
@@ -725,7 +726,19 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             fail Problem { at: t.at.a, say: "what is called for what it does is called with `do`: `do ${p.said()}(…)`, and what one answers that does nothing has a name, `let x = ${p.said()}(…)`, or is held to in a test" }
         }
         if p.is(",") { fail Problem { at: t.at.a, say: "what stands in { } is told apart by itself: there is no `,` between" } }
-        fail p.off(lang, "`${p.said()}` is not a word here${near(p.said(), words)} (${std.text.join(words, ", ")})")
+        // `stat "Sold" 6`: it is the word the line begins with that is none, and what stands after it only shows that.
+        let k = p.tree.nodes.len()
+        while k > 0 && !p.tree.src[p.tree.nodes[k - 1].word.a..t.at.a].contains("\n") {
+            k -= 1
+            let x = p.tree.nodes[k]
+            let said = p.tree.text(x.word)
+            let told = near(said, words)
+            if lang.rules[x.rule].word == "_" && lang.rules[x.rule].group == group && !p.own_word(said) && !(lang.elsewhere(said).is_empty() && told.is_empty()) {
+                fail Problem { at: x.word.a, say: "`$said` is not a word here${if lang.elsewhere(said).is_empty() { told } else { ": ${lang.elsewhere(said)}" }}" }
+            }
+        }
+        if words.is_empty() { fail p.off(lang, "expected a name here, and ${p.found()}") }
+        fail p.off(lang, "`${p.said()}` is not a word here${near(p.said(), words)}${if words.len() > 40 { ": `bs language ${lang.name}` has them all" } else { " (${std.text.join(words, ", ")})" }}")
     }
     let slots: Vec<Value> = []
     for _ in lang.rules[r].slots { slots.push(.Missing) }
@@ -760,7 +773,11 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
                 } else if p.lacks(lang.rules[r].slots[s].kind, after_word) is .Some(what) {
                     fail p.off(lang, "expected $what here, and ${p.found()}: it goes `${lang.rules[r].shape()}`")
                 } else {
-                    p.slot(lang, lang.rules[r].slots[s].kind, after_word, r)?
+                    let was = p.held
+                    p.held = if lang.rules[r].slots[s].kind is .Exp && lang.rules[r].block_after(i) { .Some(p.pos) } else { .None }
+                    let got = p.slot(lang, lang.rules[r].slots[s].kind, after_word, r)?
+                    p.held = was
+                    got
                 }
                 after_word = false
             }
@@ -774,6 +791,32 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
     p.tree.nodes.push(Node { word, rule: r, first, end: p.toks[p.pos - 1].at.b })
     p.depth -= 1
     p.tree.nodes.len() - 1
+}
+
+/// Whether a block comes next after part `i`, or could, and nothing before it has to.
+priv fn Rule.block_after(rule: Rule, i: u64) -> bool {
+    let j = i + 1
+    while j < rule.parts.len() {
+        match rule.parts[j] {
+            .Open(past) => j = past,
+            .Close => j += 1,
+            .Slot(s) => return rule.slots[s].kind is .Nodes(_),
+            .Literal(_) => return false,
+        }
+    }
+    false
+}
+
+/// Whether what is read is the value that a block follows, and not inside of brackets there.
+priv fn Parser.before_block(p: Parser) -> bool {
+    let .Some(from) = p.held else { return false }
+    let open: u64 = 0
+    for i in from..p.pos {
+        if p.toks[i].kind != .Mark { continue }
+        let said = p.tree.text(p.toks[i].at)
+        if said == "(" || said == "[" { open += 1 } else if said == ")" || said == "]" { open -= 1 }
+    }
+    open == 0
 }
 
 /// Whether a statement of the file itself starts here, at the margin and with a name, though this is a block of another.
@@ -931,6 +974,7 @@ priv fn Parser.cell(mut p: Parser, lang: Language) -> u64 fails { Problem } {
         let from = p.expr(lang)?
         if p.tree.exps[from].ex is .Two { op: .Or | .And, .. } || p.is("or") || p.is("and") { fail Problem { at: at.a, say: "one of several is written `\"IN\", \"FR\"`, and all of a row's cells have to hold" } }
         let one = if p.take("..") {
+            if p.is("=") { fail Problem { at: p.peek().at.a, say: "a range ends before its last, and has no `=`: 0 to 7 is `0..8`" } }
             let to = p.expr(lang)?
             let b = p.tree.exps[to].at.b
             let low = p.add(.Two { op: .Ge, a: it, b: from }, at.a, b)
@@ -985,6 +1029,8 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
             while p.peek().kind == .Word {
                 let back = p.pos
                 let here = p.beside()
+                // Among steps that a name and a `=` begin, `code = ""`, one on the next line is the next step.
+                if !here && lang.rule(lang.rules[r].group, "_") is .Some(x) && lang.rules[x].parts[0] is .Literal(w) && w == "=" { break }
                 let name = p.dashed()?
                 // Of an element with a value under it, `button` and then `= says`, that is no attribute of the line before.
                 if p.beside() && p.take("=") {
@@ -1196,7 +1242,7 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
                 let first = p.tree.ids.len()
                 for x in args { p.tree.ids.push(x) }
                 left = p.add(.Call { first, count: args.len() }, t.at.a, t.at.b)
-            } else if p.is("{") && word.byte(0) >= 'A' && word.byte(0) <= 'Z' {
+            } else if p.is("{") && word.byte(0) >= 'A' && word.byte(0) <= 'Z' && !p.before_block() {
                 p.pos += 1
                 let mine: Vec<Attr> = []
                 while !p.is("}") {

@@ -1185,6 +1185,15 @@ fn Model.clear(mut p: Model, e: u64, row: Row) fails { bs.Problem } {
         .Make { first, count } => for i in 0..count { p.clear(p.c.tree.attrs[first + i].value, row)? },
         .Say { first, count } | .Call { first, count } | .List { first, count } => for i in 0..count { p.clear(p.c.tree.ids[first + i], row)? },
         .Two { op, a, b } => {
+            // `{ left = Order.left - left }`: where a sum names the column with its table, what is passed in goes by the bare name.
+            if op == .Add || op == .Sub || op == .Mul || op == .Div {
+                let apart = [x.clone() for x in row.shared if !row.told.contains(x) && !row.apart.contains(x) && p.names(e, "${p.tables[row.table].name}.$x")]
+                if !apart.is_empty() {
+                    let inner = Row { table: row.table, scope: row.scope.clone(), shared: row.shared.clone(), told: row.told.clone(), apart: row.apart.clone() }
+                    for x in apart { inner.told.push(x.clone()) }
+                    return p.clear(e, inner)?
+                }
+            }
             let compares = op == .Eq || op == .Ne || op == .Lt || op == .Le || op == .Gt || op == .Ge
             // `state == state`: a column held to what is passed in under its name, whichever is which.
             let name = p.c.path(a)
@@ -1212,9 +1221,23 @@ fn Model.both(p: Model, e: u64, name: str, row: Row) -> bs.Problem {
     bs.code.wrong(p.c.tree.exps[e].at.a, "`$name` is a column of $table and what is passed in as well: the column is `$table.$name`, as in `$table.$name == $name`, or give what is passed in another name")
 }
 
+/// The columns that `back >= d` holds to something that is there: a row without one is none of those it holds for.
+fn Model.compared(p: Model, e: u64) -> Vec<u64> {
+    let .Two { op, a, b } = p.c.tree.exps[e].ex else { return [] }
+    if op == .And {
+        let out = p.compared(a)
+        for x in p.compared(b) { out.push(x) }
+        return out
+    }
+    if !(op == .Eq || op == .Lt || op == .Le || op == .Gt || op == .Ge) { return [] }
+    [x.0 for x in [(a, b), (b, a)] if p.c.is_maybe(p.c.ty[x.0]) && !p.c.is_maybe(p.c.ty[x.1]) && p.c.place[x.0].starts_with("#")]
+}
+
 /// What a `where` asks for is there in all that follows it.
 fn Model.asked(mut p: Model, e: u64, mut row: Row, mut plan: Plan) {
-    for x in p.c.known(e, []) {
+    let there: Vec<bs.code.Local> = [x.clone() for x in p.c.known(e, [])]
+    for x in p.compared(e) { for y in p.c.known(x, []) { there.push(y.clone()) } }
+    for x in there {
         plan.there.push(p.own(row.table, x.name))
         row.scope = [y.clone() for y in row.scope if y.name != x.name]
         row.scope.push(x.clone())
@@ -1314,6 +1337,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let cut_ = false
     let having: Vec<u64> = []
     let grouped = false
+    let sorted = false
     for i in 0..count { if p.c.word(p.c.tree.ids[first + i]) == "group" { grouped = true } }
     // What a `let` before `group` says is of each row: its name stands for it in all that follows.
     let rows: Vec<(str, u64, bool)> = []
@@ -1326,6 +1350,8 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
             if i > 0 { fail bs.code.wrong(here, if p.c.word(p.c.tree.ids[first]) == "from" { "a query is of one table: what another has of it is reached by a column that points there, as `Order.customer.name`" } else { "`from` stands first: what follows is of its rows" }) }
             continue
         }
+        if sorted && (word == "where" || word == "let" || word == "group") { fail bs.code.wrong(here, "`$word` stands before `sort`: a query goes `from`, then `let` and `where`, `group`, `sort`, and `limit` last") }
+        if word == "sort" { sorted = true }
         if cut_ && word != "limit" && word != "skip" { fail bs.code.wrong(here, "`$word` stands before `limit` and `skip`, which cut off what is left when all else is done") }
         if (counted || total.is_some() || most.is_some()) && word == "where" { fail bs.code.wrong(here, "`where` stands before what is told of its rows: `from Order  where paid  count`") }
         if word == "limit" && limit.is_some() || word == "skip" && skip.is_some() || word == "count" && counted || word == "sum" && total.is_some() { fail bs.code.wrong(here, "there is a `$word` already") }

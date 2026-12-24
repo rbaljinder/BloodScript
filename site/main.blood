@@ -48,6 +48,7 @@ fn home_() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.
         hook: paint.lines(read("hook")?, 1),
         api: piece("api")?, screen: piece("screen")?, asked: piece("asked")?, basket: piece("basket")?, told: piece("told")?,
         untold: "${read("untold")?.trim()}",
+        unasked: "${read("unasked")?.trim()}",
         size: "${read("size")?.trim()}",
     }.html()
 }

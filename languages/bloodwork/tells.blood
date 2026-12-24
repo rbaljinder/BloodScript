@@ -1,0 +1,94 @@
+/// What a file of routes tells a screen that asks it: the types that are answered and asked for, and each address, how it is asked,
+/// by what, and what comes back. It is written in the words of whoever asks, `answers get "/bikes" (like: text?) -> [Bike] of "…"`,
+/// so that nothing of it is written twice and nothing of the server goes along.
+namespace bs.bloodwork
+
+/// The types told so far, and those whose fields are still to be.
+struct Told { types: str = "", known: Vec<str> = [] }
+
+fn tells(x: bs.code.Brought, path: str) -> str {
+    let c = x.code.clone()
+    let t = Told {}
+    let out = ""
+    for n in c.tree.top.clone() {
+        if c.word(n) != "route" { continue }
+        let .Nodes { first, count } = c.slot(n, 1) else { continue }
+        let line = ""
+        let by = ""
+        for i in 0..count {
+            let s = c.tree.ids[first + i]
+            if c.word(s) != "from" { continue }
+            let .Name(b) = c.slot(s, 0) else { continue }
+            let .Some(at) = written(c, c.exp_slot(s, 1), true) else { continue }
+            by = c.tree.text(b)
+            let .Some(takes) = t.takes(mut c, s) else { continue }
+            line = "answers $by \"$at\" ($takes)"
+        }
+        if line.is_empty() { continue }
+        match replied(c, n) {
+            .Some(e) => line.push(" -> ${t.name(c, c.ty[e])}"),
+            // A page is for a browser, and is no answer to an app.
+            .None => if by == "get" { continue },
+        }
+        out.push("$line of \"$path\"\n")
+    }
+    "${t.types}$out"
+}
+
+/// What is asked for with a request. Nothing when some of it is what only a form of a page sends.
+fn Told.takes(mut t: Told, mut c: bs.code.Code, s: u64) -> Option<str> {
+    let .Params { first, count } = c.slot(s, 2) else { return .Some("") }
+    let out: Vec<str> = []
+    for k in 0..count {
+        let p = c.tree.params[first + k]
+        let .Ok(ty) = try c.type_of(p.of) else { return .None }
+        if !c.own(c.base(ty)).is_empty() && c.own(c.base(ty)) != SECRET { return .None }
+        out.push("${c.tree.text(p.name)}: ${t.name(c, ty)}${if p.start.is_some() && !c.is_maybe(ty) { "?" } else { "" }}")
+    }
+    .Some(std.text.join(out, ", "))
+}
+
+/// What a route answers with when all is well, which is the first that is no refusal.
+fn replied(c: bs.code.Code, route: u64) -> Option<u64> {
+    let (a, b) = (c.tree.nodes[route].word.a, c.tree.nodes[route].end)
+    for n in 0..c.tree.nodes.len() {
+        let x = c.tree.nodes[n]
+        if x.word.a <= a || x.end > b || c.word(n) != "reply" { continue }
+        if c.slot(n, 1) is .Exp(s) && (std.num.parse_u64(c.tree.text(c.tree.exps[s].at)) ?? 200) >= 400 { continue }
+        let e = c.exp_slot(n, 0)
+        if c.tree.exps[e].ex is .Do(_) || c.quiet(e) { continue }
+        return .Some(e)
+    }
+    .None
+}
+
+/// A type by its name, once what it is made of is told.
+fn Told.name(mut t: Told, c: bs.code.Code, ty: u64) -> str {
+    if c.few_of(ty) is .Some(all) {
+        let name = c.few_name(ty)
+        if name.is_empty() { return "text" }
+        t.tell(name, "type $name = ${std.text.join([bs.quoted(x) for x in all], " | ")}\n")
+        return name
+    }
+    match c.tys[ty] {
+        .List(of) => "[${t.name(c, of)}]",
+        .Maybe(of) => "${t.name(c, of)}?",
+        .Record(r) => {
+            let name = c.records[r].name.clone()
+            if t.known.contains(name) { return name }
+            t.known.push(name.clone())
+            let fields = ["${f.name}: ${t.name(c, f.ty)}" for f in c.records[r].fields.clone()]
+            t.types.push("type $name { ${std.text.join(fields, "  ")} }\n")
+            name
+        }
+        // What is kept to the app is a text to whoever types it.
+        .Own(_) => "text",
+        _ => c.ty_name(ty),
+    }
+}
+
+fn Told.tell(mut t: Told, name: str, said: str) {
+    if t.known.contains(name) { return }
+    t.known.push(name.clone())
+    t.types.push(said)
+}

@@ -109,6 +109,11 @@ const MODEL = [
   // What is passed in may be called what a column is, where no one could take the one for the other.
   ['query a(id: int) -> [Order] { where Order.id == id  sort Order.total down }', ''],
   ['query a(id: int, total: int) -> [Order] { where id == Order.id && Order.total >= total }', ''],
+  ['change a(id: int, total: int) { update Order { total = Order.total - (total + 1) * 2 } where Order.id == id }', ''],
+  // What is held to something is there from then on, and what is held to be another may still be missing.
+  ['table L { back: day?  n: int }\ntype M { month: day  n: int }\nquery a(d: day) -> [M] { from L  where back >= d  group month = month_start(back)  let n = count() }', ''],
+  ['table L { back: day?  n: int }\ntype M { month: day  n: int }\nquery a(d: day) -> [M] { from L  where back != d  group month = month_start(back)  let n = count() }', /expected day here, and this is day\?/],
+  ['query a() -> [Order] { from Order  sort total  where total > 1 }', /`where` stands before `sort`/],
   ['query a(id: int) -> [Order] { from Order  where Order.customer.id == id && Order.id != id }', ''],
   ['query a(n: int) -> [Order] { where Order.id == n && Order.total > 1 }', ''],
   ['change a(id: int, note: text, total: int) -> bool { update Order { note = note, total = total } where Order.id == id }', ''],
