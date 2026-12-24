@@ -1,11 +1,11 @@
 /**
  * Builds a `.ui.bs` app with RaktUI: a window of its own, or a canvas on a page.
  *
- *   node ui.mjs today.ui.bs                       the window, in dist/ui/today
+ *   node ui.mjs today.ui.bs                       the window, in dist/ui/FOLDER-today
  *   node ui.mjs today.ui.bs --run                 the same, opened
  *   node ui.mjs today.ui.bs --picture shot.png    the same, drawn once into a file; --size WxH and --do as the app takes them
  *   node ui.mjs today.ui.bs --say                 what is on it, a line each, in the words a screen reader has; with --do as well
- *   node ui.mjs today.ui.bs --canvas              the page, in dist/ui/today-canvas: any web server serves it
+ *   node ui.mjs today.ui.bs --canvas              the page, in dist/ui/FOLDER-today-canvas: any web server serves it
  *
  * `RAKTUI` is a checkout of RaktUI, or it stands beside this repository: git clone https://github.com/rbaljinder/RaktUI
  */
@@ -29,8 +29,10 @@ if (!rakt) stop('RAKTUI is not a checkout of RaktUI: git clone https://github.co
 const canvas = flags.includes('--canvas');
 const name = basename(file, '.ui.bs');
 const from = dirname(resolve(file));
-const work = join(ROOT, '.build/ui', canvas ? `${name}-canvas` : name);
-const out = join(ROOT, 'dist/ui', canvas ? `${name}-canvas` : name);
+// Two apps may each have a `shop.ui.bs`.
+const place = `${basename(from)}-${name}${canvas ? '-canvas' : ''}`;
+const work = join(ROOT, '.build/ui', place);
+const out = join(ROOT, 'dist/ui', place);
 const app = join(work, 'app');
 
 const run = (program, args, cwd, env = {}, stdout = 'ignore') => {

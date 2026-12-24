@@ -83,17 +83,13 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
         p { "A bike shop’s app, over " a href="https://github.com/rbaljinder/RaktUI" { "RaktUI" } ", whose components are native in Blood. Each of them is a word: " code { "card" } ", " code { "input" } ", " code { "table" } ", " code { "drawer" } ". The same files build a window of its own, and a canvas on a web page. There is no HTML in it." }
       }
       img class="shot" src="bikes.png" width=2195 height=963 alt="The bike shop: a search box, four bikes on cards with their prices and how many are left, and a basket beside them with one of them, a name and a button to order"
-      div class="three" {
-        div { h3 { "shop.ui.bs, all of it" } Code lines=screen label="shop.ui.bs" }
-        div {
-          h3 { "What it asks the API" }
-          Code lines=asked label="From api.ui.bs"
-          p { code { "load" } " asks again as one types, and after an order. " code { "loaded" } " draws the wait, and what went wrong, with a button to try again." }
-        }
-      }
-      h3 { "An order, and what is said when there is none left" }
+      h3 { "shop.ui.bs, all of it" }
+      Code lines=screen label="shop.ui.bs"
+      p class="under" { code { "load" } " asks again as one types, and after an order. " code { "loaded" } " draws the wait, and what went wrong, with a button to try again." }
+      h3 class="asked" { "What it asks, whose other end is a Bloodwork app" }
+      Code lines=asked label="From api.ui.bs"
+      h3 class="asked" { "An order, and what is said when there is none left" }
       Code lines=basket label="From basket.ui.bs"
-      p class="under" { "The other end of it is a Bloodwork app, and " code { "Bike" } " has one shape on both sides of the call." }
     }
 
     section id="told" class="slips" {

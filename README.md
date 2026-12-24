@@ -889,7 +889,7 @@ An app with a `page` in it has RaktUI's shell around them, with the way between 
 ```sh
 export RAKTUI=~/RaktUI                    # git clone https://github.com/rbaljinder/RaktUI
 node ui.mjs today.ui.bs --run             # a window
-node ui.mjs today.ui.bs --canvas          # dist/ui/today-canvas: a page that any web server serves
+node ui.mjs today.ui.bs --canvas          # a page that any web server serves, in the folder it says
 node ui.mjs today.ui.bs --picture a.png   # what it looks like, with no window
 node ui.mjs today.ui.bs --say --do "press New task,type Milk,key enter,wait 500"
 ```
