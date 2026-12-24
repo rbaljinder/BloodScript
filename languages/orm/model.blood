@@ -1377,7 +1377,15 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
             if rows.any({ r => r.0 == name }) { fail bs.code.wrong(x.a, "there is a `$name` already") }
             // A mistake in it is told here, and not where its name is used.
             let once = p.c.again(e, [])
-            p.check(once, row)?
+            let alone = try p.check(once, row)
+            if alone is .Err(why) {
+                // What is only wrong of one row was meant of a group, and stands too early.
+                p.c.grouped = true
+                let whole = try p.check(p.c.again(e, []), row)
+                p.c.grouped = false
+                if whole is .Ok(_) { fail bs.code.wrong(here, "`$word` is of each group, so it stands after `group`") }
+                fail why.clone()
+            }
             rows.push((name, e, false))
             continue
         }

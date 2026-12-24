@@ -239,7 +239,7 @@ const CASES = [
     'route',
     'post "/a" (n: int) { allow 3 in 1h by n on n  go "/" }',
     '1:30',
-    'expected `per` here, and there is `in`: it goes `allow times per span by whose on field [else say]`',
+    'expected `per` here, and there is `in`: it goes `allow times per span [by whose] on field [else say]`',
   ],
   // Functions.
   ['rules', 'fn r(s: text) -> int = s.length', '1:26', 'text has no fields: how many there are is `len(s)`'],

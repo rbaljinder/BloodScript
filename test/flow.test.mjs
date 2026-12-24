@@ -51,7 +51,6 @@ const CASES = [
     'flow a from queue "x" as it: int -> if it > 0 { once by it for 1h }',
     '1:49: `once` is a step of the flow itself, not of one inside another',
   ],
-  ['flow a from queue "x" as it: int -> given n = it -> log "{n}"', ''],
   [
     'flow a from queue "x" as it: int -> given n = it > 3 -> log "x"',
     '1:47: with a name, `given` asks whether this is there, and a bool always is: `given …` with no name asks whether it holds',
@@ -93,6 +92,8 @@ test('takes how often it runs for one thing, and how soon it tries again for ano
   const said = blood('t.flow.bs', 'flow t every 1h retry 7 after 30s -> log "x"');
   assert.match(said, /bs\.route\.timer\("t\.flow\.t", 3600000, Option<i64>\.None\)/);
   assert.match(said, /"route:t\.flow\.t" => \(7, 30000\)/);
+  // What is always there may be given a name too.
+  assert.match(blood('t.flow.bs', 'flow t from queue "x" as it: int -> given n = it -> log "{n}"'), /let n = it\n/);
   // A month has no one length.
   assert.match(blood('t.flow.bs', 'flow t every month at 6:00 -> log "x"'), /bs\.route\.timer\("t\.flow\.t", 0, Option<i64>\.Some\(21600000\)\)/);
 });
