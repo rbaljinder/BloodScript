@@ -144,6 +144,6 @@ pub fn main() -> u8 {
     );
     const said = (await run(app, blood, ['check'])).all;
     assert.match(said, /two\.rules\.bs:2:8: there is no `sume` here; did you mean sum\?/);
-    assert.match(said, /two\.rules\.bs:7:13: there is no `censt` here; did you mean cents\?/);
+    assert.match(said, /two\.rules\.bs:7:11: there is no `censt` here; did you mean cents\?/);
   });
 });
