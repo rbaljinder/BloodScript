@@ -54,6 +54,32 @@ const produce = (lines, ...args) =>
     lines.map((l) => `${l}\n`).join(''),
   );
 
+/**
+ * What Kafka's own client reads from a topic, once `enough` of it is there. Not until it has been quiet for so long: on a busy
+ * machine it takes longer than that to begin, and had read nothing.
+ */
+const consume = (topic, properties, enough) =>
+  new Promise((done, failed) => {
+    const p = spawn(
+      join(tools, 'bin/kafka-console-consumer.sh'),
+      ['--bootstrap-server', kafka, '--topic', topic, '--from-beginning', ...properties.flatMap((x) => ['--property', `${x}=true`])],
+      { env: process.env },
+    );
+    let [stdout, stderr] = ['', ''];
+    p.stdout.setEncoding('utf8');
+    const late = setTimeout(() => p.kill(), 60_000);
+    p.stdout.on('data', (d) => {
+      stdout += d;
+      if (enough(stdout)) p.kill();
+    });
+    p.stderr.on('data', (d) => (stderr += d));
+    p.on('close', () => {
+      clearTimeout(late);
+      if (enough(stdout)) done(stdout);
+      else failed(new Error(`not there after a minute, in:\n${stdout}${stderr}`));
+    });
+  });
+
 /** Has Kafka delete what a topic holds. */
 const empty = async (...topics) => {
   const file = join(home(), 'delete.json');
@@ -111,21 +137,8 @@ test('in from Kafka, out to Kafka, SQS and HTTP, each once', { skip }, async () 
   assert.equal(sent.length, 1);
   assert.match(sent[0].id, /^kafka:wires\.flow\.arrives:orders-in:\d:\d+\.3$/);
   // Kafka's own client reads what was written, with its key and headers.
-  const seen = await tool('kafka-console-consumer', [
-    '--topic',
-    'orders-out',
-    '--from-beginning',
-    '--timeout-ms',
-    '6000',
-    '--property',
-    'print.key=true',
-    '--property',
-    'print.headers=true',
-  ]);
-  assert.match(
-    seen,
-    new RegExp(`bs-message-id:[^\\t]*,correlation-id:${run}-c,source:wires\\t${run}-a\\t\\{"code":"${run}-a","amount":5,`),
-  );
+  const line = new RegExp(`bs-message-id:[^\\t]*,correlation-id:${run}-c,source:wires\\t${run}-a\\t\\{"code":"${run}-a","amount":5,`);
+  await consume('orders-out', ['print.key', 'print.headers'], (seen) => line.test(seen));
 });
 
 test('a key goes to the partition Kafka’s own client sends it to', { skip }, async () => {
@@ -139,25 +152,14 @@ test('a key goes to the partition Kafka’s own client sends it to', { skip }, a
     ['--topic', 'orders-out', '--property', 'parse.key=true'],
     codes.map((c) => `${run}-${c}\t{"java":1}\n`).join(''),
   );
-  const seen = await tool('kafka-console-consumer', [
-    '--topic',
-    'orders-out',
-    '--from-beginning',
-    '--timeout-ms',
-    '6000',
-    '--property',
-    'print.key=true',
-    '--property',
-    'print.partition=true',
-  ]);
-  for (const c of codes) {
-    const parts = seen
+  const parts = (seen, c) =>
+    seen
       .split('\n')
+      .slice(0, -1)
       .filter((l) => l.split('\t')[1] === `${run}-${c}`)
       .map((l) => l.split('\t')[0]);
-    assert.ok(parts.length >= 2, seen);
-    assert.equal(new Set(parts).size, 1, `${c}: ${parts}`);
-  }
+  const seen = await consume('orders-out', ['print.key', 'print.partition'], (all) => codes.every((c) => parts(all, c).length >= 2));
+  for (const c of codes) assert.equal(new Set(parts(seen, c)).size, 1, `${c}: ${parts(seen, c)}`);
 });
 
 test('what was rolled back in Kafka is not read, and what follows it is', { skip }, async () => {
