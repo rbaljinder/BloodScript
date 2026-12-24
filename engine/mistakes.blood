@@ -312,7 +312,9 @@ priv fn marked_in(say: str) -> Vec<str> {
 /// Whether a message says that a name is not there, and like none that is but for a slip of the hand.
 priv fn slip(say: str) -> bool {
     let meant = meant_by(say)
-    !meant.is_empty() && marked_in(say).any({ x => one_off(x, meant) })
+    // `Pool` is a type that somebody wrote, and no `bool`.
+    let plain = bs.code.listed(PLAIN, meant)
+    !meant.is_empty() && marked_in(say).any({ x => one_off(x, meant) && !(plain && bs.code.big(x) && std.text.ascii_lower_str(x.clone()) != meant) })
 }
 
 /// Whether two names differ by a letter, or by two that changed places.

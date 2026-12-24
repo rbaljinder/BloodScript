@@ -210,7 +210,7 @@ query late(year: int, kind: Kind?) -> [Owing] {
   sort year down
 }
 query before(year: int) -> int { from Bill  where year < $year  sum cents }
-query small(year: int, cents: int) -> int { from Bill  where year < $year && cents > 6  count }
+query small(year: int, cents: int) -> int { from Bill  where year < $year && cents > 6 && cents < $cents  count }
 query years(year: int, cents: int) -> [Year] { from Bill  where year > $year  group year  let n = count(where cents > $cents)  let cents = sum(cents)  sort year }
 query person(name: text) -> Person? { from Person  where name == $name }
 change join(name: text) -> int { add Person { name = "{$name}!" } }
