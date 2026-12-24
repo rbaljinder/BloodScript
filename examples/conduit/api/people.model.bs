@@ -1,0 +1,33 @@
+// Who writes and who reads, and who follows whom.
+table Person {
+  username: text unique  email: text unique  secret: secret  bio: text?  image: text?
+  staff: bool = false  barred: bool = false  letters: bool = true  since: time = now()
+  followers: [Follow] by whom  follows: [Follow] by who
+}
+table Follow { who: Person cascade  whom: Person cascade  at: time = now()  unique who, whom }
+
+// Somebody, as whoever asks sees them.
+type Profile { username: text  bio: text?  image: text?  following: bool }
+
+// Whoever is barred is nobody here from then on, whatever they signed in with.
+query person(id: int) -> Person? { from Person  where id == $id && !barred }
+query by_email(email: text) -> Person? { from Person  where email == $email && !barred }
+query email_taken(email: text) -> int { from Person  where email == $email  count }
+query by_name(username: text) -> Person? { from Person  where username == $username }
+query profile(username: text, me: int?) -> Profile? {
+  from Person
+  where username == $username
+  let following = count(followers where who.id == $me) > 0
+}
+query how_many() -> int { from Person  count }
+
+change join(username: text, email: text, secret: secret, staff: bool = false) -> int { add Person { username  email  secret  staff } }
+change edit(id: int, username: text, email: text, bio: text?, image: text?) {
+  update Person { username  email  bio  image } where id == $id
+}
+change lock(id: int, secret: secret) { update Person { secret } where id == $id }
+change letters(id: int, on: bool) { update Person { letters = $on } where id == $id }
+change bar(username: text, barred: bool) -> bool { update Person { barred } where username == $username && !staff }
+
+change follow(who: int, whom: int) -> bool { add Follow { who  whom } else stop }
+change unfollow(who: int, whom: int) { delete Follow where who.id == $who && whom.id == $whom }

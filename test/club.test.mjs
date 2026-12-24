@@ -75,7 +75,7 @@ test('a club that somebody wrote from the sheet alone', async () => {
     assert.match((await Ada('POST', '/welcome', { email: 'x', name: 'A', password: 'short', born: '' }))[1], /address will not do.*At least eight characters/);
     for (const [name, ask] of Object.entries(people)) assert.deepEqual(await ask('POST', '/welcome', { email: `${name}@x`, name, password: 'correct horse', born: '' }), [303, '/mine']);
 
-    assert.deepEqual((await Ada('POST', '/api/seasons', { name: 'Spring', starts: day(1), ends: day(0) }))[1].wrong, { ends: 'It ends before it starts.' });
+    assert.deepEqual((await Ada('POST', '/api/seasons', { name: 'Spring', starts: day(1), ends: day(0) }))[1].errors, { ends: ['It ends before it starts.'] });
     const spring = { name: 'Spring', starts: day(0), ends: day(60) };
     assert.equal((await Bo('POST', '/api/seasons', spring))[0], 403);
     assert.deepEqual(await Ada('POST', '/api/seasons', spring), [201, 1]);
@@ -84,7 +84,7 @@ test('a club that somebody wrote from the sheet alone', async () => {
 
     // Each with each other, in rounds a week apart.
     assert.deepEqual(await Ada('POST', '/api/seasons/1/start', {}), [200, true]);
-    assert.equal((await Ada('POST', '/api/seasons/1/start', {}))[1].error, 'Spring is playing already.');
+    assert.deepEqual((await Ada('POST', '/api/seasons/1/start', {}))[1].errors, { id: ['Spring is playing already.'] });
     const games = (await Ada('GET', '/api/seasons/1/games'))[1];
     assert.deepEqual(games.map((g) => [g.round, g.on]), [[1, day(0)], [2, day(7)], [3, day(14)]]);
     assert.ok(games.every((g) => !('code' in g)));

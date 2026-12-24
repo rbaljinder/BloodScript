@@ -117,6 +117,13 @@ component Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
 The struct needs nothing added for it. What is said of it is held to what it is: a field it does not have, or has as something
 else, is an error at your line. A function that reaches a database or a file, and so may fail, says `fails` at the end.
 
+### A large one
+
+[`examples/conduit`](examples/conduit) is Conduit, the app that [RealWorld](https://github.com/realworld-apps/realworld) has people build to compare frameworks: articles, tags,
+comments, likes and people to follow. Its API passes the tests RealWorld publishes, 157 requests in 13 files, as they are, on SQLite and on Postgres. It goes on from there: drafts and
+articles that come out by themselves, every earlier version kept, what is trending, answers to comments, news of what others did, a letter on Mondays, and a desk for what people
+report. Its screens are [RaktUI](#an-interface-drawn-by-raktui), over that API.
+
 ## Building
 
 ```sh
@@ -235,6 +242,9 @@ discount_why(…)` they use `off.answer` and `off.because`.
     if it.price > 100 { add Note { booking = id  says = "{who} pays before the day" } }
   }
   ```
+- **`cascade`** says that a row goes when what it points at does: `table Comment { article: Article cascade  body: text }`. Without it, what something
+  points at cannot be deleted. The database does it, so it holds for a table that is already there as well, on Postgres; on SQLite, where that would take
+  making the table anew, the start stops and says so.
 - **`unique room, day`**, of two columns or three, is kept by the database, so of two people who book at once one has it. `else stop` after
   an `add` is for that one that cannot be. Without it a row that is there already is an error, as it is for a single `unique` column.
 - **A `where` with an `if`** is asked only when that holds: `where price < under if under` leaves out nothing when `under` is not given.
@@ -287,6 +297,9 @@ discount_why(…)` they use `off.answer` and `off.because`.
   `count()`, `sum(cost)`, `min(cost)` and `max(cost)` are of the group, and a `where` that names one, or a `let` of one, is of the groups.
   They may be of some of its rows: `count(where paid)`, `sum(cost where paid)`. `group part_id` is by a column of that name, and
   `group part_id, month = month_start(made)` by both. They come in the order of what they are grouped by, unless `sort` says another.
+- **A list of one thing of each**: `let tagList = tags.name` is a `[text]`. **And what a row it points at has worked out**:
+  `let author.following = count(author.followers where who.id == $me) > 0`, where `author` is answered with a type that has a `following`.
+- **How many there are in all**, beside a `limit`: a query `articles(…)` with one has `articles_count(…)` too, which takes the same but for its `limit` and `skip`.
 - **What a `let` worked out** goes by its name in a `where` or a `sort` after it: `let sold = sum(lines.cost)  where sold > 100  sort sold down`.
 - **What goes by the same name** is said once: `add Person { email  name  lead = true }` is `email = email` and `name = name`. It is so in an
   `update`, and in what is made of a `type`, `Charge { order = id  cents }`.
@@ -556,6 +569,7 @@ provide { store.config.With(config.clone()), sql.sqlite.Open(config.database, �
 - **What is on your desk stays there.** A `url` that is `http://localhost` when nobody says otherwise is refused anywhere but in `dev`, unless the file says it for that place.
 - **The types** are `text`, `url`, `int`, `number`, `bool`, `day`, `secret`, one of a few texts, `"quiet" | "loud"`, and a list of texts or whole numbers, `[text]` `[int]`, told with commas. One that may be missing
   is `url?`.
+- **Some names are taken**: `home`, `path`, `user`, `shell`, `lang`, `editor` and a few like them are variables that most machines have already, so a setting is not called that.
 - **`bs config store.config.bs .`** writes `.env.example`, with a line for each.
 - **A test** says what it needs: `provide { store.config.With(store.config.of([("PAYMENTS_KEY", "k")])?) }`.
 
@@ -616,11 +630,38 @@ alone. The [compiler that reads `.bs` itself](#direct) goes a file at a time, an
 is not there. What is wrong comes as JSON, each `check` by the name that was asked with:
 
 ```
-422 {"error":"There is a product with that number.","wrong":{"sku":"There is a product with that number.","price":"A price is in cents, from 1."}}
-401 {"error":"Sign in first."}
+422 {"errors":{"sku":["There is a product with that number."],"price":["A price is in cents, from 1."]}}
+404 {"errors":{"article":["not found"]}}
+401 {"errors":{"token":["Sign in first."]}}
 ```
 
+A status of its own is said with it: `check sku: !part(sku) else "is taken" status 409`. What is not found goes by the name after its `given`, and
+what is wrong with the request and no part of it, as an `id` that is no number, by `request`.
+
 Whatever says it takes `text/html`, as a browser does, is told in words instead.
+
+**An API that screens and other programs use.** All of this is one call of [Conduit](examples/conduit)'s, whose API somebody else wrote down first:
+
+```
+api "/api" from anywhere for me else "is missing" {
+  post "/users/login" (email: text = "", password: text = "") in user for anyone {
+    allow 20 per 10m by email on email
+    let it = by_email(email)
+    check credentials: matches(password, it?.secret) else "invalid" status 401
+    given it
+    signin it.id as token
+    reply user(it, token)
+  }
+  put "/user" (bio: text?, tags: [text] = []) in user { … sent.bio ? bio : me.bio … }
+}
+```
+
+- `in user` is where in the JSON it all stands: `{"user": {"email": …}}`.
+- `from anywhere` lets a page of another site ask, with a token and never with a cookie.
+- `else "is missing"` after `for me` is what whoever has not signed in is told, at `token`.
+- `signin it.id as token` starts a session with no cookie: `Authorization: Bearer …`, or `Token …`, is then whoever it was given to, for as long as a session lasts. `token()` is the one
+  that came with the request, and `signout` ends it.
+- `sent.bio` is whether it was sent at all: what is left out stays as it was, and what is sent as `null` is taken away.
 
 **A program signs in with a key.** `post "/v1/keys"` with a `name`, by somebody signed in, makes one and tells it that once: the database has
 only its hash. `Authorization: Bearer key_…` is then whoever made it, with all they may do, making keys included, until
@@ -767,11 +808,12 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 `let first = rows.name` for what stands after it in the same block, `slot` (the block a component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `day`, `time`, `action`,
 `[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `lower` and `upper` (in a query, of the letters A to Z), `has(text, part)`
-and `has(list, one)`, `starts`, `join`, `fixed`, `group`, `round`, `floor`, `ceil`, `min`, `max`, `sum` and `count`, and
+and `has(list, one)`, `starts`, `join`, `split`, `fixed`, `group`, `round`, `floor`, `ceil`, `min`, `max`, `sum` and `count`, and
 those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int` again, a half going away from nothing. `sum(lines.cost)` and `count(jobs where paid)` are
 of any list, as are `first(jobs where paid)`, which may be missing, `max(jobs.cost)` and `min(jobs.cost where paid)`, which may be as well, and `join(jobs.title, ", ")`; `[a, b]` is one that is written out.
 After `if x && x > 3`, or on the other side of `!x ||`, a value that may be missing is there. What a `select` or a `textarea` holds is its
 `value`, as in React, or say `option value="2" selected=(many == 2)` and `textarea { = about }`.
+Lines and spaces stay as they are in `pre { code { = text } }`, and there alone.
 What a browser would let be is a mistake here: an attribute the element has not got, `img scr=…`, a style there is none of, and an element where it cannot
 stand, as a `ul` in a `p` or a link in a link. Attributes go by the names React has for them, and `data-…` and `aria-…` are yours.
 
@@ -1069,7 +1111,7 @@ There is nothing to register and nothing to build first: a file named `X.form.bs
 folder or one above, up to the app's own.
 
 **The words.** A line is `GROUP WORD = what follows`, and the comment over it is its description. A slot is `name:KIND`, where a kind
-is `name`, `expr`, `text`, `type`, `params`, `attrs`, `cells`, a word that is there or not, `[loud:flag]`, or a block `{group}`, which `name:->{group}` lets be written along arrows too, `-> one -> two`; `[…]` is optional, and those a line ends in stand in any order; anything else is written as it stands. The word
+is `name`, `path` for one with dots in it, `author.following`, `expr`, `text`, `type`, `params`, `attrs`, `cells`, a word that is there or not, `[loud:flag]`, or a block `{group}`, which `name:->{group}` lets be written along arrows too, `-> one -> two`; `[…]` is optional, and those a line ends in stand in any order; anything else is written as it stands. The word
 `_` is any word, and a line with no word is a statement that is only a value. A mark in quotes stands where a word does, so
 `row "|" = cells:cells answer:expr` is a row, `| < 100 | "IN", "NP" | 5`, each of its cells a test of a name that is empty. `import`, `type`, `use` and `fn` are in every
 language already. Between the fields of a `type` or a `table`, and the `key = value` pairs of a row, a comma may stand or not.
@@ -1248,6 +1290,7 @@ Some suites want something to run against, and are skipped without it:
 | `BS_TEST_KAFKA`, `BS_TEST_KAFKA_HOME`, `BS_TEST_SQS` | a Kafka, its tools, and an SQS or ElasticMQ address |
 | `BS_TEST_KAFKA_SECURE` | how to reach that Kafka encrypted and with a password, as `name=value;…` |
 | `BS_DIRECT` | a `blood` from `direct/build.sh` |
+| `HURL` | [Hurl](https://hurl.dev) 8 or later: RealWorld's own tests of Conduit |
 | `RAKTUI` | a checkout of RaktUI: `.ui.bs` apps are built and used |
 | `MISTRI` | a built checkout of mistri, with Node 24 |
 
@@ -1313,10 +1356,10 @@ two tries, and a call that took `who` and forgot it. [DESIGN.md](DESIGN.md) has 
   the first are yours to ask for. The SQL to another database is not checked until it runs, and is written for that kind of database.
 - **SQS** is tested against ElasticMQ and AWS's published way of signing, not against AWS.
 - **The web server** listens on this machine alone, for a proxy to stand before. No uploads. A post from
-  another site is refused.
+  another site is refused, but for an `api` that is `from anywhere`.
 - **Signing in** does not reset a forgotten password by mail, or bring somebody back to where they were going. One password tried on many
   addresses is only counted by an `allow` without `by`.
-- **Pages** have no hooks or state of their own, no `pre`, custom elements or raw HTML, and are drawn whole,
+- **Pages** have no hooks or state of their own, no custom elements or raw HTML, and are drawn whole,
   not streamed.
 - **A language of your own**, as a `.lang.bs`, repeats and chooses, and does not calculate: one that does is built into a `bs` beforehand.
   What a word is written as is typed only once a file uses the word. One file gives a model or routes, not both. In `as blood` a value has

@@ -179,6 +179,8 @@ priv fn Hunt.stands(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
     let s = t.span(n)
     // What stands round a piece that is gone may be wrong for want of it.
     for g in h.gone { if g.at.a >= s.a && g.at.b <= s.b { return false } }
+    // Nor is a word that is none seen to have the block at the end of its line.
+    for g in h.gone { if g.at.a >= s.a && g.at.a < h.block_end(s.a) { return false } }
     // A statement's own name misspelt is a mistake wherever it is named, and one in it that says the name is another.
     let inside = t.top_names(p.at)
     for i in 0..h.said.len() {
@@ -215,6 +217,17 @@ priv fn Hunt.stands(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
         if p.say.contains(" has no fields") || p.say.contains(" points at ") { return false }
     }
     p.at != 0 && h.free(p, names_in(own))
+}
+
+/// Where what the line of `at` leaves open is closed, or `at` when it leaves nothing open.
+priv fn Hunt.block_end(h: Hunt, at: u64) -> u64 {
+    let end = line_span(h.src, at).b
+    if !(open_in(h.src[at..end]) is .Some(1)) { return at }
+    while end < h.src.len() {
+        end = line_span(h.src, end + 1).b
+        if open_in(h.src[at..end]) is .Some(0) { return end }
+    }
+    at
 }
 
 /// Whether `one` says that a name is not there but for one that is, which `other` says and stands in.
@@ -274,12 +287,20 @@ priv fn Hunt.free(h: Hunt, p: Problem, own: Vec<str>) -> bool {
 priv fn follows(lang: Language, src: str, p: Problem, q: Problem) -> bool {
     // Which of two that go by one name is meant is asked of each place by itself.
     if p.say.contains(" is a column of ") && q.say.contains(" is a column of ") { return false }
+    // Of a few texts one is misspelt where they are named, and then what has them is of another type.
+    if one_of_few(p, q) || one_of_few(q, p) { return true }
     // What was given the name of something else is missing under its own.
     if renames(p.say) && lacks(q.say) || renames(q.say) && lacks(p.say) { return true }
     if shape_of(p.say) == shape_of(q.say) && (meant_by(p.say).is_empty() || meant_by(q.say).is_empty()) { return true }
     let a = about(lang, src, p)
     let b = about(lang, src, q)
     a.any({ x => b.any({ y => x == y || words_of(x) == words_of(y) || x == "${y}_id" || y == "${x}_id" }) }) || marked_in(q.say).contains(meant_by(p.say)) || marked_in(p.say).contains(meant_by(q.say))
+}
+
+/// Whether `q` says that a text is none of a few and near to one that `p` has among them.
+priv fn one_of_few(p: Problem, q: Problem) -> bool {
+    let meant = meant_by(q.say)
+    q.say.contains(" is none of ") && !meant.is_empty() && !p.say.contains(" is none of ") && p.say.contains("\"$meant\"")
 }
 
 /// The names a message marks, or where it marks none the types it speaks of.

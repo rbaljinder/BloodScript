@@ -54,7 +54,7 @@ test('a new app runs, and does what it says', async () => {
     const made = await api({ body: 'bread' });
     assert.deepEqual([made.status, await made.json()], [201, 2]);
     const no = await api({ body: ' ' });
-    assert.deepEqual([no.status, (await no.json()).wrong], [422, { body: 'A note says something.' }]);
+    assert.deepEqual([no.status, (await no.json()).errors], [422, { body: ['A note says something.'] }]);
     assert.deepEqual(
       (await (await fetch(`${site}/api/notes`)).json()).map((n) => n.body),
       ['bread', 'milk & <eggs>'],

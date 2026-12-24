@@ -405,7 +405,7 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
       let body = '';
       q.on('data', (d) => (body += d)).on('end', async () => {
         asked.push(`${q.method} ${q.url}${body && ` ${body}`}`);
-        if (body.includes('Nobody')) return a.writeHead(422, { 'content-type': 'application/json' }).end('{"error":"The last Roadster is gone."}');
+        if (body.includes('Nobody')) return a.writeHead(422, { 'content-type': 'application/json' }).end('{"errors":{"id":["The last Roadster is gone."]}}');
         const got = await fetch(`http://127.0.0.1:${port}${q.url}`, { method: q.method, headers: { 'content-type': 'application/json' }, body: body || undefined });
         a.writeHead(got.status, { 'content-type': 'application/json' }).end(await got.text());
       });

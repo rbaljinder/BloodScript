@@ -1,0 +1,76 @@
+// Who one is here: signing in, what others see, and what one is told.
+import "api.ui.bs"
+
+state {
+  email: text = ""
+  password: text = ""
+  username: text = ""
+  new_here: bool = false
+  bio: text = ""
+  image: text = ""
+}
+
+load news = notices() where token
+load reported = cases() where me?.staff
+
+on sign_out { token = none  password = ""  go reading }
+
+view SignIn {
+  card (new_here ? "Join Conduit" : "Sign in") width=420 { form {
+    if new_here { text_field "User name" username required }
+    text_field "E-mail" email required
+    field "Password" { password_input "Password" password framed }
+    form_actions {
+      button (new_here ? "I am here already" : "I am new here") ghost { new_here = !new_here }
+      button (new_here ? "Join" : "Sign in") primary disabled=(email == "" || password == "" || sending) {
+        if new_here { send sign_up(username, email, password) as it { token = it.user.token  password = ""  go reading } }
+        else { send sign_in(email, password) as it { token = it.user.token  password = ""  go reading } failed why { toast "Not signed in" error said=(has(why, "nvalid") ? "Nobody has that address and password together." : why) } }
+      }
+    }
+  } }
+}
+
+view Me {
+  if !token { SignIn } else { loaded me {
+    card "What others see" { form {
+      person me.username said=me.email
+      text_area "About you" bio rows=4 placeholder=(me.bio ?? "Who you are, in a line or two")
+      text_field "A picture" image placeholder=(me.image ?? "https://…")
+      form_actions {
+        button "Sign out" ghost { do sign_out }
+        button "Save" primary disabled=(bio == "" && image == "" || sending) {
+          send save_me(me.email, me.username, none, bio == "" ? me.bio : bio, image == "" ? me.image : image) { bio = ""  image = ""  toast "Saved" good }
+        }
+      }
+    } }
+    card "Letters" said="On Mondays, what those you follow wrote." {
+      button (me.letters ? "Send me none" : "Send me one") outline disabled=sending { send letters(!me.letters) }
+    }
+  } }
+}
+
+fn said_of(kind: Happened) -> text = kind == "follow" ? "follows you" : kind == "favorite" ? "likes" : kind == "comment" ? "said something about" : kind == "reply" ? "answered you at" : "wrote"
+
+view Lately {
+  loaded news {
+    row { space  button "I have seen them" outline sm disabled=(news.unseen == 0 || sending) { send seen() } }
+    activity_feed "News" { each n in news.notices by n.id { item n.from.username format(n.at, "D MMMM, HH:mm") did=said_of(n.kind) target=(n.article?.title ?? "") } }
+    if count(news.notices) == 0 { empty_state "Nothing yet" icon=bell }
+  }
+}
+
+view Cases {
+  loaded reported {
+    each c in reported by c.id {
+      card c.article.title said="{c.article.author.username} wrote it, and it is {c.article.state}" {
+        text c.why fit=wrap
+        row {
+          text "{c.by.username}, {format(c.at, "D MMMM")}" muted sm
+          space
+          button "Leave it" outline sm disabled=sending { send settle(c.id, false) }
+          button "Hide it" danger sm disabled=sending { send settle(c.id, true) }
+        }
+      }
+    } else { empty_state "Nothing to look at" icon=shield_check }
+  }
+}

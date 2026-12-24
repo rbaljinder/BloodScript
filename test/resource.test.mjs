@@ -224,11 +224,11 @@ test('what somebody else keeps is read and changed as if it were ours', async (t
         assert.match(said, /bank answered 503/);
 
         // A request that changes something may read there too, and nobody else waits while it does.
-        assert.deepEqual((await ask('POST', '/sales', { card_id: 'none', cents: 5 }))[1].wrong, {
-          card_id: 'The bank knows no such card.',
+        assert.deepEqual((await ask('POST', '/sales', { card_id: 'none', cents: 5 }))[1].errors, {
+          card_id: ['The bank knows no such card.'],
         });
-        assert.deepEqual((await ask('POST', '/sales', { card_id: 'c/1', cents: 5001 }))[1].wrong, {
-          cents: 'That is more than the card has.',
+        assert.deepEqual((await ask('POST', '/sales', { card_id: 'c/1', cents: 5001 }))[1].errors, {
+          cents: ['That is more than the card has.'],
         });
         there.state.slow = 1500;
         const from = Date.now();

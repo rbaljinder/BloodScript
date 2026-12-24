@@ -1,0 +1,111 @@
+// What Conduit has beyond the RealWorld API: for whoever writes, and for whoever reads.
+import "who.route.bs"
+import "people.model.bs"
+import "articles.model.bs"
+import "talk.model.bs"
+import "said.rules.bs"
+import "after.flow.bs"
+import "public.page.bs"
+import "conduit.config.bs"
+
+use slug(title: text) -> text from "writing.slug"
+use tidy(tags: [text]) -> [text] from "writing.tidy"
+use minutes(body: text) -> int from "writing.minutes"
+use blocks(body: text) -> [Block] from "writing.blocks"
+
+type Reading { article: Full  extra: Extra  blocks: [Block]  threads: [Thread]  alike: [Line] }
+type Numbers { works: [Work]  months: [Month]  followers: int }
+type Told { unseen: int  notices: [News] }
+type Account { username: text  staff: bool  letters: bool  bio: text?  image: text?  email: text }
+
+// A feed as other programs read it, of jsonfeed.org.
+type Feed { version: text  title: text  home_page_url: text  items: [Item] }
+
+api "/api" from anywhere for me else "is missing" {
+  get "/me" -> Account { username = me.username  staff = me.staff  letters = me.letters  bio = me.bio  image = me.image  email = me.email }
+  put "/me/letters" (on: bool) -> do letters(me.id, on)
+
+  // ── Writing ──
+  get "/me/articles" (state: State?) -> works(me.id, state)
+  get "/me/numbers" -> Numbers { works = works(me.id, none)  months = liked_by_month(me.id, now() - 365d)  followers = len(followers_of(me.id)) }
+
+  // A draft may have anything left out but its title. With `due` it comes out by itself.
+  post "/drafts" (title: text = "", description: text = "", body: text = "", tagList: [text] = [], due: time?) {
+    check title: trim(title) != "" else "can't be blank"
+    check due: may_come_out(due, now())
+    let at = article(slug(title), me.id) ? "{slug(title)}-{uuid()}" : slug(title)
+    check title: do write(me.id, at, title, description, body, minutes(body), due ? "due" : "draft", due, tidy(tagList)) else "is being written by somebody else just now"
+    given article = full(at, me.id)
+    created article
+  }
+  post "/articles/{slug}/publish" (slug: text, due: time?) given article = article(slug, me.id) {
+    check article: article.author.id == me.id else "forbidden" status 403
+    check body: article.description != "" && article.body != "" else "can't be blank" status 422
+    check due: may_come_out(due, now())
+    check article: do publish(article.id, due) else "is out already" status 409
+    if !due { to topic "published" with article.id }
+    given it = full(article.slug, me.id)
+    reply it
+  }
+  post "/articles/{slug}/withdraw" (slug: text) given article = article(slug, me.id) {
+    check article: article.author.id == me.id else "forbidden" status 403
+    check article: do withdraw(article.id) else "is not out" status 409
+    given it = full(article.slug, me.id)
+    reply it
+  }
+
+  // Nothing that was written is lost: each change keeps what was there, and any of it can be had back.
+  get "/articles/{slug}/history" (slug: text) given article = article(slug, me.id) given article.author.id == me.id -> history(article.id)
+  post "/articles/{slug}/history/{id}" (slug: text, id: int) given article = article(slug, me.id) given article.author.id == me.id given was = past(id, article.id) {
+    check article: do rewrite(article.id, article.slug, was.title, was.description, was.body, minutes(was.body), article.tagList) else "is being changed just now" status 409
+    given it = full(article.slug, me.id)
+    reply it
+  }
+
+  // ── Reading ──
+  get "/articles/{slug}/read" (slug: text) for anyone given article = full(slug, me?.id) given it = article(slug, me?.id) given extra = extra(it.id, me?.id) {
+    reply Reading { article  extra  blocks = blocks(article.body)  threads = threads(it.id)  alike = alike(it.id, article.tagList) }
+  }
+  get "/trending" for anyone -> trending(now() - 30d, now())
+  get "/bookmarks" (limit: int = 20, offset: int = 0) -> articles(me.id, kept = true, limit = min(max(limit, 0), 100), offset = max(offset, 0))
+  post "/articles/{slug}/bookmark" (slug: text) given article = article(slug, me.id) {
+    reply do keep(article.id, me.id)
+  }
+  delete "/articles/{slug}/bookmark" (slug: text) given article = article(slug, me.id) -> do let_go(article.id, me.id)
+
+  // ── Talking ──
+  post "/articles/{slug}/comments/{id}/replies" (slug: text, id: int, body: text = "") given article = article(slug, me.id) given comment = comment(id, article.id) {
+    allow 30 per 10m by me.id on body
+    check body: trim(body) != "" else "can't be blank"
+    // Answers go one deep: one to an answer stands beside it.
+    let said = do say(article.id, me.id, body, comment.to?.id ?? id)
+    to topic "commented" with said
+    created said
+  }
+  get "/notices" -> Told { unseen = unseen(me.id)  notices = notices(me.id) }
+  post "/notices/seen" -> do seen(me.id)
+
+  // ── What should not be here ──
+  post "/articles/{slug}/reports" (slug: text, why: text = "") given article = article(slug, me.id) {
+    check why: trim(why) != "" else "can't be blank"
+    check article: article.author.id != me.id else "is your own" status 409
+    check article: do report(article.id, me.id, why) else "is reported by you already" status 409
+    to topic "reported" with article.id
+    created article.id
+  }
+  get "/desk" for me.staff -> cases()
+  post "/desk/{id}" (id: int, hide: bool) for me.staff given case = case(id) -> do settle(case.article.id, hide)
+  post "/desk/people/{username}" (username: text, barred: bool) for me.staff {
+    check username: do bar(username, barred) else "is staff, or nobody" status 409
+    reply true
+  }
+}
+
+api "/feed.json" from anywhere for anyone {
+  get "" (tag: text?, author: text?) -> Feed {
+    version = "https://jsonfeed.org/version/1.1"
+    title = "Conduit"
+    home_page_url = config.site
+    items = feed(config.site, tag, author)
+  }
+}

@@ -167,6 +167,7 @@ test('a database an older model left is brought to this one, and nothing is lost
         'under: 1',
         'added: true 36 20 18 18',
         'twice: -1',
+        'gone: 1 0',
       ]);
       assert.ok(grown('').includes('added: true 18 18'), 'a new database');
       for (const [source, wants] of unfit) {
@@ -175,7 +176,13 @@ test('a database an older model left is brought to this one, and nothing is lost
         // One statement that cannot be done takes the others back with it.
         if (source.includes('sent')) assert.match(last, /^unfit: 2 /);
       }
-      if (kind === 'SQLite') return;
+      // What was made to stay is to go with what it points at, from now on.
+      const stays = grown(`${older} CREATE TABLE "errand" (ID, "who_id" BIGINT NOT NULL REFERENCES "customer"("id"), "says" TEXT NOT NULL)`);
+      if (kind === 'SQLite') {
+        assert.match(stays.at(-1), /^unfit: 2 errand\.who_id goes with what it points at in the model, and stays in the database, which SQLite cannot change/);
+        return;
+      }
+      assert.deepEqual([stays.at(-1), stays.some((x) => x.includes('ON DELETE CASCADE')), stays.includes('left: 0')], ['gone: 1 0', true, true]);
       // Two that start together: one does it, and the other waits and finds it done.
       // Many times over, as what goes wrong depends on who is where when.
       const both = `${JSON.stringify(program)} "$1" & ${JSON.stringify(program)} "" & wait`;

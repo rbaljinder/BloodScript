@@ -13,7 +13,7 @@ pub struct Worked { of: str, said: str }
 pub struct Bad { say: str, beside: str = "" }
 
 /// What is wrong with one thing that was asked.
-pub struct Wrong { name: str, say: str }
+pub struct Wrong { name: str, say: str, status: i64 = 422 }
 
 pub fn why(all: Vec<Wrong>, name: str) -> Option<str> {
     for x in all { if x.name == name { return .Some(x.say.clone()) } }
@@ -24,30 +24,69 @@ pub fn why(all: Vec<Wrong>, name: str) -> Option<str> {
 pub fn because(why: str) -> str { if why.is_empty() { "This is not allowed." } else { why.clone() } }
 
 /// Said by itself: what it is called is a word of the source, and helps only where what is said does not tell what it is about.
-priv fn aloud(x: Wrong) -> str { if x.say.starts_with("This ") { "${x.name}: ${x.say}" } else { x.say.clone() } }
+priv fn aloud(x: Wrong) -> str {
+    // `can't be blank` goes on from the name, as in a sentence.
+    if !x.say.is_empty() && x.say.byte(0) >= 'a' && x.say.byte(0) <= 'z' { return "${x.name} ${x.say}" }
+    if x.say.starts_with("This ") { "${x.name}: ${x.say}" } else { x.say.clone() }
+}
 
-/// What is wrong, for whoever has no page to be told on. A program is given each by the name it asked with.
-pub fn told(ask: Ask, all: Vec<Wrong>, status: i64 = 422) -> http.Response {
-    if ask.reads { return plain(status.to_u16(), std.text.join([aloud(x) for x in all], "\n")) }
-    let each: Vec<str> = ["${std.json.encode(x.name)}:${std.json.encode(x.say)}" for x in all]
-    reply(status, "{\"error\":${std.json.encode(all[0].say)},\"wrong\":{${std.text.join(each, ",")}}}")
+/// The status of an answer that says all of this: 422 where some of it is only not right, and else what the first is.
+pub fn status(all: Vec<Wrong>) -> i64 { if all.any({ x => x.status == 422 }) { 422 } else { all[0].status } }
+
+/// What a program is told is wrong: `{"errors": {"email": ["is taken"]}}`, each by the name it was asked with. All that goes
+/// wrong is told in this one shape.
+priv fn errors(all: Vec<Wrong>) -> str {
+    let names: Vec<str> = []
+    for x in all { if !names.contains(x.name) { names.push(x.name.clone()) } }
+    let each: Vec<str> = ["${std.json.encode(n)}:[${std.text.join([std.json.encode(x.say) for x in all if x.name == n], ",")}]" for n in names]
+    "{\"errors\":{${std.text.join(each, ",")}}}"
+}
+
+/// What is wrong, for whoever has no page to be told on.
+pub fn told(ask: Ask, all: Vec<Wrong>, code: i64 = 0) -> http.Response {
+    let status_ = if code == 0 { status(all) } else { code }
+    if ask.reads { plain(status_.to_u16(), std.text.join([aloud(x) for x in all], "\n")) } else { reply(status_, errors(all)) }
+}
+
+/// There is none of what a route needs, and that by its name.
+pub fn missing(ask: Ask, name: str) -> http.Response {
+    if ask.reads || name.is_empty() { plain(404, "There is nothing here.") } else { reply(404, errors([Wrong { name: name.clone(), say: "not found" }])) }
+}
+
+/// For whoever is signed in, and may not.
+pub fn refused(ask: Ask) -> http.Response {
+    let say = "This is not yours to use."
+    if ask.reads { plain(403, say) } else { reply(403, errors([Wrong { name: "token", say }])) }
 }
 
 /// Whether what asks can show a page, as a browser does. `curl` and `fetch` do not say that they can.
 priv fn reads(req: http.Request) -> bool { std.text.ascii_lower_str(req.header("accept") ?? "").contains("text/html") }
 
 /// An answer as it leaves: with what it is known by, and with the reason as JSON when there is none for a program to read.
-pub fn sent(req: http.Request, correlation: str, move r: http.Response) -> http.Response {
+pub fn sent(req: http.Request, correlation: str, move r: http.Response, abroad: bool = false) -> http.Response {
     let out = if r.status >= 400 && (r.content_type.is_empty() || r.content_type.starts_with("text/plain")) && !reads(req) {
         let say = match r.body {
             .Text(text) => text.trim().clone(),
             _ => "",
         }
-        let said = reply(r.status.to_i64(), "{\"error\":${std.json.encode(if say.is_empty() { "This cannot be done." } else { say })}}")
+        let said = reply(r.status.to_i64(), errors([Wrong { name: "request", say: if say.is_empty() { "This cannot be done." } else { say } }]))
         said.headers = r.headers.clone()
         said
     } else { r }
-    (move out).with_header("X-Correlation-Id", correlation).with_header("X-Content-Type-Options", "nosniff")
+    let known = (move out).with_header("X-Correlation-Id", correlation).with_header("X-Content-Type-Options", "nosniff")
+    if abroad { (move known).with_header("Access-Control-Allow-Origin", "*").with_header("Access-Control-Expose-Headers", "Retry-After, X-Correlation-Id") } else { known }
+}
+
+/// Whether this comes from a page of another site, or is about what one may ask: under one of these addresses it may.
+pub fn abroad(req: http.Request, all: Vec<str>) -> bool {
+    if own(req) { return false }
+    let at = std.bytes.to_str(req.path()) ?? ""
+    all.any({ x => at == x || at.starts_with("$x/") })
+}
+
+/// Tells a browser what a page of another site may ask here, before it does.
+pub fn may_ask() -> http.Response {
+    http.Response.text(204, "").with_header("Access-Control-Allow-Origin", "*").with_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE").with_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Correlation-Id").with_header("Access-Control-Max-Age", "86400")
 }
 
 priv fn header_is(req: http.Request, name: str, start: str) -> bool { std.text.ascii_lower_str(req.header(name) ?? "").starts_with(start) }
@@ -69,8 +108,13 @@ pub fn ask(req: http.Request, names: Vec<str>, sheet: str, worked: Option<Vec<Wo
     }
     let safe = header_is(req, "x-forwarded-proto", "https")
     let shows = reads(req)
-    let key = req.header("authorization") ?? ""
-    Ask { path, given, body, token: cookie(req.header("cookie") ?? "", kept_as(safe)), key: if std.text.ascii_lower_str(key).starts_with("bearer ") { key["bearer ".len()..key.len()].trim().clone() } else { "" }, page: req.method() is .Get && shows, reads: shows, safe, sheet: sheet.clone(), worked: worked.clone() }
+    let said = req.header("authorization") ?? ""
+    // `Bearer` is what most say, and `Token` what some do.
+    let key = ""
+    for how in ["bearer ", "token "] { if std.text.ascii_lower_str(said).starts_with(how) { key = said[how.len()..said.len()].trim().clone() } }
+    // What a page of another site sends along is no word of whoever sits there.
+    let kept = if req.header("origin").is_some() && !own(req) { "" } else { cookie(req.header("cookie") ?? "", kept_as(safe)) }
+    Ask { path, given, body, token: kept, key, page: req.method() is .Get && shows, reads: shows, safe, sheet: sheet.clone(), worked: worked.clone() }
 }
 
 /// A field as text: from the path, then the body, then the query.
@@ -85,6 +129,22 @@ pub fn Ask.find(a: Ask, name: str) -> Option<str> {
     for x in a.given { if x.0 == name && !x.1.is_empty() { return .Some(x.1.clone()) } }
     Option<str>.None
 }
+
+/// The same, of what stands under this name in the body.
+pub fn Ask.under(a: Ask, name: str) -> Ask {
+    let out = a.clone()
+    out.body = try { a.body.get(name)?.clone() } catch { _ => std.json.Value.Null }
+    out
+}
+
+/// Whether something was sent by this name, be it nothing: `null` is, and what is left out is not.
+pub fn Ask.sent(a: Ask, name: str) -> bool {
+    if (try a.body.get(name)) is .Ok(_) { return true }
+    a.given.any({ x => x.0 == name })
+}
+
+/// What was sent to say who asks, if they did not say it by a cookie.
+pub fn Ask.sent_token(a: Ask) -> Option<str> { if a.key.is_empty() { .None } else { .Some(a.key.clone()) } }
 
 pub fn there<T: std.Clone>(v: Option<T>, name: str) -> T fails { Bad } { match v { .Some(x) => x.clone(), .None => fail Bad { say: "`$name` is missing", beside: "This is needed." } } }
 
@@ -222,28 +282,35 @@ pub fn drop_key(who: i64, id: i64) -> bool needs { sql.Db } fails { sql.Error } 
 
 /// The id of whoever is signed in, or of whose key this is.
 pub fn who(ask: Ask) -> Option<i64> needs { sql.Db, std.sys.Clock } fails { sql.Error } {
-    if !ask.key.is_empty() {
+    if ask.key.starts_with("key_") {
         let got = bs.data.rows("SELECT \"who\" FROM \"bs_key\" WHERE \"key\" = ?", [sql.text(hashed(ask.key))])?
         return if got.is_empty() { Option<i64>.None } else { .Some(sql.FromVal.from_val(got[0].vals[0])?) }
     }
-    if ask.token.is_empty() { return Option<i64>.None }
-    let got = bs.data.rows("SELECT \"who\" FROM \"bs_session\" WHERE \"key\" = ? AND \"due\" > ?", [sql.text(hashed(ask.token)), sql.int(bs.route.now())])?
+    let token = if ask.key.is_empty() { ask.token.clone() } else { ask.key.clone() }
+    if token.is_empty() { return Option<i64>.None }
+    let got = bs.data.rows("SELECT \"who\" FROM \"bs_session\" WHERE \"key\" = ? AND \"due\" > ?", [sql.text(hashed(token)), sql.int(bs.route.now())])?
     if got.is_empty() { return Option<i64>.None }
     .Some(sql.FromVal.from_val(got[0].vals[0])?)
 }
 
 /// Signs somebody in, under a token nobody has had before, and answers what their browser is told to keep.
 pub fn enter(ask: Ask, who: i64, ms: i64) -> str needs { sql.Db, std.sys.Clock, std.sys.Random } fails { sql.Error, bs.route.Failed } {
+    let _ = bs.data.run("DELETE FROM \"bs_session\" WHERE \"key\" = ?", [sql.text(hashed(ask.token))])?
+    set_cookie(ask, admit(ask, who, ms)?, ms / 1000)
+}
+
+/// Signs somebody in, and answers with the token itself, for a program to send from then on.
+pub fn admit(_ask: Ask, who: i64, ms: i64) -> str needs { sql.Db, std.sys.Clock, std.sys.Random } fails { sql.Error, bs.route.Failed } {
     let at = bs.route.now()
-    let _ = bs.data.run("DELETE FROM \"bs_session\" WHERE \"due\" <= ? OR \"key\" = ?", [sql.int(at), sql.text(hashed(ask.token))])?
+    let _ = bs.data.run("DELETE FROM \"bs_session\" WHERE \"due\" <= ?", [sql.int(at)])?
     let token = std.text.to_hex(random(32)?)
     let _ = bs.data.run("INSERT INTO \"bs_session\" (\"key\", \"who\", \"due\") VALUES (?, ?, ?)", [sql.text(hashed(token)), sql.int(who), sql.int(at + ms)])?
-    set_cookie(ask, token, ms / 1000)
+    token
 }
 
 pub fn leave(ask: Ask, everywhere: bool) -> str needs { sql.Db, std.sys.Clock } fails { sql.Error } {
     if everywhere && who(ask)? is .Some(id) { let _ = bs.data.run("DELETE FROM \"bs_session\" WHERE \"who\" = ?", [sql.int(id)])? }
-    let _ = bs.data.run("DELETE FROM \"bs_session\" WHERE \"key\" = ?", [sql.text(hashed(ask.token))])?
+    let _ = bs.data.run("DELETE FROM \"bs_session\" WHERE \"key\" = ?", [sql.text(hashed(if ask.key.is_empty() { ask.token.clone() } else { ask.key.clone() }))])?
     set_cookie(ask, "", 0)
 }
 
@@ -282,7 +349,7 @@ pub fn with(set: str, move r: http.Response) -> http.Response { if set.is_empty(
 pub fn unkept(move r: http.Response) -> http.Response { (move r).with_header("Cache-Control", "no-store") }
 
 /// For whoever is not signed in: a person is sent to where they can, and a program is told.
-pub fn unknown(ask: Ask, to: str) -> http.Response { if ask.page { go(to) } else { plain(401, "Sign in first.") } }
+pub fn unknown(ask: Ask, to: str, say: str = "Sign in first.") -> http.Response { if ask.page { go(to) } else { told(ask, [Wrong { name: "token", say: say.clone(), status: 401 }]) } }
 
 priv fn random(n: u64) -> Vec<u8> needs { std.sys.Random } fails { bs.route.Failed } {
     try { std.sys.Random.bytes(n)? } catch { _ => fail bs.route.Failed { say: "this machine has no random numbers to give" } }

@@ -1,0 +1,12 @@
+// All of Conduit: its API, and the pages of `public.page.bs`.
+import "who.route.bs"
+import "articles.model.bs"
+import "people.route.bs"
+import "articles.route.bs"
+import "more.route.bs"
+import "public.page.bs"
+
+use blocks(body: text) -> [Block] from "writing.blocks"
+
+page "/" "Conduit" (tag: text?) for anyone -> Front articles=articles(tag = tag) tag=tag tags=topics()
+page "/article/{slug}" "{article.title}" (slug: text) for anyone given article = full(slug, none) -> Read article=article blocks=blocks(article.body) minutes=minutes(article.body)

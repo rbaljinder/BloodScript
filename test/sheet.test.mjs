@@ -95,7 +95,7 @@ test('what the sheet says is an app that runs', async () => {
         { cake: 2, count: n },
       ],
     });
-    assert.deepEqual((await ask('POST', '/api/orders', wants(5), true))[1].wrong, { wants: 'We have not got all of that.' });
+    assert.deepEqual((await ask('POST', '/api/orders', wants(5), true))[1].errors, { wants: ['We have not got all of that.'] });
     assert.deepEqual(await ask('POST', '/api/orders', wants(1), true), [201, 2]);
     assert.deepEqual(
       (await ask('GET', '/api/cakes', undefined, true))[1].map((x) => x.left),

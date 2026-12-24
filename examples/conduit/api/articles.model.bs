@@ -1,0 +1,199 @@
+// What is written, and what is said of it. All that belongs to an article goes when it does.
+import "people.model.bs"
+
+type State = "draft" | "due" | "published" | "hidden"
+
+table Article {
+  author: Person cascade  slug: text unique  title: text  description: text  body: text
+  state: State = "published" indexed  due: time?  minutes: int
+  createdAt: time = now() indexed  updatedAt: time = now()
+  tags: [Tag]  favorites: [Favorite]  bookmarks: [Bookmark]  comments: [Comment]  earlier: [Revision]
+}
+table Tag      { article: Article cascade  name: text indexed  unique article, name }
+table Favorite { article: Article cascade  who: Person cascade  at: time = now()  unique article, who }
+table Bookmark { article: Article cascade  who: Person cascade  at: time = now()  unique article, who }
+// An article as it was before it was changed. The address it had then still leads to it.
+table Revision { article: Article cascade  slug: text indexed  title: text  description: text  body: text  at: time = now() }
+table Comment {
+  article: Article cascade  author: Person cascade  to: Comment? cascade  body: text
+  createdAt: time = now()  updatedAt: time = now()
+  replies: [Comment]
+}
+
+// ── As others see it ──
+
+// One in a list, and one that is opened.
+type Card {
+  slug: text  title: text  description: text  tagList: [text]  createdAt: time  updatedAt: time
+  favorited: bool  favoritesCount: int  author: Profile
+}
+type Full {
+  slug: text  title: text  description: text  body: text  tagList: [text]  createdAt: time  updatedAt: time
+  favorited: bool  favoritesCount: int  author: Profile
+}
+
+// The newest first: of a tag, of somebody, what somebody likes, of whom I follow, what I keep, or with some words in it.
+query articles(me: int?, tag: text?, author: text?, favorited: text?, followed: bool = false, kept: bool = false, like: text?, limit: int = 20, offset: int = 0) -> [Card] {
+  from Article
+  where state == "published"
+  where count(tags where name == $tag) > 0 if $tag
+  where author.username == $author if $author
+  where count(favorites where who.username == $favorited) > 0 if $favorited
+  where !$followed || count(author.followers where who.id == $me) > 0
+  where !$kept || count(bookmarks where who.id == $me) > 0
+  where has(lower(title), lower($like)) || has(lower(description), lower($like)) || has(lower(body), lower($like)) if $like
+  let tagList = tags.name
+  let favorited = count(favorites where who.id == $me) > 0
+  let favoritesCount = count(favorites)
+  let author.following = count(author.followers where who.id == $me) > 0
+  sort createdAt down
+  sort id down
+  limit $limit
+  skip $offset
+}
+
+// By the address it has or once had. What is not out yet is there for its author alone, and what is hidden for nobody.
+query full(slug: text, me: int?) -> Full? {
+  from Article
+  where slug == $slug || count(earlier where slug == $slug) > 0
+  where state == "published" || state != "hidden" && author.id == $me
+  let tagList = tags.name
+  let favorited = count(favorites where who.id == $me) > 0
+  let favoritesCount = count(favorites)
+  let author.following = count(author.followers where who.id == $me) > 0
+  sort slug == $slug down
+}
+
+// The same, as a route that changes something needs it.
+type Mine { id: int  slug: text  title: text  description: text  body: text  state: State  due: time?  author: Writer  tagList: [text] }
+type Writer { id: int  username: text }
+query article(slug: text, me: int?) -> Mine? {
+  from Article
+  where slug == $slug || count(earlier where slug == $slug) > 0
+  where state == "published" || state != "hidden" && author.id == $me
+  let tagList = tags.name
+  sort slug == $slug down
+}
+
+type Topic { name: text  articles: int }
+query topics() -> [Topic] {
+  from Tag
+  where article.state == "published"
+  group name
+  let articles = count()
+  sort articles down
+  sort max(id) down
+  limit 100
+}
+
+query as_it_is(id: int) -> Article? { from Article  where id == $id }
+
+// ── For whoever wrote it ──
+
+type Work { slug: text  title: text  state: State  due: time?  createdAt: time  minutes: int  favorites: int  comments: int  kept: int }
+query works(who: int, state: State?) -> [Work] {
+  from Article
+  where author.id == $who
+  where state == $state if $state
+  let favorites = count(favorites)
+  let comments = count(comments)
+  let kept = count(bookmarks)
+  sort createdAt down
+  limit 200
+}
+type Month { month: day  favorites: int }
+query liked_by_month(who: int, since: time) -> [Month] {
+  from Favorite
+  where article.author.id == $who && at >= $since
+  group month = month_start(at)
+  let favorites = count()
+  sort month
+}
+type Past { id: int  slug: text  title: text  description: text  body: text  at: time }
+query history(article: int) -> [Past] { from Revision  where article.id == $article  sort at down  sort id down }
+query past(id: int, article: int) -> Past? { from Revision  where id == $id && article.id == $article }
+
+// ── For whoever reads ──
+
+type Extra { minutes: int  kept: bool  comments: int }
+query extra(article: int, me: int?) -> Extra? {
+  from Article
+  where id == $article
+  let kept = count(bookmarks where who.id == $me) > 0
+  let comments = count(comments)
+}
+type Line { slug: text  title: text  author: Byline  createdAt: time  minutes: int  favorites: int  comments: int }
+type Byline { username: text  image: text? }
+// What is new and liked and talked about, each day that passes making it less so.
+query trending(since: time, now: time) -> [Line] {
+  from Article
+  where state == "published" && createdAt >= $since
+  let favorites = count(favorites)
+  let comments = count(comments)
+  sort (favorites * 3 + comments * 2 + 1) / (days(createdAt, $now) + 2) down
+  sort createdAt down
+  limit 10
+}
+// Others with a tag of this one.
+query alike(article: int, tags: [text]) -> [Line] {
+  from Article
+  where state == "published" && id != $article && count(tags where has($tags, name)) > 0
+  let favorites = count(favorites)
+  let comments = count(comments)
+  sort createdAt down
+  limit 5
+}
+// What whom I follow wrote.
+query written_for(who: int, since: time) -> [Line] {
+  from Article
+  where state == "published" && createdAt >= $since && count(author.followers where who.id == $who) > 0
+  let favorites = count(favorites)
+  let comments = count(comments)
+  sort favorites down
+  sort createdAt down
+  limit 10
+}
+
+// The newest, as another program reads them.
+type Item { id: text  url: text  title: text  summary: text  date_published: time }
+query feed(home: text, tag: text?, author: text?) -> [Item] {
+  from Article
+  where state == "published"
+  where count(tags where name == $tag) > 0 if $tag
+  where author.username == $author if $author
+  let id = slug
+  let url = "{$home}/article/{slug}"
+  let summary = description
+  let date_published = createdAt
+  sort createdAt down
+  limit 50
+}
+
+// ── What is done to it ──
+
+// Nothing, where somebody has the address already.
+change write(author: int, slug: text, title: text, description: text, body: text, minutes: int, state: State, due: time?, tags: [text]) -> int? {
+  add Article as it { author  slug  title  description  body  minutes  state  due } else stop
+  each t in tags { add Tag { article = it  name = t } }
+}
+change rewrite(id: int, slug: text, title: text, description: text, body: text, minutes: int, tags: [text]) -> bool {
+  let was = as_it_is(id)
+  if !was { stop }
+  add Revision { article = id  slug = was.slug  title = was.title  description = was.description  body = was.body }
+  update Article { slug  title  description  body  minutes  updatedAt = now() } where id == $id else stop
+  delete Tag where article.id == $id
+  each t in tags { add Tag { article = id  name = t } }
+}
+// Out now, or by itself once it is due; and back again.
+change publish(id: int, due: time?) -> bool {
+  update Article { state = $due ? "due" : "published"  due  createdAt = $due ?? now() } where id == $id && (state == "draft" || state == "due")
+}
+change withdraw(id: int) -> bool { update Article { state = "draft"  due = none } where id == $id && (state == "published" || state == "due") }
+type Due { id: int }
+query come_due() -> [Due] { from Article  where state == "due" && due <= now()  sort due }
+change discard(id: int) { delete Article where id == $id }
+
+change like(article: int, who: int) -> bool { add Favorite { article  who } else stop }
+change unlike(article: int, who: int) { delete Favorite where article.id == $article && who.id == $who }
+change keep(article: int, who: int) -> bool { add Bookmark { article  who } else stop }
+change let_go(article: int, who: int) { delete Bookmark where article.id == $article && who.id == $who }

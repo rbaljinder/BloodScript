@@ -37,12 +37,15 @@ pub const ROUTE_WORDS: str = """
     // What a button does.
     top post = at:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] body:{step}
 
-    // Data, for other programs: every call under one address, and who may make them.
-    top api = at:expr [for who:expr] calls:{call}
+    // Data, for other programs: every call under one address, and who may make them. `else` is what whoever has not signed in
+    // is told. With `from anywhere` a page of any other site may ask it, by a key or a token and never by a cookie.
+    top api = at:expr [from where:name] [for who:expr] ["else" no:expr] calls:{call}
 
     // `get`, `post`, `put`, `patch` or `delete`: what it takes, who may when that is not everybody the API is for, and
     // what is answered. What it needs may be `given`, as for a page. Nothing found is 404, and a change with nothing to say is 204. What is wrong is told as JSON.
-    call _ = at:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] ["->" gives:expr] [status code:expr] [body:{step}]
+    // With `in article`, what is asked stands under that name in the body: `{"article": {"title": "…"}}`. And `sent.title`
+    // tells whether it was there at all, which a `null` is too.
+    call _ = at:expr [asks:params] [in under:name] [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] ["->" gives:expr] [status code:expr] [body:{step}]
 
     // All of a resource: a list, one by its id, and what is done with one. What is given here is not asked for, so
     // `who=me.id` keeps each to their own. A call written out for the same address stands in place of this.
@@ -51,7 +54,9 @@ pub const ROUTE_WORDS: str = """
     // What was asked has to hold, or the words are told beside it. Checks that stand together are all tried. One may be a
     // change, `check code: do admit(code) else …`, and when one fails whatever was done before it is undone. One that asks a
     // set of `rules`, `check on: may_book(on)`, tells their `because` when it says nothing itself.
-    step check = field:name ":" test:expr ["else" say:expr]
+    // `status 409` is for one that says more than that something was not right. In an `api` it may then be about
+    // anything: `check article: article.author.id == me.id else "It is not yours." status 403`.
+    step check = field:name ":" test:expr ["else" say:expr] [status code:expr]
     // How often one may ask, `by` what they say or who they are, or all of them together.
     step allow = times:expr per span:expr [by whose:expr] on field:name ["else" say:expr]
     step let = name:name "=" value:expr
@@ -71,8 +76,9 @@ pub const ROUTE_WORDS: str = """
     step to = by:name at:expr [with value:expr] [after wait:expr] headers:attrs
     step log = what:expr
 
-    // Signs in whoever has this id, or whoever is there out: in this browser, or `everywhere`.
-    step signin = id:expr
+    // Signs in whoever has this id, or whoever is there out: in this browser, or `everywhere`. A program has no browser, and is
+    // given what to send from then on, `Authorization: Bearer …`: `signin found.id as token`. `token()` is what it sent.
+    step signin = id:expr ["as" token:name]
     step signout = [everywhere:flag]
 
     step reply = value:expr [status code:expr]
@@ -193,10 +199,11 @@ pub const ROUTE_WORDS: str = """
     }
 
     write api as web {
+      $$if where { abroad $$at to $$where }
       $$each _ in calls {
         route $${word}$${api.at}$${at} {
-          from $$word "$${api.at}$$at" $$if asks { ($$asks) }
-          $$if who { for $$who } $$else { $$if api.who { for $$api.who } }
+          from $$word "$${api.at}$$at" $$if asks { ($$asks) } $$if under { in $$under }
+          $$if who { for $$who $$if api.no { else $$api.no } } $$else { $$if api.who { for $$api.who $$if api.no { else $$api.no } } }
           $$if value { given $$if it { $$it = } $$value } $$if value2 { given $$if it2 { $$it2 = } $$value2 } $$if value3 { given $$if it3 { $$it3 = } $$value3 }
           $$if body { $$body }
           $$if gives { reply $$gives $$if code { status $$code } }
@@ -207,7 +214,7 @@ pub const ROUTE_WORDS: str = """
       }
     }
 
-    write check as web { check $$field: $$test $$if say { else $$say } }
+    write check as web { check $$field: $$test $$if say { else $$say } $$if code { status $$code } }
     write allow as web { allow $$times per $$span $$if whose { by $$whose } on $$field $$if say { else $$say } }
     write let as web { let $$name = $$value }
     write given as web { given $$if name { $$name = } $$value }
@@ -219,7 +226,7 @@ pub const ROUTE_WORDS: str = """
     write do as web { do $$what }
     write to as web { to $$by $$at $$if value { with $$value } $$if wait { after $$wait } $$headers }
     write log as web { log $$what }
-    write step signin as web { signin $$id }
+    write step signin as web { signin $$id $$if token { as $$token } }
     write signout as web { signout $$if everywhere { everywhere } }
     write reply as web { reply $$value $$if code { status $$code } }
     write created as web { reply $$value status 201 }

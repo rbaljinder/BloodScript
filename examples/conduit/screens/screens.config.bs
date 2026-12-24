@@ -1,0 +1,5 @@
+// Where Conduit's API is. A page asks whatever it came from.
+config { conduit_url: url = "http://localhost:8080/api" }
+
+for web { conduit_url = "/api" }
+for production { conduit_url = "https://conduit.example/api" }

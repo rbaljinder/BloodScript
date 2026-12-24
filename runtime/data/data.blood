@@ -137,8 +137,9 @@ pub fn places(keys: Vec<i64>) -> Map<i64, u64> {
 pub enum Kind { Id, Int, Num, Text, Bool, Day, Time }
 
 /// A column as the model has it. `start` is what one is when nothing is said, spelled in SQL; `to`, the table it points at;
-/// `was`, its name before; and `how`, given `with`, what goes in the rows already there when it is new.
-pub struct Col { name: str, kind: Kind, maybe: bool = false, unique: bool = false, indexed: bool = false, start: str = "", to: str = "", was: str = "", how: str = "", with: Vec<sql.Val> = [] }
+/// `was`, its name before; and `how`, given `with`, what goes in the rows already there when it is new. `goes` when the row is deleted with the one it
+/// points at.
+pub struct Col { name: str, kind: Kind, maybe: bool = false, unique: bool = false, indexed: bool = false, start: str = "", to: str = "", was: str = "", how: str = "", with: Vec<sql.Val> = [], goes: bool = false }
 
 /// `gone` are the columns there were, whose contents are given up.
 /// `alone` has the columns that no two rows have the same in, together.
@@ -168,7 +169,7 @@ priv fn column(c: Col) -> str needs { sql.Db } {
     if c.kind == .Id { return out }
     if !c.maybe { out.push(" NOT NULL") }
     if !c.start.is_empty() { out.push(" DEFAULT ${c.start}") }
-    if !c.to.is_empty() { out.push(" REFERENCES ${quoted(c.to)}(\"id\")") }
+    if !c.to.is_empty() { out.push(" REFERENCES ${quoted(c.to)}(\"id\")${if c.goes { " ON DELETE CASCADE" } else { "" }}") }
     out
 }
 
@@ -268,6 +269,24 @@ priv fn plan(tables: Vec<Table>, gone: Vec<str>) -> Vec<Step> needs { sql.Db } f
     p.all()
 }
 
+/// Has the rows of a table go with what they point at, or no longer, as the model says.
+priv fn follows(mut p: Plan, table: str, c: Col, now: str, col: str) needs { sql.Db } fails { sql.Error, Unfit } {
+    if sql.Db.dialect() is .Postgres {
+        for r in rows("SELECT k.conname::text, k.confdeltype = 'c' FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1] JOIN pg_class t ON t.oid = k.conrelid WHERE k.contype = 'f' AND t.relname = ? AND t.relnamespace = current_schema()::regnamespace AND a.attname = ?", [sql.text(now), sql.text(col)])? {
+            let name: str = sql.FromVal.from_val(r.vals[0])?
+            if sql.FromVal.from_val<bool>(r.vals[1])? == c.goes { continue }
+            p.fresh.push(Step { says: "ALTER TABLE ${quoted(table)} DROP CONSTRAINT ${quoted(name)}, ADD CONSTRAINT ${quoted(name)} FOREIGN KEY (${quoted(c.name)}) REFERENCES ${quoted(c.to)}(\"id\")${if c.goes { " ON DELETE CASCADE" } else { "" }}" })
+        }
+        return
+    }
+    for r in rows("PRAGMA foreign_key_list(${quoted(now)})", [])? {
+        if sql.FromVal.from_val<str>(r.vals[3])? != col { continue }
+        let goes = sql.FromVal.from_val<str>(r.vals[6])? == "CASCADE"
+        // SQLite changes this for no table that is there.
+        if goes != c.goes { fail Unfit { say: "$table.${c.name} ${if c.goes { "goes with what it points at in the model, and stays" } else { "stays when what it points at goes in the model, and goes with it" }} in the database, which SQLite cannot change in a table that is there: make the table anew under another name, or ${if c.goes { "leave `cascade` out and delete those rows first" } else { "say `cascade`" }}" } }
+    }
+}
+
 /// The same for one table that is there, still by the name of `now`.
 priv fn table(mut p: Plan, t: Table, now: str, have: Vec<Has>) needs { sql.Db } fails { sql.Error, Unfit } {
     let known: Vec<str> = []
@@ -297,6 +316,7 @@ priv fn table(mut p: Plan, t: Table, now: str, have: Vec<Has>) needs { sql.Db } 
         let want = if c.kind == .Id { Kind.Int } else { c.kind }
         if there != .Some(want) && !(want == .Bool && there == .Some(.Int)) { fail Unfit { say: "$at is ${std.text.ascii_lower_str(is_.ty)} in the database, and the model says ${std.text.ascii_lower_str(spelled(want))}: give the new one another name, worked out `from` this one" } }
         if c.kind == .Id { continue }
+        if !c.to.is_empty() { follows(mut p, t.name, c, now, is_.name)? }
         if is_.full && c.maybe { p.fresh.push(Step { says: "ALTER TABLE ${quoted(t.name)} ALTER COLUMN ${quoted(c.name)} DROP NOT NULL" }) }
         if !is_.full && !c.maybe {
             let none: i64 = one("SELECT count(*) FROM ${quoted(now)} WHERE ${quoted(is_.name)} IS NULL", [])?

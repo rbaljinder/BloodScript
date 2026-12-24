@@ -13,7 +13,7 @@ test('an order goes from open to shipped', async () => {
     const { status, text } = await ask(method, `/v1${path}`, body);
     return [status, text ? JSON.parse(text) : text];
   };
-  const no = (field, say) => [422, { error: say, wrong: { [field]: say } }];
+  const no = (field, say) => [422, { errors: { [field]: [say] } }];
   const signIn = (email) => ask('POST', '/sign-in', { email, password: 'correct horse' });
   const notes = () => files(join(app, 'receipts')).map((f) => readFileSync(join(app, 'receipts', f), 'utf8'));
   try {
@@ -28,8 +28,7 @@ test('an order goes from open to shipped', async () => {
     assert.deepEqual(await call('POST', '/products', { sku: 'desk', name: 'Again', price: 0 }), [
       422,
       {
-        error: 'There is a product with that number.',
-        wrong: { sku: 'There is a product with that number.', price: 'A price is in cents, from 1.' },
+        errors: { sku: ['There is a product with that number.'], price: ['A price is in cents, from 1.'] },
       },
     ]);
     // One body with many in it, or nothing of it.
@@ -65,7 +64,7 @@ test('an order goes from open to shipped', async () => {
     assert.equal((await call('POST', '/orders', { ship_to: '12 Mill Lane, York' }))[1].id, 1);
     assert.deepEqual(await call('POST', '/orders/1/pay', { card: 'tok_1' }), no('id', 'There is nothing to pay.'));
     await call('POST', '/orders/1/lines', { sku: 'lamp', count: 2 });
-    assert.match((await call('POST', '/orders/1/lines', { sku: 'sofa', count: 1 }))[1].wrong.sku, /^There is no such product\./);
+    assert.match((await call('POST', '/orders/1/lines', { sku: 'sofa', count: 1 }))[1].errors.sku[0], /^There is no such product\./);
     assert.deepEqual(await call('POST', '/orders/1/lines', { sku: 'desk', count: 9 }), no('count', 'There are 4 left.'));
     const full = await call('POST', '/orders/1/lines', { sku: 'desk', count: 1 });
     assert.deepEqual(full[1].lines[1], { count: 1, cost: 45000, product: { sku: 'desk', name: 'Oak desk' } });
@@ -80,7 +79,7 @@ test('an order goes from open to shipped', async () => {
     const due = ((4 * 45000 + 2 * 4900) * 9) / 10;
     // Until the bank has answered it is not paid, and nobody is told that it is.
     assert.deepEqual(await call('GET', '/orders?state=paying'), [200, [{ id: 1, state: 'paying', total: due }]]);
-    assert.match((await call('POST', '/orders/1/lines', { sku: 'lamp', count: 1 }))[1].wrong.id, /^This order is paying\./);
+    assert.match((await call('POST', '/orders/1/lines', { sku: 'lamp', count: 1 }))[1].errors.id[0], /^This order is paying\./);
     assert.deepEqual([notes(), (await call('POST', '/orders/1/ship'))[1]], [[], []]);
     const late = await ask('POST', '/v1/orders/1/pay', { card: 'tok_1' });
     assert.deepEqual([late.status, late.again], [429, '3600']);
@@ -109,12 +108,12 @@ test('an order goes from open to shipped', async () => {
     const till = (word) => ask('GET', '/v1/waiting', undefined, { cookie: '', authorization: `Bearer ${word}` });
     assert.equal((await till(key)).status, 200);
     const stranger = await till(`${key.slice(0, -1)}${key.endsWith('0') ? 1 : 0}`);
-    assert.deepEqual([stranger.status, JSON.parse(stranger.text)], [401, { error: 'Sign in first.' }]);
+    assert.deepEqual([stranger.status, JSON.parse(stranger.text)], [401, { errors: { token: ['Sign in first.'] } }]);
     // A key that opens nothing is not saved by the session beside it.
     assert.equal((await ask('GET', '/v1/waiting', undefined, { authorization: 'Bearer nothing' })).status, 401);
     assert.deepEqual(await call('GET', '/keys'), [200, [{ id: 1, name: 'the till' }]]);
     // What is not here is said as data too.
-    assert.deepEqual(await call('GET', '/orders/99'), [404, { error: 'There is nothing here.' }]);
+    assert.deepEqual(await call('GET', '/orders/99'), [404, { errors: { request: ['There is nothing here.'] } }]);
 
     // Somebody else, whose orders and keys are their own.
     const eve = { email: 'eve@x', name: 'Eve', password: 'correct horse' };

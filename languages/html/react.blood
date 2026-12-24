@@ -71,6 +71,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
             if name == "min" || name == "max" { return "((a, b) => (a ${if name == "min" { "<" } else { ">" }} b ? a : b))(${args[0]}, ${args[1]})" }
             if name == "len" && p.c.is_text(p.c.ty[p.c.tree.ids[first]]) { return "Array.from(${args[0]}).length" }
             if name == "trim" { return "${args[0]}.replace(/^[ \\t\\r\\n]+|[ \\t\\r\\n]+$$/g, '')" }
+            if name == "split" { return "((s, by) => (by ? s.split(by) : [s]).map((x) => x.replace(/^[ \\t\\r\\n]+|[ \\t\\r\\n]+$$/g, '')).filter(Boolean))(${args[0]}, ${args[1]})" }
             if name == "lower" { return "Array.from(${args[0]}, (c) => Array.from(c.toLowerCase())[0]).join('')" }
             if name == "upper" { return "Array.from(${args[0]}, (c) => Array.from(c.toUpperCase()).length === 1 ? c.toUpperCase() : c).join('')" }
             if name == "fixed" { return "(${args[0]}).toFixed(${args[1]})" }

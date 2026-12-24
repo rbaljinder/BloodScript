@@ -108,6 +108,7 @@ fn Read.setting(mut r: Read, n: u64) fails { bs.Problem } {
     r.c.plain_name(name, s.a, true)?
     if name.contains("-") || name.contains(".") || name != std.text.ascii_lower_str(name.clone()) { fail bs.code.wrong(s.a, "a setting is in small letters, with `_` between its words: `bank_key` is `BANK_KEY` where the app runs") }
     if name == "env" { fail bs.code.wrong(s.a, "`env` is there already: `config.env` is where the app runs, as `APP_ENV` says it") }
+    if bs.code.listed(" home path user shell pwd lang term tmpdir hostname logname editor mail oldpwd shlvl ", name) { fail bs.code.wrong(s.a, "`${std.text.ascii_upper_str(name.clone())}` is set on most machines already, to what that is there, so the app would be told that: by another name, `site_$name`") }
     if r.all.any({ x => x.name == name }) { fail bs.code.wrong(s.a, "`$name` is already here") }
     let .Type(t) = r.c.slot(n, 0) else { return }
     let (ty, url) = r.type_of(t)?

@@ -45,7 +45,7 @@ const WORDS: str = """
     call do = name:name [params:params] ["->" result:type] from by:name path:text
 
     // What such a file says of itself, which is written out from its routes and never by hand.
-    top answers = by:name path:text params:params ["->" result:type] of file:text
+    top answers = by:name path:text params:params ["->" result:type] of file:text [in under:name]
 
     // What is loaded, and asked for again whenever what it is asked by is another, or something was changed there. It is a value
     // in the state, empty until it is there: `load bikes = find(search)`.

@@ -285,6 +285,18 @@ try {
   };
   put('unasked', `${swap('api.ui.bs', '"/orders"', '"/order"')}\n\n${swap('bike.ui.bs', 'bike.price', 'bike.cost')}\n`);
 
+  // Conduit. Its picture, `public/conduit.png`, is of its own `--picture` too.
+  const conduit = (name, sample, start, end) => {
+    const all = read(join(ROOT, 'examples/conduit/api', name)).split('\n');
+    const a = all.findIndex((x) => x.trim().startsWith(start));
+    const b = all.findIndex((x, i) => i > a && x === end);
+    if (a < 0 || b < a) throw new Error(`${name} has no ${start}`);
+    const indent = all[a].search(/\S/);
+    put(sample, `${a + 1}\n${all.slice(a, b + 1).map((x) => x.slice(indent)).join('\n')}\n`);
+  };
+  conduit('people.route.bs', 'login', 'post "/users/login"', '  }');
+  conduit('articles.model.bs', 'listed', 'query articles(', '}');
+
   // What `bench/api.mjs` measured last, ours beside Node's.
   const took = JSON.parse(read(join(ROOT, 'bench/result.json')));
   // Rounded up, since it is what they waited at most.

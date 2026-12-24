@@ -181,7 +181,7 @@ test('tickets', async (t) => {
         const were = [await left(), await get('/cafe/orders')];
         assert.deepEqual(were, [[2, 19], 5]);
         const none = await ask('POST', '/cafe/orders', { cafe: cafes[1], bits: bits([pot, 1], [tea, 1], [tea, 2]) });
-        assert.deepEqual([none.status, none.json.wrong], [422, { bits: 'Not all of that is left.' }]);
+        assert.deepEqual([none.status, none.json.errors], [422, { bits: ['Not all of that is left.'] }]);
         await put('/sold', { cafe: cafes[1], bits: bits([pot, 1], [tea, 9], [pot, 1]) }, 404);
         assert.deepEqual([await left(), await get('/cafe/orders')], were);
         assert.equal(await put('/drops', { order: 5, goods: 99 }), false);
@@ -247,11 +247,11 @@ test('tickets', async (t) => {
         // A change that is a check.
         const admit = async (code) => {
           const x = await ask('POST', '/v1/admit', { code });
-          return [x.status, x.json.wrong ?? x.json];
+          return [x.status, x.json.errors ?? x.json];
         };
-        assert.deepEqual(await admit('ab'), [422, { code: 'That is no code.' }]);
+        assert.deepEqual(await admit('ab'), [422, { code: ['That is no code.'] }]);
         assert.deepEqual(await admit('abc'), [200, 'in']);
-        assert.deepEqual(await admit('abc'), [422, { code: 'Used already.' }]);
+        assert.deepEqual(await admit('abc'), [422, { code: ['Used already.'] }]);
       } finally {
         await stop();
         if (kind === 'Postgres') psql(`drop database ${name}`);

@@ -1,0 +1,49 @@
+// Conduit, as people use it: a window of its own, or a canvas on a page.
+import "read.ui.bs"
+import "write.ui.bs"
+import "people.ui.bs"
+
+theme look="lumen" palette="fern"
+
+app "Conduit" about="A place to share your knowledge" width=1240 height=860 {
+  page reading "Read" icon=book_open { Library }
+  page keeping "Kept" icon=bookmark_simple { Kept }
+  page writing "Write" icon=pencil_simple { Desk }
+  page telling_page "News" icon=bell count="{news?.unseen ?? 0}" { if token { Lately } else { SignIn } }
+  page desk_page "Desk" icon=gavel { if me?.staff { Cases } else { empty_state "For those who look after Conduit" icon=gavel } }
+  page me_page "You" icon=user_circle { Me }
+
+  dialog "This should not be here" telling {
+    text_area "Why?" why rows=3
+  } foot {
+    button "Tell them" primary disabled=(trim(why) == "" || sending) {
+      if slug { send report(slug, why) { telling = false  why = ""  toast "Somebody will look at it" good } }
+    }
+  }
+  drawer "What becomes of it" looking_back {
+    eyebrow "What it was before"
+    loaded before { each p in before by p.id {
+      row {
+        col { text p.title  text format(p.at, "D MMMM YYYY, HH:mm") muted sm }
+        space
+        button "Have it back" outline sm disabled=sending { send go_back(looking_back, p.id) { looking_back = none  toast "It is as it was" good } }
+      }
+    } else { text "It was never changed." muted } }
+  } foot {
+    button "Change it" outline disabled=!in_hand { do change_it }
+    button "Take it off" danger { leaving = looking_back }
+    button "Back to a draft" outline disabled=sending { send withdraw(looking_back) { looking_back = none } }
+    button "Publish it" primary disabled=sending { send publish(looking_back, none) { looking_back = none  toast "It is out" good } }
+  }
+  confirm "Really? All that was said of it goes too." leaving danger ok="Take it off" {
+    send discard(leaving) { looking_back = none  toast "Gone" good }
+  }
+}
+
+load keeping_these = kept(50, 0) where token
+
+view Kept {
+  if !token { SignIn } else { loaded keeping_these {
+    each a in keeping_these by a.slug { Entry a=a } else { empty_state "Nothing kept" said="Keep an article, and it is here." icon=bookmark_simple }
+  } }
+}

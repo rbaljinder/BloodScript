@@ -26,7 +26,11 @@ fn Ui.paged(mut u: Ui, app: u64, state: Vec<bs.code.Local>) fails { bs.Problem }
     for i in 0..count {
         let n = u.c.tree.ids[first + i]
         let w = u.c.word(n)
-        if w != "page" && w != "group" && !is_over(w) { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "an app with pages has all that is drawn in one of them: beside a `page` stand a `group` of them, a `dialog`, a `drawer` or a `confirm`") }
+        if w == "page" || w == "group" || is_over(w) { continue }
+        let at = u.c.tree.nodes[n].word.a
+        let meant = bs.near(w, ["page", "group", "dialog", "drawer", "confirm"])
+        if !meant.is_empty() && !u.c.lang.rules.any({ r => r.word == w }) { fail bs.code.wrong(at, "`$w` is not a word here$meant") }
+        fail bs.code.wrong(at, "an app with pages has all that is drawn in one of them: beside a `page` stand a `group` of them, a `dialog`, a `drawer` or a `confirm`")
     }
     u.more.push(("page_", "str", bs.code.text_literal(u.pages[0].name)))
     u.more.push(("shell_", "rakt.ShellState", "rakt.ShellState {}"))

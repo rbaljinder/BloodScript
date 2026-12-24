@@ -17,6 +17,10 @@ fn steps(older: str) needs { sql.Db, std.sys.Stdio } fails { sql.Error } {
         show("added", "${people.model.Person.get(one)? is .Some(_)} ${std.text.join(["${p.years}" for p in people.model.all()?], " ")}")
         let twice = try { people.model.Person.add(people.model.NewPerson { full: "Again", mail: "new@x" })? } catch { _ => -1i64 }
         show("twice", "$twice")
+        people.model.send(one, "bread")?
+        let had = people.model.errands()?
+        people.model.leave(one)?
+        show("gone", "$had ${people.model.errands()?}")
     } catch {
         bs.data.Unfit { say } => {
             let had: i64 = bs.data.one("SELECT count(*) FROM \"customer\" WHERE \"first\" IS NOT NULL", [])?

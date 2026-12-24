@@ -1,0 +1,86 @@
+/// What is worked out of what somebody has written. Functions of Blood, which the routes call by name.
+namespace writing
+
+/// An address made of a title: `How to train your dragon?` is at `how-to-train-your-dragon`.
+pub fn slug(title: str) -> str {
+    // An apostrophe is no gap between words.
+    let said = std.text.ascii_lower_str(title).replace("'", "").replace("’", "")
+    let words: Vec<str> = []
+    let from = 0u64
+    for i in 0..said.len() + 1 {
+        if i < said.len() && letter(said.byte(i)) { continue }
+        if i > from { words.push(said[from..i].clone()) }
+        from = i + 1
+    }
+    if words.is_empty() { "article" } else { std.text.join(words, "-") }
+}
+
+/// A letter or a figure. What is not plain English is several bytes, all of them over 127, and stays as it is.
+fn letter(b: u8) -> bool { b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b > 127 }
+
+/// Tags as they are kept: each once, in the order they came, and none that says nothing.
+pub fn tidy(tags: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for t in tags {
+        let said = t.trim().clone()
+        if !said.is_empty() && !out.contains(said) { out.push(said) }
+    }
+    out
+}
+
+/// How long reading takes, at two hundred words a minute, and never less than one.
+pub fn minutes(body: str) -> i64 {
+    let words = 0i64
+    let inside = false
+    for c in body.chars() {
+        let space = c == ' ' || c == '\n' || c == '\t' || c == '\r'
+        if !space && !inside { words += 1 }
+        inside = !space
+    }
+    (words + 199) / 200 + if words == 0 { 1 } else { 0 }
+}
+
+/// A text as people write it, in parts to be drawn one under another: `# ` starts a heading, `> ` a quote, `- ` one of a
+/// list, and three backticks stand around code. Marks inside a line stay as they are.
+pub fn blocks(body: str) -> Vec<public.page.Block> {
+    let out: Vec<public.page.Block> = []
+    let kept: Vec<str> = []
+    let code = false
+    for line in body.split("\n") {
+        if line.starts_with("```") {
+            finish(mut out, mut kept, code)
+            code = !code
+            continue
+        }
+        if code { kept.push(line.clone()); continue }
+        let said = line.trim().clone()
+        if said.is_empty() { finish(mut out, mut kept, false); continue }
+        let mark = marked(said)
+        if mark.0.is_empty() { kept.push(mark.1) } else {
+            finish(mut out, mut kept, false)
+            out.push(public.page.Block { kind: mark.0, text: mark.1 })
+        }
+    }
+    finish(mut out, mut kept, code)
+    out
+}
+
+/// What a line starts with, and what is said after it.
+fn marked(said: str) -> (str, str) {
+    let kind = if said.starts_with("#") { "heading" } else if said.starts_with("> ") { "quote" } else if said.starts_with("- ") || said.starts_with("* ") { "item" } else { "" }
+    let from = if kind.is_empty() { 0u64 } else { 1u64 }
+    while kind == "heading" && from < said.len() && said.byte(from) == '#' { from += 1 }
+    (kind, said[from..said.len()].trim().clone())
+}
+
+fn finish(mut out: Vec<public.page.Block>, mut kept: Vec<str>, code: bool) {
+    if kept.is_empty() { return }
+    out.push(public.page.Block { kind: if code { "code" } else { "text" }, text: std.text.join(kept, if code { "\n" } else { " " }) })
+    kept.clear()
+}
+
+/// Whether this may be somebody's address: a name, one `@`, and where it is, `ada@example.com`.
+pub fn address(said: str) -> bool {
+    let parts: Vec<str> = said.split("@")
+    parts.len() == 2 && !parts[0].is_empty() && !said.contains(" ") && said.len() < 255 && !parts[1].starts_with(".") && !parts[1].ends_with(".") && parts[1].contains(".")
+}

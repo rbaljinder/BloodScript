@@ -1,0 +1,79 @@
+// Writing: what is out, what is not yet, and what each of it was before.
+import "api.ui.bs"
+
+state {
+  editing: text?
+  title: text = ""
+  about: text = ""
+  words: text = ""
+  labels: text = ""
+  out_on: day?
+  leaving: text?
+  looking_back: text?
+}
+
+load written = works(none) where token
+load figures = numbers() where token
+load in_hand = opened(looking_back) where looking_back
+load before = history(looking_back) where looking_back
+
+on change_it {
+  if in_hand {
+    editing = in_hand.article.slug
+    title = in_hand.article.title
+    about = in_hand.article.description
+    words = in_hand.article.body
+    labels = join(in_hand.article.tagList, ", ")
+    looking_back = none
+  }
+}
+on start { editing = none  title = ""  about = ""  words = ""  labels = ""  out_on = none }
+
+fn tone_of(state: State) -> Tone = state == "published" ? "good" : state == "hidden" ? "critical" : state == "due" ? "info" : "neutral"
+type Tone = "good" | "critical" | "info" | "neutral"
+
+view Desk {
+  if !token { empty_state "Sign in to write" icon=pencil_simple } else {
+    row align=start gap=lg {
+      col grow { Editor }
+      col width=520 { Works  Figures }
+    }
+  }
+}
+
+view Editor {
+  card (editing ? "Change it" : "Something new") { form {
+    text_field "Title" title required
+    text_field "What it is about" about
+    text_area "The article" words rows=14 hint="# a heading, > a quote, - one of a list, ``` around code"
+    text_field "Tags" labels placeholder="bees, farming"
+    if !editing { field "Comes out by itself, at 8 in the morning" { date_picker "Comes out by itself, at 8 in the morning" out_on clearable framed } }
+    form_actions {
+      button "Start over" ghost { do start }
+      button "Save" primary disabled=(trim(title) == "" || sending) {
+        if editing { send rewrite(editing, title, about, words, split(labels, ",")) { toast "Saved" good  do start } }
+        else { send draft(title, about, words, split(labels, ","), out_on ? out_on + 8h : none) { toast "Saved as a draft" good  do start } }
+      }
+    }
+  } }
+}
+
+view Works {
+  loaded written {
+    table "What I wrote" each w in written by w.slug {
+      column "Title" = w.title sortable
+      column "State" = w.state badge tone=tone_of(w.state)
+      column "Likes" = w.favorites sortable
+      column "Comments" = w.comments sortable
+      open { looking_back = w.slug }
+      none "Nothing yet" said="What you write is a draft until you say so."
+    }
+  }
+}
+
+view Figures {
+  loaded figures {
+    row { stat_card "Followers" figures.followers  stat_card "Likes this year" sum(figures.months.favorites) }
+    if count(figures.months) > 1 { line_chart "Likes" each m in figures.months at format(m.month, "MMM") height=160 { series "Likes" = m.favorites } }
+  }
+}

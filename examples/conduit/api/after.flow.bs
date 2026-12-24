@@ -1,0 +1,39 @@
+// What happens by itself, after somebody has done something or by the clock.
+import "people.model.bs"
+import "articles.model.bs"
+import "talk.model.bs"
+import "said.rules.bs"
+import "outside.resource.bs"
+
+type Followed { who: int  whom: int }
+type Liked { article: int  author: int  who: int }
+
+flow told_of_follow from topic "followed" as it: Followed -> do tell(it.whom, it.who, "follow", none)
+flow told_of_like from topic "liked" as it: Liked -> given it.author != it.who -> do tell(it.author, it.who, "favorite", it.article)
+flow told_of_comment from topic "commented" as id: int -> do tell_of_comment(id)
+
+flow told_of_article from topic "published" as id: int
+  -> given it = as_it_is(id)
+  -> do tell_followers(id, it.author.id)
+
+// What was written for later comes out.
+flow come_out every 1m
+  -> each it in come_due() {
+    if do publish(it.id, none) { to topic "published" with it.id }
+  }
+
+flow look_at from topic "reported" as id: int
+  -> given it = extra(id, none)
+  -> given hides(reports(id), 0)
+  -> do hide(id)
+
+// On Mondays, what those whom one follows wrote in the last week.
+flow weekly every monday at 7:00
+  -> each p in wants_letters() { to queue "letters" with p.id }
+
+flow letters from queue "letters" as who: int retry 5 after 10m
+  -> given p = person(who)
+  -> let all = written_for(who, now() - 7d)
+  -> given len(all) > 0
+  -> do letter(p.email, "What you follow, this week", all.title)
+  failed -> to files "letters-not-sent" with who

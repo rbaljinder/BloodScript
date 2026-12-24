@@ -96,7 +96,7 @@ test('what cannot be asked is refused', async () => {
       headers: { 'content-type': 'application/json' },
     });
     assert.equal(r.status, 422);
-    return Object.entries((await r.json()).wrong);
+    return Object.entries((await r.json()).errors).map(([name, says]) => [name, ...says]);
   };
   assert.deepEqual(
     (await refused({ name: 'x', total: 'much' })).map(([name, why]) => `${name}: ${why}`),

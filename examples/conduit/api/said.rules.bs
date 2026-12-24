@@ -1,0 +1,17 @@
+// What is decided about what people write and say.
+
+// Enough people saying that something should not be here takes it away until somebody has looked at it.
+rules hides(reports: int, favorites: int) -> bool {
+  when reports < 3               then false because "Fewer than three have said so."
+  when favorites > reports * 10  then false because "Many more like it."
+  otherwise true
+}
+
+rules may_come_out(due: time?, now: time) -> bool {
+  when !due            then true
+  when due < now       then false because "is in the past"
+  when due > now + 366d then false because "is more than a year away"
+  otherwise true
+}
+
+fn unless_empty(x: text?) -> text? = x == "" ? none : x

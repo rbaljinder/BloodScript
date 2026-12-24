@@ -15,6 +15,8 @@ pub struct Ask {
     pub no: i64 = 0
     pub wait_ms: i64 = 0
     pub may_miss: bool = false
+    /// The name that all of the body stands under, if it does.
+    pub under: str = ""
     many: bool = false
     nowhere: bool = false
 }
@@ -67,8 +69,28 @@ fn silent(of: str) -> str { "$of does not answer." }
 /// Whether an API answered at all, be it that it refused.
 pub fn heard(a: Ask, got: Result<str, str>) -> bool { !(got is .Err(why) && why == silent(a.of)) }
 
-@derive(std.Json)
-struct Refusal { error: str = "" }
+/// What an API says is wrong, in its own words. One of ours says it by name, `{"errors": {"email": ["is taken"]}}`, and most
+/// others in one text.
+fn refusal(said: str) -> str {
+    let .Ok(all) = try std.json.Value.parse(said) else { return "" }
+    for name in ["error", "message"] { if (try all.get(name)) is .Ok(x) && x.as_str() is .Some(why) { return why } }
+    if (try all.get("errors")) is .Ok(x) && x is .Object { keys, .. } && keys.len() > 0 {
+        let why = (try { x.get(keys[0])?.at(0)? }).ok()
+        if why is .Some(w) && w.as_str() is .Some(text) {
+            // `can't be blank` goes on from the name.
+            let name = keys[0].replace("_", " ")
+            if name.is_empty() || text.is_empty() || text.byte(0) < 'a' || text.byte(0) > 'z' { return text }
+            return "${std.text.ascii_upper_str(name[0..1].clone())}${name[1..name.len()].clone()} $text"
+        }
+    }
+    ""
+}
+
+/// The body as it is sent.
+fn Ask.whole(a: Ask) -> str {
+    let said = if a.body.is_empty() { "{}" } else { "${a.body}}" }
+    if a.under.is_empty() { said } else { "{${std.json.encode(a.under)}:$said}" }
+}
 
 /// Asks, and waits for the answer: this is done beside the window, or in the worker of a page.
 pub fn work(a: Ask) -> Result<str, str> needs { http.Call } {
@@ -83,7 +105,7 @@ pub fn work(a: Ask) -> Result<str, str> needs { http.Call } {
     let ready = try {
         r = r.with_header("Accept", "application/json")?
         if !a.secret.is_empty() { r = r.with_bearer(a.secret)? }
-        if a.by != "GET" { r = r.with_json_body(if a.body.is_empty() { "{}" } else { "${a.body}}" }) }
+        if a.by != "GET" { r = r.with_json_body(a.whole()) }
         r
     } catch { _ => return .Err("${a.of} cannot be asked with that key.") }
     let got = http.Call.execute(ready) catch { _ => return .Err(silent(a.of)) }
@@ -91,7 +113,7 @@ pub fn work(a: Ask) -> Result<str, str> needs { http.Call } {
     if got.status == 404 && a.may_miss { return .Ok("null") }
     if got.is_ok() { return .Ok(if said.is_empty() { "null" } else { said.clone() }) }
     // An API that says why is let to say it itself.
-    let why = try { std.json.decode<Refusal>(said)?.error.clone() } catch { _ => "" }
+    let why = refusal(said)
     .Err(if why.is_empty() { "${a.of} answered ${got.status}." } else { why })
 }
 

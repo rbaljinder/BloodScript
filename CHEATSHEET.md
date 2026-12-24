@@ -348,7 +348,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 
 | | |
 |---|---|
-| texts and lists | `len(x)` `has(whole, part)` `starts(x, "a")` `trim(x)` `lower(x)` `upper(x)` `join(all.name, ", ")` `first(all)`. `all.name` is a list too, of what each has: `do told(all.name)` |
+| texts and lists | `len(x)` `has(whole, part)` `starts(x, "a")` `trim(x)` `lower(x)` `upper(x)` `join(all.name, ", ")` `split("a, b", ",")` `first(all)`. `all.name` is a list too, of what each has: `do told(all.name)` |
 | numbers | `7 / 2` is 3.5, and `7 % 2` is 1. `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
 | of a table | a query may end in `count`, `sum cost`, `avg cost`, `max cost` or `min cost`; the last three are `-> number?` or `-> int?`, as there may be no row. What is missing adds nothing to a `sum`, `max`, `min` or `avg`, wherever it stands; and what `where` asks for is there: `sum(days(made, done) where done)` |
 | of a list | `count(all where paid)` `sum(all.cost where paid)`, and `max(all.cost)` `min(all.cost)` `avg(all.cost)`, which may be missing: `max(all.cost) ?? 0`. The names after `where` are those of each, and in a query it knows nothing else but what is passed in: no `let`, and no column of the row that asks. A query asks the same of the rows that point at its own: `let best = max(games.left where won)` |
@@ -391,6 +391,11 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | several `.ui.bs` files | one has the `app`, and imports the others: their `state`, `load`s and views are there as its own |
 | a value a page needs twice | `page "/year" "A year" (of: int?) for me.staff { let y = of ?? year(today()) } -> Year y=y months=months(y)`. A `form` has that too, and what it finds is there for the page and for the checks: `form … { let cost = price(size) } -> Ask cost=cost { check … }` |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
+| an API as others wrote it down | `api "/api" from anywhere for me else "is missing" { post "/users" (email: text = "", tags: [text] = []) in user for anyone { … } }`: `in user` when it all stands in `{"user": {…}}`, `from anywhere` when pages of other sites ask, and what whoever has not signed in is told. `signin id as token` answers with one instead of a cookie, `token()` is the one that was sent, and `sent.email` whether that was sent at all |
+| a status of its own | `check email: !by_email(email) else "is taken" status 409`, from 400 to 499; with one, a `check` may be about any name |
+| what goes with something | `table Comment { article: Article cascade }`: deleting the article deletes it. Without that word the article cannot be deleted |
+| the names of its tags | `let tags = tags.name`, a `[text]`; and `let author.following = …` for a column of what `author` is answered with |
+| how many in all, beside a page of them | a query with a `limit`, `articles(tag, limit)`, has `articles_count(tag)` by itself |
 | in larger apps | in a flow `-> gather until 20 or 1d as ids`, many messages as one list, and `-> once by it.id for 90d`, for what may arrive twice; `resource orders of Full { … }` answers with rows of the type `Full`, and `serve orders at "/orders"` in an `api` is each of its calls as a route; `use … needs "post.Mailer"`, Blood that `main.blood` provides |
 | several `.config.bs` files | one for each app that stands in the folder, as the server and its screens; each imports its own |
 | `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |

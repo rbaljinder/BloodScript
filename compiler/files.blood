@@ -358,6 +358,13 @@ fn told_to(all: Vec<Dsl>, word: str, lang: Language, tree: Tree, by: str, at: Op
         // What a file is written as may be of several languages, and any of them answers.
         let parts: Vec<bs.code.Brought> = [got.clone()]
         for x in got.also { parts.push(x.clone()) }
+        // An app may have its routes in several files, and one that imports the others answers for all of them.
+        for i in 0..other.done.len() {
+            if (read is .Ok(k)) && i == k { continue }
+            let one = other.done[i].clone()
+            if one.kind == got.kind { parts.push(one.clone()) }
+            for x in one.also { parts.push(x.clone()) }
+        }
         let told = ""
         let answers = false
         for x in parts {

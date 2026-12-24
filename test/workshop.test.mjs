@@ -68,13 +68,13 @@ test('a repair goes from booked to billed', async () => {
     // A program adds a part and reads it back: made, refused, missing, and done with nothing to say.
     assert.deepEqual(await api('POST', '/parts', { sku: 'pad', name: 'Brake pad', price: 1250 }), [201, 1]);
     const [status, why] = await api('POST', '/parts', { sku: 'pad', name: 'Again', price: 0 });
-    assert.deepEqual([status, why.wrong], [422, { sku: 'There is a part with that number.', price: 'A price is in cents, from 1.' }]);
+    assert.deepEqual([status, why.errors], [422, { sku: ['There is a part with that number.'], price: ['A price is in cents, from 1.'] }]);
     assert.deepEqual(await api('PATCH', '/parts/pad', { more: 5 }), [200, true]);
     assert.equal((await api('GET', '/parts/pad'))[1].left, 5);
     assert.deepEqual(await api('PATCH', '/parts/nothing', { more: 5 }), [200, false]);
     assert.equal((await api('GET', '/parts/nothing'))[0], 404);
     assert.equal((await api('GET', '/jobs/9'))[0], 404);
-    assert.deepEqual(await api('GET', '/jobs/x'), [400, { error: '`id` is a whole number' }]);
+    assert.deepEqual(await api('GET', '/jobs/x'), [400, { errors: { request: ['`id` is a whole number'] } }]);
     assert.equal(
       (await ask('PATCH', '/api/parts/pad', '{"more":1}', { origin: 'https://elsewhere.example', 'content-type': 'application/json' }))
         .status,

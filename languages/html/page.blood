@@ -73,9 +73,9 @@ pub const PAGE: str = """
     """
 
 /// Elements React draws by rules of their own that a page does not have yet.
-const NOT_YET: str = " html head body title meta link style script base template noscript pre listing plaintext xmp object menuitem annotation-xml "
+const NOT_YET: str = " html head body title meta link style script base template noscript listing plaintext xmp object menuitem annotation-xml "
 /// Every element there is, so a misspelled word is a mistake and not an element of that name.
-const TAGS: str = " a abbr address area article aside audio b bdi bdo blockquote br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr i iframe img input ins kbd label legend li main map mark menu meter nav ol optgroup option output p picture progress q rp rt ruby s samp search section select small source span strong sub summary sup table tbody td textarea tfoot th thead time tr track u ul var video wbr svg circle clipPath defs desc ellipse feBlend feColorMatrix feComposite feDropShadow feFlood feGaussianBlur feMerge feMergeNode feOffset filter foreignObject g image line linearGradient marker mask path pattern polygon polyline radialGradient rect stop switch symbol text textPath tspan "
+const TAGS: str = " a abbr address area article aside audio b bdi bdo blockquote br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr i iframe img input ins kbd label legend li main map mark menu meter nav ol optgroup option output p picture pre progress q rp rt ruby s samp search section select small source span strong sub summary sup table tbody td textarea tfoot th thead time tr track u ul var video wbr svg circle clipPath defs desc ellipse feBlend feColorMatrix feComposite feDropShadow feFlood feGaussianBlur feMerge feMergeNode feOffset filter foreignObject g image line linearGradient marker mask path pattern polygon polyline radialGradient rect stop switch symbol text textPath tspan "
 pub const VOID: str = " area br col embed hr img input param source track wbr "
 
 pub fn is_void(tag: str) -> bool { bs.code.listed(VOID, tag) }
@@ -310,6 +310,11 @@ fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) 
     if tag == "textarea" && !(p.c.slot(n, 1) is .Missing) {
         if p.area(n) is .None { fail bs.code.wrong(at, "a `textarea` holds one text: `textarea { = about }`, or as its `value`") }
         if given.contains("value") { fail bs.code.wrong(at, "what a `textarea` holds is said twice") }
+    }
+    if tag == "pre" {
+        // A browser drops a line's end that stands first in a `pre`, and React puts one there for it. Inside a `code` neither happens.
+        let code = p.c.slot(n, 1) is .Nodes { first: inner, count: 1u64 } && p.c.tree.text(p.c.tree.nodes[p.c.tree.ids[inner]].word) == "code"
+        if !code { fail bs.code.wrong(at, "a `pre` holds one `code`, and that the text: `pre { code { = listing } }`") }
     }
     if tag == "option" {
         let told = false

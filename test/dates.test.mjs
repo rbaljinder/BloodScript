@@ -313,13 +313,13 @@ async function library(app, port, db) {
 
     // What cannot be read is said, of a path, a query and a body alike.
     const day = 'a day, as 2026-12-23';
-    assert.deepEqual(await keep('GET', '/late/soon'), [400, { error: `\`at\` is ${day}` }]);
-    assert.deepEqual(await keep('GET', '/late/2024-02-30'), [400, { error: `\`at\` is ${day}` }]);
-    assert.deepEqual(await keep('GET', '/loans?on=2023-02-29'), [400, { error: `\`on\` is ${day}` }]);
-    assert.deepEqual(await keep('GET', '/loans?since=2024-01-01'), [400, { error: '`since` is a time, as 2026-12-23T16:48Z' }]);
+    assert.deepEqual(await keep('GET', '/late/soon'), [400, { errors: { request: [`\`at\` is ${day}`] } }]);
+    assert.deepEqual(await keep('GET', '/late/2024-02-30'), [400, { errors: { request: [`\`at\` is ${day}`] } }]);
+    assert.deepEqual(await keep('GET', '/loans?on=2023-02-29'), [400, { errors: { request: [`\`on\` is ${day}`] } }]);
+    assert.deepEqual(await keep('GET', '/loans?since=2024-01-01'), [400, { errors: { request: ['`since` is a time, as 2026-12-23T16:48Z'] } }]);
     const [bad, why] = await keep('POST', '/loans', { book: 1, who: 'Ed', until: 20240301 });
     assert.equal(bad, 422);
-    assert.deepEqual(why, { error: 'This is a day, as 2026-12-23.', wrong: { until: 'This is a day, as 2026-12-23.' } });
+    assert.deepEqual(why, { errors: { until: ['This is a day, as 2026-12-23.'] } });
     assert.equal((await keep('POST', '/remind', { loan: 1 }))[0], 422);
 
     // A message has them as they were, to the millisecond.

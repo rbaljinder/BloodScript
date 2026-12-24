@@ -15,6 +15,7 @@ fn tells(x: bs.code.Brought, path: str) -> str {
         let .Nodes { first, count } = c.slot(n, 1) else { continue }
         let line = ""
         let by = ""
+        let under = ""
         for i in 0..count {
             let s = c.tree.ids[first + i]
             if c.word(s) != "from" { continue }
@@ -22,6 +23,7 @@ fn tells(x: bs.code.Brought, path: str) -> str {
             let .Some(at) = written(c, c.exp_slot(s, 1), true) else { continue }
             by = c.tree.text(b)
             let .Some(takes) = t.takes(mut c, s) else { continue }
+            under = if c.slot(s, 3) is .Name(x) { " in ${c.tree.text(x)}" } else { "" }
             line = "answers $by \"$at\" ($takes)"
         }
         if line.is_empty() { continue }
@@ -30,7 +32,7 @@ fn tells(x: bs.code.Brought, path: str) -> str {
             // A page is for a browser, and is no answer to an app.
             .None => if by == "get" { continue },
         }
-        out.push("$line of \"$path\"\n")
+        out.push("$line of \"$path\"$under\n")
     }
     "${t.types}$out"
 }

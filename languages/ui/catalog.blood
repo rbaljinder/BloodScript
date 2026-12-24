@@ -263,7 +263,7 @@ fn Ui.owned(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Prob
     u.c.check(e, scope)?
     if u.spoken(e) { return "bs.ui.spoken(${u.c.value(e, .Lent)})" }
     if u.c.is_text(u.c.ty[e]) { return u.c.value(e, .Kept) }
-    if !u.c.shown(u.c.ty[e]) { fail bs.code.wrong(u.c.tree.exps[e].at.a, "what is drawn is a text or a number, and this is ${u.c.ty_name(u.c.ty[e])}${if u.c.is_maybe(u.c.ty[e]) && u.c.shown(u.c.base(u.c.ty[e])) { ", which may be missing: say what stands there then, `${u.c.path(e)} ?? \"\"`, or draw it in an `if`" } else { "" }}") }
+    if !u.c.shown(u.c.ty[e]) { fail bs.code.wrong(u.c.tree.exps[e].at.a, "what is drawn is a text or a number, and this is ${u.c.ty_name(u.c.ty[e])}${if u.c.is_maybe(u.c.ty[e]) && u.c.shown(u.c.base(u.c.ty[e])) { ", which may be missing: say what stands there then, `${if u.c.path(e).is_empty() { "… " } else { "${u.c.path(e)} " }}?? \"\"`, or draw it in an `if`" } else { "" }}") }
     u.c.as_text(e)
 }
 

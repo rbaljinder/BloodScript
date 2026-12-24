@@ -12,10 +12,17 @@ table Person was Customer {
 
 table Visit { who: Person  at: text  long: number from minutes / 60  drop minutes: int  unique who, at }
 
+// Goes with whom it is for.
+table Errand { who: Person cascade  says: text }
+
 drop Fax
 
 // Longer with its index's name than Postgres keeps.
 table Correspondence { sent_by_the_office_on_behalf_of_whom: text?  answered_by_the_office_on_behalf_of: text? indexed  a_reference_the_office_gave_it_when_it_arrived: text? unique }
+
+change send(who: int, says: text) { add Errand { who  says } }
+change leave(id: int) { delete Person where id == $id }
+query errands() -> int { from Errand  count }
 
 query all() -> [Person] { from Person  sort id }
 query visits() -> [Visit] { from Visit  sort id }

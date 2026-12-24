@@ -1,0 +1,35 @@
+// What anybody sees without the app: for search engines, and for whoever is sent a link.
+import "articles.model.bs"
+
+type Block { kind: "heading" | "text" | "quote" | "code" | "item"  text: text }
+
+component Front(articles: [Card], tag: text?, tags: [Topic]) {
+  header { h1 { a href="/" { "conduit" } }  p { "A place to share your knowledge." } }
+  nav { each t in tags by t.name { a href="/?tag={t.name}" class=(t.name == tag ? "here" : "") { = t.name } " " } }
+  each a in articles by a.slug {
+    article {
+      h2 { a href="/article/{a.slug}" { = a.title } }
+      p { = a.description }
+      Written author=a.author.username on=day(a.createdAt)
+    }
+  } else { p { "Nothing here yet." } }
+}
+
+component Read(article: Full, blocks: [Block], minutes: int) {
+  header { a href="/" { "conduit" } }
+  article {
+    h1 { = article.title }
+    Written author=article.author.username on=day(article.createdAt)
+    p { "{minutes} min read" }
+    each b, i in blocks by i { Part b=b }
+    footer { each t in article.tagList by t { a href="/?tag={t}" { = t } " " } }
+  }
+}
+component Part(b: Block) {
+  if b.kind == "heading" { h2 { = b.text } }
+  else if b.kind == "quote" { blockquote { = b.text } }
+  else if b.kind == "code" { pre { code { = b.text } } }
+  else if b.kind == "item" { p { "• {b.text}" } }
+  else { p { = b.text } }
+}
+component Written(author: text, on: day) { p { small { "{author}, {format(on, "D MMMM YYYY")}" } } }

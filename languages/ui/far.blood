@@ -8,7 +8,7 @@ namespace bs.raktui
 struct Api { name: str, at: str, key: u64, of: str = "", under: Option<str> = .None }
 
 /// One thing it is asked: which function here, of which API, how, and the path as a text and a parameter's place, in turns.
-struct Asks { func: u64, api: u64, by: str, parts: Vec<str>, holes: Vec<u64>, gives: bool }
+struct Asks { func: u64, api: u64, by: str, parts: Vec<str>, holes: Vec<u64>, gives: bool, under: str = "" }
 
 /// What is loaded: the call that asks for it, the condition it is asked under, and its place among `asks`.
 struct Load { name: str, what: u64, when: Option<u64>, ask: u64, empty: str }
@@ -109,7 +109,7 @@ fn Ui.asked(mut u: Ui, n: u64) fails { bs.Problem } {
         if !holes.contains(i) && !is_plain(u.c, params[i].ty) { fail bs.code.wrong(s.a, "`${params[i].name}` goes after a `?`, where there is room for a text, a number or a bool, and it is ${u.c.ty_name(params[i].ty)}") }
     } }
     u.c.add_func(s, bs.code.Func { name, params, result, effect: if reads { .Reaches } else { .Changes }, caller: if reads { "a `load`" } else { "a `send`" }, written: true, quiet: !gives })?
-    u.asks.push(Asks { func: u.c.funcs.len() - 1, api: u.apis.len() - 1, by, parts, holes, gives })
+    u.asks.push(Asks { func: u.c.funcs.len() - 1, api: u.apis.len() - 1, by, parts, holes, gives, under: if says != n && u.c.slot(says, 5) is .Name(x) { u.c.tree.text(x) } else { "" } })
 }
 
 /// The route that answers what the call `n` of the last API asks, by how it is asked and where.
@@ -194,6 +194,7 @@ fn Ui.ask(mut u: Ui, mut out: str, e: u64, k: u64, scope: Vec<bs.code.Local>, pa
     let f = u.c.funcs[one.func].clone()
     for i in 0..count { out.push("${pad}let a${i}_: ${u.c.blood_ty(f.params[i].ty)} = ${u.c.give(u.c.tree.ids[first + i], f.params[i].ty, .Kept)}\n") }
     out.push("${pad}let ask_ = bs.far.Ask { of: \"${api.name}\", base: ${api.at}, by: \"${std.text.ascii_upper_str(one.by.clone())}\"${if u.c.is_maybe(f.result) { ", may_miss: true" } else { "" }} }\n")
+    if !one.under.is_empty() { out.push("${pad}ask_.under = \"${one.under}\"\n") }
     if api.key > 0 {
         u.c.check(api.key, scope)?
         let ty = u.c.ty[api.key]

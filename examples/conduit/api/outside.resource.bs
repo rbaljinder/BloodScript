@@ -1,0 +1,6 @@
+// Who sends the letters.
+import "conduit.config.bs"
+
+source mailer at config.mail_url key config.mail_key
+
+resource letters { do letter(to: text, subject: text, lines: [text])  from mailer.post "/letters" }

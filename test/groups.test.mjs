@@ -57,8 +57,8 @@ async function billed(app, port, db) {
     ])
       await ask('POST', '/bills', { code: who, amount, sent, paid, hours });
     // What the second check goes by is what the first found, and a wrong first is all that is said.
-    assert.deepEqual((await ask('POST', '/bills', { code: 'none', amount: -1, sent: '2025-01-01' })).wrong, { code: 'Nobody has this code.' });
-    assert.deepEqual((await ask('POST', '/bills', { code: ada, amount: -1, sent: '2025-01-01' })).wrong, { amount: 'More than nothing.' });
+    assert.deepEqual((await ask('POST', '/bills', { code: 'none', amount: -1, sent: '2025-01-01' })).errors, { code: ['Nobody has this code.'] });
+    assert.deepEqual((await ask('POST', '/bills', { code: ada, amount: -1, sent: '2025-01-01' })).errors, { amount: ['More than nothing.'] });
 
     assert.deepEqual(await get('/takings/2025'), [
       { month: '2025-01', total: 150.5, hours: 3, bills: 2, mean: 75.25, first: '2025-01-02', last: '2025-01-31' },
@@ -89,7 +89,7 @@ async function billed(app, port, db) {
       { name: 'Bo', took: -3, each: 36.25, worked: 5, all: -6 },
     ]);
     assert.equal(await get('/average?least=50'), 220.5 / 3);
-    assert.equal((await get('/average?least=1000')).error, 'There is nothing here.');
+    assert.deepEqual((await get('/average?least=1000')).errors, { request: ['There is nothing here.'] });
     assert.deepEqual((await get('/means')).filter((x) => x.name.length < 3 || x.name === 'Ada'), [
       { name: 'Ada', mean: 195.5 / 3, large: 3 },
       { name: 'Bo', mean: 36.25, large: 9 },

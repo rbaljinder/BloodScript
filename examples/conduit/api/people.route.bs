@@ -1,0 +1,72 @@
+// Who one is, and whom one follows.
+import "conduit.config.bs"
+import "who.route.bs"
+import "people.model.bs"
+import "said.rules.bs"
+import "after.flow.bs"
+
+use address(said: text) -> bool from "writing.address"
+
+type User { email: text  token: text  username: text  bio: text?  image: text? }
+type Signed { user: User }
+type Seen { profile: Profile }
+
+fn user(p: Person, token: text) -> Signed = Signed { user = User { email = p.email  token  username = p.username  bio = p.bio  image = p.image } }
+
+api "/api" from anywhere for me else "is missing" {
+  post "/users" (username: text = "", email: text = "", password: text = "") in user for anyone {
+    allow 20 per 1h by email on email
+    check username: username != "" else "can't be blank"
+    check username: !by_name(username) else "has already been taken" status 409
+    check email: email != "" else "can't be blank"
+    check email: address(email) else "is invalid"
+    check email: email_taken(email) == 0 else "has already been taken" status 409
+    check password: password != "" else "can't be blank"
+    check password: len(password) > 7 else "is too short (minimum is 8 characters)"
+    let id = do join(username, email, secret(password))
+    given it = person(id)
+    signin id as token
+    created user(it, token)
+  }
+
+  post "/users/login" (email: text = "", password: text = "") in user for anyone {
+    allow 20 per 10m by email on email
+    check email: email != "" else "can't be blank"
+    check email: address(email) else "is invalid"
+    check password: password != "" else "can't be blank"
+    let it = by_email(email)
+    check credentials: matches(password, it?.secret) else "invalid" status 401
+    given it
+    signin it.id as token
+    reply user(it, token)
+  }
+
+  get "/user" -> user(me, token() ?? "")
+
+  // What is not sent stays as it is, and what is sent empty is taken away.
+  put "/user" (email: text?, username: text?, password: text?, bio: text?, image: text?) in user {
+    let mail = sent.email ? email ?? "" : me.email
+    let name = sent.username ? username ?? "" : me.username
+    check email: mail != "" else "can't be blank"
+    check email: address(mail) else "is invalid"
+    check email: mail == me.email || email_taken(mail) == 0 else "has already been taken" status 409
+    check username: name != "" else "can't be blank"
+    check username: name == me.username || !by_name(name) else "has already been taken" status 409
+    check password: !sent.password || (password ?? "") != "" else "can't be blank"
+    check password: len(password ?? "enough of it") > 7 else "is too short (minimum is 8 characters)"
+    do edit(me.id, name, mail, sent.bio ? unless_empty(bio) : me.bio, sent.image ? unless_empty(image) : me.image)
+    if password { do lock(me.id, secret(password)) }
+    given now = person(me.id)
+    reply user(now, token() ?? "")
+  }
+
+  get    "/profiles/{username}" (username: text) for anyone given profile = profile(username, me?.id) -> Seen { profile }
+  post   "/profiles/{username}/follow" (username: text) given profile = profile(username, me.id) given who = by_name(username) {
+    if do follow(me.id, who.id) { to topic "followed" with Followed { who = me.id  whom = who.id } }
+    reply Seen { profile = profile(username, me.id) ?? profile }
+  }
+  delete "/profiles/{username}/follow" (username: text) given profile = profile(username, me.id) given who = by_name(username) {
+    do unfollow(me.id, who.id)
+    reply Seen { profile = profile(username, me.id) ?? profile }
+  }
+}

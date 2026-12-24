@@ -77,7 +77,7 @@ fn work() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.M
     bloodwork.page.BloodworkProps {
         findings, moments, slips: slips("refused", 4)?, uses, speeds,
         pay: piece("pay")?, sums: piece("sums")?, collect: piece("collect")?, bank: piece("bank")?, receipt: piece("receipt")?, tested: piece("tested")?,
-        front: piece("front")?, booking: piece("form")?, quote: piece("quote")?, later: piece("later")?, started: piece("started")?,
+        front: piece("front")?, booking: piece("form")?, quote: piece("quote")?, later: piece("later")?, started: piece("started")?, login: piece("login")?, listed: piece("listed")?,
         lines: "${read("lines")?.trim()}",
     }.html()
 }

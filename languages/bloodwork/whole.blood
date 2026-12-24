@@ -66,7 +66,7 @@ fn Whole.routes(mut w: Whole, one_: bs.code.Brought) {
             let .Name(by) = c.slot(s, 0) else { continue }
             let .Some(at) = written(c, c.exp_slot(s, 1), true) else { continue }
             let asks: Vec<Asked> = []
-            if c.slot(s, 2) is .Params { first: a, count: many } && !(c.slot(s, 3) is .Set) {
+            if c.slot(s, 2) is .Params { first: a, count: many } && !(c.slot(s, 4) is .Set) {
                 for k in 0..many {
                     let p = c.tree.params[a + k]
                     let left = p.start.is_some() || match c.tree.types[p.of] {

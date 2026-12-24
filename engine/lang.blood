@@ -120,7 +120,7 @@ pub struct Tree {
 /// nowhere: it is a `Name` that takes no room, where the cell starts.
 /// `Text` is a value that is written as a text, `"/cards/{id}"`, which is known from any other by its first quote.
 /// `Marks` are attributes that may also stand alone: `sortable width=80`. One alone has itself as its value.
-pub enum SlotKind { Name, Exp, Text, Type, Params, Attrs, Marks, Flag, Cells, Nodes(str) }
+pub enum SlotKind { Name, Path, Exp, Text, Type, Params, Attrs, Marks, Flag, Cells, Nodes(str) }
 
 /// `chain` when a block may be written along arrows, `-> one -> two`, and not only in braces: `steps:->{step}`.
 pub struct SlotRule { name: str, kind: SlotKind, optional: bool, chain: bool = false }
@@ -490,8 +490,10 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
             } else if k == "flag" {
                 if open.is_empty() { fail Problem { at: t.at.a, say: "a flag is there or not, so it is written [$word:flag]" } }
                 kind = .Flag
+            } else if k == "path" {
+                kind = .Path
             } else if k != "name" {
-                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, an expr, a text, a type, params, attrs, marks, cells, a flag or a {group}${near(k, ["name", "expr", "text", "type", "params", "attrs", "marks", "cells", "flag"])}" }
+                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, a path, an expr, a text, a type, params, attrs, marks, cells, a flag or a {group}${near(k, ["name", "path", "expr", "text", "type", "params", "attrs", "marks", "cells", "flag"])}" }
             }
             for s in rule.slots {
                 if s.name == word { fail Problem { at: t.at.a, say: "`$word` is already a slot of this word" } }
@@ -881,7 +883,7 @@ pub fn Language.rule(lang: Language, group: str, word: str) -> Option<u64> {
 priv fn Parser.lacks(p: Parser, kind: SlotKind, after_word: bool) -> Option<str> {
     let word = p.peek().kind == .Word
     match kind {
-        .Name if !word => .Some("a name"),
+        .Name | .Path if !word => .Some("a name"),
         .Params if !p.is("(") => .Some("`(`"),
         .Nodes(_) if !p.is("{") && !(after_word && word) => .Some("`{`"),
         .Text if p.peek().kind != .Text => .Some("a text"),
@@ -1018,6 +1020,15 @@ priv fn Parser.chain(mut p: Parser, lang: Language, kind: SlotKind) -> Value fai
 priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: bool, r: u64) -> Value fails { Problem } {
     match kind {
         .Name => .Name(p.name()?),
+        // A name, or one of something else, as `author.follows`.
+        .Path => {
+            let s = p.name()?
+            while p.is(".") && p.peek().at.a == s.b && p.toks[p.pos + 1].kind == .Word {
+                s.b = p.toks[p.pos + 1].at.b
+                p.pos += 2
+            }
+            .Name(s)
+        }
         .Exp => .Exp(p.expr(lang)?),
         .Text => {
             let t = p.peek()
@@ -1622,7 +1633,7 @@ pub fn Language.types(lang: Language) -> str {
             out.push("export interface $name {\n  word: ${if r.word == "_" { "string" } else { quoted(r.word) }};\n  /** Where it is in the source, in bytes. */\n  at: number;\n")
             for s in r.slots {
                 let of = match s.kind {
-                    .Name => "string",
+                    .Name | .Path => "string",
                     .Exp | .Text => "Expr",
                     .Flag => "true",
                     .Type => "Type",

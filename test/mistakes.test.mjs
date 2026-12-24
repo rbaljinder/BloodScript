@@ -229,3 +229,59 @@ test('one mistake is said once', async () => {
   assert.deepEqual(twice, []);
   assert.ok(one > 200, `only ${one}`);
 });
+
+test('what goes with a row, and what an API is sent and answers', () => {
+  const dir = work('mistakes-api');
+  const model = (post, card, by = 'by.name') => `table Person { email: text unique  name: text  secret: secret  posts: [Post] }
+table Post { by: Person cascade  title: text${post}  tags: [Tag] }
+table Tag { post: Post cascade  name: text }
+type Card { title: text  tags: [${card}]  by: Byline }
+type Byline { name: text }
+query posts(like: text?, limit: int = 20) -> [Card] {
+  from Post
+  where title == $like if $like
+  let tags = tags.name
+  let ${by} = upper(by.name)
+  limit $limit
+}
+query person(id: int) -> Person? { from Person  where id == $id }
+`;
+  assert.deepEqual(said(dir, 'a.model.bs', model(' cascade', 'text')), [
+    '2: `cascade` is for what points at a row, which goes when that one does: `article: Article cascade`',
+  ]);
+  assert.deepEqual(said(dir, 'a.model.bs', model('', 'int')), ['9: this is [text], and `tags` of Card is [int]']);
+  assert.deepEqual(said(dir, 'a.model.bs', model('', 'text', 'by.loud')), ['10: Card has no `by.loud`: add it there, or go by it in a line below']);
+  assert.deepEqual(said(dir, 'a.model.bs', model('', 'text')), []);
+
+  const route = (calls) => `import "a.model.bs"
+signin me from person at "/in"
+page "/in" "In" for anyone { go "/" }
+page "/" "Front" for anyone { go "/in" }
+api "/api" from anywhere for me else "is missing" {
+  ${calls.join('\n  ')}
+}
+`;
+  const right = 'get "/posts" (like: text?) for anyone -> posts_count(like)';
+  assert.deepEqual(
+    said(
+      dir,
+      'a.route.bs',
+      route([
+        'get "/posts" (like: text?) for anyone -> posts_count(like, 5)',
+        'put "/a" (name: text?) in person { reply sent.nme }',
+      ]),
+    ),
+    ['6: `posts_count` takes 1, and this gives 2', '7: this has no `nme`; did you mean name?'],
+  );
+  assert.deepEqual(said(dir, 'a.route.bs', route([right, 'put "/b" (name: text?) { check nobody: name else "no"  reply true }'])), [
+    '7: what is asked has no `nobody`',
+  ]);
+  assert.deepEqual(said(dir, 'a.route.bs', route([right, 'put "/b" (name: text?) { check name: name else "no" status 200  reply true }'])), [
+    '7: what is not right has a status from 400 to 499, written out: `status 409`',
+  ]);
+  assert.deepEqual(said(dir, 'a.route.bs', route([right, 'put "/b" (name: text?) in person { check nobody: name else "no" status 409  reply sent.name }'])), []);
+  assert.match(said(dir, 'a.config.bs', 'config { home: text = "x" }\n')[0], /^1: `HOME` is set on most machines already/);
+  assert.deepEqual(said(dir, 'a.page.bs', 'component A(x: text) {\n  pre { b { = x } }\n  pre { code { = x } }\n}\n'), [
+    '2: a `pre` holds one `code`, and that the text: `pre { code { = listing } }`',
+  ]);
+});

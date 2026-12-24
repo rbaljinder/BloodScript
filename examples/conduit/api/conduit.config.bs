@@ -1,0 +1,18 @@
+// What Conduit is told where it runs, each in a variable of its name: `PORT=9000`.
+config {
+  port: int = 8080
+  // A file, or the address of a Postgres: `postgres://…`.
+  database: text = "conduit.db"
+  // Where people read it, for the links in letters and feeds.
+  site: url = "http://localhost:8080"
+
+  // Who sends its letters.
+  mail_url: url = "http://localhost:8025"
+  mail_key: secret
+
+  // Who looks after it, made the first time it starts.
+  staff_email: text?
+  staff_password: secret?
+}
+
+for production { site = "https://conduit.example"  mail_url = "https://mail.example/v1" }

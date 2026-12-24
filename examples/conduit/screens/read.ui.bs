@@ -1,0 +1,151 @@
+// Looking for something to read, and reading it.
+import "api.ui.bs"
+
+type Which = "everybody" | "following" | "trending"
+
+state {
+  feed: Which = "everybody"
+  looking: text = ""
+  from: int = 0
+  saying: text = ""
+  answering: int?
+  telling: bool = false
+  why: text = ""
+}
+
+load found = listed(tag, whose, none, looking, 10, from) where feed == "everybody" && !slug
+load mine = followed(10, from) where feed == "following" && token && !slug
+load hot = trending() where feed == "trending" && !slug
+load tags = topics()
+load open_now = opened(slug) where slug
+load author = profile(whose) where whose && !slug
+
+on read(at: text) { slug = at  saying = ""  answering = none  go reading }
+on look_at(name: text) { whose = name  tag = none  from = 0  feed = "everybody"  slug = none  go reading }
+on all_of_it { whose = none  tag = none  looking = ""  from = 0  feed = "everybody"  slug = none }
+
+view Library {
+  if slug { Article } else {
+    row align=start gap=lg {
+      col grow { Lists }
+      col width=260 {
+        input "Search" looking leading=magnifying_glass placeholder="Title or text" clearable framed
+        card "Tags" { loaded tags { grid columns=2 {
+          each t in tags.tags by t { chip t on=(t == tag) { tag = t == tag ? none : t  whose = none  from = 0  feed = "everybody" } }
+        } } }
+      }
+    }
+  }
+}
+
+view Lists {
+  row {
+    segmented_control "Which" feed
+    space
+    if tag || whose || looking != "" { button "Show everything" ghost sm { do all_of_it } }
+  }
+  if whose { loaded author { Writer who=author.profile } }
+  if feed == "everybody" { loaded found lines=8 {
+    each a in found.articles by a.slug { Entry a=a }
+    if found.articlesCount == 0 { empty_state "Nothing like that" said="Other words may find it." icon=book_open }
+    Pages of=found.articlesCount
+  } }
+  if feed == "following" {
+    if !token { empty_state "Nobody yet" said="Sign in, and follow somebody whose writing you like." icon=users }
+    else { loaded mine lines=8 {
+      each a in mine.articles by a.slug { Entry a=a }
+      if mine.articlesCount == 0 { empty_state "Nothing yet" said="What those you follow write is here." icon=users }
+      Pages of=mine.articlesCount
+    } }
+  }
+  if feed == "trending" { loaded hot lines=8 {
+    each a in hot by a.slug { row {
+      button a.title ghost { do read(a.slug) }
+      space
+      text "{a.author.username}, {a.favorites} likes, {a.comments} comments" muted sm
+    } } else { empty_state "A quiet month" icon=fire }
+  } }
+}
+
+view Entry(a: Card) {
+  card {
+    row {
+      person a.author.username said=format(a.createdAt, "D MMMM YYYY") sm
+      space
+      Likes slug=a.slug liked=a.favorited count=a.favoritesCount
+    }
+    heading a.title sm
+    text a.description muted fit=wrap
+    row { each t in a.tagList by t { badge t }  space  button "Read on" outline sm { do read(a.slug) } }
+  }
+}
+
+view Likes(slug: text, liked: bool, count: int) {
+  button "{count}" sm variant=(liked ? primary : outline) leading=heart disabled=(!token || sending) {
+    if liked { send unlike(slug) } else { send like(slug) }
+  }
+}
+
+view Pages(of: int) {
+  if of > 10 { row {
+    button "Newer" outline sm disabled=(from == 0) { from = max(from - 10, 0) }
+    text "{from + 1} to {min(from + 10, of)} of {of}" muted sm
+    button "Older" outline sm disabled=(from + 10 >= of) { from = from + 10 }
+  } }
+}
+
+view Writer(who: Profile) {
+  card who.username said=(who.bio ?? "") {
+    button (who.following ? "Unfollow {who.username}" : "Follow {who.username}") outline sm disabled=(!token || sending) {
+      if who.following { send unfollow(who.username) } else { send follow(who.username) }
+    }
+  }
+}
+
+view Article { loaded open_now lines=12 {
+  col width=720 {
+    row { button "Back" ghost leading=arrow_left { slug = none }  space
+      button (open_now.extra.kept ? "Kept" : "Keep") outline sm leading=bookmark_simple disabled=(!token || sending) {
+        if open_now.extra.kept { send let_go(open_now.article.slug) } else { send keep(open_now.article.slug) }
+      }
+      Likes slug=open_now.article.slug liked=open_now.article.favorited count=open_now.article.favoritesCount
+    }
+    heading open_now.article.title lg
+    text open_now.article.description muted fit=wrap
+    row {
+      person open_now.article.author.username said="{format(open_now.article.createdAt, "D MMMM YYYY")}, {open_now.extra.minutes} min"
+      space
+      button "More of {open_now.article.author.username}" ghost sm { do look_at(open_now.article.author.username) }
+    }
+    each b in open_now.blocks { Part b=b }
+    row { each t in open_now.article.tagList by t { badge t }  space  button "This should not be here" ghost sm disabled=!token { telling = true } }
+    separator
+    heading "{open_now.extra.comments} comments" sm
+    if token { form {
+      text_area (answering ? "Your answer" : "What do you think?") saying rows=3
+      form_actions {
+        if answering { button "Not an answer" ghost { answering = none } }
+        button "Say it" primary disabled=(trim(saying) == "" || sending) {
+          if answering { send answer(open_now.article.slug, answering, saying) { saying = ""  answering = none } }
+          else { send comment(open_now.article.slug, saying) { saying = "" } }
+        }
+      }
+    } }
+    each c in open_now.threads by c.id {
+      Spoken who=c.author.username at=c.createdAt body=c.body
+      row { button "Answer {c.author.username}" ghost sm disabled=!token { answering = c.id } }
+      each r in c.replies by r.id { row { separator_tall  Spoken who=r.author.username at=r.createdAt body=r.body } }
+    }
+    if count(open_now.alike) > 0 { card "More like this" { each a in open_now.alike by a.slug { button a.title ghost { do read(a.slug) } } } }
+  }
+} }
+
+view Part(b: Block) {
+  if b.kind == "heading" { heading b.text sm }
+  else if b.kind == "quote" { callout b.text }
+  else if b.kind == "code" { code_block b.text }
+  else if b.kind == "item" { text "•  {b.text}" fit=wrap }
+  else { text b.text fit=wrap }
+}
+
+view Spoken(who: text, at: time, body: text) { col { person who said=format(at, "D MMMM, HH:mm") sm  text body fit=wrap } }

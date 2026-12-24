@@ -1,0 +1,3 @@
+// Whoever has signed in, by the token that `post "/users/login"` gave them.
+import "people.model.bs"
+signin me from person find by_email at "/login"

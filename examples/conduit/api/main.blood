@@ -1,0 +1,44 @@
+/// Serves Conduit until it is stopped. What it is told where it runs is in `conduit.config.bs`.
+namespace conduit
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {}) } {
+        let cores = std.tasks.Tasks.width()
+        try {
+            let config = conduit.config.load()?
+            if config.database.starts_with("postgres:") {
+                let pool = sql.pg.Pool.open_url(config.database)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } { serve(config, cores)? }
+            } else {
+                provide { sql.sqlite.Open(config.database, sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } { serve(config, cores)? }
+            }
+            0
+        } catch {
+            bs.outside.Unset { say } => gone(say),
+            bs.data.Unfit { say } => gone(say),
+            bs.route.Failed { say, .. } => gone(say),
+            e => gone(bs.route.why(e).say),
+        }
+    }
+}
+
+fn serve(config: conduit.config.Config, cores: u64) needs { std.sys.Host, std.tasks.Tasks, http.Client, sql.Db } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
+    people.model.prepare()?
+    articles.model.prepare()?
+    talk.model.prepare()?
+    if people.model.how_many()? == 0 { first(config)? }
+    provide { conduit.config.With(config.clone()) } { conduit.route.run(config.port.to_u16(), cores)? }
+}
+
+/// Whoever looks after it, where it was told who.
+fn first(config: conduit.config.Config) needs { sql.Db, std.sys.Clock, std.sys.Random } fails { sql.Error, bs.route.Failed } {
+    let .Some(email) = config.staff_email else { return }
+    let .Some(password) = config.staff_password else { return }
+    let _ = people.model.join("staff", email, bs.web.secret(password)?, true)?
+}
+
+fn gone(say: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(say)
+    1
+}

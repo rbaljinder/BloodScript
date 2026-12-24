@@ -191,7 +191,7 @@ pub struct Code {
 
 /// Those about days and times.
 const DATED: str = " now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
-pub const BUILTINS: str = " .. ..= len count first join fixed round floor ceil min max avg sum group has starts trim lower upper uuid now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
+pub const BUILTINS: str = " .. ..= len count first join split fixed round floor ceil min max avg sum group has starts trim lower upper uuid now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
 const STD: str = "std"
 pub fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
@@ -426,9 +426,13 @@ pub fn Code.fields_of(mut p: Code, first: u64, count: u64) -> Vec<Field> fails {
         let ty = p.type_of(x.of)?
         let start = p.empty(ty)
         if x.start is .Some(e) {
+            if p.tree.exps[e].ex is .List { count: 0u64, .. } && p.tys[ty] is .List(of) {
+                out.push(Field { name, ty, start: "Vec.new<${p.blood_ty(of)}>()" })
+                continue
+            }
             // Whoever calls it from another file is given the same, so it is a value that means itself anywhere.
             let plain = p.tree.exps[e].ex is .Yes | .No | .Int | .Num | .Lit || p.tree.exps[e].ex is .Minus(n) && p.tree.exps[n].ex is .Int | .Num
-            if !plain || p.tree.long(e) { fail wrong(p.tree.exps[e].at.a, "what `$name` is when it is not given is written out: a text, a number, or `true` or `false`") }
+            if !plain || p.tree.long(e) { fail wrong(p.tree.exps[e].at.a, "what `$name` is when it is not given is written out: a text, a number, `true` or `false`, or `[]`") }
             if p.is_maybe(ty) { fail wrong(p.tree.exps[e].at.a, "`$name` may be missing and has a value for when it is: take one of the two away") }
             p.check(e, [])?
             p.fits(e, ty)?
@@ -845,6 +849,9 @@ priv fn Code.holds(p: Code, r: u64, goal: u64, depth: u64) -> bool {
     false
 }
 
+/// What a record goes by in a message: one that a language made for itself has a name nobody wrote.
+fn Code.said_name(p: Code, r: u64) -> str { if p.records[r].hidden && p.records[r].loose { "this" } else { p.records[r].name.clone() } }
+
 /// `vehicle.note` for a name or a field of one, else nothing.
 pub fn Code.path(p: Code, e: u64) -> str {
     match p.tree.exps[e].ex {
@@ -960,8 +967,8 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                     for i in 0..p.records[r].fields.len() { if p.records[r].fields[i].name == word { found = .Some(i) } }
                     let .Some(i) = found else {
                         let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
-                        if known.contains("${word}_id") { fail wrong(name.a, "${p.records[r].name} has no `$word`, only which one it is, `${word}_id`: for more of it, answer with a type of your own that has it, `type Mine { $word: … }`") }
-                        fail wrong(name.a, "${p.records[r].name} has no `$word`${bs.near(word, known)}")
+                        if known.contains("${word}_id") { fail wrong(name.a, "${p.said_name(r)} has no `$word`, only which one it is, `${word}_id`: for more of it, answer with a type of your own that has it, `type Mine { $word: … }`") }
+                        fail wrong(name.a, "${p.said_name(r)} has no `$word`${bs.near(word, known)}")
                     }
                     if !p.place[of].is_empty() { p.place[e] = "${p.place[of]}.${blood_name(word)}" }
                     p.records[r].fields[i].ty
@@ -992,6 +999,15 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             }
         }
         .Reach { of, name } => {
+            // `said.to?.id`, of a row that has only which it is an answer to, if any.
+            if p.tree.text(name) == "id" && p.only_id(of, scope) is .Some(x) {
+                let from = p.tree.src.len() + 1
+                p.tree.src.push(" ${x.1}")
+                let whole = bs.Span { a: from, b: p.tree.src.len() }
+                p.tree.exps[e].ex = if p.tree.exps[of].ex is .Reach { .. } { bs.Ex.Reach { of: x.0, name: whole } } else { bs.Ex.Field { of: x.0, name: whole } }
+                p.check(e, scope)?
+                return
+            }
             p.check(of, scope)?
             let word = p.tree.text(name)
             // Of what is always there it asks no more than a `.` does.
@@ -1002,7 +1018,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             }
             let .Record(r) = p.tys[p.base(p.ty[of])] else { fail wrong(name.a, "${p.ty_name(p.ty[of])} has no fields") }
             let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
-            let .Some(i) = known.find_index({ x => x == word }) else { fail wrong(name.a, "${p.records[r].name} has no `$word`${bs.near(word, known)}") }
+            let .Some(i) = known.find_index({ x => x == word }) else { fail wrong(name.a, "${p.said_name(r)} has no `$word`${bs.near(word, known)}") }
             let ty = p.records[r].fields[i].ty
             if p.is_maybe(ty) { ty } else { p.intern(.Maybe(ty)) }
         }
@@ -1420,7 +1436,7 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
             return INT
         }
         if name == "count" {
-            if !(p.tys[p.ty[a]] is .List(_)) { fail wrong(at, "`count` is how many a list has, and this is ${p.ty_name(p.ty[a])}${if p.is_text(p.ty[a]) { ": how many characters a text has is `len(…)`" } else { "" }}") }
+            if !(p.tys[p.ty[a]] is .List(_)) { fail wrong(at, "`count` is how many a list has, and this is ${p.ty_name(p.ty[a])}${if p.is_text(p.ty[a]) { ": how many characters a text has is `len(…)`" } else if p.tree.exps[a].ex is .Name && p.ty[a] == INT { ", which `${p.tree.text(p.tree.exps[a].at)}` is by itself" } else { "" }}") }
             return INT
         }
         if name == "round" || name == "floor" || name == "ceil" {
@@ -1492,6 +1508,11 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
             p.fits(a, TEXT)?
             p.fits(b, TEXT)?
             return BOOL
+        }
+        if name == "split" {
+            p.fits(a, TEXT)?
+            p.fits(b, TEXT)?
+            return p.intern(.List(TEXT))
         }
         if name == "join" {
             if p.tys[p.ty[a]] is .List(of) && p.tys[of] is .Record(r) {
@@ -1573,7 +1594,13 @@ priv fn Code.given_each(mut p: Code, e: u64, f: u64, first: u64, count: u64) -> 
 /// list for a field, so this is typed here and is a list again.
 pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
     if p.tree.exps[e].ex is .Where { of, holds } {
-        p.check_each(of, scope)?
+        let ok = try p.check_each(of, scope)
+        if ok is .Err(why) {
+            // Only a list can have been meant.
+            let word = p.path(of)
+            if why.say.starts_with("there is no `$word` here; did you mean") { fail wrong(why.at, "there is no `$word` here${bs.near(word, [l.name.clone() for l in scope if p.tys[l.ty] is .List(_)])}") }
+            fail why
+        }
         let rows = p.rows_of(of)
         // What is a column here would be of the rows of a group, had there been one.
         if p.place[rows].starts_with("#") && !(p.tys[p.ty[rows]] is .List(_)) { fail wrong(p.tree.exps[of].at.a, "`${p.path(rows)} where …` is of the rows in each group, after `group`. Elsewhere it says which list: `sum(orders.total where paid)`") }
@@ -1613,7 +1640,7 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
         if p.tys[p.ty[of]] is .List(item) && p.tys[item] is .Record(r) {
             let word = p.tree.text(name)
             let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
-            let .Some(k) = known.find_index({ x => x == word }) else { fail wrong(name.a, "${p.records[r].name} has no `$word`${bs.near(word, known)}") }
+            let .Some(k) = known.find_index({ x => x == word }) else { fail wrong(name.a, "${p.said_name(r)} has no `$word`${bs.near(word, known)}") }
             let ty = p.records[r].fields[k].ty
             if !(p.tys[ty] is .List(_)) { ty = p.intern(.List(ty)) }
             p.ty[e] = ty
@@ -1691,7 +1718,7 @@ priv fn Code.of_each(mut p: Code, e: u64, list: str, of: u64, r: u64, away: bool
     if p.tree.exps[e].ex is .Field { of: from, name } && p.path(from) == list {
         let word = p.tree.text(name)
         let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
-        let .Some(k) = known.find_index({ x => x == word }) else { fail wrong(name.a, "${p.records[r].name} has no `$word`${bs.near(word, known)}") }
+        let .Some(k) = known.find_index({ x => x == word }) else { fail wrong(name.a, "${p.said_name(r)} has no `$word`${bs.near(word, known)}") }
         p.tree.exps[e] = bs.Exp { ex: .Name, at: name }
         p.meant.push((e, Local { name: word.clone(), ty: p.records[r].fields[k].ty, place: if away { "#$word" } else { "one${of}_.${blood_name(word)}" } }))
         return
@@ -1768,10 +1795,11 @@ pub fn Code.says(p: Code, e: u64, name: str) -> bool {
 
 /// Of `line.order` where a line has `order_id` and no `order`: the line, and that name.
 fn Code.only_id(mut p: Code, e: u64, scope: Vec<Local>) -> Option<(u64, str)> {
-    let .Field { of, name } = p.tree.exps[e].ex else { return .None }
+    let (of, name) = match p.tree.exps[e].ex { .Field { of, name } | .Reach { of, name } => (of, name), _ => return .None }
     let at = p.again(of, [])
     if (try p.check(at, scope)) is .Err(_) { return .None }
-    let .Record(r) = p.tys[p.ty[at]] else { return .None }
+    if p.tree.exps[e].ex is .Field { .. } && p.is_maybe(p.ty[at]) { return .None }
+    let .Record(r) = p.tys[p.base(p.ty[at])] else { return .None }
     if p.records[r].open { return .None }
     let word = p.tree.text(name)
     if p.records[r].fields.any({ f => f.name == word }) || !p.records[r].fields.any({ f => f.name == "${word}_id" }) { return .None }

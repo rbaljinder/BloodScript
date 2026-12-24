@@ -56,10 +56,7 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
         assert.deepEqual(guesses.map((g) => g.status).sort(), [422, 422, 422, 429, 429, 429, 429, 429, 429], words);
         const late = await ask('/sign-in', { email: 'ada@x', password: 'right' });
         assert.equal(late.status, 429);
-        assert.deepEqual(JSON.parse(late.text), {
-          error: 'Too many tries. Wait a while, and try again.',
-          wrong: { email: 'Too many tries. Wait a while, and try again.' },
-        });
+        assert.deepEqual(JSON.parse(late.text), { errors: { email: ['Too many tries. Wait a while, and try again.'] } });
         assert.ok(Number(late.headers.get('retry-after')) > 3500);
 
         const peek = (id) => fetch(`http://127.0.0.1:${port + (turn++ % 2)}/peek/${id}`).then((x) => x.status);
@@ -70,7 +67,7 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
         assert.equal((await change('right')).text, '"changed"');
         assert.equal((await change('wrong')).status, 404);
         const more = await change('right');
-        assert.deepEqual([more.status, JSON.parse(more.text)], [429, { error: 'Later.', wrong: { old: 'Later.' } }]);
+        assert.deepEqual([more.status, JSON.parse(more.text)], [429, { errors: { old: ['Later.'] } }]);
 
         // `for me.nick` is for whoever has one.
         assert.deepEqual([(await ask('/nicked', {}, cookie)).status, (await ask('/nicked', {})).status], [403, 401]);

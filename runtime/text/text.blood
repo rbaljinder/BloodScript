@@ -141,3 +141,11 @@ pub fn count<T: Counted>(x: T) -> i64 { x.as_count() }
 
 /// Each whole number from the one until the other, which is not among them: what `1..n` is.
 pub fn between(from: i64, to: i64) -> Vec<i64> { [n for n in from..to] }
+
+/// The parts of a text between each `by`, with no space around them and none that is empty.
+pub fn split(whole: str, by: str) -> Vec<str> {
+    if by.is_empty() { return if trim(whole).is_empty() { [] } else { [trim(whole)] } }
+    let out: Vec<str> = []
+    for x in whole.split(by) { if !trim(x).is_empty() { out.push(trim(x)) } }
+    out
+}
