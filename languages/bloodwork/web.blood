@@ -764,7 +764,7 @@ fn Routes.asked(p: Routes, r: bs.integration.Flow, name: str, at: u64) -> bs.cod
 fn Routes.wrongs(mut p: Routes, n: u64, given: Vec<bs.code.Local>, r: u64) fails { bs.Problem } {
     let route = p.f.flows[r].clone()
     let at = p.f.c.tree.nodes[n].word.a
-    let .Record(x) = p.f.c.tys[if route.message.is_empty() { bs.code.TEXT } else { route.of }] else { fail bs.code.wrong(at, "nothing is asked, so nothing can be wrong") }
+    let .Record(x) = p.f.c.tys[if route.message.is_empty() { bs.code.TEXT } else { route.of }] else { fail bs.code.wrong(at, "nothing is asked here, so nothing can be wrong: what only has a button is a `page`, and a `post` for what the button does") }
     let .Nodes { first, count } = p.f.c.slot(n, 0) else { return }
     let maybe = p.f.c.intern(.Maybe(bs.code.TEXT))
     let scope = given.clone()

@@ -139,9 +139,9 @@ async function billed(app, port, db) {
       ['2025-01-31', '2025-01-02', '2025-02-28', '2024-12-31'],
     );
 
-    assert.equal(await ask('POST', '/bills/1/move', { amount: 101 }), true);
+    assert.equal(await ask('POST', '/bills/1/move', { amount: 101 }), '');
     assert.equal((await get('/settled')).length, 3);
-    assert.equal(await ask('POST', `/clients/${bos}/code`), true);
+    assert.equal(await ask('POST', `/clients/${bos}/code`), '');
     assert.equal((await get('/cheap?than=1000')).find((x) => x.name === 'Bo').code === bo, false);
 
     // A day in an address is one a route reads, and in a text it is spelled for a reader.

@@ -273,7 +273,7 @@ for (const kind of ['SQLite', 'Postgres']) {
       assert.deepEqual([(await staff('GET', '/desk'))[1], (await ada('GET', '/articles/boats'))[0]], [[], 200]);
 
       // Whoever is barred is out at once.
-      assert.equal((await staff('POST', '/desk/people/dan', { barred: true }))[0], 200);
+      assert.equal((await staff('POST', '/desk/people/dan', { barred: true }))[0], 204);
       assert.deepEqual(await dan('GET', '/me'), [401, { errors: { token: ['is missing'] } }]);
       assert.equal((await staff('POST', '/desk/people/staff', { barred: true }))[0], 409);
 

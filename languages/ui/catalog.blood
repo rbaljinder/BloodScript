@@ -270,7 +270,7 @@ fn Ui.owned(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Prob
 
 /// Whether that is one of a few texts that the app has a name for each of, `"in_repair"`, and is read as words: "In repair". A
 /// text that is written out, or chosen between, is as it is written.
-fn Ui.spoken(u: Ui, e: u64) -> bool { u.c.few_of(u.c.ty[e]).is_some() && u.c.tree.exps[e].ex is .Name | .Field { .. } }
+fn Ui.spoken(u: Ui, e: u64) -> bool { u.c.few_of(u.c.ty[e]).is_some() && !u.c.picks.contains(u.c.ty[e]) && u.c.tree.exps[e].ex is .Name | .Field { .. } }
 
 /// One of the few RaktUI has: by its name, by one or the other, or by a value that is one of them.
 fn Ui.one_of(mut u: Ui, name: str, of: str, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {

@@ -340,12 +340,12 @@ pub fn Page.ordered(p: Page, tag: str, first: u64, count: u64) -> Vec<bs.Attr> {
     let out: Vec<bs.Attr> = []
     for i in 0..count {
         let a = p.c.tree.attrs[first + i]
-        if !last.contains(p.c.tree.text(a.name)) { out.push(a) }
+        if !last.contains(react_attr(p.c.tree.text(a.name))) { out.push(a) }
     }
     for name in last {
         for i in 0..count {
             let a = p.c.tree.attrs[first + i]
-            if p.c.tree.text(a.name) == name { out.push(a) }
+            if react_attr(p.c.tree.text(a.name)) == name { out.push(a) }
         }
     }
     out

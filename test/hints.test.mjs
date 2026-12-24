@@ -330,6 +330,12 @@ const CASES = [
     /^`pay` may not be done, and nothing here asks whether it was: `do pay/,
   ],
   [
+    'model',
+    'table P { s: "sure" | "waiting" }\nchange a(id: int, free: bool) -> bool { let next = free ? "sure" : "wating"  update P { s = $next } where id == $id }',
+    '2:93',
+    'this may be "wating", which is none of "sure" | "waiting"; did you mean waiting?',
+  ],
+  [
     'rules',
     'fn a(n: int, all: [int]) -> bool = contains(all, n)',
     '1:36',
@@ -511,6 +517,20 @@ const CASES = [
 
 test('and what is right is let be', () => {
   for (const [kind, source] of [
+    // A list of anything, one named further out, and one of the few that a `let` chose between.
+    ['rules', 'fn a(from: date, to: date) -> int = count(from..=to where weekday(it) != 7)'],
+    [
+      'page',
+      'type K { id: int  name: text }\nview A(kinds: [K], out: [K]) { each k in kinds where count(out where it.name == k.name) == 0 by k.id { p { = k.name } } }',
+    ],
+    [
+      'model',
+      'table P { s: "asked" | "sure" | "waiting" }\nchange a(id: int, free: bool) -> bool { let next = free ? "sure" : "waiting"  update P { s = $next } where id == $id }',
+    ],
+    [
+      'model',
+      'table K { name: text }\ntable T { kind: K }\nquery t(id: int) -> T? { from T  where id == $id }\nfn a(x: T?) -> int? = x?.kind.id',
+    ],
     ['model', 'table P { c: int? }\nchange f(id: int, n: int) -> bool { update P { c = c - $n } where id == $id && c >= $n }'],
     ['rules', 'fn a() -> [int] = [\n1\n2\n]'],
   ])

@@ -203,7 +203,7 @@ test('tickets', async (t) => {
         assert.deepEqual([none.status, none.json.errors], [422, { bits: ['Not all of that is left.'] }]);
         await put('/sold', { cafe: cafes[1], bits: bits([pot, 1], [tea, 9], [pot, 1]) }, 404);
         assert.deepEqual([await left(), await get('/cafe/orders')], were);
-        assert.equal(await put('/drops', { order: 5, goods: 99 }), false);
+        await put('/drops', { order: 5, goods: 99 }, 404);
         assert.deepEqual([await left(), await get('/cafe/orders')], were);
 
         const since = '2026-11-15T00:00:00Z';

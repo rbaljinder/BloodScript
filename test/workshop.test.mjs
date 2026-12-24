@@ -69,9 +69,9 @@ test('a repair goes from booked to billed', async () => {
     assert.deepEqual(await api('POST', '/parts', { sku: 'pad', name: 'Brake pad', price: 1250 }), [201, 1]);
     const [status, why] = await api('POST', '/parts', { sku: 'pad', name: 'Again', price: 0 });
     assert.deepEqual([status, why.errors], [422, { sku: ['There is a part with that number.'], price: ['A price is in cents, from 1.'] }]);
-    assert.deepEqual(await api('PATCH', '/parts/pad', { more: 5 }), [200, true]);
+    assert.deepEqual(await api('PATCH', '/parts/pad', { more: 5 }), [204, '']);
     assert.equal((await api('GET', '/parts/pad'))[1].left, 5);
-    assert.deepEqual(await api('PATCH', '/parts/nothing', { more: 5 }), [200, false]);
+    assert.deepEqual(await api('PATCH', '/parts/nothing', { more: 5 }), [404, { errors: { request: ['There is nothing here.'] } }]);
     assert.equal((await api('GET', '/parts/nothing'))[0], 404);
     assert.equal((await api('GET', '/jobs/9'))[0], 404);
     assert.deepEqual(await api('GET', '/jobs/x'), [400, { errors: { request: ['`id` is a whole number'] } }]);

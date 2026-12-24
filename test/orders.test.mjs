@@ -9,7 +9,7 @@ import { compiler } from '../bs.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const app = join(root, 'examples/orders');
-const port = 18000 + (process.pid % 2000);
+const port = 18000 + (process.pid % 1000);
 const site = `http://127.0.0.1:${port}`;
 mkdirSync(join(root, 'dist'), { recursive: true });
 const cwd = mkdtempSync(join(root, 'dist/orders-'));

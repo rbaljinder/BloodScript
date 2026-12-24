@@ -146,6 +146,8 @@ pub struct Code {
     pieces: Vec<Piece> = []
     /// Those of `tys` that are one of a few texts, and which. To all else each is a `.Text`, in Blood too.
     few: Vec<(u64, Vec<str>)> = []
+    /// Of those, what is chosen between texts that are written out, `late ? "late" : "on time"`: it is what it says, and no state.
+    picks: Vec<u64> = []
     /// The names some of those go by, `type Role = "owner" | "vet"`, and which file each is of, for whoever has two.
     sets: Vec<Few> = []
     /// Expressions already known to mean one thing and no other, whatever else goes by the name.
@@ -222,10 +224,25 @@ pub fn Code.intern(mut p: Code, t: Ty) -> u64 {
 
 /// The type of a text that is one of these.
 pub fn Code.among(mut p: Code, of: Vec<str>) -> u64 {
-    for x in p.few { if x.1 == of { return x.0 } }
+    for x in p.few { if x.1 == of && !p.picks.contains(x.0) { return x.0 } }
     p.tys.push(.Text)
     p.few.push((p.tys.len() - 1, of.clone()))
     p.tys.len() - 1
+}
+
+/// The type of a text that was chosen between a few that are written out. It is its own, and no type that somebody named.
+fn Code.chosen(mut p: Code, of: Vec<str>) -> u64 {
+    for x in p.few { if p.picks.contains(x.0) && x.1 == of { return x.0 } }
+    p.tys.push(.Text)
+    p.few.push((p.tys.len() - 1, of.clone()))
+    p.picks.push(p.tys.len() - 1)
+    p.tys.len() - 1
+}
+
+/// The texts that this may be, where they are written out here or its type says so.
+fn Code.choice(p: Code, e: u64) -> Option<Vec<str>> {
+    if p.tree.exps[e].ex is .Lit { return if p.tree.long(e) { Option<Vec<str>>.None } else { .Some([p.literal(e)]) } }
+    p.few_of(p.ty[e])
 }
 
 /// What one of this type may be, when that is one of a few texts.
@@ -991,7 +1008,9 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             if p.tree.text(name) == "id" && p.only_id(of, scope) is .Some(x) {
                 let from = p.tree.src.len() + 1
                 p.tree.src.push(" ${x.1}")
-                p.tree.exps[e].ex = .Field { of: x.0, name: bs.Span { a: from, b: p.tree.src.len() } }
+                // `x?.kind.id`: one `?.` is enough for all that follows it.
+                let whole = bs.Span { a: from, b: p.tree.src.len() }
+                p.tree.exps[e].ex = if p.tree.exps[of].ex is .Reach { .. } { bs.Ex.Reach { of: x.0, name: whole } } else { bs.Ex.Field { of: x.0, name: whole } }
                 p.check(e, scope)?
                 return
             }
@@ -1093,7 +1112,14 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             for (x, y) in [(yes, no), (no, yes)] {
                 if p.is_none(p.ty[x]) && !p.is_none(p.ty[y]) { return p.is(e, if p.is_maybe(p.ty[y]) { p.ty[y] } else { p.intern(.Maybe(p.ty[y])) }) }
             }
-            p.same(yes, no)?
+            let both = p.same(yes, no)?
+            // `free ? "sure" : "waiting"` is one of those two, whatever it is called later.
+            if both == TEXT && p.choice(yes) is .Some(a) && p.choice(no) is .Some(b) {
+                let all = a.clone()
+                for x in b { if !all.contains(x) { all.push(x.clone()) } }
+                return p.is(e, p.chosen(all))
+            }
+            both
         }
         // `state in open` is `contains(open, state)`, which is written so by nobody.
         .Two { op: .In, a, b } => {
@@ -1748,7 +1774,6 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
         // What is a column here would be of the rows of a group, had there been one.
         if p.place[rows].starts_with("#") && !(p.tys[p.ty[rows]] is .List(_)) { fail wrong(p.tree.exps[of].at.a, "`${p.path(rows)} where …` is of the rows in each group, after `group`. Elsewhere it says which list: `sum(orders.total where paid)`") }
         let .List(item) = p.tys[p.ty[rows]] else { fail wrong(p.tree.exps[of].at.a, "`where` is asked of a list, and this is ${p.ty_name(p.ty[rows])}") }
-        let .Record(r) = p.tys[item] else { fail wrong(p.tree.exps[of].at.a, "`where` goes by the fields of each, and each of these is ${p.ty_name(item)}") }
         // Each is `it`, and what stands around goes by its name. Where the rows are elsewhere, in a database, they are asked there, as
         // its own query is: a name alone is a column, and what is passed in has a `$`.
         let root = rows
@@ -1757,6 +1782,7 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
         let inner = [l.clone() for l in scope if !l.place.starts_with("#")]
         if away { inner = yours(inner) }
         if away {
+            let .Record(r) = p.tys[item] else { fail wrong(p.tree.exps[of].at.a, "`where` goes by the fields of each, and each of these is ${p.ty_name(item)}") }
             for f in p.records[r].fields { inner.push(Local { name: f.name.clone(), ty: f.ty, place: "#${f.name}" }) }
             let out_there: Vec<str> = [l.name.clone() for l in scope if l.place.starts_with("#") && !l.name.contains(".") && !big(l.name)]
             for x in p.worked { out_there.push(x.clone()) }
@@ -1887,6 +1913,20 @@ pub fn Code.says(p: Code, e: u64, name: str) -> bool {
     }
 }
 
+fn in_name(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
+
+/// Whether a name stands anywhere in what was written there.
+fn Code.said_in(p: Code, e: u64, name: str) -> bool {
+    let s = p.tree.exps[e].at
+    let from = s.a
+    while (try p.tree.src.find_from(name, from)) is .Ok(at) {
+        if at + name.len() > s.b { return false }
+        if !(at > 0 && in_name(p.tree.src.byte(at - 1))) && !(at + name.len() < p.tree.src.len() && in_name(p.tree.src.byte(at + name.len()))) { return true }
+        from = at + 1
+    }
+    false
+}
+
 /// Of `line.order` where a line has `order_id` and no `order`: the line, and that name.
 fn Code.only_id(mut p: Code, e: u64, scope: Vec<Local>) -> Option<(u64, str)> {
     let (of, name) = match p.tree.exps[e].ex { .Field { of, name } | .Reach { of, name } => (of, name), _ => return .None }
@@ -1909,7 +1949,8 @@ pub fn Code.which(mut p: Code, w: u64, of: u64, name: str, inner: Vec<Local>) ->
         if p.tys[of] is .Record(r) { for f in p.records[r].fields { if said.starts_with("there is no `${f.name}` here") { fail wrong(why.at, if name == "it" { "each of them is `it` here: `it.${f.name}`" } else { "each goes by a name here, so what it has is `$name.${f.name}`" }) } } }
         fail why
     }
-    if !p.says(w, name) { fail wrong(p.tree.exps[w].at.a, "this is the same for every one of them, as nothing in it is of `$name`: write `$name.…`") }
+    // What stands in a `where` further in may be of it as well, where it has a name of its own.
+    if !p.says(w, name) && !(name != "it" && p.said_in(w, name)) { fail wrong(p.tree.exps[w].at.a, "this is the same for every one of them, as nothing in it is of `$name`: write `$name.…`") }
     p.condition(w)?
     p.known(w, inner)
 }
@@ -2182,6 +2223,9 @@ fn Code.stray(p: Code, e: u64, want: u64) -> Option<bs.Problem> {
         return if all.contains(said) { .None } else { .Some(wrong(at, "${bs.quoted(said)} is none of ${p.ty_name(want)}${bs.near(said, all)}")) }
     }
     if p.within(p.ty[e], want) { return .None }
+    if p.few_of(p.ty[e]) is .Some(may) {
+        for x in may { if !all.contains(x) { return .Some(wrong(at, "this may be ${bs.quoted(x)}, which is none of ${p.ty_name(want)}${bs.near(x, all)}")) } }
+    }
     .Some(wrong(at, "expected ${p.ty_name(want)} here, and this may be any text: say what it is one of where it comes from, as `${p.ty_name(want)}` and not `text`"))
 }
 
