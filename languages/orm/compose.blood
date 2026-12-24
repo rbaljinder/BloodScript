@@ -160,7 +160,7 @@ fn steps_of(p: bs.code.Code, t: bs.Tree, by: u64, e: u64, outer: Vec<(str, str)>
             if k >= takes.len() { fail bs.code.wrong(at, "`$name` takes ${takes.len()}, and this gives $count") }
             (k, x)
         }
-        if !plain(t, value) { fail bs.code.wrong(if deep == 0 { t.exps[value].at.a } else { at }, "what `$name` is given here is written out, or passed in, which has a `$$`: `$name($$who)`") }
+        if !plain(t, value) { fail bs.code.wrong(if deep == 0 { t.exps[value].at.a } else { at }, "what `$name` is given here is written out, or passed in, which has a `$$`: ${if t.exps[value].ex is .Name { "`$$${t.text(t.exps[value].at)}`" } else { "`$name($$who)`" }}") }
         given[i] = .Some(placed(bs.shown(t, value), outer))
     }
     let all: Vec<(str, str)> = []

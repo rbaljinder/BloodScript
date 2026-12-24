@@ -131,7 +131,7 @@ test('a repair goes from booked to billed', async () => {
 
     // Requests are worked on side by side, over connections of their own, and of many changes at once none is lost.
     const many = await Promise.all(Array.from({ length: 120 }, () => api('PATCH', '/parts/pad', { more: 1 })));
-    assert.deepEqual([...new Set(many.map((x) => x[0]))], [200]);
+    assert.deepEqual([...new Set(many.map((x) => x[0]))], [204]);
     assert.equal((await api('GET', '/parts/pad'))[1].left, 130);
 
     // What shares its port shares it with itself only: another copy of the app is told it cannot have it.
