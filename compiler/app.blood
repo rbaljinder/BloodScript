@@ -77,7 +77,7 @@ pub fn begin(home: str, name: str) needs { std.sys.Fs } fails { Stop } {
     if bad { fail Stop { say: "an app's name is of small letters, digits and _, and starts with a letter" } }
     if std.sys.Fs.exists(name) ?? true { fail Stop { say: "there is already something called $name here" } }
     try { std.sys.Fs.make_dir_all("$name/public")? } catch { _ => fail stop(name) }
-    for file in ["package.blood", "package.lock", "main.blood", "notes.model.bs", "site.page.bs", "front.route.bs", "after.flow.bs", "public/site.css", "gitignore"] {
+    for file in ["package.blood", "package.lock", "main.blood", "notes.model.bs", "site.page.bs", "front.route.bs", "app.config.bs", "after.flow.bs", "public/site.css", "gitignore"] {
         let text = read("$home/starter/$file")?
         if file == "package.blood" { text = text.replace("name: \"starter\"", "name: \"$name\"") }
         put("$name/${if file == "gitignore" { ".gitignore" } else { file }}", text)?

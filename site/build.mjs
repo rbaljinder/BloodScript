@@ -254,7 +254,7 @@ try {
     shop.close();
   }
 
-  // The bike shop's screens, whose picture is taken with `site/picture.sh`, and what the store says when a key is missing.
+  // The bike shop's screens, whose picture, `public/bikes.png`, is of its own `--picture` with the API running, and what the store says when a key is missing.
   const bikes = (name) => read(join(ROOT, 'examples/bikes', name)).split('\n');
   const cut = (name, sample, start, end) => {
     const all = bikes(name);

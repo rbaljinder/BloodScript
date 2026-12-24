@@ -82,7 +82,7 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
         h2 { "Its screens, in the same words" }
         p { "A bike shop’s app, over " a href="https://github.com/rbaljinder/RaktUI" { "RaktUI" } ", whose components are native in Blood. Each of them is a word: " code { "card" } ", " code { "input" } ", " code { "table" } ", " code { "drawer" } ". The same files build a window of its own, and a canvas on a web page. There is no HTML in it." }
       }
-      img class="shot" src="bikes.png" width=1960 height=1440 alt="The bike shop: a search box, four bikes on cards with their prices and how many are left, and a basket beside them with a name and a button to order"
+      img class="shot" src="bikes.png" width=2195 height=963 alt="The bike shop: a search box, four bikes on cards with their prices and how many are left, and a basket beside them with one of them, a name and a button to order"
       div class="three" {
         div { h3 { "shop.ui.bs, all of it" } Code lines=screen label="shop.ui.bs" }
         div {

@@ -365,7 +365,17 @@ fn Files.mistakes(mut f: Files, all: Vec<Dsl>, one: Source, first: Problem, lost
         next = p
     }
     if hunt.all().is_empty() { return Wrong { say: "" } }
-    wrongs_in([f.missed(one, p) for p in hunt.all()], one.path, one.src)
+    let said: Vec<Problem> = []
+    let imports: Vec<str> = []
+    for p in hunt.all() {
+        let m = f.missed(one, p)
+        // Whatever else is of a file that is to be imported is there with it.
+        let from: str = if m.say != p.say { m.say[m.say.find(HAS_IT) ?? 0..m.say.len()].clone() } else { "" }
+        if !from.is_empty() && imports.contains(from) { continue }
+        imports.push(from)
+        said.push(m)
+    }
+    wrongs_in(said, one.path, one.src)
 }
 
 /// `fine_why` is what `rules fine` answers, with its reason.
@@ -373,6 +383,8 @@ fn asked_of(said: str) -> str {
     let name: str = said.split("(")[0].clone()
     if name.ends_with("_why") { name[0..name.len() - 4].clone() } else { name }
 }
+
+const HAS_IT: str = " has it: `import \""
 
 /// What is not here may be in another file of the app, which is then what there is to say: `there is no type \`Spot\`` and
 /// `nothing says … here: \`signin …` are of what a file is to import.
@@ -396,7 +408,7 @@ fn Files.missed(f: Files, one: Source, p: Problem) -> Problem needs { std.sys.Fs
             if line.is_empty() || line.starts_with(" ") || line.starts_with("\t") || parts[0] == "drop" || parts[0] == "import" { continue }
             if parts.len() > 1 && (if name.is_empty() { parts[0] == word } else { parts[1] == name }) {
                 let first = if name.is_empty() { p.say[0..p.say.find(":") ?? p.say.len()].clone() } else { "${std.text.join(["$x" for x in p.say.split("`")][0..2].to_vec(), "`")}` here" }
-                return Problem { at: p.at, say: "$first, and ${at.1} has it: `import \"${at.1}\"`" }
+                return Problem { at: p.at, say: "$first, and ${at.1}$HAS_IT${at.1}\"`" }
             }
         }
     }

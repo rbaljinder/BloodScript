@@ -10,7 +10,6 @@ view BikeCard(bike: Bike, take: action) {
       space
       if bike.left == 0 { badge "None left" critical } else { badge "{bike.left} left" good }
     }
-  } foot {
     button "Put in the basket" primary disabled=(bike.left == 0) { do take }
   }
 }
