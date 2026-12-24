@@ -628,6 +628,11 @@ fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
                 let of = p.sql_as(mut q, a, bs.code.NUM)?
                 return either("CAST(ROUND($of) AS INTEGER)", "CAST(ROUND(CAST($of AS NUMERIC)) AS BIGINT)")
             }
+            if count == 1 && (name == "min" || name == "max") {
+                let of = if p.c.tree.exps[a].ex is .Where { of, .. } { of } else { a }
+                if p.c.spread(of) is .None || p.c.deep(of) { fail bs.code.wrong(x.at.a, "in a query, `$name` is of a column of the rows that point here, as in `$name(lines.cost)`") }
+                return p.among(mut q, a, name)?
+            }
             if name == "min" || name == "max" {
                 let one = p.sql_as(mut q, a, p.c.ty[e])?
                 let other = p.sql_as(mut q, p.c.tree.ids[first + 1], p.c.ty[e])?
@@ -804,7 +809,8 @@ fn Model.among(p: Model, mut q: Sql, e: u64, what: str) -> str fails { bs.Proble
         here = next
         left = []
     }
-    let out = if what.is_empty() { "sum(${p.of_row(t, here, left)})" } else { what.clone() }
+    let most = what == "min" || what == "max"
+    let out = if what.is_empty() || most { "${if most { what.clone() } else { "sum" }}(${p.of_row(t, here, left)})" } else { what.clone() }
     let when = ""
     if held_by is .Some(w) {
         let inner = Sql { table: t, alias: here, apart: true }
@@ -812,8 +818,8 @@ fn Model.among(p: Model, mut q: Sql, e: u64, what: str) -> str fails { bs.Proble
         for a in inner.args { q.args.push(a.clone()) }
     }
     out = "(SELECT $out FROM ${lists[lists.len() - 1]}$when)"
-    for i in 1..lists.len() { out = "(SELECT sum($out) FROM ${lists[lists.len() - 1 - i]})" }
-    if !what.is_empty() && lists.len() == 1 { return out }
+    for i in 1..lists.len() { out = "(SELECT ${if most { what.clone() } else { "sum" }}($out) FROM ${lists[lists.len() - 1 - i]})" }
+    if most || !what.is_empty() && lists.len() == 1 { return out }
     let whole = !what.is_empty() || p.c.tys[p.c.ty[of]] == bs.code.Ty.List(bs.code.INT) || p.c.tys[p.c.ty[of]] is .List(x) && p.c.base(x) == bs.code.INT
     // What is done with the sum stands outside: Blood's SQLite takes a sum inside such a question only by itself.
     "CAST(COALESCE($out, ${if whole { "0" } else { "0.0" }}) AS ${if whole { "BIGINT" } else { "DOUBLE PRECISION" }})"
@@ -1059,13 +1065,21 @@ fn fill(lists: Vec<(str, u64, str)>, of: str) -> str {
 /// What an expression of a statement sees: what is `given`, and the columns of its table, each as `Order.total` and, where
 /// nothing given has the name, as `total`.
 /// `shared` are the names that both have, and `told` those of them that an expression has told apart.
-struct Row { table: u64, scope: Vec<bs.code.Local>, shared: Vec<str>, told: Vec<str> = [] }
+/// `apart` are those of `shared` whose column is a row, where what is given is not: `vet.id` can only be of the column, and
+/// what is held to it by the name alone only what is given.
+struct Row { table: u64, scope: Vec<bs.code.Local>, shared: Vec<str>, told: Vec<str> = [], apart: Vec<str> = [] }
 
 fn Model.row(p: Model, table: u64, given: Vec<bs.code.Local>) -> Row {
     let out = Row { table, scope: given.clone(), shared: [] }
     for x in p.c.records[p.tables[table].row].fields {
         let place = "#${x.name}"
-        if given.any({ l => l.name == x.name }) { out.shared.push(x.name.clone()) } else { out.scope.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: place.clone() }) }
+        if given.find({ l => l.name == x.name }) is .Some(l) {
+            out.shared.push(x.name.clone())
+            if p.c.tys[p.c.base(x.ty)] is .Record(r) && !(p.c.tys[p.c.base(l.ty)] is .Record(_)) {
+                out.apart.push(x.name.clone())
+                for f in p.c.records[r].fields { out.scope.push(bs.code.Local { name: "${x.name}.${f.name}", ty: f.ty, place: "$place.${f.name}" }) }
+            }
+        } else { out.scope.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: place.clone() }) }
         out.scope.push(bs.code.Local { name: "${p.tables[table].name}.${x.name}", ty: x.ty, place })
     }
     out
@@ -1133,10 +1147,18 @@ fn Model.names(p: Model, e: u64, column: str) -> bool {
 
 /// Holds an expression to saying which it means where a column and something given have one name: the column goes by its
 /// table's name too, and what is given stands by itself against such a column and nowhere else.
-fn Model.clear(p: Model, e: u64, row: Row) fails { bs.Problem } {
+fn Model.clear(mut p: Model, e: u64, row: Row) fails { bs.Problem } {
     let path = p.c.path(e)
+    if p.c.meant.any({ x => x.0 == e }) { return }
     if !path.is_empty() {
         let root = root_of(path)
+        if path.contains(".") && row.apart.contains(root) && !row.told.contains(root) {
+            // Said here, as a condition that what is given is there would hide it.
+            let at = e
+            while p.c.tree.exps[at].ex is .Field { of, .. } && p.c.path(of) != root { at = of }
+            if row.scope.find({ l => l.name == p.c.path(at) }) is .Some(l) { p.c.meant.push((at, l.clone())) }
+            return
+        }
         if row.shared.contains(root) && !row.told.contains(root) { fail p.both(e, root, row) }
         if p.table(root) is .Some(t) && t != row.table { fail bs.code.wrong(p.c.tree.exps[e].at.a, "the rows here are of ${p.tables[row.table].name}: `$path` is reached by the column that points there") }
         return
@@ -1154,11 +1176,17 @@ fn Model.clear(p: Model, e: u64, row: Row) fails { bs.Problem } {
         .Say { first, count } | .Call { first, count } | .List { first, count } => for i in 0..count { p.clear(p.c.tree.ids[first + i], row)? },
         .Two { op, a, b } => {
             let compares = op == .Eq || op == .Ne || op == .Lt || op == .Le || op == .Gt || op == .Ge
+            // `state == state`: a column held to what is passed in under its name, whichever is which.
+            let name = p.c.path(a)
+            if (op == .Eq || op == .Ne) && name == p.c.path(b) && row.shared.contains(name) && !row.apart.contains(name) {
+                if row.scope.find({ l => l.name == "${p.tables[row.table].name}.$name" }) is .Some(l) { p.c.meant.push((a, l.clone())) }
+                return
+            }
             for (x, y) in [(a, b), (b, a)] {
                 let given = row.shared.contains(root_of(p.c.path(x)))
                 // `course.id == id`: every table has an `id`, and what points at another is not held to that of its own row.
                 let points = p.c.path(x) == "id" && (p.c.path(y).ends_with(".id") || p.c.path(y).ends_with("_id"))
-                let named = points || p.c.path(y).contains(".") && bs.code.big(p.c.path(y))
+                let named = points || p.c.path(x) == root_of(p.c.path(x)) && row.apart.contains(p.c.path(x)) || p.c.path(y).contains(".") && bs.code.big(p.c.path(y))
                 if !(compares && given && named) { p.clear(x, row)? }
             }
             let (one, other) = (p.own(row.table, p.c.path(a)), p.own(row.table, p.c.path(b)))
@@ -1313,7 +1341,12 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         let e = p.c.exp_slot(s, if word == "let" { 1 } else { 0 })
         // What a `let` worked out is sorted by under its name.
         if word == "sort" && plan.takes.find({ x => x.0 == p.c.path(e) }) is .Some(x) { e = x.1 }
-        if word == "where" && p.c.slot(s, 1) is .Exp(given) { e = p.only(e, given) }
+        if word == "where" && p.c.slot(s, 1) is .Exp(given) {
+            // What it is asked for is what is passed in, though a column goes by the name.
+            let name = p.c.path(given)
+            if row.shared.contains(name) && row.scope.find({ l => l.name == name }) is .Some(l) { p.c.meant.push((given, l.clone())) }
+            e = p.only(e, given)
+        }
         for x in plan.takes { if x.1 != e && p.names(e, x.0) { plan.used.push(x.0.clone()) } }
         p.by_row = !grouped
         if grouped && (word == "let" || word == "sort" || word == "where") {

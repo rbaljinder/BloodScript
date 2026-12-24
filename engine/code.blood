@@ -10,8 +10,9 @@ pub const SHARED: str = """
     // What another file beside this one has: its types, and its functions.
     top import = path:expr
 
-    // A shape of data. `from` names a struct Blood already has, and the shape says what of it is read.
-    top type = name:name [from path:expr] fields:{field}
+    // A shape of data. `from` names a struct Blood already has, and the shape says what of it is read. Or a name for a few
+    // texts, `type Role = "owner" | "vet"`.
+    top type = name:name [from path:expr] [fields:{field}] ["=" few:type]
     field _ = ":" of:type
 
     // A function written in Blood, by its full name. One that reaches outside says by which of the app's own services:
@@ -115,6 +116,9 @@ pub struct Made { code: Code, blood: str }
 /// `also` is what else the same file was written as, when its language writes more than one kind.
 pub struct Brought { file: str, name: str, kind: str, code: Code, said: str, also: Vec<Brought> = [] }
 
+/// A name for a few texts.
+struct Few { name: str, ty: u64, at: u64, of: str = "" }
+
 pub struct Code {
     lang: bs.Language
     tree: bs.Tree
@@ -124,6 +128,10 @@ pub struct Code {
     pieces: Vec<Piece> = []
     /// Those of `tys` that are one of a few texts, and which. To all else each is a `.Text`, in Blood too.
     few: Vec<(u64, Vec<str>)> = []
+    /// The names some of those go by, `type Role = "owner" | "vet"`, and which file each is of, for whoever has two.
+    sets: Vec<Few> = []
+    /// Expressions already known to mean one thing and no other, whatever else goes by the name.
+    meant: Vec<(u64, Local)> = []
     /// The types languages added that are known here. This file's own language has the first `mine` of them, and a source
     /// may name those alone: the others came with what it imports.
     owns: Vec<bs.Own> = []
@@ -199,6 +207,9 @@ fn Code.among(mut p: Code, of: Vec<str>) -> u64 {
 
 /// What one of this type may be, when that is one of a few texts.
 pub fn Code.few_of(p: Code, t: u64) -> Option<Vec<str>> { if p.few.find({ x => x.0 == t }) is .Some(x) { .Some(x.1.clone()) } else { Option<Vec<str>>.None } }
+
+/// Whether that is a name for a few texts.
+fn Code.is_few(p: Code, name: str) -> bool { p.sets.any({ x => x.name == name }) }
 
 pub fn Code.is_text(p: Code, t: u64) -> bool { p.tys[t] is .Text }
 
@@ -284,6 +295,7 @@ fn Code.named(p: Code, s: bs.Span) -> Ty fails { bs.Problem } {
         if p.records[i].name == name { return .Record(i) }
         known.push(p.records[i].name.clone())
     }
+    for x in p.sets { known.push(x.name.clone()) }
     for n in p.tree.top {
         if p.word(n) != "type" && p.lang.rules[p.tree.nodes[n].rule].slots.len() > 0 && p.slot(n, 0) is .Name(x) && p.tree.text(x) == name {
             fail wrong(s.a, "`$name` is a ${p.word(n)}, which no type holds: hold what is wanted of it, as in `type ${name}Row { id: int }`")
@@ -351,6 +363,7 @@ pub fn Code.type_of(mut p: Code, id: u64) -> u64 fails { bs.Problem } {
                 p.deep -= 1
                 return t
             }
+            if p.sets.find({ x => x.name == p.tree.text(s) }) is .Some(x) { return x.ty }
             let t = p.named(s)?
             p.intern(t)
         }
@@ -520,10 +533,18 @@ pub fn Code.begin(lang: bs.Language, tree: bs.Tree, from: Vec<Brought>, kept: Ve
         let .Name(s) = p.slot(n, 0) else { continue }
         let path = if p.slot(n, 1) is .Exp(e) { p.path_text(e)? } else { "" }
         let name = p.type_name(s)?
+        if p.slot(n, 3) is .Type(t) {
+            if !(p.slot(n, 1) is .Missing && p.slot(n, 2) is .Missing) { fail wrong(s.a, "a type has fields or is one of a few texts, and `$name` is said to be both") }
+            if !(p.tree.types[t] is .Among { .. }) { fail wrong(s.a, "after `type $name =` come the texts it is one of, `type $name = \"new\" | \"paid\"`. What has fields is `type $name { id: int }`") }
+            let ty = p.type_of(t)?
+            p.sets.push(Few { name, ty, at: s.a })
+            continue
+        }
+        if p.slot(n, 2) is .Missing { fail wrong(s.a, "`$name` has nothing yet: its fields, `type $name { id: int }`, or the texts it is one of, `type $name = \"new\" | \"paid\"`") }
         p.records.push(Record { name, path, fields: [], at: s.a })
     }
     for n in tops {
-        if p.word(n) != "type" { continue }
+        if p.word(n) != "type" || !(p.slot(n, 3) is .Missing) { continue }
         let .Nodes { first, count } = p.slot(n, 2) else { continue }
         for i in 0..count {
             let f = p.tree.ids[first + i]
@@ -623,6 +644,7 @@ pub fn Code.type_name(p: Code, s: bs.Span) -> str fails { bs.Problem } {
     let name = p.tree.text(s)
     if listed(PRELUDE, name) { fail wrong(s.a, "`$name` is what Blood calls one of its own: this goes by another name") }
     if !big(name) || name.contains("_") { fail wrong(s.a, "a name here starts with a capital and has no `_`, and `$name` ${if big(name) { "has one" } else { "does not" }}") }
+    for x in p.sets { if x.name == name { fail wrong(s.a, "there is already a type `$name`${if x.of.is_empty() { ", on line ${p.line(x.at)}" } else { ", which is of ${x.of}" }}") } }
     for r in p.records { if r.name == name { fail wrong(s.a, "there is already a type `${r.name}`${if r.path.is_empty() { ", on line ${p.line(r.at)}" } else { from_of(r.path) }}") } }
     name
 }
@@ -670,6 +692,12 @@ priv fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
         to.push(p.records.len())
         fresh.push(1)
         p.records.push(Record { name: r.name.clone(), path, fields: [], at, doc: r.doc.clone(), loose: r.open, open: r.open })
+    }
+    for x in c.sets {
+        let ty = p.carry(c, x.ty, to)
+        let of = if x.of.is_empty() { bs.space_of(from.file) } else { x.of.clone() }
+        if p.records.any({ r => r.name == x.name }) || p.sets.any({ y => y.name == x.name && y.ty != ty }) { fail wrong(at, "there is already a type `${x.name}` here, and $of has one too") }
+        if !p.sets.any({ y => y.name == x.name }) { p.sets.push(Few { name: x.name.clone(), ty, at, of }) }
     }
     for i in 0..c.records.len() {
         if fresh[i] == 0 { continue }
@@ -785,6 +813,11 @@ pub fn find(scope: Vec<Local>, path: str) -> Option<u64> {
 pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
     let at = p.tree.exps[e].at.a
     let path = p.path(e)
+    if p.meant.find({ x => x.0 == e }) is .Some(x) {
+        p.ty[e] = x.1.ty
+        p.place[e] = x.1.place.clone()
+        return
+    }
     // What a cell tests has an empty name, and a language that has rows puts it in scope under that.
     if !path.is_empty() || p.tree.exps[e].ex is .Name {
         if find(scope, path) is .Some(i) {
@@ -1095,6 +1128,13 @@ priv fn Code.some_of(mut p: Code, name: str, a: u64, scope: Vec<Local>) -> bool 
     true
 }
 
+/// The type of `max(jobs.cost)` and `min(jobs.cost)`: what each has, which may be missing, as a list may have none.
+priv fn Code.most(mut p: Code, name: str, a: u64) -> u64 fails { bs.Problem } {
+    let t = p.ty[a]
+    if p.tys[t] is .List(of) && (p.base(of) == INT || p.base(of) == NUM || p.dated(of)) { return p.intern(.Maybe(p.base(of))) }
+    fail wrong(p.tree.exps[a].at.a, "`$name` is of two values, `$name(a, b)`, or of a list of numbers, days or times, `$name(jobs.cost)`, and this is ${p.ty_name(t)}")
+}
+
 /// Where an expression stands that a database works out for a whole group.
 pub const OF_GROUP: str = "#(group)"
 
@@ -1194,13 +1234,14 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
         for i in 0..count {
             let a = p.tree.ids[first + i]
             if count == 1 && p.some_of(name, a, scope)? { continue }
-            if name == "sum" || name == "len" || name == "count" || name == "first" || name == "join" && i == 0 { p.check_each(a, scope)? } else { p.check(a, scope)? }
+            if name == "sum" || name == "len" || name == "count" || name == "first" || count == 1 && (name == "min" || name == "max") || name == "join" && i == 0 { p.check_each(a, scope)? } else { p.check(a, scope)? }
         }
         if p.grouped && p.of_group(name, first, count) is .Some(t) {
             p.place[e] = OF_GROUP
             return t
         }
         if name == "count" && count == 0 { fail wrong(at, "`count(…)` is of a list, and of the rows in each group after `group`") }
+        if count == 1 && (name == "min" || name == "max") { return p.most(name, p.tree.ids[first])? }
         let wants = takes(name)
         if count == 1 && listed(" hours minutes seconds ", name) { fail wrong(at, "`$name(from, to)` is how long it is from one time to another, and how long is a number of them: `at + n * ${if name == "hours" { "1h" } else if name == "minutes" { "1m" } else { "1s" }}`") }
         if count != wants { fail wrong(at, "`$name` takes ${if wants == 0 { "nothing" } else { "$wants" }}, and this gives $count") }

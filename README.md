@@ -233,9 +233,14 @@ discount_why(…)` they use `off.answer` and `off.because`.
   query board(only: Job.state?) -> [Job] { from Job  where only ? state == only : state != "done" }
   change finish(id: int) -> bool { update Job { state = "done" } where Job.id == id && state == "agreed" }
   ```
+
+  A few that more than one place holds have a name, in any language here, and whoever imports the file has it too:
+  `type Role = "owner" | "nurse" | "vet"`, then `role: Role = "vet"` and `query staff(role: Role?) -> …`.
 - A column may be a [`day` or a `time`](#days-and-times), and start from what the clock says: `added: day = today()`.
-- What is passed in may be called what a column is. The column is then `Order.id`, held to `id`, and in `{ email = email }`, or `{ email }`, it is the
-  column that becomes what is passed in; so is a bare `tone` beside `Order.tone` what is passed in. Anywhere else a bare `id` could be either it is refused, as is `id == id`. `sort Order.total` and the like may always be written out.
+- What is passed in may be called what a column is. `where state == state` holds the column to what is passed in, `!=` the same, as nothing else
+  would say anything; so does `where vet.id == vet`, and in `{ email = email }`, or `{ email }`, the column becomes what is passed in. Anywhere
+  else a bare `left` could be either it is refused: the column is `Game.left`, and a bare `left` beside that is what is passed in.
+  `sort Order.total` and the like may always be written out.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
   then has nothing in any column: `where pen.id == which` leaves it out.
@@ -244,7 +249,7 @@ discount_why(…)` they use `off.answer` and `off.because`.
 - `len(lines)` and `sum(lines.cost)` are of the rows that point here:
   `query worn() -> [Worn] { from Part  let sold = sum(lines.cost)  sort sum(lines.cost) down }`. A query that answers with `Part?` gives the
   first there is. They may be some of the rows, and go through a list to its lists: `sum(orders.total where sent && total > 100)`,
-  `count(orders where !sent)`, `sum(orders.lines.count)`. In a `where` a bare name is the row's own. The rows themselves, but only some:
+  `count(orders where !sent)`, `sum(orders.lines.count)`. `max(lines.cost)` and `min(lines.cost)` go the same way, and may be missing. In a `where` a bare name is the row's own. The rows themselves, but only some:
   `let open = (tasks where !done)`.
 - **Rows in groups** are one row of the answer each, with what is worked out of them all:
 
@@ -703,7 +708,7 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 `[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has(text, part)`
 and `has(list, one)`, `starts`, `join`, `fixed`, `group`, `round`, `floor`, `ceil`, `min`, `max`, `sum` and `count`, and
 those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int` again, a half going away from nothing. `sum(lines.cost)` and `count(jobs where paid)` are
-of any list, as are `first(jobs where paid)`, which may be missing, and `join(jobs.title, ", ")`; `[a, b]` is one that is written out.
+of any list, as are `first(jobs where paid)`, which may be missing, `max(jobs.cost)` and `min(jobs.cost where paid)`, which may be as well, and `join(jobs.title, ", ")`; `[a, b]` is one that is written out.
 After `if x && x > 3`, or on the other side of `!x ||`, a value that may be missing is there. What a `select` or a `textarea` holds is its
 `value`, as in React, or say `option value="2" selected=(many == 2)` and `textarea { = about }`.
 What a browser would let be is a mistake here: an attribute the element has not got, `img scr=…`, a style there is none of, and an element where it cannot

@@ -41,7 +41,7 @@ test('a model answers the same from SQLite and Postgres', async (t) => {
     const customer = 'CREATE TABLE "customer" ("id" INTEGER PRIMARY KEY, "name" TEXT NOT NULL';
     assert.equal(
       grown(`${customer}, "email" TEXT NOT NULL); INSERT INTO "customer" VALUES (1, 'a', 'b')`),
-      'grown: [{"id":1,"name":"a","email":"b"}]',
+      'grown: [{"id":1,"name":"a","email":"b","grade":"new"}]',
     );
     assert.match(grown(`${customer})`), /^unfit: customer\.email is new, and the rows already there need something in it/);
     assert.match(grown(`${customer.replace('"name" TEXT', '"name" INTEGER')})`), /^unfit: customer\.name is integer in the database/);

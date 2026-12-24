@@ -76,7 +76,7 @@ export function page(seed, count) {
       () => 'format(ts + 90s, "HH:mm:ss, D")',
       () => (d > 0 ? `(${bool(d - 1, item)} ? ${text(d - 1, item)} : ${text(d - 1, item)})` : 't'),
     ])();
-  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))', 'minutes(ts, ts + 90m)', 'hours(ts + 5h, ts)', 'seconds(ts - 1500s, ts)', 'round(n * 2.5)', 'round(f)', 'floor(f)', 'ceil(-f)', 'round(-n / 2)', 'min(n, 2)', 'max(len(t), n)', '(mn && mn > 3 ? 1 : 2)', 'sum(list.size)', 'count(list where size > 1)', 'sum(list.size where note && size < 2)', 'sum(list.kin.age)', 'count(list.kin where on)', 'sum(list.kin.age where age > 0 || on)', 'len(list.kin)', 'count(list)', 'floor(f / 1000)', 'ceil(n * 0.3)', 'hour(ts)', 'minute(ts)', 'year(d)', 'month(day(ts))', 'weekday(d)', 'weekday(add_months(d, n))', 'sum(list.kin.old)', 'sum(list.kin.old where on)', '(mb ? 1 : 2)', 'years(d, day(ts))', 'months(d, day(ts))', 'more(n)', 'more(n, by=3)', 'add(n)', 'add(n, all=false)', 'len([n, 3])', 'sum([n, 2, len(t)])', 'count([t])']);
+  const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))', 'minutes(ts, ts + 90m)', 'hours(ts + 5h, ts)', 'seconds(ts - 1500s, ts)', 'round(n * 2.5)', 'round(f)', 'floor(f)', 'ceil(-f)', 'round(-n / 2)', 'min(n, 2)', 'max(len(t), n)', '(mn && mn > 3 ? 1 : 2)', 'sum(list.size)', '(max(list.size) ?? n)', '(min(list.size where note) ?? 0)', '(max([n, 2, len(t)]) ?? 1)', 'count(list where size > 1)', 'sum(list.size where note && size < 2)', 'sum(list.kin.age)', 'count(list.kin where on)', 'sum(list.kin.age where age > 0 || on)', 'len(list.kin)', 'count(list)', 'floor(f / 1000)', 'ceil(n * 0.3)', 'hour(ts)', 'minute(ts)', 'year(d)', 'month(day(ts))', 'weekday(d)', 'weekday(add_months(d, n))', 'sum(list.kin.old)', 'sum(list.kin.old where on)', '(mb ? 1 : 2)', 'years(d, day(ts))', 'months(d, day(ts))', 'more(n)', 'more(n, by=3)', 'add(n)', 'add(n, all=false)', 'len([n, 3])', 'sum([n, 2, len(t)])', 'count([t])']);
   const number = () => r.pick(['f', '2.5', 'n / 2', 'f + n', '-f', '(mn ?? 1)', 'max(f, n)', 'min(2.5, f)']);
   const bool = (d, item) =>
     r.pick([
@@ -152,6 +152,18 @@ export function page(seed, count) {
       .join('');
   };
   let lets = 0;
+  // The elements round what is drawn. A page that has one where a browser would move it is refused, so none is made.
+  let round = [];
+  const within = (tag, make) => {
+    const was = round;
+    round = [...round, tag];
+    const out = make();
+    round = was;
+    return out;
+  };
+  const stands = (tag) =>
+    !(['a', 'button', 'form'].includes(tag) && round.includes(tag)) &&
+    !(['div', 'p', 'form', 'hr'].includes(tag) && round.includes('p'));
   const nodes = (d, item) => Array.from({ length: r.upTo(d > 0 ? 5 : 3) }, () => node(d, item)).join('\n');
   const node = (d, item) => {
     const drawn = () =>
@@ -161,11 +173,13 @@ export function page(seed, count) {
       drawn,
       drawn,
       () => {
-        const tag = r.pick(['div', 'span', 'p', 'a', 'button', 'form', 'svg', 'td', 'label', 'video', 'picture', 'strong', 'optgroup']);
-        return `${tag}${attributes(tag, item)}${r.chance(6) ? '' : ` {\n${nodes(d - 1, item)}\n}`}`;
+        const drawnAs = r.pick(['div', 'span', 'p', 'a', 'button', 'form', 'svg', 'label', 'video', 'picture', 'strong']);
+        const tag = stands(drawnAs) ? drawnAs : 'span';
+        return `${tag}${attributes(tag, item)}${r.chance(6) ? '' : ` {\n${within(tag, () => nodes(d - 1, item))}\n}`}`;
       },
       () => {
-        const tag = r.pick(['img', 'img', 'input', 'br', 'hr']);
+        const drawnAs = r.pick(['img', 'img', 'input', 'br', 'hr']);
+        const tag = stands(drawnAs) ? drawnAs : 'br';
         return `${tag}${attributes(tag, item)}`;
       },
       () =>
@@ -177,6 +191,8 @@ export function page(seed, count) {
         `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', 'd', '""'])}${r.chance(3) ? ` selected=${bool(0, item)}` : ''}${attributes('option', item)} { ${drawn()} }`).join('\n')}\neach one, at in list { option value=one.name { = one.name = at } }\n}`,
       () => `if mi?.${r.pick(['name', 'note', 'size'])} { ${node(d - 1, item)} } else { ${node(0, item)} }`,
       () => `if mn { = mn + 1 }`,
+      () => (round.includes('p') ? drawn() : `table${attributes('table', item)} { tbody { tr { td${attributes('td', item)} { ${within('td', () => node(d - 1, item))} } } } }`),
+      () => `select { optgroup${attributes('optgroup', item)} { option value=t { ${drawn()} } } }`,
       () => {
         const [a, b] = [`v${(lets += 1)}`, `w${lets}`];
         return `if ${bool(0, item)} { = t\nlet ${a} = ${r.pick([() => text(1, item), () => int(item), () => 'mt', () => 'd', () => 'mi?.name', () => 'words'])()}\n${node(d - 1, item)}\nlet ${b} = ${r.pick([`"{t}{n}"`, 'mt ?? t', 'list'])}\n${r.pick([`b { ${node(0, item)} }`, `span title="{len(${b})}" { ${node(0, item)} }`])} } else { let ${a} = ${text(0, item)}\ni title=${a} { = ${a} } = ${a} }`;

@@ -5,13 +5,15 @@ commas. `//` starts a comment. These six files are a whole app, and `bs check *.
 
 ```
 // bakery.model.bs : what is kept. Every row has an `id`, an int, by itself.
+// A few texts with a name, or `kind: "sweet" | "savoury"` in place; anything else is a mistake wherever one is wanted.
+type State = "new" | "paid" | "fetched"
 table Person { email: text unique  name: text  staff: bool = false  secret: secret  orders: [Order] }
 table Cake   { name: text unique  price: int  kind: "sweet" | "savoury" = "sweet"  left: int = 0 }
-table Order  { by: Person  on: day  made: time = now()  state: "new" | "paid" | "fetched" = "new"  note: text?  code: text = uuid() unique  lines: [Line] }
+table Order  { by: Person  on: day  made: time = now()  state: State = "new"  note: text?  code: text = uuid() unique  lines: [Line] }
 table Line   { order: Order  cake: Cake  count: int  unique order, cake }
 
 // A query answers with a type of your own, and reads what that has: columns, rows it points at, lists of rows, or a `let`.
-type Card  { id: int  on: day  state: Order.state  code: text  by: Buyer  lines: [Part]  cakes: int }
+type Card  { id: int  on: day  state: State  code: text  by: Buyer  lines: [Part]  cakes: int }
 type Buyer { name: text  email: text }
 type Part  { count: int  cake: Kind }
 type Kind  { name: text  kind: Cake.kind }
@@ -195,7 +197,7 @@ flow report every month at 6:00 -> let last = add_months(month_start(today()), -
 
 **Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`.
 
-**Values.** `text int number bool day time`, `[T]` a list, `T?` one that may be missing, `"a" | "b"` one of a few. There is no `null`: `!x` asks whether
+**Values.** `text int number bool day time`, `[T]` a list, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. There is no `null`: `!x` asks whether
 `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, and it is there after `if x`, `given x` or `check a: x else …`.
 
 | | |
@@ -203,7 +205,7 @@ flow report every month at 6:00 -> let last = add_months(month_start(today()), -
 | texts and lists | `len(x)` `has(whole, part)` `starts(x, "a")` `trim(x)` `join(all.name, ", ")` `first(all)` |
 | numbers | `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
 | of a table | a query may end in `count`, `sum cost`, `max cost` or `min cost`; the last two are `-> int?`, as there may be no row |
-| of a list | `count(all where paid)` `sum(all.cost where paid)`; the names after `where` are those of each. In a query there is no `max` of a list: sort and take the first, or ask `from` its own table |
+| of a list | `count(all where paid)` `sum(all.cost where paid)`, and `max(all.cost)` and `min(all.cost)`, which may be missing: `max(all.cost) ?? 0`. The names after `where` are those of each. A query asks the same of the rows that point at its own: `let best = max(games.left where won)` |
 | of a group | after `group month = month_start(on)  who = by.name`, which may have several, and with every `let` after it: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
 | days and times | `today()` `now()` `day(at)` `due + 7d` `at - 30m` `days(from, to)` `minutes(from, to)` `hours(from, to)` `years(born, on)` `add_months(on, 1)` `month_start(on)` `month_end(on)` |
 | parts of them, of a day or a time | `year(on)` `month(on)` `weekday(on)`, 1 for a Monday to 7, `hour(at)` `minute(at)` `format(on, "dddd D MMMM YYYY")` |
@@ -213,7 +215,7 @@ flow report every month at 6:00 -> let last = add_months(month_start(today()), -
 
 | | |
 |---|---|
-| A column and what is passed in have one name | the column is `Order.id`: `where Order.id == id`, in an `update` as well. Held to a row it points at, `where cake.id == id`, a bare `id` is what is passed in |
+| A column and what is passed in have one name | held to each other by `==` or `!=` the bare names do, `where state == state if state`, `where cake.id == cake`. Anywhere else the column is `Order.left`, in an `update` as well: `{ left = Order.left - left }` |
 | the order of a query | `from`, `let` and `where`, `group`, `sort`, then `limit` and `skip`, or `count`, `sum x`, `max x`, `min x`. A `let` is there by its name for the lines after it |
 | one of a few states | `where has(["new", "paid"], state)` |
 | no two at the same time | ask first, in the same change: `if clash(room, from, to) > 0 { stop }` |

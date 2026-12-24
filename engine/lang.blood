@@ -538,6 +538,7 @@ pub fn Language.elsewhere(lang: Language, word: str) -> str {
         "var" | "const" | "val" => if lang.has_word("let") { "write `let`, inside a block, or for the whole file a `fn`: `fn rate() -> int = 2`" } else { "what has a name is a `fn`: `fn twice(n: int) -> int = n * 2`" },
         "function" | "def" | "func" | "fun" => "write `fn`: `fn twice(n: int) -> int = n * 2`",
         "class" | "struct" | "interface" => "write `type`: `type Size { width: int }`",
+        "enum" => "a few texts with a name are a `type`: `type Role = \"owner\" | \"guest\"`",
         "elif" | "elsif" | "elseif" => if !lang.has_word("when") { "write `else if`" } else { "write `when` again, and `otherwise` last" },
         "else" | "default" => if lang.has_word("otherwise") && !lang.rules.any({ r => r.parts.any({ x => x is .Literal(w) && w == "else" }) }) { "write `otherwise`, the last of them" } else { "" },
         "for" | "foreach" | "loop" if lang.has_word("each") => "write `each one in all { … }`",

@@ -57,6 +57,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
             let name = p.c.tree.text(x.at)
             let args: Vec<str> = []
             if p.c.is_std(e) && name == "sum" { return "${p.js_each(p.c.tree.ids[first])}.reduce((n, x) => n + (x ?? 0), 0)" }
+            if p.c.is_std(e) && count == 1 && (name == "min" || name == "max") { return "${p.js_each(p.c.tree.ids[first])}.reduce((m, x) => x != null && (m === null || x ${if name == "min" { "<" } else { ">" }} m) ? x : m, null)" }
             if p.c.is_std(e) && (name == "len" || name == "count") && !p.c.is_text(p.c.ty[p.c.tree.ids[first]]) { return "${p.js_each(p.c.tree.ids[first])}.length" }
             if p.c.is_std(e) && name == "first" { return "(${p.js_each(p.c.tree.ids[first])}[0] ?? null)" }
             if p.c.is_std(e) && name == "join" { return "${p.js_each(p.c.tree.ids[first])}.join(${p.js(p.c.tree.ids[first + 1])})" }

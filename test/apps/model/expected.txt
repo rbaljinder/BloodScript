@@ -2,7 +2,7 @@ ids: 1 2 1 2
 unpaid: [{"id":2,"total":1500,"customer":{"id":2,"name":"Bob's \"shop\""},"lines":[],"size":0},{"id":1,"total":900,"customer":{"id":1,"name":"Ada"},"lines":[{"sku":"tea","count":2},{"sku":"cup","count":1}],"size":2}]
 card: {"id":1,"total":900,"customer":{"id":1,"name":"Ada"},"lines":[{"sku":"tea","count":2},{"sku":"cup","count":1}],"size":2}
 none: null
-by email: {"id":2,"name":"Bob's \"shop\"","email":"bob@x"}
+by email: {"id":2,"name":"Bob's \"shop\"","email":"bob@x","grade":"new"}
 search: [2]
 search all: 3
 search one: 2 0
@@ -21,5 +21,11 @@ twice: -1
 all or none: -1 true
 moved: false true true 3
 halves: [{"id":1,"half":700.0,"says":"moved"},{"id":2,"half":500.0,"says":"ring twice"}]
+bests: [{"name":"Ada","most":1400,"least":0,"count":2},{"name":"Bob's \"shop\"","most":1000,"least":1000,"count":null}]
+top: 0 1400
+mine: [1400,100,0]
+mine: [1400,1000,100,0]
+regrade: true false
+graded: [[1],[2],[],[1,2]]
 forget: true
 left: 1 1 0
