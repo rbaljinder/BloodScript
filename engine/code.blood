@@ -142,6 +142,8 @@ pub struct Code {
     meant: Vec<(u64, Local)> = []
     /// The names said with a `$` in the query or change being read: there the bare name is the column alone.
     marks: Vec<str> = []
+    /// What a language has worked out of the row that is asked for, by name, which the `where` of a list in it knows nothing of.
+    pub worked: Vec<str> = []
     /// Of a list's `where`, the names that are not of each, though each has one by that name.
     around: Vec<(u64, str)> = []
     /// By where an `each … where` stands, what it says of an item by its bare name.
@@ -1592,6 +1594,14 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
             }
             if !p.marks.contains(f.name) { p.of_two(holds, f.name)? }
             inner.push(Local { name: f.name.clone(), ty: f.ty, place: if away { "#${f.name}" } else { "one${rows}_.${blood_name(f.name)}" } })
+        }
+        if away {
+            let out_there: Vec<str> = [l.name.clone() for l in scope if l.place.starts_with("#") && !l.name.contains(".") && !big(l.name)]
+            for x in p.worked { out_there.push(x.clone()) }
+            for name in out_there {
+                if inner.any({ x => x.name == name }) || !p.says(holds, name) { continue }
+                fail wrong(p.tree.exps[holds].at.a, "`$name` is of the row that is asked for, and a `where` in here knows only what each ${p.records[r].name} has, and what is passed in: ask for these in a query of their own that takes it, `where … $$$name`")
+            }
         }
         p.check(holds, inner)?
         p.condition(holds)?

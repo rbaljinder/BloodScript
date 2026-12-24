@@ -220,6 +220,13 @@ test('what is wrong in several files of one screen is told of each', () => {
   assert.equal(told.length, 2, told.join('\n'));
   assert.match(told.join('\n'), /part\.ui\.bs:2:20: there is no `m` here/);
   assert.match(told.join('\n'), /whole\.ui\.bs:5:\d+: `stat_card` takes no `colour`/);
+  // The routes a screen asks may have a mistake of their own, and the screen is held to what is right in them.
+  writeFileSync(join(at, 'desk.config.bs'), 'config { url: url = "http://localhost:1/api" }\n');
+  writeFileSync(join(at, 'desk.route.bs'), 'api "/api" for anyone {\n  get "/n" -> 1\n  get "/m" -> nn\n}\n');
+  writeFileSync(join(at, 'desk.ui.bs'), 'import "desk.config.bs"\napi desk at config.url of "desk.route.bs" { read n from get "/n" }\nload n = n()\napp "A" { stat_card "Sold" 6 colour="red" }\n');
+  const both = spawnSync(bs, ['check', 'desk.ui.bs', 'desk.route.bs'], { cwd: at, encoding: 'utf8' });
+  assert.match(both.stderr, /desk\.route\.bs:3:15: there is no `nn` here/);
+  assert.match(both.stderr, /desk\.ui\.bs:4:\d+: `stat_card` takes no `colour`/);
 });
 
 test('every component as the cheat sheet writes it', () => {

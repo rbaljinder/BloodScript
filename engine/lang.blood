@@ -1302,7 +1302,10 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
                 let items: Vec<u64> = []
                 while !p.is("]") {
                     items.push(p.expr(lang)?)
-                    if !p.take(",") { break }
+                    // Each on a line of its own needs nothing between, as nowhere else.
+                    if p.take(",") || !p.is("]") && p.tree.src[p.toks[p.pos - 1].at.b..p.peek().at.a].contains("\n") { continue }
+                    if !p.is("]") && p.pos + 1 < p.toks.len() { fail Problem { at: p.peek().at.a, say: "a `,` stands between two of a list, `[a, b]`, or each has a line of its own" } }
+                    break
                 }
                 let b = p.peek().at.b
                 p.want(lang, "]")?

@@ -109,6 +109,9 @@ pub const MODEL: str = """
     // The changes inside only when this holds, and those after `else` when it does not.
     act if = test:expr body:{act} [else other:{act}]
 
+    // Which row's id the change answers with, where it adds several: `add Job as job { … }`, and last `answer job`.
+    act answer = of:expr
+
     // Nothing is changed at all, as after `else stop`.
     act stop =
 
@@ -131,7 +134,7 @@ pub const MODEL: str = """
     instead include, with, populate: "what a row points at comes with the answer when its type has a field for it: `type Card { id: int  customer: Buyer }`"
     instead like, contains: "write `where has(title, part)`"
     instead join, inner, left: "a row is reached by the column that points there, as `Order.customer.name`"
-    instead avg, average: "a query may answer with a `count`, a `sum`, a `max` or a `min`, and what they are on average is one through the other. Of the rows that point at each it goes `let paid = sum(gifts.amount)`, and of rows in groups `group month = format(paid, \\"YYYY-MM\\")` and `let total = sum(amount)`"
+    instead average, mean: "a query may end in `avg cost`, as in `count` or `sum cost`; of the rows that point at each it goes `let paid = avg(gifts.amount)`, and of the rows in each group `let paid = avg(amount)`"
     """
 
 /// `to` is the table a column points at, by its place among the tables. `begins` is what a column of another file's table
@@ -283,7 +286,7 @@ fn Model.read(mut p: Model) fails { bs.Problem } {
         let result = if p.c.slot(n, 2) is .Type(t) { p.c.type_of(t)? } else { bs.code.BOOL }
         if w == "change" && p.c.slot(n, 2) is .Type(_) {
             let .Nodes { first: a, count: c } = p.c.slot(n, 3) else { continue }
-            let adds = p.first_add(a, c).is_some()
+            let adds = p.first_add(a, c).is_some() || c > 0 && p.c.word(p.c.tree.ids[a + c - 1]) == "answer"
             let stops = p.stops(a, c)
             let name = p.c.tree.text(s)
             let wide = p.c.is_maybe(result) && p.c.base(result) == bs.code.INT
@@ -1296,14 +1299,17 @@ fn Model.compared(p: Model, e: u64) -> Vec<u64> {
 }
 
 /// What a `where` asks for is there in all that follows it.
-fn Model.asked(mut p: Model, e: u64, mut row: Row, mut plan: Plan) {
+fn Model.asked(mut p: Model, e: u64, mut row: Row, mut plan: Plan) { for x in p.has(e, mut row) { plan.there.push(p.own(row.table, x)) } }
+
+/// Has `row` know what `e` asks for, whose names these are.
+fn Model.has(mut p: Model, e: u64, mut row: Row) -> Vec<str> {
     let there: Vec<bs.code.Local> = [x.clone() for x in p.c.known(e, [])]
     for x in p.compared(e) { for y in p.c.known(x, []) { there.push(y.clone()) } }
     for x in there {
-        plan.there.push(p.own(row.table, x.name))
         row.scope = [y.clone() for y in row.scope if y.name != x.name]
         row.scope.push(x.clone())
     }
+    [x.name.clone() for x in there]
 }
 
 /// Puts what rows are grouped by, and what is worked out of a group, where it is named, but for inside a `sum(…)`, which is
@@ -1401,6 +1407,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let grouped = false
     let sorted = false
     for i in 0..count { if p.c.word(p.c.tree.ids[first + i]) == "group" { grouped = true } }
+    p.c.worked = []
     // What a `let` before `group` says is of each row: its name stands for it in all that follows.
     let rows: Vec<(str, u64, bool)> = []
     let said: Vec<str> = []
@@ -1529,6 +1536,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         } else if word == "let" {
             let .Name(x) = p.c.slot(s, 0) else { continue }
             plan.takes.push((p.c.tree.text(x), e))
+            p.c.worked.push(p.c.tree.text(x))
         } else if word == "sort" {
             if !p.c.simple(p.c.base(p.c.ty[e])) { fail bs.code.wrong(here, "rows are sorted by a text, a number or a bool, and this is ${p.c.ty_name(p.c.ty[e])}") }
             sorts.push((e, p.c.slot(s, 1) is .Set))
@@ -1701,7 +1709,7 @@ fn Model.is_change(p: Model, e: u64) fails { bs.Problem } {
 const CHANGE: str = "a route, a flow or another change"
 
 /// `stop` is what a change answers when it stops, with what undoes it: one that answers with nothing cannot say so.
-fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option<u64>, stop: str, given: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option<u64>, stop: str, given: Vec<bs.code.Local>, pad: str, gives_id: bool = false) fails { bs.Problem } {
     let scope = given.clone()
     for i in 0..count {
         let n = p.c.tree.ids[first + i]
@@ -1712,6 +1720,15 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             if stop.is_empty() { fail p.untold(at) }
             if i + 1 < count { fail bs.code.wrong(p.c.tree.nodes[p.c.tree.ids[first + i + 1]].word.a, "nothing is reached after `stop`") }
             out.push("${pad}$stop\n")
+            continue
+        }
+        if word == "answer" {
+            let e = p.c.exp_slot(n, 0)
+            if pad.len() > 4 || i + 1 < count { fail bs.code.wrong(at, "`answer` stands last in the change, and not in a block of it: it says which id the change answers with") }
+            if answer.is_none() && !gives_id { fail bs.code.wrong(at, "this change does not answer with an id: write `-> int` after what it is given, or `-> int?` when it may stop") }
+            p.c.check(e, scope)?
+            p.c.fits(e, bs.code.INT)?
+            out.push("${pad}done_ = ${p.c.value(e, .Kept)}\n")
             continue
         }
         if word == "let" {
@@ -1832,6 +1849,11 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
         let row = p.row(t, scope)
         let q = Sql { table: t }
         let set_ = ""
+        let e = p.c.exp_slot(n, if word == "update" { 2 } else { 1 })
+        p.check(e, row)?
+        p.c.condition(e)?
+        // What the row is asked to have is there in what it becomes: `left >= $count` leaves no `left` that is missing.
+        let _ = p.has(e, mut row)
         if word == "update" {
             let sets = p.sets(t, n, 1, row)?
             if sets.is_empty() { fail bs.code.wrong(at, "this update changes nothing") }
@@ -1842,9 +1864,6 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             }
             set_ = std.text.join(parts, ", ")
         }
-        let e = p.c.exp_slot(n, if word == "update" { 2 } else { 1 })
-        p.check(e, row)?
-        p.c.condition(e)?
         let test_ = p.sql_when(mut q, e)?
         if !q.joins.is_empty() { test_ = "${dq(sql_)}.\"id\" IN (SELECT ${dq(sql_)}.\"id\" FROM ${dq(sql_)}${q.joined()} WHERE $test_)" }
         let says = if word == "update" { "UPDATE ${dq(sql_)} SET $set_ WHERE $test_" } else { "DELETE FROM ${dq(sql_)} WHERE $test_" }
@@ -1966,7 +1985,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         p.c.may = .Changes
         p.c.apart = "asks somebody outside, which nothing here could undo: have a flow do it once this is kept"
         p.counting = gives && result_ == bs.code.BOOL && !p.sure(first, count)
-        p.acts(mut acts, first, count, if gives && result_ != bs.code.BOOL { row } else { Option<u64>.None }, stop, scope, "    ")?
+        p.acts(mut acts, first, count, if gives && result_ != bs.code.BOOL { row } else { Option<u64>.None }, stop, scope, "    ", gives && result_ != bs.code.BOOL)?
         p.c.may = .None
         let result = if gives { " -> ${p.c.blood_ty(result_)}" } else { "" }
         let names: Vec<str> = [p.c.local(x.name) for x in p.c.funcs[f].params]

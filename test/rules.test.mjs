@@ -365,6 +365,11 @@ rules fee(kilos: number, saturday: bool, extra: int?) -> int sum {
   when saturday then 1
   when extra then extra because "{extra} more."
 }
+rules kept(n: int, least: int) -> int sum {
+  always n * 10 because "Ten each."
+  never under least because "At least {least}."
+  never over 90
+}
 rules share(n: int) -> number sum {
   | 1..=3 | 0.5 because "Few."
   | >= 3  | 0.25
@@ -380,6 +385,7 @@ for x in [fee.rules.fee_why(41.0, true, .Some(7)), fee.rules.fee_why(2.0, true, 
 say("$\{fee.rules.fee(41.0, true, .Some(7))} $\{fee.rules.share(1)} $\{fee.rules.share(3)} $\{fee.rules.share(4)} $\{fee.rules.owed(50)}")
 say(std.json.encode(fee.rules.share_why(3)))
 say(std.json.encode(fee.rules.owed_why(50)))
+say("$\{fee.rules.kept(1, 30)} $\{fee.rules.kept(4, 30)} $\{fee.rules.kept(12, 30)} $\{fee.rules.kept_why(1, 30).because} $\{fee.rules.kept_why(12, 30).because}")
 `,
   );
   assert.deepEqual((await run(['a.bs'], dir)).trim().split('\n'), [
@@ -389,6 +395,7 @@ say(std.json.encode(fee.rules.owed_why(50)))
     '6508 1.0 2.25 2.25 much',
     '{"answer":2.25,"rule":3,"because":"Few. Always.","path":[]}',
     '{"answer":"much","rule":1,"because":"","path":[]}',
+    '30 40 90 Ten each. At least 30. Ten each.',
   ]);
 });
 

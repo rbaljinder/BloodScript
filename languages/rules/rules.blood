@@ -31,6 +31,9 @@ const WORDS: str = """
     // In rules that are added up, what counts whatever is asked.
     rule always = answer:expr [because why:expr]
 
+    // And what the sum never is, last of all: `never under 3000 because "…"`, `never over 9000`.
+    rule never = [under least:expr] [over most:expr] [because why:expr]
+
     // A value the rules after it may ask of and answer with, worked out once.
     rule let = name:name "=" value:expr
 
@@ -132,6 +135,18 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
             // What it asks again is still there for what it answers.
             inner = p.known(test_, scope)
             from = 1
+        } else if p.word(r) == "never" {
+            if p.slot(n, 4) is .Missing { fail bs.code.wrong(at, "`never` is for rules that are added up, `rules price(…) -> int sum { … }`: where the first that holds answers, a rule above the others says it") }
+            if (p.slot(r, 0) is .Missing) == (p.slot(r, 1) is .Missing) { fail bs.code.wrong(at, "say which of the two: `never under 3000`, or `never over 9000`") }
+            for k in i + 1..count { if p.word(p.tree.ids[first + k]) != "never" { fail bs.code.wrong(at, "`never` is held to what all the rules come to, so it stands after them") } }
+            let e = p.exp_slot(r, if p.slot(r, 0) is .Missing { 1 } else { 0 })
+            p.check(e, scope)?
+            p.fits(e, of)?
+            if p.slot(r, 2) is .Exp(why) {
+                p.check(why, scope)?
+                p.fits(why, bs.code.TEXT)?
+            }
+            continue
         } else if p.word(r) == "always" {
             if p.slot(n, 4) is .Missing { fail bs.code.wrong(at, "`always` is for rules that are added up, `rules price(…) -> int sum { … }`: what is left when no rule holds is `otherwise`") }
         } else {
@@ -235,6 +250,14 @@ fn Writer.set(mut w: Writer, n: u64, f: u64, columns: Vec<Column>) {
             let e = w.p.exp_slot(r, 1)
             w.trace(e, "    ", "path_")
             w.out.push("    let ${let_place(w.p.tree.text(x))}: ${w.p.blood_ty(w.p.ty[e])} = ${w.p.value(e, .Kept)}\n")
+            continue
+        }
+        if w.p.word(r) == "never" {
+            let under = !(w.p.slot(r, 0) is .Missing)
+            let held = "held${r}_"
+            w.out.push("    let $held: ${w.p.blood_ty(of)} = ${w.p.give(w.p.exp_slot(r, if under { 0 } else { 1 }), of, .Kept)}\n    if sum_ ${if under { "<" } else { ">" }} $held {\n        sum_ = $held\n")
+            if w.why && w.p.slot(r, 2) is .Exp(x) { w.out.push("        whys_.push(${w.p.value(x, .Kept)})\n") }
+            w.out.push("    }\n")
             continue
         }
         nth += 1

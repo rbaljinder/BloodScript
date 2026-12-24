@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { compiler } from '../bs.mjs';
 import { files, ROOT, work } from './fixtures.mjs';
@@ -150,6 +151,15 @@ test('a repair goes from booked to billed', async () => {
     assert.equal((await ask('GET', '/people')).status, 403);
     assert.equal((await api('PATCH', '/parts/pad', { more: 1 }))[0], 403);
     assert.equal((await api('GET', '/parts'))[0], 200);
+
+    // A bike that came in without a job, and from then on the two are not numbered alike: what is told is told of the job.
+    const db = new DatabaseSync(join(app, 'app.db'));
+    db.exec("pragma busy_timeout=5000; insert into bike (customer_id, what) select customer_id, 'Spare' from bike limit 1");
+    db.close();
+    const before = texts().length;
+    assert.equal((await post('/', { ...booking, bike: 'Gazelle' })).to, '/thanks');
+    await until(() => texts().length > before);
+    assert.ok(texts().some((x) => /We have your Gazelle\./.test(x)));
   } finally {
     server.kill();
   }

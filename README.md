@@ -187,6 +187,7 @@ rules delivery(kilos: number, on: day) -> int sum {
   always 400 because "We drive in town for 4 euros."
   when kilos > 10       then 200 because "Over ten kilos is 2 more."
   when weekday(on) == 6 then 150 because "Saturdays are 1.50 more."
+  never over 700 because "It is never more than 7."
 }
 ```
 
@@ -206,7 +207,8 @@ discount_why(…)` they use `off.answer` and `off.because`.
 - `table`, `query` and `change` over SQLite or Postgres 16. A `[Line]` in what a query answers is fetched for all rows at
   once, not once for each.
 - `prepare()` brings the database to the model when the app starts: all of it, or none of it and why.
-- A change is all or nothing. It answers with the id of the row it adds, `-> int`, or with whether it
+- A change is all or nothing. It answers with the id of the row it adds, `-> int`, the first of several or the one it
+  says last, `add Job as job { … }` and `answer job`, or with whether it
   changed anything, `-> bool`. Where the rest must not be done unless the first of it was, that one says so:
 
   ```

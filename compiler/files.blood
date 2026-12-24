@@ -277,7 +277,7 @@ fn Files.typed(mut f: Files, all: Vec<Dsl>, one: Source, src: str, mut lean: Lea
     if one.here is .Some(d) && all[d].joins {
         let whole = Joined { text: src.clone() }
         for x in bs.code.imports(one.lang, tree)? { f.join(all, one.lang, one.path, x.0, x.1, mut whole, mut lean)? }
-        told_to(all, all[d].asks, one.lang, tree, one.path, .None, mut whole)?
+        told_to(all, all[d].asks, one.lang, tree, one.path, .None, mut whole, mut lean)?
         if !whole.parts.is_empty() { return f.typed_whole(all, one, src, whole, mut lean)? }
     }
     let from: Vec<bs.code.Brought> = []
@@ -330,11 +330,11 @@ fn Files.join(mut f: Files, all: Vec<Dsl>, lang: Language, by: str, name: str, a
     w.text.push(src)
     let tree = lang.parse(src)?
     for x in bs.code.imports(lang, tree)? { f.join(all, lang, to, x.0, at, mut w, mut lean)? }
-    if dsl_of(all, lang.name) is .Some(d) { told_to(all, all[d].asks, lang, tree, to, .Some(at), mut w)? }
+    if dsl_of(all, lang.name) is .Some(d) { told_to(all, all[d].asks, lang, tree, to, .Some(at), mut w, mut lean)? }
 }
 
 /// Puts what the files answer that this one asks by `word` into `w`. Each is read by itself, as it may be of another app.
-fn told_to(all: Vec<Dsl>, word: str, lang: Language, tree: Tree, by: str, at: Option<u64>, mut w: Joined) needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
+fn told_to(all: Vec<Dsl>, word: str, lang: Language, tree: Tree, by: str, at: Option<u64>, mut w: Joined, mut lean: Lean) needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
     if word.is_empty() { return }
     for n in tree.top {
         let rule = lang.rules[tree.nodes[n].rule]
@@ -349,8 +349,12 @@ fn told_to(all: Vec<Dsl>, word: str, lang: Language, tree: Tree, by: str, at: Op
         if !is_source(to) || kind_of(to) == lang.name { fail Problem { at: place, say: "what an `$word` is `of` is the file that answers it, a `.route.bs`" } }
         if !(std.sys.Fs.exists(to) ?? false) { fail Problem { at: place, say: "there is no $name" } }
         let other = Files {}
-        let k = other.read(all, to)?
-        let got = other.done[k]
+        // Of one that has a mistake, what is right in it is enough to go on with.
+        let read = try other.read(all, to)
+        let got = match read {
+            .Ok(k) => other.done[k].clone(),
+            .Err(wrong) => other.without(to, wrong, mut lean)?.made.clone(),
+        }
         // What a file is written as may be of several languages, and any of them answers.
         let parts: Vec<bs.code.Brought> = [got.clone()]
         for x in got.also { parts.push(x.clone()) }

@@ -59,7 +59,8 @@ change meet(phone: text, name: text) -> int { add Customer { phone  name } }
 
 change book(who: int, what: text, fault: text, urgent: bool) -> int {
   add Bike as it { customer = who  what }
-  add Job { bike = it  fault  urgent }
+  add Job as job { bike = it  fault  urgent }
+  answer job
 }
 
 // Nothing of it is done when there are not so many left.

@@ -345,6 +345,14 @@ const CASES = [
   ['model', 'type Role = "a" | "b"\ntable P { role: Rol }', '2:17', 'there is no type `Rol`; did you mean Role?'],
   ['model', asked('where cost < cost').replace('price: int', 'cost: int'), '2:38', '`cost` is a column of Book and what is passed in as well: say `$cost` for what is passed in, and `cost` is the column'],
   ['model', 'table P { c: int }\nquery q(c: text) -> [P] { from P  where c == c }', '2:46', 'this holds `c` to itself, which says nothing of a row: what is passed in is `$c`, as in `c == $c`'],
+  ['model', 'table W { name: text  ps: [P] }\ntable P { w: W }\ntype M { id: int  n: int }\nquery q() -> [M] { from P  let mine = id  let n = count(w.ps where id < mine) }', '4:68', '`mine` is of the row that is asked for, and a `where` in here knows only what each P has, and what is passed in: ask for these in a query of their own that takes it, `where … $mine`'],
+  ['model', 'table P { c: int? }\nchange f(id: int, n: int) -> bool { update P { c = c - $n } where id == $id }', '2:52', 'expected a number here, and this is int?: say what stands in with `??`'],
+  ['model', 'table P { c: int }\nchange f(c: int) -> bool { add P as it { c }  answer it }', '2:47', 'this change does not answer with an id: write `-> int` after what it is given, or `-> int?` when it may stop'],
+  ['model', 'table P { c: int }\nchange f(c: int) -> int { add P as it { c }  answer it  add P { c } }', '2:46', '`answer` stands last in the change, and not in a block of it: it says which id the change answers with'],
+  ['rules', 'fn a() -> [int] = [1 2]', '1:22', 'a `,` stands between two of a list, `[a, b]`, or each has a line of its own'],
+  ['rules', 'rules a(n: int) -> int { when n > 1 then 1\n  never under 3 }', '2:3', '`never` is for rules that are added up, `rules price(…) -> int sum { … }`: where the first that holds answers, a rule above the others says it'],
+  ['rules', 'rules a(n: int) -> int sum { never under 3\n  always n }', '1:30', '`never` is held to what all the rules come to, so it stands after them'],
+  ['rules', 'rules a(n: int) -> int sum { always n\n  never because "x" }', '2:3', 'say which of the two: `never under 3000`, or `never over 9000`'],
   ['model', 'table P { c: int }\nquery q(c: text) -> [P] { from P  where c == $c }', '2:46', 'this is text, and what it is set against is int'],
   ['rules', 'fn f(a: [text]) -> int = max(a) ?? 1', '1:30', '`max` is of two values, `max(a, b)`, or of a list of numbers, days or times, `max(jobs.cost)`, and this is [text]'],
   ['rules', 'fn f(a: [int]) -> int = max(a)', '1:25', 'expected int here, and this is int?: say what stands in with `??`'],
@@ -359,6 +367,13 @@ const CASES = [
   ['rules', 'type Option { n: int }', '1:6', '`Option` is what Blood calls one of its own: this goes by another name'],
   ['rules', 'fn a(true: int) -> int = 1', '1:6', '`true` is a value, and names nothing else'],
 ];
+
+test('and what is right is let be', () => {
+  for (const [kind, source] of [
+    ['model', 'table P { c: int? }\nchange f(id: int, n: int) -> bool { update P { c = c - $n } where id == $id && c >= $n }'],
+    ['rules', 'fn a() -> [int] = [\n1\n2\n]'],
+  ]) assert.deepEqual(said(kind, source), [], source);
+});
 
 test('a word from elsewhere is told once, with what is written here', () => {
   for (const [kind, source, at, want] of CASES) {

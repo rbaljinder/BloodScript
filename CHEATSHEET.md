@@ -1,7 +1,7 @@
 # BloodScript on a page
 
 An app is many small files, `NAME.KIND.bs`, and each imports the ones it uses. Things on one line are told apart by a space, and need no
-commas. `//` starts a comment. These files are a whole app, and `bs check *.bs` holds them to each other.
+commas, but for a list that is written on one line, `[1, 2]`. `//` starts a comment. These files are a whole app, and `bs check *.bs` holds them to each other.
 
 ```
 // bakery.model.bs : what is kept. Every row has an `id`, an int, by itself.
@@ -76,11 +76,13 @@ rules days_ahead(cakes: int, kind: text) -> int {
   | 5..20  | "sweet" | 3
   | _      | _       | 1
 }
-// With `sum`, every line that holds counts, and the reasons are told one after another.
+// With `sum`, every line that holds counts, and all their reasons are told. A `let` names a value for the lines after it.
 rules delivery(kilos: number, on: day) -> int sum {
+  let boxes = ceil(kilos / 10)
   always 400 because "We drive in town for 4 euros."
-  when kilos > 10       then 200 because "Over ten kilos is 2 more."
-  when weekday(on) == 6 then 150 because "Saturdays are 1.50 more."
+  when boxes > 1        then (boxes - 1) * 200 because "{boxes} boxes, and each after the first is 2 more."
+  when weekday(on) == 6 then 150               because "Saturdays are 1.50 more."
+  never over 1500 because "It is never more than 15."
 }
 rules may_order(on: day, today: day, staff: bool) -> bool {
   when staff            then true
@@ -342,14 +344,14 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 Blood has those, and a `source` is not called `get`, `post` or `delete`. What a component takes is not called `children`, which is what stands in its block.
 
 **Values.** `text int number bool day time`, `[T]` a list, which no column of a table holds: what has several has a table for them, whose rows point back, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. What is missing is `none`: `update Bike { rider = none }`,
-`where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, `x?.by.name` as far as you like, and it is there after `if x`, `given x`, `check a: x else …` or, in rules, the line `when !x then …`.
+`where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, `x?.by.name` as far as you like, and it is there after `if x`, which holds for a 0 and an empty text too, `given x`, `check a: x else …` or, in rules, the line `when !x then …`.
 
 | | |
 |---|---|
 | texts and lists | `len(x)` `has(whole, part)` `starts(x, "a")` `trim(x)` `lower(x)` `upper(x)` `join(all.name, ", ")` `first(all)`. `all.name` is a list too, of what each has: `do told(all.name)` |
 | numbers | `7 / 2` is 3.5, and `7 % 2` is 1. `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
 | of a table | a query may end in `count`, `sum cost`, `avg cost`, `max cost` or `min cost`; the last three are `-> number?` or `-> int?`, as there may be no row. What is missing adds nothing to a `sum`, `max`, `min` or `avg`, wherever it stands; and what `where` asks for is there: `sum(days(made, done) where done)` |
-| of a list | `count(all where paid)` `sum(all.cost where paid)`, and `max(all.cost)` `min(all.cost)` `avg(all.cost)`, which may be missing: `max(all.cost) ?? 0`. The names after `where` are those of each. A query asks the same of the rows that point at its own: `let best = max(games.left where won)` |
+| of a list | `count(all where paid)` `sum(all.cost where paid)`, and `max(all.cost)` `min(all.cost)` `avg(all.cost)`, which may be missing: `max(all.cost) ?? 0`. The names after `where` are those of each, and in a query it knows nothing else but what is passed in: no `let`, and no column of the row that asks. A query asks the same of the rows that point at its own: `let best = max(games.left where won)` |
 | of a group | after `group month = month_start(on)  who = by.name  kind`, as many as there are, which need not all be in the answer; and with every `let` after it: `count()` `count(where paid)` `sum(cost)` `sum(cost where paid)` `min(cost)` `max(cost)` `avg(days(made, done) where done)`, a number that is there, but `number?` with a `where` |
 | days and times | `today()` `now()` `day(at)` `day(year, month, 1)` `due + 7d` `at - 30m` `days(from, to)` `minutes(from, to)` `hours(from, to)` `years(born, on)` `add_months(on, 1)` `month_start(on)` `month_end(on)` |
 | parts of them, of a day or a time | `year(on)` `month(on)` `weekday(on)`, 1 for a Monday to 7, `hour(at)` `minute(at)` `format(on, "dddd D MMMM YYYY")`, of `YYYY` `MMMM` `MMM` `MM` `M` `DD` `D` `dddd` `ddd` `HH` `H` `mm` `ss` |
@@ -359,11 +361,11 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 
 | | |
 |---|---|
-| a column, and what is passed in | in a query and a change: `where kind == $kind if $kind`, `{ left = left - $by }`: the `$` marks what is passed in, and a bare name is the column. `add Order { on  note }` takes what goes by those names here, as `on = $on` |
+| a column, and what is passed in | in a query and a change: `where kind == $kind if $kind`, `{ left = left - $by }`: the `$` marks what is passed in, and a bare name is the column. `add Order { on  note }` takes what goes by those names here, as `on = $on`, and a bare name that no column has, or that stands alone as the new value, `{ room = room }`, is what is passed in too |
 | the order of a query | `from`, `let` and `where`, `group`, `sort`, then `limit` and `skip`, or `count`, `sum x`, `avg x`, `max x`, `min x`. A `let` is there by its name for the lines after it |
 | one of a few states | `where has(["new", "paid"], state)` |
 | no two at the same time | ask first, in the same change: `if clash(room, from, to) > 0 { stop }` |
-| `change … -> int` | the id of the first row it adds. With an `else stop` in it `-> int?`, or `-> bool` for whether anything was changed |
+| `change … -> int` | the id of the first row it adds; of another where it says so last: `add Job as job { … }` and then `answer job`, as what comes after `as` is the id of the new row. With an `else stop` in it `-> int?`, or `-> bool` for whether anything was changed |
 | `add … else stop` | stops where there is one already of what is `unique`, by itself, `unique code`, or together, `unique order, cake` |
 | an `update` that finds no row | changes nothing, and the change goes on: `else stop` where that is not what is meant |
 | so many times | `each n in 1..=seats { … }`: from 1 up to `seats`. Without the `=` what stands last is not in it: `today()..today() + 7d` is a week of days, and `len(1..5)` is 4 |
@@ -373,8 +375,9 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | `given x = order(id)` | not found when there is none; in a flow, nothing more is done. `given do take(id)` the same, where nothing was changed |
 | `off_why(…)` | what `off(…)` answers, with its reason: `.answer` and `.because`, a text, and `check on: may_order(on)` with no `else` tells the `because` by itself |
 | what a call of an `api` answers | `-> cakes(kind)` on its line; with a block, `created id` for something new, which is a 201, or `reply total`, and `reply total status 202` for another. Each ends in one of these: `reply true` when there is nothing else to tell, or on the line `-> do forget(id)`, where the change answers with nothing, which is a 204 |
+| a `check` that fails | undoes whatever was done before it in the same route, and says why beside the field it names |
 | one after another | `if x { … } else if y { … } else { … }`, and `x ? "a" : y ? "b" : "c"` |
-| a price of several parts | `rules price(…) -> int sum { always 500  when late then 100 }` adds up all that holds; without the `sum` the first that holds is all there is |
+| a price of several parts | `rules price(…) -> int sum { always 500  when late then 100 }` adds up all that holds, and may end with `never under 3000` or `never over 9000`; without the `sum` the first that holds is all there is |
 | a rule that is never reached | is refused, `otherwise` as well: rules that hold for everything between them need none. `5..20` is up to 20 and not 20 itself, `5..=20` has it |
 | an address | what changes in it is `{id}`, never `:id` |
 | a flow that fails | is tried again from its start, with all it changed undone: `retry 5 after 1m` says how often, after a queue or a clock. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own is done again |
