@@ -1,0 +1,8 @@
+import "club.config.bs"
+import "club.model.bs"
+
+source federation at config.federation_url key config.federation_key
+
+resource results {
+  do report(on: day, games: [Match]) from federation.post "/results"
+}

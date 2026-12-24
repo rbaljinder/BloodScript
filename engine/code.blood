@@ -549,10 +549,21 @@ pub fn Code.begin(lang: bs.Language, tree: bs.Tree, from: Vec<Brought>, kept: Ve
     let at = imports(lang, tree)?
     for i in 0..from.len() { p.bring(from[i], if i < at.len() { at[i].1 } else if i < tree.imported.len() { tree.imported[i] } else { 0 })? }
     let r = p.records.len()
+    // What another file tells of its types may be told by two, or be had from where it is written as well.
+    let told = if tree.from.len() > 1 { tree.from[1].at } else { tree.src.len() }
+    let again: Vec<(u64, u64)> = []
     // The types' names first, then their fields: a type may name one written later.
     for n in tops {
         if p.word(n) != "type" { continue }
         let .Name(s) = p.slot(n, 0) else { continue }
+        if s.a >= told {
+            let same = p.tree.text(s)
+            if p.slot(n, 3) is .Type(t) && p.sets.find({ x => x.name == same }) is .Some(x) && x.ty == p.type_of(t)? { continue }
+            if p.slot(n, 1) is .Missing && p.slot(n, 2) is .Nodes { .. } && p.records.find_index({ x => x.name == same }) is .Some(i) {
+                again.push((n, i))
+                continue
+            }
+        }
         let path = if p.slot(n, 1) is .Exp(e) { p.path_text(e)? } else { "" }
         let name = p.type_name(s)?
         if p.slot(n, 3) is .Type(t) {
@@ -566,7 +577,7 @@ pub fn Code.begin(lang: bs.Language, tree: bs.Tree, from: Vec<Brought>, kept: Ve
         p.records.push(Record { name, path, fields: [], at: s.a })
     }
     for n in tops {
-        if p.word(n) != "type" || !(p.slot(n, 3) is .Missing) { continue }
+        if p.word(n) != "type" || !(p.slot(n, 3) is .Missing) || again.any({ x => x.0 == n }) { continue }
         let .Nodes { first, count } = p.slot(n, 2) else { continue }
         for i in 0..count {
             let f = p.tree.ids[first + i]
@@ -578,6 +589,18 @@ pub fn Code.begin(lang: bs.Language, tree: bs.Tree, from: Vec<Brought>, kept: Ve
             p.records[r].fields.push(Field { name, ty })
         }
         r += 1
+    }
+    for x in again {
+        let (.Name(s), .Nodes { first, count }) = (p.slot(x.0, 0), p.slot(x.0, 2)) else { continue }
+        let has = p.records[x.1].fields.clone()
+        let same = has.len() == count
+        for i in 0..count {
+            let f = p.tree.ids[first + i]
+            let .Type(t) = p.slot(f, 0) else { continue }
+            let ty = p.type_of(t)?
+            if !has.any({ y => y.name == p.tree.text(p.tree.nodes[f].word) && y.ty == ty }) { same = false }
+        }
+        if !same { let _ = p.type_name(s)? }
     }
     for i in 0..p.records.len() {
         if p.holds(i, i, 0) { fail wrong(p.records[i].at, "`${p.records[i].name}` holds itself; put the inner one in a list") }

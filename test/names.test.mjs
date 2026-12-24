@@ -89,6 +89,16 @@ test('two files that would be one namespace are refused by both names', () => {
   assert.match(all, /shop\.rules\.bs: this and (old\/)?shop\.rules\.bs would both be `shop\.rules`: give one of them another name/);
 });
 
+test('a file is one however it is reached', () => {
+  const dir = work('one-of-two');
+  put(dir, { 'a.rules.bs': 'import "b.rules.bs"\nfn a() -> int = b()\n', 'b.rules.bs': 'fn b() -> int = 1\n' });
+  for (const files of [['./b.rules.bs', './a.rules.bs'], ['a.rules.bs', './b.rules.bs', 'b.rules.bs'], ['./a.rules.bs']]) {
+    const { status, all } = said(dir, 'check', ...files);
+    assert.equal(all, '');
+    assert.equal(status, 0);
+  }
+});
+
 test('a file may be called what is known of what arrived', () => {
   const dir = work('message-name');
   put(dir, {

@@ -81,6 +81,8 @@ async function billed(app, port, db) {
       { weekday: 2, size: 'big', bills: 1, open: 0, owed: 0, longest: null },
     ].sort((a, b) => b.bills - a.bills || a.weekday - b.weekday || (a.size < b.size ? -1 : 1)));
 
+    // What is missing adds nothing.
+    assert.equal(await get('/worked'), 18);
     // What the row it points at has a list of: read once for all that point there.
     assert.deepEqual(await get('/beside?least=60'), [
       { amount: 100, client: { name: 'Ada', bills: [{ amount: 100 }, { amount: 50.5 }, { amount: 45 }] } },

@@ -1,0 +1,12 @@
+config {
+  port: int = 8080
+  database: text = "club.db"
+  boards: int = 8
+  days_late: int = 7
+  federation_url: url = "http://localhost:9000/v1"
+  federation_key: secret
+  letters: bool = false
+  letters_url: url = "http://localhost:9001"
+  letters_key: secret
+}
+for production { database = "/data/club.db"  federation_url = "https://federation.example/v1"  letters = true  letters_url = "https://letters.example/v1" }

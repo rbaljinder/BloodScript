@@ -1,0 +1,41 @@
+import "club.ui.bs"
+
+state {
+  opened: Match?
+  result: Result?
+  moves: int = 0
+  moved: day?
+}
+
+on show(g: Match) {
+  opened = g
+  result = g.result
+  moves = g.moves ?? 0
+  moved = g.on
+}
+
+type Tone = "good" | "neutral" | "critical"
+fn tone(state: GameState) -> Tone = state == "played" ? "good" : state == "to play" ? "neutral" : "critical"
+
+view GameCard(g: Match, open: action) {
+  card "{g.white.who.name} - {g.black.who.name}" {
+    row {
+      badge "Round {g.round}" tone=tone(g.state)
+      if g.on { text format(g.on, "D MMM") muted }
+      if g.result { text g.result }
+      space
+      button "Open" sm ghost { do open }
+    }
+  }
+}
+
+view GameBoard {
+  grid columns=3 {
+    each s in GameState {
+      col {
+        heading s
+        each g in games where state == s by g.id { GameCard g=g open=do show(g) } else { text "None" muted }
+      }
+    }
+  }
+}

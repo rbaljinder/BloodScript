@@ -301,6 +301,14 @@ fn Ui.icon(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Probl
     let word = if u.c.tree.exps[e].ex is .Lit && !u.c.tree.long(e) { u.c.literal(e) } else { u.c.tree.text(at) }
     if word.is_empty() { return "\"\"" }
     let all = if BLOCKS.split("\n").find({ x => x.trim().starts_with("icons ") }) is .Some(x) { x.trim().split(" ") } else { let none: Vec<str> = []; none }
-    if !(u.c.tree.exps[e].ex is .Name | .Lit) || !all.contains(word) || word == "icons" { fail bs.code.wrong(at.a, "an icon is named as RaktUI names it, `icon=plus`, and there is none called `$word`${bs.near(word, all)}") }
+    if !(u.c.tree.exps[e].ex is .Name | .Lit) || !all.contains(word) || word == "icons" { fail bs.code.wrong(at.a, "an icon is named as RaktUI names it, `icon=plus`, and there is none called `$word`${icon_near(word, all)}") }
     "rakt.icons.${std.text.upper(word)}.clone()"
+}
+
+/// The icons there are that are like the one that was meant: by its letters, or by a word of it.
+fn icon_near(word: str, all: Vec<str>) -> str {
+    let near = bs.near(word, all)
+    if !near.is_empty() { return near }
+    let like = [x.clone() for x in all if word.split("_").any({ w => w.len() > 2 && x.split("_").contains(w) })]
+    if like.is_empty() { "; there are ${all.len() - 1}, and the sheet has them all" } else { "; there is ${std.text.join(like, ", ")}" }
 }

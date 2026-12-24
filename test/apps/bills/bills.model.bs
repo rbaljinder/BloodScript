@@ -70,6 +70,8 @@ query weekdays(big: number) -> [Weekday] {
   sort weekday
 }
 
+query hours_in() -> int { from Bill  sum hours }
+
 type Small { amount: number }
 type Owner { name: text  bills: [Small] }
 type Beside { amount: number  client: Owner }

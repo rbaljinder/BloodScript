@@ -1,0 +1,5 @@
+config {
+  club_url: url = "http://localhost:8080/api"
+  club_key: secret
+}
+for production { club_url = "https://club.example/api" }

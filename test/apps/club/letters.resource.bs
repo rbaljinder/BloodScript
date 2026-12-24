@@ -1,0 +1,7 @@
+import "club.config.bs"
+
+source letterbox at config.letters_url key config.letters_key
+
+resource letterbox_out {
+  do mail(to: text, say: text) from letterbox.post "/letters"
+}

@@ -124,6 +124,16 @@ test('what an API of ours takes and answers is said by its routes', () => {
   assert.match(app('read find from get "/bikes"', '', 'http://localhost/v2'), /under `\/v2`: it has \/v1\/bikes/);
   assert.match(app(`${find}  do drop from put "/bikes/{id}/drop"`), /to `post`, not to `put`/);
   assert.match(app('read find(like: text) -> [Bike] from get "/bikes"'), /says what this is asked and what it answers/);
+  // A type that the routes answer with is the one it is where it is written.
+  put('api/lend.rules.bs', 'type Size = "s" | "m"\nrules lend(days: int) -> bool {\n  when days > 9 then false because "That is long."\n  otherwise true\n}\nfn long(d: int) -> bool = d > 9\n');
+  put('api/lend.route.bs', 'import "lend.rules.bs"\napi "/v1" for anyone { get "/lend" (days: int, size: Size) -> lend_why(days) }\n');
+  put('b.ui.bs', 'import "api/lend.rules.bs"\napi shop at "http://localhost/v1" of "api/lend.route.bs" { read may from get "/lend" }\nstate { size: Size = "s" }\nload one = may(3, size)\napp "A" { loaded one { text one.because  if long(3) { text one.answer ? "yes" : "no" } } }\n');
+  const two = () => spawnSync(bs, ['check', join(at, 'b.ui.bs')], { encoding: 'utf8' });
+  assert.equal(two().stdout + two().stderr, '');
+  put('api/lend.rules.bs', readFileSync(join(at, 'api/lend.rules.bs'), 'utf8').replace('"m"', '"m" | "l"'));
+  assert.equal(two().stdout + two().stderr, '');
+  put('b.ui.bs', readFileSync(join(at, 'b.ui.bs'), 'utf8').replace('import "api/lend.rules.bs"', 'type LendWhy { answer: int }\nfn long(d: int) -> bool = d > 9'));
+  assert.match(two().stdout + two().stderr, /there is already a type `LendWhy`/);
   put('api/api.route.bs', 'import "shop.model.bs"\napi "/v1" for anyone { get "/bikes" (like: int) -> bikes("{lik}") }\n');
   // What is wrong with the routes is said of them.
   assert.match(app(find), /api\.route\.bs:2:\d+: there is no `lik` here/);
@@ -392,6 +402,37 @@ view Two(kept: action) { button "Both" { said = "both"  do kept } }
     assert.match(spawnSync(bs, ['check', join(at, 'turned.ui.bs')], { encoding: 'utf8' }).stderr, /what is read stands first, and what is chosen by it second: `item p\.name p\.id`/);
     writeFileSync(join(at, 'back.ui.bs'), 'view Back { button "Back" { go al } }\n');
     assert.match(spawnSync(bs, ['check', join(at, 'z.ui.bs')], { encoding: 'utf8' }).stderr, /there is no page `al`; did you mean all\?/);
+  });
+
+  test('a table about what its view keeps for itself', async () => {
+    const at = work('ui');
+    mkdirSync(at, { recursive: true });
+    const put = (more = '', begins = '0') =>
+      writeFileSync(
+        join(at, 'own.ui.bs'),
+        `type P { id: int  name: text  left: int?  kind: "new" | "old" }
+state { all: [P] = [P { id = 1  name = "Ann"  left = none  kind = "new" }, P { id = 2  name = "Bo"  left = 3  kind = "old" }, P { id = 3  name = "Cy"  left = 44  kind = "old" }] }
+app "Z" { col { Stock  ${more} } }
+view Stock {
+  state { looking: text = ""  which: int?  least: int = ${begins} }
+  input "Search" looking
+  text "looking {looking} {which ?? 0} of {sum(all.left)}"
+  button "More" { least = least + 1 }
+  table "People" each p in all where has(lower(name), lower(looking)) && (left ?? 0) >= least by p.id {
+    column "Name" = p.name { button "See {p.name}" { which = p.id  looking = "" } }
+    column "Left" = p.left
+  }
+}
+`,
+      );
+    put('Stock');
+    assert.match(spawnSync(bs, ['check', join(at, 'own.ui.bs')], { encoding: 'utf8' }).stderr, /own\.ui\.bs:5:3: a `table` or a `board` stands in one place/);
+    put();
+    const says = await app(join(at, 'own.ui.bs'));
+    const all = await says('press Search,type b,wait 200');
+    assert.ok(all.includes('looking b 0 of 47') && all.includes('See Bo') && !all.includes('See Cy'), all.join('\n'));
+    const seen = await says('press Search,type c,wait 200,press See Cy,wait 200,press More,wait 200');
+    assert.ok(seen.includes('looking  3 of 47') && seen.includes('See Bo') && !seen.includes('See Ann'), seen.join('\n'));
   });
 
   test("the cheat sheet's screens", async () => {

@@ -1,0 +1,67 @@
+import "club.ui.bs"
+import "games.ui.bs"
+
+state {
+  looking: text = ""
+  picked: Standing?
+  part: text = ""
+  who: int?
+  asking: bool = false
+}
+load people = find(part)
+
+theme look="lumen" palette="moss"
+
+app "Club evening" about="Chess" width=1200 height=800 {
+  page board "Games" icon=list count="{count(games)}" {
+    Chooser { button "Start the season" outline disabled=(!season || sending) { asking = true } }
+    GameBoard
+  }
+  page table_page "Players" icon=users {
+    Chooser
+    input "Search" looking leading=magnifying_glass clearable framed
+    table "Players" each p in players where has(lower(p.who.name), lower(looking)) by p.id {
+      column "Name" = p.who.name sortable { person p.who.name sm }
+      column "Rating" = p.who.rating sortable
+      column "Played" = p.played sortable
+      column "Points" = p.points sortable
+      open { picked = p }
+      none "Nobody here" said="Choose a season, or add somebody."
+    }
+    bar_chart "Points" each p in players at p.who.name height=200 { series "Points" = p.points }
+  }
+  page add_page "Add" icon=plus {
+    Chooser
+    card "Add somebody to the season" { form {
+      input "A part of the name" part clearable framed
+      combobox "Who" who framed { each p in people { item "{p.name}, {p.rating}" p.id } }
+      form_actions {
+        button "Add to group {pool}" primary disabled=(!who || !season || sending) {
+          if season && who {
+            send add_player(season, who, pool) { toast "Added" good } failed why { toast "Not added" error said=why }
+          }
+        }
+      }
+    } }
+  }
+  drawer "{opened.white.who.name} - {opened.black.who.name}" opened {
+    select "Result" result clearable framed
+    number_input "Moves" moves min="0" framed
+    date_picker "Day" moved framed
+  } foot {
+    button "Move it" outline disabled=(!moved || sending) {
+      if moved { send set_day(opened.id, moved) { opened = none } failed why { toast "Not moved" error said=why } }
+    }
+    button "Set the result" primary disabled=(!result || sending) {
+      if result { send set_result(opened.id, result, moves) { opened = none } failed why { toast "Not set" error said=why } }
+    }
+  }
+  drawer "{picked.who.name}, still to play" picked {
+    each g in games where state == "to play" && (white.id == picked.id || black.id == picked.id) by g.id {
+      row { text "{g.white.who.name} - {g.black.who.name}"  space  if g.on { text format(g.on, "D MMMM") muted } }
+    } else { text "Nothing left to play." muted }
+  }
+  confirm "Start the season? Every game in it is made, and all get a letter." asking {
+    if season { send start(season) { toast "Started" good } failed why { toast "Not started" error said=why } }
+  }
+}

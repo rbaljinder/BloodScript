@@ -1,0 +1,103 @@
+import "club.model.bs"
+
+component Field(name: text, label: text, type: text = "text", value: text?, wrong: text?, must: bool = true) {
+  label { = label  input name=name type=type value=value required=must  if wrong { strong { = wrong } } }
+}
+component Seasons(seasons: [Season]) {
+  nav { each s in seasons by s.id { a href="?season={s.id}" { = s.name } " " } }
+}
+
+component Tables(seasons: [Season], rows: [Standing]) {
+  h1 { "The table" }
+  Seasons seasons=seasons
+  each p in Pool {
+    h2 { "Group {p}" }
+    table {
+      thead { tr { th { "Player" }  th { "Played" }  th { "Won" }  th { "Drawn" }  th { "Lost" }  th { "Points" } } }
+      tbody { each r in rows where pool == p by r.id {
+        tr { td { a href="/players/{r.who.id}" { = r.who.name } }  td { = r.played }  td { = r.won }  td { = r.drawn }  td { = r.lost }  td { = fixed(r.points, 1) } }
+      } }
+    }
+  }
+}
+
+component Player(name: text, rating: int, seasons: [Season], games: [Match]) {
+  h1 { "{name}, {rating}" }
+  Seasons seasons=seasons
+  h2 { "To play" }
+  ul { each g in games where state == "to play" by g.id { li { Pair g=g } } }
+  h2 { "Played" }
+  ul { each g in games where state == "played" by g.id { li { Pair g=g  if g.result { ": {g.result}" } } } }
+}
+component Pair(g: Match) {
+  "Round {g.round}: {g.white.who.name} - {g.black.who.name}"
+  if g.on { ", {format(g.on, "D MMMM")}" }
+}
+
+component Welcome(typed: fields, wrong: fields) { form method="post" action="/welcome" {
+  Field name="email" label="E-mail" type="email" value=typed.email wrong=wrong.email
+  Field name="name" label="Name" value=typed.name wrong=wrong.name
+  Field name="born" label="Birthday, if you like" type="date" value=typed.born wrong=wrong.born must=false
+  Field name="password" label="Password" type="password" wrong=wrong.password
+  button { "Join the club" }
+} }
+
+component Mine(me: Person, games: [Fixture], seasons: [Season]) {
+  h1 { "{me.name}, {me.rating}" }
+  each s in seasons where state == "open" by s.id { p { a href="/seasons/{s.id}/join" { "Join {s.name}" } } }
+  ul { each g in games by g.id { li {
+    a href="/games/{g.code}" { "{g.white.who.name} - {g.black.who.name}" }  ", {g.state} "
+    if g.state != "played" { a href="/games/{g.code}/board" { "Keep a board" } }
+  } } }
+}
+
+component Join(it: Season, typed: fields, wrong: fields) { form method="post" action="/seasons/{it.id}/join" {
+  h1 { "Join {it.name}" }
+  label { "Group"  select name="pool" { each p in Pool { option value=p selected=(typed.pool == p) { = p } } } }
+  if wrong.pool { strong { = wrong.pool } }
+  button { "Join" }
+} }
+
+component Keep(it: Fixture, boards: int, typed: fields, wrong: fields) { form method="post" action="/games/{it.code}/board" {
+  h1 { "A board for {it.white.who.name} - {it.black.who.name}" }
+  Field name="on" label="Day" type="date" value=typed.on wrong=wrong.on
+  Field name="from_hour" label="From what hour" type="number" value=typed.from_hour wrong=wrong.from_hour
+  Field name="hours" label="For how many hours" type="number" value=(typed.hours ?? "2") wrong=wrong.hours
+  Field name="board" label="Board, 1 to {boards}" type="number" value=typed.board wrong=wrong.board
+  button { "Keep it" }
+} }
+
+component Report(it: Fixture, remarks: [Said], typed: fields, wrong: fields) {
+  h1 { "{it.white.who.name} - {it.black.who.name}" }
+  if it.result { p { "{it.result}, {it.moves ?? 0} moves. {it.shift} points of rating: {it.reason}." } }
+  each r in remarks by r.id { p { "{r.by.name}, {format(r.at, "D MMMM HH:mm")}: {r.say}" } }
+  form method="post" action="/games/{it.code}" {
+    if !it.result {
+      label { "Who won?"  select name="result" { option value="" { "Not yet" }  each r in Result { option value=r selected=(typed.result == r) { = r } } } }
+      Field name="moves" label="Moves" type="number" value=typed.moves wrong=wrong.moves must=false
+    }
+    if wrong.result { strong { = wrong.result } }
+    Field name="say" label="Say something" value=typed.say wrong=wrong.say must=false
+    button { "Send" }
+  }
+}
+
+component Year(y: int, rows: [MonthSum], winners: [Winner]) {
+  h1 { a href="/year?of={y - 1}" { "<" } " {y} " a href="/year?of={y + 1}" { ">" } }
+  table {
+    thead { tr { th { "Month" }  each p in Pool { th { "Group {p}" } }  th { "Draws" }  th { "Moves" }  th { "Won the most" } } }
+    tbody { each n in 1..13 {
+      let first_day = day(y, n, 1)
+      let all = sum(rows.played where month == first_day)
+      let counted = sum(rows.counted where month == first_day)
+      let top = max(winners.won where month == first_day) ?? 0
+      tr {
+        td { = format(first_day, "MMMM") }
+        each p in Pool { td { = sum(rows.played where month == first_day && pool == p) } }
+        td { "{sum(rows.draws where month == first_day)} of {all}" }
+        td { = counted > 0 ? fixed(sum(rows.moves where month == first_day) / counted, 1) : "" }
+        td { each w in winners where month == first_day && won == top { "{w.name} ({w.won}) " } }
+      }
+    } }
+  }
+}

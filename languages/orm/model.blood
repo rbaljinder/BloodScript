@@ -1528,7 +1528,8 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
             if !p.c.simple(p.c.base(p.c.ty[e])) { fail bs.code.wrong(here, "rows are sorted by a text, a number or a bool, and this is ${p.c.ty_name(p.c.ty[e])}") }
             sorts.push((e, p.c.slot(s, 1) is .Set))
         } else if word == "sum" {
-            p.c.number(e)?
+            // What is missing adds nothing, as in a group.
+            if p.c.base(p.c.ty[e]) != bs.code.INT && p.c.base(p.c.ty[e]) != bs.code.NUM { p.c.number(e)? }
             total = .Some(e)
         } else if word == "max" || word == "min" {
             if !p.c.simple(p.c.base(p.c.ty[e])) { fail bs.code.wrong(here, "`$word` is of a number, a text, a day or a time, and this is ${p.c.ty_name(p.c.ty[e])}") }
@@ -1556,7 +1557,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
             let test_ = p.where_sql(mut q, tests)?
             return "    for r_ in bs.data.rows(${told("SELECT $what FROM ${dq(name)}${q.joined()}$test_")}, ${q.given()})? { return ${p.from(0, of)} }\n    Option<${p.c.blood_ty(p.c.base(of))}>.None\n"
         }
-        let of = if total is .Some(e) { p.c.ty[e] } else { bs.code.INT }
+        let of = if total is .Some(e) { p.c.base(p.c.ty[e]) } else { bs.code.INT }
         if result != of { fail bs.code.wrong(at, "this answers with ${p.c.ty_name(of)}, not ${p.c.ty_name(result)}") }
         let what = if total is .Some(e) { "CAST(COALESCE(sum(${p.sql(mut q, e)?}), 0) AS ${if of == bs.code.INT { "BIGINT" } else { "DOUBLE PRECISION" }})" } else { "count(*)" }
         let test_ = p.where_sql(mut q, tests)?

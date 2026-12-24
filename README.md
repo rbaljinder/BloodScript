@@ -8,6 +8,9 @@ bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8
 ```
 
 [**The whole of it on a page**](CHEATSHEET.md): a small app in ten files, the functions, and what is easily got wrong.
+The chess club in [`test/apps/club`](test/apps/club) was written by an agent that had never seen the languages and had that page
+and five samples. The checker found nothing wrong with its first draft, which left a function that sends letters to be written in
+Blood; it then sent them by a `resource` instead. [People use it](test/club.test.mjs) in a test.
 
 New, and moving. It is built against Blood **0.0.19**, on Linux.
 

@@ -1,0 +1,29 @@
+import "evening.config.bs"
+
+api club at config.club_url of "api.route.bs" key config.club_key {
+  read all_seasons from get "/seasons"
+  read table_of    from get "/seasons/{id}/players"
+  read games_in    from get "/seasons/{id}/games"
+  read find        from get "/people"
+  do   add_player  from post "/seasons/{id}/players"
+  do   start       from post "/seasons/{id}/start"
+  do   set_result  from post "/games/{id}/result"
+  do   set_day     from post "/games/{id}/day"
+}
+
+state {
+  season: int?
+  pool: Pool = "A"
+}
+load seasons = all_seasons()
+load players = table_of(season, pool) where season
+load games = games_in(season, pool) where season
+
+view Chooser {
+  row {
+    select "Season" season framed { each s in seasons { item "{s.name}, {s.state}" s.id } }
+    segmented_control "Group" pool
+    space
+    slot
+  }
+}

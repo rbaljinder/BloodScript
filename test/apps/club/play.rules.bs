@@ -1,0 +1,18 @@
+import "club.model.bs"
+
+// What the one who won gains and the other loses. `ahead` is how much higher the winner stood; in a draw, white.
+rules gain(ahead: int, draw: bool) -> int {
+  | ahead     | draw  |
+  | > 200     | false | 4  because "the stronger one won, as expected"
+  | -200..201 | false | 10 because "they were about as strong"
+  | _         | false | 20 because "the weaker one won"
+  | > 200     | true  | -5 because "a draw against somebody much weaker"
+  | -200..201 | true  | 0  because "a draw between equals"
+  | _         | true  | 5  because "a draw against somebody much stronger"
+}
+
+rules may_play(rating: int, pool: Pool) -> bool {
+  when pool == "B" && rating >= 1800 then false because "Group B is for a rating under 1800, and this one is {rating}."
+  when pool == "C" && rating >= 1400 then false because "Group C is for a rating under 1400, and this one is {rating}."
+  otherwise true
+}
