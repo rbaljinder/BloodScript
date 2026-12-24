@@ -213,6 +213,14 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
                 let said = u.taken("column", u.marks(m, 2), may, r.scope)?
                 let e = u.c.exp_slot(m, 1)
                 u.c.check(e, r.scope)?
+                // One that may be missing is an empty cell where it is, and else as any other.
+                let (asked, maybe) = (e, u.c.is_maybe(u.c.ty[e]) && u.c.shown(u.c.base(u.c.ty[e])))
+                if maybe {
+                    e = u.c.made(.Name, u.c.tree.exps[asked].at)
+                    u.c.ty[e] = u.c.base(u.c.ty[asked])
+                    u.c.place[e] = "it_"
+                }
+                let there = if maybe { "(if ${u.c.value(asked, .Lent)} is .Some(it_) { " } else { "" }
                 let ty = u.c.ty[e]
                 let number = ty == bs.code.INT || ty == bs.code.NUM
                 let own = u.c.slot(m, 3) is .Nodes { .. }
@@ -221,13 +229,15 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
                 col.push(("it.label", u.owned(u.c.exp_slot(m, 0), around)?))
                 if number && said_of(col, "it.align").is_none() { col.push(("it.align", ".Right")) }
                 columns.push("${if columns.is_empty() { "" } else { ", " }}${made_of("rakt.TableColumn", "it", col)}")
-                let words = if said_of(said, "format") is .Some(f) { if !number { fail bs.code.wrong(where_, "`format` says a number, and this column is ${u.c.ty_name(ty)}") } else { "$f(${u.c.give(e, bs.code.NUM, .Lent)})" } } else if u.spoken(e) { "bs.ui.spoken(${u.c.value(e, .Lent)})" } else if u.c.is_text(ty) { u.c.value(e, .Kept) } else if u.c.shown(ty) { u.c.as_text(e) } else { "\"\"" }
+                let words: str = if said_of(said, "format") is .Some(f) { if !number { fail bs.code.wrong(where_, "`format` says a number, and this column is ${u.c.ty_name(ty)}") } else { "$f(${u.c.give(e, bs.code.NUM, .Lent)})" } } else if u.spoken(e) { "bs.ui.spoken(${u.c.value(e, .Lent)})" } else if u.c.is_text(ty) { u.c.value(e, .Kept) } else if u.c.shown(ty) { u.c.as_text(e) } else { "\"\"" }
+                if maybe { words = "$there$words } else { \"\" })" }
                 let badge = said_of(said, "badge").is_some()
                 let tone = said_of(said, "tone") ?? "rakt.Tone.Neutral"
                 cells.push("        $many => ${if own { ".Own { w: ${said_of(col, "it.width") ?? "160.0"} }" } else if badge { ".Badge { said: $words, tone: $tone }" } else if said_of(said, "tone").is_some() { "bs.ui.told($words, $tone)" } else { ".Text($words)" }}\n")
-                values.push("        $many => ${if number { ".Number(${u.c.give(e, bs.code.NUM, .Lent)})" } else if u.c.dated(ty) { ".Text(bs.time.iso(${u.c.value(e, .Lent)}))" } else if u.c.is_text(ty) { ".Text(${u.c.value(e, .Kept)})" } else { ".None" }}\n")
+                values.push("        $many => $there${if number { ".Number(${u.c.give(e, bs.code.NUM, .Lent)})" } else if u.c.dated(ty) { ".Text(bs.time.iso(${u.c.value(e, .Lent)}))" } else if u.c.is_text(ty) { ".Text(${u.c.value(e, .Kept)})" } else { ".None" }}${if maybe { " } else { .None })" } else { "" }}\n")
                 if u.c.slot(m, 3) is .Nodes { first: a, count: b } { owns.push("                $many => {\n${u.inline(a, b, r.scope, "                    ")?}                }\n") }
                 if said_of(col, "it.editable").is_some() {
+                    if maybe { fail bs.code.wrong(where_, "what is typed in a table is a text or a number that is always there, and this is ${u.c.ty_name(u.c.ty[asked])}") }
                     let .Some(place) = u.field_of(e, r) else { fail bs.code.wrong(where_, "what can be edited is a field of `${r.item}`, as `${r.item}.name`, and this is worked out") }
                     if !number && (!u.c.is_text(ty) || u.c.few_of(ty).is_some()) { fail bs.code.wrong(where_, "what is typed in a table is a text or a number, and this is ${u.c.ty_name(ty)}") }
                     edits.push("                        $many => { ${if number { "if bs.ui.number(said) is .Some(n_) { $place = ${if ty == bs.code.INT { "bs.ui.whole(n_)" } else { "n_" }} }" } else { "$place = said.clone()" }} }\n")

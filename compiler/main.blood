@@ -123,11 +123,13 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
             std.sys.Stdio.write_out(expansion(all, file)?)?
         } else if verb == "check" && n == 2 {
             let files = Files {}
-            let _ = files.read(all, file)?
+            let i = files.read(all, file)?
+            for x in unwritten(files.done[i]) { std.sys.Stdio.eprintln("$x\n") }
         } else if verb == "check" && n > 2 && args.all({ x => x == verb || !kind_of(x).is_empty() }) {
             let files = Files {}
             let said = files.together(all, [args[i].clone() for i in 1..n])
             if !said.is_empty() { fail Wrong { say: std.text.join(said, "\n\n") } }
+            for i in 1..n { if files.find(args[i]) is .Some(k) { for x in unwritten(files.done[k]) { std.sys.Stdio.eprintln("$x\n") } } }
         } else if verb == "blood" && n == 2 {
             let files = Files {}
             let i = files.read(all, file)?

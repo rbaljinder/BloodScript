@@ -1,7 +1,7 @@
 # BloodScript on a page
 
 An app is many small files, `NAME.KIND.bs`, and each imports the ones it uses. Things on one line are told apart by a space, and need no
-commas. `//` starts a comment. These six files are a whole app, and `bs check *.bs` holds them to each other.
+commas. `//` starts a comment. These files are a whole app, and `bs check *.bs` holds them to each other.
 
 ```
 // bakery.model.bs : what is kept. Every row has an `id`, an int, by itself.
@@ -163,7 +163,7 @@ component Day(orders: [Card], months: [Month]) {
   each o in orders by o.id { One order=o  if o.state == "new" { form method="post" action="/orders/{o.id}/pay" { button { "Paid" } } } }
   each m in months by m.month { p { "{format(m.month, "MMMM")}: {m.orders}, {m.paid} of them paid" } }
 }
-// What a `form` line shows is given two more things by itself: what was typed, and what is wrong with it, by the names it asks for.
+// What a `form` line shows takes `typed: fields, wrong: fields` as well, both: what was typed, and what is wrong with it, by the names it asks for.
 component Join(typed: fields, wrong: fields) { form method="post" action="/join" {
   Field name="email" label="E-mail" value=typed.email wrong=wrong.email
   Field name="name" label="Name" value=typed.name wrong=wrong.name
@@ -281,6 +281,20 @@ app "Counter" {
 }
 ```
 
+```
+// flour.resource.bs : what somebody else has, as if it were ours: `do refill(…)` in a flow, `flour()` in a route.
+source mill at "https://mill.example/v1"
+
+type Flour { kind: text  sacks: int }
+
+resource mill_store {
+  read flour() -> [Flour]                from mill.get "/flour"
+  do   refill(kind: text, sacks: int)    from mill.post "/orders"
+}
+```
+
+**To run it**: `bs new bakery` makes an app, `bs run` in it builds and starts it; `bs check *.bs` holds these files to each other.
+
 **Told from outside.** `config` is a value to whoever imports a `.config.bs`: `config.port`, `config.env == "production"`. What has no value there has to be set, or the app does not start. A `secret` has none, ever, and is
 only for what lets the app in somewhere. A setting is a `text`, `url`, `int`, `number`, `bool`, `secret`, one of a few texts, `[text]` or `[int]`. A page, a component and a rule are handed what they need of it, `-> Front sizes=config.sizes`.
 
@@ -299,14 +313,14 @@ is there, or `true`. Enter in a `form` does what its `primary` button does, or t
 | typed | `text_field "Name" name required` `text_area "Notes" words rows=3` `number_input "How many" n min="0" max="10" framed` `money_field "Price" price` `password_input "Password" secret framed` `slider "Loud" n min=0 max=100` `rating "Stars" stars max=5` |
 | a day, a time | `date_picker "Day" when clearable framed`, about a `day?`, and `time_input "Time" clock framed`, about a text |
 | yes or no | `check_field "Keep me in" on` `switch_row "News" on description="Once a month."` |
-| one of a few texts | `segmented_control "Size" size` `select "Size" size framed` `radio_group "Size" size`, with nothing more when `size` is of a `type` of a few texts |
+| one of a few texts | `segmented_control "Size" size` `select "Size" size framed`, with `clearable` where it may be `none` `radio_group "Size" size`, with nothing more when `size` is of a `type` of a few texts |
 | one of a list | `select "Who" who framed { each p in staff { item p.name p.id } }`, and `combobox` for a long one. What stands second is what `who` becomes. Several: `multi_select` `checkbox_group` about a list |
 | marks | `heading "A"` `text "b" muted sm` `eyebrow "C"` `badge "Late" critical` `avatar "Amina"` `person "Amina" second="Baker"` `callout "Saved" good said="…"` `empty_state "None" said="Add one." icon=package` |
 | figures | `stat_card "Sold" 66 delta="8%" trend=up` `meter 30 max=45 shown="30 of 45"` `progress_bar 3 5 label="Three of five"` `radial_gauge 72 max=100` `kpi_strip { item "Sold" "66" }` |
-| lists | `facts { item "Due" "Friday" }` `item_list { item "Heron" note="City" meta="£5" { … } }` `activity_feed "Lately" { item "Amina" "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
+| lists | `facts { item "Due" "Friday" }` `item_list { item "Heron" note="City" meta="£5" { … } }`, whose block is what a press on it does, as an `item`'s is anywhere: nothing is drawn in it `activity_feed "Lately" { item "Amina" "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
 | charts | `bar_chart "Sold" each m in months at m.name height=160 { series "Cakes" = m.sold  series "Aim" = m.aim }`, `line_chart` `area_chart` `stacked_bar_chart` alike, and `donut_chart "By kind" { each s in sums { item s.name s.sold } }` |
 | does something | `button "Save" primary icon=check { … }`, or `secondary` `outline` `ghost` `danger`; `icon_button "Edit" pencil_simple ghost { … }` `dropdown_menu "More" { item "Remove" danger { … } }` |
-| over the rest | `dialog "New" asking { … } foot { … }` `drawer "Order" opened { … }` `confirm "Really?" leaving { … }`, and `toast "Saved" good` |
+| over the rest | `dialog "New" asking { … } foot { … }` `drawer "Order" opened { … }` `confirm "Really?" leaving { … }`, whose block is what is done after a yes, and `toast "Saved" good`, or `info` `warning` `error` |
 | what is done | `n = n + 1` `it.done = true` `add todos { said = draft }` `update todos { done = true } where late` `delete todos where done` `do save(it.id)` `go orders` `load cakes` `send order(…) { … }` `after 3s { … }` `toast "Saved" good` `if x { … } else { … }` `let y = …` `if !when { stop }` |
 | tones | `neutral` `info` `good` `warning` `critical` `accent`. One that is worked out is of a type: `type Tone = "good" | "critical"`, `fn tone(left: int) -> Tone = left > 3 ? "good" : "critical"` |
 | palettes | `crimson` `safety` `amber` `moss` `fern` `emerald` `teal` `sky` `cobalt` `violet` `plum` `rose` `slate` `ink` `blood`, or a color, `palette="#2d4fd6"` |
@@ -347,7 +361,7 @@ is there, or `true`. Enter in a `form` does what its `primary` button does, or t
 | a rule that is never reached | is refused, `otherwise` as well: rules that hold for everything between them need none. `5..20` is up to 20 and not 20 itself |
 | an address | what changes in it is `{id}`, never `:id` |
 | a flow that fails | is tried again from its start, with all it changed undone. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own, as a mail, is done again |
-| `use mail(…) from "post.mail"` | `mail` in `post.blood`, written in Blood beside these files; `fails` when it may |
+| `use mail(…) from "post.mail"` | `mail` in `post.blood`, written in Blood beside these files; `fails` when it may. `bs check` says how it begins while it is not there |
 | `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in. A screen has `today()` anywhere, and no `now()` |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |

@@ -351,6 +351,40 @@ view Row(all: [P]) { each a in all by a.id { text "row {a.name}" } }
     assert.ok(!all.includes('row Ann') && !all.includes('free Bo'), all.join('\n'));
   });
 
+  test('a choice that is emptied, a cell with nothing in it, and what a view was given to do beside the rest', async () => {
+    const at = work('ui');
+    writeFileSync(join(at, 'back.ui.bs'), 'view Back { button "Back" { go all } }\n');
+    // By itself it knows no pages, and is held to those of whoever has the app.
+    assert.equal(spawnSync(bs, ['check', join(at, 'back.ui.bs')], { encoding: 'utf8' }).status, 0);
+    writeFileSync(
+      join(at, 'z.ui.bs'),
+      `import "back.ui.bs"
+type Kind = "sweet" | "sour"
+type P { id: int  name: text  due: day?  left: int? }
+state {
+  all: [P] = [P { id = 1  name = "Ann"  due = day("2026-12-24")  left = none }, P { id = 2  name = "Bo"  due = none  left = 3 }]
+  kind: Kind? = "sour"  n: int = 0  said: text = ""
+}
+app "Z" {
+  page all "All" {
+    select "Kind" kind placeholder="Any" clearable
+    text "kind {kind ?? "none"} n {n} {said}"
+    table "People" each p in all by p.id { column "Name" = p.name  column "Due" = p.due sortable  column "Left" = p.left sortable }
+    Two kept=do more(2)
+  }
+  page other "Other" { Back }
+}
+on more(by: int) { n = n + by }
+view Two(kept: action) { button "Both" { said = "both"  do kept } }
+`,
+    );
+    const says = await app(join(at, 'z.ui.bs'));
+    const all = await says('press Both,wait 200,press Kind,wait 200,press Clear,wait 200');
+    for (const x of ['kind none n 2 both', '24 Dec 2026', '3']) assert.ok(all.includes(x), `${x} is not in\n${all.join('\n')}`);
+    writeFileSync(join(at, 'back.ui.bs'), 'view Back { button "Back" { go al } }\n');
+    assert.match(spawnSync(bs, ['check', join(at, 'z.ui.bs')], { encoding: 'utf8' }).stderr, /there is no page `al`; did you mean all\?/);
+  });
+
   test("the cheat sheet's screens", async () => {
     const at = work('ui');
     const sheet = readFileSync(join(ROOT, 'CHEATSHEET.md'), 'utf8');

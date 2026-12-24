@@ -55,6 +55,11 @@ fn Ui.block(mut u: Ui, mut out: str, n: u64, b: Block, key: str, scope: Vec<bs.c
     let at = u.c.tree.nodes[n].word.a
     let cell = b.cell()
     let may = b.takes()
+    // RaktUI's own has no such thing, and what it does under its list is one.
+    if b.word == "select" {
+        may = [x.clone() for x in may if x.path != "spec.actions"]
+        may.push(Room { path: "clearable", kind: "bool" })
+    }
     let (first, marks) = u.second(n, "says", if u.slot_at(n, "attrs") is .Some(i) { u.marks(n, i) } else { [] }, if b.word == "form_section" { may } else { [] }, scope)
     let (second, marks) = u.second(n, "of", marks, may, scope)
     let got = u.taken(b.word, marks, may, scope)?
@@ -317,7 +322,14 @@ fn Ui.chooses(mut u: Ui, mut out: str, n: u64, b: Block, c: Par, x: Cell, to: Pa
     u.keep(mut out, n, "rakt.ListState", "rakt.ListState {}", pad)
     got.push(("state", "kept${n}_"))
     let none = if many { "${x.place} = []" } else if u.c.is_maybe(x.ty) { "${x.place} = .None" } else if u.c.is_text(x.ty) && u.c.few_of(x.ty).is_none() { "${x.place} = \"\"" } else { "{}" }
-    let msg = u.message("            match ev_.pick {\n                .Option { ix } => if ix < to_all_.len() {\n                    let to_ = to_all_[ix].clone()\n                    $put\n                }\n                .Clear => { $none }\n                _ => {}\n            }\n            bs.ui.keep(mut s.k${n}_, is_, ev_.state.clone())\n", scope, [("is_", "ui.Id", "id${n}_"), ("ev_", "rakt.Picked", "move ev_"), ("to_all_", "Vec<$ty>", "to${n}_.clone()")])
+    let clears = ""
+    if got.any({ x => x.0 == "clearable" }) {
+        got = [x.clone() for x in got if x.0 != "clearable"]
+        if none == "{}" { fail bs.code.wrong(e_at, "`clearable` empties what it is about, and this is ${u.c.ty_name(x.ty)}, which is never missing: `kind: Kind?` may be") }
+        got.push(("spec.actions", "[\"Clear\"]"))
+        clears = "\n                .Action { .. } => { $none }"
+    }
+    let msg = u.message("            match ev_.pick {\n                .Option { ix } => if ix < to_all_.len() {\n                    let to_ = to_all_[ix].clone()\n                    $put\n                }\n                .Clear => { $none }$clears\n                _ => {}\n            }\n            bs.ui.keep(mut s.k${n}_, is_, ev_.state.clone())\n", scope, [("is_", "ui.Id", "id${n}_"), ("ev_", "rakt.Picked", "move ev_"), ("to_all_", "Vec<$ty>", "to${n}_.clone()")])
     got.push((to.name.clone(), "{ move ev_ => $msg }"))
 }
 

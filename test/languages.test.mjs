@@ -12,8 +12,9 @@ const dir = work('languages');
 const say = (name, source) => {
   const file = join(dir, name);
   writeFileSync(file, source);
-  const { stderr } = spawnSync(bs, ['check', file], { encoding: 'utf8' });
-  return stderr.split('\n')[0].replace(`${file}:`, '');
+  const { status, stderr } = spawnSync(bs, ['check', file], { encoding: 'utf8' });
+  // What is only not written yet is no mistake.
+  return status === 0 ? '' : stderr.split('\n')[0].replace(`${file}:`, '');
 };
 
 const RULES = [
@@ -113,6 +114,8 @@ const MODEL = [
   ['table L { back: day?  n: int }\nchange a(id: int) { update L { back = none } where L.id == id && back != none }\nquery b() -> [L] { where back == none }', ''],
   ['table L { back: day?  n: int }\nchange a(id: int, d: day) { update L { back = L.n > 1 ? none : d } where L.id == id }', ''],
   ['change a(id: int) { update Order { total = none } where Order.id == id }', /this is int, which is never missing/],
+  // What was worked out of each row is asked of those a group counts.
+  ['type S { of: text  many: int }\nquery a() -> [S] { from Customer  let bought = count(orders)  group of = name  let many = count(where bought > 0) }', ''],
   // What is held to something is there from then on, and what is held to be another may still be missing.
   ['table L { back: day?  n: int }\ntype M { month: day  n: int }\nquery a(d: day) -> [M] { from L  where back >= d  group month = month_start(back)  let n = count() }', ''],
   ['table L { back: day?  n: int }\ntype M { month: day  n: int }\nquery a(d: day) -> [M] { from L  where back != d  group month = month_start(back)  let n = count() }', /expected day here, and this is day\?/],

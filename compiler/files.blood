@@ -458,8 +458,8 @@ fn Files.missed(f: Files, one: Source, p: Problem) -> Problem needs { std.sys.Fs
     p.clone()
 }
 
-/// The `.bs` files of the app, those of a package inside it left to that package.
-pub fn sources(root: str, deep: bool = true) -> Vec<str> needs { std.sys.Fs } fails { Wrong } {
+/// The `.bs` files of the app, or those of Blood, those of a package inside it left to that package.
+pub fn sources(root: str, deep: bool = true, blood: bool = false) -> Vec<str> needs { std.sys.Fs } fails { Wrong } {
     let out: Vec<str> = []
     let dirs: Vec<str> = [""]
     let i: u64 = 0
@@ -472,12 +472,35 @@ pub fn sources(root: str, deep: bool = true) -> Vec<str> needs { std.sys.Fs } fa
             if x.name.starts_with(".") || x.name == "gen" || x.name == "node_modules" { continue }
             if x.kind is .Dir {
                 if deep && !(std.sys.Fs.exists("$root$dir${x.name}/package.blood") ?? false) { dirs.push("$dir${x.name}/") }
-            } else if !bs.kind_of(x.name).is_empty() {
+            } else if if blood { x.name.ends_with(".blood") } else { !bs.kind_of(x.name).is_empty() } {
                 out.push("$dir${x.name}")
             }
         }
     }
     out.sort()
+    out
+}
+
+/// What a file has from Blood that is not there: nothing else says so until the app is built. It is no mistake, as either may be
+/// written first, so it is told with how the other begins.
+pub fn unwritten(x: bs.code.Brought) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let dir = folder(x.file)
+    let root = nearest(dir, "package.blood") ?? dir.clone()
+    let package = std.sys.Fs.read_text("${root}package.blood") ?? ""
+    let has: Vec<str> = [package.clone()]
+    for y in sources(root, !package.is_empty(), true) ?? [] { has.push(std.sys.Fs.read_text("$root$y") ?? "") }
+    for f in x.code.funcs {
+        if f.path.is_empty() || !f.mine || f.written { continue }
+        let dot = f.path.rfind(".") ?? 0
+        if dot == 0 { continue }
+        let (space, name) = (f.path[0..dot].clone(), f.path[dot + 1..f.path.len()].clone())
+        let first_ = f.path[0..f.path.find(".") ?? dot].clone()
+        // What a package has, or Blood itself, is theirs to tell.
+        if " std bs sql ".contains(" $first_ ") || package.contains(first_) || has.any({ t => t.contains("namespace $space\n") }) { continue }
+        let takes_ = std.text.join(["${y.name}: ${x.code.blood_ty(y.ty)}" for y in f.params], ", ")
+        out.push("${x.file}: `${f.path}` is not written yet. In a `${space.replace(".", "/")}.blood`:\n  namespace $space\n  pub fn $name($takes_)${if f.quiet { "" } else { " -> ${x.code.blood_ty(f.result)}" }}${if f.needs.is_empty() { "" } else { " needs { ${f.needs} }" }}${if f.sure || !f.far { "" } else { " fails { bs.route.Failed }" }} { … }")
+    }
     out
 }
 

@@ -569,7 +569,7 @@ fn Ui.handed(u: Ui, name: str, scope: Vec<bs.code.Local>) -> Option<str> {
 fn Ui.does(mut u: Ui, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
     if count == 1 && u.c.word(u.c.tree.ids[first]) == "do" {
         let e = u.c.exp_slot(u.c.tree.ids[first], 0)
-        if u.c.tree.exps[e].ex is .Name && u.handed(u.c.tree.text(u.c.tree.exps[e].at), scope) is .Some(place) { return "$place.clone()" }
+        if u.handed(u.c.tree.text(u.c.tree.exps[e].at), scope) is .Some(place) { return "$place.clone()" }
     }
     let body = ""
     u.steps(mut body, first, count, u.in_step(scope), "            ")?
@@ -578,7 +578,11 @@ fn Ui.does(mut u: Ui, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str 
 
 fn Ui.do_(mut u: Ui, mut out: str, e: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
     let at = u.c.tree.exps[e].at
-    if u.c.tree.exps[e].ex is .Name && u.handed(u.c.tree.text(at), scope).is_some() { fail bs.code.wrong(at.a, "`${u.c.tree.text(at)}` is given to this view as one thing to do, so it is done alone: `{ do ${u.c.tree.text(at)} }`") }
+    // What it was given to do is done as well, right after the rest.
+    if u.handed(u.c.tree.text(at), scope) is .Some(place) {
+        out.push("${pad}c.after(std.time.millis(0), $place.clone())\n")
+        return
+    }
     u.c.may = .Changes
     u.c.done(e, scope)?
     u.c.may = .None
@@ -677,7 +681,8 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
                 let .Name(s) = u.c.slot(n, 0) else { continue }
                 let to = u.c.tree.text(s)
                 let known: Vec<str> = [x.name.clone() for x in u.pages]
-                if !known.contains(to) { fail bs.code.wrong(s.a, "there is no page `$to`${bs.near(to, known)}") }
+                // A file without the `app` is of one that has it, and is held to its pages there.
+                if !known.contains(to) && u.c.tree.top.any({ x => u.c.word(x) == "app" }) { fail bs.code.wrong(s.a, "there is no page `$to`${bs.near(to, known)}") }
                 out.push("${pad}s.page_ = \"$to\"\n")
             }
             "toast" => {

@@ -1600,6 +1600,8 @@ pub fn Code.says(p: Code, e: u64, name: str) -> bool {
     match p.tree.exps[e].ex {
         .Not(of) | .Minus(of) | .Do(of) | .Field { of, .. } | .Reach { of, .. } | .Named { of, .. } => p.says(of, name),
         .Two { a, b, .. } => p.says(a, name) || p.says(b, name),
+        // `count(where paid)` is of whatever is gone through; of a list, the names are those of each in it.
+        .Where { of, holds } => p.says(of, name) || p.tree.exps[of].ex is .Gone && p.says(holds, name),
         .Pick { when, yes, no } => p.says(when, name) || p.says(yes, name) || p.says(no, name),
         .Say { first, count } | .Call { first, count } | .List { first, count } => {
             for i in 0..count { if p.says(p.tree.ids[first + i], name) { return true } }

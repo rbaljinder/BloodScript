@@ -97,3 +97,19 @@ for (const [file, from, to, ...want] of [
 ]) {
   test(`${from} written ${to || 'not at all'}`, () => assert.deepEqual(said(file, from, to), want));
 }
+
+test('Blood that is not written yet is told, with how it begins, and is no mistake', () => {
+  const at = work('whole');
+  const put = (name, text) => writeFileSync(join(at, name), text);
+  const check = () => {
+    const { status, stderr } = spawnSync(bs, ['check', join(at, 'a.flow.bs')], { encoding: 'utf8' });
+    assert.equal(status, 0);
+    return stderr.trim();
+  };
+  put('a.flow.bs', 'use mail(to: text, say: text) from "post.mail" fails\nuse rate(of: text) -> number from "money.rate"\nflow a every day at 7:00 -> do mail("x", "{rate("a")}")\n');
+  const said = check();
+  assert.ok(said.includes('namespace post\n  pub fn mail(to: str, say: str) fails { bs.route.Failed } { … }') && said.includes('namespace money\n  pub fn rate(of: str) -> f64 { … }'), said);
+  put('post.blood', 'namespace post\n');
+  put('money.blood', '/// Ours.\nnamespace money\n');
+  assert.equal(check(), '');
+});
