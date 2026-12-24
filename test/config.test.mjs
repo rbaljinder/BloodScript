@@ -145,6 +145,10 @@ pub fn main() -> u8 {
     'SLOW is `very`, and `slow` is a number',
     'SIGNUPS is `perhaps`, and `signups` is a bool, `true` or `false`',
   ]);
+  assert.equal(
+    run({ BANK_KEY: 'k', FROM: 'x', PROXY: 'postgres://shop:hush@db/shop' })[1],
+    'PROXY does not start with `https://` or `http://`, and `proxy` is a url. One with a password in it is a `secret`',
+  );
   assert.deepEqual(run({ APP_ENV: 'prod', BANK_KEY: 'k', FROM: 'x' })[1], 'APP_ENV is `prod`, and shop.config.bs has `dev`, `staging`, `production`');
   assert.deepEqual(run({ APP_ENV: 'production', BANK_KEY: 'k-1', PORT: '9000', ADMINS: 'cy, di' }), {
     env: 'production', port: 9000, bank_url: 'https://bank.example/v1', bank_key: 'k-1', from: 'shop@shop.example', proxy: null, log: 'quiet', admins: ['cy', 'di'], slow: -0.5, signups: true,

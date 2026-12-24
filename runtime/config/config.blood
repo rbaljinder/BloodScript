@@ -84,7 +84,10 @@ pub fn Told.secret(mut t: Told, name: str, must: bool) -> Option<str> {
 pub fn Told.url(mut t: Told, name: str, start: Option<str>, must: bool, own: bool) -> Option<str> {
     if t.said(name) is .Some(x) {
         if !is_url(x) {
-            t.odd(name, x, "a url, which starts with `https://` or `http://`")
+            // An address of a database often has a password in it, which is nobody's to read.
+            if x.contains("@") {
+                t.wrong.push("${std.text.ascii_upper_str(name.clone())} does not start with `https://` or `http://`, and `$name` is a url. One with a password in it is a `secret`")
+            } else { t.odd(name, x, "a url, which starts with `https://` or `http://`") }
             return .None
         }
         return .Some(bare(x))
