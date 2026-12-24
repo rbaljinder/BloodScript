@@ -5,7 +5,7 @@ pub fn main() -> u8 {
     provide { std.sys.Host } {
         try {
             if std.os.args()[0] == "bloodwork" {
-                std.sys.Stdio.write_out("${head("Bloodwork: a whole app, in a few short files", "A small framework for apps with a backend. Pages, forms, APIs, sign-in, data and background work in a line or a block each, checked together and built into one native program.", "bloodwork.html", "icon-bloodwork.page.svg")}${work()?.to_str() ?? ""}${FOOT}")?
+                std.sys.Stdio.write_out("${head("Bloodwork: a whole app, in a few short files", "A small framework for apps with a backend. Pages, forms, APIs, sign-in, data and background work in a line or a block each, checked together and built into one native program.", "bloodwork.html", "icon-bloodwork.svg")}${work()?.to_str() ?? ""}${FOOT}")?
             } else if std.os.args()[0] == "sheet" {
                 std.sys.Stdio.write_out("${head("BloodScript on a page", "A whole app in nine short files, with nearly every word of its languages, and what is easily got wrong.", "sheet.html", "icon.svg")}${sheet()?.to_str() ?? ""}${FOOT}")?
             } else {
