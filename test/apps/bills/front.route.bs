@@ -1,10 +1,10 @@
 import "bills.model.bs"
 import "plan.page.bs"
 
-page "/plan/{on}" "Plan" (on: day, lift: bool?) -> Plan shares=owing(0) on=on lift=lift
+page "/plan/{on: date}" "Plan" (lift: bool?) -> Plan shares=owing(0) on=on lift=lift
 
 api "/api" {
-  get "/takings/{year}" (year: int) -> takings(year)
+  get "/takings/{year: int}" -> takings(year)
   get "/owing" (least: number) -> owing(least)
   get "/weekdays" -> weekdays(50)
   get "/hours" -> hours()
@@ -18,14 +18,14 @@ api "/api" {
   get "/cheap" (than: number) -> cheap(than)
   get "/dear" (than: number) -> dear(than)
   get "/settled" -> settled()
-  get "/clients/{code}" (code: text) -> client(code)
+  get "/clients/{code}" -> client(code)
   post "/clients" (name: text, rate: number?, vat: bool?) { created do sign(name, rate, vat) }
-  post "/bills" (code: text, amount: number, hours: int?, sent: day, paid: day?) {
+  post "/bills" (code: text, amount: number, hours: int?, sent: date, paid: date?) {
     check code: client(code) else "Nobody has this code."
-    given who = client(code)
+    require who = client(code)
     check amount: amount > 0 else "More than nothing."
     created do bill(who.id, amount, hours, sent, paid)
   }
-  post "/bills/{id}/move" (id: int, amount: number, paid: day?) -> do move(id, amount, paid)
-  post "/clients/{id}/code" (id: int) -> do recode(id)
+  post "/bills/{id: int}/move" (amount: number, paid: date?) -> do move(id, amount, paid)
+  post "/clients/{id: int}/code" -> do recode(id)
 }

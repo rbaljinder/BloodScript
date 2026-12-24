@@ -28,7 +28,7 @@ pub fn main() -> u8 {
 fn first(config: store.config.Config) needs { sql.Db, std.sys.Random } fails { sql.Error, bs.route.Failed } {
     let .Some(email) = config.lead else { return }
     let .Some(password) = config.password else { return }
-    let _ = shop.model.join_in(email, "Ada", true, bs.web.secret(password)?)?
+    let _ = shop.model.join_in(email, "Ada", true, bs.web.hash(password)?)?
 }
 
 fn gone(say: str) -> u8 needs { std.sys.Stdio } {

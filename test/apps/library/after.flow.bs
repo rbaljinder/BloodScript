@@ -1,13 +1,13 @@
 import "library.model.bs"
 import "past.resource.bs"
 
-type Reminder { loan: int  due: day  at: time  again: day? }
+type Reminder { loan: int  due: date  at: time  again: date? }
 
 flow remind from queue "reminders" as it: Reminder
   -> do noted(it.loan, it.due, it.at)
   -> log "loan {it.loan} is due on {it.due}, said at {format(it.at, "HH:mm:ss")}"
 
-type Elsewhere { book: int  who: text  at: time  until: day }
+type Elsewhere { book: int  who: text  at: time  until: date }
 
 flow elsewhere from queue "elsewhere" as it: Elsewhere
   -> let made = do lend_there(it.book, it.who, it.at, it.until)

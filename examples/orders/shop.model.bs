@@ -24,7 +24,7 @@ type Buyer { name: text  email: text }
 type Item { sku: text  count: int }
 type Card { id: int  country: text  total: int  paid: bool  carrier: text?  customer: Buyer  lines: [Item] }
 
-query orders() -> [Card] { from Order  sort id down  limit 50 }
+query orders() -> [Card] { from Order  sort id desc  limit 50 }
 query order(id: int) -> Card? { from Order  where id == $id }
 query customer(email: text) -> Customer? { where email == $email }
 query stock(sku: text) -> Stock? { where sku == $sku }

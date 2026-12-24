@@ -274,6 +274,21 @@ pub fn Files.together(mut f: Files, all: Vec<Dsl>, paths: Vec<str>) -> Vec<str> 
 /// Types `src`, which is the file `one` or that file with some of it blanked. `lean` is told of what it imports that is wrong.
 fn Files.typed(mut f: Files, all: Vec<Dsl>, one: Source, src: str, mut lean: Lean) -> bs.code.Brought needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
     let tree = one.lang.parse(src)?
+    if !one.lang.nests.is_empty() {
+        // Those of its kind that it imports, for what a statement here may start from.
+        let others: Vec<(Tree, u64)> = []
+        for x in bs.code.imports(one.lang, tree)? {
+            let to = joined(folder(one.path), x.0)
+            if is_source(to) && kind_of(to) == kind_of(one.path) && (try one.lang.parse(std.sys.Fs.read_text(to) ?? "")) is .Ok(t) { others.push((t.clone(), x.1)) }
+        }
+        if one.lang.flat(tree, others)? is .Some(w) {
+            let more = try one.lang.parse(w.text)
+            let flat = match more { .Ok(t) => t.clone(), .Err(e) => fail Problem { at: if origin(w.from, e.at) is .Some(o) { o.src } else { 0 }, say: e.say.clone() } }
+            flat.source = src.clone()
+            flat.from = [x for x in w.from]
+            tree = flat
+        }
+    }
     if one.here is .Some(d) && all[d].joins {
         let whole = Joined { text: src.clone() }
         for x in bs.code.imports(one.lang, tree)? { f.join(all, one.lang, one.path, x.0, x.1, mut whole, mut lean)? }
@@ -282,7 +297,10 @@ fn Files.typed(mut f: Files, all: Vec<Dsl>, one: Source, src: str, mut lean: Lea
     }
     let from: Vec<bs.code.Brought> = []
     for x in bs.code.imports(one.lang, tree)? { from.push(f.imported(all, one, joined(folder(one.path), x.0), x.0, x.1, mut lean)?) }
-    if one.here is .Some(d) { compiled(all[d], one.name, one.path, tree, from)? } else { expanded(all, one.lang, tree, one.words, one.name, one.path, from)? }
+    if one.here is .Some(d) { return compiled(all[d], one.name, one.path, tree, from)? }
+    try { expanded(all, one.lang, tree, one.words, one.name, one.path, from)? } catch { Problem { at, say } => {
+        fail Problem { at: if tree.from.is_empty() { at } else if origin(tree.from, at) is .Some(o) { o.src } else { 0 }, say }
+    } }
 }
 
 /// What the file at `to` has to give to `one`, which imports it as `name` at `at`.
@@ -346,7 +364,7 @@ fn told_to(all: Vec<Dsl>, word: str, lang: Language, tree: Tree, by: str, at: Op
         let to = joined(folder(by), name)
         if w.parts.any({ x => x.1 == to }) { continue }
         let place = at ?? here.a
-        if !is_source(to) || kind_of(to) == lang.name { fail Problem { at: place, say: "what an `$word` is `of` is the file that answers it, a `.route.bs`" } }
+        if !is_source(to) || kind_of(to) == lang.name { fail Problem { at: place, say: "what a `$word` is `of` is the file that answers it, a `.route.bs`" } }
         if !(std.sys.Fs.exists(to) ?? false) { fail Problem { at: place, say: "there is no $name" } }
         let other = Files {}
         // Of one that has a mistake, what is right in it is enough to go on with.
@@ -374,7 +392,7 @@ fn told_to(all: Vec<Dsl>, word: str, lang: Language, tree: Tree, by: str, at: Op
             answers = true
             told.push(tell(x, to))
         }
-        if !answers { fail Problem { at: place, say: "$name answers nobody: what an `$word` is `of` is a `.route.bs`" } }
+        if !answers { fail Problem { at: place, say: "$name answers nobody: what a `$word` is `of` is a `.route.bs`" } }
         w.text.push("\n")
         w.parts.push((w.text.len(), to.clone(), place))
         w.text.push(told)
@@ -430,10 +448,18 @@ fn Files.mistakes(mut f: Files, all: Vec<Dsl>, one: Source, first: Problem, lost
         // Whatever else is of a file that is to be imported is there with it.
         let from: str = if m.say != p.say { m.say[m.say.find(HAS_IT) ?? 0..m.say.len()].clone() } else { "" }
         if !from.is_empty() && imports.contains(from) { continue }
-        imports.push(from)
+        if from.is_empty() && p.say.starts_with("there is no `") && f.along(one, imports, p.say.split("`")[1].clone()) { continue }
+        if !from.is_empty() { imports.push(from) }
         said.push(m)
     }
     wrongs_in(said, one.path, one.src)
+}
+
+/// Whether a name is somewhere in the files that are to be imported, as what their `state` has is.
+fn Files.along(f: Files, one: Source, imports: Vec<str>, name: str) -> bool needs { std.sys.Fs } {
+    if imports.is_empty() { return false }
+    for at in others_of(one.path) { if imports.any({ x => x.contains("\"${at.1}\"") }) && (std.sys.Fs.read_text(at.0) ?? "").contains(name) { return true } }
+    false
 }
 
 /// `fine_why` is what `rules fine` answers, with its reason.
@@ -574,8 +600,8 @@ fn expanded(all: Vec<Dsl>, lang: Language, tree: Tree, words: Words, name: str, 
             let .Some(d) = dsl_of(all, w.kind) else { fail Problem { at: 0, say: "there is no language `${w.kind}`" } }
             let own = Language.read(all[d].source())?
             let inner = own.parse(w.text)?
-            inner.source = tree.src.clone()
-            inner.from = [x for x in places]
+            inner.source = if tree.from.is_empty() { tree.src.clone() } else { tree.source.clone() }
+            inner.from = if tree.from.is_empty() { [x for x in places] } else { through(places, tree.from) }
             inner.imported = [w.text.len() + 1 + i for i in 0..brought.len()]
             if !bs.code.imports(own, inner)?.is_empty() { fail Problem { at: 0, say: "a language's own writing imports nothing: the source that needs a file imports it" } }
             // What a source says for all it is written as may name a type that only one of them adds.

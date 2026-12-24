@@ -11,13 +11,13 @@ namespace bs.raktui
 /// The language as the engine is told it.
 pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "ui", words: "$WORDS\n$BLOCK_WORDS\n$HINTS", compile: made, joins: true, asks: "api", told: " view on "
+        name: "ui", words: "$WORDS\n$BLOCK_WORDS\n$HINTS", compile: made, joins: true, asks: "source", told: " view action "
         runtime: [bs.Runtime {
             name: "ui", file: "ui/ui.blood", needs: ["text", "time"]
             asks: .Some(bs.Ask { has: "\"rakt\"", say: "bs: an app with a .ui.bs file draws with RaktUI: put a checkout of it beside the app, https://github.com/rbaljinder/RaktUI, and add `Dep { name: \"rakt\", caps: [.Fs], allow_ffi: true }`, `Dep { name: \"ui\", allow_ffi: true, allow_callbacks: [\"blood_ui_live_relayout_cb\"] }` and `Dep { name: \"ui.tokens\" }` to `deps` in package.blood. `node ui.mjs` does all of it" })
         }, bs.Runtime {
             name: "far", file: "ui/far.blood", needs: ["ui"]
-            asks: .Some(bs.Ask { has: "\"rakt.live\"", say: "bs: an app that asks an `api` needs `Dep { name: \"rakt.live\", caps: [.Fs, .Scheduler] }` and `Dep { name: \"http\", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }` in `deps` in package.blood. `node ui.mjs` does all of it" })
+            asks: .Some(bs.Ask { has: "\"rakt.live\"", say: "bs: an app that asks a `source` needs `Dep { name: \"rakt.live\", caps: [.Fs, .Scheduler] }` and `Dep { name: \"http\", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }` in `deps` in package.blood. `node ui.mjs` does all of it" })
         }]
         types: [bs.Own { name: ACTION, blood: "Msg" }]
         always: ["State", "Msg", "draw_", "on_", "first_", "run", "arrange_", "wears_", "loads_", "came_"]
@@ -40,7 +40,7 @@ const WORDS: str = """
     // An API that is asked over HTTP, and what it is asked: `read find(like: text) -> [Bike] from get "/bikes"`. What the path has
     // no place for goes after a `?`, or in a body of JSON. `key` is what lets us in, and may be in the state. One of our own is
     // `of "api/shop.route.bs"`: the routes there say what is asked and answered, `read find from get "/bikes"`.
-    top api = name:name at at:expr [of of:text] [key secret:expr] body:{call}
+    top source = name:name at at:expr [of of:text] [key secret:expr] body:{call}
     call read = name:name [params:params] ["->" result:type] from by:name path:text
     call do = name:name [params:params] ["->" result:type] from by:name path:text
 
@@ -48,8 +48,8 @@ const WORDS: str = """
     top answers = by:name path:text params:params ["->" result:type] of file:text [in under:name]
 
     // What is loaded, and asked for again whenever what it is asked by is another, or something was changed there. It is a value
-    // in the state, empty until it is there: `load bikes = find(search)`.
-    top load = name:name "=" what:expr [where test:expr]
+    // in the state, empty until it is there: `load bikes = find(search)`, or `load mine = orders(token) if token != ""`.
+    top load = name:name "=" what:expr [if test:expr]
 
     // What is remembered, and what each begins as.
     top state = body:{cell}
@@ -63,7 +63,7 @@ const WORDS: str = """
     node view = name:name [params:params] body:{node}
 
     // What is done, under a name, as more than one thing does it.
-    top on = name:name [params:params] body:{step}
+    top action = name:name [params:params] body:{step}
 
     // What a view remembers for itself, each time it is drawn on its own.
     node state = body:{cell}
@@ -92,7 +92,7 @@ const WORDS: str = """
     node scroll = attrs:marks body:{node}
     // Takes the room that is left.
     node space =
-    node card = [says:expr] attrs:marks body:{node} [actions acts:{node}] [foot feet:{node}]
+    node card = [says:expr] attrs:marks body:{node} [actions acts:{node}] [footer feet:{node}]
     // Enter in any of its fields does what its `primary` button does, or what stands after `send`.
     node form = body:{node} [send done:{step}]
 
@@ -103,17 +103,16 @@ const WORDS: str = """
     // The same, in a `tabs`.
     node tab = says:expr [of:expr] attrs:marks body:{node}
 
-    // A row for each of a list in the state: `table "Jobs" each j in jobs by j.id { column "Ref" = j.ref }`.
-    node table = says:expr each item:name in list:expr [where test:expr] by key:expr attrs:marks body:{column}
+    // A row for each of a list in the state: `table "Jobs" each j in jobs by j.id { column "Ref" = j.ref } else "No jobs"`.
+    node table = says:expr each item:name in list:expr [where test:expr] by key:expr attrs:marks body:{column} [else none:expr more:marks]
     column column = says:expr "=" value:expr attrs:marks [body:{node}]
     // What pressing a row does, what its menu has, and what may be done with all that are ticked: that is done to each.
     column open = body:{step}
     column menu = body:{node}
     column bulk = says:expr attrs:marks body:{step}
-    // What a row shows under itself, what stands over the table, and what is said where there are no rows.
+    // What a row shows under itself, and what stands over the table.
     column detail = body:{node}
     column tools = body:{node}
-    column none = says:expr attrs:marks
 
     // A card for each of a list in the state, in the lane its field says; moving one changes that field.
     node board = says:expr each item:name in list:expr [where test:expr] by key:expr lane of:expr attrs:marks body:{lane}
@@ -131,8 +130,8 @@ const WORDS: str = """
     series reference = says:expr "=" value:expr attrs:marks
 
     // Over all the rest while `open` holds, which closing it ends. The block of a `confirm` is what is done where it is said to be.
-    node dialog = says:expr open:expr attrs:marks body:{node} [foot feet:{node}]
-    node drawer = says:expr open:expr attrs:marks body:{node} [foot feet:{node}]
+    node dialog = says:expr open:expr attrs:marks body:{node} [footer feet:{node}]
+    node drawer = says:expr open:expr attrs:marks body:{node} [footer feet:{node}]
     node confirm = says:expr open:expr attrs:marks body:{step}
 
     // A view, by its name.
@@ -143,16 +142,15 @@ const WORDS: str = """
     step _ = "=" value:expr
     step let = name:name "=" value:expr
     step if = test:expr body:{step} [else other:{step}]
-    step do = what:expr
+    // An action of the app, or what a `source` is asked: that goes on once it is answered, `do order(bike.id) as made { … } failed
+    // why { … }`. With no `failed`, why not is said in the corner of the window.
+    step do = what:expr [as got:name] [then:{step}] [catch why:name other:{step}]
     // Ends what is done here: `if !name { stop }`. What it was missing is there from then on.
     step stop =
     // Opens a page of the app.
     step go = name:name
     // Says so in the corner of the window: `toast "Saved" good`.
     step toast = says:expr attrs:marks
-    // Has an api do something, and goes on once it has: `send order(bike.id) as made { … } failed why { … }`. With no `failed`, why
-    // not is said in the corner of the window.
-    step send = what:expr [as got:name] [then:{step}] [failed why:name other:{step}]
     // Asks again for what is loaded.
     step load = name:name
     // Later, and once: `after 3s { said = "" }`.
@@ -169,11 +167,10 @@ const WORDS: str = """
     choice each = item:name in list:expr [where test:expr] [by key:expr] body:{choice} [else none:{choice}]
     choice _ = "=" value:expr
     choice let = name:name "=" value:expr
-    choice do = what:expr
+    choice do = what:expr [as got:name] [then:{step}] [catch why:name other:{step}]
     choice stop =
     choice go = name:name
     choice toast = says:expr attrs:marks
-    choice send = what:expr [as got:name] [then:{step}] [failed why:name other:{step}]
     choice load = name:name
     choice after = wait:expr body:{step}
     choice add = list:expr body:{set}
@@ -210,7 +207,11 @@ const HINTS: str = """
     instead set: "write `draft = \\"\\"`"
     instead navigate, goto, open_page: "write `go jobs`"
     instead notify: "write `toast \\"Saved\\" good`"
-    instead fetch, request, call: "what an api is asked is said once: `api shop at \\"http://…\\" \\{ read find(like: text) -> [Bike] from get \\"/bikes\\" }`, and then `load bikes = find(search)` at the top, or `send order(…)` where something is pressed"
+    instead fetch, request, call: "what a source is asked is said once: `source shop at \\"http://…\\" \\{ read find(like: text) -> [Bike] from get \\"/bikes\\" }`, and then `load bikes = find(search)` at the top, or `do order(…)` where something is pressed"
+    instead send, submit_to: "write `do order(…)`, which goes on once it is answered: `do order(…) as made \\{ … } catch why \\{ … }`"
+    instead on, handler: "what is done under a name is an `action`: `action pay() \\{ … }`"
+    instead none, empty: "what is said where there are no rows stands after the table: `table … \\{ … } else \\"No orders\\"`"
+    instead api, server: "what is asked over HTTP is a `source`: `source shop at \\"http://…\\" \\{ … }`"
     instead reload, refresh: "write `load bikes`, by the name of what is loaded"
     instead wait, timeout, delay: "write `after 3s \\{ … }`"
     instead onclick, click, press: "what a `button` does stands in the block after it, and what a `row` or a `col` does after `tap`"

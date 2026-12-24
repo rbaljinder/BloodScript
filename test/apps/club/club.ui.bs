@@ -1,6 +1,6 @@
 import "evening.config.bs"
 
-api club at config.club_url of "api.route.bs" key config.club_key {
+source club at config.club_url of "api.route.bs" key config.club_key {
   read all_seasons from get "/seasons"
   read table_of    from get "/seasons/{id}/players"
   read games_in    from get "/seasons/{id}/games"
@@ -16,8 +16,8 @@ state {
   pool: Pool = "A"
 }
 load seasons = all_seasons()
-load players = table_of(season, pool) where season
-load games = games_in(season, pool) where season
+load players = table_of(season, pool) if season
+load games = games_in(season, pool) if season
 
 view Chooser {
   row {

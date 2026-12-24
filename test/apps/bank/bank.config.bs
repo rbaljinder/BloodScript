@@ -1,0 +1,2 @@
+// What lets the app in at the bank, and at whoever knows the rates.
+config { bank_key: secret  rates_key: secret }

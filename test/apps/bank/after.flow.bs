@@ -9,7 +9,7 @@ flow collect from queue "due" as it: Due retry 4 after 1s
   -> let got = do take(it.card, it.cents, "sale {it.sale}")
   -> do paid_by(it.sale, got.id)
   -> do stumble(it.sale)
-  failed -> let had = card(it.card)
+  catch -> let had = card(it.card)
          -> do jot("sale {it.sale} was not paid by {had?.owner ?? "nobody"}")
 
 flow drop from queue "drop" as id: text retry 2 after 1s

@@ -24,22 +24,22 @@ test('files of several kinds share a name, and a value has it too', () => {
   for (const f of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'starter', f), join(dir, f));
   put(dir, {
     'books.model.bs': `table Book { title: text, price: int }
-query books() -> [Book] { from Book  sort Book.title }
-query book(id: int) -> Book? { from Book  where Book.id == id }
+query books() -> [Book] { from Book  sort title }
+query book(id: int) -> Book? { from Book  where id == $id }
 change add_book(title: text, price: int) -> int { add Book { title = title, price = price } }
 `,
     'books.rules.bs': `import "books.model.bs"
 rules shelf(book: Book) -> text {
   when book.price > 1000 then "glass"
-  otherwise "open"
+  else "open"
 }
 `,
     'books.page.bs': `import "books.model.bs"
 import "books.rules.bs"
-component Shelf(books: [Book]) { ul { each book in books by book.id { li { "{book.title}: {shelf(book)}" } } } }
+view Shelf(books: [Book]) { ul { each book in books by book.id { li { "{book.title}: {shelf(book)}" } } } }
 `,
     'books.flow.bs': `import "books.model.bs"
-flow dusted from queue "dust" as id: int -> given books = book(id) -> log books.title
+flow dusted from queue "dust" as id: int -> require books = book(id) -> log books.title
 `,
     // Blood of the app's own under the same first name, and locals that have it as well.
     'books.blood': 'namespace books\n\npub fn loud(books: str) -> str { "$books!" }\n',
@@ -72,7 +72,7 @@ fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
   for (const kind of ['model', 'rules', 'page', 'flow'])
     assert.match(readFileSync(join(dir, `gen/books.${kind}.blood`), 'utf8'), new RegExp(`^namespace books\\.${kind};?`, 'm'));
   // What goes wrong in one of them is said of that one.
-  writeFileSync(join(dir, 'books.rules.bs'), 'import "books.model.bs"\nrules shelf(book: Book) -> text { otherwise book.titel }\n');
+  writeFileSync(join(dir, 'books.rules.bs'), 'import "books.model.bs"\nrules shelf(book: Book) -> text { else book.titel }\n');
   assert.match(said(dir, 'check').all, /^books\.rules\.bs:2:\d+: Book has no `titel`; did you mean title\?/m);
 });
 
@@ -87,24 +87,24 @@ type Out { id: int  show: Show.name  cost: int? }
 type Map { name: text  outs: [Out]  first: Out?  mean: number? }
 query outs() -> [Out] { from Copy  let show = show.name  sort id }
 query copies() -> [Copy] { from Copy  sort id }
-query box(id: int) -> Box? { where Box.id == id }
+query box(id: int) -> Box? { where id == $id }
 change add_show(name: text) -> int { add Show { name } }
 change add_copy(show: int, cost: int?) -> int { add Copy { show  cost } }
 `,
     'say.rules.bs': `import "lib.model.bs"
 type Tape { n: int  of: [Out] }
 fn map(name: text, outs: [Out]) -> Map = Map { name, outs, first = first(outs), mean = avg(outs.cost) }
-fn tape(m: Map) -> Tape = Tape { n = len(m.outs), of = m.outs }
-rules dear(o: Out) -> bool { when o.cost && o.cost > 10 then true  otherwise false }
+fn tape(m: Map) -> Tape = Tape { n = count(m.outs), of = m.outs }
+rules dear(o: Out) -> bool { when o.cost && o.cost > 10 then true  else false }
 `,
     'lib.page.bs': `import "lib.model.bs"
 import "say.rules.bs"
 type Set { on: Out  n: int }
-component One(on: Set) { li { "{on.on.show} {on.n} {dear(on.on) ? "dear" : "cheap"}" } }
-component All(m: Map) { ul { each o in m.outs by o.id { One on=(Set { on = o, n = tape(m).n }) } }  p { "{fixed(m.mean ?? 0, 2)}" } }
+view One(on: Set) { li { "{on.on.show} {on.n} {dear(on.on) ? "dear" : "cheap"}" } }
+view All(m: Map) { ul { each o in m.outs by o.id { One on=(Set { on = o, n = tape(m).n }) } }  p { "{fixed(m.mean ?? 0, 2)}" } }
 `,
     'lib.flow.bs': `import "lib.model.bs"
-flow boxed from queue "boxes" as id: int -> given b = box(id) -> each c in copies() { log "{b.name} {c.id}" }
+flow boxed from queue "boxes" as id: int -> require b = box(id) -> each c in copies() { log "{b.name} {c.id}" }
 `,
     'main.blood': `namespace app
 
@@ -166,14 +166,19 @@ test('a file may be called what is known of what arrived', () => {
 test('a few texts with a name are the same few in every file that has it', () => {
   const dir = work('few-names');
   put(dir, {
-    'base.model.bs': 'type Role = "owner" | "vet"\ntable Person { name: text  role: Role = "vet" }\nquery staff(role: Role) -> [Person] { from Person  where role == $role }\n',
-    'pay.rules.bs': 'import "base.model.bs"\nrules rate(role: Role) -> int {\n  when role == "owner" then 3\n  when role == "vet" then 1\n}\n',
-    'staff.page.bs': 'import "base.model.bs"\nimport "pay.rules.bs"\ncomponent Staff(all: [Person], only: Role?) { p { = rate("owner") } }\n',
+    'base.model.bs':
+      'type Role = "owner" | "vet"\ntable Person { name: text  role: Role = "vet" }\nquery staff(role: Role) -> [Person] { from Person  where role == $role }\n',
+    'pay.rules.bs':
+      'import "base.model.bs"\nrules rate(role: Role) -> int {\n  when role == "owner" then 3\n  when role == "vet" then 1\n}\n',
+    'staff.page.bs': 'import "base.model.bs"\nimport "pay.rules.bs"\nview Staff(all: [Person], only: Role?) { p { = rate("owner") } }\n',
     'who.route.bs': 'import "base.model.bs"\napi "/v1" for anyone { get "/staff" (role: Role) -> staff(role) }\n',
   });
   const files = ['base.model.bs', 'pay.rules.bs', 'staff.page.bs', 'who.route.bs'];
   assert.deepEqual(said(dir, 'check', ...files), { status: 0, all: '' });
-  put(dir, { 'pay.rules.bs': 'import "base.model.bs"\nfn bad(role: Role) -> bool = role == "nurse"\n', 'own.rules.bs': 'import "base.model.bs"\ntype Role = "a" | "b"\n' });
+  put(dir, {
+    'pay.rules.bs': 'import "base.model.bs"\nfn bad(role: Role) -> bool = role == "nurse"\n',
+    'own.rules.bs': 'import "base.model.bs"\ntype Role = "a" | "b"\n',
+  });
   assert.match(said(dir, 'check', 'pay.rules.bs').all, /"nurse" is none of "owner" \| "vet"/);
   assert.match(said(dir, 'check', 'own.rules.bs').all, /there is already a type `Role`, which is of base\.model/);
 });
@@ -187,7 +192,9 @@ test('a column may have a name that is a word in another language, and is given 
   });
   assert.ok(kept.includes('order') && kept.length > 6, kept.join());
   for (const n of kept) {
-    put(dir, { 'a.model.bs': `table A { ${n}: int }\nchange put(${n}: int) { add A { ${n} } }\nchange move(id: int, ${n}: int) { update A { ${n} } where A.id == id }\n` });
+    put(dir, {
+      'a.model.bs': `table A { ${n}: int }\nchange put(${n}: int) { add A { ${n} } }\nchange move(id: int, ${n}: int) { update A { ${n} } where id == $id }\n`,
+    });
     const { status, all } = said(dir, 'check', 'a.model.bs');
     assert.equal(status, 0, `${n}\n${all}`);
   }
@@ -198,7 +205,7 @@ test('a name in a query is a column, and with a `$` what was passed in', () => {
   for (const f of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'starter', f), join(dir, f));
   put(dir, {
     'bills.model.bs': `type Kind = "saw" | "lathe"
-table Bill { year: int  who: Person  paid: day?  cents: int  kind: Kind = "saw" }
+table Bill { year: int  who: Person  paid: date?  cents: int  kind: Kind = "saw" }
 table Person { name: text  left: int = 10  came: bool = false  bills: [Bill] }
 type Owing { id: int  year: int  mine: int }
 type Year { year: int  n: int  cents: int }
@@ -207,10 +214,10 @@ query late(year: int, kind: Kind?) -> [Owing] {
   let mine = count(who.bills where year == $year)
   where year <= $year && paid == none
   where kind == $kind if $kind
-  sort year down
+  sort year desc
 }
-query before(year: int) -> int { from Bill  where year < $year  sum cents }
-query small(year: int, cents: int) -> int { from Bill  where year < $year && cents > 6 && cents < $cents  count }
+query before(year: int) -> int { from Bill  where year < $year  sum(cents) }
+query small(year: int, cents: int) -> int { from Bill  where year < $year && cents > 6 && cents < $cents  count() }
 query years(year: int, cents: int) -> [Year] { from Bill  where year > $year  group year  let n = count(where cents > $cents)  let cents = sum(cents)  sort year }
 query person(name: text) -> Person? { from Person  where name == $name }
 change join(name: text) -> int { add Person { name = "{$name}!" } }

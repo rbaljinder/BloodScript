@@ -1,15 +1,17 @@
+import "bank.config.bs"
+
+source bank  at "https://bank.example/v1" key config.bank_key
+// Another, that wants its key in a header of its own.
+source rates at "https://rates.example" key config.rates_key as "X-Api-Key"
+
 // A bank, which keeps people's cards and takes their money.
 type Card { id: text  owner: text  limit: int? }
 type Taken { id: text  cents: int }
 
-resource bank at "https://bank.example/v1" key "BANK_KEY" {
-  read card(id: text) -> Card? from get "/cards/{id}"
-  read cards(owner: text, above: int?) -> [Card] from get "/cards"
-  do    take(card: text, cents: int, note: text?) -> Taken from post "/cards/{card}/charges"
-  do    forget(id: text) from delete "/cards/{id}"
-}
-
-// Another, that wants its key in a header of its own.
-resource rates at "https://rates.example" key "RATES_KEY" as "X-Api-Key" {
-  read rate(of: text) -> number from get "/{of}"
+resource money of Card {
+  read card(id: text) -> Card? from bank.get "/cards/{id}"
+  read cards(owner: text, above: int?) -> [Card] from bank.get "/cards"
+  do   take(card: text, cents: int, note: text?) -> Taken from bank.post "/cards/{card}/charges"
+  do   forget(id: text) from bank.delete "/cards/{id}"
+  read rate(of: text) -> number from rates.get "/{of}"
 }

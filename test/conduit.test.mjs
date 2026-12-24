@@ -41,7 +41,15 @@ async function conduit(kind, name, more = {}) {
   const its = `bs_conduit_${name}_${process.pid}`;
   if (kind === 'Postgres') psql(`create database ${its}`);
   const database = kind === 'Postgres' ? Object.assign(new URL(pg), { pathname: its }).href : `${name}.db`;
-  const env = { ...process.env, PORT: port, DATABASE: database, MAIL_KEY: 'post-1', STAFF_EMAIL: 'staff@x.example', STAFF_PASSWORD: 'look-after-it', ...more };
+  const env = {
+    ...process.env,
+    PORT: port,
+    DATABASE: database,
+    MAIL_KEY: 'post-1',
+    STAFF_EMAIL: 'staff@x.example',
+    STAFF_PASSWORD: 'look-after-it',
+    ...more,
+  };
   const server = spawn(join(at, 'gen/app'), { cwd: at, env });
   let said = '';
   server.stderr.on('data', (d) => (said += d));
@@ -62,11 +70,18 @@ async function conduit(kind, name, more = {}) {
     const text = await answer.text();
     return [answer.status, text ? JSON.parse(text) : null];
   };
-  const join_ = async (username) => as((await as()('POST', '/users', { user: { username, email: `${username}@x.example`, password: 'correct horse' } }))[1].user.token);
-  return { at: at_, as, join: join_, until, close: async () => {
-    if (server.exitCode === null) await new Promise((go) => server.once('exit', go).kill());
-    if (kind === 'Postgres') psql(`drop database ${its}`);
-  } };
+  const join_ = async (username) =>
+    as((await as()('POST', '/users', { user: { username, email: `${username}@x.example`, password: 'correct horse' } }))[1].user.token);
+  return {
+    at: at_,
+    as,
+    join: join_,
+    until,
+    close: async () => {
+      if (server.exitCode === null) await new Promise((go) => server.once('exit', go).kill());
+      if (kind === 'Postgres') psql(`drop database ${its}`);
+    },
+  };
 }
 
 const hurl = process.env.HURL ?? (spawnSync('hurl', ['--version']).status === 0 ? 'hurl' : '');
@@ -82,7 +97,16 @@ for (const kind of ['SQLite', 'Postgres']) {
       const all = readdirSync(from).filter((f) => f.endsWith('.hurl'));
       assert.equal(all.length, 13);
       const ran = await new Promise((go) => {
-        const one = spawn(hurl, ['--test', '--jobs', '1', '--variable', `host=${app.at}`, '--variable', `uid=${Date.now()}`, ...all.map((f) => join(from, f))]);
+        const one = spawn(hurl, [
+          '--test',
+          '--jobs',
+          '1',
+          '--variable',
+          `host=${app.at}`,
+          '--variable',
+          `uid=${Date.now()}`,
+          ...all.map((f) => join(from, f)),
+        ]);
         let words = '';
         one.stderr.on('data', (d) => (words += d));
         one.stdout.on('data', (d) => (words += d));
@@ -132,23 +156,38 @@ for (const kind of ['SQLite', 'Postgres']) {
 
       // What was there before can be had back.
       const [, past] = await ada('GET', '/articles/what-mills-are-for/history');
-      assert.deepEqual(past.map((x) => x.title), ["What a Mill's For"]);
+      assert.deepEqual(
+        past.map((x) => x.title),
+        ["What a Mill's For"],
+      );
       assert.equal((await ben('GET', '/articles/what-mills-are-for/history'))[0], 404);
       assert.equal((await ada('POST', `/articles/what-mills-are-for/history/${past[0].id}`))[1].title, "What a Mill's For");
       assert.equal((await ada('GET', '/articles/what-mills-are-for/history'))[1].length, 2);
 
       // One that is due later is a draft until then.
-      assert.deepEqual(await ada('POST', '/drafts', { title: 'Soon', due: '2020-01-01T00:00Z' }), [422, { errors: { due: ['is in the past'] } }]);
+      assert.deepEqual(await ada('POST', '/drafts', { title: 'Soon', due: '2020-01-01T00:00Z' }), [
+        422,
+        { errors: { due: ['is in the past'] } },
+      ]);
       const soon = new Date(Date.now() + 3600e3).toISOString();
       const [, due] = await ada('POST', '/drafts', { title: 'Soon', description: 'd', body: 'b', due: soon });
-      assert.deepEqual((await ada('GET', '/me/articles?state=due'))[1].map((x) => [x.slug, x.due]), [[due.slug, soon]]);
+      assert.deepEqual(
+        (await ada('GET', '/me/articles?state=due'))[1].map((x) => [x.slug, x.due]),
+        [[due.slug, soon]],
+      );
 
       await ben('POST', '/articles/what-mills-are-for/favorite');
       await ben('POST', '/articles/what-mills-are-for/bookmark');
       const [, numbers] = await ada('GET', '/me/numbers');
       assert.deepEqual([numbers.followers, numbers.months.map((x) => x.favorites)], [1, [1]]);
-      assert.deepEqual(numbers.works.filter((x) => x.state === 'published').map((x) => [x.favorites, x.kept]), [[1, 1]]);
-      assert.deepEqual((await ben('GET', '/bookmarks'))[1].map((x) => x.slug), ['what-mills-are-for']);
+      assert.deepEqual(
+        numbers.works.filter((x) => x.state === 'published').map((x) => [x.favorites, x.kept]),
+        [[1, 1]],
+      );
+      assert.deepEqual(
+        (await ben('GET', '/bookmarks'))[1].map((x) => x.slug),
+        ['what-mills-are-for'],
+      );
       assert.deepEqual((await ada('GET', '/bookmarks'))[1], []);
       assert.equal((await ada('DELETE', '/articles/what-mills-are-for'))[0], 204);
       assert.deepEqual((await ben('GET', '/bookmarks'))[1], []);
@@ -161,10 +200,22 @@ for (const kind of ['SQLite', 'Postgres']) {
     const app = await conduit(kind, 'reading');
     try {
       const [ada, ben, cat, dan] = await Promise.all(['ada', 'ben', 'cat', 'dan'].map((x) => app.join(x)));
-      const write = (who, title, tagList = []) => who('POST', '/articles', { article: { title, description: `About ${title}`, body: `${title} at length`, tagList } });
-      for (const [who, title, tags] of [[ada, 'Bees', ['farm']], [ada, 'Hives', ['farm', 'wood']], [ben, 'Boats', ['wood']]]) assert.equal((await write(who, title, tags))[0], 201);
-      assert.deepEqual((await cat('GET', '/articles?like=ABOUT%20b'))[1].articles.map((x) => x.slug), ['boats', 'bees']);
-      assert.deepEqual((await cat('GET', '/articles/hives/read'))[1].alike.map((x) => x.slug), ['boats', 'bees']);
+      const write = (who, title, tagList = []) =>
+        who('POST', '/articles', { article: { title, description: `About ${title}`, body: `${title} at length`, tagList } });
+      for (const [who, title, tags] of [
+        [ada, 'Bees', ['farm']],
+        [ada, 'Hives', ['farm', 'wood']],
+        [ben, 'Boats', ['wood']],
+      ])
+        assert.equal((await write(who, title, tags))[0], 201);
+      assert.deepEqual(
+        (await cat('GET', '/articles?like=ABOUT%20b'))[1].articles.map((x) => x.slug),
+        ['boats', 'bees'],
+      );
+      assert.deepEqual(
+        (await cat('GET', '/articles/hives/read'))[1].alike.map((x) => x.slug),
+        ['boats', 'bees'],
+      );
       await cat('POST', '/articles/bees/favorite');
       assert.equal((await cat('GET', '/trending'))[1][0].slug, 'bees');
 
@@ -173,22 +224,51 @@ for (const kind of ['SQLite', 'Postgres']) {
       const [, answer] = await ada('POST', `/articles/bees/comments/${first.comment.id}/replies`, { body: 'Seldom.' });
       assert.equal((await ben('POST', `/articles/bees/comments/${answer}/replies`, { body: 'Often.' }))[0], 201);
       const [, read] = await ben('GET', '/articles/bees/read');
-      assert.deepEqual(read.threads.map((x) => [x.body, x.replies.map((y) => [y.author.username, y.body])]), [['Do they sting?', [['ada', 'Seldom.'], ['ben', 'Often.']]]]);
+      assert.deepEqual(
+        read.threads.map((x) => [x.body, x.replies.map((y) => [y.author.username, y.body])]),
+        [
+          [
+            'Do they sting?',
+            [
+              ['ada', 'Seldom.'],
+              ['ben', 'Often.'],
+            ],
+          ],
+        ],
+      );
       const kinds = async (who) => (await who('GET', '/notices'))[1].notices.map((x) => `${x.kind} ${x.from.username}`).sort();
       await app.until(async () => (await kinds(cat)).length === 2, 'the answers');
-      assert.deepEqual([await kinds(cat), await kinds(ada)], [['reply ada', 'reply ben'], ['comment ben', 'comment cat', 'favorite cat']]);
+      assert.deepEqual(
+        [await kinds(cat), await kinds(ada)],
+        [
+          ['reply ada', 'reply ben'],
+          ['comment ben', 'comment cat', 'favorite cat'],
+        ],
+      );
 
       // Three who say it should not be here take it away until somebody has looked.
       assert.equal((await ben('POST', '/articles/boats/reports', { why: 'Mine' }))[0], 409);
       for (const who of [ada, cat]) assert.equal((await who('POST', '/articles/boats/reports', { why: 'An advertisement' }))[0], 201);
-      assert.deepEqual(await cat('POST', '/articles/boats/reports', { why: 'Still' }), [409, { errors: { article: ['is reported by you already'] } }]);
+      assert.deepEqual(await cat('POST', '/articles/boats/reports', { why: 'Still' }), [
+        409,
+        { errors: { article: ['is reported by you already'] } },
+      ]);
       assert.equal((await ada('GET', '/articles/boats'))[0], 200);
       await dan('POST', '/articles/boats/reports', { why: 'The same' });
       await app.until(async () => (await ada('GET', '/articles/boats'))[0] === 404, 'it to be hidden');
       assert.equal((await dan('GET', '/desk'))[0], 403);
-      const staff = app.as((await app.as()('POST', '/users/login', { user: { email: 'staff@x.example', password: 'look-after-it' } }))[1].user.token);
+      const staff = app.as(
+        (await app.as()('POST', '/users/login', { user: { email: 'staff@x.example', password: 'look-after-it' } }))[1].user.token,
+      );
       const [, cases] = await staff('GET', '/desk');
-      assert.deepEqual(cases.map((x) => [x.article.slug, x.by.username]), [['boats', 'ada'], ['boats', 'cat'], ['boats', 'dan']]);
+      assert.deepEqual(
+        cases.map((x) => [x.article.slug, x.by.username]),
+        [
+          ['boats', 'ada'],
+          ['boats', 'cat'],
+          ['boats', 'dan'],
+        ],
+      );
       assert.equal((await staff('POST', `/desk/${cases[0].id}`, { hide: false }))[0], 204);
       assert.deepEqual([(await staff('GET', '/desk'))[1], (await ada('GET', '/articles/boats'))[0]], [[], 200]);
 
@@ -198,11 +278,27 @@ for (const kind of ['SQLite', 'Postgres']) {
       assert.equal((await staff('POST', '/desk/people/staff', { barred: true }))[0], 409);
 
       // Other sites may ask, by a token, and other programs may read along.
-      const asked = await fetch(`${app.at}/api/articles`, { method: 'OPTIONS', headers: { origin: 'https://reader.example', 'access-control-request-method': 'POST' } });
-      assert.deepEqual([asked.status, asked.headers.get('access-control-allow-origin'), /Authorization/.test(asked.headers.get('access-control-allow-headers'))], [204, '*', true]);
-      assert.equal((await fetch(`${app.at}/api/tags`, { headers: { origin: 'https://reader.example' } })).headers.get('access-control-allow-origin'), '*');
+      const asked = await fetch(`${app.at}/api/articles`, {
+        method: 'OPTIONS',
+        headers: { origin: 'https://reader.example', 'access-control-request-method': 'POST' },
+      });
+      assert.deepEqual(
+        [
+          asked.status,
+          asked.headers.get('access-control-allow-origin'),
+          /Authorization/.test(asked.headers.get('access-control-allow-headers')),
+        ],
+        [204, '*', true],
+      );
+      assert.equal(
+        (await fetch(`${app.at}/api/tags`, { headers: { origin: 'https://reader.example' } })).headers.get('access-control-allow-origin'),
+        '*',
+      );
       const feed = await (await fetch(`${app.at}/feed.json?tag=farm`)).json();
-      assert.deepEqual([feed.version, feed.items.map((x) => x.url)], ['https://jsonfeed.org/version/1.1', ['http://localhost:8080/article/hives', 'http://localhost:8080/article/bees']]);
+      assert.deepEqual(
+        [feed.version, feed.items.map((x) => x.url)],
+        ['https://jsonfeed.org/version/1.1', ['http://localhost:8080/article/hives', 'http://localhost:8080/article/bees']],
+      );
 
       // The page of an article, for whoever is sent a link.
       const page = await fetch(`${app.at}/article/bees`, { headers: { accept: 'text/html' } });
@@ -236,7 +332,11 @@ for (const kind of ['SQLite', 'Postgres']) {
       await app.until(async () => (await ben('GET', '/notices'))[1].unseen === 1, 'the news of it');
       await app.until(() => letters.length > 0, 'the letter');
       // Ben has asked for one, Cat for none, and Ada follows nobody.
-      assert.deepEqual(letters[0], ['Bearer post-1', '/letters', { to: 'ben@x.example', subject: 'What you follow, this week', lines: ['By itself'] }]);
+      assert.deepEqual(letters[0], [
+        'Bearer post-1',
+        '/letters',
+        { to: 'ben@x.example', subject: 'What you follow, this week', lines: ['By itself'] },
+      ]);
       assert.ok(letters.every((x) => x[2].to === 'ben@x.example'));
     } finally {
       await app.close();
@@ -245,18 +345,25 @@ for (const kind of ['SQLite', 'Postgres']) {
   });
 }
 
-const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find((x) => x && existsSync(join(x, 'rakt/package.blood')));
+const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find(
+  (x) => x && existsSync(join(x, 'rakt/package.blood')),
+);
 
 test('its screens, over its API', { skip: !rakt && 'RAKTUI names no checkout of RaktUI' }, async () => {
   const run = promisify(execFile);
   const app = await conduit('SQLite', 'screens');
   try {
-    const [, dir] = [await run('node', ['ui.mjs', 'examples/conduit/screens/conduit.ui.bs'], { cwd: ROOT }), join(ROOT, 'dist/ui/screens-conduit')];
+    const [, dir] = [
+      await run('node', ['ui.mjs', 'examples/conduit/screens/conduit.ui.bs'], { cwd: ROOT }),
+      join(ROOT, 'dist/ui/screens-conduit'),
+    ];
     const env = { ...process.env, CONDUIT_URL: `${app.at}/api` };
-    const says = async (does) => (await run(join(dir, 'conduit'), ['--assets', join(rakt, 'assets'), '--size', '1240x1600', '--say', '--do', does], { env })).stdout;
+    const says = async (does) =>
+      (await run(join(dir, 'conduit'), ['--assets', join(rakt, 'assets'), '--size', '1240x1600', '--say', '--do', does], { env })).stdout;
     const [ada] = [await app.join('ada'), await app.join('ben')];
     await ada('POST', '/articles', { article: { title: 'Bees', description: 'On a roof', body: '# Why\n\nThey hum.', tagList: ['farm'] } });
-    const as = (who, password = 'correct horse') => `wait 300,press You,press E-mail,type ${who}@x.example,press Password,type ${password},press Sign in,wait 700`;
+    const as = (who, password = 'correct horse') =>
+      `wait 300,press You,press E-mail,type ${who}@x.example,press Password,type ${password},press Sign in,wait 700`;
 
     // Without signing in one may read, and nothing else.
     const read = await says('wait 500,press Read on,wait 500');
@@ -268,7 +375,9 @@ test('its screens, over its API', { skip: !rakt && 'RAKTUI names no checkout of 
     assert.equal((await ada('GET', '/articles/bees/read'))[1].threads[0].body, 'Do they sting?');
 
     // A draft, and out it goes.
-    const wrote = await says(`${as('ben')},press Write,wait 500,press Title,type Boats,press What it is about,type A garage,press The article,type One hull.,press Tags,type wood\\, boats,press Save,wait 900`);
+    const wrote = await says(
+      `${as('ben')},press Write,wait 500,press Title,type Boats,press What it is about,type A garage,press The article,type One hull.,press Tags,type wood\\, boats,press Save,wait 900`,
+    );
     assert.ok(wrote.includes('Saved as a draft') && wrote.includes('Draft'), wrote);
     assert.equal((await app.as()('GET', '/articles?author=ben'))[1].articlesCount, 0);
     const [, { user }] = await app.as()('POST', '/users/login', { user: { email: 'ben@x.example', password: 'correct horse' } });

@@ -3,10 +3,10 @@ import "till.model.bs"
 import "after.flow.bs"
 
 api "/api" {
-  get  "/cards/{id}" (id: text) -> card(id)
+  get  "/cards/{id}" -> card(id)
   get  "/card"       (id: text) -> card(id)
   get  "/cards"      (owner: text, above: int?) -> cards(owner, above)
-  get  "/rate/{of}"  (of: text) -> rate(of)
+  get  "/rate/{of}" -> rate(of)
   get  "/sales" -> sales()
   get  "/notes" -> notes()
   post "/notes" (body: text) { created do jot(body) }

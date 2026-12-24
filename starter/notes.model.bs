@@ -4,7 +4,7 @@ table Note {
   done: bool = false
 }
 
-query notes() -> [Note] { from Note  sort id down  limit 100 }
+query notes() -> [Note] { from Note  sort id desc  limit 100 }
 
 change write(body: text) -> int { add Note { body = body } }
 change finish(id: int) -> bool { update Note { done = true } where id == $id && !done }

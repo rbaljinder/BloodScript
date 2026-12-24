@@ -3,31 +3,31 @@ import "shop.model.bs"
 import "site.page.bs"
 
 flow booked from queue "booked" as id: int
-  -> given job = card(id)
+  -> require job = card(id)
   -> to files "texts/{job.bike.customer.phone}" with "We have your {job.bike.what}. A price follows."
 
 flow price from queue "quoted" as id: int
-  -> given job = card(id)
+  -> require job = card(id)
   -> let total = parts_cost(id) + job.labour - job.taken_off
   -> to files "texts/{job.bike.customer.phone}"
      with "Your {job.bike.what} comes to {show(total)}. Call us to agree."
 
 flow ready from topic "finished" as id: int retry 5 after 1m
-  -> given job = card(id)
+  -> require job = card(id)
   -> to files "texts/{job.bike.customer.phone}" with "Your {job.bike.what} is ready."
-  failed -> to files "look-at-these" with id
+  catch -> to files "look-at-these" with id
 
 flow bill from topic "finished" as id: int
   -> to files "invoices" with card(id)
 
 flow report from topic "finished" as id: int
-  -> gather until 20 or 1d as ids
+  -> batch 20 or 1d as ids
   -> to files "reports" with ids
 
 // The bank may tell us of one payment more than once.
 flow paid from files "payments" as it: Payment
   -> once by it.reference for 90d
-  -> given !do pay(it.job)
+  -> require !do pay(it.job)
   -> to files "look-at-these" with it
 
 flow restock every 1h

@@ -11,22 +11,22 @@ table Event {
   tone: text?
   passes: [Pass]
 }
-table Night { on: day unique }
+table Night { on: date unique }
 table Pass { event: Event  name: text  code: text  many: int  cost: number = 1.5  used: time? }
 
-query person(id: int) -> Person? { from Person  where Person.id == id }
-query by_email(email: text) -> Person? { from Person  where Person.email == email }
-query event(id: int) -> Event? { from Event  where Event.id == id }
+query person(id: int) -> Person? { from Person  where id == $id }
+query by_email(email: text) -> Person? { from Person  where email == $email }
+query event(id: int) -> Event? { from Event  where id == $id }
 // Those not yet over, and with a tone only those that have it.
-query running(at: time, tone: text?) -> [Event] { from Event  where starts + minutes * 1m > at && (!tone || Event.tone == tone)  sort starts }
-query toned(tone: text?) -> [Event] { from Event  where Event.tone == tone }
-query other(tone: text?) -> [Event] { from Event  where !(Event.tone == tone) && Event.tone != "loud" }
-query passes(event: int) -> int { from Pass  where Pass.event.id == event  count }
+query running(at: time, tone: text?) -> [Event] { from Event  where starts + minutes * 1m > $at && (!$tone || tone == $tone)  sort starts }
+query toned(tone: text?) -> [Event] { from Event  where tone == $tone }
+query other(tone: text?) -> [Event] { from Event  where !(tone == $tone) && tone != "loud" }
+query passes(event: int) -> int { from Pass  where event.id == $event  count() }
 type Sold { title: text  sold: int  most: int  cost: number }
-query sold() -> [Sold] { from Event  let sold = sum(passes.many)  let cost = sum(passes.cost)  let most = max(left, minutes)  sort sum(passes.many) down  sort title }
-query best() -> Sold? { from Event  let sold = sum(passes.many)  let cost = sum(passes.cost)  let most = left  sort sum(passes.many) down  limit 1 }
-query nights() -> int { from Night  count }
-query thirds(most: int) -> [Event] { from Event  where round(left / 3) == most || min(left, minutes) == most }
+query sold() -> [Sold] { from Event  let sold = sum(passes.many)  let cost = sum(passes.cost)  let most = max(left, minutes)  sort sum(passes.many) desc  sort title }
+query best() -> Sold? { from Event  let sold = sum(passes.many)  let cost = sum(passes.cost)  let most = left  sort sum(passes.many) desc  limit 1 }
+query nights() -> int { from Night  count() }
+query thirds(most: int) -> [Event] { from Event  where round(left / 3) == $most || min(left, minutes) == $most }
 
 change hire(name: text, email: text, secret: secret, staff: bool) -> int { add Person { name  email  secret  staff } }
 change plan(title: text, starts: time, minutes: int, left: int, about: text?, by: int, tone: text?) -> int {
@@ -35,6 +35,6 @@ change plan(title: text, starts: time, minutes: int, left: int, about: text?, by
 change join(event: int, name: text, code: text, used: time?, many: int?) -> bool {
   add Pass { event  name  code  used  many = many ?? 1 }
 }
-change night(on: day) { add Night { on } }
-change take(event: int, many: int) -> bool { update Event { left = left - many } where id == event && left >= many }
-change admit(code: text, at: time) -> bool { update Pass { used = at } where Pass.code == code && !used }
+change night(on: date) { add Night { on } }
+change take(event: int, many: int) -> bool { update Event { left = left - $many } where id == $event && left >= $many }
+change admit(code: text, at: time) -> bool { update Pass { used = $at } where code == $code && !used }

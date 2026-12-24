@@ -42,7 +42,15 @@ test('a club that somebody wrote from the sheet alone', async () => {
   await new Promise((go) => free.close(go));
   const server = spawn(join(app, 'gen/app'), {
     cwd: app,
-    env: { ...process.env, PORT: String(port), DATABASE: 'club.db', FEDERATION_KEY: 'f', LETTERS: 'true', LETTERS_URL: `http://127.0.0.1:${at}`, LETTERS_KEY: 'l' },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      DATABASE: 'club.db',
+      FEDERATION_KEY: 'f',
+      LETTERS: 'true',
+      LETTERS_URL: `http://127.0.0.1:${at}`,
+      LETTERS_KEY: 'l',
+    },
   });
   let heard = '';
   server.stderr.on('data', (d) => (heard += d));
@@ -64,7 +72,12 @@ test('a club that somebody wrote from the sheet alone', async () => {
       });
       cookie = answer.headers.get('set-cookie')?.split(';')[0] ?? cookie;
       const text = await answer.text();
-      const said = api ? JSON.parse(text) : text.replaceAll('<!-- -->', '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      const said = api
+        ? JSON.parse(text)
+        : text
+            .replaceAll('<!-- -->', '')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ');
       return [answer.status, answer.headers.get('location') ?? said];
     };
   };
@@ -72,10 +85,16 @@ test('a club that somebody wrote from the sheet alone', async () => {
     await until(() => heard.includes('http:'));
     const people = { Ada: somebody(), Bo: somebody(), Cy: somebody() };
     const { Ada, Bo } = people;
-    assert.match((await Ada('POST', '/welcome', { email: 'x', name: 'A', password: 'short', born: '' }))[1], /address will not do.*At least eight characters/);
-    for (const [name, ask] of Object.entries(people)) assert.deepEqual(await ask('POST', '/welcome', { email: `${name}@x`, name, password: 'correct horse', born: '' }), [303, '/mine']);
+    assert.match(
+      (await Ada('POST', '/welcome', { email: 'x', name: 'A', password: 'short', born: '' }))[1],
+      /address will not do.*At least eight characters/,
+    );
+    for (const [name, ask] of Object.entries(people))
+      assert.deepEqual(await ask('POST', '/welcome', { email: `${name}@x`, name, password: 'correct horse', born: '' }), [303, '/mine']);
 
-    assert.deepEqual((await Ada('POST', '/api/seasons', { name: 'Spring', starts: day(1), ends: day(0) }))[1].errors, { ends: ['It ends before it starts.'] });
+    assert.deepEqual((await Ada('POST', '/api/seasons', { name: 'Spring', starts: day(1), ends: day(0) }))[1].errors, {
+      ends: ['It ends before it starts.'],
+    });
     const spring = { name: 'Spring', starts: day(0), ends: day(60) };
     assert.equal((await Bo('POST', '/api/seasons', spring))[0], 403);
     assert.deepEqual(await Ada('POST', '/api/seasons', spring), [201, 1]);
@@ -86,7 +105,14 @@ test('a club that somebody wrote from the sheet alone', async () => {
     assert.deepEqual(await Ada('POST', '/api/seasons/1/start', {}), [200, true]);
     assert.deepEqual((await Ada('POST', '/api/seasons/1/start', {}))[1].errors, { id: ['Spring is playing already.'] });
     const games = (await Ada('GET', '/api/seasons/1/games'))[1];
-    assert.deepEqual(games.map((g) => [g.round, g.on]), [[1, day(0)], [2, day(7)], [3, day(14)]]);
+    assert.deepEqual(
+      games.map((g) => [g.round, g.on]),
+      [
+        [1, day(0)],
+        [2, day(7)],
+        [3, day(14)],
+      ],
+    );
     assert.ok(games.every((g) => !('code' in g)));
     await until(() => letters.length === 3);
     assert.deepEqual([...new Set(letters.map((x) => x[0]))], ['Bearer l']);
@@ -115,7 +141,9 @@ test('a club that somebody wrote from the sheet alone', async () => {
     assert.match((await somebody()('GET', '/'))[1], new RegExp(`Group C .* ${white} 1 1 0 0 1\\.0 .*${black} 1 0 0 1 0\\.0`));
     assert.match((await Ada('GET', `/year?of=${day(1).slice(0, 4)}`))[1], new RegExp(`0 of 1 41\\.0 ${white} \\(1\\)`));
     assert.equal((await Bo('GET', '/year'))[0], 403);
-    assert.deepEqual((await Ada('GET', '/api/people?like=a'))[1], [{ id: 1, name: 'Ada', rating: 1200 + { [white]: 10, [black]: -10, [third]: 0 }.Ada }]);
+    assert.deepEqual((await Ada('GET', '/api/people?like=a'))[1], [
+      { id: 1, name: 'Ada', rating: 1200 + { [white]: 10, [black]: -10, [third]: 0 }.Ada },
+    ]);
   } finally {
     server.kill();
     post.close();

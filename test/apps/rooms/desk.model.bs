@@ -1,11 +1,11 @@
 // What the desk keeps beside the rooms, over the tables of another file.
 import "rooms.model.bs"
 
-table Key { room: Room  booking: Booking?  code: text  out: bool = false  since: day = today() }
+table Key { room: Room  booking: Booking?  code: text  out: bool = false  since: date = today() }
 
 query keys(floor: int?) -> [Held] {
   from Key
-  where room.floor == floor if floor
+  where room.floor == $floor if $floor
   let guest = booking?.who
   sort code
 }
@@ -15,22 +15,22 @@ type Stay { who: text  room: Room }
 // Tables of the other file, asked here.
 query busy(least: int) -> [Busy] {
   from Room
-  where count(bookings where state != "off") >= least
-  let days = len(bookings)
+  where count(bookings where state != "off") >= $least
+  let days = count(bookings)
   let takings = sum(bookings.cost)
   sort name
 }
 type Busy { name: text  days: int  takings: int  bookings: [Day] }
-type Day { day: day  who: text }
-query asked(name: text) -> int { from Booking  where has(room.name, name) && state == "asked"  count }
+type Day { day: date  who: text }
+query asked(name: text) -> int { from Booking  where contains(room.name, $name) && state == "asked"  count() }
 
 change hand(room: int, code: text, who: text) -> int? {
-  let it = room(room)
-  if !it { stop }
-  add Booking as stay { room = it.id  day = day("2024-05-01")  who  cost = it.price } else stop
+  require it = room(room)
+  add Booking as stay { room = it.id  day = date("2024-05-01")  who  cost = it.price } else stop
   add Key { room = it.id  booking = stay  code  out = true }
+  reply stay
 }
 change rename(id: int, name: text) -> bool {
-  update Room { name } where Room.id == id else stop
-  delete Key where Key.room.name == name && !out
+  update Room { name } where id == $id else stop
+  delete Key where room.name == $name && !out
 }

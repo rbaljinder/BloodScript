@@ -292,34 +292,37 @@ test('and what cannot be is refused where it is written', () => {
     return spawnSync(compiler(), ['check', name], { cwd: dir, encoding: 'utf8' }).stderr.split('\n')[0];
   };
   const one = (call, head = 'at "https://a.example"') =>
-    wrong('a.resource.bs', `type T { id: text }\nresource a ${head} {\n  ${call}\n}\n`);
-  assert.equal(one('read t(id: text) -> T? from get "/t/{id}"'), '');
+    wrong('a.resource.bs', `type T { id: text }\nsource s ${head}\nresource a {\n  ${call}\n}\n`);
+  assert.equal(one('read t(id: text) -> T? from s.get "/t/{id}"'), '');
   for (const [said, says] of [
-    [one('read t() -> T from post "/t"'), /^a\.resource\.bs:3:22: a `read` is `from get`/],
-    [one('do t() -> T from get "/t"'), /a `do` is not `from get`/],
-    [one('do t() from pots "/t"'), /not `pots`; did you mean post\?/],
-    [one('read t(id: text) -> T from get "/t/{idd}"'), /^a\.resource\.bs:3:39: `t` takes no `idd`; did you mean id\?/],
-    [one('read t(ids: [text]) -> T from get "/t"'), /`ids` goes after a `\?`, where there is room for a text/],
-    [one('read t(ids: [text]) -> T from get "/t/{ids}"'), /a path has a text or an int in it/],
-    [one('read t() -> T from get "t"'), /a path starts with `\/`/],
-    [one('read t() -> T from get "/t"', 'at "a.example"'), /^a\.resource\.bs:2:16: an address starts with/],
-    [one('read t() -> T from get "/t"', 'at "https://a.example" key "sk-live-1"'), /a key itself is never written here/],
+    [one('read t() -> T from s.post "/t"'), /^a\.resource\.bs:4:22: a `read` is `from get`/],
+    [one('do t() -> T from s.get "/t"'), /a `do` is not `from get`/],
+    [one('do t() from s.pots "/t"'), /not `pots`; did you mean post\?/],
+    [one('read t(id: text) -> T from s.get "/t/{idd}"'), /^a\.resource\.bs:4:41: `t` takes no `idd`; did you mean id\?/],
+    [one('read t(ids: [text]) -> T from s.get "/t"'), /`ids` goes after a `\?`, where there is room for a text/],
+    [one('read t(ids: [text]) -> T from s.get "/t/{ids}"'), /a path has a text or an int in it/],
+    [one('read t() -> T from s.get "t"'), /a path starts with `\/`/],
+    [one('read t() -> T from s.get "/t"', 'at "a.example"'), /^a\.resource\.bs:2:14: an address starts with/],
+    [
+      one('read t() -> T from s.get "/t"', 'at "https://a.example" key "sk-live-1"'),
+      /a key is a `secret` of a `\.config\.bs`.*never written here/,
+    ],
   ])
     assert.match(said, says);
 
   writeFileSync(
     join(dir, 'b.resource.bs'),
-    'resource b at "https://b.example" {\n  read who(id: int) -> text? from get "/{id}"\n  do pay(sum: int) from post "/pay"\n}\n',
+    'source s at "https://b.example"\nresource b {\n  read who(id: int) -> text? from s.get "/{id}"\n  do pay(sum: int) from s.post "/pay"\n}\n',
   );
   const over = 'import "b.resource.bs"\n';
   assert.match(
-    wrong('w.route.bs', `${over}post "/x" (n: int) { do pay(n)  go "/" }`),
+    wrong('w.route.bs', `${over}post "/x" (n: int) { do pay(n)  redirect "/" }`),
     /^w\.route\.bs:2:25: `pay` changes what is somebody else's.*send to a `queue`/,
   );
   assert.match(
     wrong('w.route.bs', `${over}api "/x" { get "/y" -> do pay(1) }`),
     /`pay` changes what is somebody else's|a `get` changes nothing/,
   );
-  assert.match(wrong('p.page.bs', `${over}component A() { b { who(1) ?? "" } }`), /^p\.page\.bs:2:\d+:/);
+  assert.match(wrong('p.page.bs', `${over}view A() { b { who(1) ?? "" } }`), /^p\.page\.bs:2:\d+:/);
   assert.match(wrong('m.model.bs', `${over}table T { a: text }\nquery q() -> [T] { from T  where a == who(1) }`), /`who` reaches outside/);
 });

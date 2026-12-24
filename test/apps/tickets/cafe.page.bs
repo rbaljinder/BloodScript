@@ -1,7 +1,7 @@
-component Frame(title: text, wide: bool = false, least: int = -1, mark: text = "$ \"x\"") {
+view Frame(title: text, wide: bool = false, least: int = -1, mark: text = "$ \"x\"") {
   section class=(wide ? "wide" : "slim") { h1 { "{title} {least} {mark}" }  slot }
 }
 // One that has a `slot` and is drawn by itself, with nothing in it.
-component Open(typed: fields, wrong: fields) {
+view Open(typed: fields, wrong: fields) {
   Frame title="Open" wide=true mark="!" { p { "Named {typed.name ?? "nothing"}: {wrong.name ?? "fine"}" }  slot }
 }

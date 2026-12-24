@@ -22,10 +22,10 @@ table Correspondence { sent_by_the_office_on_behalf_of_whom: text?  answered_by_
 
 change send(who: int, says: text) { add Errand { who  says } }
 change leave(id: int) { delete Person where id == $id }
-query errands() -> int { from Errand  count }
+query errands() -> int { from Errand  count() }
 
 query all() -> [Person] { from Person  sort id }
 query visits() -> [Visit] { from Visit  sort id }
 change admit(name: text, address: text) { add Person { full = name  mail = address } }
 
-query under(whom: text) -> int { from Person  where (boss ? boss.mail : "") == whom  count }
+query under(whom: text) -> int { from Person  where (boss ? boss.mail : "") == $whom  count() }

@@ -5,16 +5,16 @@ signin me from person at "/"
 api "" for anyone {
   get "/" -> me ? me.email : "nobody"
   // To read is counted too.
-  get "/peek/{id}" (id: int) { allow 2 per 1h by id on id  reply id }
+  get "/peek/{id: int}" { limit 2 per 1h by id  reply id }
 }
 
 post "/hire" (email: text, password: text) for anyone {
-  signin do hire(email, secret(password))
+  signin do hire(email, hash(password))
   reply shown()
 }
 
 post "/sign-in" (email: text, password: text) for anyone {
-  allow 3 per 1h by email on email
+  limit 3 per 1h by email
   let found = by_email(email)
   check password: matches(password, found?.secret) else "No."
   check password: found else "No."
@@ -24,13 +24,13 @@ post "/sign-in" (email: text, password: text) for anyone {
 
 // By who they are, and with nothing said of a form.
 post "/change" (old: text, new: text) for me {
-  allow 2 per 1h by me.id on old else "Later."
-  given matches(old, me.secret)
+  limit 2 per 1h by me.id on old else "Later."
+  require matches(old, me.secret)
   reply "changed"
 }
 
 post "/note" (says: text) for anyone {
-  allow 20 per 1s by "everybody" on says else "Not so fast."
+  limit 20 per 1s by "everybody" on says else "Not so fast."
   reply len(says)
 }
 

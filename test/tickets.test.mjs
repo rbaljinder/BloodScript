@@ -13,7 +13,10 @@ const pg = process.env.BS_TEST_PG;
 test('tickets', async (t) => {
   const built = spawnSync(compiler(), ['build', '--dev', '-o', 'gen/app'], { cwd: app, encoding: 'utf8' });
   assert.equal(built.status, 0, built.stdout + built.stderr);
-  for (const [kind, port] of [['SQLite', 26000], ['Postgres', 28000]]) {
+  for (const [kind, port] of [
+    ['SQLite', 26000],
+    ['Postgres', 28000],
+  ]) {
     const skip = kind === 'Postgres' && !pg && 'BS_TEST_PG names no server';
     await t.test(kind, { skip }, async () => {
       const psql = (...args) => assert.equal(spawnSync('psql', [pg, '-qc', ...args], { encoding: 'utf8' }).stderr, '');
@@ -57,14 +60,22 @@ test('tickets', async (t) => {
             body: form ? body : body && JSON.stringify(body),
           });
           const text = await r.text();
-          return { status: r.status, text, json: text.startsWith('{') || text.startsWith('[') || /^"|^\d|^(true|false)$/.test(text) ? JSON.parse(text) : null, headers: r.headers };
+          return {
+            status: r.status,
+            text,
+            json: text.startsWith('{') || text.startsWith('[') || /^"|^\d|^(true|false)$/.test(text) ? JSON.parse(text) : null,
+            headers: r.headers,
+          };
         };
         const get = async (path) => {
           const r = await ask('GET', path);
           assert.equal(r.status, 200, `${path}: ${r.status} ${r.text} ${words}`);
           return r.json;
         };
-        for (const [who, staff] of [['ada', true], ['bo', false]]) {
+        for (const [who, staff] of [
+          ['ada', true],
+          ['bo', false],
+        ]) {
           assert.equal((await ask('POST', '/hire', { name: who, email: `${who}@x`, password: 'pw', staff })).status, 200, words);
         }
 
@@ -121,7 +132,11 @@ test('tickets', async (t) => {
         assert.equal((await ask('GET', '/events/99')).status, 404);
         assert.equal((await ask('GET', '/events/x')).status, 400);
         const buy = (id, body) => ask('POST', `/events/${id}`, new URLSearchParams(body));
-        const taken = async (id) => /(\d+) left, (\d+) taken/.exec((await ask('GET', `/events/${id}`)).text).slice(1).map(Number);
+        const taken = async (id) =>
+          /(\d+) left, (\d+) taken/
+            .exec((await ask('GET', `/events/${id}`)).text)
+            .slice(1)
+            .map(Number);
 
         let r = await buy(jazz, { name: ' ', code: '<b>', many: '2' });
         assert.equal(r.status, 422);
@@ -152,7 +167,11 @@ test('tickets', async (t) => {
 
         // What the rows that point at each come to, and the first of them.
         await enter('ada');
-        const sold = [{ title: 'Jazz', sold: 3, most: 90, cost: 3 }, { title: 'Rock', sold: 0, most: 45, cost: 0 }, { title: 'Talk', sold: 0, most: 200, cost: 0 }];
+        const sold = [
+          { title: 'Jazz', sold: 3, most: 90, cost: 3 },
+          { title: 'Rock', sold: 0, most: 45, cost: 0 },
+          { title: 'Talk', sold: 0, most: 200, cost: 0 },
+        ];
         assert.deepEqual(await get('/v1/sold'), sold);
         assert.deepEqual(await get('/v1/best'), { ...sold[0], most: 0 });
 
@@ -190,23 +209,39 @@ test('tickets', async (t) => {
         const since = '2026-11-15T00:00:00Z';
         const wholes = await get('/cafe/wholes');
         const sum = (list, of) => list.reduce((n, x) => n + of(x), 0);
-        for (const [path, least] of [['spent', 2], ['least', 3], ['least', 8]]) {
+        for (const [path, least] of [
+          ['spent', 2],
+          ['least', 3],
+          ['least', 8],
+        ]) {
           const said = await get(`/cafe/${path}?since=${since}${least === 8 ? '&least=8' : ''}`);
           const wants = wholes.map(({ name, orders }) => {
             const lines = orders.flatMap((o) => o.lines);
             return {
               name,
-              spent: sum(orders.filter((o) => o.sent && o.sent >= since), (o) => o.total),
+              spent: sum(
+                orders.filter((o) => o.sent && o.sent >= since),
+                (o) => o.total,
+              ),
               waiting: orders.filter((o) => !o.sent || o.state !== 'sent').length,
               lines: lines.length,
-              goods: sum(lines.filter((l) => l.count >= least), (l) => l.count),
+              goods: sum(
+                lines.filter((l) => l.count >= least),
+                (l) => l.count,
+              ),
               worth: sum(lines, (l) => l.goods.price),
               many: lines.filter((l) => l.goods.name === 'tea' || l.order.state === 'sent').length,
-              cheap: sum(lines.filter((l) => l.goods.price < least && l.order.total > 0), (l) => l.goods.price),
+              cheap: sum(
+                lines.filter((l) => l.goods.price < least && l.order.total > 0),
+                (l) => l.goods.price,
+              ),
             };
           });
           for (const [i, cafe] of wholes.entries()) assert.deepEqual(await put('/added', { cafe, since, least }), wants[i]);
-          assert.deepEqual(said, wants.sort((a, b) => b.spent - a.spent || (a.name < b.name ? -1 : 1)));
+          assert.deepEqual(
+            said,
+            wants.sort((a, b) => b.spent - a.spent || (a.name < b.name ? -1 : 1)),
+          );
           assert.equal(wants[0].spent, 9);
         }
 
@@ -214,22 +249,35 @@ test('tickets', async (t) => {
         for (const [i, cafe] of (await get('/cafe/cafes')).entries()) {
           assert.deepEqual(await get(`/cafe/when?id=${cafe.id}&opened=${cafe.opened}&on=2026-12-23&n=135`), whens[i]);
         }
-        assert.deepEqual(whens.map((x) => [x.next, x.back, x.years, x.months]), [
-          ['2024-02-29', '2022-12-31', 2, 34],
-          ['2024-03-29', '2023-01-29', 2, 33],
-          ['2024-01-31', '2022-11-30', 2, 35],
-          ['2020-04-01', '2019-02-01', 6, 81],
-          ['1999-11-15', '1998-09-15', 27, 326],
-        ]);
-        assert.deepEqual([whens[0].hour, whens[0].minute, whens[0].opens, whens[0].shuts, whens[0].early], [7, 15, '2024-01-31T07:00:00.000Z', '2024-02-05T15:00:00.000Z', '2024-01-30T22:30:00.000Z']);
-        assert.deepEqual(whens.map((x) => [x.low, x.high]), [1, 2, 3, 4, 5].map((id) => [Math.floor((id * 7) / 2 - 9), Math.ceil((id * 7) / 2 - 9)]));
+        assert.deepEqual(
+          whens.map((x) => [x.next, x.back, x.years, x.months]),
+          [
+            ['2024-02-29', '2022-12-31', 2, 34],
+            ['2024-03-29', '2023-01-29', 2, 33],
+            ['2024-01-31', '2022-11-30', 2, 35],
+            ['2020-04-01', '2019-02-01', 6, 81],
+            ['1999-11-15', '1998-09-15', 27, 326],
+          ],
+        );
+        assert.deepEqual(
+          [whens[0].hour, whens[0].minute, whens[0].opens, whens[0].shuts, whens[0].early],
+          [7, 15, '2024-01-31T07:00:00.000Z', '2024-02-05T15:00:00.000Z', '2024-01-30T22:30:00.000Z'],
+        );
+        assert.deepEqual(
+          whens.map((x) => [x.low, x.high]),
+          [1, 2, 3, 4, 5].map((id) => [Math.floor((id * 7) / 2 - 9), Math.ceil((id * 7) / 2 - 9)]),
+        );
 
         // What is given when nothing is, and a word of Blood's own.
         assert.deepEqual([await put('/points', { points: 3 }), await put('/points', { points: 4 })], [3, 7]);
         assert.match((await ask('GET', '/cafe')).text, /<section class="slim"><h1>All -1 \$ &quot;x&quot;<\/h1><\/section>/);
         assert.match((await ask('GET', '/cafe?title=One')).text, /<h1>One -1/);
         const open = await ask('POST', '/cafe/open', new URLSearchParams({ name: 'ab' }));
-        assert.deepEqual([open.status, /<section class="wide"><h1>Open -1 !<\/h1><p>Named ab: Name it\.<\/p><\/section>/.test(open.text)], [422, true], open.text);
+        assert.deepEqual(
+          [open.status, /<section class="wide"><h1>Open -1 !<\/h1><p>Named ab: Name it\.<\/p><\/section>/.test(open.text)],
+          [422, true],
+          open.text,
+        );
 
         // What is for midnight is not done because the app was put up at noon. It is once the next has come, and not again
         // when what was done long ago is forgotten.

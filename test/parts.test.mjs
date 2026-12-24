@@ -8,7 +8,7 @@ import { compiler } from '../bs.mjs';
 import { work } from './fixtures.mjs';
 
 const bs = compiler();
-const MODEL = 'table Person { name: text }\nquery person(who: int) -> Person? { from Person  where id == who }\n';
+const MODEL = 'table Person { name: text }\nquery person(who: int) -> Person? { from Person  where id == $who }\n';
 const WHO = `import "shop.model.bs"
 import "in.page.bs"
 signin me from person at "/in"
@@ -16,14 +16,19 @@ page "/in" "In" for anyone -> In
 `;
 const says = (files, at = 'app.route.bs') => {
   const dir = work('parts');
-  for (const [name, text] of Object.entries({ 'shop.model.bs': MODEL, 'in.page.bs': 'component In() { p { "in" } }\n', 'who.route.bs': WHO, ...files })) {
+  for (const [name, text] of Object.entries({
+    'shop.model.bs': MODEL,
+    'in.page.bs': 'view In() { p { "in" } }\n',
+    'who.route.bs': WHO,
+    ...files,
+  })) {
     writeFileSync(join(dir, name), text);
   }
   const { stderr } = spawnSync(bs, ['check', join(dir, at)], { encoding: 'utf8' });
   return stderr.split('\n')[0].replaceAll(`${dir}/`, '');
 };
-const open = (at) => `post "${at}" for anyone { missing }\n`;
-const bare = (at) => `post "${at}" { missing }\n`;
+const open = (at) => `post "${at}" for anyone { not_found }\n`;
+const bare = (at) => `post "${at}" { not_found }\n`;
 const told = 'flow told from topic "t" as it: int -> log "c"\nflow kept from queue "q" as it: int -> log "c"\n';
 
 test('files import each other’s routes, and one reached twice is there once', () => {
@@ -94,10 +99,7 @@ test('where people sign in, every file says who may use its routes', () => {
     /^a\.route\.bs:2:1: nothing says who this is for/,
   );
   // What no one asks for over the web has nobody to ask.
-  assert.equal(
-    says({ 'app.route.bs': `import "a.flow.bs"\nimport "who.route.bs"\n${open('/')}`, 'a.flow.bs': told }),
-    '',
-  );
+  assert.equal(says({ 'app.route.bs': `import "a.flow.bs"\nimport "who.route.bs"\n${open('/')}`, 'a.flow.bs': told }), '');
 });
 
 test('an app has one session', () => {

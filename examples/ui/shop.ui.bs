@@ -19,16 +19,16 @@ theme look="lumen" palette="violet"
 
 fn pounds(n: number) -> text = "£{n}"
 
-on take(wanted: Bike) {
-  if count(basket where bike == wanted.id) > 0 {
-    update basket { count = count + 1  cost = cost + price } where bike == wanted.id
+action take(wanted: Bike) {
+  if count(basket where bike == $wanted.id) > 0 {
+    update basket { count = count + 1  cost = cost + price } where bike == $wanted.id
   } else {
     add basket { bike = wanted.id  name = wanted.name  price = wanted.price  count = 1  cost = wanted.price }
   }
   toast "In the basket" good said=wanted.name
 }
 
-on pay(who: text) {
+action pay(who: text) {
   basket = []  paying = false  tab = "bikes"
   toast "Thank you, {who}" good said="We will write when it is ready."
 }
@@ -46,7 +46,7 @@ app "Spoke & Co" width=860 height=720 {
     grid columns=3 {
       each bike in bikes where bike.price <= most by bike.id { BikeCard bike=bike take=do take(bike) }
     }
-    if count(bikes where price <= most) == 0 { empty_state "Nothing at that price" icon=bicycle }
+    if count(bikes where price <= $most) == 0 { empty_state "Nothing at that price" icon=bicycle }
   } else if count(basket) == 0 {
     empty_state "The basket is empty" icon=basket { button "See the bikes" { tab = "bikes" } }
   } else {
@@ -57,7 +57,7 @@ app "Spoke & Co" width=860 height=720 {
           space
           icon_button "One less" minus sm disabled=(l.count == 1) { l.count = l.count - 1  l.cost = l.cost - l.price }
           icon_button "One more" plus sm { l.count = l.count + 1  l.cost = l.cost + l.price }
-          button "Remove" ghost sm { delete basket where id == l.id }
+          button "Remove" ghost sm { delete basket where id == $l.id }
         }
       }
     }
@@ -67,7 +67,7 @@ app "Spoke & Co" width=860 height=720 {
 
   dialog "Who is it for?" paying {
     text_field "Your name" name placeholder="Amina Yusuf"
-  } foot {
+  } footer {
     button "Not yet" ghost { paying = false }
     button "Pay {pounds(sum(basket.cost))}" primary disabled=(name == "") { do pay(name) }
   }
@@ -85,7 +85,7 @@ view BikeCard(bike: Bike, take: action) {
   card {
     row { Named title=bike.name note=pounds(bike.price)  space  Stock left=bike.left }
     if more { row { each t in bike.tags { badge t } } }
-  } foot {
+  } footer {
     button (more ? "Less" : "More") ghost sm { more = !more }
     button "Take" primary sm disabled=(bike.left == 0) { do take }
   }

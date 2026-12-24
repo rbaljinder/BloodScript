@@ -1,3 +1,4 @@
-// Whoever has signed in, by the token that `post "/users/login"` gave them.
+// Whoever has signed in, by the token that `post "/users/login"` gave them, and where all of the API is.
 import "people.model.bs"
 signin me from person find by_email at "/login"
+base ours = "/api" cors for me else "is missing"

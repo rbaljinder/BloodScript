@@ -13,9 +13,9 @@ type Seen { profile: Profile }
 
 fn user(p: Person, token: text) -> Signed = Signed { user = User { email = p.email  token  username = p.username  bio = p.bio  image = p.image } }
 
-api "/api" from anywhere for me else "is missing" {
+api "" extends ours {
   post "/users" (username: text = "", email: text = "", password: text = "") in user for anyone {
-    allow 20 per 1h by email on email
+    limit 20 per 1h by email
     check username: username != "" else "can't be blank"
     check username: !by_name(username) else "has already been taken" status 409
     check email: email != "" else "can't be blank"
@@ -23,20 +23,20 @@ api "/api" from anywhere for me else "is missing" {
     check email: email_taken(email) == 0 else "has already been taken" status 409
     check password: password != "" else "can't be blank"
     check password: len(password) > 7 else "is too short (minimum is 8 characters)"
-    let id = do join(username, email, secret(password))
-    given it = person(id)
+    let id = do join(username, email, hash(password))
+    require it = person(id)
     signin id as token
     created user(it, token)
   }
 
   post "/users/login" (email: text = "", password: text = "") in user for anyone {
-    allow 20 per 10m by email on email
+    limit 20 per 10m by email
     check email: email != "" else "can't be blank"
     check email: address(email) else "is invalid"
     check password: password != "" else "can't be blank"
     let it = by_email(email)
     check credentials: matches(password, it?.secret) else "invalid" status 401
-    given it
+    require it
     signin it.id as token
     reply user(it, token)
   }
@@ -55,17 +55,17 @@ api "/api" from anywhere for me else "is missing" {
     check password: !sent.password || (password ?? "") != "" else "can't be blank"
     check password: len(password ?? "enough of it") > 7 else "is too short (minimum is 8 characters)"
     do edit(me.id, name, mail, sent.bio ? unless_empty(bio) : me.bio, sent.image ? unless_empty(image) : me.image)
-    if password { do lock(me.id, secret(password)) }
-    given now = person(me.id)
+    if password { do lock(me.id, hash(password)) }
+    require now = person(me.id)
     reply user(now, token() ?? "")
   }
 
-  get    "/profiles/{username}" (username: text) for anyone given profile = profile(username, me?.id) -> Seen { profile }
-  post   "/profiles/{username}/follow" (username: text) given profile = profile(username, me.id) given who = by_name(username) {
+  get    "/profiles/{username}" for anyone require profile = profile(username, me?.id) -> Seen { profile }
+  post   "/profiles/{username}/follow" require profile = profile(username, me.id) require who = by_name(username) {
     if do follow(me.id, who.id) { to topic "followed" with Followed { who = me.id  whom = who.id } }
     reply Seen { profile = profile(username, me.id) ?? profile }
   }
-  delete "/profiles/{username}/follow" (username: text) given profile = profile(username, me.id) given who = by_name(username) {
+  delete "/profiles/{username}/follow" require profile = profile(username, me.id) require who = by_name(username) {
     do unfollow(me.id, who.id)
     reply Seen { profile = profile(username, me.id) ?? profile }
   }

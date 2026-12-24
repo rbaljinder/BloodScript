@@ -15,27 +15,27 @@ import "after.flow.bs"
 elsewhere "/blog"
 files "public" at "/assets"
 page "/" "Home" (kind: text?) -> Home kind=kind
-page "/jobs/{id}" "Job" (id: int) -> Job id=id
+page "/jobs/{id: int}" "Job" -> Job id=id
 form "/ask" "Ask" (name: text, phone: text, note: text?) -> Ask {
   to queue "asked" with Asked { name = name  phone = phone }
-  go "/jobs/7"
+  redirect "/jobs/7"
 }
-post "/jobs/{id}/done" (id: int) {
+post "/jobs/{id: int}/done" {
   to topic "done" with id
-  go "/"
+  redirect "/"
 }
 `,
-  'site.page.bs': `component Home(kind: text?) {
+  'site.page.bs': `view Home(kind: text?) {
   a href="/?kind=big" { = kind ?? "big" }
   a href="/jobs/{len(kind ?? "")}" { "One" }
   a href="/blog/new" { "Elsewhere" }
   a href="/assets/a.css" { "A file" }
   a href="https://example.com/x" { "Another's" }
 }
-component Entry(name: text, label: text) { label { = label  input name=name } }
-component Act(to: text, says: text) { form method="post" action=to { button { = says } } }
-component Job(id: int) { Act to="/jobs/{id}/done" says="Done" }
-component Ask(typed: fields, wrong: fields) {
+view Entry(name: text, label: text) { label { = label  input name=name } }
+view Act(to: text, says: text) { form method="post" action=to { button { = says } } }
+view Job(id: int) { Act to="/jobs/{id}/done" says="Done" }
+view Ask(typed: fields, wrong: fields) {
   form method="post" action="/ask" {
     Entry name="name" label="Name"
     Entry name="phone" label="Phone"
@@ -64,7 +64,7 @@ const said = (file, from, to) => {
 };
 
 test('two routes of one address are one too many, whatever each calls what is given in it', () => {
-  assert.deepEqual(said('front.route.bs', 'form "/ask"', 'page "/jobs/{job}" "Job" (job: int) -> Job id=job\nform "/ask"'), [
+  assert.deepEqual(said('front.route.bs', 'form "/ask"', 'page "/jobs/{job: int}" "Job" -> Job id=job\nform "/ask"'), [
     'front.route.bs:7:6: `get /jobs/{job}` is answered already, as `/jobs/{id}`: an address has one answer',
   ]);
 });
@@ -76,15 +76,30 @@ for (const [file, from, to, ...want] of [
   ['site.page.bs', '/blog/new', '/blag/new', 'site.page.bs:4:11: nothing answers at `/blag/new`'],
   ['site.page.bs', '?kind', '?knd', 'site.page.bs:2:11: `/` asks for no `knd`; did you mean kind?'],
   // Written where the component is used, and wrong there.
-  ['site.page.bs', '{id}/done', '{id}/dne', 'site.page.bs:10:33: nothing answers at `/jobs/{…}/dne`; did you mean /jobs/{id}/done?'],
+  ['site.page.bs', '{id}/done', '{id}/dne', 'site.page.bs:10:28: nothing answers at `/jobs/{…}/dne`; did you mean /jobs/{id}/done?'],
   ['site.page.bs', 'name="phone"', 'name="fone"', 'site.page.bs:14:17: `/ask` asks for no `fone`; did you mean phone?'],
   ['site.page.bs', /\n.*name="phone".*/, '', 'site.page.bs:12:30: `/ask` asks for `phone` too, and nothing here sends it'],
   ['site.page.bs', 'action="/ask"', 'action="/jobs/7"', 'site.page.bs:12:30: nothing takes a `post` at `/jobs/7`, only a `get`'],
   // What is written out is held to what is asked for, and to what it may be.
   ['site.page.bs', '/jobs/{len(kind ?? "")}', '/jobs/seven', 'site.page.bs:3:11: `id` of `/jobs/{id}` is int, and this is `seven`'],
-  ['site.page.bs', 'form method="post" action="/ask"', 'form', 'site.page.bs:12:3: this sends what is typed in the address, as a `get`, and what is asked for here takes a `post`: `form method="post"`'],
-  ['front.route.bs', 'go "/jobs/7"', 'go "/jbs/7"', 'front.route.bs:9:7: nothing answers at `/jbs/7`; did you mean /jobs/{id}?'],
-  ['after.flow.bs', 'topic "done"', 'queue "done"', 'after.flow.bs:3:23: "done" is a topic, in front.route, and this reads a queue: `from topic "done"`'],
+  [
+    'site.page.bs',
+    'form method="post" action="/ask"',
+    'form',
+    'site.page.bs:12:3: this sends what is typed in the address, as a `get`, and what is asked for here takes a `post`: `form method="post"`',
+  ],
+  [
+    'front.route.bs',
+    'redirect "/jobs/7"',
+    'redirect "/jbs/7"',
+    'front.route.bs:9:13: nothing answers at `/jbs/7`; did you mean /jobs/{id}?',
+  ],
+  [
+    'after.flow.bs',
+    'topic "done"',
+    'queue "done"',
+    'after.flow.bs:3:23: "done" is a topic, in front.route, and this reads a queue: `from topic "done"`',
+  ],
   [
     'after.flow.bs',
     'topic "done"',
@@ -92,8 +107,19 @@ for (const [file, from, to, ...want] of [
     'front.route.bs:12:13: nothing reads the topic "done"; did you mean dome?',
     'after.flow.bs:3:23: nothing is sent to the topic "dome"; did you mean done?',
   ],
-  ['front.route.bs', 'queue "asked"', 'queue "aksed"', 'front.route.bs:8:13: nothing takes what is put in the queue "aksed"; did you mean asked?', 'after.flow.bs:2:24: nothing is sent to the queue "asked"; did you mean aksed?'],
-  ['after.flow.bs', 'as id: int', 'as id: text', 'front.route.bs:12:13: the flow that reads "done", in after.flow, takes text, and this is int'],
+  [
+    'front.route.bs',
+    'queue "asked"',
+    'queue "aksed"',
+    'front.route.bs:8:13: nothing takes what is put in the queue "aksed"; did you mean asked?',
+    'after.flow.bs:2:24: nothing is sent to the queue "asked"; did you mean aksed?',
+  ],
+  [
+    'after.flow.bs',
+    'as id: int',
+    'as id: text',
+    'front.route.bs:12:13: the flow that reads "done", in after.flow, takes text, and this is int',
+  ],
 ]) {
   test(`${from} written ${to || 'not at all'}`, () => assert.deepEqual(said(file, from, to), want));
 }
@@ -106,9 +132,16 @@ test('Blood that is not written yet is told, with how it begins, and is no mista
     assert.equal(status, 0);
     return stderr.trim();
   };
-  put('a.flow.bs', 'use mail(to: text, say: text) from "post.mail" fails\nuse rate(of: text) -> number from "money.rate"\nflow a every day at 7:00 -> do mail("x", "{rate("a")}")\n');
+  put(
+    'a.flow.bs',
+    'use mail(to: text, say: text) from "post.mail" fails\nuse rate(of: text) -> number from "money.rate"\nflow a every day at 7:00 -> do mail("x", "{rate("a")}")\n',
+  );
   const said = check();
-  assert.ok(said.includes('namespace post\n  pub fn mail(to: str, say: str) fails { bs.route.Failed } { … }') && said.includes('namespace money\n  pub fn rate(of: str) -> f64 { … }'), said);
+  assert.ok(
+    said.includes('namespace post\n  pub fn mail(to: str, say: str) fails { bs.route.Failed } { … }') &&
+      said.includes('namespace money\n  pub fn rate(of: str) -> f64 { … }'),
+    said,
+  );
   put('post.blood', 'namespace post\n');
   put('money.blood', '/// Ours.\nnamespace money\n');
   assert.equal(check(), '');

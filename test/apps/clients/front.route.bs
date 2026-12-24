@@ -9,7 +9,7 @@ api "/v1" for me {
   serve orders at "/orders" who=me.id
 
   // The bank does not take back what it was told, so this one is written out, in place of what is served.
-  post "/customers/{id}/raise" (id: int, limit: int) for me.staff {
+  post "/customers/{id: int}/raise" (limit: int) for me.staff {
     check limit: limit > 0 else "A limit is more than nothing."
     to queue "raise" with Raise { id  limit }
     reply limit status 202

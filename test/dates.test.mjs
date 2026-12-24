@@ -73,14 +73,14 @@ say(out)
 });
 
 /** What is said of a function whose body is this, in a file of rules. */
-const said = (body, params = 'd: day, t: time, m: day?, n: int, s: text', gives = 'bool') =>
+const said = (body, params = 'd: date, t: time, m: date?, n: int, s: text', gives = 'bool') =>
   blood('one.rules.bs', `fn f(${params}) -> ${gives} = ${body}\n`).replace(/^one\.rules\.bs:1:\d+: /, '');
 
 test('what makes no sense of a day or a time is refused where it is written', () => {
   const span = /^a day or a time is moved by how long, which stands after it: `today\(\) \+ 7d`, `now\(\) - 30m`$/;
   for (const [body, want] of [
-    ['d + 1h < d', 'this is day, and what it is set against is time: the day it is on is `day(…)`'],
-    ['d - 36h < d', 'this is day, and what it is set against is time: the day it is on is `day(…)`'],
+    ['d + 1h < d', 'this is date, and what it is set against is time: the day it is on is `date(…)`'],
+    ['d - 36h < d', 'this is date, and what it is set against is time: the day it is on is `date(…)`'],
     ['d + 1 < d', span],
     ['d * 2 < d', span],
     ['5 + 7d < 6', span],
@@ -89,17 +89,17 @@ test('what makes no sense of a day or a time is refused where it is written', ()
     ['d - d < 5', 'how long it is from one to another is `days(from, to)`'],
     ['t - t < 5', 'how long it is from one to another is `minutes(from, to)`, or `hours` or `seconds`; of two days it is `days(from, to)`'],
     ['minutes(d, t) < 5', '`minutes` goes from one time to another, and this is a day: how many days lie between two is `days(from, to)`'],
-    ['m + 7d < d', 'this may be missing, and is day?: say what stands in with `??`'],
-    ['m < d', 'this may be missing, and is day?: ask first, `m && m < …`, or say what stands in with `??`'],
-    ['t < d', 'this is day, and what it is set against is time: the day it is on is `day(…)`'],
-    ['t == d', 'this is day, and what it is set against is time: the day it is on is `day(…)`'],
-    ['d == "2026-12-23"', 'this is text, and what it is set against is day: a day that is written out is `day("2026-12-23")`'],
-    ['d < 5', 'this is int, and what it is set against is day'],
-    ['day("2026-02-29") == d', 'there is no day `2026-02-29`: one is written as 2026-12-23'],
-    ['day("0000-01-01") == d', 'there is no day `0000-01-01`: one is written as 2026-12-23'],
-    ['day(s) == d', '`day` is the day a time is on, or one that is written out, `day("2026-12-23")`, and this is text'],
-    ['day(d) == d', 'this is a day already'],
-    ['days(m, d) == 1', 'expected day here, and this is day?: say what stands in with `??`'],
+    ['m + 7d < d', 'this may be missing, and is date?: say what stands in with `??`'],
+    ['m < d', 'this may be missing, and is date?: ask first, `m && m < …`, or say what stands in with `??`'],
+    ['t < d', 'this is date, and what it is set against is time: the day it is on is `date(…)`'],
+    ['t == d', 'this is date, and what it is set against is time: the day it is on is `date(…)`'],
+    ['d == "2026-12-23"', 'this is text, and what it is set against is date: a day that is written out is `date("2026-12-23")`'],
+    ['d < 5', 'this is int, and what it is set against is date'],
+    ['date("2026-02-29") == d', 'there is no day `2026-02-29`: one is written as 2026-12-23'],
+    ['date("0000-01-01") == d', 'there is no day `0000-01-01`: one is written as 2026-12-23'],
+    ['date(s) == d', '`date` is the day a time is on, or one that is written out, `date("2026-12-23")`, and this is text'],
+    ['date(d) == d', 'this is a day already'],
+    ['days(m, d) == 1', 'expected date here, and this is date?: say what stands in with `??`'],
     ['format(d, s) == s', 'how a day is spelled is written out, as in "D MMMM YYYY"'],
     ['format(d, "HH:mm") == s', 'a day has no `HH`: that is a part of a time'],
     [
@@ -107,11 +107,11 @@ test('what makes no sense of a day or a time is refused where it is written', ()
       '`dd` is no part of a day or a time: there are YYYY, MMMM, MMM, MM, M, DD, D, dddd, ddd, HH, H, mm, ss',
     ],
     ['format(n, "D") == s', '`format` spells a day or a time, and this is int'],
-    ['format(m, "D") == s', '`format` spells a day or a time, and this is day?: say what stands in with `??`'],
+    ['format(m, "D") == s', '`format` spells a day or a time, and this is date?: say what stands in with `??`'],
     ['now(1) == t', '`now` takes nothing, and this gives 1'],
     [
       'today() > d',
-      '`today()` answers something else each time, and what is written here is to answer the same for the same: take it in, as `today: day`',
+      '`today()` answers something else each time, and what is written here is to answer the same for the same: take it in, as `today: date`',
     ],
     [
       'now() > t',
@@ -125,19 +125,19 @@ test('what makes no sense of a day or a time is refused where it is written', ()
     /pub fn now\(\) -> i64/,
     'a name of its own goes before what every file has',
   );
-  assert.match(blood('two.page.bs', 'component A() { = today() }\n'), /`today\(\)` answers something else each time/);
+  assert.match(blood('two.page.bs', 'view A() { = today() }\n'), /`today\(\)` answers something else each time/);
   assert.match(
-    blood('two.page.bs', 'component A(due: day) { a href="/on/{due}" { "x" } }\n'),
+    blood('two.page.bs', 'view A(due: date) { a href="/on/{due}" { "x" } }\n'),
     /said_\.push\(bs\.time\.iso\(due\)\)/,
     'in an address it is spelled for the route that reads it',
   );
   assert.match(
-    blood('two.model.bs', 'table A { due: day }\nquery a() -> [B] { from A  let due = "{due}" }\ntype B { due: text }\n'),
-    /in a query a day says how it is spelled: `format\(due, "YYYY-MM-DD"\)`/,
+    blood('two.model.bs', 'table A { due: date }\nquery a() -> [B] { from A  let due = "{due}" }\ntype B { due: text }\n'),
+    /in a query a date says how it is spelled: `format\(due, "YYYY-MM-DD"\)`/,
   );
-  assert.match(blood('two.model.bs', 'table A { due: day = "soon" }\n'), /expected day here, and this is text/);
+  assert.match(blood('two.model.bs', 'table A { due: date = "soon" }\n'), /expected date here, and this is text/);
   for (const [name, ours] of [
-    ['date', 'day'],
+    ['day', 'date'],
     ['datetime', 'time'],
     ['timestamp', 'time'],
     ['instant', 'time'],
@@ -149,12 +149,15 @@ test('a column, a field and a param may go by the names of what is asked of them
   assert.match(
     blood(
       'names.rules.bs',
-      'type A { day: day  time: time  now: int }\nrules late(day: day, today: day, a: A) -> int { when today > day then days(day, today)  otherwise a.now }\n',
+      'type A { day: date  time: time  now: int }\nrules late(day: date, today: date, a: A) -> int { when today > day then days(day, today)  else a.now }\n',
     ),
     /bs\.time\.days\(day, today\)/,
   );
   assert.match(
-    blood('names.model.bs', 'table A { day: day  time: time }\nquery on(which: day) -> [A] { where day == which && day(time) == day }\n'),
+    blood(
+      'names.model.bs',
+      'table A { day: date  time: time }\nquery on(which: date) -> [A] { where day == $which && date(time) == day }\n',
+    ),
     /pub fn on\(which: bs\.time\.Day\)/,
   );
 });
@@ -163,21 +166,18 @@ test('a rule is reached as far as is known, and days are not', () => {
   assert.match(
     blood(
       'reach.rules.bs',
-      'rules r(due: day, today: day) -> int {\n when today > due then 1\n when today > due + 7d then 2\n when today > day("2026-01-01") then 3\n otherwise 0\n}\n',
+      'rules r(due: date, today: date) -> int {\n when today > due then 1\n when today > due + 7d then 2\n when today > date("2026-01-01") then 3\n else 0\n}\n',
     ),
     /pub fn r\(/,
   );
   assert.match(
-    blood(
-      'reach.rules.bs',
-      'rules r(due: day, today: day) -> int {\n when today > due then 1\n when today > due then 2\n otherwise 0\n}\n',
-    ),
+    blood('reach.rules.bs', 'rules r(due: date, today: date) -> int {\n when today > due then 1\n when today > due then 2\n else 0\n}\n'),
     /^reach\.rules\.bs:3:7: this rule is never reached/,
   );
   assert.match(
     blood(
       'reach.rules.bs',
-      'rules r(due: day, today: day) -> int {\n when days(due, today) > 1 then 1\n when days(due, today) > 5 then 2\n otherwise 0\n}\n',
+      'rules r(due: date, today: date) -> int {\n when days(due, today) > 1 then 1\n when days(due, today) > 5 then 2\n else 0\n}\n',
     ),
     /pub fn r\(/,
   );
@@ -186,7 +186,7 @@ test('a rule is reached as far as is known, and days are not', () => {
 test('a change that does another asks for what that one asks', () => {
   writeFileSync(
     join(dir, 'made.model.bs'),
-    'table Made { code: text = uuid()  due: day = today() + 7d  n: int }\nchange make(n: int) -> int { add Made { n } }\nchange drop_all() { delete Made where n > 0 }\n',
+    'table Made { code: text = uuid()  due: date = today() + 7d  n: int }\nchange make(n: int) -> int { add Made { n } }\nchange drop_all() { delete Made where n > 0 }\n',
   );
   const text = blood(
     'both.model.bs',
@@ -208,10 +208,10 @@ test('a language of ones own writes them too', () => {
     join(dir, 'term.lang.bs'),
     'language term\nstart top\ntop term = name:name start:expr\n\nwrite term as blood {\n  pub fn $name() -> str { bs.text.said($start) }\n  pub fn ${name}_ends() -> bs.time.Day { $start }\n}\n',
   );
-  const made = blood('spring.term.bs', 'term spring day("2026-03-01")\nterm summer day("2026-03-01") + 7d\n');
+  const made = blood('spring.term.bs', 'term spring date("2026-03-01")\nterm summer date("2026-03-01") + 7d\n');
   assert.match(made, /bs\.text\.said\(bs\.time\.Day \{ n: 20513i64 \}\)/);
   assert.match(made, /bs\.time\.moved\(bs\.time\.Day \{ n: 20513i64 \}, 604800000i64\)/);
-  assert.match(blood('spring.term.bs', 'term spring day("2026-02-30")\n'), /there is no day `2026-02-30`/);
+  assert.match(blood('spring.term.bs', 'term spring date("2026-02-30")\n'), /there is no day `2026-02-30`/);
 });
 
 /** All that a library answers, over one database. What says what day it is now is held to that here, and left out of what is given back. */
@@ -316,7 +316,10 @@ async function library(app, port, db) {
     assert.deepEqual(await keep('GET', '/late/soon'), [400, { errors: { request: [`\`at\` is ${day}`] } }]);
     assert.deepEqual(await keep('GET', '/late/2024-02-30'), [400, { errors: { request: [`\`at\` is ${day}`] } }]);
     assert.deepEqual(await keep('GET', '/loans?on=2023-02-29'), [400, { errors: { request: [`\`on\` is ${day}`] } }]);
-    assert.deepEqual(await keep('GET', '/loans?since=2024-01-01'), [400, { errors: { request: ['`since` is a time, as 2026-12-23T16:48Z'] } }]);
+    assert.deepEqual(await keep('GET', '/loans?since=2024-01-01'), [
+      400,
+      { errors: { request: ['`since` is a time, as 2026-12-23T16:48Z'] } },
+    ]);
     const [bad, why] = await keep('POST', '/loans', { book: 1, who: 'Ed', until: 20240301 });
     assert.equal(bad, 422);
     assert.deepEqual(why, { errors: { until: ['This is a day, as 2026-12-23.'] } });

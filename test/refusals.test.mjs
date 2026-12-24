@@ -17,7 +17,7 @@ const say = (source) => {
   return stderr.split('\n')[0].replace(`${file}:`, '');
 };
 const body = (nodes, takes = 't: text, m: text?, n: int, xs: [text], v: V, go: action?, k: Kept') =>
-  say(`import "kept.model.bs" type V { id: int  note: text? }\ncomponent C(${takes}) {\n${nodes}\n}`);
+  say(`import "kept.model.bs" type V { id: int  note: text? }\nview C(${takes}) {\n${nodes}\n}`);
 
 const CASES = [
   ['p { t }', '3:5: `t` is a value: write `= t` to draw it'],
@@ -50,8 +50,8 @@ const CASES = [
   ['textarea { p }', '3:1: a `textarea` holds one text: `textarea { = about }`, or as its `value`'],
   ['textarea value=t { = t }', '3:1: what a `textarea` holds is said twice'],
   ['option { "x" }', '3:1: an `option` has a `value`, which is what is sent'],
-  ['= len(n)', '3:3: `len` counts a list, or the characters of a text, and this is int'],
-  ['D', '3:1: there is no component `D`; did you mean C?'],
+  ['= len(n)', '3:3: `len` is how many characters a text has, and this is int'],
+  ['D', '3:1: there is no page view `D`; did you mean C?'],
   ['C t=t', '3:1: C needs `n`: int'],
   ['eahc x in xs { }', '3:1: there is no element `eahc`; did you mean each?'],
   ['= fixd(n, 1)', '3:3: there is no function `fixd`; did you mean fixed?'],
@@ -64,12 +64,12 @@ for (const [nodes, want] of CASES) {
 
 test("a type is its language's own", () => {
   assert.equal(
-    say('component C(k: secret) { p { "x" } }'),
-    '1:16: there is no type `secret`: there are text, int, number, bool, day, time, and those a file or its imports have',
+    say('view C(k: secret) { p { "x" } }'),
+    '1:11: there is no type `secret`: there are text, int, number, bool, date, time, and those a file or its imports have',
   );
   assert.equal(
-    say('component C(k: secrt) { p { "x" } }'),
-    '1:16: there is no type `secrt`: there are text, int, number, bool, day, time, and those a file or its imports have',
+    say('view C(k: secrt) { p { "x" } }'),
+    '1:11: there is no type `secrt`: there are text, int, number, bool, date, time, and those a file or its imports have',
   );
 });
 

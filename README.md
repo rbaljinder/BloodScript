@@ -43,14 +43,14 @@ change pay(id: int) -> bool { update Order { paid = true } where id == $id && !p
 rules carrier(parcel: Parcel) -> text {
   when parcel.total > 100000 then "courier" because "worth more than 1,000"
   when parcel.country == "IN" then "post"
-  otherwise "freight" because "nothing nearer fits"
+  else "freight" because "nothing nearer fits"
 }
 ```
 
 **`site.page.bs`**: what is drawn.
 
 ```
-component One(order: Card) {
+view One(order: Card) {
   Frame title="Order {order.id}" {
     p { "For {order.customer.name}, to {order.country}, by {order.carrier ?? "nobody yet"}." }
     ul { each line in order.lines by line.sku { li { "{line.count} × {line.sku}" } } }
@@ -66,11 +66,11 @@ import "site.page.bs"
 import "after.flow.bs"
 
 page "/" "Orders" -> Orders orders=orders()
-page "/orders/{id}" "Order {id}" (id: int) given found = order(id) -> One order=found
+page "/orders/{id: int}" "Order {id}" require found = order(id) -> One order=found
 
-post "/orders/{id}/pay" (id: int) {
+post "/orders/{id: int}/pay" {
   if do pay(id) { to topic "paid" with id }
-  go "/orders/{id}"
+  redirect "/orders/{id}"
 }
 ```
 
@@ -78,14 +78,14 @@ post "/orders/{id}/pay" (id: int) {
 
 ```
 flow incoming from queue "incoming" as order: Incoming retry 3 after 1s
-  -> given order.total > 0
+  -> require order.total > 0
   -> let by = carrier(Parcel { country = order.country  total = order.total })
   -> let known = customer(order.email)
   -> let who = known ? known.id : do register(order.name, order.email)
   -> let id = do place(who, order.country, order.total, by, order.lines)
   -> each line in order.lines { to queue "stock" with line }
   -> to files "outbox/{by}" with id
-  failed -> to files "dead"
+  catch -> to files "dead"
 
 flow receipt from topic "paid" as id: int
   -> to files "receipts" with "Order {id} is paid"
@@ -96,8 +96,8 @@ Whatever changes something is called with `do`, so a line without one changes no
 One set of types and expressions runs through all five, so a column that is renamed is an error at its place in the page
 that shows it.
 
-**A call** takes its values in order, or by name after those: `do hire(email, name, secret(password), lead=false)`. What may be missing may be
-left out, `board()` for `board(only: text?)`, as it may of a record or a component.
+**A call** takes its values in order, or by name after those: `do hire(email, name, hash(password), lead=false)`. What may be missing may be
+left out, `board()` for `board(only: text?)`, as it may of a record or a view.
 
 **From Blood** each file is a namespace, called what the file is without its `.bs`: `shop.model.order(7)?`, `carrier.rules.carrier(parcel)`,
 `site.page.OneProps { order }.html()`, `orders.route.run()?`. So `books.model.bs`, `books.rules.bs` and `books.page.bs` may stand side by side.
@@ -111,7 +111,7 @@ type Size from "stock.Size" { width: int  name: text }
 type Crate from "stock.Crate" { sku: text  size: Size  tags: [text] }
 use widest(all: [Crate]) -> Crate? from "stock.widest"
 
-component Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
+view Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
 ```
 
 The struct needs nothing added for it. What is said of it is held to what it is: a field it does not have, or has as something
@@ -166,16 +166,16 @@ rules approve(total: int, owed: int?) -> text {
   when total == 0 then "nothing to pay"
   let risk = risk(total, owed)
   when risk == "high" then "ask for a deposit"
-  otherwise "yes"
+  else "yes"
 }
 ```
 
 | a cell | holds for |
 |---|---|
 | `_` | anything |
-| `"IN"`, `"IN", "NP"` | this, or one of these: a text, a number, a bool, a day |
+| `"IN"`, `"IN", "NP"` | this, or one of these: a text, a number, a bool, a date |
 | `< 100`, `<=`, `>`, `>=`, `!= "IN"` | what stands so to it |
-| `1000..5000` | from 1000 up to 5000, and not 5000 itself; `day("2026-12-24")..day("2027-01-02")` as well |
+| `1000..5000` | from 1000 up to 5000, and not 5000 itself; `date("2026-12-24")..date("2027-01-02")` as well |
 | `!` | what is missing. No other cell but `_` holds for that |
 
 - **A column** is one of the things the rules are given, in their order. Where it is something of them, a first row with no answer says so:
@@ -184,13 +184,13 @@ rules approve(total: int, owed: int?) -> text {
   `` `fee` has no answer when `weight` is 1000 and `country` is none of "IN", "NP": add a row for that, or `| _ | _ | _ | …` last ``.
   A cell may be held to another value, as `< limit`: that one is less, the same or more, and all three have to have an answer.
 - **Every case is gone through**, so of a `state: "new" | "paid"` a table needs no last row once it has both, and is told of the one it forgot.
-- **Rules that hold for everything between them** need no `otherwise`, and one that is never reached is a mistake. What a rule asks to be missing,
+- **Rules that hold for everything between them** need no `else`, and one that is never reached is a mistake. What a rule asks to be missing,
   `when !due then …`, is there in all that follow it.
 - **`all`** after `-> [text]` answers with what every rule or row that holds says.
 - **`sum`** after `-> int` or `-> number` adds up what every one that holds says, and its `because` is all of theirs, one after another:
 
 ```
-rules delivery(kilos: number, on: day) -> int sum {
+rules delivery(kilos: number, on: date) -> int sum {
   always 400 because "We drive in town for 4 euros."
   when kilos > 10       then 200 because "Over ten kilos is 2 more."
   when weekday(on) == 6 then 150 because "Saturdays are 1.50 more."
@@ -199,7 +199,7 @@ rules delivery(kilos: number, on: day) -> int sum {
 ```
 
 - **`let`** works something out once, for the rules after it. That is how one decision goes on from another.
-- **Why** is what `fee_why` and `approve_why` answer: the `answer`, the `rule` or row that gave it, counted from 1, its `because`, and the
+- **Why** is `why(fee(…))` and `why(approve(…))`: the `answer`, the `rule` or row that gave it, counted from 1, its `because`, and the
   `path`, what each decision said that it went by:
 
 ```
@@ -207,7 +207,7 @@ rules delivery(kilos: number, on: day) -> int sum {
 ```
 
 A set of rules is a function, so a page, a flow, a route and other rules `import` its file and call it. Of a `let off =
-discount_why(…)` they use `off.answer` and `off.because`.
+why(discount(…))` they use `off.answer` and `off.because`.
 
 ## Models
 
@@ -215,29 +215,28 @@ discount_why(…)` they use `off.answer` and `off.because`.
   once, not once for each.
 - `prepare()` brings the database to the model when the app starts: all of it, or none of it and why.
 - A change is all or nothing. It answers with the id of the row it adds, `-> int`, the first of several or the one it
-  says last, `add Job as job { … }` and `answer job`, or with whether it
+  says last, `add Job as job { … }` and `reply job`, or with whether it
   changed anything, `-> bool`. Where the rest must not be done unless the first of it was, that one says so:
 
   ```
   change put(id: int, what: int, count: int, cost: int) -> bool {
-    update Product { left = left - $count } where Product.id == $what && left >= $count else stop
+    update Product { left = left - $count } where id == $what && left >= $count else stop
     add Line { order = id  product = what  count  cost }
   }
   ```
   `else stop` may stand further on, and in an `each`, too: what was done before it is undone, so a list is sold whole or not at all.
 - **A change may do another**, of its own file or of one it imports: `do take(id, count) else stop`, or `let it = do open(name)`. That one is then a
   part of it, and is undone with it. What is asked of somebody outside cannot be undone, so that is for a flow, once the change is kept.
-- **A query goes in one order**: `from`, then `let` and `where`, `group`, `sort`, and `limit` and `skip` last, or a `count`, `sum`, `max` or `min` in their
+- **A query goes in one order**: `from`, then `let` and `where`, `group`, `sort`, and `limit` and `skip` last, or a `count()`, `sum(…)`, `max(…)`, `min(…)` or `avg(…)` in their
   place. What a `let` works out goes by its name in the lines after it, and one that is only for them needs no place in the answer.
 - **A change asks and decides** as it goes. It may call the queries of its file, which see what it has done so far, name what they answer with
-  `let`, and go one way or the other with `if`. `stop` is `else stop` by itself, and what a change stops for the lack of is there after it:
+  `let`, and go one way or the other with `if`. `require` names what it cannot do without: when that is not there, or does not hold, nothing is changed at all:
 
   ```
-  table Booking { room: Room  day: day  who: text  cost: int  unique room, day }
+  table Booking { room: Room  day: date  who: text  cost: int  unique room, day }
 
-  change book(room: int, day: day, who: text) -> int? {
-    let it = room(room)
-    if !it { stop }
+  change book(room: int, day: date, who: text) -> int? {
+    require it = room(room)
     add Booking as id { room = it.id  day  who  cost = it.price } else stop
     if it.price > 100 { add Note { booking = id  says = "{who} pays before the day" } }
   }
@@ -247,9 +246,9 @@ discount_why(…)` they use `off.answer` and `off.because`.
   making the table anew, the start stops and says so.
 - **`unique room, day`**, of two columns or three, is kept by the database, so of two people who book at once one has it. `else stop` after
   an `add` is for that one that cannot be. Without it a row that is there already is an error, as it is for a single `unique` column.
-- **A `where` with an `if`** is asked only when that holds: `where price < under if under` leaves out nothing when `under` is not given.
-  `where has(states, state)` is for one of a list, and a `fn` of the file may be asked: `fn late(due: day, on: day) -> bool = due < on`,
-  `where late(due, today)`.
+- **A `where` with an `if`** is asked only when that holds: `where price < $under if $under` leaves out nothing when `under` is not given.
+  `where contains($states, state)` is for one of a list, and a `fn` of the file may be asked: `fn late(due: date, on: date) -> bool = due < on`,
+  `where late(due, $today)`.
 - **One of a few texts** is written so, and anything else is a mistake, wherever it is given or asked about. `Job.state` is the type
   that column has, for whatever else holds one, and a request that asks for one is held to it:
 
@@ -261,19 +260,18 @@ discount_why(…)` they use `off.answer` and `off.because`.
 
   A few that more than one place holds have a name, in any language here, and whoever imports the file has it too:
   `type Role = "owner" | "nurse" | "vet"`, then `role: Role = "vet"` and `query staff(role: Role?) -> …`.
-- A column may be a [`day` or a `time`](#days-and-times), and start from what the clock says: `added: day = today()`.
+- A column may be a [`date` or a `time`](#days-and-times), and start from what the clock says: `added: date = today()`.
 - In a query, and in what a change does to a row, **a name is a column, and `$name` is what was passed in**: `where state == $state if $state`,
-  `{ left = left - $by }`. Once anything in it is marked, a bare name is the column and nothing else. Where no column goes by the name the `$` may be left out, and
-  anywhere else a name that could be either is refused, `state == state` too. A page's or a screen's `where` takes a `$` alike, for what is
-  not of each: `each o in orders where state == $state`. The column may be said with its table too, `Game.left`.
-  `sort Order.total` and the like may always be written out.
+  `{ left = left - $by }`. It is so always, so nobody has to know what columns there are, and what is passed in and never asked for is a mistake. It is the same
+  wherever rows go by their fields: `count(orders where state == $state)`, on a page or a screen too. Where each has a name, that says it, and no `$` is
+  needed: `each o in orders where o.state == state`.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
   then has nothing in any column: `where pen.id == $which` leaves it out.
-- One value of all the rows is the query's last word: `query owed() -> int { from Order  where !paid  sum total }`, or `count`, or `max total` and
-  `min placed`, which are `-> int?` and `-> time?`, as there may be no row.
-- `len(lines)` and `sum(lines.cost)` are of the rows that point here:
-  `query worn() -> [Worn] { from Part  let sold = sum(lines.cost)  sort sum(lines.cost) down }`. A query that answers with `Part?` gives the
+- One value of all the rows is the query's last word: `query owed() -> int { from Order  where !paid  sum(total) }`, or `count()`, or `max(total)` and
+  `min(placed)`, which are `-> int?` and `-> time?`, as there may be no row.
+- `count(lines)` and `sum(lines.cost)` are of the rows that point here:
+  `query worn() -> [Worn] { from Part  let sold = sum(lines.cost)  sort sum(lines.cost) desc }`. A query that answers with `Part?` gives the
   first there is. They may be some of the rows, and go through a list to its lists: `sum(orders.total where sent && total > 100)`,
   `count(orders where !sent)`, `sum(orders.lines.count)`. `max(lines.cost)` and `min(lines.cost)` go the same way, and may be missing. In a `where` a bare name is the row's own. The rows themselves, but only some:
   `let open = (tasks where !done)`.
@@ -291,7 +289,7 @@ discount_why(…)` they use `off.answer` and `off.because`.
     let total = sum(cost)
     let mean = total / jobs
     where total > 0
-    sort month down
+    sort month desc
   }
   ```
   `count()`, `sum(cost)`, `min(cost)` and `max(cost)` are of the group, and a `where` that names one, or a `let` of one, is of the groups.
@@ -299,14 +297,38 @@ discount_why(…)` they use `off.answer` and `off.because`.
   `group part_id, month = month_start(made)` by both. They come in the order of what they are grouped by, unless `sort` says another.
 - **A list of one thing of each**: `let tagList = tags.name` is a `[text]`. **And what a row it points at has worked out**:
   `let author.following = count(author.followers where who.id == $me) > 0`, where `author` is answered with a type that has a `following`.
-- **How many there are in all**, beside a `limit`: a query `articles(…)` with one has `articles_count(…)` too, which takes the same but for its `limit` and `skip`.
-- **What a `let` worked out** goes by its name in a `where` or a `sort` after it: `let sold = sum(lines.cost)  where sold > 100  sort sold down`.
+- **How many there are in all**, beside a `limit`, is `total(articles(…))`, of the same call: what it is given for its `limit` and `skip` is left out.
+- **What a `let` worked out** goes by its name in a `where` or a `sort` after it: `let sold = sum(lines.cost)  where sold > 100  sort sold desc`.
 - **What goes by the same name** is said once: `add Person { email  name  lead = true }` is `email = email` and `name = name`. It is so in an
   `update`, and in what is made of a `type`, `Charge { order = id  cents }`.
-- **What a `where` asks for is there** for the lines after it: past `where paid`, `paid` is a `day` and no longer a `day?`, in what is answered too.
+- **What a `where` asks for is there** for the lines after it: past `where paid`, `paid` is a `date` and no longer a `date?`, in what is answered too.
   A column with nothing in it is neither less nor more than anything, adds nothing to a `sum`, and as a `bool?` does not hold.
 - **A code that nobody else has**, for a link in a letter, is `uuid()`: `code: text = uuid() unique`, or in a change or a route.
-- `page: int = 1` is what one is when it is not given, in a `query`, a `change`, a `fn`, a `component` and what a route asks.
+- `page: int = 1` is what one is when it is not given, in a `query`, a `change`, a `fn`, a `view` and what a route asks.
+- **What several have in common is written once.** Columns that tables share are `columns`, fields that types share are taken from another type, and a query may
+  go on `from` another, with all it asks for:
+
+  ```
+  columns Stamps { made: time = now()  changed: time? }
+  table Article { ...Stamps  title: text  body: text  author: Person  out: bool = false }
+
+  type Card { id: int  title: text  by: text }
+  type Whole { ...Card  body: text }
+
+  query published(like: text?) -> [Card] {
+    from Article
+    where out
+    where contains(title, $like) if $like
+    let by = author.name
+    sort made desc
+  }
+  query latest() -> [Card] { from published()  limit 5 }
+  query theirs(who: int) -> [Card] { from published()  where author.id == $who  sort title }
+  query how_many(like: text) -> int { from published($like)  count() }
+  ```
+
+  It is one question to the database, as if it had been written out. A `sort` stands in place of the one before, and what is worked out there and not used here is
+  not asked.
 - An app's tables may be spread over files. With `import "rooms.model.bs"` a table here may point at one of there, and a query or a change here be
   of it: `table Key { room: Room }`. What columns there are is said where the table is.
 - `format(day, "YYYY-MM")` spells a day or a time in a query as it does [anywhere else](#days-and-times).
@@ -341,17 +363,17 @@ What happens by itself. A flow starts where something arrives, and takes a step 
 import "shop.model.bs"
 
 flow ready from topic "finished" as id: int retry 5 after 1m
-  -> given job = card(id)
+  -> require job = card(id)
   -> to files "texts/{job.bike.customer.phone}" with "Your {job.bike.what} is ready."
-  failed -> to files "look-at-these" with id
+  catch -> to files "look-at-these" with id
 
 flow report from topic "finished" as id: int
-  -> gather until 20 or 1d as ids
+  -> batch 20 or 1d as ids
   -> to files "reports" with ids
 
 flow paid from files "payments" as it: Payment
   -> once by it.reference for 90d
-  -> given !do pay(it.job)
+  -> require !do pay(it.job)
   -> to files "look-at-these" with it
 ```
 
@@ -363,25 +385,38 @@ flow paid from files "payments" as it: Payment
 | Amazon SQS | `sqs "jobs"` | `to sqs "jobs"`, and `.fifo` queues by `key` |
 | another program | | `to http "https://…"` |
 
-Between them: `let`, `given` for what the rest cannot do without, `if`, `choose`, `each`, `do` for a change or a Blood function that
+Between them: `let`, `require` for what the rest cannot do without, `if`, `each`, `do` for a change or a Blood function that
 reaches outside, and `log`. A flow sends as often as it likes, and goes on after. What it sends is what arrived, unless it says
-`with` something else, and what follows it by name are headers. `each`, `when` and `otherwise` have their steps in braces, or an arrow and one line of them. `bs language flow` prints all of it.
+`with` something else, and what follows it by name are headers. `each`, `if` and `else` have their steps in braces, or an arrow and one line of them. `bs language flow` prints all of it.
+
+**Steps that several flows take** are a flow that starts nowhere and takes something by name. It is called as anything else that changes something is, from a flow or a route
+of any file that imports it, and is part of the same transaction:
+
+```
+flow tell(who: int, say: text)
+  -> require it = person(who)
+  -> to files "letters/{it.email}" with say
+
+flow receipt from topic "paid" as id: int
+  -> require order = order(id)
+  -> do tell(order.who, "Order {id} is paid.")
+```
 
 **What Camel and Spring Integration have names for**, as steps of a flow:
 
 | | |
 |---|---|
-| message filter, content-based router, splitter | `given`, `choose`, `each` |
-| content enricher | `let` and `given`, from a query, a rule or a function of your own |
-| aggregator | `gather by order.city until 20 or 10m as orders`: what follows has them all, as a list |
+| message filter, content-based router, splitter | `require`, `if`, `each` |
+| content enricher | `let` and `require`, from a query, a rule or a function of your own |
+| aggregator | `batch 20 or 10m by order.city as orders`: what follows has them all, as a list |
 | idempotent consumer | `once by payment.reference for 90d`: for what may come twice, as from Kafka and SQS |
 | publish and subscribe, wire tap | `topic`, which each flow that reads it has for itself, and sending anywhere on the way |
 | transactional outbox | everything sent: it goes if what the flow did is kept, and only then |
-| dead letter channel, redelivery | `failed -> …` and `retry 5 after 1m`, each time after twice as long |
+| dead letter channel, redelivery | `catch -> …` and `retry 5 after 1m`, each time after twice as long |
 | correlation identifier | `message.correlation`, shared by all that came of one thing arriving |
 | delayer, polling consumer | `to queue … after 10m`, `every 1h` |
 
-A gathered message is in the database until the rest have come, and a key is known for as long as you say, so neither is lost with a
+A message of a batch is in the database until the rest have come, and a key is known for as long as you say, so neither is lost with a
 worker. There is no circuit breaker, throttle or resequencer yet.
 
 An app may be flows and nothing else: `after.flow.run()` goes on, and `after.flow.once()` handles what is waiting and returns. Or a `route` file
@@ -391,7 +426,7 @@ imports them, and they run beside its pages.
 the changes it makes *and the messages it sends*: the outbox pattern, with no way to send around it. So:
 
 - a crash or an error half way leaves nothing behind, and the message is tried again, waiting twice as long each time, until
-  `retry` gives it up to `failed`;
+  `retry` gives it up to `catch`;
 - what leaves the app is sent **at least once**, under an id that stays the same (`Idempotency-Key` over HTTP,
   `bs-message-id` in Kafka and SQS). A BloodScript app that reads it from Kafka or SQS drops the second by itself;
   over HTTP, and for any other receiver, that is the receiver's to do;
@@ -464,7 +499,7 @@ and no route or flow is touched.
 | `… from person(id)` | a query, a change, a rule, a function of Blood, or a value made of several |
 | `… from bank.get "/cards/{id}"` | an API, by `get`, `post`, `put`, `patch` or `delete` |
 | `… from old "SELECT … WHERE customer = {id}"` | another database, which is only read |
-| `… from bank.get "/cards/{id}" keep 1h` | an API, asked once an hour for each address |
+| `… from bank.get "/cards/{id}" cache 1h` | an API, asked once an hour for each address |
 
 Several places at once are a record like any other:
 
@@ -473,7 +508,7 @@ source old                                 // no address: a database that `main`
 
 resource customers of Customer {
   read   customer(id: int) -> Customer?    from customer_by(id)
-  read   card(id: int) -> Card?            from bank.get "/customers/{id}/card" keep 1h
+  read   card(id: int) -> Card?            from bank.get "/customers/{id}/card" cache 1h
   read   past(id: int) -> [Invoice]        from old "SELECT id, cents, paid FROM invoice WHERE customer = {id}"
   read   whole(id: int) -> Whole?          from Whole { who = customer(id)  card = card(id)  past = past(id) }
   change rename(id: int, name: text)       from set_name(id, name)
@@ -508,11 +543,11 @@ route. A route written out for the same address stands in place of the one serve
   not asked again: one charge, however often what follows it fails. Should the app die between their answer and keeping it, or they take over a minute,
   they are asked again with the same `Idempotency-Key`, and it is theirs to know it.
 - **What is asked again is what was asked before.** When a price has changed since, they may have done it at the old one, so it is not asked at the
-  new one: the message is given up, to `failed`, for a person to look at.
+  new one: the message is given up, to `catch`, for a person to look at.
 - **What changes something at an API is asked from a flow.** A request that charged a card and then failed could not take it back, so one is refused there, with the way
   out: send to a `queue`. A `read` may be anywhere a query may.
-- **`keep`** has all of the app's copies share an answer. A 404 is not kept, and a change at the same source forgets all that is kept of it.
-- **Whoever is away** is asked again as the flow's `retry` says. What they refuse, any 4xx but 408, 425 and 429, is given up at once, to `failed`.
+- **`cache`** has all of the app's copies share an answer. A 404 is not kept, and a change at the same source forgets all that is kept of it.
+- **Whoever is away** is asked again as the flow's `retry` says. What they refuse, any 4xx but 408, 425 and 429, is given up at once, to `catch`.
 
 Where a source is and what lets the app in there are [told from outside](#told-from-outside): a key is a `secret`, and never written in a file. An
 address may be written out. Another database is opened around the app's own, and given its name:
@@ -567,7 +602,7 @@ provide { store.config.With(config.clone()), sql.sqlite.Open(config.database, �
 - **A `secret` is never in the file**: `bs check` refuses one that has a value there. Nor does it leave the app, in an answer, a page, a message or a log. What
   a variable had in it is told when it cannot be read, but never a secret's. An address with a password in it, as a database's often has, is a `secret` too.
 - **What is on your desk stays there.** A `url` that is `http://localhost` when nobody says otherwise is refused anywhere but in `dev`, unless the file says it for that place.
-- **The types** are `text`, `url`, `int`, `number`, `bool`, `day`, `secret`, one of a few texts, `"quiet" | "loud"`, and a list of texts or whole numbers, `[text]` `[int]`, told with commas. One that may be missing
+- **The types** are `text`, `url`, `int`, `number`, `bool`, `date`, `secret`, one of a few texts, `"quiet" | "loud"`, and a list of texts or whole numbers, `[text]` `[int]`, told with commas. One that may be missing
   is `url?`.
 - **Some names are taken**: `home`, `path`, `user`, `shell`, `lang`, `editor` and a few like them are variables that most machines have already, so a setting is not called that.
 - **`bs config store.config.bs .`** writes `.env.example`, with a line for each.
@@ -584,7 +619,7 @@ keys "/v1/keys" for me
 
 api "/v1" for me {
   get  "/products"    (like: text?, under: int?, page: int?) for anyone -> products(like ?? "", under, page ?? 1)
-  get  "/orders/{id}" (id: int) -> order(id, me.id)
+  get  "/orders/{id: int}" -> order(id, me.id)
   post "/products"    (sku: text, name: text, price: int) for me.staff {
     check sku: !product(sku) else "There is a product with that number."
     check price: price > 0 else "A price is in cents, from 1."
@@ -596,9 +631,9 @@ api "/v1" for me {
 
 | | |
 |---|---|
-| `page "/bench" "The bench" for me -> Bench jobs=board("")` | a component at an address |
+| `page "/bench" "The bench" for me -> Bench jobs=board("")` | a view at an address |
 | `form "/" "Book a repair" (name: text, …) for anyone -> Book { … }` | a page that asks, and what is done with what was typed |
-| `post "/jobs/{id}/done" (id: int) for me { … }` | what a button does |
+| `post "/jobs/{id: int}/done" for me { … }` | what a button does |
 | `api "/v1" for me { get … post … }` | data for other programs, as JSON |
 | `serve orders at "/orders" who=me.id` | in an `api`, all that a [resource](#resources) has |
 | `signin me from person find by_email at "/sign-in" out "/sign-out" then "/"` | a session, the page that asks for it, and signing out |
@@ -606,16 +641,16 @@ api "/v1" for me {
 | `keys "/v1/keys" for me` | keys for programs, which act as whoever made them |
 | `files "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
 
-`page "/old" "Old" for anyone { go "/new" }` shows nothing, and only sends whoever comes on. In braces go `check`, `allow`, `let`, `given`, `if`, `choose`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `go` or
-`missing`; one that might end without an answer is an error, and so is a `get` or a `page` that changes something. `given found = order(id)`,
-in the braces or, up to three of them, on the line itself, is not found when there is no such order, and a `reply` of something that is missing is a 404. A `given` holds what is always there as well, `given total = count(orders)`. Checks that stand together are all tried, and
+`page "/old" "Old" for anyone { redirect "/new" }` shows nothing, and only sends whoever comes on. In braces go `check`, `limit`, `let`, `require`, `if`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `redirect` or
+`not_found`; one that might end without an answer is an error, and so is a `get` or a `page` that changes something. `require found = order(id)`,
+in the braces or, up to three of them, on the line itself, is not found when there is no such order, and a `reply` of something that is missing is a 404. A `require` may name what is always there as well, `require total = count(orders)`. Checks that stand together are all tried, and
 all that is wrong is told at once; one that goes by what another found, `check code: bill.open` after `check bill: bill else …`, waits for it.
 
 `bs language route` prints all of it, with what each word is written as, which `bs expand` shows for a file of yours. For words of your own, save
 that as `route.lang.bs` beside your files and change it: the nearest one is used.
 
 **What goes from one file to another is held to it.** Once every file is right by itself, `bs check`, `build` and `run` look at them together: an address in an
-`href`, an `action` or a `go` that no route answers, or only for another method; a name that a form sends and nothing asks for, or that is asked
+`href`, an `action` or a `redirect` that no route answers, or only for another method; a name that a form sends and nothing asks for, or that is asked
 for and not sent; a queue nobody takes from; a flow that takes something else than what is sent.
 
 ```
@@ -635,7 +670,7 @@ is not there. What is wrong comes as JSON, each `check` by the name that was ask
 401 {"errors":{"token":["Sign in first."]}}
 ```
 
-A status of its own is said with it: `check sku: !part(sku) else "is taken" status 409`. What is not found goes by the name after its `given`, and
+A status of its own is said with it: `check sku: !part(sku) else "is taken" status 409`. What is not found goes by the name after its `require`, and
 what is wrong with the request and no part of it, as an `id` that is no number, by `request`.
 
 Whatever says it takes `text/html`, as a browser does, is told in words instead.
@@ -643,12 +678,12 @@ Whatever says it takes `text/html`, as a browser does, is told in words instead.
 **An API that screens and other programs use.** All of this is one call of [Conduit](examples/conduit)'s, whose API somebody else wrote down first:
 
 ```
-api "/api" from anywhere for me else "is missing" {
+api "/api" cors for me else "is missing" {
   post "/users/login" (email: text = "", password: text = "") in user for anyone {
-    allow 20 per 10m by email on email
+    limit 20 per 10m by email
     let it = by_email(email)
     check credentials: matches(password, it?.secret) else "invalid" status 401
-    given it
+    require it
     signin it.id as token
     reply user(it, token)
   }
@@ -657,11 +692,29 @@ api "/api" from anywhere for me else "is missing" {
 ```
 
 - `in user` is where in the JSON it all stands: `{"user": {"email": …}}`.
-- `from anywhere` lets a page of another site ask, with a token and never with a cookie.
+- `cors` lets a page of another site ask, with a token and never with a cookie.
 - `else "is missing"` after `for me` is what whoever has not signed in is told, at `token`.
 - `signin it.id as token` starts a session with no cookie: `Authorization: Bearer …`, or `Token …`, is then whoever it was given to, for as long as a session lasts. `token()` is the one
   that came with the request, and `signout` ends it.
 - `sent.bio` is whether it was sent at all: what is left out stays as it was, and what is sent as `null` is taken away.
+
+**What calls have in common is said once.** An `api` may stand in another: its address goes on from there, and it is for whom that one is, needs what that one needs, and has its
+`cors`, unless it says another. What an address holds is typed where it stands, and is there for all that is inside:
+
+```
+base ours = "/v1" cors for me                             // in who.route.bs, for every file that imports it
+
+api "/shops" extends ours {
+  get "" -> shops(me.id)
+  api "/{id: int}" require shop = shop(id, me.id) {       // not found, for all of these, when it is not theirs
+    get "" -> shop
+    get "/orders" (page: int = 1) -> orders(shop.id, page)
+    api "/desk" for me.staff { post "/close" -> do close(shop.id) }
+  }
+}
+```
+
+`bs expand` writes them out, each with all that holds for it.
 
 **A program signs in with a key.** `post "/v1/keys"` with a `name`, by somebody signed in, makes one and tells it that once: the database has
 only its hash. `Authorization: Bearer key_…` is then whoever made it, with all they may do, making keys included, until
@@ -681,7 +734,7 @@ Whoever calls it says what it needs, and nothing else does:
 use tell(to: text, say: text) from "post.tell" needs "post.Mailer" fails    // after.flow.bs
 
 flow receipt from topic "paid" as id: int
-  -> given order = sold(id)
+  -> require order = sold(id)
   -> do tell(order.by.email, "Order {id} is paid.")
 ```
 
@@ -718,24 +771,24 @@ form "/" "Write to us" (name: text, order: int, message: text, phone: text?) for
   check name: len(trim(name)) > 0 else "Say who you are."
   check order: order > 0 else "Order numbers start at 1."
   to queue "sent" with do contact_save(name, order, message, phone)
-  go "/thanks"
+  redirect "/thanks"
 }
 ```
 
 The page is given `typed` and `wrong` beside what the line gives it: `typed.name` is what was typed and `wrong.name` what is wrong with it, if
-anything. It takes them as `fields`, `component ContactForm(action: text, typed: fields, wrong: fields)`: whatever name is asked of one is there, as a
+anything. It takes them as `fields`, `view ContactForm(action: text, typed: fields, wrong: fields)`: whatever name is asked of one is there, as a
 `text?`, and one that no form of the page asks for is a mistake. All checks that stand
 together are tried, those of one field until one fails, and after `check phone: phone else "…"` the phone is there.
 One that asks a set of `rules` may leave the words to them: `check on: may_book(on, me.staff)` tells the `because` of the rule that said no.
 A change that says whether it did anything is a check too, and one that fails after something was done undoes that:
 
 ```
-form "/events/{id}" "{event.title}" (id: int, name: text, many: int) for anyone
-  given event = event(id) -> Buy event=event {
+form "/events/{id: int}" "{event.title}" (name: text, many: int) for anyone
+  require event = event(id) -> Buy event=event {
   check name: len(trim(name)) > 0 else "Who is it?"
   do join(id, name)
   check many: do take(id, many) else "There are not so many left."      // nobody has joined then
-  go "/events/{id}"
+  redirect "/events/{id}"
 }
 ```
 
@@ -752,34 +805,34 @@ page "/inbox" "Inbox" for me -> Inbox me=me rows=contact_all()
 form "/people" "People" (email: text, name: text, password: text) for me.lead -> People me=me rows=people() {
   check email: !by_email(email) else "Somebody here has that address."
   check password: len(password) > 7 else "At least eight characters."
-  do hire(email, name, false, secret(password))
-  go "/people"
+  do hire(email, name, false, hash(password))
+  redirect "/people"
 }
 
 form "/sign-in" "Sign in" (email: text, password: text) for anyone -> SignIn {
-  allow 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
+  limit 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
   let found = by_email(email)
   check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
   check password: found else "That is not the address and password of anybody here."
   signin found.id
-  go "/inbox"
+  redirect "/inbox"
 }
 
-post "/sign-out" for anyone { signout  go "/sign-in" }     // or `signout everywhere`
+post "/sign-out" for anyone { signout  redirect "/sign-in" }     // or `signout everywhere`
 ```
 
-`for` is asked before anything of the request is read, and `for anyone` is whoever comes, signed in or not. What hangs on what was found is a `given`,
-`given mine = order(id, me.id)`: somebody else's is then not there, which tells nobody that it is.
+`for` is asked before anything of the request is read, and `for anyone` is whoever comes, signed in or not. What hangs on what was found is a `require`,
+`require mine = order(id, me.id)`: somebody else's is then not there, which tells nobody that it is.
 Whoever is not signed in is sent to sign in, or told so with a 401 when it is no person asking for a page; whoever may not gets a 403. `for me.firm`, of what may be missing, is for whoever has one, and from there on it is there.
 There is one `signin` in an app. Two kinds of people are one table, with a column for what each is, `role: "guest" | "staff"`, and `for me.role == "staff"`.
 
-A column of the type `secret` holds what is kept of a password: `secret(password)` makes one (Argon2id, as other programs write it), and
+A column of the type `secret` holds what is kept of a password: `hash(password)` makes one (Argon2id, as other programs write it), and
 `matches` holds a password to it, taking as long when there is none. Both are slow on purpose, and are worked out with no
 transaction open, so people who sign in keep nobody else's changes waiting: what the handler did up to there is undone, and it runs again with the answer. Nothing else can be done with it. A page that draws one, or a `reply`, `to` or
 `log` with one anywhere inside what it is given, does not compile. Blood code sees it as a `str`, and has to mind it itself.
 
-`allow` counts how often this is asked, in a `get` as well, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
-answer is a 429 with `Retry-After`, on the form when there is one, and nothing after the `allow` is done. Whoever is signed in there is counted
+`limit` counts how often this is asked, in a `get` as well, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
+answer is a 429 with `Retry-After`, on the form when there is one, and nothing after the `limit` is done. Whoever is signed in there is counted
 anew. Whatever uses `matches` has to have one. The count is by address and not by where they are, so somebody who knows an address can
 keep its owner from signing in while they go on; whoever is in already stays in.
 
@@ -793,7 +846,7 @@ type Vehicle { id: int  title: text  priceCents: int  note: text? }
 
 use money(cents: int) -> text from "shop.money"      // a function in ordinary Blood
 
-component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
+view Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
   article id="v-{vehicle.id}" {
     h1 { = vehicle.title }
     p class="price" { = money(vehicle.priceCents) }
@@ -804,11 +857,11 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 ```
 
 `note?.text` reads on from what may be missing, and may then be missing itself.
-`= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list where item.paid by key`, where a bare `paid` is of each as well, with an `else { … }` for when there is none, `each n in 1..rows + 1` for so many times,
-`let first = rows.name` for what stands after it in the same block, `slot` (the block a component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
-[`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `day`, `time`, `action`,
-`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `lower` and `upper` (in a query, of the letters A to Z), `has(text, part)`
-and `has(list, one)`, `starts`, `join`, `split`, `fixed`, `group`, `round`, `floor`, `ceil`, `min`, `max`, `sum` and `count`, and
+`= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list where item.paid by key`, with an `else { … }` for when there is none, `each n in 1..rows + 1` for so many times,
+`let first = rows.name` for what stands after it in the same block, `slot` (the block a view was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
+[`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `date`, `time`, `action`,
+`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a text), `count` (of a list), `trim`, `lower` and `upper` (in a query, of the letters A to Z), `contains(text, part)`
+and `contains(list, one)`, `starts_with`, `join`, `split`, `fixed`, `group`, `round`, `floor`, `ceil`, `min`, `max`, `avg` and `sum`, and
 those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int` again, a half going away from nothing. `sum(lines.cost)` and `count(jobs where paid)` are
 of any list, as are `first(jobs where paid)`, which may be missing, `max(jobs.cost)` and `min(jobs.cost where paid)`, which may be as well, and `join(jobs.title, ", ")`; `[a, b]` is one that is written out.
 After `if x && x > 3`, or on the other side of `!x ||`, a value that may be missing is there. What a `select` or a `textarea` holds is its
@@ -861,7 +914,7 @@ theme look="lumen" palette="teal" dark=night
 
 fn belongs(it: Todo, shown: Shown) -> bool = shown == "all" || it.done == (shown == "done")
 
-on keep(said: text) {
+action keep(said: text) {
   if trim(said) != "" {
     add todos { said = trim(said)  done = false }
     draft = ""
@@ -886,7 +939,7 @@ app "Today" width=460 height=620 {
   }
 }
 
-on forget(gone: int) { delete todos where id == gone }
+action forget(gone: int) { delete todos where id == $gone }
 
 // Whatever stands in its braces, and a button that asks once more before it does what it was handed.
 view Row(drop: action) {
@@ -924,8 +977,7 @@ table "Jobs" each j in jobs where found(j, looking) by j.id page_size=10 choose 
   open { opened = j }
   menu { item "Take off the books" icon=trash danger { leaving = j } }
   bulk "Mark ready" icon=check { j.stage = "ready" }
-  none "No such job" said="Try another word."
-}
+} else "No such job" said="Try another word."
 
 board "Jobs by stage" each j in jobs by j.id lane j.stage {
   card j.bike code=j.ref said=j.note who=j.owner
@@ -945,8 +997,8 @@ An app with a `page` in it has RaktUI's shell around them, with the way between 
 - **A control is about something in the `state`**, and changes it: `check_field it.said it.done`, `select "Stage" only`. What it keeps for itself, whether a list is open or which month a calendar shows, is kept for it. Of anything else, a block says what it does.
 - **An `action`** is something to do that a view is given: `drop=do forget(it.id)`, and `do drop` does it.
 - **A `form`** does on Enter what its `primary` button does; one with none says it after itself, `form { … } send { … }`.
-- **`today()`** is the day the window was opened on, in a `state` as well: `on: day = today()`.
-- **What is done** is written as it is: `if !name { stop }` ends it there, and after that `name` is there; `n = n + 1`, `it.done = true`, `add todos { … }`, `update todos { … } where …`, `delete todos where …`, `do keep(draft)`, `after 3s { … }`, `toast "Saved" good`. An item is not touched once its list was taken from: `bs check` says so.
+- **`today()`** is the day the window was opened on, in a `state` as well: `on: date = today()`.
+- **What is done** is written as it is: `require name` ends it there, and after that `name` is there; `n = n + 1`, `it.done = true`, `add todos { … }`, `update todos { … } where …`, `delete todos where …`, `do keep(draft)`, `after 3s { … }`, `toast "Saved" good`. An item is not touched once its list was taken from: `bs check` says so.
 - **`theme`** is one of RaktUI's looks and palettes, and may change while the app runs: `theme look=look palette="teal" dark=night`. A palette may be a color of one's own, `palette="#2d4fd6"`.
 
 ```sh
@@ -974,7 +1026,7 @@ api "/v1" for anyone {
 and that is where a screen has it from what each takes, what it answers and what a `Bike` is. Nothing of it is written twice:
 
 ```
-api shop at config.shop_url of "api/api.route.bs" {
+source shop at config.shop_url of "api/api.route.bs" {
   read find  from get "/bikes"
   do   order from post "/orders"
 }
@@ -986,16 +1038,16 @@ app "Spoke & Co" {
   loaded bikes lines=6 { each b in bikes by b.id { BikeCard bike=b take=do take(b) } }
   …
   button "Order" disabled=sending {
-    send order(b.id, name) as bought { toast "{bought.name} is yours" good } failed why { toast "Not ordered" error said=why }
+    do order(b.id, name) as bought { toast "{bought.name} is yours" good } catch why { toast "Not ordered" error said=why }
   }
 }
 ```
 
 - **Both ends are held to each other.** Rename a column, and `bs check` says which screen read it: `Bike has no `price``. An address that no route answers, or answers to another method, is refused with those there are.
   Only what the routes say is read: nothing of the server is in the app. The API of somebody else says itself what it takes and answers: `read rate(from: text) -> Rate? from get "/rates/{from}"`, with a `type Rate` beside it.
-- **`load`** is a value in the state, and is asked for again whenever what it is asked by is another: here, as one types. `load bike = bike(id) where opened` waits until that holds.
+- **`load`** is a value in the state, and is asked for again whenever what it is asked by is another: here, as one types. `load bike = bike(id) if opened` waits until that holds.
 - **`loaded`** draws placeholders until it is there, and when it is refused says why, with a button to ask again. What stands after its `else` is for one thing that there is none of.
-- **`send`** changes something, and `sending` is true until there is an answer. What the API said when it refused is in `why`; with no `failed` it is told in a toast.
+- **`do`** of what a source does changes something, and `sending` is true until there is an answer. What the API said when it refused is in `why`; with no `catch` it is told in a toast.
   Whatever was loaded from there is asked for again, after a refusal too, which was of something old.
 - **On a page** a worker does the asking. An address such as `/v1` is on the server that the page came from: `for web { shop_url = "/v1" }`, and `node ui.mjs shop.ui.bs --canvas --env web`. A page is told no
   more once it is made, so it is not made while a setting has no value there, and a secret never has.
@@ -1004,27 +1056,27 @@ What is not there yet: copying to the clipboard, and RaktUI's trees, calendars, 
 
 ## Days and times
 
-Every language has two types for them. A `day` is a date with no time, and a `time` is an instant, to the millisecond. **Both are UTC**: `today()`
+Every language has two types for them. A `date` is a day with no time, and a `time` is an instant, to the millisecond. **Both are UTC**: `today()`
 is the day it is in UTC, whatever zone the machine is in. This is from the library in [`test/apps/library`](test/apps/library):
 
 ```
 // library.model.bs
-table Loan { book: Book  who: text  out: time = now()  due: day = today() + 21d  back: time? }
+table Loan { book: Book  who: text  out: time = now()  due: date = today() + 21d  back: time? }
 
-change renew(loan: int, most: day) -> bool { update Loan { due = due + 7d } where id == $loan && !back && due + 7d <= $most }
-query late(at: day) -> [Loan] { from Loan  where !back && due < $at  sort due }
+change renew(loan: int, most: date) -> bool { update Loan { due = due + 7d } where id == $loan && !back && due + 7d <= $most }
+query late(at: date) -> [Loan] { from Loan  where !back && due < $at  sort due }
 
 // fines.rules.bs
-rules fine(due: day, today: day) -> int {
+rules fine(due: date, today: date) -> int {
   when today <= due then 0 because "It is not late."
-  otherwise days(due, today) * 50 because "It was due on {due}, {days(due, today)} days ago."
+  else days(due, today) * 50 because "It was due on {due}, {days(due, today)} days ago."
 }
 
 // front.route.bs
-form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() {
+form "/lend" "Lend" (who: text, until: date, since: time?) -> Lend today=today() {
   check until: until > today() else "A day after {today()}."
   do lend_since(1, who, since ?? now(), until)
-  go "/"
+  redirect "/"
 }
 ```
 
@@ -1033,7 +1085,7 @@ form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() 
 | `now()`, `today()` | what the clock says |
 | `now() - 30m`, `due + 7d` | moved, by `s`, `m`, `h` or `d`. A day and so many hours is a time: `day + 7h` |
 | `at + minutes * 1m`, `due - n * 7d` | moved by as many as a value says |
-| `day(at)`, `day("2026-12-23")` | the day a time is on, and one that is written out, which has to be one there is |
+| `date(at)`, `date("2026-12-23")` | the day a time is on, and one that is written out, which has to be one there is |
 | `days(from, to)` | how many days lie between two days, as an `int`. `to - from` is refused |
 | `hours(from, to)`, `minutes(from, to)`, `seconds(from, to)` | how many whole ones went by from one time to another, and less than nothing where that was before |
 | `months(from, to)`, `years(from, to)` | how many whole ones went by, so `years(born, today)` is how old somebody is |
@@ -1041,7 +1093,7 @@ form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() 
 | `month_start(day)`, `month_end(day)` | the first day of its month, and the last |
 | `year(day)`, `month(day)`, `weekday(day)` | as an `int`. A Monday is 1 and a Sunday 7 |
 | `hour(at)`, `minute(at)` | what a clock shows then |
-| a time where a day is asked for | the day it is on, so `year(made)` and `days(made, today())` need no `day(…)` |
+| a time where a day is asked for | the day it is on, so `year(made)` and `days(made, today())` need no `date(…)` |
 | `<`, `==`, `sort` | a day with a day, and a time with a time |
 | `format(due, "dddd D MMMM YYYY")` | spelled your way, from `YYYY` `MMMM` `MMM` `MM` `M` `DD` `D` `dddd` `ddd` `HH` `H` `mm` `ss` |
 
@@ -1050,7 +1102,7 @@ form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() 
 - **Coming in**, by a path, a query, a form or JSON, they are read from the same, and what cannot be read is a 400 of an address, and of a form or JSON is said beside its field.
   What `<input type="date">` and `datetime-local` send is read as it comes. A time may say its zone, `+09:00`; one that says none is in UTC.
 - **`now()` and `today()` are not for rules, pages or a `fn`**: those answer the same for the same, which is what makes a rule one you can test and a
-  page one that React draws again as it was. Take the day in, as `today: day`, and let whoever calls say it.
+  page one that React draws again as it was. Take the day in, as `today: date`, and let whoever calls say it.
 - **In a database** they are `date` and `timestamptz` in Postgres, and in SQLite texts that sort as they should.
 - **In Blood** they are `bs.time.Day` and `bs.time.Time`: `bs.time.on(2026, 12, 23)?`, `d.date()` for a `std.time.Date` and `t.stamp()` for a
   `std.time.Timestamp`, and `bs.time.day_of` and `bs.time.at` back.
@@ -1063,7 +1115,7 @@ this is `contact.form.bs` in it:
 
 ```
 form contact "Write to us" {
-  note "We answer within a day."
+  note "We reply within a day."
   field name: text "Your name"
   field order: int "Order number"
   field message: text "What happened?"
@@ -1089,11 +1141,11 @@ part field = name:name ":" of:type label:expr
 
 write form as model {
   table $Name { $each field in body { $name: $of } }
-  query ${name}_all() -> [$Name] { from $Name  sort id down  limit 200 }
+  query ${name}_all() -> [$Name] { from $Name  sort id desc  limit 200 }
 }
 
 write form as page {
-  component ${Name}Form(action: text) {
+  view ${Name}Form(action: text) {
     form method="post" action=action { h2 { = $title } $body button { "Send" } }
   }
 }
@@ -1341,7 +1393,7 @@ Every sample and message on it is read from this repository when it is built, an
   `who=me.id`. In each that compiles, every address hands on who is asking, or has asked for the one as theirs first. A call that takes `who` and
   does nothing with it is refused; that a query keeps to it is yours to see to.
 - **Rules always answer, and none is dead**, as far as their values go: what is worked out, as `n + 1`, is only known to be the same as itself, and rules that ask themselves are yours to end. `test/rules.test.mjs` writes 6,200 sets of rules and 4,000 decision tables and holds each to every kind of thing it may be asked. The ones
-  refused were those with a rule that is never the answer or a line no rule is left for, and no others. Without an `otherwise`, those that hold for everything between them pass, and the rest are told of a case with no answer.
+  refused were those with a rule that is never the answer or a line no rule is left for, and no others. Without an `else`, those that hold for everything between them pass, and the rest are told of a case with no answer.
 - **Taken at their word**: Blood's compiler, the database, and a bank that does the same for a key it has seen.
 
 `npm run proofs` runs the first, and `npm test` the others. Writing them found a payment that could be charged twice, when its price changed between
@@ -1356,9 +1408,9 @@ two tries, and a call that took `who` and forgot it. [DESIGN.md](DESIGN.md) has 
   the first are yours to ask for. The SQL to another database is not checked until it runs, and is written for that kind of database.
 - **SQS** is tested against ElasticMQ and AWS's published way of signing, not against AWS.
 - **The web server** listens on this machine alone, for a proxy to stand before. No uploads. A post from
-  another site is refused, but for an `api` that is `from anywhere`.
+  another site is refused, but for an `api` that has `cors`.
 - **Signing in** does not reset a forgotten password by mail, or bring somebody back to where they were going. One password tried on many
-  addresses is only counted by an `allow` without `by`.
+  addresses is only counted by a `limit` without `by`.
 - **Pages** have no hooks or state of their own, no custom elements or raw HTML, and are drawn whole,
   not streamed.
 - **A language of your own**, as a `.lang.bs`, repeats and chooses, and does not calculate: one that does is built into a `bs` beforehand.

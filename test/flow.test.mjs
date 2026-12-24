@@ -20,17 +20,23 @@ const blood = (name, text) => {
 
 put(
   'shop.model.bs',
-  'table Person { name: text  password: secret }\nquery person(which: int) -> Person? { from Person where id == which }\n',
+  'table Person { name: text  password: secret }\nquery person(which: int) -> Person? { from Person where id == $which }\n',
 );
 
 const CASES = [
-  ['flow a -> log "x"', '1:6: say where `a` starts: `from queue "a" as it: ItsType`, or `every 1h`'],
+  [
+    'flow a -> log "x"',
+    '1:6: say where `a` starts, `from queue "a" as it: ItsType` or `every 1h`; or what it takes, when it is a step of others: `flow a(id: int) -> …`',
+  ],
   [
     'flow a from quue "x" as it: int -> log "x"',
     '1:13: nothing arrives from `quue`; did you mean queue?: it is one of files queue topic kafka sqs',
   ],
   ['flow a from timer 1h as it: int -> log "x"', '1:13: what is done from time to time says how often: `flow a every 1h`'],
-  ['flow a every mondy at 08:30 -> log "x"', '1:14: how often is `1h`, `day`, a day of the week or `month`, as in `every day at 7:00`; did you mean monday?'],
+  [
+    'flow a every mondy at 08:30 -> log "x"',
+    '1:14: how often is `1h`, `day`, a day of the week or `month`, as in `every day at 7:00`; did you mean monday?',
+  ],
   ['flow a every 1h at 8:30 -> log "x"', '1:20: a time of day goes with whole days: `every day at 7:00`'],
   ['flow a every day at 24:00 -> log "x"', '1:21: a time of day goes from 0:00 to 23:59'],
   ['flow a every "soon" -> log "x"', '1:15: how long is written with no quotes: 30s, 10m, 1h or 1d'],
@@ -41,10 +47,10 @@ const CASES = [
   ],
   ['flow a from queue "x" as it: int retry 0 after 1s -> log "x"', '1:40: how often is a number, from 1'],
   ['flow a every 1h -> to queue "x"', '1:23: say what is sent: `to queue … with …`'],
-  ['flow a every 1h -> gather until 3 or 1h as all -> log "x"', '1:20: a timer brings nothing to gather'],
+  ['flow a every 1h -> batch 3 or 1h as all -> log "x"', '1:20: a timer brings nothing to make a batch of'],
   [
-    'flow a from queue "x" as it: int -> log "x" -> gather until 3 or 1h as all',
-    "1:48: `gather` is a flow's first step: the rest is done with all of them",
+    'flow a from queue "x" as it: int -> log "x" -> batch 3 or 1h as all',
+    "1:48: `batch` is a flow's first step: the rest is done with all of them",
   ],
   ['flow a from queue "x" as it: int -> to queue "y" with it -> once by it for 1h', '1:61: `once` comes before anything is done'],
   [
@@ -52,8 +58,8 @@ const CASES = [
     '1:49: `once` is a step of the flow itself, not of one inside another',
   ],
   [
-    'flow a from queue "x" as it: int -> given n = it > 3 -> log "x"',
-    '1:47: with a name, `given` asks whether this is there, and a bool always is: `given …` with no name asks whether it holds',
+    'flow a from queue "x" as it: int -> require n = it > 3 -> log "x"',
+    '1:49: with a name, `require` asks whether this is there, and a bool always is: `require …` with no name asks whether it holds',
   ],
   ['flow a from queue "x" as it: int -> each n in it { log "x" }', '1:47: `each` goes through a list, and this is int'],
   [
@@ -67,11 +73,11 @@ const CASES = [
   ['flow a from queue "x" as it: int -> log "x"\nflow a every 1h -> log "x"', '2:6: there is already a flow `a`'],
   [
     'import "shop.model.bs" flow a from queue "x" as it: Person -> log "x"',
-    '1:49: a secret does not come from outside, and `Person.password` is one: ask for a text, and keep `secret(…)` of it',
+    '1:49: a secret does not come from outside, and `Person.password` is one: ask for a text, and keep `hash(…)` of it',
   ],
   [
-    'import "shop.model.bs" flow a from queue "x" as id: int -> given who = person(id) -> to topic "y" with who',
-    '1:104: `Person.password` is a secret, and would be sent with this: send a type that has the rest',
+    'import "shop.model.bs" flow a from queue "x" as id: int -> require who = person(id) -> to topic "y" with who',
+    '1:106: `Person.password` is a secret, and would be sent with this: send a type that has the rest',
   ],
 ];
 
@@ -82,7 +88,7 @@ test('says what is wrong with a flow, where, and the way out', () => {
 test('writes to and takes from a broker', () => {
   const flow = blood(
     'same.flow.bs',
-    'flow a from kafka "in" as it: int -> given it > 0 -> to sqs "out" with it key="{it}" -> to kafka "out" after 1m\nflow b from sqs "in" as it: int retry 2 after 1m -> to http "https://example.com/{it}" with it\n',
+    'flow a from kafka "in" as it: int -> require it > 0 -> to sqs "out" with it key="{it}" -> to kafka "out" after 1m\nflow b from sqs "in" as it: int retry 2 after 1m -> to http "https://example.com/{it}" with it\n',
   );
   assert.match(flow, /bs\.kafka\.take\("same\.flow\.a", "in"\)/);
   assert.match(flow, /"out:http" => bs\.http\.send\(message_\)\?/);
@@ -93,18 +99,21 @@ test('takes how often it runs for one thing, and how soon it tries again for ano
   assert.match(said, /bs\.route\.timer\("t\.flow\.t", 3600000, Option<i64>\.None\)/);
   assert.match(said, /"route:t\.flow\.t" => \(7, 30000\)/);
   // What is always there may be given a name too.
-  assert.match(blood('t.flow.bs', 'flow t from queue "x" as it: int -> given n = it -> log "{n}"'), /let n = it\n/);
+  assert.match(blood('t.flow.bs', 'flow t from queue "x" as it: int -> require n = it -> log "{n}"'), /let n = it\n/);
   // A month has no one length.
-  assert.match(blood('t.flow.bs', 'flow t every month at 6:00 -> log "x"'), /bs\.route\.timer\("t\.flow\.t", 0, Option<i64>\.Some\(21600000\)\)/);
+  assert.match(
+    blood('t.flow.bs', 'flow t every month at 6:00 -> log "x"'),
+    /bs\.route\.timer\("t\.flow\.t", 0, Option<i64>\.Some\(21600000\)\)/,
+  );
 });
 
 test('is one app with the routes of a file that imports it, and not the other way about', () => {
   put('later.flow.bs', 'flow sent from topic "sent" as id: int -> log "{id}"\nflow q from queue "q" as id: int -> log "{id}"\n');
   assert.match(
-    blood('front.route.bs', 'import "later.flow.bs" post "/a" { to topic "sent" with 1  missing }'),
+    blood('front.route.bs', 'import "later.flow.bs" post "/a" { to topic "sent" with 1  not_found }'),
     /"route:later\.flow\.sent" => later\.flow\.sent_\(message_\)\?/,
   );
-  put('front.route.bs', 'post "/a" { missing }');
+  put('front.route.bs', 'post "/a" { not_found }');
   assert.match(
     blood('back.flow.bs', 'import "front.route.bs" flow b every 1h -> log "x"'),
     /`front\.route\.post_a` takes from `post`, which no flow does: have `front\.route` import this file instead/,
@@ -118,7 +127,7 @@ test('is an app of its own, with no model and no web', async () => {
     join(app, 'post.flow.bs'),
     `type Letter { to: text  lines: [text] }
 flow sort from files "in" as it: Letter
-  -> given len(it.lines) > 0
+  -> require count(it.lines) > 0
   -> each line in it.lines { to queue "lines" with "{it.to}: {line}" }
 
 flow write from queue "lines" as line: text -> to files "out" with line

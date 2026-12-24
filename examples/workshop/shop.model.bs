@@ -38,21 +38,21 @@ query people() -> [Person] { from Person  sort name }
 
 query customer(phone: text) -> Customer? { from Customer  where phone == $phone }
 query card(id: int) -> Card? { from Job  where id == $id }
-query parts_cost(which: int) -> int { from Line  where job.id == $which  sum cost }
-query visits(who: int) -> int { from Job  where bike.customer.id == $who && state == "done"  count }
+query parts_cost(which: int) -> int { from Line  where job.id == $which  sum(cost) }
+query visits(who: int) -> int { from Job  where bike.customer.id == $who && state == "done"  count() }
 
 // What is still to do, the urgent first, or all in one state when that is asked.
 query board(only: Job.state?) -> [Card] {
   from Job
   where $only ? state == $only : state != "done" && state != "declined"
-  sort urgent down
+  sort urgent desc
   limit 200
 }
 
 query parts() -> [Part] { from Part  sort name }
 query part(sku: text) -> Part? { from Part  where sku == $sku }
 type Worn { name: text  used: int  sold: int }
-query worn() -> [Worn] { from Part  let used = sum(lines.count)  let sold = sum(lines.cost)  sort sum(lines.count) down  limit 20 }
+query worn() -> [Worn] { from Part  let used = sum(lines.count)  let sold = sum(lines.cost)  sort sum(lines.count) desc  limit 20 }
 query running_out() -> [Part] { from Part  where left < least && !coming }
 
 change meet(phone: text, name: text) -> int { add Customer { phone  name } }
@@ -60,7 +60,7 @@ change meet(phone: text, name: text) -> int { add Customer { phone  name } }
 change book(who: int, what: text, fault: text, urgent: bool) -> int {
   add Bike as it { customer = who  what }
   add Job as job { bike = it  fault  urgent }
-  answer job
+  reply job
 }
 
 // Nothing of it is done when there are not so many left.
@@ -78,7 +78,7 @@ change answered(id: int, says: "agreed" | "declined") -> bool {
   update Job { state = $says } where id == $id && state == "quoted" else stop
   let job = card(id)
   if job && says == "declined" {
-    each x in job.lines { update Part { left = left + x.count } where sku == x.part.sku }
+    each x in job.lines { update Part { left = left + $x.count } where sku == $x.part.sku }
   }
 }
 

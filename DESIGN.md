@@ -39,7 +39,7 @@ one language is something any may say of itself:
 
 - **what its Blood stands on.** A `Runtime` is a file, the others it needs, its C, and what an app's `package.blood` has to have for it.
   An app gets those whose namespace is called in what was written.
-- **what it gives a file that imports it**: types, functions, and pieces, which take values by name, as a component does. A function says
+- **what it gives a file that imports it**: types, functions, and pieces, which take values by name, as a view does. A function says
   whether it reaches outside, and whether it changes what is there. A route asks for a piece whose role is `component` and never for a page.
 - **types it adds.** The engine hands a value of one on to what takes the same and does nothing else with it. A page's `action` is one
   that Blood never sees, so it stands by itself and is left out of what a server is given. A model's `secret` is one that stays in the
@@ -74,8 +74,15 @@ the short one has what it lacked and the name, and no file is in the other. It i
 one in a `get`; whoever read the line did not. One word for it, wherever the call stands, is held both ways: a change without it is refused,
 and so is a `do` of something that only asks. A function in Blood that may reach outside is known only to its author, so either will do.
 
-**What the rest needs is `given`.** A `filter` for what does not hold and a `given` for what is not there were one thought, and the
-same step does both: `given job = card(id)`, `given order.total > 0`. In a flow nothing more is done with the message; on the web it is not found.
+**What the rest needs is `require`d**, as in Kotlin and Scala. A `filter` for what does not hold and a lookup for what is not there were one thought, and the
+same step does both: `require job = card(id)`, `require order.total > 0`. In a flow nothing more is done with the message; on the web it is not found; in a change nothing is changed.
+
+**The word is the one people know.** Where a word of ours and a common one meant the same, the common one stands: `if … else`, `require`, `limit … per`, `redirect`, `reply`, `catch`, `sort … desc`, `count(list)`, `date`,
+`view`. A `$` marks what is passed in wherever a name alone is of a row, always and not only where the two would be confused, so what a line means does not hang on which columns a table has.
+
+**What several have in common is taken from one of them.** An `api` in an `api` is what Ktor's nested `route` is, and a `base` others extend what tRPC and Tapir have. `...Card` in a type and `...Stamps` in a table are TypeScript's
+spread, a query `from` another is what Drizzle and Rails build queries of, and a flow that takes something is a step of others. All of it is written out before anything is typed, by the languages'
+own `unfold`, so there is one route, one table and one question to the database, a mistake is told where it was written, and nothing after that knows of it.
 
 **What an app reaches by is Blood's to hand out.** Blood has services, and `provide`. A `use` says which of the app's own it needs, the
 need goes with a file to whoever imports it, and all of them are on the app's `run`. So there is no container, no name to look up while it
@@ -129,7 +136,7 @@ list of languages and no other thing to pin. Only packages the app names itself 
 chose. The app's own goes first, so that one can be changed without asking its author, and two of a name are an error and not a matter of
 order. As it is a template, a language from a stranger is still only read. (`compiler/packages.blood`)
 
-**What is not promised.** Names in a template and in a file are in one scope, on purpose: `component $Name(it: $of)` is how a file's
+**What is not promised.** Names in a template and in a file are in one scope, on purpose: `view $Name(it: $of)` is how a file's
 expression gets to say `it`. So a language should say which names it gives.
 
 ## Two ways into the compiler
@@ -230,7 +237,7 @@ A language that has no such thing hands it an empty text. That is how a flow, wh
 
 ## Days and times
 
-`day` is a count of days and `time` one of milliseconds, both from 1970 and in UTC. Milliseconds are what a browser, JSON and a database column
+`date` is a count of days and `time` one of milliseconds, both from 1970 and in UTC. Milliseconds are what a browser, JSON and a database column
 here all keep, so a time is the same after any of them; the finer ones Blood has would be lost on the first way round.
 
 **The clock is a fact, and is handed in.** `now()` is an error in a `fn`, a rule and a page. A rule that asks the clock cannot be tested for next
@@ -246,10 +253,10 @@ does the language somebody writes tomorrow.
 
 ## Rules
 
-A set of rules is a pure function: facts in, a decision out, and `carrier_why` says which rule decided and why. It compiles to an `if`
+A set of rules is a pure function: facts in, a decision out, and `why(carrier(…))` says which rule decided and why. It compiles to an `if`
 for each. It is a decision table, not Drools: rules do not write facts that set off other rules, so what a set decides can be read
 from top to bottom, and it always ends. One decision goes on from another by calling it, in a `let` whose name the rules after it use:
-the order is the one it is written in, and `approve_why` tells the way that was taken.
+the order is the one it is written in, and `why(approve(…))` tells the way that was taken.
 
 Rows are the same with the tests in columns, and become the same `if`s. They stand under the word `rules` too: `table` was a word for them
 once, and everybody who read it beside a model took it for the other kind. What it gains is that a cell can say little: how a value stands

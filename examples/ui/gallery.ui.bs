@@ -15,8 +15,8 @@ state {
   tint: text = "#0f766e"
   loud: number = 40
   stars: number?
-  when: day?
-  later: day?
+  when: date?
+  later: date?
   clock: text = "09:30"
   // What is chosen.
   size: Size = "medium"

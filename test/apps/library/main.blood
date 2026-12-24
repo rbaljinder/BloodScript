@@ -9,9 +9,9 @@ pub fn main() -> u8 {
             if at.starts_with("postgres:") {
                 let pool = sql.pg.Pool.open_url(at)?
                 defer pool.close()
-                provide { sql.pg.Pooled(pool) } { provide { bs.base.As("old"), bs.http.With([]) } { serve(port)? } }
+                provide { sql.pg.Pooled(pool) } { provide { bs.base.As("old") } { serve(port)? } }
             } else {
-                provide { sql.sqlite.Open(at, sql.sqlite.OpenOptions { trusted: true, readers: 8 }) } { provide { bs.base.As("old"), bs.http.With([]) } { serve(port)? } }
+                provide { sql.sqlite.Open(at, sql.sqlite.OpenOptions { trusted: true, readers: 8 }) } { provide { bs.base.As("old") } { serve(port)? } }
             }
             0
         } catch {
@@ -22,7 +22,7 @@ pub fn main() -> u8 {
     }
 }
 
-fn serve(port: u16) needs { std.sys.Host, std.tasks.Tasks, sql.Db, http.Client, bs.http.Keys, bs.base.Bases } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
+fn serve(port: u16) needs { std.sys.Host, std.tasks.Tasks, sql.Db, http.Client, bs.base.Bases } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
     library.model.prepare()?
     // Blood of one's own makes a day and reads one.
     let new = on(2026, 2, 28)

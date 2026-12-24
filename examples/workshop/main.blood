@@ -26,7 +26,7 @@ pub fn main() -> u8 {
 fn first() needs { sql.Db, std.sys.Env, std.sys.Random } fails { sql.Error, bs.route.Failed } {
     let .Some(email) = std.sys.Env.var("LEAD") else { return }
     let .Some(password) = std.sys.Env.var("PASSWORD") else { return }
-    let _ = shop.model.hire(email, "Ada", bs.web.secret(password)?, true)?
+    let _ = shop.model.hire(email, "Ada", bs.web.hash(password)?, true)?
 }
 
 fn gone(say: str) -> u8 needs { std.sys.Stdio } {

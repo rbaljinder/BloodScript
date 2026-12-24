@@ -8,18 +8,18 @@ type Letter { to: text  say: text }
 
 // Every letter goes by here, one at a time, so that one that fails is not a reason to send the others again.
 flow letters from queue "letters" as it: Letter retry 5 after 5m
-  -> given config.letters
+  -> require config.letters
   -> do mail(it.to, it.say)
 
 flow started from topic "started" as id: int
-  -> given it = season(id)
+  -> require it = season(id)
   -> each p in entrants(id) { to queue "letters" with Letter { to = p.who.email  say = "{it.name} has started. Your games are at /mine." } }
 
 flow rated from topic "result" as id: int
-  -> given it = match(id)
+  -> require it = match(id)
   -> let up = it.result == "black" ? it.black.who : it.white.who
   -> let down = it.result == "black" ? it.white.who : it.black.who
-  -> let why = gain_why(up.rating - down.rating, it.result == "draw")
+  -> let why = why(gain(up.rating - down.rating, it.result == "draw"))
   -> do rate(id, up.id, down.id, why.answer, why.because)
 
 flow tomorrow every day at 9:00
@@ -41,7 +41,7 @@ flow overdue every day at 3:00
 flow nightly every day at 0:30
   -> let day_done = today() - 1d
   -> let games = results_of(day_done)
-  -> given len(games) > 0
+  -> require count(games) > 0
   -> do report(day_done, games)
 
 flow week every monday at 8:00

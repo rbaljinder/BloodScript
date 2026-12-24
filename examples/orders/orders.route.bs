@@ -6,18 +6,18 @@ files "public" at "/assets"
 style "/assets/site.css"
 
 page "/" "Orders" -> Orders orders=orders()
-page "/orders/{id}" "Order {id}" (id: int) given found = order(id) -> One order=found
+page "/orders/{id: int}" "Order {id}" require found = order(id) -> One order=found
 
-post "/orders/{id}/pay" (id: int) {
+post "/orders/{id: int}/pay" {
   if do pay(id) { to topic "paid" with id }
-  go "/orders/{id}"
+  redirect "/orders/{id}"
 }
 
 // Whoever sends an order is told that it is here, and what is done with it comes after.
 api "/api" {
   post "/orders" (name: text, email: text, country: text, total: int, lines: [Item]) {
-    check email: has(email, "@") else "This is no e-mail address."
-    check lines: len(lines) > 0 else "An order has a line at least."
+    check email: contains(email, "@") else "This is no e-mail address."
+    check lines: count(lines) > 0 else "An order has a line at least."
     to queue "incoming" with Incoming { name  email  country  total  lines }
     reply message.correlation status 202
   }

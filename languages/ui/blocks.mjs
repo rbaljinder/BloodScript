@@ -27,46 +27,123 @@ const WORDS = {
   // What says something.
   text: { fn: 'bs.ui.text' },
   heading: { at: ['words'], or: { size: '.Lg' } },
-  eyebrow: {}, code: {}, kbd: {}, value: { at: ['said'], or: { kind: '.Text' } }, code_block: {}, highlight_match: {},
-  badge: {}, hero_badge: {}, ai_badge: { or: { kind: '.Pill' } }, status_dot: { or: { tone: '.Neutral' } }, tone_mark: { at: ['spec.said'], or: { tone: '.Neutral' } }, counted_label: { at: ['label', 'count'] },
-  avatar: {}, avatar_group: { at: ['names'], or: { size: '.Md', max: '4' } }, person: {}, person_card: { or: { role: '""', email: '""', presence: '.None' } }, person_link: {},
+  eyebrow: {},
+  code: {},
+  kbd: {},
+  value: { at: ['said'], or: { kind: '.Text' } },
+  code_block: {},
+  highlight_match: {},
+  badge: {},
+  hero_badge: {},
+  ai_badge: { or: { kind: '.Pill' } },
+  status_dot: { or: { tone: '.Neutral' } },
+  tone_mark: { at: ['spec.said'], or: { tone: '.Neutral' } },
+  counted_label: { at: ['label', 'count'] },
+  avatar: {},
+  avatar_group: { at: ['names'], or: { size: '.Md', max: '4' } },
+  person: {},
+  person_card: { or: { role: '""', email: '""', presence: '.None' } },
+  person_link: {},
   callout: { at: ['spec.title'], more: ['dismiss'] },
   empty_state: { fn: 'rakt.empty_state_with', without: 'rakt.empty_state', at: ['spec.title'] },
-  figure: { at: ['value'], or: { was: '""', note: '""', size: '.Md' } }, media_card: { or: { width: '240.0' } }, artwork: { or: { variant: '0', w: '240.0', h: '160.0' } }, diff_count: { at: ['added', 'gone'] },
-  meter: { at: ['value'] }, progress_bar: { at: ['value', 'max'], or: { label: '""' } }, radial_gauge: { at: ['value'] }, strength_meter: { at: ['score'] },
-  stat_card: { at: ['label', 'value'] }, separator: {}, separator_tall: {}, separator_label: {},
-  skeleton: { fn: 'bs.ui.skeleton' }, skeleton_text: {}, skeleton_card: {}, waiting: {}, shortcut_key: {},
+  figure: { at: ['value'], or: { was: '""', note: '""', size: '.Md' } },
+  media_card: { or: { width: '240.0' } },
+  artwork: { or: { variant: '0', w: '240.0', h: '160.0' } },
+  diff_count: { at: ['added', 'gone'] },
+  meter: { at: ['value'] },
+  progress_bar: { at: ['value', 'max'], or: { label: '""' } },
+  radial_gauge: { at: ['value'] },
+  strength_meter: { at: ['score'] },
+  stat_card: { at: ['label', 'value'] },
+  separator: {},
+  separator_tall: {},
+  separator_label: {},
+  skeleton: { fn: 'bs.ui.skeleton' },
+  skeleton_text: {},
+  skeleton_card: {},
+  waiting: {},
+  shortcut_key: {},
   // What is pressed.
-  button: {}, icon_button: { at: ['label', 'glyph'] }, chip: {}, ghost_trigger: {}, stat_action: { at: ['label', 'value'] }, media_link: { or: { width: '240.0' } },
+  button: {},
+  icon_button: { at: ['label', 'glyph'] },
+  chip: {},
+  ghost_trigger: {},
+  stat_action: { at: ['label', 'value'] },
+  media_link: { or: { width: '240.0' } },
   // What is about something in the `state`.
-  switch: { fn: 'rakt.switch_', at: ['name', 'on'] }, switch_row: { at: ['label', 'on'] }, toggle: { at: ['label', 'on'] },
-  icon_toggle: { at: ['label', 'on'] }, checkbox: { at: ['name', 'check'] }, check_field: { at: ['label', 'check'] },
+  switch: { fn: 'rakt.switch_', at: ['name', 'on'] },
+  switch_row: { at: ['label', 'on'] },
+  toggle: { at: ['label', 'on'] },
+  icon_toggle: { at: ['label', 'on'] },
+  checkbox: { at: ['name', 'check'] },
+  check_field: { at: ['label', 'check'] },
   consent: { at: ['statement', 'check'] },
-  input: { at: ['label', 'value'], enter: true }, text_field: { at: ['frame.label', 'value'], enter: true },
-  money_field: { at: ['frame.label', 'raw'], enter: true, or: { symbol: '"£"' } }, number_input: { at: ['label', 'value'] }, otp_input: { at: ['label', 'value'] },
-  password_input: { fn: 'bs.ui.password_input', at: ['label', 'value'], enter: true }, text_area: { at: ['frame.label', 'value'] },
-  color_picker: { fn: 'bs.ui.color_picker', at: ['label', 'value'] }, slider: { at: ['label', 'value'] }, rating: { at: ['name', 'score'] },
-  date_picker: { at: ['label', 'value'], or: { today: 's.today_' } }, date_field: { at: ['label', 'value'], or: { today: 's.today_' } }, time_input: { at: ['label', 'value'] },
-  yes_no: { at: ['question', 'answer'], or: { yes: '"Yes"', no: '"No"' } }, pagination: { at: ['name', 'page'] }, collapsible: { at: ['title', 'open'], free: true },
+  input: { at: ['label', 'value'], enter: true },
+  text_field: { at: ['frame.label', 'value'], enter: true },
+  money_field: { at: ['frame.label', 'raw'], enter: true, or: { symbol: '"£"' } },
+  number_input: { at: ['label', 'value'] },
+  otp_input: { at: ['label', 'value'] },
+  password_input: { fn: 'bs.ui.password_input', at: ['label', 'value'], enter: true },
+  text_area: { at: ['frame.label', 'value'] },
+  color_picker: { fn: 'bs.ui.color_picker', at: ['label', 'value'] },
+  slider: { at: ['label', 'value'] },
+  rating: { at: ['name', 'score'] },
+  date_picker: { at: ['label', 'value'], or: { today: 's.today_' } },
+  date_field: { at: ['label', 'value'], or: { today: 's.today_' } },
+  time_input: { at: ['label', 'value'] },
+  yes_no: { at: ['question', 'answer'], or: { yes: '"Yes"', no: '"No"' } },
+  pagination: { at: ['name', 'page'] },
+  collapsible: { at: ['title', 'open'], free: true },
   // One of several, or some of them.
-  segmented_control: { at: ['name', 'chosen'] }, tab_list: { at: ['name', 'chosen'] }, select: { at: ['label', 'chosen'] },
-  listbox: { at: ['label', 'chosen'] }, combobox: { at: ['label', 'chosen'] }, entity_picker: { at: ['label', 'chosen'] },
-  radio_group: { at: ['spec.label', 'chosen'] }, choice_cards: { at: ['spec.label', 'on'] },
-  multi_select: { at: ['label', 'chosen'] }, combobox_multi: { at: ['label', 'chosen'] }, listbox_multi: { at: ['label', 'chosen'] },
-  checkbox_group: { at: ['spec.label', 'on'] }, check_cards: { fn: 'bs.ui.check_cards', at: ['on'] }, toggle_group: { at: ['name', 'on'] },
+  segmented_control: { at: ['name', 'chosen'] },
+  tab_list: { at: ['name', 'chosen'] },
+  select: { at: ['label', 'chosen'] },
+  listbox: { at: ['label', 'chosen'] },
+  combobox: { at: ['label', 'chosen'] },
+  entity_picker: { at: ['label', 'chosen'] },
+  radio_group: { at: ['spec.label', 'chosen'] },
+  choice_cards: { at: ['spec.label', 'on'] },
+  multi_select: { at: ['label', 'chosen'] },
+  combobox_multi: { at: ['label', 'chosen'] },
+  listbox_multi: { at: ['label', 'chosen'] },
+  checkbox_group: { at: ['spec.label', 'on'] },
+  check_cards: { fn: 'bs.ui.check_cards', at: ['on'] },
+  toggle_group: { at: ['name', 'on'] },
   // What is made of `item`s.
-  kpi_strip: { at: [], or: { most: '4' } }, facts: { fn: 'bs.ui.facts', at: [] }, stepper: { at: ['name', 'now'] }, breakdown_list: {}, breadcrumbs: { at: [], or: { separator: '""' } },
-  activity_feed: { fn: 'bs.ui.activity_feed', at: ['name'] }, item_list: { fn: 'bs.ui.item_list', at: [] }, icon_rows: { at: [] },
-  dropdown_menu: { at: ['label'] }, mini_bars: { at: ['name'] }, sparkline: { at: ['name', 'values'] }, funnel_chart: { at: ['name'] },
-  donut_chart: { fn: 'bs.ui.donut_chart', at: ['name'] }, scatter_chart: { at: ['name'] }, checklist: { fn: 'bs.ui.checklist', at: ['title'] },
+  kpi_strip: { at: [], or: { most: '4' } },
+  facts: { fn: 'bs.ui.facts', at: [] },
+  stepper: { at: ['name', 'now'] },
+  breakdown_list: {},
+  breadcrumbs: { at: [], or: { separator: '""' } },
+  activity_feed: { fn: 'bs.ui.activity_feed', at: ['name'] },
+  item_list: { fn: 'bs.ui.item_list', at: [] },
+  icon_rows: { at: [] },
+  dropdown_menu: { at: ['label'] },
+  mini_bars: { at: ['name'] },
+  sparkline: { at: ['name', 'values'] },
+  funnel_chart: { at: ['name'] },
+  donut_chart: { fn: 'bs.ui.donut_chart', at: ['name'] },
+  scatter_chart: { at: ['name'] },
+  checklist: { fn: 'bs.ui.checklist', at: ['title'] },
   // What is made of `part`s, each a block of its own.
-  tabs: { at: ['name', 'chosen'], free: true }, accordion: { at: [], or: { kind: '.Separated' } }, carousel: { at: ['name', 'at'], free: true },
+  tabs: { at: ['name', 'chosen'], free: true },
+  accordion: { at: [], or: { kind: '.Separated' } },
+  carousel: { at: ['name', 'at'], free: true },
   // What holds others.
-  plate: {}, container: { fn: 'bs.ui.container' }, toolbar: {}, toolbar_group: {},
-  field: { at: ['frame.label'] }, form_section: { fn: 'bs.ui.form_section', at: ['spec.title'], optional: true }, form_actions: {},
-  why_not: {}, bulk_action_bar: { more: ['clear'] }, navigation_group: {},
+  plate: {},
+  container: { fn: 'bs.ui.container' },
+  toolbar: {},
+  toolbar_group: {},
+  field: { at: ['frame.label'] },
+  form_section: { fn: 'bs.ui.form_section', at: ['spec.title'], optional: true },
+  form_actions: {},
+  why_not: {},
+  bulk_action_bar: { more: ['clear'] },
+  navigation_group: {},
   // What holds others side by side, as many as stand in its block.
-  grid: {}, flow: {}, form_columns: {},
+  grid: {},
+  flow: {},
+  form_columns: {},
 };
 
 // ── Reading Blood ───────────────────────────────────────────────────────────
@@ -119,7 +196,10 @@ const typed = (x) => {
 const read = (dir, from, all) => {
   for (const file of readdirSync(dir).sort()) {
     if (!file.endsWith('.blood') || /_tests|package/.test(file)) continue;
-    const text = readFileSync(join(dir, file), 'utf8').replace(/'\\?.'/g, "'x'").replace(/^\s*\/\/.*$/gm, '').replace(/^([^"\n]*?)\/\/.*$/gm, '$1');
+    const text = readFileSync(join(dir, file), 'utf8')
+      .replace(/'\\?.'/g, "'x'")
+      .replace(/^\s*\/\/.*$/gm, '')
+      .replace(/^([^"\n]*?)\/\/.*$/gm, '$1');
     for (const m of text.matchAll(/^pub (enum|struct) (\w+)(?:<[^>]*>)?\s*\{/gm)) {
       const parts = split(inside(text, m.index + m[0].length - 1), ',\n');
       if (m[1] === 'enum') all.enums[m[2]] = parts;
@@ -130,7 +210,9 @@ const read = (dir, from, all) => {
       if (given[0]?.ty === 'ui.View<Msg>' && given[1]?.ty === 'rakt.Theme') all.fns[`${from}.${m[1]}`] = given.slice(2);
     }
     if (file === 'icon_names.blood') for (const m of text.matchAll(/^pub const (\w+): str/gm)) all.icons.push(m[1].toLowerCase());
-    if (file === 'theme.blood' && from === 'rakt') for (const m of text.matchAll(/^pub const (LOOKS|PALETTES): \[str; \d+\] = \[([^\]]*)\]/gm)) all.enums[m[1]] = m[2].replaceAll('"', '').split(', ');
+    if (file === 'theme.blood' && from === 'rakt')
+      for (const m of text.matchAll(/^pub const (LOOKS|PALETTES): \[str; \d+\] = \[([^\]]*)\]/gm))
+        all.enums[m[1]] = m[2].replaceAll('"', '').split(', ');
   }
   return all;
 };
@@ -143,8 +225,24 @@ if (!source) {
 const all = { enums: {}, structs: {}, fns: {}, icons: [] };
 for (const x of ['', 'core', 'behaviors']) read(join(source, 'rakt', x), 'rakt', all);
 read(join(HERE, '../../runtime/ui'), 'bs.ui', all);
-Object.assign(all.enums, { Align: ['Start', 'Center', 'End', 'Baseline'], Justify: ['Start', 'Center', 'End', 'SpaceBetween', 'SpaceAround', 'SpaceEvenly'] });
-all.enums.Keys = split(inside(readFileSync(join(source, 'pkg/ui/touch.blood'), 'utf8').replace(/\/\/.*$/gm, ''), readFileSync(join(source, 'pkg/ui/touch.blood'), 'utf8').replace(/\/\/.*$/gm, '').indexOf('{', readFileSync(join(source, 'pkg/ui/touch.blood'), 'utf8').replace(/\/\/.*$/gm, '').indexOf('pub enum Keys'))), ',\n');
+Object.assign(all.enums, {
+  Align: ['Start', 'Center', 'End', 'Baseline'],
+  Justify: ['Start', 'Center', 'End', 'SpaceBetween', 'SpaceAround', 'SpaceEvenly'],
+});
+all.enums.Keys = split(
+  inside(
+    readFileSync(join(source, 'pkg/ui/touch.blood'), 'utf8').replace(/\/\/.*$/gm, ''),
+    readFileSync(join(source, 'pkg/ui/touch.blood'), 'utf8')
+      .replace(/\/\/.*$/gm, '')
+      .indexOf(
+        '{',
+        readFileSync(join(source, 'pkg/ui/touch.blood'), 'utf8')
+          .replace(/\/\/.*$/gm, '')
+          .indexOf('pub enum Keys'),
+      ),
+  ),
+  ',\n',
+);
 
 // ── Writing ─────────────────────────────────────────────────────────────────
 
@@ -183,7 +281,13 @@ const need = (k) => {
 const spec = (name) => {
   if (structs.has(name)) return;
   structs.set(name, []);
-  structs.set(name, all.structs[name].filter((x) => !NOT_YET.has(x.name)).map((x) => ({ ...x, kind: need(name === 'ThemeSpec' && NAMES[x.name] ? `%${NAMES[x.name]}` : kind(x)) })).filter((x) => x.kind));
+  structs.set(
+    name,
+    all.structs[name]
+      .filter((x) => !NOT_YET.has(x.name))
+      .map((x) => ({ ...x, kind: need(name === 'ThemeSpec' && NAMES[x.name] ? `%${NAMES[x.name]}` : kind(x)) }))
+      .filter((x) => x.kind),
+  );
 };
 
 const blocks = [];
@@ -203,18 +307,32 @@ for (const [word, how] of Object.entries(WORDS)) {
     if (x.name === 'key') say('key');
     // A place among many is counted from one, as people do.
     else if (place && ty === 'u64' && ['page', 'now', 'at'].includes(x.name)) say(x.name === 'page' ? 'count' : 'nth');
-    else if (word === 'carousel' && x.name === 'labels') { spec('Fold'); say('labels:Fold'); }
-    else if (ty === 'Msg') { say('press'); body = 'step'; }
-    else if (ty === 'Option<Msg>') say(`press?${more.shift() ?? ''}`);
-    else if (/^\[?(Vec<)?(rakt\.)?\w+[\]>]$/.test(ty) && all.structs[bare(ty.replace(/^(\[|Vec<)|[\]>]$/g, ''))]) { const of = bare(ty.replace(/^(\[|Vec<)|[\]>]$/g, '')); spec(of); say(`list:${of}`); body ||= 'node'; }
-    else if (/^\|(mut )?ui\.View<Msg>\| -> \(\)$/.test(ty)) { say(how.without ? `body=${how.without}` : 'body'); body = 'node'; }
-    else if (/^\|(mut )?ui\.View<Msg>, u64\| -> \(\)$/.test(ty)) { say('parts'); body = 'node'; }
-    else if (ty === '|u64| -> Msg') say('pick');
+    else if (word === 'carousel' && x.name === 'labels') {
+      spec('Fold');
+      say('labels:Fold');
+    } else if (ty === 'Msg') {
+      say('press');
+      body = 'step';
+    } else if (ty === 'Option<Msg>') say(`press?${more.shift() ?? ''}`);
+    else if (/^\[?(Vec<)?(rakt\.)?\w+[\]>]$/.test(ty) && all.structs[bare(ty.replace(/^(\[|Vec<)|[\]>]$/g, ''))]) {
+      const of = bare(ty.replace(/^(\[|Vec<)|[\]>]$/g, ''));
+      spec(of);
+      say(`list:${of}`);
+      body ||= 'node';
+    } else if (/^\|(mut )?ui\.View<Msg>\| -> \(\)$/.test(ty)) {
+      say(how.without ? `body=${how.without}` : 'body');
+      body = 'node';
+    } else if (/^\|(mut )?ui\.View<Msg>, u64\| -> \(\)$/.test(ty)) {
+      say('parts');
+      body = 'node';
+    } else if (ty === '|u64| -> Msg') say('pick');
     else if (ty === '|u64| -> bool') say('among');
     else if (/^\|.*\| -> Msg$/.test(ty)) say(`send:${/^\|(?:move )?(.*)\| -> Msg$/.exec(ty)[1].replaceAll(' ', '')}`);
     else if (all.structs[ty] && /State$/.test(ty)) say(`state:${x.ty}`);
-    else if (all.structs[ty] && /(Spec|Frame)$/.test(ty)) { spec(ty); say(`${at.some((a) => a.startsWith(`${x.name}.`)) ? 'spec!' : 'spec'}:${x.ty}`); }
-    else if (['Option<u64>', 'Vec<u64>', 'Check', 'Draft', 'Folds'].includes(ty) && !(kind(x) === 'u64?' && !place)) say(`is:${ty}`);
+    else if (all.structs[ty] && /(Spec|Frame)$/.test(ty)) {
+      spec(ty);
+      say(`${at.some((a) => a.startsWith(`${x.name}.`)) ? 'spec!' : 'spec'}:${x.ty}`);
+    } else if (['Option<u64>', 'Vec<u64>', 'Check', 'Draft', 'Folds'].includes(ty) && !(kind(x) === 'u64?' && !place)) say(`is:${ty}`);
     else {
       const k = need(kind(x));
       if (!k) throw new Error(`${word}: ${x.name}: ${x.ty}`);
@@ -233,14 +351,66 @@ for (const [word, how] of Object.entries(WORDS)) {
   const about = at.length === 2 && !how.free;
   if (about && !body && out.some((x) => /=(send:rakt\.(Date|Time|Color)Pick|send:(str|f64|bool)|pick)$/.test(x))) body = 'step';
   if (about && body === 'node' && out.some((x) => /=(is:(Option|Vec)<u64>|among)$/.test(x))) body = 'choice';
-  const own = body ? [out.some((x) => /=press$/.test(x)) && !at.includes('on') && !at.includes('check') ? `body:{${body}}` : body === 'node' && !how.without && !/list:/.test(out.join()) ? `body:{${body}}` : `[body:{${body}}]`] : [];
+  const own = body
+    ? [
+        out.some((x) => /=press$/.test(x)) && !at.includes('on') && !at.includes('check')
+          ? `body:{${body}}`
+          : body === 'node' && !how.without && !/list:/.test(out.join())
+            ? `body:{${body}}`
+            : `[body:{${body}}]`,
+      ]
+    : [];
   rules.push(`    node ${word} = ${[...slots, 'attrs:marks', ...own, ...(how.more ?? []).map((m) => `[${m} ${m}:{step}]`)].join(' ')}`);
 }
-for (const x of ['TableColumn', 'TableSpec', 'BoardSpec', 'BoardCard', 'BoardLane', 'ChartSpec', 'DrawerSpec', 'ModalSpec', 'ConfirmSpec', 'AlertSpec', 'Toast', 'SideItem', 'SidebarSpec', 'PageHeadSpec', 'ThemeSpec', 'BoxSpec', 'ChartReference', 'BadgeSpec', 'CardSpec', 'BesideSpec', 'SplitSpec', 'FormActionsSpec', 'EmptyStateSpec', 'SplitItem', 'SplitViewSpec', 'CalendarEvent', 'CalendarViewSpec', 'Command', 'CommandSpec', 'FormSectionSpec', 'RadarSpec', 'ShellSpec', 'TableBulk', 'BoardTag', 'Toast', 'SideItem', 'ChartReference', 'ChartSeries', 'PageHeadSpec', 'SidebarSpec']) spec(x);
+for (const x of [
+  'TableColumn',
+  'TableSpec',
+  'BoardSpec',
+  'BoardCard',
+  'BoardLane',
+  'ChartSpec',
+  'DrawerSpec',
+  'ModalSpec',
+  'ConfirmSpec',
+  'AlertSpec',
+  'Toast',
+  'SideItem',
+  'SidebarSpec',
+  'PageHeadSpec',
+  'ThemeSpec',
+  'BoxSpec',
+  'ChartReference',
+  'BadgeSpec',
+  'CardSpec',
+  'BesideSpec',
+  'SplitSpec',
+  'FormActionsSpec',
+  'EmptyStateSpec',
+  'SplitItem',
+  'SplitViewSpec',
+  'CalendarEvent',
+  'CalendarViewSpec',
+  'Command',
+  'CommandSpec',
+  'FormSectionSpec',
+  'RadarSpec',
+  'ShellSpec',
+  'TableBulk',
+  'BoardTag',
+  'Toast',
+  'SideItem',
+  'ChartReference',
+  'ChartSeries',
+  'PageHeadSpec',
+  'SidebarSpec',
+])
+  spec(x);
 
 const lines = [
   ...blocks.map((x) => `block ${x}`),
-  ...[...structs].map(([name, of]) => `struct ${name} ${of.map((x) => `${x.name}${x.start === undefined ? '!' : ''}=${x.kind}`).join(' ')}`),
+  ...[...structs].map(
+    ([name, of]) => `struct ${name} ${of.map((x) => `${x.name}${x.start === undefined ? '!' : ''}=${x.kind}`).join(' ')}`,
+  ),
   ...[...enums].map(([name, of]) => `enum ${name} ${of.join(' ')}`),
   `icons ${all.icons.join(' ')}`,
 ];

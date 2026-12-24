@@ -93,6 +93,7 @@ priv fn Code.written(p: Code, e: u64, hold: Hold) -> str {
         .Each { value, .. } => p.value(value, hold),
         .List { .. } => p.listed_out(e, p.ty[e]),
         // What a function says it is then, or that it is missing.
+        .Typed { .. } => "",
         .Gone => if p.place[e].is_empty() { "${p.blood_ty(p.ty[e])}.None" } else { p.place[e].clone() },
         .Make { first, count } => {
             let .Record(r) = p.tys[p.ty[e]] else { return "" }
@@ -112,6 +113,7 @@ priv fn Code.written(p: Code, e: u64, hold: Hold) -> str {
             let args: Vec<str> = []
             if p.is_std(e) { return p.builtin_value(e, name, first, count) }
             if p.func(name) is .Some(f) && p.funcs[f].keyed { args.push(p.hands.clone()) }
+            if p.func(name) is .Some(f) && !p.funcs[f].passes.is_empty() { args.push(p.funcs[f].passes.clone()) }
             for i in 0..count {
                 let y = p.tree.ids[first + i]
                 let want = if p.func(name) is .Some(f) { p.funcs[f].params[i].ty } else { p.ty[y] }
@@ -275,23 +277,24 @@ fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str
         return "{ let all${e}_: Vec<str> = []; ${p.through(a, "all${e}_.push(${p.each_one(a)}.clone())")}; std.text.join(all${e}_, ${p.value(p.tree.ids[first + 1], .Lent)}) }"
     }
     let args: Vec<str> = [p.value(p.tree.ids[first + i], .Lent) for i in 0..count]
-    if name == "has" && p.tys[p.ty[a]] is .List(of) { return "bs.text.holds(${args[0]}, ${p.give(p.tree.ids[first + 1], of, .Kept)})" }
+    if name == "contains" && p.tys[p.ty[a]] is .List(of) { return "bs.text.holds(${args[0]}, ${p.give(p.tree.ids[first + 1], of, .Kept)})" }
     match name {
         "count" => "${args[0]}.len().to_i64()",
         "len" => if p.is_text(p.ty[a]) { "bs.text.length(${args[0]})" } else { "${args[0]}.len().to_i64()" },
-        "day" if count == 3 => "bs.time.of(${std.text.join(args, ", ")})",
-        "day" if p.tree.exps[a].ex is .Lit => blood_day(p.literal(a)),
+        "date" if count == 3 => "bs.time.of(${std.text.join(args, ", ")})",
+        "date" if p.tree.exps[a].ex is .Lit => blood_day(p.literal(a)),
         "fixed" => "bs.text.fixed(${p.give(a, NUM, .Lent)}, ${p.tree.text(p.tree.exps[p.tree.ids[first + 1]].at)}u64)",
         "round" | "floor" | "ceil" => if p.ty[a] == INT { args[0].clone() } else { "bs.text.$name(${args[0]})" },
         "min" | "max" => "{ let (a${e}_, b${e}_) = (${p.give(a, p.ty[e], .Kept)}, ${p.give(p.tree.ids[first + 1], p.ty[e], .Kept)}); if a${e}_ ${if name == "min" { "<" } else { ">" }} b${e}_ { a${e}_ } else { b${e}_ } }",
-        "has" => "${args[0]}.contains(${args[1]})",
-        "starts" => "${args[0]}.starts_with(${args[1]})",
+        "contains" => "${args[0]}.contains(${args[1]})",
+        "starts_with" => "${args[0]}.starts_with(${args[1]})",
         ".." => "${if p.ty[a] == INT { "bs.text" } else { "bs.time" }}.between(${std.text.join(args, ", ")})",
         "join" => "std.text.join(${args[0]}, ${args[1]})",
         "split" => "bs.text.split(${args[0]}, ${args[1]})",
         "group" | "trim" | "lower" | "upper" => "bs.text.$name(${args[0]})",
         "uuid" => "bs.data.uuid()?",
         "today" if !p.today.is_empty() => p.today.clone(),
+        "date" => "bs.time.day(${std.text.join(args, ", ")})",
         _ => "bs.time.$name(${std.text.join(args, ", ")})",
     }
 }
@@ -391,22 +394,23 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
             let args: Vec<str> = []
             for i in 0..count { args.push(p.unchecked(p.tree.ids[first + i], false)?) }
             if p.builtin(name) {
-                if name == "day" && count == 3 { return "bs.time.of(${std.text.join(args, ", ")})" }
+                if name == "date" && count == 3 { return "bs.time.of(${std.text.join(args, ", ")})" }
                 if count != takes(name) { fail wrong(x.at.a, "`$name` takes ${takes(name)}, and this gives $count") }
-                if name == "day" && p.tree.exps[p.tree.ids[first]].ex is .Lit && written_day(p.literal(p.tree.ids[first])) is .None { fail p.no_day(p.tree.ids[first]) }
+                if name == "date" && p.tree.exps[p.tree.ids[first]].ex is .Lit && written_day(p.literal(p.tree.ids[first])) is .None { fail p.no_day(p.tree.ids[first]) }
                 return match name {
                     "len" | "count" => "bs.text.count(${args[0]})",
                     "fixed" => "bs.text.fixed(bs.text.number(${args[0]}), ${p.tree.text(p.tree.exps[p.tree.ids[first + 1]].at)}u64)",
                     "round" | "floor" | "ceil" => "bs.text.$name(bs.text.number(${args[0]}))",
                     "min" | "max" => "{ let (a_, b_) = (${args[0]}, ${args[1]}); if a_ ${if name == "min" { "<" } else { ">" }} b_ { a_ } else { b_ } }",
                     ".." => "${if p.ty[p.tree.ids[first]] == INT { "bs.text" } else { "bs.time" }}.between(${args[0]}, ${args[1]})",
-                    "has" => "${args[0]}.contains(${args[1]})",
-                    "starts" => "${args[0]}.starts_with(${args[1]})",
+                    "contains" => "${args[0]}.contains(${args[1]})",
+                    "starts_with" => "${args[0]}.starts_with(${args[1]})",
                     "join" => "std.text.join(${args[0]}, ${args[1]})",
                     "split" => "bs.text.split(${args[0]}, ${args[1]})",
                     "first" => "${args[0]}.first()",
-                    "day" if p.tree.exps[p.tree.ids[first]].ex is .Lit => blood_day(p.literal(p.tree.ids[first])),
-                    "now" | "today" | "day" | "days" | "hours" | "minutes" | "seconds" | "format" | "hour" | "minute" | "year" | "month" | "weekday" | "years" | "months" | "add_months" | "month_start" | "month_end" => "bs.time.$name(${std.text.join(args, ", ")})",
+                    "date" if p.tree.exps[p.tree.ids[first]].ex is .Lit => blood_day(p.literal(p.tree.ids[first])),
+                    "date" => "bs.time.day(${std.text.join(args, ", ")})",
+                    "now" | "today" | "days" | "hours" | "minutes" | "seconds" | "format" | "hour" | "minute" | "year" | "month" | "weekday" | "years" | "months" | "add_months" | "month_start" | "month_end" => "bs.time.$name(${std.text.join(args, ", ")})",
                     _ => "bs.text.$name(${args[0]})",
                 }
             }
@@ -414,6 +418,6 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
             if count != p.funcs[f].params.len() { fail wrong(x.at.a, "`$name` takes ${p.funcs[f].params.len()}, and this gives $count") }
             "${if p.funcs[f].path.is_empty() { blood_name(name) } else { p.funcs[f].path.clone() }}(${std.text.join(args, ", ")})${if p.funcs[f].acts() && !p.funcs[f].sure { "?" } else { "" }}"
         }
-        .Reach { .. } | .Make { .. } | .Named { .. } | .Where { .. } | .Each { .. } | .List { .. } | .Gone => fail wrong(x.at.a, "this is not written as Blood from here: put it in a `fn` of this file, and call that"),
+        .Reach { .. } | .Make { .. } | .Named { .. } | .Where { .. } | .Each { .. } | .List { .. } | .Gone | .Typed { .. } => fail wrong(x.at.a, "this is not written as Blood from here: put it in a `fn` of this file, and call that"),
     }
 }

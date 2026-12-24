@@ -4,14 +4,14 @@
 rules hides(reports: int, favorites: int) -> bool {
   when reports < 3               then false because "Fewer than three have said so."
   when favorites > reports * 10  then false because "Many more like it."
-  otherwise true
+  else true
 }
 
 rules may_come_out(due: time?, now: time) -> bool {
   when !due            then true
   when due < now       then false because "is in the past"
   when due > now + 366d then false because "is more than a year away"
-  otherwise true
+  else true
 }
 
 fn unless_empty(x: text?) -> text? = x == "" ? none : x

@@ -15,9 +15,9 @@ app "Conduit" about="A place to share your knowledge" width=1240 height=860 {
 
   dialog "This should not be here" telling {
     text_area "Why?" why rows=3
-  } foot {
+  } footer {
     button "Tell them" primary disabled=(trim(why) == "" || sending) {
-      if slug { send report(slug, why) { telling = false  why = ""  toast "Somebody will look at it" good } }
+      if slug { do report(slug, why) { telling = false  why = ""  toast "Somebody will look at it" good } }
     }
   }
   drawer "What becomes of it" looking_back {
@@ -26,21 +26,21 @@ app "Conduit" about="A place to share your knowledge" width=1240 height=860 {
       row {
         col { text p.title  text format(p.at, "D MMMM YYYY, HH:mm") muted sm }
         space
-        button "Have it back" outline sm disabled=sending { send go_back(looking_back, p.id) { looking_back = none  toast "It is as it was" good } }
+        button "Have it back" outline sm disabled=sending { do go_back(looking_back, p.id) { looking_back = none  toast "It is as it was" good } }
       }
     } else { text "It was never changed." muted } }
-  } foot {
+  } footer {
     button "Change it" outline disabled=!in_hand { do change_it }
     button "Take it off" danger { leaving = looking_back }
-    button "Back to a draft" outline disabled=sending { send withdraw(looking_back) { looking_back = none } }
-    button "Publish it" primary disabled=sending { send publish(looking_back, none) { looking_back = none  toast "It is out" good } }
+    button "Back to a draft" outline disabled=sending { do withdraw(looking_back) { looking_back = none } }
+    button "Publish it" primary disabled=sending { do publish(looking_back, none) { looking_back = none  toast "It is out" good } }
   }
   confirm "Really? All that was said of it goes too." leaving danger ok="Take it off" {
-    send discard(leaving) { looking_back = none  toast "Gone" good }
+    do discard(leaving) { looking_back = none  toast "Gone" good }
   }
 }
 
-load keeping_these = kept(50, 0) where token
+load keeping_these = kept(50, 0) if token
 
 view Kept {
   if !token { SignIn } else { loaded keeping_these {

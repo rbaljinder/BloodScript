@@ -46,7 +46,7 @@ pub fn Flows.write_step(p: Flows, n: u64, r: Flow, stop: str, pad: str) -> str {
     match p.c.word(n) {
         "once" => "${pad}if !bs.route.first(\"${p.space}.${r.name}\", ${p.c.as_text(p.c.exp_slot(n, 0))}, ${p.span(p.c.exp_slot(n, 1)) ?? 0})? { $stop }\n",
         "let" => if p.c.slot(n, 0) is .Name(s) { "${pad}let ${p.c.local(p.c.tree.text(s))} = ${p.c.value(p.c.exp_slot(n, 1), .Kept)}\n" } else { "" },
-        "given" => {
+        "require" => {
             let e = p.c.exp_slot(n, 1)
             if p.c.slot(n, 0) is .Name(s) && !p.c.is_maybe(p.c.ty[e]) { return "${pad}let ${p.c.local(p.c.tree.text(s))} = ${p.c.value(e, .Kept)}\n" }
             if p.c.slot(n, 0) is .Name(s) { return "${pad}let .Some(${p.c.local(p.c.tree.text(s))}) = ${p.c.value(e, .Kept)} else { $stop }\n" }
@@ -62,16 +62,6 @@ pub fn Flows.write_step(p: Flows, n: u64, r: Flow, stop: str, pad: str) -> str {
 pub fn Flows.openings(p: Flows, n: u64, pad: str) -> Vec<Opening> {
     let out: Vec<Opening> = []
     match p.c.word(n) {
-        "choose" => {
-            let .Nodes { first: a, count: c } = p.c.slot(n, 0) else { return out }
-            for k in 0..c {
-                let x = p.c.tree.ids[a + k]
-                let when = p.c.word(x) == "when"
-                let .Nodes { first, count } = p.c.slot(x, if when { 1 } else { 0 }) else { continue }
-                let head = if when { "if ${p.c.when(p.c.exp_slot(x, 0))} {\n" } else if k == 0 { "if true {\n" } else { "{\n" }
-                out.push(Opening { before: "${if k == 0 { pad } else { " else " }}$head", first, count, after: "$pad}${if k + 1 == c { "\n" } else { "" }}" })
-            }
-        }
         "if" => {
             let .Nodes { first, count } = p.c.slot(n, 1) else { return out }
             out.push(Opening { before: "${pad}if ${p.c.when(p.c.exp_slot(n, 0))} {\n", first, count, after: if p.c.slot(n, 2) is .Nodes { "$pad}" } else { "$pad}\n" } })
@@ -155,9 +145,9 @@ pub fn Flows.write(p: Flows, r: Flow, body: str, lost: str) -> str {
     let read = if r.message.is_empty() { "" } else { "    let ${p.c.local(r.message)} = message_.read<${p.c.blood_ty(r.of)}>(\"${p.c.ty_name(r.of)}\")?\n" }
     let out = "\n${p.c.mark(p.c.tree.nodes[r.node].word.a)}pub fn ${r.name}_(message_: bs.route.Message) $needs $FAILS {\n    let out_ = message_.sending()\n$read$body}\n"
     if r.gathers is .Some(g) {
-        let key = if p.c.slot(g, 0) is .Exp(e) { p.c.as_text(e) } else { "\"\"" }
-        let most = p.c.tree.text(p.c.tree.exps[p.c.exp_slot(g, 1)].at)
-        out.push("\n${p.c.mark(p.c.tree.nodes[g].word.a)}pub fn ${r.name}_one_(message_: bs.route.Message) $needs $FAILS {\n    let ${p.c.local(r.one)} = message_.read<${p.c.blood_ty(r.one_of)}>(\"${p.c.ty_name(r.one_of)}\")?\n    bs.route.gather(\"all:${p.space}.${r.name}\", $key, message_, $most, ${p.span(p.c.exp_slot(g, 2)) ?? 0})?\n}\n")
+        let key = if p.c.slot(g, 2) is .Exp(e) { p.c.as_text(e) } else { "\"\"" }
+        let most = p.c.tree.text(p.c.tree.exps[p.c.exp_slot(g, 0)].at)
+        out.push("\n${p.c.mark(p.c.tree.nodes[g].word.a)}pub fn ${r.name}_one_(message_: bs.route.Message) $needs $FAILS {\n    let ${p.c.local(r.one)} = message_.read<${p.c.blood_ty(r.one_of)}>(\"${p.c.ty_name(r.one_of)}\")?\n    bs.route.gather(\"all:${p.space}.${r.name}\", $key, message_, $most, ${p.span(p.c.exp_slot(g, 1)) ?? 0})?\n}\n")
     }
     if r.lost is .Some(x) {
         let at = p.c.mark(x.2)

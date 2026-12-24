@@ -10,11 +10,11 @@ page "/" "Notes" -> Notes notes=notes()
 
 post "/notes" (body: text) {
   to topic "written" with do write(body)
-  go "/"
+  redirect "/"
 }
-post "/notes/{id}/done" (id: int) {
+post "/notes/{id: int}/done" {
   do finish(id)
-  go "/"
+  redirect "/"
 }
 
 // The same for other programs, as JSON.

@@ -9,7 +9,7 @@ flow inbox from files "inbox" as order: Incoming
   -> to queue "incoming" source="files"
 
 flow incoming from queue "incoming" as order: Incoming retry 3 after 1s
-  -> given order.total > 0
+  -> require order.total > 0
   -> let by = carrier(Parcel { country = order.country  total = order.total })
   -> let known = customer(order.email)
   -> let who = known ? known.id : do register(order.name, order.email)
@@ -17,10 +17,10 @@ flow incoming from queue "incoming" as order: Incoming retry 3 after 1s
   -> log "order {id} from {header("source") ?? "the api"}, by {by}"
   -> each line in order.lines { to queue "stock" with line }
   -> to files "outbox/{by}" with id
-  failed -> to files "dead"
+  catch -> to files "dead"
 
 flow stock from queue "stock" as line: Item
-  -> choose { when stock(line.sku) { } otherwise { do stocked(line.sku) } }
+  -> if stock(line.sku) { } else { do stocked(line.sku) }
   -> do take(line.sku, line.count)
 
 // Each of these has every payment for itself.

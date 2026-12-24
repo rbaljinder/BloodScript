@@ -1,34 +1,34 @@
 // Who has which book, since when, and until when.
-table Book { title: text unique  added: day = today() }
+table Book { title: text unique  added: date = today() }
 
 table Loan {
   book: Book
   who: text
   out: time = now()
-  due: day = today() + 21d
+  due: date = today() + 21d
   back: time?
 }
 
 // What was reminded of, with the times as they came by the queue.
-table Note { loan: int  due: day  sent: time  seen: time = now() }
+table Note { loan: int  due: date  sent: time  seen: time = now() }
 
-type Shown { id: int  who: text  out: time  due: day  back: time?  warn: day  until: time  on: day  long: int  book: Titled }
-type Titled { title: text  added: day }
+type Shown { id: int  who: text  out: time  due: date  back: time?  warn: date  until: time  on: date  long: int  book: Titled }
+type Titled { title: text  added: date }
 
 change buy(name: text) -> int { add Book { title = $name } }
-change lend(book: int, who: text, until: day?) -> int { add Loan { book  who  due = $until ?? today() + 21d } }
-change lend_since(book: int, who: text, at: time, until: day) -> int { add Loan { book  who  out = at  due = until } }
-change renew(loan: int, most: day) -> bool { update Loan { due = due + 7d } where id == $loan && !back && due + 7d <= $most }
+change lend(book: int, who: text, until: date?) -> int { add Loan { book  who  due = $until ?? today() + 21d } }
+change lend_since(book: int, who: text, at: time, until: date) -> int { add Loan { book  who  out = at  due = until } }
+change renew(loan: int, most: date) -> bool { update Loan { due = due + 7d } where id == $loan && !back && due + 7d <= $most }
 change give_back(loan: int, at: time?) -> bool { update Loan { back = $at ?? now() } where id == $loan && !back }
-change noted(for_loan: int, by: day, at: time) { add Note { loan = $for_loan  due = $by  sent = $at } }
+change noted(for_loan: int, by: date, at: time) { add Note { loan = $for_loan  due = $by  sent = $at } }
 
-query card(which: int) -> Shown? { from Loan  where id == $which  let warn = due - 3d  let until = out + 36h  let on = day(out)  let long = days(day(out), due) }
-query late(at: day) -> [Loan] { from Loan  where !back && due < $at  sort due  sort out down }
-query lent(from: time?, on: day?) -> [Loan] { from Loan  where out >= $from if $from  where day(out) == $on if $on  sort out down }
-query recent() -> int { from Loan  where out > now() - 1h  count }
-query short(most: int) -> [Loan] { from Loan  where days(day(out), due) <= $most  sort days(day(out), due) }
+query card(which: int) -> Shown? { from Loan  where id == $which  let warn = due - 3d  let until = out + 36h  let on = date(out)  let long = days(date(out), due) }
+query late(at: date) -> [Loan] { from Loan  where !back && due < $at  sort due  sort out desc }
+query lent(from: time?, on: date?) -> [Loan] { from Loan  where out >= $from if $from  where date(out) == $on if $on  sort out desc }
+query recent() -> int { from Loan  where out > now() - 1h  count() }
+query short(most: int) -> [Loan] { from Loan  where days(date(out), due) <= $most  sort days(date(out), due) }
 type Gone { id: int  h: int  m: int  s: int  back: int }
 query gone(until: time) -> [Gone] { from Loan  let h = hours(out, $until)  let m = minutes(out, $until)  let s = seconds(out, $until)  let back = minutes($until, out) }
-query last() -> time? { from Loan  max out }
-query first_due(after: day) -> day? { from Loan  where due > $after  min due }
+query last() -> time? { from Loan  max(out) }
+query first_due(after: date) -> date? { from Loan  where due > $after  min(due) }
 query notes() -> [Note] { from Note  sort seen }

@@ -22,7 +22,9 @@ fn tells(x: bs.code.Brought, path: str) -> str {
             let .Name(b) = c.slot(s, 0) else { continue }
             let .Some(at) = written(c, c.exp_slot(s, 1), true) else { continue }
             by = c.tree.text(b)
-            let .Some(takes) = t.takes(mut c, s) else { continue }
+            let e = c.exp_slot(s, 1)
+            let told = in_path(mut c, e)
+            let .Some(takes) = t.takes(mut c, s, told) else { continue }
             under = if c.slot(s, 3) is .Name(x) { " in ${c.tree.text(x)}" } else { "" }
             line = "answers $by \"$at\" ($takes)"
         }
@@ -37,10 +39,25 @@ fn tells(x: bs.code.Brought, path: str) -> str {
     "${t.types}$out"
 }
 
-/// What is asked for with a request. Nothing when some of it is what only a form of a page sends.
-fn Told.takes(mut t: Told, mut c: bs.code.Code, s: u64) -> Option<str> {
-    let .Params { first, count } = c.slot(s, 2) else { return .Some("") }
+/// What stands in the address itself, `id: int`.
+fn in_path(mut c: bs.code.Code, e: u64) -> Vec<str> {
+    let .Say { first, count } = c.tree.exps[e].ex else { return [] }
     let out: Vec<str> = []
+    for i in 0..count {
+        let x = c.tree.ids[first + i]
+        match c.tree.exps[x].ex {
+            .Name => out.push("${c.tree.text(c.tree.exps[x].at)}: text"),
+            .Typed { name, of } => out.push("${c.tree.text(name)}: ${if (try c.type_of(of)) is .Ok(t) { c.ty_name(t) } else { "text" }}"),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// What is asked for with a request, `path` first. Nothing when some of it is what only a form of a page sends.
+fn Told.takes(mut t: Told, mut c: bs.code.Code, s: u64, path: Vec<str>) -> Option<str> {
+    let out = path.clone()
+    let .Params { first, count } = c.slot(s, 2) else { return .Some(std.text.join(out, ", ")) }
     for k in 0..count {
         let p = c.tree.params[first + k]
         let .Ok(ty) = try c.type_of(p.of) else { return .None }

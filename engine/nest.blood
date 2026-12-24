@@ -1,0 +1,196 @@
+/// Statements that stand in one of their own kind, `api "/shops" { api "/{id: int}" { … } }`, and that start from what is said
+/// once for several, `api "/shops" extends open { … }`.
+///
+/// A language says which with `nest api = at held [base]`. What is named there is joined, the outer one's first: the address, and
+/// what is required. Whatever else one does not say is as the one around it has it. Each is written out as a statement that
+/// stands by itself, before anything reads what it means, so whoever writes a language has only that to know.
+namespace bs
+
+/// `top` is the word where a source starts, `inner` the same in its block, which is the slot `body`. `joined` are slots, and `base`
+/// the one that names what this starts from, a statement of the word of that name.
+pub struct Nest { top: u64, inner: u64, body: u64, joined: Vec<u64>, base: Option<u64> = .None }
+
+/// A statement that is all or part of what another one is. One from another file is told of at `place`.
+struct Level { tree: Tree, node: u64, place: Option<u64> = .None }
+
+/// `nest api = at held [base]`
+fn Language.nest(mut lang: Language, said: Vec<str>, at: u64) fails { Problem } {
+    let .Some(top) = lang.rule(lang.start, said[1]) else { fail Problem { at, say: "`nest` is of a word that a source starts with, and `${said[1]}` is none" } }
+    let rule = lang.rules[top]
+    let .Some(body) = rule.slots.find_index({ s => s.kind is .Nodes(_) && !s.run }) else { fail Problem { at, say: "`${rule.word}` has no block for another to stand in" } }
+    let .Nodes(group) = rule.slots[body].kind else { return }
+    let one = Nest { top, inner: lang.rules.len(), body, joined: [] }
+    let based = false
+    for x in said[3..said.len()] {
+        if x == "[" || x == "]" {
+            based = x == "["
+            continue
+        }
+        let .Some(s) = rule.slots.find_index({ s => s.name == x }) else { fail Problem { at, say: "`${rule.word}` has no slot `$x`${near(x, [s.name.clone() for s in rule.slots])}" } }
+        if based {
+            if lang.rule(lang.start, x).is_none() { fail Problem { at, say: "`$x` is no word that a source starts with" } }
+            one.base = .Some(s)
+        } else { one.joined.push(s) }
+    }
+    lang.rules.push(Rule { group: group.clone(), word: rule.word.clone(), doc: rule.doc.clone(), parts: rule.parts.clone(), slots: [SlotRule { name: s.name.clone(), kind: s.kind.clone(), optional: s.optional, chain: s.chain, run: s.run } for s in rule.slots] })
+    lang.nests.push(move one)
+}
+
+/// The source with each statement standing by itself. Nothing where each does already. `others` are the files that are
+/// imported, and where: what one starts from may be there.
+pub fn Language.flat(lang: Language, t: Tree, others: Vec<(Tree, u64)>) -> Option<Written> fails { Problem } {
+    if lang.nests.is_empty() { return .None }
+    let bases: Vec<u64> = []
+    for x in lang.nests { if x.base is .Some(s) && lang.rule(lang.start, lang.rules[x.top].slots[s].name) is .Some(r) { bases.push(r) } }
+    let any = false
+    for n in t.nodes { if lang.nests.any({ x => x.inner == n.rule || x.base is .Some(s) && x.top == n.rule && !(t.slots[n.first + s] is .Missing) }) || bases.contains(n.rule) { any = true } }
+    if !any { return .None }
+    let w = Written { kind: lang.name.clone(), text: "", from: [] }
+    for i in 0..t.top.len() {
+        let n = t.nodes[t.top[i]]
+        let end = if i + 1 < t.top.len() { t.nodes[t.top[i + 1]].word.a } else { t.src.len() }
+        if bases.contains(n.rule) { continue }
+        match lang.nests.find({ x => x.top == n.rule }) {
+            .Some(x) => lang.stand(x, t, t.top[i], [], others, mut w)?,
+            .None => w.keep(t, n.word.a, end),
+        }
+        w.add("\n", n.word.a, 0)
+    }
+    .Some(w)
+}
+
+/// Writes one, and those in it after what stood before them there.
+fn Language.stand(lang: Language, x: Nest, t: Tree, id: u64, around: Vec<Level>, others: Vec<(Tree, u64)>, mut w: Written) fails { Problem } {
+    let levels = around.clone()
+    let node = t.nodes[id]
+    if x.base is .Some(s) && t.slots[node.first + s] is .Name(name) { levels.push(lang.base_of(lang.rules[x.top].slots[s].name, t, name, others)?) }
+    levels.push(Level { tree: t.clone(), node: id })
+    let .Nodes { first, count } = t.slots[node.first + x.body] else { return }
+    let open = false
+    for i in 0..count {
+        let n = t.ids[first + i]
+        if t.nodes[n].rule == x.inner {
+            if open { w.add(" }\n", t.nodes[n].word.a, 0) }
+            open = false
+            lang.stand(x, t, n, levels, others, mut w)?
+            w.add("\n", t.nodes[n].word.a, 0)
+            continue
+        }
+        if !open { lang.head(x, levels, mut w)? }
+        open = true
+        // What stands at the start of a line is taken for the start of another statement.
+        w.add("  ", t.nodes[n].word.a, 0)
+        w.keep(t, t.nodes[n].word.a, t.nodes[n].end)
+        w.add("\n", t.nodes[n].word.a, 0)
+    }
+    if open { w.add(" }", node.word.a, 0) }
+}
+
+fn Language.base_of(lang: Language, word: str, t: Tree, name: Span, others: Vec<(Tree, u64)>) -> Level fails { Problem } {
+    let known: Vec<str> = []
+    for k in 0..others.len() + 1 {
+        let from = if k == 0 { t.clone() } else { others[k - 1].0.clone() }
+        for n in from.top {
+            if lang.rules[from.nodes[n].rule].word != word || lang.rules[from.nodes[n].rule].group != lang.start { continue }
+            let .Name(s) = from.slots[from.nodes[n].first] else { continue }
+            if from.text(s) == t.text(name) { return Level { tree: from, node: n, place: if k == 0 { .None } else { .Some(name.a) } } }
+            known.push(from.text(s).clone())
+        }
+    }
+    fail Problem { at: name.a, say: "there is no `$word ${t.text(name)}` here or in a file this one imports${near(t.text(name), known)}" }
+}
+
+/// All of a statement up to its block, as `levels` have it together, the innermost last.
+fn Language.head(lang: Language, x: Nest, levels: Vec<Level>, mut w: Written) fails { Problem } {
+    let rule = lang.rules[x.top]
+    let last = levels[levels.len() - 1].clone()
+    let at = last.tree.nodes[last.node].word
+    w.keep(last.tree, at.a, at.b)
+    // Which optional runs are said at all, by the first slot in each.
+    let i: u64 = 0
+    while i < rule.parts.len() {
+        match rule.parts[i] {
+            .Open(after) => {
+                let some = false
+                for j in i..after { if rule.parts[j] is .Slot(s) && x.base != .Some(s) && lang.level(rule.slots[s].name, levels).is_some() { some = true } }
+                if !some {
+                    i = after
+                    continue
+                }
+            }
+            .Close => {}
+            .Literal(mark) => w.add(" $mark", at.a, 0),
+            .Slot(s) => {
+                let slot = rule.slots[s].name.clone()
+                if s == x.body {
+                    w.add(" {\n", at.a, 0)
+                } else if rule.slots[s].kind is .Nodes(_) {
+                    for l in levels {
+                        if lang.slot_said(slot, l) is .Nodes { first, count } { for k in 0..count {
+                            w.add(" ", at.a, 0)
+                            let n = l.tree.nodes[l.tree.ids[first + k]]
+                            if l.place is .Some(p) { w.add(l.tree.src[n.word.a..n.end].clone(), p, 0) } else { w.keep(l.tree, n.word.a, n.end) }
+                        } }
+                    }
+                } else if x.joined.contains(s) {
+                    w.add(" \"", at.a, 0)
+                    let starts = ""
+                    for l in levels {
+                        let .Exp(e) = lang.slot_said(slot, l) else { continue }
+                        if !(l.tree.exps[e].ex is .Lit | .Say { .. }) { fail Problem { at: l.place ?? l.tree.exps[e].at.a, say: "the `$slot` of a `${rule.word}` is written out as a text, since what stands in it goes after that" } }
+                        // Each goes after the last, so each starts as the first does: `"/shops"` and then `"/desk"`.
+                        let from = l.tree.exps[e].at.a + if l.tree.exps[e].ex is .Say { .. } && l.tree.src.byte(l.tree.exps[e].at.a) == '"' { 1u64 } else { 0u64 }
+                        if from < l.tree.src.len() && l.tree.src.byte(from) != '"' {
+                            let c = l.tree.src[from..from + 1].clone()
+                            if !starts.is_empty() && starts != c { fail Problem { at: l.place ?? l.tree.exps[e].at.a, say: "this goes after the `$slot` around it, so it starts as that does, with `$starts`" } }
+                            starts = c
+                        }
+                        let part = Written { kind: "", text: "", from: [] }
+                        l.tree.write_quoted(e, 0, mut part)
+                        w.put_in(part, l.place)
+                    }
+                    w.add("\"", at.a, 0)
+                } else if lang.level(slot, levels) is .Some(k) {
+                    let l = levels[k].clone()
+                    w.add(" ", at.a, 0)
+                    match lang.slot_said(slot, l) {
+                        .Exp(e) => {
+                            let part = Written { kind: "", text: "", from: [] }
+                            l.tree.write_exp(e, 0, mut part)
+                            w.put_in(part, l.place)
+                        }
+                        .Name(n) => if l.place is .Some(p) { w.add(l.tree.text(n), p, 0) } else { w.keep(l.tree, n.a, n.b) },
+                        .Set => w.add(slot, at.a, 0),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        i += 1
+    }
+}
+
+/// What a statement has for the slot of this name.
+fn Language.slot_said(lang: Language, name: str, l: Level) -> Value {
+    let n = l.tree.nodes[l.node]
+    let .Some(s) = lang.rules[n.rule].slots.find_index({ x => x.name == name }) else { return .Missing }
+    l.tree.slots[n.first + s]
+}
+
+/// The innermost that says anything for it.
+fn Language.level(lang: Language, name: str, levels: Vec<Level>) -> Option<u64> {
+    let out: Option<u64> = .None
+    for k in 0..levels.len() { if !(lang.slot_said(name, levels[k]) is .Missing | .Nodes { count: 0, .. }) { out = .Some(k) } }
+    out
+}
+
+/// Adds what was written by itself. What is of another file is all at `place`.
+fn Written.put_in(mut w: Written, part: Written, place: Option<u64>) {
+    if place is .Some(p) {
+        w.add(part.text, p, 0)
+        return
+    }
+    let at = w.text.len()
+    for x in part.from { w.from.push(From { at: at + x.at, src: x.src, exact: x.exact, by: x.by }) }
+    w.text.push(part.text)
+}

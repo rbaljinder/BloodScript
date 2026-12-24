@@ -62,8 +62,9 @@ fn Served.serve(mut s: Served) fails { bs.Problem } {
     let .Some(k) = s.p.piece(RESOURCE, name) else { fail bs.code.wrong(of.a, "there is no resource `$name`${bs.near(name, [x.name.clone() for x in s.p.pieces if x.role == RESOURCE])}: import the file that has it") }
     s.at = of.a
     let e = s.p.exp_slot(s.node, 1)
-    if !(s.p.tree.exps[e].ex is .Lit) || !s.p.literal(e).starts_with("/") || s.p.literal(e).ends_with("/") { fail bs.code.wrong(s.p.tree.exps[e].at.a, "a resource is served under an address such as \"/customers\"") }
-    s.path = s.p.literal(e)
+    let said = s.p.tree.text(s.p.tree.exps[e].at).replace("\"", "")
+    if !(s.p.tree.exps[e].ex is .Lit | .Say { .. }) || !said.starts_with("/") || said.ends_with("/") { fail bs.code.wrong(s.p.tree.exps[e].at.a, "a resource is served under an address such as \"/customers\"") }
+    s.path = said
 
     let calls: Vec<(str, u64)> = []
     for m in s.p.pieces[k].marks {
@@ -71,7 +72,7 @@ fn Served.serve(mut s: Served) fails { bs.Problem } {
         let .Some(f) = s.p.func(m[gap + 1..m.len()].clone()) else { continue }
         calls.push((m[0..gap].clone(), f))
     }
-    if s.p.slot(s.node, 3) is .Attrs { first, count } {
+    if s.p.slot(s.node, 4) is .Attrs { first, count } {
         for i in 0..count {
             let a = s.p.tree.attrs[first + i]
             let word = s.p.tree.text(a.name)
@@ -99,7 +100,7 @@ fn Served.serve(mut s: Served) fails { bs.Problem } {
         let whole = !listed && word == "read" && !about && s.p.tys[s.p.funcs[f].result] is .List(x) && s.p.tys[x] is .Record(_)
         if whole { listed = true }
         let own = whole || s.one == .Some(f) || word == "add" || word == "change" || word == "delete"
-        let at = "${s.path}${if about { "/{${s.key}}" } else { "" }}${if own { "" } else { "/${s.p.funcs[f].name.replace("_", "-")}" }}"
+        let at = "${s.path}${if about { "/{${s.key}: ${s.p.ty_name(param_of(s.p, s.one ?? f, s.key))}}" } else { "" }}${if own { "" } else { "/${s.p.funcs[f].name.replace("_", "-")}" }}"
         let by = match word {
             "read" => "get",
             "change" => "patch",
@@ -179,7 +180,7 @@ fn Served.call(mut s: Served, f: u64) {
 }
 
 fn Served.route(mut s: Served, name: str, word: str, f: u64, by: str, at: str, about: bool) {
-    let asks: Vec<str> = ["${x.name}: ${s.p.ty_name(x.ty)}${started(x)}" for x in s.p.funcs[f].params if !s.gives(x.name)]
+    let asks: Vec<str> = ["${x.name}: ${s.p.ty_name(x.ty)}${started(x)}" for x in s.p.funcs[f].params if !s.gives(x.name) && !(about && x.name == s.key)]
     s.say("route served_${name}_${s.p.funcs[f].name}${s.node} { from $by \"$at\" ")
     if !asks.is_empty() { s.say("(${std.text.join(asks, ", ")}) ") }
     if s.p.slot(s.node, 2) is .Exp(w) {
@@ -187,10 +188,17 @@ fn Served.route(mut s: Served, name: str, word: str, f: u64, by: str, at: str, a
         s.p.tree.write_exp(w, 0, mut s.out)
         s.say(" ")
     }
+    if s.p.slot(s.node, 3) is .Nodes { first, count } {
+        for i in 0..count {
+            let n = s.p.tree.ids[first + i]
+            s.out.keep(s.p.tree, s.p.tree.nodes[n].word.a, s.p.tree.nodes[n].end)
+            s.say(" ")
+        }
+    }
     let quiet = s.p.funcs[f].quiet
     let one = s.one ?? f
     if about && one != f {
-        s.say("given ")
+        s.say("require ")
         s.call(one)
         s.say(" ")
     }

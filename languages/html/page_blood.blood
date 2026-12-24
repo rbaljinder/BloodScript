@@ -1,4 +1,4 @@
-/// Writes a checked page as Blood: one `pub fn` per component, so a Blood
+/// Writes a checked page as Blood: one `pub fn` per view, so a Blood
 /// program calls them as it calls anything else, and the exports a host reaches the compiled module by.
 namespace bs.html
 
@@ -257,7 +257,7 @@ fn Page.draw(p: Page, mut d: Draw, n: u64) {
         p.draw_each(mut d, n)
     } else {
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
-        if bs.code.big(tag) { p.draw_component(mut d, n, tag) } else { p.draw_element(mut d, n, tag) }
+        if bs.code.big(tag) { p.draw_view(mut d, n, tag) } else { p.draw_element(mut d, n, tag) }
     }
 }
 
@@ -312,8 +312,8 @@ fn Page.draw_each(p: Page, mut d: Draw, n: u64) {
     }
 }
 
-fn Page.draw_component(p: Page, mut d: Draw, n: u64, tag: str) {
-    let .Some(c) = p.c.piece(COMPONENT, tag) else { return }
+fn Page.draw_view(p: Page, mut d: Draw, n: u64, tag: str) {
+    let .Some(c) = p.c.piece(VIEW, tag) else { return }
     let args = "mut o_"
     for x in p.c.pieces[c].params {
         if p.c.unseen(x.ty) { continue }
@@ -498,7 +498,7 @@ fn Page.blood_doors(p: Page, mut out: str) {
         out.push("\npriv fn call_(which: u32, args: [u8]) -> str fails { std.json.Bad } {\n$calls    \"null\"\n}\n")
         out.push("\n@export(\"bs_call\")\npub fn bs_call(which: u32, args: [u8], mut out: [u8]) -> i64 {\n    let made = try { call_(which, args)? } catch { std.json.Bad { at, .. } => return -1 - at.to_i64() }\n    let _ = std.slice.copy_bytes(mut out, made)\n    made.len().to_i64()\n}\n")
     }
-    out.push("\n/// `page COMPONENT < props.json`\npub fn main() -> u8 {\n    provide { std.sys.Host } {\n        let names: Vec<str> = [")
+    out.push("\n/// `page VIEW < props.json`\npub fn main() -> u8 {\n    provide { std.sys.Host } {\n        let names: Vec<str> = [")
     for i in 0..own.len() { out.push("${if i > 0 { ", " } else { "" }}\"${own[i]}\"") }
     out.push("]\n        let args = std.os.args()\n        let .Some(which) = names.find_index({ n => args.len() > 0 && n == args[0] }) else {\n            std.sys.Stdio.eprintln(\"which component? $${std.text.join(names, \", \")}\")\n            return 2\n        }\n        let props = std.bytes.Bytes.new()\n        try {\n            while std.sys.Stdio.read_in(mut props)? > 0 {}\n            std.sys.Stdio.write_out(draw_(which.to_u32(), props.view_of())?.view_of())?\n            0\n        } catch {\n            std.sys.IoError { .. } => 1,\n            std.json.Bad { at, .. } => {\n                std.sys.Stdio.eprintln(\"the props are not what this component takes, at byte $$at\")\n                1\n            }\n        }\n    }\n}\n")
 }

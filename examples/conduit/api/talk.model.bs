@@ -20,8 +20,8 @@ query remarks(article: int, me: int?) -> [Remark] {
   from Comment
   where article.id == $article
   let author.following = count(author.followers where who.id == $me) > 0
-  sort createdAt down
-  sort id down
+  sort createdAt desc
+  sort id desc
 }
 query remark(id: int, me: int?) -> Remark? {
   from Comment
@@ -33,7 +33,7 @@ query comment(id: int, article: int) -> Comment? { from Comment  where id == $id
 // The same with what was answered under each.
 type Thread { id: int  createdAt: time  body: text  author: Byline  replies: [Reply] }
 type Reply { id: int  createdAt: time  body: text  author: Byline }
-query threads(article: int) -> [Thread] { from Comment  where article.id == $article && to == none  sort createdAt down  sort id down }
+query threads(article: int) -> [Thread] { from Comment  where article.id == $article && to == none  sort createdAt desc  sort id desc }
 
 change say(article: int, author: int, body: text, to: int?) -> int { add Comment { article  author  body  to } }
 change unsay(id: int) { delete Comment where id == $id }
@@ -42,8 +42,8 @@ change unsay(id: int) { delete Comment where id == $id }
 
 type News { id: int  kind: Happened  at: time  seen: bool  from: Byline  article: Titled? }
 type Titled { slug: text  title: text }
-query notices(who: int) -> [News] { from Notice  where who.id == $who  sort at down  sort id down  limit 100 }
-query unseen(who: int) -> int { from Notice  where who.id == $who && !seen  count }
+query notices(who: int) -> [News] { from Notice  where who.id == $who  sort at desc  sort id desc  limit 100 }
+query unseen(who: int) -> int { from Notice  where who.id == $who && !seen  count() }
 change seen(who: int) { update Notice { seen = true } where who.id == $who && !seen }
 
 change tell(who: int, from: int, kind: Happened, article: int?) { add Notice { who  from  kind  article } }
@@ -73,7 +73,7 @@ type Case { id: int  article: Accused  by: Byline  why: text  at: time }
 type Accused { slug: text  title: text  state: State  author: Byline }
 query cases() -> [Case] { from Report  where outcome == "open"  sort at  limit 200 }
 query case(id: int) -> Report? { from Report  where id == $id && outcome == "open" }
-query reports(article: int) -> int { from Report  where article.id == $article && outcome == "open"  count }
+query reports(article: int) -> int { from Report  where article.id == $article && outcome == "open"  count() }
 
 change report(article: int, by: int, why: text) -> bool { add Report { article  by  why } else stop }
 change hide(article: int) { update Article { state = "hidden" } where id == $article }

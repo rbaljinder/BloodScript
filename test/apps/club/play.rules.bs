@@ -14,5 +14,5 @@ rules gain(ahead: int, draw: bool) -> int {
 rules may_play(rating: int, pool: Pool) -> bool {
   when pool == "B" && rating >= 1800 then false because "Group B is for a rating under 1800, and this one is {rating}."
   when pool == "C" && rating >= 1400 then false because "Group C is for a rating under 1400, and this one is {rating}."
-  otherwise true
+  else true
 }

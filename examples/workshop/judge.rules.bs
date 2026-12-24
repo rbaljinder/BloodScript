@@ -1,8 +1,8 @@
 // Whether it is done today.
 rules urgent(fault: text) -> bool {
-  when has(fault, "brake") then true because "nobody rides home without brakes"
-  when has(fault, "fork") then true because "it can fail while riding"
-  otherwise false
+  when contains(fault, "brake") then true because "nobody rides home without brakes"
+  when contains(fault, "fork") then true because "it can fail while riding"
+  else false
 }
 
 // What is taken off a quote, in cents.

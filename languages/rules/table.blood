@@ -19,7 +19,7 @@ fn table(mut p: bs.code.Code, n: u64, s: bs.Span, scope: Vec<bs.code.Local>, of:
     for i in 0..count {
         let r = p.tree.ids[first + i]
         let at = p.tree.nodes[r].word.a
-        if p.word(r) != "|" { fail bs.code.wrong(at, if p.word(r) == "otherwise" { "for all the rest a table has a row too: `| ${std.text.join(["_ |" for _ in columns], " ")} …`" } else { "these are rows of a table, and this is no row: write all as rows, or all as `when … then …`" }) }
+        if p.word(r) != "|" { fail bs.code.wrong(at, if p.word(r) == "else" { "for all the rest a table has a row too: `| ${std.text.join(["_ |" for _ in columns], " ")} …`" } else { "these are rows of a table, and this is no row: write all as rows, or all as `when … then …`" }) }
         let cells = cells_of(p, r)
         if p.slot(r, 1) is .Missing {
             if i > 0 || cells.any({ c => looks(p, c).is_none() }) { fail bs.code.wrong(at, "this row has no answer: it goes `| … | … | answer`, with no `|` after that") }

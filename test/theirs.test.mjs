@@ -24,17 +24,17 @@ const PARAMS = [[], ['id'], ['which'], ['who'], ['id', 'which'], ['id', 'who'], 
 const named = (kind, of) => `${kind}_${of.join('_') || 'none'}`;
 const given = (of, by = '') => of.map((x) => `${by}${x}`).join(', ');
 const typed = (of, by = '') => of.map((x) => `${by}${x}: int`).join(', ');
-const holds = (of) => of.map((x) => `owner == a_${x}`).join(' && ') || 'owner == 0';
+const holds = (of) => of.map((x) => `owner == $a_${x}`).join(' && ') || 'owner == 0';
 const model = () => {
   const out = ['table Person { email: text  secret: secret }', 'table Kept { owner: int  place: text }', 'type Short { place: text }'];
   out.push(
-    'query person(who: int) -> Person? { from Person  where id == who }',
-    'query by_email(address: text) -> Person? { from Person  where email == address }',
+    'query person(who: int) -> Person? { from Person  where id == $who }',
+    'query by_email(address: text) -> Person? { from Person  where email == $address }',
   );
   for (const of of PARAMS) {
     out.push(`query ${named('m_list', of)}(${typed(of, 'a_')}) -> [Short] { from Kept  where ${holds(of)} }`);
     out.push(`query ${named('m_one', of)}(${typed(of, 'a_')}) -> Kept? { from Kept  where ${holds(of)} }`);
-    out.push(`query ${named('m_sum', of)}(${typed(of, 'a_')}) -> int { from Kept  where ${holds(of)}  count }`);
+    out.push(`query ${named('m_sum', of)}(${typed(of, 'a_')}) -> int { from Kept  where ${holds(of)}  count() }`);
     out.push(
       `change ${named('m_add', of)}(${typed(of, 'a_')}) -> int { add Kept { owner = ${of.map((x) => `a_${x}`).join(' + ') || 0}  place = "" } }`,
     );
@@ -65,16 +65,16 @@ function open(shown) {
   for (const r of routes) {
     const text = r.replace(/\s+/g, ' ');
     if (!/ for me /.test(text)) return `not for me: ${text}`;
-    const calls = [...text.matchAll(/\b(?:given|do|reply) (?:([a-z_]+)\(([^()]*(?:\([^()]*\))?[^()]*)\))/g)].map((m) => [
+    const calls = [...text.matchAll(/\b(?:require|do|reply) (?:([a-z_]+)\(([^()]*(?:\([^()]*\))?[^()]*)\))/g)].map((m) => [
       m[0].split(' ')[0],
       m[1],
       m[2],
     ]);
-    const asked = calls.find((c) => c[0] === 'given' && /\bme\.id\b/.test(c[2]));
+    const asked = calls.find((c) => c[0] === 'require' && /\bme\.id\b/.test(c[2]));
     const key = asked?.[2].split(', ')[0];
     for (const [word, name, args] of calls) {
       if (/\bme\.id\b/.test(args)) continue;
-      if (asked && word !== 'given' && args.split(', ').includes(key)) continue;
+      if (asked && word !== 'require' && args.split(', ').includes(key)) continue;
       return `${name}(${args}) is asked for anybody: ${text}`;
     }
   }
@@ -99,7 +99,7 @@ test('no route of a resource that is served to its owner tells or changes what i
   // One that is open is told of, so that none being told of says something.
   assert.match(open('route served_a { from get "/a" (id: int) for me reply m_one(id) }'), /for anybody/);
   assert.match(
-    open('route served_a { from post "/a/{id}" (id: int, which: int) for me given one(id, me.id) do more(which) reply one(id, me.id) }'),
+    open('route served_a { from post "/a/{id: int}" (which: int) for me require one(id, me.id) do more(which) reply one(id, me.id) }'),
     /for anybody/,
   );
   assert.match(open('route served_a { from get "/a" for anyone reply all(me.id) }'), /not for me/);

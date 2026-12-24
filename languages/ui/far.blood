@@ -1,5 +1,5 @@
 /// What a `.ui.bs` file asks of an API, and what it does with the answers. A window waits for none of it: what is loaded is a
-/// value in the state that is empty until it is there, and what stands after a `send` is done when that is answered.
+/// value in the state that is empty until it is there, and what stands after a `do` is done when that is answered.
 namespace bs.raktui
 
 /// An API, and where it is.
@@ -29,21 +29,21 @@ fn Ui.tells(mut u: Ui) -> Vec<bs.code.Local> {
     out
 }
 
-/// The APIs of the file, and what each is asked, as functions that only a `load` or a `send` calls.
+/// The APIs of the file, and what each is asked, as functions that only a `load` or a `do` calls.
 fn Ui.apis(mut u: Ui, there: Vec<bs.code.Local>) fails { bs.Problem } {
     for n in u.c.tree.top.clone() {
-        if u.c.word(n) != "api" { continue }
+        if u.c.word(n) != "source" { continue }
         let .Name(s) = u.c.slot(n, 0) else { continue }
         let name = u.c.tree.text(s)
         u.c.plain_name(name, s.a)?
-        if u.apis.any({ x => x.name == name }) { fail bs.code.wrong(s.a, "there is already an api `$name`") }
+        if u.apis.any({ x => x.name == name }) { fail bs.code.wrong(s.a, "there is already a source `$name`") }
         let at = u.c.exp_slot(n, 1)
         let from = u.c.tree.exps[at].at.a
         let of = if u.c.slot(n, 2) is .Exp(e) { u.c.literal(e) } else { "" }
         if !(u.c.tree.exps[at].ex is .Lit) {
             // One that is told from outside is in the state from the start, and is no other after.
             let path = u.c.path(at)
-            if u.c.tree.exps[at].ex is .Name | .Field { .. } && bs.code.find(there, path[0..path.find(".") ?? path.len()].clone()).is_none() { fail bs.code.wrong(from, "an api is at one address, written out or a setting of the app: `api $name at \"http://localhost:8080/v1\"`, or `at config.${name}_url`, from a `.config.bs`") }
+            if u.c.tree.exps[at].ex is .Name | .Field { .. } && bs.code.find(there, path[0..path.find(".") ?? path.len()].clone()).is_none() { fail bs.code.wrong(from, "a source is at one address, written out or a setting of the app: `source $name at \"http://localhost:8080/v1\"`, or `at config.${name}_url`, from a `.config.bs`") }
             u.c.check(at, there)?
             if !u.c.is_text(u.c.ty[at]) { fail bs.code.wrong(from, "an address is a `url`, and this is ${u.c.ty_name(u.c.ty[at])}") }
             u.apis.push(Api { name, at: u.c.value(at, .Kept), key: u.c.exp_slot(n, 3), of })
@@ -72,12 +72,12 @@ fn Ui.asked(mut u: Ui, n: u64) fails { bs.Problem } {
     let says = if u.apis[u.apis.len() - 1].of.is_empty() { n } else { u.route_of(n)? }
     let one: u64 = if says == n { 1 } else { 2 }
     if says == n && !(u.c.slot(n, 1) is .Params { .. }) || says == n && reads && !(u.c.slot(n, 2) is .Type(_)) {
-        fail bs.code.wrong(s.a, "say what `$name` is asked${if reads { " and what it answers: `read $name(like: text) -> [Bike] from get \"/bikes\"`" } else { ": `do $name(id: int) from post \"/orders\"`" }}. Of an API of our own its routes say so: `api … of \"api.route.bs\" { … }`")
+        fail bs.code.wrong(s.a, "say what `$name` is asked${if reads { " and what it answers: `read $name(like: text) -> [Bike] from get \"/bikes\"`" } else { ": `do $name(id: int) from post \"/orders\"`" }}. Of an API of our own its routes say so: `source … of \"api.route.bs\" { … }`")
     }
     let params = u.params(says, one)?
     let gives = u.c.slot(says, one + 1) is .Type(_)
     let result = if u.c.slot(says, one + 1) is .Type(t) { u.c.type_of(t)? } else { bs.code.BOOL }
-    // A route with nothing to answer says 404, which of a `send` is one that failed: where it is done there is an answer.
+    // A route with nothing to answer says 404, which of a `do` is one that failed: where it is done there is an answer.
     if !reads && says != n { result = u.c.base(result) }
     if !u.c.stays_in(result).is_empty() { fail bs.code.wrong(s.a, "a secret does not come from outside") }
     let .Name(b) = u.c.slot(n, 3) else { return }
@@ -108,7 +108,7 @@ fn Ui.asked(mut u: Ui, n: u64) fails { bs.Problem } {
     if reads { for i in 0..params.len() {
         if !holes.contains(i) && !is_plain(u.c, params[i].ty) { fail bs.code.wrong(s.a, "`${params[i].name}` goes after a `?`, where there is room for a text, a number or a bool, and it is ${u.c.ty_name(params[i].ty)}") }
     } }
-    u.c.add_func(s, bs.code.Func { name, params, result, effect: if reads { .Reaches } else { .Changes }, caller: if reads { "a `load`" } else { "a `send`" }, written: true, quiet: !gives })?
+    u.c.add_func(s, bs.code.Func { name, params, result, effect: if reads { .Reaches } else { .Changes }, caller: if reads { "a `load`" } else { "a `do`" }, written: true, quiet: !gives })?
     u.asks.push(Asks { func: u.c.funcs.len() - 1, api: u.apis.len() - 1, by, parts, holes, gives, under: if says != n && u.c.slot(says, 5) is .Name(x) { u.c.tree.text(x) } else { "" } })
 }
 
@@ -171,9 +171,9 @@ fn Ui.loaded(mut u: Ui, mut state: Vec<bs.code.Local>, mut cells: Vec<bs.code.Fi
         if u.c.func(name) is .Some(f) && !u.asks.any({ x => x.func == f }) { fail bs.code.wrong(s.a, "`$name` is already a function here: what is loaded goes by another name than what asks for it") }
         let what = u.c.exp_slot(n, 1)
         let at = u.c.tree.exps[what].at
-        let .Some(k) = u.ask_of(what) else { fail bs.code.wrong(at.a, "what is loaded is what an api answers: `load $name = …(…)`, where that is a `read` of an `api`") }
+        let .Some(k) = u.ask_of(what) else { fail bs.code.wrong(at.a, "what is loaded is what a source answers: `load $name = …(…)`, where that is a `read` of a `source`") }
         let f = u.asks[k].func
-        if u.c.funcs[f].effect == .Changes { fail bs.code.wrong(at.a, "`${u.c.funcs[f].name}` changes something, and what is loaded is asked for again and again: `send ${u.c.funcs[f].name}(…)` where it is pressed") }
+        if u.c.funcs[f].effect == .Changes { fail bs.code.wrong(at.a, "`${u.c.funcs[f].name}` changes something, and what is loaded is asked for again and again: `do ${u.c.funcs[f].name}(…)` where it is pressed") }
         let ty = u.c.funcs[f].result
         if !(u.c.tys[ty] is .List(_)) && !u.c.is_maybe(ty) { ty = u.c.intern(.Maybe(ty)) }
         let empty = if u.c.tys[ty] is .List(_) { "[]" } else { ".None" }
@@ -274,11 +274,14 @@ fn Ui.came(u: Ui) -> str {
     out
 }
 
-/// `send buy(bike.id) as order \{ … } failed why \{ … }`.
+/// `do buy(bike.id) as order \{ … } catch why \{ … }`.
 fn Ui.send(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
     let what = u.c.exp_slot(n, 0)
     let at = u.c.tree.exps[what].at
-    let .Some(k) = u.ask_of(what) else { fail bs.code.wrong(at.a, "what is sent is a `do` of an `api`: `send order(…)`") }
+    let .Some(k) = u.ask_of(what) else {
+        if u.c.slot(n, 1) is .Missing && u.c.slot(n, 2) is .Missing && u.c.slot(n, 3) is .Missing { return u.do_(mut out, what, scope, pad)? }
+        fail bs.code.wrong(at.a, "only what a `source` is asked is waited for: `do order(…) as made { … } catch why { … }`, where `do order(…) from post \"/…\"` is of a `source`")
+    }
     let one = u.asks[k].clone()
     let f = u.c.funcs[one.func].clone()
     if f.effect != .Changes { fail bs.code.wrong(at.a, "`${f.name}` is a `read`: it is asked for by a `load`, `load found = ${f.name}(…)`, which stands by itself in the file") }
@@ -290,7 +293,7 @@ fn Ui.send(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     let took = "_"
     if u.c.slot(n, 1) is .Name(s) {
         let name = u.c.tree.text(s)
-        if !one.gives { fail bs.code.wrong(s.a, "`${f.name}` answers with nothing: `send ${f.name}(…) { … }`") }
+        if !one.gives { fail bs.code.wrong(s.a, "`${f.name}` answers with nothing: `do ${f.name}(…) { … }`") }
         took = u.fresh(name, s.a, scope)?
         after.push(bs.code.Local { name, ty: f.result, place: took.clone() })
     }

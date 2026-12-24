@@ -12,16 +12,16 @@ files "public" at "/assets"
 page "/" "Events" (tone: text?) for anyone -> Home events=running(now() - 36500d, tone)
 
 // What is in the address is there for the page, for what is typed and for what is wrong with it.
-form "/events/{id}" "{event.title}" (id: int, name: text, code: text, many: int) for anyone
-  given event = event(id) -> Buy event=event taken=passes(id) {
+form "/events/{id: int}" "{event.title}" (name: text, code: text, many: int) for anyone
+  require event = event(id) -> Buy event=event taken=passes(id) {
   check name: len(trim(name)) > 0 else "Who is it?"
   let added = do join(id, code=code, name=name, many=many)
   check code: added && len(code) > 2 else "A longer one."
   check many: do take(id, many) else "There are not so many left."
-  go "/events/{id}"
+  redirect "/events/{id}"
 }
 
-post "/hire" (name: text, email: text, password: text, staff: bool) for anyone { reply do hire(name, email, secret(password), staff) }
+post "/hire" (name: text, email: text, password: text, staff: bool) for anyone { reply do hire(name, email, hash(password), staff) }
 
 api "/v1" for me.staff {
   post "/events" (title: text, starts: time, minutes: int, left: int, about: text?, tone: text?) -> do plan(title, starts, minutes, left, by=me.id, tone=tone, about=about)
@@ -32,7 +32,7 @@ api "/v1" for me.staff {
   get "/sold" -> sold()
   get "/best" -> best()
   get "/nights" -> nights()
-  get "/price" (cents: int, starts: time, at: time, max: int?) -> price_why(cents, starts, at, max)
+  get "/price" (cents: int, starts: time, at: time, max: int?) -> why(price(cents, starts, at, max))
   post "/admit" (code: text) {
     check code: len(code) > 2 else "That is no code."
     check code: do admit(code, now()) else "Used already."
@@ -44,10 +44,10 @@ api "/v1" for me.staff {
 page "/cafe" "Cafe" (title: text = "All") for anyone -> Frame title=title
 form "/cafe/open" "Open" (name: text) for anyone -> Open {
   check name: len(name) > 2 else "Name it."
-  go "/cafe"
+  redirect "/cafe"
 }
 api "/cafe" for anyone {
-  post "/cafes" (name: text, opened: day) -> do open(name, opened)
+  post "/cafes" (name: text, opened: date) -> do open(name, opened)
   post "/goods" (name: text, left: int = 5, price: number) -> do stock(name, left, price)
   get "/goods" -> goods()
   get "/orders" -> orders()
@@ -63,6 +63,6 @@ api "/cafe" for anyone {
   get "/wholes" -> wholes()
   post "/added" (cafe: Whole, since: time, least: int) -> added(cafe, since, least)
   get "/cafes" -> cafes()
-  get "/whens" (on: day, n: int) -> whens(on, n)
-  get "/when" (id: int, opened: day, on: day, n: int) -> when(id, opened, on, n)
+  get "/whens" (on: date, n: int) -> whens(on, n)
+  get "/when" (id: int, opened: date, on: date, n: int) -> when(id, opened, on, n)
 }

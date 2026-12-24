@@ -9,7 +9,7 @@ state {
   whose: text?
 }
 
-api conduit at config.conduit_url of "../api/conduit.route.bs" key token {
+source conduit at config.conduit_url of "../api/conduit.route.bs" key token {
   do   sign_in  from post "/users/login"
   do   sign_up  from post "/users"
   read account  from get "/me"
@@ -51,4 +51,4 @@ api conduit at config.conduit_url of "../api/conduit.route.bs" key token {
 }
 
 // Who is signed in, once that is known.
-load me = account() where token
+load me = account() if token

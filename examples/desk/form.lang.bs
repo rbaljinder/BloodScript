@@ -17,7 +17,7 @@ write form as model {
   // What a browser sends.
   type ${Name}Sent { $each field in body { $name: $of } }
 
-  query ${name}_all() -> [$Name] { from $Name  sort id down  limit 200 }
+  query ${name}_all() -> [$Name] { from $Name  sort id desc  limit 200 }
 
   change ${name}_save($each field in body with ", " { new_$name: $of }) -> int {
     add $Name { $each field in body { $name = new_$name } }
@@ -25,7 +25,7 @@ write form as model {
 }
 
 write form as page {
-  component ${Name}Form(action: text, typed: fields, wrong: fields) {
+  view ${Name}Form(action: text, typed: fields, wrong: fields) {
     form class="ask" method="post" action=action {
       h2 { = $title }
       $body
@@ -33,7 +33,7 @@ write form as page {
     }
   }
 
-  component ${Name}List(rows: [$Name]) {
+  view ${Name}List(rows: [$Name]) {
     table {
       thead { tr { $each field in body { th { = $label } } } }
       tbody { each row in rows by row.id { tr { $each field in body { td { = row.$name $if of == text? { ?? "" } } } } } }

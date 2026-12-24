@@ -12,8 +12,8 @@ table Bill {
   client: Client
   amount: number
   hours: int?
-  sent: day
-  paid: day?
+  sent: date
+  paid: date?
 }
 
 type Month {
@@ -22,15 +22,15 @@ type Month {
   hours: int
   bills: int
   mean: number
-  first: day
-  last: day
+  first: date
+  last: date
 }
 
 // What came in, by the month it was paid in.
 query takings(year: int) -> [Month] {
   from Bill
   where paid
-  where year(paid) == year
+  where year(paid) == $year
   group month = format(paid, "YYYY-MM")
   let total = sum(amount)
   let hours = sum(hours)
@@ -51,9 +51,9 @@ query owing(least: number) -> [Share] {
   group name = client.name
   let owed = sum(amount)
   let worst = max(hours)
-  where owed >= least
+  where owed >= $least
   where count() < 9
-  sort owed down
+  sort owed desc
   limit 5
 }
 
@@ -61,16 +61,16 @@ type Weekday { weekday: int  size: text  bills: int  open: int  owed: number  lo
 
 query weekdays(big: number) -> [Weekday] {
   from Bill
-  group weekday = weekday(sent), size = amount >= big ? "big" : "small"
+  group weekday = weekday(sent), size = amount >= $big ? "big" : "small"
   let bills = count()
   let open = count(where !paid)
   let owed = sum(amount where !paid)
   let longest = max(hours where paid)
-  sort bills down
+  sort bills desc
   sort weekday
 }
 
-query hours_in() -> int { from Bill  sum hours }
+query hours_in() -> int { from Bill  sum(hours) }
 
 type Small { amount: number }
 type Owner { name: text  bills: [Small] }
@@ -88,7 +88,7 @@ query some(than: number) -> [Some] {
   let bills = count()
   let both = sum(twice)
   sort name
-  sort bills down
+  sort bills desc
 }
 
 type Hours { name: text  hours: int  short: bool  bills: int }
@@ -103,10 +103,10 @@ query hours() -> [Hours] {
 }
 
 query taxed() -> [Client] { where vat }
-query cheap(than: number) -> [Client] { where rate < than }
-query dear(than: number) -> [Client] { where !(rate < than) }
+query cheap(than: number) -> [Client] { where rate < $than }
+query dear(than: number) -> [Client] { where !(rate < $than) }
 query settled() -> [Paid] { from Bill  where paid }
-type Paid { id: int  paid: day }
+type Paid { id: int  paid: date }
 
 // How long a client takes to pay, as the average of those who have.
 type Pays { name: text  took: number?  each: number  worked: number?  all: int }
@@ -119,13 +119,13 @@ query pays() -> [Pays] {
   let all = sum(days(sent, paid) where paid && hours)
   sort name
 }
-query average(least: number) -> number? { from Bill  where amount >= $least  avg amount }
+query average(least: number) -> number? { from Bill  where amount >= $least  avg(amount) }
 type Mean { name: text  mean: number?  large: number? }
 query means() -> [Mean] { from Client  let mean = avg(bills.amount)  let large = avg(bills.hours where amount > 40)  sort name }
 
-query client(code: text) -> Client? { where Client.code == code }
+query client(code: text) -> Client? { where code == $code }
 
 change sign(name: text, rate: number?, vat: bool?) -> int { add Client { name  rate  vat } }
-change bill(client: int, amount: number, hours: int?, sent: day, paid: day?) -> int { add Bill { client  amount  hours  sent  paid } }
-change move(id: int, amount: number, paid: day?) -> bool { update Bill { amount, paid } where Bill.id == id }
-change recode(id: int) -> bool { update Client { code = uuid() } where Client.id == id }
+change bill(client: int, amount: number, hours: int?, sent: date, paid: date?) -> int { add Bill { client  amount  hours  sent  paid } }
+change move(id: int, amount: number, paid: date?) -> bool { update Bill { amount, paid } where id == $id }
+change recode(id: int) -> bool { update Client { code = uuid() } where id == $id }

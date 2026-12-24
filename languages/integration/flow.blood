@@ -5,7 +5,7 @@
 namespace bs.integration
 
 /// The language as the engine is told it.
-pub fn language() -> bs.Dsl { bs.Dsl { name: "flow", words: FLOW, compile: made, always: ["prepare"], runtime: runtimes() } }
+pub fn language() -> bs.Dsl { bs.Dsl { name: "flow", words: FLOW, compile: made, always: ["prepare"], told: " flow ", runtime: runtimes() } }
 
 fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
     try {
@@ -23,23 +23,23 @@ fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Ma
 pub const FLOW: str = """
     // What happens by itself: where it starts, then a step for each arrow. It starts `from` something that arrives, a
     // `queue`, a `topic`, `files` where they are put, a `kafka` topic or an `sqs` queue; or `every` so often. One that
-    // fails is tried again, five times where nothing is said, and when that does not help it goes where `failed` says.
-    top flow = name:name [from by:name at:expr as it:name ":" of:type] [every span:expr] [at hour:expr ":" minute:expr] [retry times:expr after wait:expr] steps:->{step} [failed lost:->{step}]
+    // fails is tried again, five times where nothing is said, and when that does not help it goes where `catch` says.
+    // One that takes something, `flow receipt(order: Order) -> …`, starts nowhere by itself: it is a step of others, here or
+    // in a file that imports this one, `-> do receipt(it)`, and all of it is kept with what they do, or none.
+    top flow = name:name [takes:params] [from by:name at:expr as it:name ":" of:type] [every span:expr] [at hour:expr ":" minute:expr] [retry times:expr after wait:expr] steps:->{step} [catch lost:->{step}]
 
     // Of those that say the same, only the first goes on, for as long as is said: Kafka and SQS may bring one twice.
     step once = by key:expr for long:expr
 
-    // Waits for so many, or for so long after the first, those `by` one key together, and goes on with them all as a list.
-    step gather = [by key:expr] until most:expr or long:expr as all:name
+    // Waits for so many, or for so long after the first, those `by` one key together, and goes on with them all as a list:
+    // `batch 100 or 1d by order.customer_id as orders`.
+    step batch = most:expr or long:expr [by key:expr] as all:name
 
     step let = name:name "=" value:expr
-    // What the rest needs, `given job = card(id)` or `given job.open`: when it is not there, or does not hold, it goes no further.
-    step given = [name:name "="] value:expr
+    // What the rest needs, `require job = card(id)` or `require job.open`: when it is not there, or does not hold, it goes no further.
+    step require = [name:name "="] value:expr
 
     step if = test:expr [body:{step}] [else other:{step}]
-    step choose = cases:{case}
-    case when = test:expr body:->{step}
-    case otherwise = body:->{step}
 
     // For each of a list, all that stands after it: `-> each v in due -> to queue "remind" with v`, or what is in its `{ }`.
     step each = item:name in list:expr [where test:expr] body:->{step}
@@ -54,17 +54,17 @@ pub const FLOW: str = """
     step to = by:name at:expr [with value:expr] [after wait:expr] headers:attrs
 
     // What is written here for words that other ways to pass messages on have.
-    instead filter, where, check, only: "write `given total > 0`: nothing more is done when it does not hold"
+    instead given, filter, where, check, only: "write `require total > 0`: nothing more is done when it does not hold"
     instead split, foreach: "write `each line in order.lines { … }`"
-    instead aggregate, batch, collect: "write `gather until 100 or 1d as all`, as the first step"
+    instead aggregate, gather, collect, window: "write `batch 100 or 1d as all`, as the first step"
     instead dedupe, idempotent, unique: "write `once by payment.reference for 90d`"
     instead delay, wait, sleep: "what is sent may wait: `to queue \\"later\\" after 10m`"
     instead cron, schedule, daily, weekly, monthly: "write `every day at 7:00`, `every monday at 8:30`, `every month at 6:00` or `every 1h`, before the first `->`"
     instead queue, topic, files, http, kafka, sqs, send, publish, emit: "what goes somewhere goes `to` it: `to queue \\"stock\\"`"
     instead call, run, task, set: "what changes something is called with `do`: `do paid(id)`"
-    instead catch, try, error: "write `failed -> …`, last in the flow"
+    instead failed, try, error: "write `catch -> …`, last in the flow"
     instead print, echo, console: "write `log \\"order {id}\\"`"
-    instead switch, match, case: "write `choose { when a { … } otherwise { … } }`"
+    instead switch, match, case, when, choose: "write `if a { … } else if b { … } else { … }`"
     """
 
 /// Where steps stand: some words belong in one place alone.
@@ -78,6 +78,7 @@ fn Flows.read(mut p: Flows) fails { bs.Problem } {
         p.alone(i)?
         let r = p.flows[i].clone()
         let scope = p.start(r)?
+        if r.takes is .Some(all) { for x in p.c.scope_of(all.clone(), p.c.tree.nodes[r.node].word.a)? { scope.push(x.clone()) } }
         p.steps(r.first, r.count, scope, r, .Flow)?
         if r.lost is .Some(x) { p.steps(x.0, x.1, scope, r, .Failed)? }
     }
@@ -85,27 +86,38 @@ fn Flows.read(mut p: Flows) fails { bs.Problem } {
 
 fn Flows.flow(mut p: Flows, n: u64) fails { bs.Problem } {
     let .Name(s) = p.c.slot(n, 0) else { return }
-    let .Nodes { first, count } = p.c.slot(n, 10) else { return }
+    let .Nodes { first, count } = p.c.slot(n, 11) else { return }
     let r = Flow { name: p.named(s)?, node: n, first, count }
-    if p.c.slot(n, 1) is .Name(by) {
+    if p.c.slot(n, 1) is .Params { first: a, count: many } {
+        for x in [(p.c.slot(n, 2) is .Name(_), "`from`"), (p.c.slot(n, 6) is .Exp(_), "`every`"), (p.c.slot(n, 9) is .Exp(_), "`retry`"), (p.c.slot(n, 12) is .Nodes { .. }, "`catch`")] {
+            if x.0 { fail bs.code.wrong(s.a, "`${r.name}(…)` is a step of other flows, which say where it starts and what is done when it fails: ${x.1} is for one of those") }
+        }
+        if count > 0 && p.c.word(p.c.tree.ids[first]) == "batch" { fail bs.code.wrong(p.c.tree.nodes[p.c.tree.ids[first]].word.a, "a `batch` is made where messages arrive, in a flow that says `from`") }
+        let takes = p.c.fields_of(a, many)?
+        r.takes = .Some(takes.clone())
+        p.c.add_func(s, bs.code.Func { name: r.name.clone(), params: takes, result: bs.code.BOOL, effect: .Changes, caller: "a flow or a route", quiet: true, written: true, passes: "mut out_, message_" })?
+        p.flows.push(r)
+        return
+    }
+    if p.c.slot(n, 2) is .Name(by) {
         r.by = p.c.tree.text(by)
-        if p.c.slot(n, 5) is .Exp(e) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "a flow starts from one thing: `from ${r.by}`, or `every` so often") }
+        if p.c.slot(n, 6) is .Exp(e) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "a flow starts from one thing: `from ${r.by}`, or `every` so often") }
         if r.by == "timer" { fail bs.code.wrong(by.a, "what is done from time to time says how often: `flow ${r.name} every 1h`") }
         if !bs.code.listed(SOURCES, r.by) {
             let all = ["$k" for k in SOURCES.trim().split(" ") if k != "timer"]
             fail bs.code.wrong(by.a, "nothing arrives from `${r.by}`${bs.near(r.by, all)}: it is one of ${std.text.join(all, " ")}")
         }
-        p.source(mut r, p.c.exp_slot(n, 2), p.c.slot(n, 3), p.c.slot(n, 4), p.c.tree.nodes[n].word.a)?
-    } else if p.c.slot(n, 5) is .Exp(e) {
+        p.source(mut r, p.c.exp_slot(n, 3), p.c.slot(n, 4), p.c.slot(n, 5), p.c.tree.nodes[n].word.a)?
+    } else if p.c.slot(n, 6) is .Exp(e) {
         r.by = "timer"
-        p.often(mut r, e, p.c.slot(n, 6), p.c.slot(n, 7))?
-    } else { fail bs.code.wrong(s.a, "say where `${r.name}` starts: `from queue \"${r.name}\" as it: ItsType`, or `every 1h`") }
-    if p.c.slot(n, 8) is .Exp(times) && p.c.slot(n, 9) is .Exp(wait) {
+        p.often(mut r, e, p.c.slot(n, 7), p.c.slot(n, 8))?
+    } else { fail bs.code.wrong(s.a, "say where `${r.name}` starts, `from queue \"${r.name}\" as it: ItsType` or `every 1h`; or what it takes, when it is a step of others: `flow ${r.name}(id: int) -> …`") }
+    if p.c.slot(n, 9) is .Exp(times) && p.c.slot(n, 10) is .Exp(wait) {
         r.tries = p.times(times, "how often")?
         r.wait = p.span(wait)?
     }
-    if count > 0 && p.c.word(p.c.tree.ids[first]) == "gather" { p.gathering(mut r, p.c.tree.ids[first])? }
-    if p.c.slot(n, 11) is .Nodes { first: a, count: c } { r.lost = .Some((a, c, p.c.tree.nodes[if c > 0 { p.c.tree.ids[a] } else { n }].word.a)) }
+    if count > 0 && p.c.word(p.c.tree.ids[first]) == "batch" { p.gathering(mut r, p.c.tree.ids[first])? }
+    if p.c.slot(n, 12) is .Nodes { first: a, count: c } { r.lost = .Some((a, c, p.c.tree.nodes[if c > 0 { p.c.tree.ids[a] } else { n }].word.a)) }
     p.flows.push(r)
 }
 
@@ -148,8 +160,8 @@ fn Flows.steps(mut p: Flows, first: u64, count: u64, given: Vec<bs.code.Local>, 
         let n = p.c.tree.ids[first + i]
         let at = p.c.tree.nodes[n].word.a
         let word = p.c.word(n)
-        if word == "gather" {
-            if within != .Flow || i > 0 { fail bs.code.wrong(at, "`gather` is a flow's first step: the rest is done with all of them") }
+        if word == "batch" {
+            if within != .Flow || i > 0 { fail bs.code.wrong(at, "`batch` is a flow's first step: the rest is done with all of them") }
             continue
         }
         if word == "once" {
@@ -169,6 +181,12 @@ fn Flows.steps(mut p: Flows, first: u64, count: u64, given: Vec<bs.code.Local>, 
 fn Flows.blood(p: Flows, space: str, file: str) -> str {
     let out = p.c.opening(space, file)
     for r in p.flows {
+        if r.takes is .Some(all) {
+            let takes: Vec<str> = ["mut out_: bs.route.Sending", "message_: bs.route.Message"]
+            for x in all { takes.push("${p.c.local(x.name)}: ${p.c.blood_ty(x.ty)}") }
+            out.push("\n${p.c.mark(p.c.tree.nodes[r.node].word.a)}pub fn ${bs.code.blood_name(r.name)}(${std.text.join(takes, ", ")}) ${p.needs()} $FAILS {\n${p.write_steps(r.first, r.count, r, "return", "    ")}}\n")
+            continue
+        }
         let body = p.write_steps(r.first, r.count, r, "return", "    ")
         out.push(p.write(r, body, if r.lost is .Some(x) { p.write_steps(x.0, x.1, r, "return", "    ") } else { "" }))
     }
@@ -183,7 +201,7 @@ fn Flows.write_steps(p: Flows, first: u64, count: u64, r: Flow, stop: str, pad: 
     for i in 0..count {
         let n = p.c.tree.ids[first + i]
         let word = p.c.word(n)
-        if word == "gather" { continue }
+        if word == "batch" { continue }
         out.push(p.c.mark(p.c.tree.nodes[n].word.a))
         if !bs.code.listed(NESTED, word) {
             out.push(p.write_step(n, r, stop, pad))

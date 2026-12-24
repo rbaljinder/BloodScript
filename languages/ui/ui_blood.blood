@@ -51,7 +51,7 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     if app is .Some(n) { u.paged(n, state)? }
     for n in u.c.tree.top.clone() {
         if u.c.word(n) == VIEW { u.meet(n, "", state)? }
-        if u.c.word(n) != "on" { continue }
+        if u.c.word(n) != "action" { continue }
         let .Name(s) = u.c.slot(n, 0) else { continue }
         let params = u.params(n, 1)?
         if bs.code.find(state, u.c.tree.text(s)).is_some() { fail bs.code.wrong(s.a, "`${u.c.tree.text(s)}` is already in the `state`") }
@@ -59,7 +59,7 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     }
     for i in 0..u.seen.len() { u.seen[i].blood = u.seen[i].name.clone() }
     for n in u.c.tree.top.clone() {
-        if u.c.word(n) != "on" { continue }
+        if u.c.word(n) != "action" { continue }
         let .Name(s) = u.c.slot(n, 0) else { continue }
         let .Some(f) = u.c.func(u.c.tree.text(s)) else { continue }
         let scope = state.clone()
@@ -455,7 +455,7 @@ fn Ui.each(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     }
     let test_ = ""
     if u.c.slot(n, 2) is .Exp(w) {
-        inner = u.c.which(w, of, name, item, inner)?
+        inner = u.c.which(w, of, name, inner)?
         test_ = u.c.when(w)
     }
     let none = u.c.slot(n, 5) is .Nodes { first, count } && (u.mode != .Items || count == 0 || bs.code.listed(" item part tab each if ", u.c.word(u.c.tree.ids[first])))
@@ -614,7 +614,7 @@ fn Ui.do_(mut u: Ui, mut out: str, e: u64, scope: Vec<bs.code.Local>, pad: str) 
     let .Call { first, count } = u.c.tree.exps[e].ex else { return }
     let name = u.c.tree.text(at)
     let .Some(f) = u.c.func(name) else { return }
-    if u.asks.any({ x => x.func == f }) { fail bs.code.wrong(at.a, "`$name` is answered by `${u.apis[u.asks[u.asks.find_index({ x => x.func == f }) ?? 0].api].name}`, and nobody waits for that: `send $name(…) { … }`, with what is done once it is") }
+    if u.asks.any({ x => x.func == f }) { fail bs.code.wrong(at.a, "`$name` is answered by `${u.apis[u.asks[u.asks.find_index({ x => x.func == f }) ?? 0].api].name}`, and nobody waits for that: `do $name(…) { … }`, with what is done once it is") }
     if !u.c.funcs[f].written || !u.c.funcs[f].path.is_empty() { fail bs.code.wrong(at.a, "`$name` reaches outside of what is drawn, which a window does not wait for yet: what is done here is an `on`") }
     let args = ""
     out.push("${pad}{\n")
@@ -684,8 +684,7 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
                 }
                 out.push("$pad}\n")
             }
-            "do" => u.do_(mut out, u.c.exp_slot(n, 0), scope, pad)?,
-            "send" => u.send(mut out, n, scope, pad)?,
+            "do" => u.send(mut out, n, scope, pad)?,
             "load" => {
                 let .Name(s) = u.c.slot(n, 0) else { continue }
                 let name = u.c.tree.text(s)
@@ -731,7 +730,7 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
                 let (list, r, name) = u.list(n, scope)?
                 let test_ = u.c.exp_slot(n, if u.c.word(n) == "update" { 2 } else { 1 })
                 let row = "$list[i${n}_]"
-                let inner = u.of_each(r, row, scope, [test_], name)?
+                let inner = u.of_each(r, row, scope)
                 u.c.check(test_, inner)?
                 u.c.condition(test_)?
                 if u.c.word(n) == "delete" {
@@ -781,15 +780,10 @@ fn Ui.list(mut u: Ui, n: u64, scope: Vec<bs.code.Local>) -> (str, u64, str) fail
     (x.0.clone(), r, name)
 }
 
-/// The names of each item as they stand after `where`, which nothing else that is asked for there may have.
-fn Ui.of_each(u: Ui, r: u64, row: str, scope: Vec<bs.code.Local>, said: Vec<u64>, list: str) -> Vec<bs.code.Local> fails { bs.Problem } {
-    let out = scope.clone()
-    for f in u.c.records[r].fields {
-        if bs.code.find(scope, f.name).is_some() {
-            for e in said { if u.c.says(e, f.name) { fail bs.code.wrong(u.c.tree.exps[e].at.a, "`${f.name}` is of each in `$list` here, and something else as well: give the other another name") } }
-        }
-        out.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: "$row.${bs.code.blood_name(f.name)}" })
-    }
+/// What is known where a name alone is of each item: what stands around has a `$`.
+fn Ui.of_each(u: Ui, r: u64, row: str, scope: Vec<bs.code.Local>) -> Vec<bs.code.Local> {
+    let out = bs.code.yours(scope)
+    for f in u.c.records[r].fields { out.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: "$row.${bs.code.blood_name(f.name)}" }) }
     out
 }
 
@@ -805,7 +799,12 @@ fn Ui.sets(mut u: Ui, n: u64, i: u64, r: u64, scope: Vec<bs.code.Local>) -> Vec<
         if out.any({ x => x.0 == name }) { fail bs.code.wrong(word.a, "`$name` is given twice") }
         let .Some(f) = u.c.records[r].fields.find({ f => f.name == name }) else { fail bs.code.wrong(word.a, "${u.c.records[r].name} has no `$name`${bs.near(name, known)}") }
         let ty = f.ty
-        let e = if u.c.slot(set, 0) is .Exp(e) { e } else { u.c.made(.Name, word) }
+        let e = if u.c.slot(set, 0) is .Exp(e) { e } else {
+            // A name alone is what goes by it around here, and not the field itself.
+            let same = u.c.made(.Name, word)
+            if bs.code.find(scope, "$$$name") is .Some(k) { u.c.meant.push((same, scope[k].clone())) }
+            same
+        }
         out.push((name, u.becomes(e, ty, scope)?, u.c.blood_ty(ty)))
     }
     out

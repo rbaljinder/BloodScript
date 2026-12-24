@@ -1,0 +1,144 @@
+// What several have in common, said once: an `api` in an `api`, a `base` others extend, fields and columns that are taken from
+// elsewhere, a query that goes on from another, and a flow that is a step of others. `conduit` runs them.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { compiler } from '../bs.mjs';
+import { work } from './fixtures.mjs';
+
+const bs = compiler();
+const dir = work('composed');
+const MODEL = `columns Stamps { made: time = now()  changed: time? }
+table Person { name: text  email: text unique  staff: bool = false  secret: secret }
+table Shop { ...Stamps  owner: Person  name: text  open: bool = true }
+type Short { id: int  name: text }
+type Whole { ...Short  owner: text }
+query person(id: int) -> Person? { from Person  where id == $id }
+query by_email(email: text) -> Person? { from Person  where email == $email }
+query open(like: text?) -> [Short] {
+  from Shop
+  where open
+  where contains(name, $like) if $like
+  sort made desc
+}
+query latest() -> [Short] { from open()  limit 5 }
+query like_it(part: text) -> int { from open($part)  count() }
+query theirs(who: int) -> [Whole] { from open()  where owner.id == $who  let owner = owner.name  sort name }
+query shop(id: int, who: int) -> Whole? { from Shop  where id == $id && owner.id == $who  let owner = owner.name }
+change shut(id: int) -> bool { update Shop { open = false  changed = now() } where id == $id && open }
+`;
+const FLOW = `import "a.model.bs"
+flow tell(who: int, say: text)
+  -> require it = person(who)
+  -> to files "letters/{it.email}" with say
+`;
+const WHO = `import "a.model.bs"
+signin me from person find by_email at "/sign-in" out "/sign-out" then "/v1/shops"
+base ours = "/v1" cors for me
+`;
+const ROUTE = `import "a.model.bs"
+import "who.route.bs"
+import "tell.flow.bs"
+api "/shops" extends ours {
+  get "" -> theirs(me.id)
+  api "/{id: int}" require shop = shop(id, me.id) {
+    get "" -> shop
+    api "/desk" for me.staff {
+      post "/shut" { check id: do shut(shop.id) else "It is shut."  do tell(me.id, "Shut.")  reply true }
+    }
+  }
+}
+`;
+const FILES = { 'a.model.bs': MODEL, 'tell.flow.bs': FLOW, 'who.route.bs': WHO, 'a.route.bs': ROUTE };
+const put = (files) => {
+  for (const [name, text] of Object.entries({ ...FILES, ...files })) writeFileSync(join(dir, name), text);
+};
+const run = (...args) => spawnSync(bs, args, { cwd: dir, encoding: 'utf8' });
+/** The first line of what is said of a file. */
+const said = (file, text) => {
+  put({ [file]: text });
+  return run('check', file).stderr.split('\n')[0];
+};
+
+test('an api in an api has the address, the people and the needs of what it stands in', () => {
+  put({});
+  const all = run('check', ...Object.keys(FILES));
+  assert.equal(all.status, 0, all.stderr);
+  const shown = run('expand', 'a.route.bs').stdout.replace(/\s+/g, ' ');
+  for (const x of [
+    'from get "/v1/shops" for me reply theirs(me.id)',
+    'from get "/v1/shops/{id: int}" for me require shop = shop(id, me.id) reply shop',
+    'from post "/v1/shops/{id: int}/desk/shut" for me.staff require shop = shop(id, me.id) check id: do shut(shop.id)',
+    'cors "/v1/shops/{id: int}/desk"',
+  ])
+    assert.ok(shown.includes(x), `${x}\n${shown}`);
+});
+
+test('and what does not go together is refused where it stands', () => {
+  for (const [from, to, says] of [
+    ['extends ours', 'extends our', /^a\.route\.bs:4:\d+: there is no `base our`.*did you mean ours\?/],
+    ['api "/desk"', 'api "desk"', /^a\.route\.bs:8:\d+: this goes after the `at` around it, so it starts as that does, with `\/`/],
+    ['theirs(me.id)', 'theirs(me.idd)', /^a\.route\.bs:5:\d+: Person has no `idd`; did you mean id\?/],
+    ['shop(id, me.id)', 'shop(idd, me.id)', /^a\.route\.bs:6:\d+: there is no `idd` here; did you mean id\?/],
+    ['"/desk" for me.staff', '"/{id: int}" for me.staff', /^a\.route\.bs:8:\d+: `id` stands in this address already/],
+    ['get "" -> shop\n', 'get "" -> shop\n    get "" -> shop\n', /^a\.route\.bs:8:\d+: /],
+  ]) {
+    assert.ok(ROUTE.includes(from), from);
+    assert.match(said('a.route.bs', ROUTE.replace(from, to)), says, to);
+  }
+});
+
+test('fields and columns are taken from elsewhere, and a query goes on from another as one question', () => {
+  put({});
+  const { stdout, stderr, status } = run('blood', 'a.model.bs');
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /pub struct Whole \{[^}]*id: i64[^}]*name: str[^}]*owner: str/);
+  assert.match(stdout, /bs\.data\.Table \{ name: "shop", cols: .*"made".*"changed".*"owner_id"/);
+  const of = (name) => stdout.slice(stdout.indexOf(`pub fn ${name}(`), stdout.indexOf('\n}\n', stdout.indexOf(`pub fn ${name}(`)));
+  // What is not passed on is not asked, and an order said here stands in place of the one there.
+  assert.doesNotMatch(of('latest'), /instr|LIKE|strpos/i);
+  assert.match(of('latest'), /ORDER BY .*made.* DESC.*LIMIT/s);
+  assert.match(of('theirs'), /ORDER BY .*name/s);
+  assert.doesNotMatch(of('theirs'), /made/);
+  assert.match(of('like_it'), /count\(\*\)/i);
+  assert.doesNotMatch(of('like_it'), /ORDER BY/);
+  for (const [from, to, says] of [
+    ['time = now()', 'time = nowq()', /^a\.model\.bs:1:31: there is no function `nowq`; did you mean now\?/],
+    ['{ ...Stamps ', '{ ...Stamp ', /there are no `columns Stamp`.*did you mean Stamps\?/],
+    ['{ ...Short ', '{ ...Shorts ', /there is no `Shorts`; did you mean Short\?/],
+    ['type Short { id', 'type Short { ...Whole  id', /has itself in it, by way of/],
+    ['from open()  limit 5', 'from opem()  limit 5', /there is no query `opem`; did you mean open\?/],
+    ['from open()  limit 5', 'from latest()  limit 5', /`latest` is asked of itself/],
+    ['from open()  where owner', 'from latest()  where owner', /`latest` has a `limit`, so there is no asking its rows for more/],
+    ['from open($part)', 'from open($part, 1)', /`open` takes 1, and this gives 2/],
+    ['from open($part)', 'from open()', /`like_it` takes `part` and never asks for it/],
+  ]) {
+    assert.ok(MODEL.includes(from), from);
+    assert.match(said('a.model.bs', MODEL.replace(from, to)), says, to);
+  }
+});
+
+test('a flow that takes something is a step of others, and starts nowhere', () => {
+  for (const [text, says] of [
+    [`${FLOW}flow paid from topic "paid" as id: int -> do tell(id, "Paid.")\n`, /^$/],
+    [`${FLOW}flow paid from topic "paid" as id: int -> do tell(id)\n`, /`tell` takes `say`|takes 2/],
+    [`${FLOW}flow paid from topic "paid" as id: int -> tell(id, "Paid.")\n`, /`do tell\(…\)`/],
+    [FLOW.replace('say: text)', 'say: text) from queue "x" as n: int'), /is a step of other flows, which say where it starts/],
+    [`${FLOW}  catch -> log "no"\n`, /is a step of other flows, which say where it starts/],
+    [`${FLOW}flow lost -> log "x"\n`, /say where `lost` starts.*or what it takes/],
+  ])
+    assert.match(said('tell.flow.bs', text), says, text);
+});
+
+test('what is passed in is asked for, as `$name`', () => {
+  const of = (text) => said('b.model.bs', `table A { of: int  n: int }\n${text}\n`);
+  assert.equal(of('query q(of: int) -> [A] { from A  where of == $of }'), '');
+  assert.match(
+    of('query q(id: int) -> [A] { from A  where of == id }'),
+    /^b\.model\.bs:2:7: `q` takes `id` and never asks for it: what is passed in is `\$id`, and `id` alone is a column/,
+  );
+  assert.match(of('change c(n: int) { delete A where of == n }'), /`c` takes `n` and never asks for it/);
+  assert.equal(of('change c(n: int) { add A { of = 1  n } }'), '');
+});

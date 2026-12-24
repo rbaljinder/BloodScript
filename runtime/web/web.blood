@@ -81,7 +81,18 @@ pub fn sent(req: http.Request, correlation: str, move r: http.Response, abroad: 
 pub fn abroad(req: http.Request, all: Vec<str>) -> bool {
     if own(req) { return false }
     let at = std.bytes.to_str(req.path()) ?? ""
-    all.any({ x => at == x || at.starts_with("$x/") })
+    let parts: Vec<str> = ["$x" for x in at.split("/")]
+    for x in all {
+        if at == x || at.starts_with("$x/") { return true }
+        if !x.contains("{") { continue }
+        // What an address has in the place of a name may be anything.
+        let want: Vec<str> = ["$y" for y in x.split("/")]
+        if parts.len() < want.len() { continue }
+        let same = true
+        for i in 0..want.len() { if want[i] != parts[i] && !want[i].starts_with("{") { same = false } }
+        if same { return true }
+    }
+    false
 }
 
 /// Tells a browser what a page of another site may ask here, before it does.
@@ -385,15 +396,15 @@ pub fn is_work(far: str) -> bool { far.starts_with(WORK) }
 
 pub fn work(far: str) -> str needs { std.sys.Random } fails { bs.route.Failed } {
     let h = try { std.json.decode<Hard>(far[WORK.len()..far.len()])? } catch { _ => fail bs.route.Failed { say: "this password cannot be read", again: false } }
-    if h.checks { if matches(h.password, h.secret) { "yes" } else { "no" } } else { secret(h.password)? }
+    if h.checks { if matches(h.password, h.secret) { "yes" } else { "no" } } else { hash(h.password)? }
 }
 
-/// `secret` and `matches` as a route has them. One password twice in a request is one secret.
-pub fn Ask.secret(a: Ask, password: str) -> str needs { std.sys.Random } fails { bs.route.Failed } { a.hard(password, Option<str>.None, false)? }
+/// `hash` and `matches` as a route has them. One password twice in a request is one secret.
+pub fn Ask.hash(a: Ask, password: str) -> str needs { std.sys.Random } fails { bs.route.Failed } { a.hard(password, Option<str>.None, false)? }
 pub fn Ask.matches(a: Ask, password: str, secret: Option<str>) -> bool needs { std.sys.Random } fails { bs.route.Failed } { a.hard(password, secret, true)? == "yes" }
 
 /// A password as it is kept: `$$argon2id$$…`, as other programs write it too.
-pub fn secret(password: str) -> str needs { std.sys.Random } fails { bs.route.Failed } {
+pub fn hash(password: str) -> str needs { std.sys.Random } fails { bs.route.Failed } {
     let salt = random(16)?
     let made = std.crypto.argon2id(std.bytes.of_str(password).view_of(), salt.view_of(), MEMORY, ROUNDS, 1, 32) ?? []
     if made.is_empty() { fail bs.route.Failed { say: "this password cannot be kept" } }

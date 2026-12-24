@@ -55,7 +55,7 @@ pub layer Outside(plan: Plan): std.sys.Clock, http.Client, World needs { http.Cl
 }
 
 /// The app's own machine. When it stops, what was not kept is gone, and nothing answers until it starts again.
-pub layer Machine: sql.Db needs { sql.Db, http.Client, World, bs.http.Keys, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
+pub layer Machine: sql.Db needs { sql.Db, http.Client, World, bank.config.Settings, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
     let open_: std.sync.Atomic<u64> = std.sync.Atomic.new<u64>(0)
 
     fn dialect() -> sql.Dialect { sql.Db.dialect() }
@@ -122,7 +122,7 @@ priv fn stop(open: u64) needs { sql.Db, World } {
 }
 
 /// Before a step. Whether the machine stops right after it.
-priv fn gate(open: u64) -> bool needs { sql.Db, http.Client, World, bs.http.Keys, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } fails { sql.Error } {
+priv fn gate(open: u64) -> bool needs { sql.Db, http.Client, World, bank.config.Settings, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } fails { sql.Error } {
     match World.step() {
         .Dead => fail sql.Error.Connection,
         .Before => {
@@ -140,7 +140,7 @@ priv fn gate(open: u64) -> bool needs { sql.Db, http.Client, World, bs.http.Keys
 }
 
 /// A second worker does all there is to do, the first having had what it holds for too long.
-priv fn another() needs { sql.Db, http.Client, World, bs.http.Keys, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
+priv fn another() needs { sql.Db, http.Client, World, bank.config.Settings, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
     World.pass(61000)
     let _ = (try after.flow.once()).ok()
 }

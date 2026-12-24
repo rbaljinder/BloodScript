@@ -192,7 +192,8 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
   const read = (call) => `resource c of Customer {\n  read customer(id: int) -> Customer? from customer_by(id)\n  ${call}\n}`;
   const one = read('read all() -> [Customer] from search("")');
   const mine = (call) => `resource o of Kept {\n  read order(which: int, who: int) -> Kept? from order_of(which, who)\n  ${call}\n}`;
-  const HELD = 'import "shop.model.bs"\nsignin me from person find by_email at "/in" out "/out" then "/"\napi "/v" for me { serve o at "/o" who=me.id }';
+  const HELD =
+    'import "shop.model.bs"\nsignin me from person find by_email at "/in" out "/out" then "/"\napi "/v" for me { serve o at "/o" who=me.id }';
   const cases = [
     [say(read('read x(id: int) -> Kept? from customer_by(id)')), /^a\.resource\.bs:6:\d+: expected Kept\? here, and this is Customer\?/],
     [say(read('read x(id: int) from remove(id)')), /expected `->` here/],
@@ -217,8 +218,8 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
       /a column has a text, a number or a bool, and `Person\.secret` is secret/,
     ],
     [say(read('read x(id: int) -> int from old "SELECT {idd}"')), /there is no `idd` here; did you mean id\?/],
-    [say(read('read x(id: int) -> Customer? from customer_by(id) keep 1h')), /`keep` is for what an API answers/],
-    [say(read('read x(id: int) -> int from bank.get "/x" keep "soon"')), /how long is written with no quotes/],
+    [say(read('read x(id: int) -> Customer? from customer_by(id) cache 1h')), /`cache` is for what an API answers/],
+    [say(read('read x(id: int) -> int from bank.get "/x" cache "soon"')), /how long is written with no quotes/],
     [say(read('read again(id: int) -> Customer? from again(id)')), /there is no function `again`/],
     [say(one, 'api "/v" { serve c at "/c" }'), /^$/],
     [say(one, 'api "/v" { serve d at "/c" }'), /^f\.route\.bs:2:18: there is no resource `d`; did you mean c\?/],
@@ -229,10 +230,7 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
       say(read('do told(id: int) from bank.post "/x"'), 'api "/v" { serve c at "/c" }'),
       /^f\.route\.bs:2:18: `told` changes what is somebody else's.*send to a `queue`/,
     ],
-    [
-      say(read('do told(id: int) from bank.post "/x"'), 'api "/v" { serve c at "/c"  post "/c/{which}/told" (which: int) { reply 1 } }'),
-      /^$/,
-    ],
+    [say(read('do told(id: int) from bank.post "/x"'), 'api "/v" { serve c at "/c"  post "/c/{which: int}/told" { reply 1 } }'), /^$/],
     [say(read('read person_(id: int) -> int from id')), /a name neither starts nor ends with `_`/],
     [
       say('resource c {\n  delete gone(id: int) from remove(id)\n}', 'api "/v" { serve c at "/c" }'),
@@ -274,8 +272,8 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
   const shown = await run(['expand', 'front.route.bs'], APP);
   assert.match(
     shown,
-    /from patch "\/v1\/orders\/\{id\}" \(id: int, place: text\) for me given order\(id, me\.id\) do move\(id, place\) reply order\(id, me\.id\)/,
+    /from patch "\/v1\/orders\/\{id: int\}" \(place: text\) for me require order\(id, me\.id\) do move\(id, place\) reply order\(id, me\.id\)/,
   );
   assert.match(shown, /from post "\/v1\/orders" \(place: text\) for me reply order\(do begin\(me\.id, place\), me\.id\) status 201/);
-  assert.equal(shown.match(/from post "\/v1\/customers\/\{id\}\/raise"/g).length, 1);
+  assert.equal(shown.match(/from post "\/v1\/customers\/\{id: int\}\/raise"/g).length, 1);
 });

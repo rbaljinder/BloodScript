@@ -3,40 +3,40 @@ type SeasonState = "open" | "playing" | "over"
 type GameState = "to play" | "played" | "not come"
 type Result = "white" | "black" | "draw"
 
-table Person  { email: text unique  name: text  rating: int = 1200  born: day?  runs: bool = false  secret: secret  entries: [Entry] }
-table Season  { name: text unique  starts: day  ends: day  state: SeasonState = "open"  entries: [Entry]  games: [Game] }
+table Person  { email: text unique  name: text  rating: int = 1200  born: date?  runs: bool = false  secret: secret  entries: [Entry] }
+table Season  { name: text unique  starts: date  ends: date  state: SeasonState = "open"  entries: [Entry]  games: [Game] }
 // A game is between two who are in the season, so it points at their entries.
 table Entry   { season: Season  who: Person  pool: Pool  whites: [Game] by white  blacks: [Game] by black  unique season, who }
 table Game {
-  season: Season  pool: Pool  white: Entry  black: Entry  round: int  on: day?
+  season: Season  pool: Pool  white: Entry  black: Entry  round: int  on: date?
   state: GameState = "to play"  result: Result?  moves: int?  code: text = uuid() unique
-  said: day?  shift: int = 0  reason: text = ""
+  said: date?  shift: int = 0  reason: text = ""
   bookings: [Booking]  remarks: [Remark]
 }
-table Booking { game: Game  on: day  from_hour: int  board: int  hours: int }
+table Booking { game: Game  on: date  from_hour: int  board: int  hours: int }
 table Remark  { game: Game  by: Person  at: time = now()  say: text }
 
 type Named    { id: int  name: text  rating: int }
 type Seat     { id: int  who: Named }
 type Standing { id: int  pool: Pool  who: Named  played: int  won: int  drawn: int  lost: int  points: number }
-type Match    { id: int  pool: Pool  round: int  on: day?  state: GameState  result: Result?  moves: int?  white: Seat  black: Seat }
+type Match    { id: int  pool: Pool  round: int  on: date?  state: GameState  result: Result?  moves: int?  white: Seat  black: Seat }
 // With the code and the addresses: for the two who play and for letters, never for the API.
 type Contact  { id: int  name: text  email: text }
 type Side     { who: Contact }
-type Fixture  { id: int  round: int  on: day?  state: GameState  result: Result?  moves: int?  code: text  shift: int  reason: text  white: Side  black: Side }
+type Fixture  { id: int  round: int  on: date?  state: GameState  result: Result?  moves: int?  code: text  shift: int  reason: text  white: Side  black: Side }
 type Said     { id: int  at: time  say: text  by: Contact }
 type Planned  { line: text }
-type MonthSum { month: day  pool: Pool  played: int  draws: int  counted: int  moves: int }
-type Winner   { month: day  name: text  won: int }
+type MonthSum { month: date  pool: Pool  played: int  draws: int  counted: int  moves: int }
+type Winner   { month: date  name: text  won: int }
 
 fn plays(it: Fixture, who: int) -> bool = it.white.who.id == who || it.black.who.id == who
 
 query person(id: int) -> Person? { from Person  where id == $id }
 query by_email(email: text) -> Person? { from Person  where email == $email }
-query how_many() -> int { from Person  count }
-query people(like: text) -> [Named] { from Person  where has(lower(name), lower($like))  sort name  limit 50 }
+query how_many() -> int { from Person  count() }
+query people(like: text) -> [Named] { from Person  where contains(lower(name), lower($like))  sort name  limit 50 }
 query runners() -> [Contact] { from Person  where runs }
-query seasons() -> [Season] { from Season  sort starts down }
+query seasons() -> [Season] { from Season  sort starts desc }
 query season(id: int) -> Season? { from Season  where id == $id }
 query entrants(season: int) -> [Side] { from Entry  where season.id == $season }
 query standings(season: int, pool: Pool?) -> [Standing] {
@@ -49,8 +49,8 @@ query standings(season: int, pool: Pool?) -> [Standing] {
   let lost = played - won - drawn
   let points = won + drawn / 2
   sort pool
-  sort points down
-  sort won down
+  sort points desc
+  sort won desc
 }
 query games(season: int, pool: Pool?) -> [Match] { from Game  where season.id == $season  where pool == $pool if $pool  sort round  sort id }
 query games_of(who: int, season: int) -> [Match] {
@@ -60,21 +60,21 @@ query games_of(who: int, season: int) -> [Match] {
 }
 query match(id: int) -> Match? { from Game  where id == $id }
 query fixture(code: text) -> Fixture? { from Game  where code == $code }
-query mine(who: int) -> [Fixture] { from Game  where white.who.id == $who || black.who.id == $who  sort id down }
-query to_play_on(on: day) -> [Fixture] { from Game  where on == $on && state == "to play" }
-query late(last: day) -> [Fixture] { from Game  where on <= $last && state == "to play" }
-query results_of(said: day) -> [Match] { from Game  where said == $said  sort id }
-query planned(from: day, until: day) -> [Planned] {
+query mine(who: int) -> [Fixture] { from Game  where white.who.id == $who || black.who.id == $who  sort id desc }
+query to_play_on(on: date) -> [Fixture] { from Game  where on == $on && state == "to play" }
+query late(last: date) -> [Fixture] { from Game  where on <= $last && state == "to play" }
+query results_of(said: date) -> [Match] { from Game  where said == $said  sort id }
+query planned(from: date, until: date) -> [Planned] {
   from Game
   where on >= $from && on < $until && state == "to play"
   let line = "{white.who.name} - {black.who.name}"
   sort on
 }
 query remarks(game: int) -> [Said] { from Remark  where game.id == $game  sort at }
-query taken(on: day, board: int, from_hour: int, until: int) -> int {
+query taken(on: date, board: int, from_hour: int, until: int) -> int {
   from Booking
   where on == $on && board == $board && from_hour < $until && from_hour + hours > $from_hour
-  count
+  count()
 }
 query months(year: int) -> [MonthSum] {
   from Game
@@ -94,22 +94,21 @@ query winners(year: int) -> [Winner] {
   sort month
 }
 
-change join_club(email: text, name: text, born: day?, runs: bool, secret: secret) -> int { add Person { email  name  born  runs  secret } }
-change plan(name: text, starts: day, ends: day) -> int { add Season { name  starts  ends } }
+change join_club(email: text, name: text, born: date?, runs: bool, secret: secret) -> int { add Person { email  name  born  runs  secret } }
+change plan(name: text, starts: date, ends: date) -> int { add Season { name  starts  ends } }
 change enter(season: int, who: int, pool: Pool) -> bool { add Entry { season  who  pool } else stop }
 // Each with each other, in rounds a week apart: nobody plays twice in one.
 fn round_of(i: int, j: int, turn: int) -> int = (j == turn ? 2 * i : i + j) % turn + 1
 change start(season: int) -> bool {
-  let it = season(season)
-  if !it { stop }
+  require it = season(season)
   update Season { state = "playing" } where id == $season && state == "open" else stop
   let all = standings(season, none)
   each a in all {
-    let size = count(all where pool == a.pool)
+    let size = count(all where pool == $a.pool)
     let turn = size % 2 == 0 ? size - 1 : size
-    let i = count(all where pool == a.pool && id < a.id)
-    each b in all where pool == a.pool && id > a.id {
-      let j = count(all where pool == a.pool && id < b.id)
+    let i = count(all where pool == $a.pool && id < $a.id)
+    each b in all where b.pool == a.pool && b.id > a.id {
+      let j = count(all where pool == $a.pool && id < $b.id)
       let round = round_of(i, j, turn)
       let turned = (i + j) % 2 == 0
       add Game { season  pool = a.pool  white = turned ? b.id : a.id  black = turned ? a.id : b.id  round  on = it.starts + (round - 1) * 7d }
@@ -119,17 +118,17 @@ change start(season: int) -> bool {
 change finish(id: int, result: Result, moves: int?) -> bool {
   update Game { state = "played"  result  moves  said = today()  on = on ?? today() } where id == $id && state != "played"
 }
-change move(id: int, on: day) -> bool { update Game { on  state = "to play" } where id == $id && state != "played" }
+change move(id: int, on: date) -> bool { update Game { on  state = "to play" } where id == $id && state != "played" }
 change not_come(id: int) -> bool { update Game { state = "not come" } where id == $id && state == "to play" }
-change close(today: day) { update Season { state = "over" } where state == "playing" && ends < $today }
+change close(today: date) { update Season { state = "over" } where state == "playing" && ends < $today }
 change rate(game: int, up: int, down: int, shift: int, reason: text) {
   update Person { rating = rating + $shift } where id == $up
   update Person { rating = rating - $shift } where id == $down
   update Game { shift  reason } where id == $game
 }
 change remark(game: int, by: int, say: text) { add Remark { game  by  say } }
-change keep(game: int, on: day, from_hour: int, board: int, hours: int) -> bool {
-  if taken(on, board, from_hour, from_hour + hours) > 0 { stop }
+change keep(game: int, on: date, from_hour: int, board: int, hours: int) -> bool {
+  require taken(on, board, from_hour, from_hour + hours) == 0
   add Booking { game  on  from_hour  board  hours }
   update Game { on } where id == $game
 }

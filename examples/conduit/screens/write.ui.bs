@@ -7,17 +7,17 @@ state {
   about: text = ""
   words: text = ""
   labels: text = ""
-  out_on: day?
+  out_on: date?
   leaving: text?
   looking_back: text?
 }
 
-load written = works(none) where token
-load figures = numbers() where token
-load in_hand = opened(looking_back) where looking_back
-load before = history(looking_back) where looking_back
+load written = works(none) if token
+load figures = numbers() if token
+load in_hand = opened(looking_back) if looking_back
+load before = history(looking_back) if looking_back
 
-on change_it {
+action change_it {
   if in_hand {
     editing = in_hand.article.slug
     title = in_hand.article.title
@@ -27,7 +27,7 @@ on change_it {
     looking_back = none
   }
 }
-on start { editing = none  title = ""  about = ""  words = ""  labels = ""  out_on = none }
+action start { editing = none  title = ""  about = ""  words = ""  labels = ""  out_on = none }
 
 fn tone_of(state: State) -> Tone = state == "published" ? "good" : state == "hidden" ? "critical" : state == "due" ? "info" : "neutral"
 type Tone = "good" | "critical" | "info" | "neutral"
@@ -51,8 +51,8 @@ view Editor {
     form_actions {
       button "Start over" ghost { do start }
       button "Save" primary disabled=(trim(title) == "" || sending) {
-        if editing { send rewrite(editing, title, about, words, split(labels, ",")) { toast "Saved" good  do start } }
-        else { send draft(title, about, words, split(labels, ","), out_on ? out_on + 8h : none) { toast "Saved as a draft" good  do start } }
+        if editing { do rewrite(editing, title, about, words, split(labels, ",")) { toast "Saved" good  do start } }
+        else { do draft(title, about, words, split(labels, ","), out_on ? out_on + 8h : none) { toast "Saved as a draft" good  do start } }
       }
     }
   } }
@@ -66,8 +66,7 @@ view Works {
       column "Likes" = w.favorites sortable
       column "Comments" = w.comments sortable
       open { looking_back = w.slug }
-      none "Nothing yet" said="What you write is a draft until you say so."
-    }
+    } else "Nothing yet" said="What you write is a draft until you say so."
   }
 }
 

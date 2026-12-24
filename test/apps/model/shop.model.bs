@@ -27,26 +27,26 @@ type Card { id: int  total: int  customer: Buyer  lines: [Item]  size: int }
 
 query unpaid(least: int) -> [Card] {
   from Order
-  where !paid && total >= least
-  let size = len(lines)
-  sort total down
+  where !paid && total >= $least
+  let size = count(lines)
+  sort total desc
   limit 20
 }
 
 query card(id: int) -> Card? {
   from Order
-  where Order.id == id
-  let size = len(lines)
+  where id == $id
+  let size = count(lines)
 }
 
-query by_email(email: text) -> Customer? { where Customer.email == email }
+query by_email(email: text) -> Customer? { where email == $email }
 
 // Whose orders, when that is asked, and whose they are not.
 query search(word: text, only: text?) -> [Order] {
-  where (has(customer.name, word) || has(note ?? "", word)) && (only ? customer.name == only : true)
+  where (contains(customer.name, $word) || contains(note ?? "", $word)) && ($only ? customer.name == $only : true)
 }
 
-query owed(who: int) -> int { from Order  where customer_id == who && !paid  sum total }
+query owed(who: int) -> int { from Order  where customer_id == $who && !paid  sum(total) }
 
 type NewItem { sku: text  count: int }
 
@@ -55,17 +55,17 @@ change place(who: int, items: [NewItem], total: int) -> int {
   each item in items { add Line { order  sku = item.sku  count = item.count } }
 }
 
-change pay(id: int) -> bool { update Order { paid = true } where Order.id == id && !paid }
+change pay(id: int) -> bool { update Order { paid = true } where id == $id && !paid }
 
 change forget(address: text) -> bool {
-  delete Line where order.customer.email == address
-  delete Order where customer.email == address
-  delete Customer where email == address
+  delete Line where order.customer.email == $address
+  delete Order where customer.email == $address
+  delete Customer where email == $address
 }
 
-query unsaid() -> int { from Order  where !note  count }
+query unsaid() -> int { from Order  where !note  count() }
 
-query long(than: int, spaced: text) -> [Customer] { from Customer  where len(name) > than && trim(spaced) != "" && trim("  {email}\n") == email  sort id }
+query long(than: int, spaced: text) -> [Customer] { from Customer  where len(name) > $than && trim($spaced) != "" && trim("  {email}\n") == email  sort id }
 
 type Mean { total: number }
 query mean() -> [Mean] { from Order  where total / 2 > 100.5  sort total }
@@ -75,17 +75,17 @@ query labels(after: int) -> [Label] {
   from Order
   let says = note ? "noted {note}" : "order {id} of {customer.name}"
   let big = total > 1000
-  where starts(customer.name, "A") || id > 1
+  where starts_with(customer.name, "A") || id > 1
   sort id
-  skip after
+  skip $after
   limit 5
 }
 
 // Another change inside one: all that both do, or none of it.
-change take(id: int, many: int) -> bool { update Order { total = total - many } where Order.id == id && total >= many else stop }
+change take(id: int, many: int) -> bool { update Order { total = total - $many } where id == $id && total >= $many else stop }
 change hand_over(who: int, one: int, other: int, many: int) -> bool {
   let made = do place(who, [], 0)
-  update Order { total = total + many  note = "moved" } where Order.id == other && Order.id != made
+  update Order { total = total + $many  note = "moved" } where id == $other && id != $made
   do take(one, many) else stop
 }
 
@@ -95,10 +95,10 @@ query halves(of: int) -> [Half] {
   let twice = total * 2
   let half = twice / 4
   let says = note ?? (paid ? note : note) ?? "nothing"
-  where twice > of
-  sort twice down
+  where twice > $of
+  sort twice desc
 }
-query theirs(id: int) -> int { from Order  where customer.id == id  count }
+query theirs(id: int) -> int { from Order  where customer.id == $id  count() }
 
 // The most and the least of what points at a row, of which there may be none.
 type Best { name: text  most: int?  least: int?  count: int? }
@@ -107,19 +107,19 @@ query bests() -> [Best] {
   let most = max(orders.total where note)
   let least = min(orders.total)
   let count = max(orders.lines.count)
-  sort most down
+  sort most desc
   sort id
 }
 // What may be missing is less than nothing, and has to be asked for by itself.
 type Slow { name: text  most: int? }
-query slow(least: int) -> [Slow] { from Customer  let most = max(orders.total)  where !most || most < least  sort id }
-query small(least: int) -> [Slow] { from Customer  let most = max(orders.total)  where most < least  sort id }
+query slow(least: int) -> [Slow] { from Customer  let most = max(orders.total)  where !most || most < $least  sort id }
+query small(least: int) -> [Slow] { from Customer  let most = max(orders.total)  where most < $least  sort id }
 fn top(all: [Order]) -> int = max(all.total where paid) ?? 0
 
 // A column and what is passed in may go by one name, where only one reading says something.
 query mine(customer: int?, total: int) -> [Order] {
   from Order
-  where customer.id == customer if customer
+  where customer.id == $customer if $customer
   where total != $total
   sort id
 }
@@ -127,6 +127,7 @@ query graded(grade: Grade?) -> [Customer] { from Customer  where grade == $grade
 change regrade(id: int, grade: Grade) -> bool { update Customer { grade } where id == $id && grade != $grade }
 
 change broken(who: int) -> int {
-  add Order { customer = who }
+  add Order as it { customer = who }
   add Order { customer = 999 }
+  reply it
 }

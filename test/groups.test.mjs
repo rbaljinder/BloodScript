@@ -57,8 +57,12 @@ async function billed(app, port, db) {
     ])
       await ask('POST', '/bills', { code: who, amount, sent, paid, hours });
     // What the second check goes by is what the first found, and a wrong first is all that is said.
-    assert.deepEqual((await ask('POST', '/bills', { code: 'none', amount: -1, sent: '2025-01-01' })).errors, { code: ['Nobody has this code.'] });
-    assert.deepEqual((await ask('POST', '/bills', { code: ada, amount: -1, sent: '2025-01-01' })).errors, { amount: ['More than nothing.'] });
+    assert.deepEqual((await ask('POST', '/bills', { code: 'none', amount: -1, sent: '2025-01-01' })).errors, {
+      code: ['Nobody has this code.'],
+    });
+    assert.deepEqual((await ask('POST', '/bills', { code: ada, amount: -1, sent: '2025-01-01' })).errors, {
+      amount: ['More than nothing.'],
+    });
 
     assert.deepEqual(await get('/takings/2025'), [
       { month: '2025-01', total: 150.5, hours: 3, bills: 2, mean: 75.25, first: '2025-01-02', last: '2025-01-31' },
@@ -70,16 +74,22 @@ async function billed(app, port, db) {
       { client_id: bos, name: 'Bo', owed: 55, worst: 2 },
       { client_id: adas, name: 'Ada', owed: 45, worst: null },
     ]);
-    assert.deepEqual((await get('/owing?least=50')).map((x) => x.name), ['Bo']);
+    assert.deepEqual(
+      (await get('/owing?least=50')).map((x) => x.name),
+      ['Bo'],
+    );
     // 2025-01-06 was a Monday, and the ninth of February a Sunday.
-    assert.deepEqual(await get('/weekdays'), [
-      { weekday: 6, size: 'big', bills: 1, open: 0, owed: 0, longest: 9 },
-      { weekday: 6, size: 'small', bills: 1, open: 1, owed: 25, longest: null },
-      { weekday: 7, size: 'small', bills: 2, open: 1, owed: 45, longest: 4 },
-      { weekday: 1, size: 'big', bills: 1, open: 0, owed: 0, longest: 3 },
-      { weekday: 1, size: 'small', bills: 1, open: 1, owed: 30, longest: null },
-      { weekday: 2, size: 'big', bills: 1, open: 0, owed: 0, longest: null },
-    ].sort((a, b) => b.bills - a.bills || a.weekday - b.weekday || (a.size < b.size ? -1 : 1)));
+    assert.deepEqual(
+      await get('/weekdays'),
+      [
+        { weekday: 6, size: 'big', bills: 1, open: 0, owed: 0, longest: 9 },
+        { weekday: 6, size: 'small', bills: 1, open: 1, owed: 25, longest: null },
+        { weekday: 7, size: 'small', bills: 2, open: 1, owed: 45, longest: 4 },
+        { weekday: 1, size: 'big', bills: 1, open: 0, owed: 0, longest: 3 },
+        { weekday: 1, size: 'small', bills: 1, open: 1, owed: 30, longest: null },
+        { weekday: 2, size: 'big', bills: 1, open: 0, owed: 0, longest: null },
+      ].sort((a, b) => b.bills - a.bills || a.weekday - b.weekday || (a.size < b.size ? -1 : 1)),
+    );
 
     // What is missing adds nothing.
     assert.equal(await get('/worked'), 18);
@@ -90,17 +100,23 @@ async function billed(app, port, db) {
     ]);
     assert.equal(await get('/average?least=50'), 220.5 / 3);
     assert.deepEqual((await get('/average?least=1000')).errors, { request: ['There is nothing here.'] });
-    assert.deepEqual((await get('/means')).filter((x) => x.name.length < 3 || x.name === 'Ada'), [
-      { name: 'Ada', mean: 195.5 / 3, large: 3 },
-      { name: 'Bo', mean: 36.25, large: 9 },
-      { name: 'Cy', mean: null, large: null },
-    ]);
+    assert.deepEqual(
+      (await get('/means')).filter((x) => x.name.length < 3 || x.name === 'Ada'),
+      [
+        { name: 'Ada', mean: 195.5 / 3, large: 3 },
+        { name: 'Bo', mean: 36.25, large: 9 },
+        { name: 'Cy', mean: null, large: null },
+      ],
+    );
     // What the row it points at has a list of: read once for all that point there.
     assert.deepEqual(await get('/beside?least=60'), [
       { amount: 100, client: { name: 'Ada', bills: [{ amount: 100 }, { amount: 50.5 }, { amount: 45 }] } },
       { amount: 70, client: { name: 'Bo', bills: [{ amount: 20 }, { amount: 70 }, { amount: 30 }, { amount: 25 }] } },
     ]);
-    assert.deepEqual((await get('/beside?least=0')).map((x) => x.client.bills.length), [3, 3, 4, 4, 4, 4, 3]);
+    assert.deepEqual(
+      (await get('/beside?least=0')).map((x) => x.client.bills.length),
+      [3, 3, 4, 4, 4, 4, 3],
+    );
     assert.deepEqual(await get('/some?than=50'), [
       { name: 'Ada', bills: 2, both: 301 },
       { name: 'Ada', bills: 1, both: 90 },
@@ -118,7 +134,10 @@ async function billed(app, port, db) {
     assert.equal(names(await get('/taxed')), 'Ada');
     assert.equal(names(await get('/cheap?than=50')), 'Old Older Ada');
     assert.equal(names(await get('/dear?than=50')), 'Bo Cy');
-    assert.deepEqual((await get('/settled')).map((x) => x.paid), ['2025-01-31', '2025-01-02', '2025-02-28', '2024-12-31']);
+    assert.deepEqual(
+      (await get('/settled')).map((x) => x.paid),
+      ['2025-01-31', '2025-01-02', '2025-02-28', '2024-12-31'],
+    );
 
     assert.equal(await ask('POST', '/bills/1/move', { amount: 101 }), true);
     assert.equal((await get('/settled')).length, 3);
@@ -160,7 +179,7 @@ test('what comes in is added up, over either database', async (t) => {
 });
 
 const TABLES = `table Client { name: text  bills: [Bill] }
-table Bill { client: Client  amount: number  paid: day? }
+table Bill { client: Client  amount: number  paid: date? }
 type Sum { month: text  total: number }
 `;
 const wrong = (dir, files, first) => {
@@ -174,39 +193,63 @@ const wrong = (dir, files, first) => {
 
 test('what makes no sense of a group is said', () => {
   const dir = work('group');
-  const query = (body, type = 'Sum') => wrong(dir, { 'a.model.bs': `${TABLES}query q() -> [${type}] {\n  from Bill\n  where paid\n${body}\n}\n` }, 'a.model.bs');
+  const query = (body, type = 'Sum') =>
+    wrong(dir, { 'a.model.bs': `${TABLES}query q() -> [${type}] {\n  from Bill\n  where paid\n${body}\n}\n` }, 'a.model.bs');
   const month = '  group month = format(paid, "YYYY-MM")\n';
   assert.equal(query(`${month}  let total = sum(amount)`), '');
   assert.match(query(`${month}  let total = amount`), /`amount` is of each row, and a group has many: `sum\(amount\)`/);
-  assert.match(query(month), /Sum has `total`, and a group is of many rows: group by it as well, `group total`, or work it out of them, as in `let total = sum\(…\)`/);
+  assert.match(
+    query(month),
+    /Sum has `total`, and a group is of many rows: group by it as well, `group total`, or work it out of them, as in `let total = sum\(…\)`/,
+  );
   assert.match(query(`  let total = sum(amount)\n${month}`), /`let` is of each group, so it stands after `group`/);
-  assert.match(query(`  group month = client\n  let total = sum(amount)`), /rows are grouped by a value, and this is a row: `group client_id`, or `group name = client.name`/);
+  assert.match(
+    query(`  group month = client\n  let total = sum(amount)`),
+    /rows are grouped by a value, and this is a row: `group client_id`, or `group name = client.name`/,
+  );
   assert.match(query('  let n = count()', 'Bill'), /`count\(…\)` is of a list, and of the rows in each group after `group`/);
-  assert.match(query('  let total = avg(amount)'), /`avg` is of a list of numbers, .* or of the rows in each group after `group`, and this is number/);
+  assert.match(
+    query('  let total = avg(amount)'),
+    /`avg` is of a list of numbers, .* or of the rows in each group after `group`, and this is number/,
+  );
 });
 
 test('what no two rows have the same is said beside a column or by itself, on one line or several', () => {
   const dir = work('unique');
-  for (const cols of ['name: text  at: time = now()  unique name', 'name: text unique indexed', 'name: text  at: time unique\n  unique name', 'name: text unique  at: time  unique name, at'])
+  for (const cols of [
+    'name: text  at: time = now()  unique name',
+    'name: text unique indexed',
+    'name: text  at: time unique\n  unique name',
+    'name: text unique  at: time  unique name, at',
+  ])
     assert.equal(wrong(dir, { 'a.model.bs': `table Spot { ${cols} }\nquery spots() -> [Spot] { sort name }\n` }, 'a.model.bs'), '', cols);
 });
 
 test('a file that lacks an import is told which has it', () => {
   const dir = work('missing');
   const model = 'table Spot { name: text }\nquery spots() -> [Spot] { sort name }\n';
-  const page = 'component Spots(all: [Spot]) { ul { each s in all { li { = s.name } } } }\n';
+  const page = 'view Spots(all: [Spot]) { ul { each s in all { li { = s.name } } } }\n';
   const files = { 'package.blood': 'Package { name: "missing" }\n', 'data/spots.model.bs': model, 'site/spots.page.bs': page };
   assert.match(
     wrong(dir, files, 'site/spots.page.bs'),
-    /^site\/spots\.page\.bs:1:23: there is no type `Spot` here, and \.\.\/data\/spots\.model\.bs has it: `import "\.\.\/data\/spots\.model\.bs"`$/,
+    /^site\/spots\.page\.bs:1:18: there is no type `Spot` here, and \.\.\/data\/spots\.model\.bs has it: `import "\.\.\/data\/spots\.model\.bs"`$/,
   );
   const route = 'import "../data/spots.model.bs"\npage "/" "Spots" -> Spots all=spots()\n';
-  assert.match(wrong(dir, { 'site/front.route.bs': route }, 'site/front.route.bs'), /there is no component `Spots` here, and spots\.page\.bs has it: `import "spots\.page\.bs"`/);
-  assert.match(wrong(dir, { 'site/front.route.bs': 'page "/" "Spots" -> Nobody\n' }, 'site/front.route.bs'), /there is no component `Nobody`$/);
+  assert.match(
+    wrong(dir, { 'site/front.route.bs': route }, 'site/front.route.bs'),
+    /there is no page view `Spots` here, and spots\.page\.bs has it: `import "spots\.page\.bs"`/,
+  );
+  assert.match(
+    wrong(dir, { 'site/front.route.bs': 'page "/" "Spots" -> Nobody\n' }, 'site/front.route.bs'),
+    /there is no page view `Nobody`$/,
+  );
 });
 
 test('an element with a value on the line under it takes nothing from the line above', () => {
   const dir = work('under');
-  writeFileSync(join(dir, 'a.page.bs'), 'component Card(label: text) { b { = label } }\ncomponent A(t: text) {\n  Card label=t\n  button\n  = t\n}\n');
+  writeFileSync(
+    join(dir, 'a.page.bs'),
+    'view Card(label: text) { b { = label } }\nview A(t: text) {\n  Card label=t\n  button\n  = t\n}\n',
+  );
   assert.equal(bs(dir, 'check', 'a.page.bs').stderr, '');
 });

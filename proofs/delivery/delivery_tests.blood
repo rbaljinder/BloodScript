@@ -11,7 +11,7 @@ fn answers() -> http.ClientStubConfig {
 }
 
 /// What is wrong at the end of a run, and how many steps it took.
-fn run(plan: Plan) -> (str, i64) needs { sql.Db, http.Client, World, bs.http.Keys, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
+fn run(plan: Plan) -> (str, i64) needs { sql.Db, http.Client, World, bank.config.Settings, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
     try {
         till.model.prepare()?
         after.flow.prepare()?
@@ -38,7 +38,7 @@ fn run(plan: Plan) -> (str, i64) needs { sql.Db, http.Client, World, bs.http.Key
 }
 
 test "one try, with nothing in its way" {
-    provide { std.sys.Host, http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } {
+    provide { std.sys.Host, http.Client.Stub(answers()), sql.sqlite.Memory, bank.config.With(bank.config.fixed("dev")) } {
         provide { Outside(Plan {}) } {
             let (wrong, steps) = run(Plan {})
             std.sys.Stdio.eprintln("$steps steps")
@@ -55,7 +55,7 @@ test "stopped at every step" {
         let bad: Vec<str> = []
         for stumbles in [0i64, 1, 9] { for warm in [false, true] { for moves in [false, true] {
             let steps: i64 = 0
-            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } {
+            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bank.config.With(bank.config.fixed("dev")) } { provide { Outside(Plan { stumbles, warm, moves }) } {
                 let (wrong, took) = run(Plan { stumbles, warm, moves })
                 assert wrong == ""
                 assert took > 20
@@ -64,7 +64,7 @@ test "stopped at every step" {
             for stop in 0..steps {
                 for after in [false, true] {
                     let plan = Plan { stop, after, stumbles, warm, moves }
-                    provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } {
+                    provide { http.Client.Stub(answers()), sql.sqlite.Memory, bank.config.With(bank.config.fixed("dev")) } {
                         provide { Outside(plan) } {
                             let (wrong, _) = run(plan)
                             if !wrong.is_empty() { bad.push("$wrong, by ${std.text.show(plan)}") }
@@ -88,7 +88,7 @@ test "taken over by another worker at every step" {
         let bad: Vec<str> = []
         for stumbles in [0i64, 1, 9] { for warm in [false, true] { for moves in [false, true] {
             let steps: i64 = 0
-            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } {
+            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bank.config.With(bank.config.fixed("dev")) } { provide { Outside(Plan { stumbles, warm, moves }) } {
                 let (wrong, took) = run(Plan { stumbles, warm, moves })
                 assert wrong == ""
                 assert took > 20
@@ -96,7 +96,7 @@ test "taken over by another worker at every step" {
             } }
             for other in 0..steps {
                     let plan = Plan { other, stumbles, warm, moves }
-                    provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } {
+                    provide { http.Client.Stub(answers()), sql.sqlite.Memory, bank.config.With(bank.config.fixed("dev")) } {
                         provide { Outside(plan) } {
                             let (wrong, _) = run(plan)
                             if !wrong.is_empty() { bad.push("$wrong, by ${std.text.show(plan)}") }
@@ -119,7 +119,7 @@ test "with a bank that is down, or takes the money and is not heard" {
         let bad: Vec<str> = []
         for stumbles in [0i64, 1, 9] { for warm in [false, true] { for moves in [false, true] {
             let steps: i64 = 0
-            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } { provide { Outside(Plan { stumbles, warm, moves }) } {
+            provide { http.Client.Stub(answers()), sql.sqlite.Memory, bank.config.With(bank.config.fixed("dev")) } { provide { Outside(Plan { stumbles, warm, moves }) } {
                 let (wrong, took) = run(Plan { stumbles, warm, moves })
                 assert wrong == ""
                 assert took > 20
@@ -128,7 +128,7 @@ test "with a bank that is down, or takes the money and is not heard" {
             for n in 0i64..6 {
                 for lost in [false, true] {
                     let plan = if lost { Plan { unheard: n, stumbles, warm, moves } } else { Plan { down: n, stumbles, warm, moves } }
-                    provide { http.Client.Stub(answers()), sql.sqlite.Memory, bs.http.With([("BANK_KEY", "k")]) } {
+                    provide { http.Client.Stub(answers()), sql.sqlite.Memory, bank.config.With(bank.config.fixed("dev")) } {
                         provide { Outside(plan) } {
                             let (wrong, _) = run(plan)
                             if !wrong.is_empty() { bad.push("$wrong, by ${std.text.show(plan)}") }

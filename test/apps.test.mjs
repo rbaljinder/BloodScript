@@ -118,7 +118,10 @@ test('a database an older model left is brought to this one, and nothing is lost
       `${older} DROP INDEX "customer_email_one"; UPDATE "customer" SET "email" = 'x'`,
       /^person\.mail is unique in the model, and there are rows with the same in it/,
     ],
-    [`${older} INSERT INTO "visit" ("who_id", "at", "minutes") VALUES (2, 'noon', 5)`, /^who_id and at are unique together in visit, says the model/],
+    [
+      `${older} INSERT INTO "visit" ("who_id", "at", "minutes") VALUES (2, 'noon', 5)`,
+      /^who_id and at are unique together in visit, says the model/,
+    ],
     [
       customer(', "plan" TEXT NOT NULL').split('INSERT')[0],
       /^person\.plan is not in the model, and no row can be added without it: say `drop plan`/,
@@ -177,12 +180,20 @@ test('a database an older model left is brought to this one, and nothing is lost
         if (source.includes('sent')) assert.match(last, /^unfit: 2 /);
       }
       // What was made to stay is to go with what it points at, from now on.
-      const stays = grown(`${older} CREATE TABLE "errand" (ID, "who_id" BIGINT NOT NULL REFERENCES "customer"("id"), "says" TEXT NOT NULL)`);
+      const stays = grown(
+        `${older} CREATE TABLE "errand" (ID, "who_id" BIGINT NOT NULL REFERENCES "customer"("id"), "says" TEXT NOT NULL)`,
+      );
       if (kind === 'SQLite') {
-        assert.match(stays.at(-1), /^unfit: 2 errand\.who_id goes with what it points at in the model, and stays in the database, which SQLite cannot change/);
+        assert.match(
+          stays.at(-1),
+          /^unfit: 2 errand\.who_id goes with what it points at in the model, and stays in the database, which SQLite cannot change/,
+        );
         return;
       }
-      assert.deepEqual([stays.at(-1), stays.some((x) => x.includes('ON DELETE CASCADE')), stays.includes('left: 0')], ['gone: 1 0', true, true]);
+      assert.deepEqual(
+        [stays.at(-1), stays.some((x) => x.includes('ON DELETE CASCADE')), stays.includes('left: 0')],
+        ['gone: 1 0', true, true],
+      );
       // Two that start together: one does it, and the other waits and finds it done.
       // Many times over, as what goes wrong depends on who is where when.
       const both = `${JSON.stringify(program)} "$1" & ${JSON.stringify(program)} "" & wait`;
@@ -239,20 +250,20 @@ pub fn main() -> u8 {
   });
 
   await t.test('says every file that is wrong, and where', () => {
-    put('a.rules.bs', 'rules a(n: int) -> text { otherwise 1 }\n');
-    put('b.rules.bs', 'rules b(n: int) -> text { otherwise m }\n');
+    put('a.rules.bs', 'rules a(n: int) -> text { else 1 }\n');
+    put('b.rules.bs', 'rules b(n: int) -> text { else m }\n');
     const { status, all } = run(app, bs, ['check']);
     assert.equal(status, 1);
-    assert.match(all, /a\.rules\.bs:1:37: expected text here, and this is int/);
-    assert.match(all, /b\.rules\.bs:1:37: there is no `m` here/);
-    put('a.rules.bs', 'rules a(n: int) -> text { otherwise "x" }\n');
+    assert.match(all, /a\.rules\.bs:1:32: expected text here, and this is int/);
+    assert.match(all, /b\.rules\.bs:1:32: there is no `m` here/);
+    put('a.rules.bs', 'rules a(n: int) -> text { else "x" }\n');
     put('b.rules.bs', '');
   });
 
   await t.test("puts Blood's own complaint on the line that was written", () => {
     put(
       'b.rules.bs',
-      '\nuse worth(order: int) -> text from "ship.worth"\n\nrules b(n: int) -> text {\n  when n > 1 then worth(n)\n  otherwise ""\n}\n',
+      '\nuse worth(order: int) -> text from "ship.worth"\n\nrules b(n: int) -> text {\n  when n > 1 then worth(n)\n  else ""\n}\n',
     );
     const { status, all } = run(app, bs, ['check']);
     assert.equal(status, 1);
@@ -277,8 +288,8 @@ pub fn widest(all: Vec<Crate>) -> Option<Crate> {
     const page = (width) => `type Size from "stock.Size" { ${width}  name: text }
 type Crate from "stock.Crate" { sku: text  size: Size  tags: [text] }
 use widest(all: [Crate]) -> Crate? from "stock.widest"
-component Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
-component Crates(all: [Crate]) { Widest big=widest(all)  ul { each c in all by c.sku { li { = c.size.name } } } }
+view Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
+view Crates(all: [Crate]) { Widest big=widest(all)  ul { each c in all by c.sku { li { = c.size.name } } } }
 `;
     put('crates.page.bs', page('width: int'));
     const main = readFileSync(join(app, 'main.blood'), 'utf8');

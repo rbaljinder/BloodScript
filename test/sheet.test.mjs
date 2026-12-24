@@ -28,7 +28,8 @@ test('what the sheet says is an app that runs', async () => {
   for (const x of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'test/apps/bills', x), join(app, x));
   writeFileSync(
     join(app, 'main.blood'),
-    readFileSync(join(ROOT, 'test/apps/bills/main.blood'), 'utf8').replace('bills.model', 'bakery.model')
+    readFileSync(join(ROOT, 'test/apps/bills/main.blood'), 'utf8')
+      .replace('bills.model', 'bakery.model')
       // It asks others over HTTP, which this one does not.
       .replace('std.tasks.PoolTasks }', 'std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {}) }')
       .replace('std.tasks.Tasks, sql.Db }', 'std.tasks.Tasks, sql.Db, http.Client }'),
@@ -109,9 +110,9 @@ test('what the sheet says is an app that runs', async () => {
     assert.deepEqual(await ask('POST', '/orders/2/pay'), [303, '/today']);
     // One change in another: of what cannot be had whole, nothing is kept, and what can is paid for at once.
     const rows = () => Object.values(db.prepare('SELECT count(*), sum("state" = \'paid\') FROM "order"').get());
-    assert.equal((await ask('POST', '/api/orders/paid', wants(50), true))[0], 422);
+    assert.equal((await ask('POST', '/api/desk/orders', wants(50), true))[0], 422);
     assert.deepEqual(rows(), [2, 1]);
-    assert.deepEqual(await ask('POST', '/api/orders/paid', { on: day(0), wants: [{ cake: 1, count: 1 }] }, true), [200, true]);
+    assert.deepEqual(await ask('POST', '/api/desk/orders', { on: day(0), wants: [{ cake: 1, count: 1 }] }, true), [200, true]);
     assert.deepEqual(rows(), [3, 2]);
     assert.match((await ask('GET', '/today'))[1], /3 cakes for .*, paid/s);
     const { code } = db.prepare('SELECT "code" FROM "order" WHERE "id" = 1').get();

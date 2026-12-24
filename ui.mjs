@@ -23,7 +23,9 @@ const stop = (why) => {
   process.exit(2);
 };
 if (!file?.endsWith('.ui.bs')) stop('which app: node ui.mjs today.ui.bs [--run | --picture FILE | --canvas]');
-const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find((x) => x && existsSync(join(x, 'rakt/package.blood')));
+const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find(
+  (x) => x && existsSync(join(x, 'rakt/package.blood')),
+);
 if (!rakt) stop('RAKTUI is not a checkout of RaktUI: git clone https://github.com/rbaljinder/RaktUI');
 
 const canvas = flags.includes('--canvas');
@@ -55,7 +57,10 @@ function exported() {
   const live = page
     .replace('WHERE', where)
     .replaceAll('rakt.page.Page<UI.State, UI.Msg>', 'rakt.page.LivePage<UI.State, UI.Msg, bs.far.Ask, str>')
-    .replace('rakt.page.Page.open(UI.TITLE, width, height, move t, move app)', 'rakt.page.LivePage.open(UI.TITLE, width, height, move t, move app, UI.Msg.Nothing_)')
+    .replace(
+      'rakt.page.Page.open(UI.TITLE, width, height, move t, move app)',
+      'rakt.page.LivePage.open(UI.TITLE, width, height, move t, move app, UI.Msg.Nothing_)',
+    )
     .replace('provide { ui.WindowHost } { p.turn() }', 'provide { ui.WindowHost, rakt.page.Hands } { p.turn() }')
     .replace(/\bp\.(?=asks|dress|refont|emoji|win\b)/g, 'p.page.');
   return live + readFileSync(join(ROOT, 'runtime/ui/worker.blood.in'), 'utf8');
@@ -71,11 +76,22 @@ async function onPage() {
   // The page's scripts are RaktUI's, but for the day, which a date picker begins at.
   const host = join(out, 'js/host.js');
   const was = readFileSync(host, 'utf8');
-  const now = was.replace('const page = {', 'const page = {\n    page_day() { const d = new Date(); return BigInt(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) },');
+  const now = was.replace(
+    'const page = {',
+    'const page = {\n    page_day() { const d = new Date(); return BigInt(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) },',
+  );
   if (now === was) stop('web/js/host.js of RaktUI is not as it was: it has no `const page = {`');
   writeFileSync(host, now);
-  const title = (readFileSync(join(app, 'gen', `${name}.ui.blood`), 'utf8').match(/pub const TITLE: str = "([^"\\]*)"/)?.[1] ?? name).replace(/[<&]/g, (c) => ({ '<': '&lt;', '&': '&amp;' })[c]);
-  writeFileSync(join(out, 'index.html'), readFileSync(join(rakt, 'web/index.html'), 'utf8').replace(/<title>.*<\/title>/, `<title>${title}</title>`).replaceAll("'centre'", "'app'").replace(/work: name === 'records' \? ('[^']+') : null/, asks ? 'work: $1' : 'work: null'));
+  const title = (
+    readFileSync(join(app, 'gen', `${name}.ui.blood`), 'utf8').match(/pub const TITLE: str = "([^"\\]*)"/)?.[1] ?? name
+  ).replace(/[<&]/g, (c) => ({ '<': '&lt;', '&': '&amp;' })[c]);
+  writeFileSync(
+    join(out, 'index.html'),
+    readFileSync(join(rakt, 'web/index.html'), 'utf8')
+      .replace(/<title>.*<\/title>/, `<title>${title}</title>`)
+      .replaceAll("'centre'", "'app'")
+      .replace(/work: name === 'records' \? ('[^']+') : null/, asks ? 'work: $1' : 'work: null'),
+  );
   run('blood', ['build', 'app', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '--opt', 's', '-o', join(out, 'app.wasm')], work);
   console.log(out);
   process.exit(0);
@@ -87,7 +103,10 @@ function generated() {
   const models = files.filter((x) => x.endsWith('.model.bs')).map((x) => join(app, 'gen', x.replace(/\.bs$/, '.blood')));
   for (const x of models) {
     const all = readFileSync(x, 'utf8');
-    writeFileSync(x, [all.match(/^namespace .*$/m)[0], ...(all.match(/(?:@derive\([^)]*\) )?pub struct \w+ \{[^{}]*\}/g) ?? [])].join('\n') + '\n');
+    writeFileSync(
+      x,
+      [all.match(/^namespace .*$/m)[0], ...(all.match(/(?:@derive\([^)]*\) )?pub struct \w+ \{[^{}]*\}/g) ?? [])].join('\n') + '\n',
+    );
   }
   if (models.length) rmSync(join(app, 'gen/bs_data.blood'), { force: true });
 }
@@ -98,27 +117,44 @@ mkdirSync(app, { recursive: true });
 const files = [basename(file)];
 let asks = false;
 for (const x of files) {
-  if (relative(from, join(from, x)).startsWith('..')) stop(`${x} is outside of the folder of ${file}: what an app imports stands beside it or below`);
+  if (relative(from, join(from, x)).startsWith('..'))
+    stop(`${x} is outside of the folder of ${file}: what an app imports stands beside it or below`);
   const text = readFileSync(join(from, x), 'utf8');
-  asks ||= x.endsWith('.ui.bs') && /^\s*api\s+\w+\s+at\b/m.test(text);
+  asks ||= x.endsWith('.ui.bs') && /^\s*source\s+\w+\s+at\b/m.test(text);
   for (const [, to] of text.matchAll(/^\s*import\s+"([^"]+)"/gm)) {
     const one = join(dirname(x), to);
     if (!files.includes(one)) files.push(one);
   }
   mkdirSync(dirname(join(app, x)), { recursive: true });
   // The routes that answer an API are read where they are: they are of its app, and no part of this one.
-  writeFileSync(join(app, x), x.endsWith('.ui.bs') ? text.replace(/^(\s*api\s+\w+\s+at\s.*?\sof\s+)"([^"]+)"/gm, (_, says, to) => `${says}"${resolve(from, dirname(x), to)}"`) : text);
+  writeFileSync(
+    join(app, x),
+    x.endsWith('.ui.bs')
+      ? text.replace(/^(\s*source\s+\w+\s+at\s.*?\sof\s+)"([^"]+)"/gm, (_, says, to) => `${says}"${resolve(from, dirname(x), to)}"`)
+      : text,
+  );
 }
 const net = '.Clock, .Fs, .Net, .Process, .Random, .Scheduler';
 const caps = asks ? `caps: [${net}, .Env, .Stdio]` : 'caps: [.Fs, .Env, .Stdio, .Clock]';
 const far = asks ? `, Dep { name: "rakt.live", caps: [.Fs, .Scheduler] }, Dep { name: "http", source: .Blood, caps: [${net}] }` : '';
-const page = canvas ? `${asks ? `, Dep { name: "rakt.page.http", caps: [${net}], allow_ffi: true }` : ''}, Dep { name: "rakt.page", caps: [.Fs, .Env, .Stdio], allow_ffi: true }` : '';
+const page = canvas
+  ? `${asks ? `, Dep { name: "rakt.page.http", caps: [${net}], allow_ffi: true }` : ''}, Dep { name: "rakt.page", caps: [.Fs, .Env, .Stdio], allow_ffi: true }`
+  : '';
 const deps = `deps: [Dep { name: "rakt", caps: [.Fs] }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.tokens" }${far}${page}]`;
-const start = canvas ? `ffi: Ffi { symbols: ["page_*"${asks ? ', "work_*"' : ''}], common: Link { ld_flags: ["--allow-undefined"] } }` : 'entry: "app.main"';
-writeFileSync(join(app, 'package.blood'), `/// ${name}, drawn by RaktUI.\nPackage {\n    name: "${name}"\n    ${start}\n    ${caps}\n    ${deps}\n}\n`);
+const start = canvas
+  ? `ffi: Ffi { symbols: ["page_*"${asks ? ', "work_*"' : ''}], common: Link { ld_flags: ["--allow-undefined"] } }`
+  : 'entry: "app.main"';
+writeFileSync(
+  join(app, 'package.blood'),
+  `/// ${name}, drawn by RaktUI.\nPackage {\n    name: "${name}"\n    ${start}\n    ${caps}\n    ${deps}\n}\n`,
+);
 // What Blood's HTTP stands on is let to do what it does, as in RaktUI's own workspace.
-const grants = ', grants: [Grant { via: ["http", "schedule"], caps: [.Clock] }, Grant { via: ["http", "tls"], caps: [.Fs] }, Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }]';
-writeFileSync(join(work, 'workspace.blood'), `Workspace { members: ["app", "rakt", "web/page", ${asks ? '"rakt/live", "web/page/http", ' : ''}"pkg/abi", "pkg/ui", "pkg/ui/**"]${asks ? grants : ''} }\n`);
+const grants =
+  ', grants: [Grant { via: ["http", "schedule"], caps: [.Clock] }, Grant { via: ["http", "tls"], caps: [.Fs] }, Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }]';
+writeFileSync(
+  join(work, 'workspace.blood'),
+  `Workspace { members: ["app", "rakt", "web/page", ${asks ? '"rakt/live", "web/page/http", ' : ''}"pkg/abi", "pkg/ui", "pkg/ui/**"]${asks ? grants : ''} }\n`,
+);
 rmSync(join(work, 'package.lock'), { force: true });
 // HTTP comes from Blood's repository, at the version RaktUI is tried with.
 if (asks) {
@@ -130,17 +166,29 @@ if (canvas) {
   run(compiler(), ['gen'], app);
   const where = at('--env') ?? 'dev';
   for (const x of files.filter((x) => x.endsWith('.config.bs'))) {
-    const all = [.../LACKS: str = "([^"]*)"/.exec(readFileSync(join(app, 'gen', `${basename(x, '.bs')}.blood`), 'utf8'))[1].matchAll(/(\w+)=([^;]*);/g)];
+    const all = [
+      .../LACKS: str = "([^"]*)"/
+        .exec(readFileSync(join(app, 'gen', `${basename(x, '.bs')}.blood`), 'utf8'))[1]
+        .matchAll(/(\w+)=([^;]*);/g),
+    ];
     const one = all.find((y) => y[1] === where);
     if (!one) stop(`${x} has ${all.map((y) => y[1]).join(', ')}, and no \`${where}\``);
-    if (one[2]) stop(`a page has what ${x} has for \`${where}\` and is told no more, and nothing there says what this is: ${one[2].split(' ').join(', ')}. A secret has no place on a page at all`);
+    if (one[2])
+      stop(
+        `a page has what ${x} has for \`${where}\` and is told no more, and nothing there says what this is: ${one[2].split(' ').join(', ')}. A secret has no place on a page at all`,
+      );
   }
   await onPage();
 }
-const needs = asks ? 'std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Random, std.sys.Stdio, std.sys.TlsRoots' : 'std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock';
+const needs = asks
+  ? 'std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Random, std.sys.Stdio, std.sys.TlsRoots'
+  : 'std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock';
 // An API on this machine or in this house is asked over plain HTTP.
 const given = `provide { std.tasks.PoolTasks, ui.WindowHost, http.DnsLookup } { provide { http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } { ${name}.ui.run() } }`;
-writeFileSync(join(app, 'main.blood'), `namespace app\npub fn main() -> u8 needs { ${needs} } { ${asks ? given : `provide { ui.WindowHost } { ${name}.ui.run() }`} }\n`);
+writeFileSync(
+  join(app, 'main.blood'),
+  `namespace app\npub fn main() -> u8 needs { ${needs} } { ${asks ? given : `provide { ui.WindowHost } { ${name}.ui.run() }`} }\n`,
+);
 generated();
 mkdirSync(out, { recursive: true });
 run('blood', ['build', 'app.main', '-o', join(out, name)], work);
@@ -149,4 +197,5 @@ const said = ['--size', '--do'].flatMap((x) => (at(x) ? [x, at(x)] : []));
 if (flags.includes('--say')) said.push('--say');
 if (at('--picture')) said.push('--picture', resolve(at('--picture')));
 if (at('--env')) process.env.APP_ENV = at('--env');
-if (at('--picture') || flags.includes('--say') || flags.includes('--run')) run(join(out, name), ['--assets', join(rakt, 'assets'), ...said], out, {}, 'inherit');
+if (at('--picture') || flags.includes('--say') || flags.includes('--run'))
+  run(join(out, name), ['--assets', join(rakt, 'assets'), ...said], out, {}, 'inherit');

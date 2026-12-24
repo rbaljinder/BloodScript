@@ -1,4 +1,4 @@
-/// The page language: components of HTML over typed props.
+/// The page language: views of HTML over typed props.
 ///
 /// `Page.read` types a source once, and two writers read the same checked tree: `page_blood.blood` writes
 /// Blood, compiled to WebAssembly or a native binary, which draws the page on a server; `react.blood`
@@ -10,7 +10,7 @@ namespace bs.html
 /// The language as the engine is told it.
 pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "page", words: PAGE, compile: made, told: " component "
+        name: "page", words: PAGE, compile: made, told: " view "
         runtime: [bs.Runtime { name: "page", file: "page/page.blood", needs: ["text"] }]
         // React's word for what stands inside a component.
         kept: ["children"]
@@ -41,7 +41,7 @@ fn forms(code: bs.code.Code, name: str, file: str, asked: bool) -> Vec<(str, str
     out
 }
 
-const COMPONENT: str = "component"
+const VIEW: str = "page view"
 const ACTION: str = "action"
 
 /// A page being typed, or typed.
@@ -50,7 +50,7 @@ pub struct Page { c: bs.code.Code, inside: Vec<str> = [] }
 
 pub const PAGE: str = """
     // A piece of page and the props it takes.
-    top component = name:name [params:params] body:{node}
+    top view = name:name [params:params] body:{node}
 
     // Draws `then` when a condition holds or an optional value is there; inside, that value is no longer optional.
     node if = when:expr then:{node} [else other:{node}]
@@ -69,6 +69,7 @@ pub const PAGE: str = """
     node = value:expr
 
     // What is written here for marks that other ways to write a page have.
+    instead component, function, template, partial: "write `view Card(title: text) \\{ … }`"
     instead "<": "an element is its name and a block: `li \\{ = plan.name }`"
     """
 
@@ -235,13 +236,7 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         }
         if p.c.slot(n, 3) is .Exp(w) {
             let item = if p.c.slot(n, 0) is .Name(s) { p.c.tree.text(s) } else { "" }
-            let bare = p.c.bare_of(w, of, item, p.c.local(item), inner)?
-            if !p.c.says(w, item) && !bare.any({ x => p.c.says(w, x.name) }) { fail bs.code.wrong(p.c.tree.exps[w].at.a, "this is the same for every one of them, as nothing in it is of `$item`: write `$item.…`") }
-            let own: Vec<str> = [x.name.clone() for x in bare if p.c.says(w, x.name)]
-            for x in inner { bare.push(x.clone()) }
-            p.c.check(w, bare)?
-            p.c.condition(w)?
-            p.c.bares.push((n, own))
+            let _ = p.c.which(w, of, item, inner)?
         }
         if p.c.slot(n, 4) is .Exp(k) {
             p.c.check(k, inner)?
@@ -251,7 +246,7 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         if p.c.slot(n, 6) is .Nodes { first, count } { p.check_nodes(first, count, scope)? }
     } else if w == "_" {
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
-        if bs.code.big(tag) { p.check_component(n, tag, scope)? } else {
+        if bs.code.big(tag) { p.check_view(n, tag, scope)? } else {
             p.check_element(n, tag, scope)?
             if misplaced(tag, p.inside) is .Some(say) { fail bs.code.wrong(p.c.tree.nodes[n].word.a, say) }
         }
@@ -266,10 +261,10 @@ fn Page.area(p: Page, n: u64) -> Option<u64> {
     if p.c.slot(n, 1) is .Nodes { first, count } && count == 1 && p.c.word(p.c.tree.ids[first]) == "=" { .Some(p.c.exp_slot(p.c.tree.ids[first], 0)) } else { Option<u64>.None }
 }
 
-fn Page.check_component(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
+fn Page.check_view(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let at = p.c.tree.nodes[n].word.a
-    p.c.check_given(COMPONENT, tag, at, p.c.slot(n, 0), scope)?
-    let .Some(c) = p.c.piece(COMPONENT, tag) else { return }
+    p.c.check_given(VIEW, tag, at, p.c.slot(n, 0), scope)?
+    let .Some(c) = p.c.piece(VIEW, tag) else { return }
     if p.c.slot(n, 1) is .Nodes { .. } && !p.c.pieces[c].marks.contains("slot") { fail bs.code.wrong(at, "$tag draws no `slot`, so it takes no block") }
 }
 
@@ -352,11 +347,11 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
     // What is written here and not in Blood, the browser gets as well.
     for i in 0..p.c.funcs.len() { if p.c.funcs[i].mine && p.c.funcs[i].path.is_empty() { p.c.funcs[i].twin = true } }
     // Of what else an imported file has, a table or a session, a page draws nothing.
-    p.c.pieces = [x.clone() for x in p.c.pieces if x.role == COMPONENT]
+    p.c.pieces = [x.clone() for x in p.c.pieces if x.role == VIEW]
     let own = p.c.pieces.len()
     // What each component takes first, so any may use any other.
     for n in p.c.tree.top.clone() {
-        if p.c.word(n) != "component" { continue }
+        if p.c.word(n) != "view" { continue }
         let .Name(s) = p.c.slot(n, 0) else { continue }
         let (first, count) = if p.c.slot(n, 1) is .Params { first, count } { (first, count) } else { (0u64, 0u64) }
         // `typed: fields` is a text for each name that is asked of it here.
@@ -365,9 +360,9 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         p.c.open = false
         let name = p.c.piece_name(s)?
         for r in p.c.records { if r.name == "${name}Props" { fail bs.code.wrong(s.a, "`${r.name}` is already a type") } }
-        if p.c.piece(COMPONENT, name).is_some() { fail bs.code.wrong(s.a, "there is already a component `$name`") }
+        if p.c.piece(VIEW, name).is_some() { fail bs.code.wrong(s.a, "there is already a view `$name`") }
         let .Nodes { first: a, count: c } = p.c.slot(n, 2) else { continue }
-        p.c.pieces.push(bs.code.Piece { name, role: COMPONENT, params, node: n, marks: if p.has_slot(a, c) { ["slot"] } else { [] }, at: s.a })
+        p.c.pieces.push(bs.code.Piece { name, role: VIEW, params, node: n, marks: if p.has_slot(a, c) { ["slot"] } else { [] }, at: s.a })
     }
     for i in own..p.c.pieces.len() {
         let scope = p.c.scope_of(p.c.pieces[i].params.clone(), p.c.pieces[i].at)?

@@ -6,11 +6,11 @@ import "parts.page.bs"
 // A piece of a file, and the Blood it becomes, line for line.
 type Pair { name: text  file: text  about: text  source: [Line]  blood: [Line] }
 
-component Piece(name: text, now: text) {
+view Piece(name: text, now: text) {
   li { h3 { = name } p { slot } p class="now" { = now } }
 }
 
-component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], table: [Line], why: [Answer], gaps: [Slip], hook: [Line], api: [Line], screen: [Line], asked: [Line], basket: [Line], told: [Line], untold: text, unasked: text, size: text) {
+view Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], table: [Line], why: [Answer], gaps: [Slip], hook: [Line], api: [Line], screen: [Line], asked: [Line], basket: [Line], told: [Line], untold: text, unasked: text, size: text) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { ScriptName }

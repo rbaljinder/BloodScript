@@ -342,7 +342,7 @@ fn Ui.does_it(u: Ui, n: u64) -> bool {
     STEPS.contains(" $w ")
 }
 
-const STEPS: str = " _ let do stop go toast send load after add update delete "
+const STEPS: str = " _ let do stop go toast load after add update delete "
 
 /// What it sends when it has changed: `before`, and then what its block says, if it has `steps`. Of what sends other news too,
 /// such as that it was opened, that is only `when` it is a change.

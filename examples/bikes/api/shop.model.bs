@@ -2,7 +2,7 @@
 table Bike { name: text  price: int  left: int = 0  about: text = "" }
 table Order { bike: Bike  name: text  made: time = now() }
 
-query bikes(like: text) -> [Bike] { from Bike  where has(lower(name), lower($like))  sort price }
+query bikes(like: text) -> [Bike] { from Bike  where contains(lower(name), lower($like))  sort price }
 query bike(id: int) -> Bike? { from Bike  where id == $id }
 
 change stock(name: text, price: int, left: int, about: text) { add Bike { name  price  left  about } }

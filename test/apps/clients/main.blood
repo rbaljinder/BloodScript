@@ -6,9 +6,9 @@ pub fn main() -> u8 {
         let port = std.num.parse_u16(std.sys.Env.var("PORT") ?? "") ?? 8080
         let at = std.sys.Env.var("DATABASE") ?? "app.db"
         try {
-            let keys = bs.http.from_env(["BANK_KEY"])?
+            let keys = bank.config.load()?
             provide { sql.sqlite.Open(std.sys.Env.var("OLD") ?? "old.db", sql.sqlite.OpenOptions { trusted: true, readers: 4 }) } {
-                provide { bs.base.As("old"), bs.http.With(keys) } {
+                provide { bs.base.As("old"), bank.config.With(keys) } {
                     if at.starts_with("postgres:") {
                         let pool = sql.pg.Pool.open_url(at)?
                         defer pool.close()
@@ -21,15 +21,16 @@ pub fn main() -> u8 {
             0
         } catch {
             bs.data.Unfit { say } => gone(say),
+            bs.outside.Unset { say } => gone(say),
             bs.route.Failed { say, .. } => gone(say),
             e => gone(bs.route.why(e).say),
         }
     }
 }
 
-fn serve(port: u16) needs { std.sys.Host, std.tasks.Tasks, sql.Db, http.Client, bs.http.Keys, bs.base.Bases } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
+fn serve(port: u16) needs { std.sys.Host, std.tasks.Tasks, sql.Db, http.Client, bank.config.Settings, bs.base.Bases } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
     shop.model.prepare()?
-    if shop.model.search("")?.is_empty() { for name in ["Ada", "Bo"] { let _ = shop.model.join_in(name, "$name@x", name == "Ada", bs.web.secret("correct horse")?)? } }
+    if shop.model.search("")?.is_empty() { for name in ["Ada", "Bo"] { let _ = shop.model.join_in(name, "$name@x", name == "Ada", bs.web.hash("correct horse")?)? } }
     front.route.run(port, 4)?
 }
 

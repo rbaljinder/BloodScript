@@ -13,16 +13,16 @@ state {
   why: text = ""
 }
 
-load found = listed(tag, whose, none, looking, 10, from) where feed == "everybody" && !slug
-load mine = followed(10, from) where feed == "following" && token && !slug
-load hot = trending() where feed == "trending" && !slug
+load found = listed(tag, whose, none, looking, 10, from) if feed == "everybody" && !slug
+load mine = followed(10, from) if feed == "following" && token && !slug
+load hot = trending() if feed == "trending" && !slug
 load tags = topics()
-load open_now = opened(slug) where slug
-load author = profile(whose) where whose && !slug
+load open_now = opened(slug) if slug
+load author = profile(whose) if whose && !slug
 
-on read(at: text) { slug = at  saying = ""  answering = none  go reading }
-on look_at(name: text) { whose = name  tag = none  from = 0  feed = "everybody"  slug = none  go reading }
-on all_of_it { whose = none  tag = none  looking = ""  from = 0  feed = "everybody"  slug = none }
+action read(at: text) { slug = at  saying = ""  answering = none  go reading }
+action look_at(name: text) { whose = name  tag = none  from = 0  feed = "everybody"  slug = none  go reading }
+action all_of_it { whose = none  tag = none  looking = ""  from = 0  feed = "everybody"  slug = none }
 
 view Library {
   if slug { Article } else {
@@ -82,7 +82,7 @@ view Entry(a: Card) {
 
 view Likes(slug: text, liked: bool, count: int) {
   button "{count}" sm variant=(liked ? primary : outline) leading=heart disabled=(!token || sending) {
-    if liked { send unlike(slug) } else { send like(slug) }
+    if liked { do unlike(slug) } else { do like(slug) }
   }
 }
 
@@ -97,7 +97,7 @@ view Pages(of: int) {
 view Writer(who: Profile) {
   card who.username said=(who.bio ?? "") {
     button (who.following ? "Unfollow {who.username}" : "Follow {who.username}") outline sm disabled=(!token || sending) {
-      if who.following { send unfollow(who.username) } else { send follow(who.username) }
+      if who.following { do unfollow(who.username) } else { do follow(who.username) }
     }
   }
 }
@@ -106,7 +106,7 @@ view Article { loaded open_now lines=12 {
   col width=720 {
     row { button "Back" ghost leading=arrow_left { slug = none }  space
       button (open_now.extra.kept ? "Kept" : "Keep") outline sm leading=bookmark_simple disabled=(!token || sending) {
-        if open_now.extra.kept { send let_go(open_now.article.slug) } else { send keep(open_now.article.slug) }
+        if open_now.extra.kept { do let_go(open_now.article.slug) } else { do keep(open_now.article.slug) }
       }
       Likes slug=open_now.article.slug liked=open_now.article.favorited count=open_now.article.favoritesCount
     }
@@ -126,8 +126,8 @@ view Article { loaded open_now lines=12 {
       form_actions {
         if answering { button "Not an answer" ghost { answering = none } }
         button "Say it" primary disabled=(trim(saying) == "" || sending) {
-          if answering { send answer(open_now.article.slug, answering, saying) { saying = ""  answering = none } }
-          else { send comment(open_now.article.slug, saying) { saying = "" } }
+          if answering { do answer(open_now.article.slug, answering, saying) { saying = ""  answering = none } }
+          else { do comment(open_now.article.slug, saying) { saying = "" } }
         }
       }
     } }

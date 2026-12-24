@@ -12,7 +12,7 @@ theme look="lumen" palette="teal" dark=night
 
 fn belongs(it: Todo, shown: Shown) -> bool = shown == "all" || it.done == (shown == "done")
 
-on keep(said: text) {
+action keep(said: text) {
   if trim(said) != "" {
     add todos { said = trim(said)  done = false }
     draft = ""
@@ -37,7 +37,7 @@ app "Today" width=460 height=620 {
   }
 }
 
-on forget(gone: int) { delete todos where id == gone }
+action forget(gone: int) { delete todos where id == $gone }
 
 // Whatever stands in its braces, and a button that asks once more before it does what it was handed.
 view Row(drop: action) {

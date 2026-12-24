@@ -50,7 +50,7 @@ test('a mistake in the language is placed in the language', () => {
     ],
     // What only shows once it is written is said of the file, with the line of the language that wrote it.
     ['h2 {', 'h22 {', 'contact.form.bs:1:1: there is no element `h22`; did you mean h2? (page written by form.lang.bs:30)'],
-    ['sort id down', 'sort idd down', 'contact.form.bs:1:1: there is no `idd` here; did you mean id? (model written by form.lang.bs:20)'],
+    ['sort id desc', 'sort idd desc', 'contact.form.bs:1:1: there is no `idd` here; did you mean id? (model written by form.lang.bs:20)'],
   ])
     assert.equal(wrong('form.lang.bs', from, to), says, to);
 });
@@ -86,14 +86,14 @@ test('a file whose language is nowhere, and one in a folder below it', () => {
 test('a source may have types, functions and imports beside its own words', () => {
   const dir = work('own-more');
   const put = (name, text) => writeFileSync(join(dir, name), text);
-  put('tax.rules.bs', 'rules tax(sum: int) -> int {\n  when sum > 100 then sum - 100\n  otherwise 0\n}\n');
+  put('tax.rules.bs', 'rules tax(sum: int) -> int {\n  when sum > 100 then sum - 100\n  else 0\n}\n');
   put(
     'price.lang.bs',
     `language price
 start top
 top price = name:name of:type "=" is:expr
 write price as rules { fn $name(it: $of) -> int = $is  fn \${name}_twice(it: $of) -> int = $is * 2 }
-write price as page { component $Name(it: $of) { p { "$name: {$name(it)}" } } }
+write price as page { view $Name(it: $of) { p { "$name: {$name(it)}" } } }
 `,
   );
   put(
@@ -176,14 +176,14 @@ price total Basket = it.sum + tax(it.sum) named "a \\"$5\\"" {
   note "{it.name} at {it.sum / 4}, {it.sum > 5 ? "dear" : "cheap"}"
 }
 `;
-  put('tax.rules.bs', 'rules tax(sum: int) -> int {\n  when sum > 100 then sum - 100\n  otherwise 0\n}\n');
+  put('tax.rules.bs', 'rules tax(sum: int) -> int {\n  when sum > 100 then sum - 100\n  else 0\n}\n');
   put('price.lang.bs', lang);
   put('shop.price.bs', source);
   put('package.blood', 'Package { name: "shoptill", entry: "shoptill.main" }\n');
   // What a template wrote is Blood, so a file that imports the source reaches it as it reaches any Blood.
   put(
     'till.rules.bs',
-    'import "shop.price.bs"\nuse total(it: Basket) -> int from "shop.price.total"\nrules size(b: Basket) -> text {\n  when total(b) > 100 then "big"\n  otherwise "small"\n}\n',
+    'import "shop.price.bs"\nuse total(it: Basket) -> int from "shop.price.total"\nrules size(b: Basket) -> text {\n  when total(b) > 100 then "big"\n  else "small"\n}\n',
   );
   put(
     'main.blood',

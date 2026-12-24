@@ -11,17 +11,17 @@ flow collect from queue "charge" as it: Charge retry 5 after 30s
   -> do charge(it.order, it.card, it.cents)
   -> do paid(it.order)
   -> to topic "paid" with it.order
-  failed -> do unpaid(it.order) -> to files "look-at-these" with it
+  catch -> do unpaid(it.order) -> to files "look-at-these" with it
 
 flow receipt from topic "paid" as id: int
-  -> given order = sold(id)
+  -> require order = sold(id)
   -> do tell(order.by.email, "Order {id} is paid.")
 
 flow sent from topic "shipped" as id: int
-  -> given order = sold(id)
+  -> require order = sold(id)
   -> do tell(order.by.email, "Order {id} is on its way.")
 
 // Once a day, or sooner when there are many.
 flow daily from topic "paid" as id: int
-  -> gather until 100 or 1d as ids
+  -> batch 100 or 1d as ids
   -> to files "reports" with ids

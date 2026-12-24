@@ -1,6 +1,6 @@
 import "notes.model.bs"
 
-component Notes(notes: [Note]) {
+view Notes(notes: [Note]) {
   h1 { "Notes" }
   form method="post" action="/notes" {
     input name="body" aria-label="A note" required=true

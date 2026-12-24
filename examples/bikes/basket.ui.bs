@@ -7,8 +7,8 @@ state {
   name: text = ""
 }
 
-on take(bike: Bike) {
-  if count(basket where id == bike.id) == 0 {
+action take(bike: Bike) {
+  if count(basket where id == $bike.id) == 0 {
     add basket { id = bike.id  name = bike.name  price = bike.price  left = bike.left  about = bike.about }
   }
 }
@@ -21,10 +21,10 @@ view Basket {
         space
         text kroner(b.price) muted
         button "Order {b.name}" sm primary disabled=(name == "" || sending) {
-          send order(b.id, name) as bought {
-            delete basket where id == bought.id
+          do order(b.id, name) as bought {
+            delete basket where id == $bought.id
             toast "{bought.name} is yours" good
-          } failed why {
+          } catch why {
             toast "Not ordered" error said=why
           }
         }

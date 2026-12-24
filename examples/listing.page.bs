@@ -19,18 +19,18 @@ use money(cents: int, currency: text) -> text from "shop.money"
 
 fn heading(v: Vehicle) -> text = "{v.year} {v.title}"
 
-component Badge(label: text, tone: text?) {
+view Badge(label: text, tone: text?) {
   span class="badge badge-{tone ?? "plain"}" { = label }
 }
 
-component Panel(title: text) {
+view Panel(title: text) {
   section class="panel" aria-label=title {
     h2 { = title }
     slot
   }
 }
 
-component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
+view Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
   article class="listing" id="v-{vehicle.id}" {
     h1 { = heading(vehicle) }
     p class="price" {
@@ -39,7 +39,7 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
     }
     button type="button" aria-pressed=saved onClick=onSave { = saved ? "Saved" : "Save" }
 
-    if len(vehicle.photos) > 0 {
+    if count(vehicle.photos) > 0 {
       ul class="photos" {
         each photo, i in vehicle.photos by photo.url {
           li {

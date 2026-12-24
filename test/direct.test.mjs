@@ -104,10 +104,7 @@ pub fn main() -> u8 {
 
     const routes = readFileSync(join(app, 'after.flow.bs'), 'utf8');
     writeFileSync(join(app, 'after.flow.bs'), routes.replace('let by = carrier(', 'let by = carier('));
-    assert.match(
-      (await run(app, blood, ['check'])).all,
-      /after\.flow\.bs:\d+:\d+: there is no function `carier`; did you mean carrier\?/,
-    );
+    assert.match((await run(app, blood, ['check'])).all, /after\.flow\.bs:\d+:\d+: there is no function `carier`; did you mean carrier\?/);
   });
 
   test('an app with a language of its own', async () => {
@@ -143,7 +140,7 @@ pub fn main() -> u8 {
 
     writeFileSync(
       join(app, 'two.rules.bs'),
-      'rules fee(sum: int) -> int {\n  when sume > 100 then 0\n  otherwise 1\n}\n\nrules tip(cents: int) -> int {\n  otherwise censt\n}\n',
+      'rules fee(sum: int) -> int {\n  when sume > 100 then 0\n  else 1\n}\n\nrules tip(cents: int) -> int {\n  else censt\n}\n',
     );
     const said = (await run(app, blood, ['check'])).all;
     assert.match(said, /two\.rules\.bs:2:8: there is no `sume` here; did you mean sum\?/);

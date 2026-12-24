@@ -59,7 +59,14 @@ export async function store(bs, app) {
   });
   const server = spawn(join(app, 'gen/app'), {
     cwd: app,
-    env: { ...process.env, PORT: String(port), PAYMENTS_URL: `http://127.0.0.1:${bank.address().port}/v1`, PAYMENTS_KEY: 'bank-1', LEAD: 'ada@x', PASSWORD: 'correct horse' },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      PAYMENTS_URL: `http://127.0.0.1:${bank.address().port}/v1`,
+      PAYMENTS_KEY: 'bank-1',
+      LEAD: 'ada@x',
+      PASSWORD: 'correct horse',
+    },
   });
   let said = '';
   server.stderr.on('data', (d) => (said += d));

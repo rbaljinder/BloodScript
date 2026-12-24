@@ -56,7 +56,7 @@ priv fn Hunt.about(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
         let s = t.span(n)
         for x in names_in(t.src[s.a..s.b]) { names.push(x.clone()) }
     }
-    names.any({ x => h.missed.contains(x) || x.ends_with("_why") && h.missed.contains(x[0..x.len() - 4].clone()) })
+    names.any({ x => h.missed.contains(x) })
 }
 
 priv fn Hunt.say(mut h: Hunt, p: Problem, inside: Vec<str>) {
@@ -161,6 +161,8 @@ priv fn Hunt.past(mut h: Hunt, t: Tree, p: Problem) -> bool {
             let one = t.gone(h.lang, s, h.told)
             // One that is said to be missing is as good as gone.
             for x in marked_in(p.say) { if h.lang.rule(h.lang.start, x).is_some() && !bs.code.listed("$TOLD${h.told}", x) { one.lost = true } }
+            // Fields that were taken from elsewhere are not named here.
+            if t.src[s.a..s.b].starts_with("...") { one.lost = true }
             for x in subject(p.say) { if one.gave.contains(x) { one.lost = true } }
             if renames(p.say) { one.lost = true }
             one.silent = !says
@@ -187,6 +189,8 @@ priv fn Hunt.stands(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
         if misspells(p, h.said[i], h.inside[i]) || misspells(h.said[i], p, inside) { return false }
     }
     let marked = marked_in(p.say)
+    // Without its `group`, a query has neither the rows in each nor what they were grouped by.
+    if p.say.starts_with("there is no `") { for i in 0..h.said.len() { if h.said[i].say.contains(" after `group`") && inside.any({ x => h.inside[i].contains(x) }) { return false } } }
     let whole = Span { a: p.at, b: p.at }
     for m in t.top { if t.span(m).a <= p.at && t.span(m).b > p.at { whole = t.span(m) } }
     for g in h.gone {
@@ -195,7 +199,7 @@ priv fn Hunt.stands(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
         // It may have been where a value was seen to be there.
         if g.at.a >= whole.a && g.at.b <= p.at && p.say.contains("may be missing") { return false }
         // Or where rows were put in groups, without which there is no list to add up.
-        if g.at.a >= whole.a && g.at.b <= whole.b && (p.say.contains(" adds up a list of numbers") || p.say.starts_with("nothing goes by `") || p.say.starts_with("nothing stands after this to use `")) { return false }
+        if g.at.a >= whole.a && g.at.b <= whole.b && (p.say.contains(" adds up a list of numbers") || p.say.starts_with("nothing goes by `") || p.say.starts_with("nothing stands after this to use `") || p.say.contains(" stands in the `")) { return false }
         // A component without its `slot` takes no block, and a task that is lost has no effect.
         if !slip(p.say) && !g.part.is_empty() && names_in(p.say).contains(g.part[0]) || g.lost && p.say.contains(" has no effect") { return false }
         // A name like none that is here may be what is lost.

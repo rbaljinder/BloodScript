@@ -11,7 +11,7 @@ state {
   mode: Mode?
   times: int = 0
   asking: bool = false
-  due: day?
+  due: date?
   ride: int?
   note: text = ""
 }
@@ -23,8 +23,8 @@ app "Pick" width=500 {
   text "Changed {times}"
   text_area "Notes, if any" note rows=2
   if note != "" { text "Noted {note}" }
-  each b in bikes where kind == "road" by b.id { text "Road {b.name}" }
-  each b in bikes where kind == kind by b.id { text "Same {b.name}" }
+  each b in bikes where b.kind == "road" by b.id { text "Road {b.name}" }
+  each b in bikes where b.kind == kind by b.id { text "Same {b.name}" }
   if mode { if mode && times > 0 { text "Both" } }
   button "Ask" { asking = true }
   form {

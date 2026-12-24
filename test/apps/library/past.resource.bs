@@ -5,9 +5,9 @@ source self at "http://127.0.0.1:8080/api"
 source old
 
 resource past of Loan {
-  read overdue(at: day) -> [Loan]             from self.get "/late/{at}"
-  read since(since: time, on: day?) -> [Loan] from self.get "/loans"
-  read before(at: day) -> [Loan]              from old "SELECT * FROM loan WHERE due < {at} ORDER BY id"
-  read first() -> day?                        from old "SELECT min(due) FROM loan"
-  do   lend_there(book: int, who: text, out: time, until: day) -> Shown from self.post "/loans/since"
+  read overdue(at: date) -> [Loan]             from self.get "/late/{at}"
+  read since(since: time, on: date?) -> [Loan] from self.get "/loans"
+  read before(at: date) -> [Loan]              from old "SELECT * FROM loan WHERE due < {at} ORDER BY id"
+  read first() -> date?                        from old "SELECT min(due) FROM loan"
+  do   lend_there(book: int, who: text, out: time, until: date) -> Shown from self.post "/loans/since"
 }

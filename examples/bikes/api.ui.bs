@@ -1,7 +1,7 @@
 // What the shop is asked. The routes in `api/` say what each takes and answers, and what a `Bike` is.
 import "shop.config.bs"
 
-api shop at config.shop_url of "api/api.route.bs" {
+source shop at config.shop_url of "api/api.route.bs" {
   read find  from get "/bikes"
   read bike  from get "/bikes/{id}"
   do   order from post "/orders"

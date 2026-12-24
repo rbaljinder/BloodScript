@@ -1,10 +1,10 @@
 import "tickets.model.bs"
 // One of these for every form there is: `seat` is another's.
 
-component Home(events: [Event]) {
+view Home(events: [Event]) {
   each event in events by event.id { p { a href="/events/{event.id}" { = event.title } } }
 }
-component Buy(event: Event, taken: int, typed: fields, wrong: fields) {
+view Buy(event: Event, taken: int, typed: fields, wrong: fields) {
   h1 { "{event.title}, until {format(event.starts + event.minutes * 1m, "HH:mm")}" }
   p { "{event.left} left, {taken} taken" }
   form method="post" {

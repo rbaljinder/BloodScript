@@ -23,7 +23,7 @@ test('each language says all that is wrong with a file, in its order', () => {
   const dir = work('mistakes');
   const page = `type Car { make: text  price: int  note: text? }
 
-component Card(car: Car, note: text?) {
+view Card(car: Car, note: text?) {
   div class="card" {
     h2 { = car.mkae }
     p { "{car.price} {nope}" }
@@ -32,7 +32,7 @@ component Card(car: Car, note: text?) {
   a href=(3) { "go" }
 }
 
-component List(cars: [Car]) {
+view List(cars: [Car]) {
   ul { each car in cars by car.make { li { Card car=car nte="x" } } }
 }
 `;
@@ -44,20 +44,16 @@ component List(cars: [Car]) {
   ]);
   // What cannot be parsed, beside what can.
   assert.deepEqual(
-    said(
-      dir,
-      'half.page.bs',
-      'component A(a: text) {\n  p { = }\n}\n\ncomponent B(b: text) {\n  p { "{b}" }\n}\n\ncomponent C(c text) { p { = c } }\n',
-    ),
+    said(dir, 'half.page.bs', 'view A(a: text) {\n  p { = }\n}\n\nview B(b: text) {\n  p { "{b}" }\n}\n\nview C(c text) { p { = c } }\n'),
     ['2: expected a value here, and there is `}`', '9: expected `:` here, and there is `text`'],
   );
-  assert.deepEqual(said(dir, 'bare.page.bs', 'component A(a, b: text) { p { = b } }\n'), ['1: say what `a` is, as `a: int`']);
+  assert.deepEqual(said(dir, 'bare.page.bs', 'view A(a, b: text) { p { = b } }\n'), ['1: say what `a` is, as `a: int`']);
 
   assert.deepEqual(
     said(
       dir,
       'post.rules.bs',
-      'type Parcel { country: text  total: int }\n\nrules carrier(p: Parcel) -> text {\n  when p.contry == "NO" then "post"\n  otherwise "dhl"\n}\n\nrules fee(sum: int) -> int {\n  when sume > 100 then 0\n  otherwise 1\n}\n\nrules tip(cents: int) -> int {\n  otherwise "ten"\n}\n',
+      'type Parcel { country: text  total: int }\n\nrules carrier(p: Parcel) -> text {\n  when p.contry == "NO" then "post"\n  else "dhl"\n}\n\nrules fee(sum: int) -> int {\n  when sume > 100 then 0\n  else 1\n}\n\nrules tip(cents: int) -> int {\n  else "ten"\n}\n',
     ),
     [
       '4: Parcel has no `contry`; did you mean country?',
@@ -69,12 +65,12 @@ component List(cars: [Car]) {
     said(
       dir,
       'shop.model.bs',
-      'table Car {\n  make: text\n  price: intt\n}\n\nquery cars(brand: text) -> [Car] { from Car  where make == brnd }\nquery count_of() -> int { from Car  count }\nchange sell(which: int) -> bool { delete Car where id == wich }\n',
+      'table Car {\n  make: text\n  price: intt\n}\n\nquery cars(brand: text) -> [Car] { from Car  where make == brnd }\nquery count_of() -> int { from Car  count() }\nchange sell(which: int) -> bool { delete Car where id == wich }\n',
     ),
     [
       '3: there is no type `intt`; did you mean int?',
-      '6: there is no `brnd` here; did you mean brand?',
-      '8: there is no `wich` here; did you mean which?',
+      '6: there is no `brnd` here; did you mean $brand?',
+      '8: there is no `wich` here; did you mean $which?',
     ],
   );
   assert.deepEqual(
@@ -89,7 +85,7 @@ component List(cars: [Car]) {
     said(
       dir,
       'after.flow.bs',
-      'type Order { code: text  total: int }\n\nflow big from topic "sold" as it: Order\n  -> given it.totl > 100\n  -> to queue "big" with it\n\nflow small from topic "sold" as order: Order\n  -> given ordr.total < 10\n  -> to queue "small" with order\n',
+      'type Order { code: text  total: int }\n\nflow big from topic "sold" as it: Order\n  -> require it.totl > 100\n  -> to queue "big" with it\n\nflow small from topic "sold" as order: Order\n  -> require ordr.total < 10\n  -> to queue "small" with order\n',
     ),
     ['4: Order has no `totl`; did you mean total?', '8: there is no `ordr` here; did you mean order?'],
   );
@@ -97,7 +93,7 @@ component List(cars: [Car]) {
     said(
       dir,
       'one.route.bs',
-      'type Ask { name: text  size: int }\n\napi "/api" {\n  get "/hello/{name}" (name: text) -> "Hi {nmae}"\n  get "/size/{size}" (size: int) -> size + szie\n}\n',
+      'type Ask { name: text  size: int }\n\napi "/api" {\n  get "/hello/{name}" -> "Hi {nmae}"\n  get "/size/{size: int}" -> size + szie\n}\n',
     ),
     ['4: there is no `nmae` here; did you mean name?', '5: there is no `szie` here; did you mean size?'],
   );
@@ -124,12 +120,9 @@ test('an app says what is wrong with each of its files, and nothing of a file th
   const put = (name, text) => writeFileSync(join(dir, name), text);
   put('package.blood', 'Package { name: "app"\n entry: "app.main" }\n');
   put('main.blood', 'namespace app\n\npub fn main() -> u8 { 0 }\n');
-  put(
-    'car.page.bs',
-    'type Car { make: text }\ncomponent Card(car: Car) { p { = car.mkae } }\ncomponent Two(car: Car) { p { = caar.make } }\n',
-  );
-  put('fee.rules.bs', 'rules fee(sum: int) -> int {\n  when sume > 100 then 0\n  otherwise 1\n}\n');
-  put('list.page.bs', 'import "car.page.bs"\ncomponent List(cars: [Car]) { each car in cars { Card car=car } }\n');
+  put('car.page.bs', 'type Car { make: text }\nview Card(car: Car) { p { = car.mkae } }\nview Two(car: Car) { p { = caar.make } }\n');
+  put('fee.rules.bs', 'rules fee(sum: int) -> int {\n  when sume > 100 then 0\n  else 1\n}\n');
+  put('list.page.bs', 'import "car.page.bs"\nview List(cars: [Car]) { each car in cars { Card car=car } }\n');
   const { status, stderr } = spawnSync(compiler(), ['check'], { cwd: dir, encoding: 'utf8' });
   assert.equal(status, 1);
   assert.deepEqual(
@@ -137,8 +130,8 @@ test('an app says what is wrong with each of its files, and nothing of a file th
       .map((x) => x.split('\n')[0])
       .sort(),
     [
-      'car.page.bs:2:38: Car has no `mkae`; did you mean make?',
-      'car.page.bs:3:33: there is no `caar` here; did you mean car?',
+      'car.page.bs:2:33: Car has no `mkae`; did you mean make?',
+      'car.page.bs:3:28: there is no `caar` here; did you mean car?',
       'fee.rules.bs:2:8: there is no `sume` here; did you mean sum?',
     ],
   );
@@ -152,10 +145,10 @@ test('a mistake in one query, rule or component hides none in the next, and a ru
       'car.model.bs',
       `table Car { make: text  price: int  sold: time? }
 
-query dear(over: int) -> [Car] { from Car  where prize > over }
-change sell(id: int, at: time) { update Car { sould = at } where Car.id == id }
-query top() -> int { from Car  max price }
-query slow(at: time) -> [Car] { from Car  where minutes(sold, at) > 5 }
+query dear(over: int) -> [Car] { from Car  where prize > $over }
+change sell(id: int, at: time) { update Car { sould = $at } where id == $id }
+query top() -> int { from Car  max(price) }
+query slow(at: time) -> [Car] { from Car  where minutes(sold, $at) > 5 }
 `,
     ),
     [
@@ -165,9 +158,9 @@ query slow(at: time) -> [Car] { from Car  where minutes(sold, at) > 5 }
       '6: expected time here, and this is time?: say what stands in with `??`',
     ],
   );
-  writeFileSync(join(dir, 'fee.rules.bs'), 'rules fee(n: int) -> int { when n > 3 then 0 because "Many."  otherwise 1 because "Few." }\n');
-  assert.deepEqual(said(dir, 'pay.route.bs', 'api "" { get "/{n}" (n: int) { reply fee_why(n).because } }\n'), [
-    '1: there is no function `fee_why` here, and fee.rules.bs has it: `import "fee.rules.bs"`',
+  writeFileSync(join(dir, 'fee.rules.bs'), 'rules fee(n: int) -> int { when n > 3 then 0 because "Many."  else 1 because "Few." }\n');
+  assert.deepEqual(said(dir, 'pay.route.bs', 'api "" { get "/{n: int}" { reply why(fee(n)).because } }\n'), [
+    '1: there is no function `fee` here, and fee.rules.bs has it: `import "fee.rules.bs"`',
   ]);
 });
 
@@ -250,38 +243,45 @@ query person(id: int) -> Person? { from Person  where id == $id }
     '2: `cascade` is for what points at a row, which goes when that one does: `article: Article cascade`',
   ]);
   assert.deepEqual(said(dir, 'a.model.bs', model('', 'int')), ['9: this is [text], and `tags` of Card is [int]']);
-  assert.deepEqual(said(dir, 'a.model.bs', model('', 'text', 'by.loud')), ['10: Card has no `by.loud`: add it there, or go by it in a line below']);
+  assert.deepEqual(said(dir, 'a.model.bs', model('', 'text', 'by.loud')), [
+    '10: Card has no `by.loud`: add it there, or go by it in a line below',
+  ]);
   assert.deepEqual(said(dir, 'a.model.bs', model('', 'text')), []);
 
   const route = (calls) => `import "a.model.bs"
 signin me from person at "/in"
-page "/in" "In" for anyone { go "/" }
-page "/" "Front" for anyone { go "/in" }
-api "/api" from anywhere for me else "is missing" {
+page "/in" "In" for anyone { redirect "/" }
+page "/" "Front" for anyone { redirect "/in" }
+api "/api" cors for me else "is missing" {
   ${calls.join('\n  ')}
 }
 `;
-  const right = 'get "/posts" (like: text?) for anyone -> posts_count(like)';
+  const right = 'get "/posts" (like: text?) for anyone -> total(posts(like))';
   assert.deepEqual(
     said(
       dir,
       'a.route.bs',
-      route([
-        'get "/posts" (like: text?) for anyone -> posts_count(like, 5)',
-        'put "/a" (name: text?) in person { reply sent.nme }',
-      ]),
+      route(['get "/posts" (like: text?) for anyone -> total(posts(like, 5, 6))', 'put "/a" (name: text?) in person { reply sent.nme }']),
     ),
-    ['6: `posts_count` takes 1, and this gives 2', '7: this has no `nme`; did you mean name?'],
+    ['6: `posts` takes 2, and this gives 3', '7: this has no `nme`; did you mean name?'],
   );
   assert.deepEqual(said(dir, 'a.route.bs', route([right, 'put "/b" (name: text?) { check nobody: name else "no"  reply true }'])), [
     '7: what is asked has no `nobody`',
   ]);
-  assert.deepEqual(said(dir, 'a.route.bs', route([right, 'put "/b" (name: text?) { check name: name else "no" status 200  reply true }'])), [
-    '7: what is not right has a status from 400 to 499, written out: `status 409`',
-  ]);
-  assert.deepEqual(said(dir, 'a.route.bs', route([right, 'put "/b" (name: text?) in person { check nobody: name else "no" status 409  reply sent.name }'])), []);
+  assert.deepEqual(
+    said(dir, 'a.route.bs', route([right, 'put "/b" (name: text?) { check name: name else "no" status 200  reply true }'])),
+    ['7: what is not right has a status from 400 to 499, written out: `status 409`'],
+  );
+  assert.deepEqual(
+    said(
+      dir,
+      'a.route.bs',
+      route([right, 'put "/b" (name: text?) in person { check nobody: name else "no" status 409  reply sent.name }']),
+    ),
+    [],
+  );
   assert.match(said(dir, 'a.config.bs', 'config { home: text = "x" }\n')[0], /^1: `HOME` is set on most machines already/);
-  assert.deepEqual(said(dir, 'a.page.bs', 'component A(x: text) {\n  pre { b { = x } }\n  pre { code { = x } }\n}\n'), [
+  assert.deepEqual(said(dir, 'a.page.bs', 'view A(x: text) {\n  pre { b { = x } }\n  pre { code { = x } }\n}\n'), [
     '2: a `pre` holds one `code`, and that the text: `pre { code { = listing } }`',
   ]);
 });

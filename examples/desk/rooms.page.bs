@@ -3,7 +3,7 @@ import "contact.form.bs"
 
 // `typed` is what somebody typed in one of these, and `wrong` what is wrong with it.
 
-component Ask(label: text, name: text, type: text, value: text?, wrong: text?) {
+view Ask(label: text, name: text, type: text, value: text?, wrong: text?) {
   label {
     = label
     input name=name type=type value=value required=true
@@ -11,9 +11,9 @@ component Ask(label: text, name: text, type: text, value: text?, wrong: text?) {
   }
 }
 
-component Thanks() { p { "Thank you. We answer within a day." } }
+view Thanks() { p { "Thank you. We answer within a day." } }
 
-component SignIn(typed: fields, wrong: fields) {
+view SignIn(typed: fields, wrong: fields) {
   form method="post" action="/sign-in" {
     h2 { "Sign in" }
     Ask label="E-mail" name="email" type="email" value=typed.email wrong=wrong.email
@@ -22,7 +22,7 @@ component SignIn(typed: fields, wrong: fields) {
   }
 }
 
-component Hire(title: text, to: text, typed: fields, wrong: fields) {
+view Hire(title: text, to: text, typed: fields, wrong: fields) {
   form method="post" action=to {
     h2 { = title }
     Ask label="E-mail" name="email" type="email" value=typed.email wrong=wrong.email
@@ -32,7 +32,7 @@ component Hire(title: text, to: text, typed: fields, wrong: fields) {
   }
 }
 
-component Room(me: Person) {
+view Room(me: Person) {
   nav {
     a href="/inbox" { "Inbox" }
     if me.lead { a href="/people" { "People" } }
@@ -41,9 +41,9 @@ component Room(me: Person) {
   slot
 }
 
-component Inbox(me: Person, rows: [Contact]) { Room me=me { ContactList rows=rows } }
+view Inbox(me: Person, rows: [Contact]) { Room me=me { ContactList rows=rows } }
 
-component People(me: Person, rows: [Person], typed: fields, wrong: fields) {
+view People(me: Person, rows: [Person], typed: fields, wrong: fields) {
   Room me=me {
     ul { each one in rows by one.id { li { = one.name  if one.lead { " (lead)" } } } }
     Hire title="Add somebody" to="/people" typed=typed wrong=wrong

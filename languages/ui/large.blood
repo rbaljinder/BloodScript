@@ -168,10 +168,7 @@ fn Ui.rows(mut u: Ui, n: u64, i: u64, scope: Vec<bs.code.Local>, by: bool) -> Ro
     inner.push(bs.code.Local { name: name.clone(), ty: of, place: place.clone() })
     let test_ = ""
     if u.c.slot(n, i + 2) is .Exp(e) {
-        let bare = u.c.bare_of(e, of, name, place, inner)?
-        for x in inner { bare.push(x.clone()) }
-        u.c.check(e, bare)?
-        u.c.condition(e)?
+        let _ = u.c.which(e, of, name, inner)?
         test_ = u.c.when(e)
     }
     let (key, key_ty) = ("", "")
@@ -287,14 +284,15 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
                 tools = u.inline(a, b, around, "            ")?
                 u.entered(n, r)
             }
-            _ => {
-                let said = u.taken("none", u.marks(m, 1), [x.clone() for x in rooms("EmptyStateSpec", "it") if x.name() != "title"], around)?
-                said.push(("it.title", u.owned(u.c.exp_slot(m, 0), around)?))
-                none = made_of("rakt.EmptyStateSpec", "it", said)
-            }
+            _ => {}
         }
     }
     u.left()
+    if u.c.slot(n, 7) is .Exp(e) {
+        let said = u.taken("else", u.marks(n, 8), [x.clone() for x in rooms("EmptyStateSpec", "it") if x.name() != "title"], around)?
+        said.push(("it.title", u.owned(e, around)?))
+        none = made_of("rakt.EmptyStateSpec", "it", said)
+    }
     if many == 0 { fail bs.code.wrong(at, "a table has at least one column: `column \"Ref\" = ${r.item}.ref`") }
     let one = "s: State, ${r.place}: ${r.ty}"
     u.fns.push("\nfn columns${n}_(s: State) -> Vec<rakt.TableColumn> { [$columns] }\n")

@@ -1,6 +1,8 @@
-source bank at "https://bank.example" key "BANK_KEY"
+import "bank.config.bs"
+
+source bank at "https://bank.example" key config.bank_key
 
 resource till {
-  read  rate(of: int) -> int               from bank.get "/rates/{of}" keep 1m
+  read  rate(of: int) -> int               from bank.get "/rates/{of}" cache 1m
   do    charge(bill: int, cents: int)      from bank.post "/charges"
 }

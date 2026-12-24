@@ -30,32 +30,6 @@ pub fn send(m: bs.route.Message) needs { http.Client } fails { bs.route.Failed }
 // this message, and nothing else is ever asked in that place. Only when they said no is the place free again.
 // `proofs/delivery` stops an app at each of these steps.
 
-/// What lets us in at each resource, by the name the resource has for it. `main` provides them, and a test others.
-pub shareable service Keys { fn key(name: str) -> Option<str>; }
-
-pub layer With(all: Vec<(str, str)>): Keys {
-    fn key(name: str) -> Option<str> {
-        for x in all { if x.0 == name { return .Some(x.1.clone()) } }
-        Option<str>.None
-    }
-}
-
-/// The variables of the environment by these names, for `With`. An app that lacks one does not start.
-pub fn from_env(names: Vec<str>) -> Vec<(str, str)> needs { std.sys.Env } fails { bs.route.Failed } {
-    let out: Vec<(str, str)> = []
-    for x in names {
-        let value = std.sys.Env.var(x) ?? ""
-        if value.is_empty() { fail bs.route.Failed { say: "$x is not set", again: false } }
-        out.push((x.clone(), value))
-    }
-    out
-}
-
-pub fn key(of: str, name: str) -> str needs { Keys } fails { bs.route.Failed } {
-    let .Some(k) = Keys.key(name) else { fail bs.route.Failed { say: "$of needs $name, and `main` does not provide it: name it in `bs.http.from_env`", again: false } }
-    k
-}
-
 /// What is asked: its method, its address, what lets us in, and the header that is sent in. It is only ever in memory.
 @derive(std.Json)
 pub struct Ask { of: str, by: str, at: str, secret: str, header: str, body: str = "", key: str = "", many: bool = false, nowhere: bool = false, keep: i64 = 0, place: str = "" }

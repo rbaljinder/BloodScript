@@ -7,35 +7,35 @@ keys "/api/keys" for me.runs
 
 api "/api" for me.runs {
   get  "/seasons" -> seasons()
-  post "/seasons" (name: text, starts: day, ends: day) {
+  post "/seasons" (name: text, starts: date, ends: date) {
     check ends: ends > starts else "It ends before it starts."
     created do plan(name, starts, ends)
   }
-  get  "/seasons/{id}/players" (id: int, pool: Pool?) -> standings(id, pool)
-  post "/seasons/{id}/players" (id: int, who: int, pool: Pool) {
-    given it = season(id)
-    given p = person(who)
+  get  "/seasons/{id: int}/players" (pool: Pool?) -> standings(id, pool)
+  post "/seasons/{id: int}/players" (who: int, pool: Pool) {
+    require it = season(id)
+    require p = person(who)
     check who: it.state == "open" else "{it.name} is {it.state}."
     check pool: may_play(p.rating, pool)
     check who: do enter(id, who, pool) else "{p.name} is in it already."
     reply true
   }
-  post "/seasons/{id}/start" (id: int) {
-    given it = season(id)
-    check id: len(entrants(id)) > 1 else "It takes two to play."
+  post "/seasons/{id: int}/start" {
+    require it = season(id)
+    check id: count(entrants(id)) > 1 else "It takes two to play."
     check id: do start(id) else "{it.name} is {it.state} already."
     to topic "started" with id
     reply true
   }
-  get  "/seasons/{id}/games" (id: int, pool: Pool?) -> games(id, pool)
-  post "/games/{id}/result" (id: int, result: Result, moves: int?) {
-    given match(id)
+  get  "/seasons/{id: int}/games" (pool: Pool?) -> games(id, pool)
+  post "/games/{id: int}/result" (result: Result, moves: int?) {
+    require match(id)
     check result: do finish(id, result, moves) else "That game has a result already."
     to topic "result" with id
     reply true
   }
-  post "/games/{id}/day" (id: int, on: day) {
-    given match(id)
+  post "/games/{id: int}/day" (on: date) {
+    require match(id)
     check on: on >= today() else "That day is over."
     check on: do move(id, on) else "That game was played."
     reply true

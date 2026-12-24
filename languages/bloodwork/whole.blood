@@ -80,6 +80,15 @@ fn Whole.routes(mut w: Whole, one_: bs.code.Brought) {
                     asks.push(Asked { name: c.tree.text(p.name), left, kind, few })
                 }
             }
+            // What stands in the address says there what it is.
+            if c.tree.exps[c.exp_slot(s, 1)].ex is .Say { first: f, count: parts } {
+                for k in 0..parts {
+                    let .Typed { name, of } = c.tree.exps[c.tree.ids[f + k]].ex else { continue }
+                    let own = c.clone()
+                    let .Some(t) = (try own.type_of(of)).ok() else { continue }
+                    asks.push(Asked { name: c.tree.text(name), left: true, kind: own.ty_name(own.base(t)), few: own.few_of(own.base(t)) ?? [] })
+                }
+            }
             let one = There { by: c.tree.text(by), parts: ["$x" for x in at.split("/")], at, asks, file: one_.file.clone() }
             // Two that differ only in what they call the part that is given are one address.
             if w.there.find({ y => y.by == one.by && y.parts.len() == one.parts.len() && y.alike(one) }) is .Some(y) {
@@ -114,10 +123,10 @@ fn written(c: bs.code.Code, e: u64, names: bool) -> Option<str> {
 
 // ── What is asked ───────────────────────────────────────────────────────────
 
-/// What a component was given for one of its params, as far as it is written out, and where that stands in the file being looked at.
+/// What a view was given for one of its params, as far as it is written out, and where that stands in the file being looked at.
 struct Given { name: str, said: str, at: u64 }
 
-/// The body of a page, seen from whoever draws it: with what its component was `given`, and, in one that another draws, where
+/// The body of a page, seen from whoever draws it: with what its component was given, and, in one that another draws, where
 /// that other names it. Everything wrong in there is of whoever gave it.
 struct View { c: bs.code.Code, given: Vec<Given> = [], from: Option<u64> = .None, deep: u64 = 0 }
 
@@ -196,7 +205,7 @@ fn Asked.takes(a: Asked, value: str) -> bool {
     match a.kind {
         "int" => (try std.num.parse_i64(value)).ok().is_some(),
         "number" => (try std.num.parse_f64(value)).ok().is_some(),
-        "day" => bs.code.written_day(value).is_some(),
+        "date" => bs.code.written_day(value).is_some(),
         _ => true,
     }
 }
@@ -271,7 +280,7 @@ fn Whole.along(mut w: Whole, x: bs.code.Brought, r: There, s: Sent, more: Form, 
 fn Whole.goes(mut w: Whole, x: bs.code.Brought) {
     let v = View { c: x.code.clone() }
     for n in 0..v.c.tree.nodes.len() {
-        if v.c.word(n) != "go" { continue }
+        if v.c.word(n) != "redirect" { continue }
         for s in v.addresses("get", v.c.exp_slot(n, 0)) { if w.answers(x, s) is .Some(r) { w.along(x, r, s, Form {}, true) } }
     }
     for n in v.c.tree.top { if v.c.word(n) == "route" { w.sends_back(x, n) } }
@@ -281,7 +290,7 @@ fn Whole.goes(mut w: Whole, x: bs.code.Brought) {
 
 fn Whole.pages(mut w: Whole, x: bs.code.Brought) {
     let v = View { c: x.code.clone() }
-    for n in v.c.tree.top.clone() { if v.c.word(n) == "component" && v.c.slot(n, 2) is .Nodes { first, count } { for k in 0..count { w.node(x, v, v.c.tree.ids[first + k]) } } }
+    for n in v.c.tree.top.clone() { if v.c.word(n) == "view" && v.c.slot(n, 2) is .Nodes { first, count } { for k in 0..count { w.node(x, v, v.c.tree.ids[first + k]) } } }
 }
 
 /// The nodes that stand in one.
@@ -415,13 +424,15 @@ struct End { file: u64, by: str, name: str, ty: Option<u64>, at: u64 }
 fn Whole.queues(mut w: Whole) {
     let sent: Vec<End> = []
     let read: Vec<End> = []
+    let steps = false
     for i in 0..w.files.len() {
         let x = w.files[i]
         if x.kind != "web" && x.kind != "flow" { continue }
         for n in 0..x.code.tree.nodes.len() {
             let word = x.code.word(n)
             if word != "to" && word != "flow" { continue }
-            let first: u64 = if word == "to" { 0 } else { 1 }
+            let first: u64 = if word == "to" { 0 } else { 2 }
+            if word == "flow" && x.code.slot(n, 1) is .Params { .. } { steps = true }
             let .Name(b) = x.code.slot(n, first) else { continue }
             let by = x.code.tree.text(b)
             if by != "queue" && by != "topic" || !(x.code.slot(n, first + 1) is .Exp(_)) { continue }
@@ -433,6 +444,8 @@ fn Whole.queues(mut w: Whole) {
             if word == "to" { sent.push(end) } else { read.push(end) }
         }
     }
+    // Files of steps alone are had by an app, which is where what they send is taken.
+    if steps && read.is_empty() && !w.files.any({ x => x.kind == "web" }) { return }
     for s in sent {
         let known: Vec<str> = [r.name.clone() for r in read if r.by == s.by]
         if !known.contains(s.name) {
@@ -461,7 +474,7 @@ fn name_of(s: str) -> str { std.text.ascii_lower_str(s).replace("-", "_").replac
 
 /// The type a flow says it takes.
 fn taken(c: bs.code.Code, n: u64) -> Option<u64> {
-    let .Type(of) = c.slot(n, 4) else { return .None }
+    let .Type(of) = c.slot(n, 5) else { return .None }
     let own = c.clone()
     (try own.type_of(of)).ok()
 }

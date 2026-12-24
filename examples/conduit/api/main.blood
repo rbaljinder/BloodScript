@@ -35,7 +35,7 @@ fn serve(config: conduit.config.Config, cores: u64) needs { std.sys.Host, std.ta
 fn first(config: conduit.config.Config) needs { sql.Db, std.sys.Clock, std.sys.Random } fails { sql.Error, bs.route.Failed } {
     let .Some(email) = config.staff_email else { return }
     let .Some(password) = config.staff_password else { return }
-    let _ = people.model.join("staff", email, bs.web.secret(password)?, true)?
+    let _ = people.model.join("staff", email, bs.web.hash(password)?, true)?
 }
 
 fn gone(say: str) -> u8 needs { std.sys.Stdio } {

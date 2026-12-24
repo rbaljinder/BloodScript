@@ -12,14 +12,14 @@ type Profile { username: text  bio: text?  image: text?  following: bool }
 // Whoever is barred is nobody here from then on, whatever they signed in with.
 query person(id: int) -> Person? { from Person  where id == $id && !barred }
 query by_email(email: text) -> Person? { from Person  where email == $email && !barred }
-query email_taken(email: text) -> int { from Person  where email == $email  count }
+query email_taken(email: text) -> int { from Person  where email == $email  count() }
 query by_name(username: text) -> Person? { from Person  where username == $username }
 query profile(username: text, me: int?) -> Profile? {
   from Person
   where username == $username
   let following = count(followers where who.id == $me) > 0
 }
-query how_many() -> int { from Person  count }
+query how_many() -> int { from Person  count() }
 
 change join(username: text, email: text, secret: secret, staff: bool = false) -> int { add Person { username  email  secret  staff } }
 change edit(id: int, username: text, email: text, bio: text?, image: text?) {

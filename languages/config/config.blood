@@ -26,7 +26,7 @@ const HERE: str = "dev"
 const USUAL: Vec<str> = ["production", "staging", "development", "preview", "test", "web"]
 
 const WORDS: str = """
-    // What the app is told from outside. Each has a type, `text`, `url`, `int`, `number`, `bool`, `day`, `secret`, one of a few texts or a
+    // What the app is told from outside. Each has a type, `text`, `url`, `int`, `number`, `bool`, `date`, `secret`, one of a few texts or a
     // list of texts, and what it is when nobody says: `port: int = 8080`. One with no value has to be set where the app
     // runs, `bank_key` in `BANK_KEY`, and any may be. One that may be missing says so: `proxy: url?`.
     top config = body:{setting}
@@ -115,7 +115,7 @@ fn Read.setting(mut r: Read, n: u64) fails { bs.Problem } {
     let bare = r.c.base(ty)
     let texts = r.c.tys[bare] is .List(of) && (of == bs.code.TEXT || of == bs.code.INT)
     if !(r.c.is_text(bare) || bare == bs.code.INT || bare == bs.code.NUM || bare == bs.code.BOOL || bare == bs.code.DAY || r.c.own(bare) == SECRET || texts) || texts && r.c.is_maybe(ty) {
-        fail bs.code.wrong(s.a, "a setting is a `text`, a `url`, an `int`, a `number`, a `bool`, a `day`, a `secret`, one of a few texts or a list, `[text]` or `[int]`, and this is ${r.c.ty_name(ty)}")
+        fail bs.code.wrong(s.a, "a setting is a `text`, a `url`, an `int`, a `number`, a `bool`, a `date`, a `secret`, one of a few texts or a list, `[text]` or `[int]`, and this is ${r.c.ty_name(ty)}")
     }
     r.all.push(Setting { name, ty, url, start: .None, at: s.a })
     if r.c.slot(n, 1) is .Exp(e) {
@@ -150,8 +150,8 @@ fn Read.written_out(r: Read, e: u64) -> bool {
     match r.c.tree.exps[e].ex {
         .Lit | .Int | .Num | .Yes | .No => true,
         .Minus(of) => r.written_out(of),
-        // `day("2026-12-23")`, or by its numbers.
-        .Call { first, count } if r.c.tree.text(r.c.tree.exps[e].at) == "day" => {
+        // `date("2026-12-23")`, or by its numbers.
+        .Call { first, count } if r.c.tree.text(r.c.tree.exps[e].at) == "date" => {
             for i in 0..count { if !r.written_out(r.c.tree.ids[first + i]) { return false } }
             true
         }

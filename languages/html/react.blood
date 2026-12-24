@@ -19,7 +19,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
         .Int | .Num => p.c.tree.text(x.at),
         .Lit => js_text(p.c.literal(e)),
         .Name if p.c.place[e] == ".None" => "null",
-        .Name => if p.c.tree.text(x.at).starts_with("$") { js_name(p.c.tree.text(x.at)[1..x.at.b - x.at.a].clone()) } else if p.c.meant.any({ m => m.0 == e }) { "${js_name(p.c.tree.text(x.at))}$$one" } else { js_name(p.c.tree.text(x.at)) },
+        .Name => if p.c.tree.text(x.at).starts_with("$") { "${js_name(p.c.tree.text(x.at)[1..x.at.b - x.at.a].clone())}$$ours" } else if p.c.meant.any({ m => m.0 == e }) { "${js_name(p.c.tree.text(x.at))}$$one" } else { js_name(p.c.tree.text(x.at)) },
         .Field { .. } if p.c.spread(e).is_some() => p.js_each(e),
         .Field { of, name } => "${p.js(of)}.${p.c.tree.text(name)}",
         .Reach { of, name } => "${p.js(of)}?.${p.c.tree.text(name)}",
@@ -47,6 +47,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
         .List { first, count } => "[${std.text.join([p.js(p.c.tree.ids[first + i]) for i in 0..count], ", ")}]",
         .Where { of, .. } => p.js(of),
         .Each { value, .. } => p.js(value),
+        .Typed { .. } => "",
         .Gone => if p.c.place[e].is_empty() { "null" } else { js_start(p.c.place[e]) },
         .Make { first, count } => {
             let fields: Vec<str> = []
@@ -75,14 +76,14 @@ fn Page.js_of(p: Page, e: u64) -> str {
             if name == "lower" { return "Array.from(${args[0]}, (c) => Array.from(c.toLowerCase())[0]).join('')" }
             if name == "upper" { return "Array.from(${args[0]}, (c) => Array.from(c.toUpperCase()).length === 1 ? c.toUpperCase() : c).join('')" }
             if name == "fixed" { return "(${args[0]}).toFixed(${args[1]})" }
-            if name == "has" { return "${args[0]}.includes(${args[1]})" }
-            if name == "starts" { return "${args[0]}.startsWith(${args[1]})" }
+            if name == "contains" { return "${args[0]}.includes(${args[1]})" }
+            if name == "starts_with" { return "${args[0]}.startsWith(${args[1]})" }
             if name == ".." && p.c.ty[p.c.tree.ids[first]] == bs.code.INT { return "((a, b) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i))(${args[0]}, ${args[1]})" }
             if name == ".." { return "((a, b) => { const out = []; for (let t = Date.parse(a + 'T00:00:00Z'); t < Date.parse(b + 'T00:00:00Z'); t += 86400000) out.push(new Date(t).toISOString().slice(0, 10)); return out; })(${args[0]}, ${args[1]})" }
             if name == "group" { return "$$group(${args[0]})" }
-            if name == "day" && count == 3 { return "$$on(${std.text.join(args, ", ")})" }
-            if name == "day" && p.c.tree.exps[p.c.tree.ids[first]].ex is .Lit { return args[0].clone() }
-            if name == "day" { return "${args[0]}.slice(0, 10)" }
+            if name == "date" && count == 3 { return "$$on(${std.text.join(args, ", ")})" }
+            if name == "date" && p.c.tree.exps[p.c.tree.ids[first]].ex is .Lit { return args[0].clone() }
+            if name == "date" { return "${args[0]}.slice(0, 10)" }
             if name == "floor" || name == "ceil" { return "(Math.max(-9007199254740992, Math.min(9007199254740992, Math.$name(${args[0]}))) || 0)" }
             if name == "hours" || name == "minutes" || name == "seconds" { return "(Math.trunc((Date.parse(${args[1]}) - Date.parse(${args[0]})) / ${if name == "hours" { "3600000" } else if name == "minutes" { "60000" } else { "1000" }}) || 0)" }
             if name == "hour" || name == "minute" { return "Number(${args[0]}.slice(${if name == "hour" { "11, 13" } else { "14, 16" }}))" }
@@ -105,8 +106,12 @@ fn Page.js_each(p: Page, e: u64) -> str {
     let rows = p.c.rows_of(of)
     let .List(item) = p.c.tys[p.c.ty[rows]] else { return p.js(of) }
     let .Record(r) = p.c.tys[item] else { return p.js(of) }
-    let names = [if p.c.around.any({ m => m.0 == holds && m.1 == f.name }) { "${f.name}: ${js_name(f.name)}$$one" } else if js_name(f.name) == f.name { f.name.clone() } else { "${f.name}: ${js_name(f.name)}" } for f in p.c.records[r].fields]
+    let names = [if js_name(f.name) == f.name { f.name.clone() } else { "${f.name}: ${js_name(f.name)}" } for f in p.c.records[r].fields]
     let out = "${p.js_each(rows)}.filter(({ ${std.text.join(names, ", ")} }) => ${p.js_when(holds)})"
+    // What stands around has a name of its own in there, as each may have one like it.
+    let ours: Vec<str> = []
+    p.ours(holds, mut ours)
+    if !ours.is_empty() { out = "((${std.text.join(["${js_name(x)}$$ours" for x in ours], ", ")}) => $out)(${std.text.join([js_name(x) for x in ours], ", ")})" }
     // What is asked of each comes after, since by then its row is no longer there.
     if p.c.tree.exps[of].ex is .Each { value, .. } { return "$out${p.js_out(rows, value)}" }
     let more = ""
@@ -116,6 +121,24 @@ fn Page.js_each(p: Page, e: u64) -> str {
         at = x.0
     }
     "$out$more"
+}
+
+/// The names said with a `$` in a `where`, but for those in the `where` of another list in it, which has its own.
+fn Page.ours(p: Page, e: u64, mut out: Vec<str>) {
+    if p.c.tree.exps[e].ex is .Name {
+        let said = p.c.tree.text(p.c.tree.exps[e].at)
+        if said.starts_with("$") && !out.contains(said[1..said.len()]) { out.push(said[1..said.len()].clone()) }
+        return
+    }
+    let inside: Vec<u64> = match p.c.tree.exps[e].ex {
+        .Not(of) | .Minus(of) | .Do(of) | .Field { of, .. } | .Reach { of, .. } | .Named { of, .. } | .Where { of, .. } => [of],
+        .Each { value, .. } => [value],
+        .Two { a, b, .. } => [a, b],
+        .Pick { when, yes, no } => [when, yes, no],
+        .Say { first, count } | .Call { first, count } | .List { first, count } => [p.c.tree.ids[first + i] for i in 0..count],
+        _ => [],
+    }
+    for x in inside { p.ours(x, mut out) }
 }
 
 /// `value`, worked out for each row of a list.
@@ -218,9 +241,7 @@ fn Page.js_node(p: Page, n: u64) -> str {
         let body = if p.c.slot(n, 5) is .Nodes { first, count } { p.js_nodes(first, count) } else { [] }
         let from = if p.c.is_maybe(p.c.ty[list]) { "(${p.js(list)} ?? [])" } else { p.js(list) }
         if p.c.slot(n, 3) is .Exp(w) {
-            let own: Vec<str> = if p.c.bares.find({ x => x.0 == n }) is .Some(x) { x.1.clone() } else { [] }
-            let of = std.text.join([if p.c.around.any({ y => y.0 == w && y.1 == x }) { "$x: ${js_name(x)}$$one" } else if js_name(x) == x { x.clone() } else { "$x: ${js_name(x)}" } for x in own], ", ")
-            from.push(if own.is_empty() { ".filter(($item) => ${p.js_when(w)})" } else { ".filter(($item) => (({ $of }) => ${p.js_when(w)})($item))" })
+            from.push(".filter(($item) => ${p.js_when(w)})")
         }
         let none = if p.c.slot(n, 6) is .Nodes { first, count } { js_one(p.js_nodes(first, count)) } else { "" }
         let over = if none.is_empty() { from.clone() } else { "$$all" }

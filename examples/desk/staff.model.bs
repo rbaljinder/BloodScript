@@ -9,7 +9,7 @@ table Person {
 query person(id: int) -> Person? { from Person  where id == $id }
 query by_email(email: text) -> Person? { from Person  where email == $email }
 query people() -> [Person] { from Person  sort name }
-query how_many() -> int { from Person  count }
+query how_many() -> int { from Person  count() }
 
 change hire(email: text, name: text, lead: bool, secret: secret) -> int {
   add Person { email  name  lead  secret }

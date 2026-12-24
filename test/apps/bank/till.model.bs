@@ -1,7 +1,7 @@
 table Sale { card: text  cents: int  paid: text? }
 table Note { body: text }
 query sales() -> [Sale] { from Sale  sort id }
-query notes() -> int { from Note  count }
+query notes() -> int { from Note  count() }
 change sell(card: text, cents: int) -> int { add Sale { card  cents } }
-change paid_by(id: int, paid: text) -> bool { update Sale { paid } where Sale.id == id }
+change paid_by(id: int, paid: text) -> bool { update Sale { paid } where id == $id }
 change jot(body: text) -> int { add Note { body } }

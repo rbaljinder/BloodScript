@@ -69,7 +69,7 @@ test('props that do not fit are refused, and the page still serves', () => {
   assert.equal(page.draw('Listing', listing), html);
 });
 
-test('a page longer than the room it was given comes back whole', () => {
+test('a page longer than the room it was require comes back whole', () => {
   const note = 'long '.repeat(40_000);
   assert.ok(page.draw('Listing', { ...listing, vehicle: { ...listing.vehicle, note } }).includes(note));
   assert.equal(page.draw('Listing', listing), html);
@@ -77,7 +77,7 @@ test('a page longer than the room it was given comes back whole', () => {
 
 test('a trap costs one drawing, not the page', async () => {
   const at = work('sum');
-  writeFileSync(join(at, 'sum.page.bs'), 'component Product(a: int, b: int) { p { = a * b } }');
+  writeFileSync(join(at, 'sum.page.bs'), 'view Product(a: int, b: int) { p { = a * b } }');
   build(join(at, 'sum.page.bs'), { out: at });
   const sum = await loadPage(readFileSync(join(at, 'sum.wasm')), JSON.parse(readFileSync(join(at, 'sum.json'), 'utf8')));
   assert.throws(() => sum.draw('Product', { a: Number.MAX_SAFE_INTEGER, b: 4096 }), WebAssembly.RuntimeError);

@@ -4,7 +4,7 @@ use show(cents: int) -> text from "money.show"
 
 // ── For whoever has a bike ──
 
-component Ask(label: text, name: text, type: text?, value: text?, wrong: text?) {
+view Ask(label: text, name: text, type: text?, value: text?, wrong: text?) {
   label {
     = label
     input name=name type=(type ?? "text") value=value required=true
@@ -12,7 +12,7 @@ component Ask(label: text, name: text, type: text?, value: text?, wrong: text?) 
   }
 }
 
-component Book(typed: fields, wrong: fields) {
+view Book(typed: fields, wrong: fields) {
   form class="card" method="post" action="/" {
     h1 { "Book a repair" }
     Ask label="Your name" name="name" value=typed.name wrong=wrong.name
@@ -23,11 +23,11 @@ component Book(typed: fields, wrong: fields) {
   }
 }
 
-component Thanks() { section class="card" { h1 { "It is booked" }  p { "We text you a price before we start." } } }
+view Thanks() { section class="card" { h1 { "It is booked" }  p { "We text you a price before we start." } } }
 
 // ── For whoever works here ──
 
-component Room(me: Person) {
+view Room(me: Person) {
   nav {
     a href="/bench" { "Bench" }
     a href="/parts" { "Parts" }
@@ -37,13 +37,13 @@ component Room(me: Person) {
   slot
 }
 
-component Tab(state: Job.state, only: Job.state?) {
+view Tab(state: Job.state, only: Job.state?) {
   a href="/bench?only={state}" aria-current=((only ?? "") == state ? "page" : "false") { = state }
 }
 
-component Bench(me: Person, jobs: [Card], only: Job.state?) {
+view Bench(me: Person, jobs: [Card], only: Job.state?) {
   Room me=me {
-    h1 { "{len(jobs)} on the bench" }
+    h1 { "{count(jobs)} on the bench" }
     p class="tabs" {
       Tab state="new" only=only
       Tab state="quoted" only=only
@@ -62,7 +62,7 @@ component Bench(me: Person, jobs: [Card], only: Job.state?) {
   }
 }
 
-component Work(me: Person, job: Card, parts: [Part]) {
+view Work(me: Person, job: Card, parts: [Part]) {
   Room me=me {
     h1 { = job.bike.what }
     p { "For {job.bike.customer.name}, {job.bike.customer.phone}: {job.fault}" }
@@ -89,7 +89,7 @@ component Work(me: Person, job: Card, parts: [Part]) {
   }
 }
 
-component Parts(me: Person, parts: [Part]) {
+view Parts(me: Person, parts: [Part]) {
   Room me=me {
     h1 { "Parts" }
     table {
@@ -107,7 +107,7 @@ component Parts(me: Person, parts: [Part]) {
   }
 }
 
-component People(me: Person, rows: [Person], typed: fields, wrong: fields) {
+view People(me: Person, rows: [Person], typed: fields, wrong: fields) {
   Room me=me {
     h1 { "People" }
     ul { each one in rows by one.id { li { = one.name  if one.lead { " (lead)" } } } }

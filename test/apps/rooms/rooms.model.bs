@@ -3,7 +3,7 @@ table Room { name: text unique  floor: int  price: int  bookings: [Booking] }
 
 table Booking {
   room: Room
-  day: day
+  day: date
   who: text
   cost: int
   state: "asked" | "sure" | "off" = "asked"
@@ -15,70 +15,69 @@ table Note { booking: Booking  says: text  about: Room? }
 // Conditions with a name, for the database to work out as well.
 fn low(floor: int, price: int) -> bool = floor < 2 || price < 50
 fn cheap(price: int, under: int) -> bool = price < under && low(1, price)
-fn near(on: day, from: day) -> bool = on >= from && on < from + 7d
+fn near(on: date, from: date) -> bool = on >= from && on < from + 7d
 fn long(name: text?) -> bool = name ? len(name) > 3 : false
 
 query rooms(under: int?, floors: [int], part: text?) -> [Room] {
   from Room
-  where price < under if under
-  where has(floors, floor) if len(floors) > 0
-  where has(name, part) if part
+  where price < $under if $under
+  where contains($floors, floor) if count($floors) > 0
+  where contains(name, $part) if $part
   sort name
 }
-query small(under: int) -> [Room] { from Room  where cheap(price, under) && !has(["cellar", "a\"b"], name)  sort id }
-query room(id: int) -> Room? { from Room  where Room.id == id }
-query on(room: int, day: day) -> int { from Booking  where Booking.room.id == room && Booking.day == day && state != "off"  count }
-query month(on: day) -> [Booking] { from Booking  where day >= month_start(on) && day <= month_end(on)  sort day }
+query small(under: int) -> [Room] { from Room  where cheap(price, $under) && !contains(["cellar", "a\"b"], name)  sort id }
+query room(id: int) -> Room? { from Room  where id == $id }
+query on(room: int, day: date) -> int { from Booking  where room.id == $room && day == $day && state != "off"  count() }
+query month(on: date) -> [Booking] { from Booking  where day >= month_start($on) && day <= month_end($on)  sort day }
 query ends() -> [End] { from Booking  let first = month_start(day)  let last = month_end(day)  let said = format(day, "ddd dddd, D MMM (MMMM) YYYY / DD.MM.")  sort id }
-query spelled(at: time) -> [Clock] { from Room  let said = format(at, "D MMM YYYYTHH:mm:ss, dddd")  sort id  limit 1 }
+query spelled(at: time) -> [Clock] { from Room  let said = format($at, "D MMM YYYYTHH:mm:ss, dddd")  sort id  limit 1 }
 type Clock { said: text }
-query some(days: [day], states: [Booking.state]) -> int { from Booking  where has(days, day) && has(states, state)  count }
-query soon(from: day) -> int { from Booking  where near(day, from) && long(room.name)  count }
-query notes(id: int) -> [Note] { from Note  where Note.booking.id == id  sort Note.id }
-query about(room: int) -> [Told] { from Note  where about.id == room  let name = about.name ?? "?"  let says = Note.says  sort id }
+query some(days: [date], states: [Booking.state]) -> int { from Booking  where contains($days, day) && contains($states, state)  count() }
+query soon(from: date) -> int { from Booking  where near(day, $from) && long(room.name)  count() }
+query notes(id: int) -> [Note] { from Note  where booking.id == $id  sort id }
+query about(room: int) -> [Told] { from Note  where about.id == $room  let name = about.name ?? "?"  let says = says  sort id }
 type Told { says: text  name: text }
 
 // Some of the rows that point at each, and all of them by another name.
-query plan(from: day, states: [Booking.state]) -> [Plan] {
+query plan(from: date, states: [Booking.state]) -> [Plan] {
   from Room
-  where len(bookings) > 0
-  let next = (bookings where day >= from && has(states, state))
+  where count(bookings) > 0
+  let next = (bookings where day >= $from && contains($states, state))
   let every = bookings
-  sort name down
+  sort name desc
 }
 type Plan { name: text  next: [Brief]  every: [Brief] }
-type Brief { day: day  who: text }
-type End { first: day  last: day  said: text }
+type Brief { day: date  who: text }
+type End { first: date  last: date  said: text }
 
 // The row is only there once, whoever asks.
-change book(room: int, day: day, who: text) -> int? {
-  let it = room(room)
-  if !it { stop }
+change book(room: int, day: date, who: text) -> int? {
+  require it = room(room)
   add Booking as id { room = it.id  day  who  cost = it.price } else stop
   add Note { booking = id  says = "{who} asked for {it.name}" }
+  reply id
 }
 
 change settle(id: int, yes: bool, extra: int?) -> bool {
   if yes {
-    update Booking { state = "sure" } where Booking.id == id && state == "asked" else stop
-    if extra { update Booking { cost = cost + extra } where Booking.id == id }
+    update Booking { state = "sure" } where id == $id && state == "asked" else stop
+    if extra { update Booking { cost = cost + $extra } where id == $id }
     add Note { booking = id  says = "sure"  about = 1 }
-  } else if extra {
-    stop
   } else {
-    each n in notes(id) where says != "" && n.id > 0 { delete Note where Note.id == n.id }
-    update Booking { state = "off" } where Booking.id == id
+    require !extra
+    each n in notes(id) where n.says != "" && n.id > 0 { delete Note where id == $n.id }
+    update Booking { state = "off" } where id == $id
   }
 }
 
 // Whether anything was changed, by the way that was taken.
-change tidy(room: int, on: day) -> bool {
+change tidy(room: int, on: date) -> bool {
   if on(room, on) == 0 && room > 0 { each n in 1..room + 9 where n < 2 { add Note { booking = n  says = "nothing on {room}" } } }
 }
 
-change move(ids: [int], to: day) -> bool {
+change move(ids: [int], to: date) -> bool {
   each id in ids {
-    if has([7, 8], id) { stop }
-    update Booking { day = to + 1d } where Booking.id == id else stop
+    require !contains([7, 8], id)
+    update Booking { day = $to + 1d } where id == $id else stop
   }
 }

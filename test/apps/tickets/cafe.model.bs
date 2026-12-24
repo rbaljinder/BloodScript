@@ -1,6 +1,6 @@
 // What was guessed at by those who had seen only examples: sums two lists down and of some of the rows, months and hours,
 // and a list that is sold whole or not at all. What the database works out here is worked out again from the rows, by `fn`.
-table Cafe { name: text  opened: day  orders: [Order] }
+table Cafe { name: text  opened: date  orders: [Order] }
 table Order { cafe: Cafe  sent: time?  total: int = 0  state: text = "new"  lines: [Line] }
 table Goods { name: text unique  left: int  price: number }
 table Line { order: Order  goods: Goods  count: int }
@@ -10,14 +10,14 @@ table Result { points: int }
 type Spent { name: text  spent: int  waiting: int  lines: int  goods: int  worth: number  many: int  cheap: number }
 query spent(since: time, least: int = 2) -> [Spent] {
   from Cafe
-  let spent = sum(orders.total where sent && sent >= since)
+  let spent = sum(orders.total where sent && sent >= $since)
   let waiting = count(orders where !sent || state != "sent")
   let lines = count(orders.lines)
-  let goods = sum(orders.lines.count where count >= least)
+  let goods = sum(orders.lines.count where count >= $least)
   let worth = sum(orders.lines.goods.price)
-  let many = len(orders.lines where goods.name == "tea" || order.state == "sent")
-  let cheap = sum(orders.lines.goods.price where goods.price < least && order.total > 0)
-  sort spent down
+  let many = count(orders.lines where goods.name == "tea" || order.state == "sent")
+  let cheap = sum(orders.lines.goods.price where goods.price < $least && order.total > 0)
+  sort spent desc
   sort name
 }
 type OneGoods { name: text  price: number }
@@ -28,34 +28,34 @@ type Whole { name: text  orders: [Sent] }
 query wholes() -> [Whole] { from Cafe  sort name }
 fn added(c: Whole, since: time, least: int) -> Spent = Spent {
   name = c.name
-  spent = sum(c.orders.total where sent && sent >= since)
+  spent = sum(c.orders.total where sent && sent >= $since)
   waiting = count(c.orders where !sent || state != "sent")
   lines = count(c.orders.lines)
-  goods = sum(c.orders.lines.count where count >= least)
+  goods = sum(c.orders.lines.count where count >= $least)
   worth = sum(c.orders.lines.goods.price)
-  many = len(c.orders.lines where goods.name == "tea" || order.state == "sent")
-  cheap = sum(c.orders.lines.goods.price where goods.price < least && order.total > 0)
+  many = count(c.orders.lines where goods.name == "tea" || order.state == "sent")
+  cheap = sum(c.orders.lines.goods.price where goods.price < $least && order.total > 0)
 }
 
-type When { hour: int  minute: int  opens: time  shuts: time  early: time  next: day  back: day  years: int  months: int  low: int  high: int }
-query whens(on: day, n: int) -> [When] {
+type When { hour: int  minute: int  opens: time  shuts: time  early: time  next: date  back: date  years: int  months: int  low: int  high: int }
+query whens(on: date, n: int) -> [When] {
   from Cafe
   let hour = hour(opened + 7h)
-  let minute = minute(opened + n * 1m)
+  let minute = minute(opened + $n * 1m)
   let opens = opened + 7h
-  let shuts = opened + n * 1h
+  let shuts = opened + $n * 1h
   let early = opened - 90m
   let next = add_months(opened, 1)
   let back = add_months(opened, -13)
-  let years = years(opened, on)
-  let months = months(opened, on)
+  let years = years(opened, $on)
+  let months = months(opened, $on)
   let low = floor(id * 7 / 2 - 9)
   let high = ceil(id * 7 / 2 - 9)
   where hour(opened + 7h) == 7 && opened + 1h > opened - 1h
   sort id
 }
 query cafes() -> [Cafe] { from Cafe  sort id }
-fn when(id: int, opened: day, on: day, n: int) -> When = When {
+fn when(id: int, opened: date, on: date, n: int) -> When = When {
   hour = hour(opened + 7h)
   minute = minute(opened + n * 1m)
   opens = opened + 7h
@@ -70,24 +70,24 @@ fn when(id: int, opened: day, on: day, n: int) -> When = When {
 }
 
 query goods() -> [Goods] { from Goods  sort id }
-query orders() -> int { from Order  count }
-query points() -> int { from Result  sum points }
+query orders() -> int { from Order  count() }
+query points() -> int { from Result  sum(points) }
 
 change score(points: int) { add Result { points } }
-change open(name: text, opened: day) -> int { add Cafe { name  opened } }
+change open(name: text, opened: date) -> int { add Cafe { name  opened } }
 change stock(name: text, left: int, price: number) -> int { add Goods { name  left  price } }
 type Bit { id: int  count: int }
 // All lines of an order, or none of it and no order.
 change sell(cafe: int, sent: time?, bits: [Bit]) -> int? {
   add Order as order { cafe  sent  state = sent ? "sent" : "new" }
-  each bit in bits where count != 0 {
-    update Goods { left = left - bit.count } where id == bit.id && left >= bit.count else stop
+  each bit in bits where bit.count != 0 {
+    update Goods { left = left - $bit.count } where id == $bit.id && left >= $bit.count else stop
     add Line { order  goods = bit.id  count = bit.count }
-    update Order { total = total + bit.count } where id == order
+    update Order { total = total + $bit.count } where id == $order
   }
 }
 change drop(order: int, goods: int) -> bool {
-  delete Line where Line.order.id == order
-  delete Order where Order.id == order
-  delete Goods where Goods.id == goods else stop
+  delete Line where order.id == $order
+  delete Order where id == $order
+  delete Goods where id == $goods else stop
 }

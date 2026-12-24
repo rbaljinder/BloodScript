@@ -15,6 +15,6 @@ form "/" "Book a repair" (name: text, phone: text, bike: text, fault: text) for 
   let known = customer(phone)
   let who = known ? known.id : do meet(phone, name)
   to queue "booked" with do book(who, bike, fault, urgent(fault))
-  go "/thanks"
+  redirect "/thanks"
 }
 page "/thanks" "It is booked" for anyone -> Thanks

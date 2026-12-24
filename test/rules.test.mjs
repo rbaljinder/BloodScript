@@ -42,7 +42,7 @@ test('a rule is refused if nothing there is could reach it, and only then', asyn
       if (line) dead++;
       writeFileSync(
         join(dir, `r${k}.rules.bs`),
-        `rules r(n: int, b: bool, t: text) -> int {\n  when ${a.said} then 1\n  when ${b.said} then 2\n  otherwise 3\n}\n`,
+        `rules r(n: int, b: bool, t: text) -> int {\n  when ${a.said} then 1\n  when ${b.said} then 2\n  else 3\n}\n`,
       );
       const said = await run(['check', `r${k}.rules.bs`], dir);
       const at = Number(/:(\d+):\d+: this (?:rule is never reached|never holds|is never reached)/.exec(said)?.[1] ?? (said ? -1 : 0));
@@ -199,11 +199,11 @@ test('what was decided on the way is told, and asked once', async () => {
   const dir = work('tables');
   writeFileSync(
     join(dir, 'risk.rules.bs'),
-    `type Debt { owed: int  since: day }
-rules risk(total: int, debt: Debt?, today: day) -> text {
+    `type Debt { owed: int  since: date }
+rules risk(total: int, debt: Debt?, today: date) -> text {
   | total    | debt?.owed | today               |
   | _        | > 10000    | _                   | "high" because "too much is owed already"
-  | >= 50000 | _          | < day("2026-12-24") | "odd"
+  | >= 50000 | _          | < date("2026-12-24") | "odd"
   | >= 50000 | _          | _                   | "high"
   | _        | _          | _                   | "low"
 }
@@ -216,17 +216,17 @@ rules notes(how: text) -> [text] all {
   writeFileSync(
     join(dir, 'approve.rules.bs'),
     `import "risk.rules.bs"
-rules approve(total: int, debt: Debt?, today: day) -> text {
+rules approve(total: int, debt: Debt?, today: date) -> text {
   when total == 0 then "nothing"
   let risk = risk(total, debt, today)
   when risk == "low" then "yes"
   let told = notes(risk)
-  otherwise "{len(told)}: {join(notes("odd"), ", ")}" because "a risk of {risk}"
+  else "{count(told)}: {join(notes("odd"), ", ")}" because "a risk of {risk}"
 }
-fn owes(cents: int) -> Debt = Debt { owed = cents  since = day("2026-12-01") }
-rules last(total: int, today: day) -> text {
+fn owes(cents: int) -> Debt = Debt { owed = cents  since = date("2026-12-01") }
+rules last(total: int, today: date) -> text {
   when total < 0 then "less than nothing"
-  otherwise "{approve(total, owes(20000), today)}!"
+  else "{approve(total, owes(20000), today)}!"
 }
 `,
   );
@@ -251,9 +251,10 @@ say(approve.rules.last(7, on))
   ]);
   // What imports it has a table as it has any function.
   const uses = {
-    'one.page.bs': 'component One(n: int) { p { = join(notes("odd"), ", ") } }',
-    'late.flow.bs': 'flow late from queue "late" as n: int -> given approve(n, owes(n), day(now())) == "yes" -> log "{len(notes("odd"))}"',
-    'web.route.bs': 'api "/v1" { get "/why/{n}" (n: int, on: day) -> approve_why(n, owes(n), on) }',
+    'one.page.bs': 'view One(n: int) { p { = join(notes("odd"), ", ") } }',
+    'late.flow.bs':
+      'flow late from queue "late" as n: int -> require approve(n, owes(n), date(now())) == "yes" -> log "{count(notes("odd"))}"',
+    'web.route.bs': 'api "/v1" { get "/why/{n: int}" (on: date) -> why(approve(n, owes(n), on)) }',
   };
   for (const [name, source] of Object.entries(uses)) {
     writeFileSync(join(dir, name), `import "risk.rules.bs"\nimport "approve.rules.bs"\n${source}\n`);
@@ -296,7 +297,7 @@ test('two values are held to each other, whichever stands first', async () => {
         : 'this rule is never reached';
       writeFileSync(
         join(dir, `t${k}.rules.bs`),
-        `rules r(n: int, m: int) -> int {\n  when ${a} then 1\n  when ${b} then 2\n${bare ? '' : '  otherwise 3\n'}}\n`,
+        `rules r(n: int, m: int) -> int {\n  when ${a} then 1\n  when ${b} then 2\n${bare ? '' : '  else 3\n'}}\n`,
       );
       const said = await run(['check', `t${k}.rules.bs`], dir);
       if (want ? !said.includes(want) : said) bad.push([a, b, bare, want, said]);
@@ -310,17 +311,17 @@ test('what a rule asked to be missing is there for those after it', async () => 
   const dir = work('rules-there');
   writeFileSync(
     join(dir, 'late.rules.bs'),
-    `rules late(due: day?, today: day, most: int?) -> text {
+    `rules late(due: date?, today: date, most: int?) -> text {
   when !due then "no day"
   when due > today then "not yet, {days(today, due)}"
   let by = days(due, today)
   when !most || by <= most then "{by} late"
-  otherwise "too late by {by - most}"
+  else "too late by {by - most}"
 }
 rules kind(due: "day" | "week", note: text?) -> text {
   when due == "day" && note then "{note}!"
   when !note then "no note"
-  otherwise note
+  else note
 }
 `,
   );
@@ -375,7 +376,7 @@ rules share(n: int) -> number sum {
   | >= 3  | 0.25
   | _     | n / 2 because "Always."
 }
-rules owed(n: int) -> text { when fee(n, true, none) > 6000 then "much" otherwise "little" }
+rules owed(n: int) -> text { when fee(n, true, none) > 6000 then "much" else "little" }
 `,
   );
   writeFileSync(
@@ -409,23 +410,23 @@ test('what cannot be known is let be', async () => {
   // Two values held to each other, functions, and what may be missing.
   assert.equal(
     await said(
-      `${HEAD}rules r(x: Crate, y: int) -> int {\n  when x.a > y then 1\n  when x.a < y then 2\n  when has("a", "b") then 3\n  when has("a", "c") then 4\n  otherwise 5\n}\n`,
+      `${HEAD}rules r(x: Crate, y: int) -> int {\n  when x.a > y then 1\n  when x.a < y then 2\n  when contains("a", "b") then 3\n  when contains("a", "c") then 4\n  else 5\n}\n`,
     ),
     '',
   );
   assert.equal(
     await said(
-      `${HEAD}rules r(x: Crate) -> text {\n  when x.b > 1.5 then "a"\n  when x.b > 1.4 then "b"\n  when x.note then x.note\n  otherwise "c"\n}\n`,
+      `${HEAD}rules r(x: Crate) -> text {\n  when x.b > 1.5 then "a"\n  when x.b > 1.4 then "b"\n  when x.note then x.note\n  else "c"\n}\n`,
     ),
     '',
   );
   assert.match(
-    await said(`${HEAD}rules r(x: Crate) -> int {\n  when x.b > 1.4 then 1\n  when x.b > 1.5 then 2\n  otherwise 3\n}\n`),
+    await said(`${HEAD}rules r(x: Crate) -> int {\n  when x.b > 1.4 then 1\n  when x.b > 1.5 then 2\n  else 3\n}\n`),
     /^a\.rules\.bs:4:8: this rule is never reached/,
   );
   assert.match(
     await said(
-      `${HEAD}rules r(x: Crate) -> int {\n  when has("a", "b") then 1\n  when has("a", "b") && x.a > 1 then 2\n  otherwise 3\n}\n`,
+      `${HEAD}rules r(x: Crate) -> int {\n  when contains("a", "b") then 1\n  when contains("a", "b") && x.a > 1 then 2\n  else 3\n}\n`,
     ),
     /^a\.rules\.bs:4:8: this rule is never reached/,
   );

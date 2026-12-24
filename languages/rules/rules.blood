@@ -26,7 +26,7 @@ const WORDS: str = """
     rule when = test:expr then answer:expr [because why:expr]
 
     // What is answered when nothing above holds.
-    rule otherwise = answer:expr [because why:expr]
+    rule else = answer:expr [because why:expr]
 
     // In rules that are added up, what counts whatever is asked.
     rule always = answer:expr [because why:expr]
@@ -42,7 +42,7 @@ const WORDS: str = """
     // with a `,` between, `< 100`, `100..500` which ends before 500, or `!` for what is missing. Then comes the answer.
     rule "|" = cells:cells [answer:expr [because why:expr]]
 
-    instead if, case, switch, match: "write `when total > 100 then 5`, and `otherwise` last"
+    instead if, case, switch, match: "write `when total > 100 then 5`, and `else` last"
     instead const, var, val: "what has a name is a `fn`, `fn twice(n: int) -> int = n * 2`, or in `rules` a `let`"
     instead table, decision, decide, row: "a decision table is `rules` with rows in it: `rules fee(total: int, country: text) -> int \\{ | > 100 | \\"IN\\" | 5 }`"
     """
@@ -86,7 +86,7 @@ fn read(mut p: bs.code.Code) -> Vec<(u64, Vec<Column>)> fails { bs.Problem } {
         p.records.push(bs.code.Record { name: why_type(name), path: "", at: s.a, fields: [bs.code.Field { name: "answer", ty: of }, bs.code.Field { name: "rule", ty: bs.code.INT }, bs.code.Field { name: "because", ty: bs.code.TEXT }, bs.code.Field { name: "path", ty: texts }] })
         let why = p.intern(.Record(p.records.len() - 1))
         if all { why = p.intern(.List(why)) }
-        p.add_func(s, bs.code.Func { name: "${name}_why", params, result: why, written: true })?
+        p.add_func(s, bs.code.Func { name: "${name}_why", asked: "why", params, result: why, written: true })?
     }
     p.bodies()?
     let looked: Vec<(u64, Vec<Column>)> = []
@@ -112,7 +112,7 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
         let r = p.tree.ids[first + i]
         let at = p.tree.nodes[r].word.a
         if p.word(r) == "|" { fail bs.code.wrong(at, "these are rules, and this is a row of a table: write all as `when … then …`, or all as rows") }
-        if last.is_some() { fail bs.code.wrong(at, "nothing is reached after `otherwise`") }
+        if last.is_some() { fail bs.code.wrong(at, "nothing is reached after `else`") }
         let inner = scope.clone()
         let from: u64 = 0
         if p.word(r) == "let" {
@@ -148,10 +148,10 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
             }
             continue
         } else if p.word(r) == "always" {
-            if p.slot(n, 4) is .Missing { fail bs.code.wrong(at, "`always` is for rules that are added up, `rules price(…) -> int sum { … }`: what is left when no rule holds is `otherwise`") }
+            if p.slot(n, 4) is .Missing { fail bs.code.wrong(at, "`always` is for rules that are added up, `rules price(…) -> int sum { … }`: what is left when no rule holds is `else`") }
         } else {
-            if p.slot(n, 4) is .Set { fail bs.code.wrong(at, "rules that are added up come to 0 when none holds, so they take no `otherwise`: what counts whatever is asked is `always 500 because \"…\"`") }
-            if all { fail bs.code.wrong(at, "`all` answers with an empty list when nothing holds, so it takes no `otherwise`") }
+            if p.slot(n, 4) is .Set { fail bs.code.wrong(at, "rules that are added up come to 0 when none holds, so they take no `else`: what counts whatever is asked is `always 500 because \"…\"`") }
+            if all { fail bs.code.wrong(at, "`all` answers with an empty list when nothing holds, so it takes no `else`") }
             last = .Some(at)
         }
         answer(mut p, r, from, inner, of)?
@@ -163,9 +163,9 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
         let never = !all && dead(p, [tests[i]], true).is_none()
         fail bs.code.wrong(p.tree.exps[tests[i]].at.a, if never { "this rule is never reached: whatever it holds for, one above it has answered" } else { "this never holds, whatever is asked" })
     }
-    if count == 0 { fail bs.code.wrong(s.a, "`${p.tree.text(s)}` says nothing yet: `when … then …` and `otherwise …` last, or rows, `| > 100 | \"IN\" | 5`") }
+    if count == 0 { fail bs.code.wrong(s.a, "`${p.tree.text(s)}` says nothing yet: `when … then …` and `else …` last, or rows, `| > 100 | \"IN\" | 5`") }
     if all { return }
-    // When the rules hold for everything between them, the last is what is left: `otherwise` would be one that is never reached.
+    // When the rules hold for everything between them, the last is what is left: `else` would be one that is never reached.
     let name = p.tree.text(s)
     let c = Cases { p: p.clone() }
     let tops: Vec<u64> = [c.read(e) for e in tests]
@@ -173,10 +173,10 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
         .None => {
             let held = p.tree.ids[first + count - (if last.is_some() { 2 } else { 1 })]
             if p.binds(tests[tests.len() - 1]).is_empty() && p.word(held) == "when" { if last is .Some(at) { fail bs.code.wrong(at, "this is never reached: one of the rules above it holds for everything") } }
-            else if last.is_none() { fail bs.code.wrong(p.tree.nodes[held].word.a, "this holds for all the rest: say `otherwise` for it") }
+            else if last.is_none() { fail bs.code.wrong(p.tree.nodes[held].word.a, "this holds for all the rest: say `else` for it") }
         }
-        .Sure(when) => if last.is_none() { fail bs.code.wrong(s.a, "`$name` has no answer when $when: end it with `otherwise`") },
-        .Maybe(when) => if last.is_none() { fail bs.code.wrong(s.a, "`$name` may have no answer${if when.is_empty() { "" } else { " when $when" }}: end it with `otherwise`") },
+        .Sure(when) => if last.is_none() { fail bs.code.wrong(s.a, "`$name` has no answer when $when: end it with `else`") },
+        .Maybe(when) => if last.is_none() { fail bs.code.wrong(s.a, "`$name` may have no answer${if when.is_empty() { "" } else { " when $when" }}: end it with `else`") },
     }
 }
 

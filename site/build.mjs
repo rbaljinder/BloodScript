@@ -72,7 +72,7 @@ try {
   const why = app('workshop');
   const facts = [12000, 4000, 7];
   writeFileSync(join(why, 'why.bs'), `import "judge.rules.bs"\nsay(std.json.encode(judge.rules.discount_why(${facts.join(', ')})))\n`);
-  put('why', `discount_why(${facts.join(', ')})\t${execFileSync(BS, ['why.bs'], { cwd: why, encoding: 'utf8' }).trim()}`);
+  put('why', `why(discount(${facts.join(', ')}))\t${execFileSync(BS, ['why.bs'], { cwd: why, encoding: 'utf8' }).trim()}`);
 
   // Mistakes, made on purpose. One that is no longer found stops the build.
   const SLIPS = [
@@ -112,7 +112,13 @@ try {
     };
   const TABLE = [
     ['workshop', 'judge.rules.bs', '  | _       | _      | 0\n', '  | _       | < 4    | 0\n', 'Leave a case out'],
-    ['workshop', 'judge.rules.bs', '  | _       | _      | 0\n', '  | _       | _      | 0\n  | > 90000 | _      | 9000\n', 'Add a row under one that answers everything'],
+    [
+      'workshop',
+      'judge.rules.bs',
+      '  | _       | _      | 0\n',
+      '  | _       | _      | 0\n  | > 90000 | _      | 9000\n',
+      'Add a row under one that answers everything',
+    ],
   ];
   TABLE.forEach(slip('table'));
   SLIPS.forEach(slip('slip'));
@@ -135,11 +141,11 @@ try {
     put(name, `${a + 1}\n${web.slice(a, b + 1).join('\n')}\n`);
   };
   piece('form', 'front', 'form "/"', 'page "/thanks"');
-  piece('quote', 'bench', 'post "/jobs/{id}/quote"', '}');
+  piece('quote', 'bench', 'post "/jobs/{id: int}/quote"', '}');
   piece('later', 'flows', 'flow price');
-  piece('pay', 'api', '  post "/orders/{id}/pay"', '  }');
+  piece('pay', 'api', '  post "/orders/{id: int}/pay"', '  }');
   piece('sums', 'price', 'rules', '}');
-  piece('collect', 'after', 'flow collect', '  failed');
+  piece('collect', 'after', 'flow collect', '  catch');
   piece('receipt', 'after', 'flow receipt', '  -> do tell');
   piece('tested', 'test', 'test ', '}');
   put('bank', `1\n${read(join(ROOT, 'examples/store/orders.resource.bs'))}`);
@@ -153,7 +159,7 @@ try {
   const USES = [
     ['page "/bench"', 'A page, given what it draws'],
     ['form "/"', 'A page that asks, and keeps what was typed until it is right'],
-    ['post "/jobs/{id}/done"', 'What a button does'],
+    ['post "/jobs/{id: int}/done"', 'What a button does'],
     ['  get  "/products/{sku}"', 'Data for other programs, or a 404'],
     ['  serve orders', 'Everything an order has, in one line: a list, one of them, and its payment'],
     ['  post "/deliveries"', 'A whole body of JSON, checked by its type'],
@@ -262,15 +268,26 @@ try {
     const b = all.findIndex((x, i) => i >= a && (end ? x === end : !all[i + 1]));
     if (a < 0 || b < a) throw new Error(`${name} has no ${start}`);
     const indent = all[a].search(/\S/);
-    put(sample, `${a + 1}\n${all.slice(a, b + 1).map((x) => x.slice(indent)).join('\n')}\n`);
+    put(
+      sample,
+      `${a + 1}\n${all
+        .slice(a, b + 1)
+        .map((x) => x.slice(indent))
+        .join('\n')}\n`,
+    );
   };
   put('screen', `1\n${bikes('shop.ui.bs').join('\n')}`);
-  cut('api.ui.bs', 'asked', 'api shop', '}');
+  cut('api.ui.bs', 'asked', 'source shop', '}');
   cut('basket.ui.bs', 'basket', 'button "Order', '        }');
   put('told', `1\n${read(join(ROOT, 'examples/store/store.config.bs'))}`);
   const { PAYMENTS_KEY: _, ...bare } = process.env;
-  const untold = spawnSync(join(work, 'store/gen/app'), { cwd: join(work, 'store'), encoding: 'utf8', env: { ...bare, APP_ENV: 'production' } });
-  if (untold.status !== 1 || !untold.stderr.includes('PAYMENTS_KEY')) throw new Error(`the store started without its key: ${untold.stderr}`);
+  const untold = spawnSync(join(work, 'store/gen/app'), {
+    cwd: join(work, 'store'),
+    encoding: 'utf8',
+    env: { ...bare, APP_ENV: 'production' },
+  });
+  if (untold.status !== 1 || !untold.stderr.includes('PAYMENTS_KEY'))
+    throw new Error(`the store started without its key: ${untold.stderr}`);
   put('untold', untold.stderr);
   // The same screens, asking for an address that is not there and a field that a bike has not.
   const cycles = app('bikes');
@@ -292,9 +309,25 @@ try {
     const b = all.findIndex((x, i) => i > a && x === end);
     if (a < 0 || b < a) throw new Error(`${name} has no ${start}`);
     const indent = all[a].search(/\S/);
-    put(sample, `${a + 1}\n${all.slice(a, b + 1).map((x) => x.slice(indent)).join('\n')}\n`);
+    put(
+      sample,
+      `${a + 1}\n${all
+        .slice(a, b + 1)
+        .map((x) => x.slice(indent))
+        .join('\n')}\n`,
+    );
   };
   conduit('people.route.bs', 'login', 'post "/users/login"', '  }');
+  // What all of it has in common, and the calls about one article, each without what is done in it.
+  const shared = read(join(ROOT, 'examples/conduit/api/who.route.bs'))
+    .split('\n')
+    .find((x) => x.startsWith('base '));
+  const about = read(join(ROOT, 'examples/conduit/api/articles.route.bs')).split('\n');
+  const one = about.findIndex((x) => x.startsWith('api "/articles/{slug}"'));
+  if (!shared || one < 0) throw new Error('conduit has no calls about one article');
+  const heads = about.slice(one, about.indexOf('}', one) + 1).filter((x) => !/^ {4}|^ {2}\}|^$/.test(x));
+  put('nested', `1\n${[shared, '', ...heads.map((x) => (/^ .*\{$/.test(x) ? `${x} … }` : x))].join('\n')}\n`);
+  conduit('articles.model.bs', 'published', 'query published(', '}');
   conduit('articles.model.bs', 'listed', 'query articles(', '}');
 
   // What `bench/api.mjs` measured last, ours beside Node's.
@@ -325,7 +358,9 @@ try {
   files.forEach(([, , , text], i) => put(`sheet${i}`, text));
   const [values, ...tables] = last.split(/\n\| \| \|\n\|---\|---\|\n/);
   const rows = (text) =>
-    [...text.matchAll(/^\| (.*?) \| (.*) \|$/gm)].map(([, of, is]) => `${of}\t${is}`.replaceAll('\\|', '|').replaceAll('` `', '`\u2003`')).join('\n');
+    [...text.matchAll(/^\| (.*?) \| (.*) \|$/gm)]
+      .map(([, of, is]) => `${of}\t${is}`.replaceAll('\\|', '|').replaceAll('` `', '`\u2003`'))
+      .join('\n');
   put('sheet.values', values.replace(/\s+/g, ' ').trim());
   put('sheet.words', rows(tables[0]));
   put('sheet.wrong', rows(tables[1]));

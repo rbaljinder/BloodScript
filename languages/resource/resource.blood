@@ -27,20 +27,18 @@ pub fn language() -> bs.Dsl {
 pub const WORDS: str = """
     // Where things are: an API of somebody else's, by the address all of it is under, and by the `key` that lets us in, which
     // goes as `Authorization: Bearer …`, or as the header after `as`. Both are settings of the app, from a `.config.bs`:
-    // `source bank at config.bank_url key config.bank_key`. An address may be written out, and a key be the name of a variable
-    // that `main` provides from the environment.
+    // `source bank at config.bank_url key config.bank_key`. An address may be written out, and a key never is.
     // With no address it is another database, which `main` provides by this name, and which is only read.
     top source = name:name [at at:expr [key secret:expr [as header:expr]]]
 
-    // Data under one name. `of` says what it has many of. When all of it is at one address that may be said here, as a source
-    // says it, and a call is then `from get "/…"`.
-    top resource = name:name [of kind:type] [at at:expr [key secret:expr [as header:expr]]] body:{call}
+    // Data under one name. `of` says what it has many of.
+    top resource = name:name [of kind:type] body:{call}
 
     // Each call says where it is `from`. A function: `person(id)`, or any value made of what functions answer. An API:
     // `bank.get "/cards/{id}"`, where what the path has no place for goes after a `?`. Or a database: `old "SELECT …"`.
     // One that may be missing, as `-> Card?` says, is missing when the API answers 404 or the database no row.
-    // `keep` has what an API answered stand for so long. With a name and no more, it is the function of that name, as it is.
-    call read = name:name [params:params "->" result:type from what:expr [path:text] [keep long:expr]]
+    // `cache` has what an API answered stand for so long. With a name and no more, it is the function of that name, as it is.
+    call read = name:name [params:params "->" result:type from what:expr [path:text] [cache long:expr]]
 
     // Does something with one, or with none in particular. What the path has no place for goes in a body of JSON, with an `Idempotency-Key`, the same however
     // often it is tried.
@@ -58,7 +56,6 @@ const RESOURCE: str = "resource"
 
 const REACH: str = "sql.Db, std.sys.Clock, std.sys.Random"
 const NEEDS: str = "sql.Db, std.sys.Clock, std.sys.Random, http.Client"
-const KEYS: str = ", bs.http.Keys"
 const BASES: str = "bs.base.Bases"
 const FAILS: str = "fails { sql.Error, bs.route.Failed }"
 const VERBS: str = " get post put patch delete "
@@ -73,7 +70,7 @@ fn made(move p: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made,
 
 /// Where things are. A database has no address.
 /// `at_is` and `secret_is` are both in Blood, and `needs` what those reach by, when they are settings and not written out.
-struct Source { name: str, at: str = "", key: str = "", header: str = "", at_is: str = "", secret_is: str = "", needs: str = "" }
+struct Source { name: str, at: str = "", header: str = "", at_is: str = "", secret_is: str = "", needs: str = "" }
 
 /// What answers a call. A path is `parts`, a text and then a parameter's place, in turns; what a database is asked is too.
 enum From {
@@ -89,17 +86,20 @@ fn written(p: bs.code.Code, e: u64, what: str) -> str fails { bs.Problem } {
     p.literal(e)
 }
 
-/// The source that slots `i` and the two after it say, as an address, a key and a header.
-fn source(mut p: bs.code.Code, n: u64, i: u64) -> Source fails { bs.Problem } {
+/// What a `source` says: an address, a key and a header.
+fn source(mut p: bs.code.Code, n: u64) -> Source fails { bs.Problem } {
     let .Name(s) = p.slot(n, 0) else { fail bs.code.wrong(p.tree.nodes[n].word.a, "this has no name") }
     let out = Source { name: p.tree.text(s) }
-    let .Exp(e) = p.slot(n, i) else { return out }
+    let .Exp(e) = p.slot(n, 1) else { return out }
     if p.tree.exps[e].ex is .Lit { out.at = address(p, e)? } else {
         out.at_is = setting(mut p, e, false, mut out.needs)?
         out.at = "$"
     }
-    if p.slot(n, i + 1) is .Exp(k) { if p.tree.exps[k].ex is .Lit { out.key = variable(p, k)? } else { out.secret_is = setting(mut p, k, true, mut out.needs)? } }
-    out.header = if p.slot(n, i + 2) is .Exp(h) { written(p, h, "a header's name")? } else { "" }
+    if p.slot(n, 2) is .Exp(k) {
+        if p.tree.exps[k].ex is .Lit { fail bs.code.wrong(p.tree.exps[k].at.a, "a key is a `secret` of a `.config.bs`, `key config.bank_key`, and is never written here") }
+        out.secret_is = setting(mut p, k, true, mut out.needs)?
+    }
+    out.header = if p.slot(n, 3) is .Exp(h) { written(p, h, "a header's name")? } else { "" }
     out
 }
 
@@ -109,8 +109,8 @@ fn setting(mut p: bs.code.Code, e: u64, secret: bool, mut needs: str) -> str fai
     let what = if secret { "a key" } else { "an address" }
     let path = p.path(e)
     let root = path[0..path.find(".") ?? path.len()].clone()
-    let .Some(f) = p.func(root) else { fail bs.code.wrong(at, "$what is written out, or is a setting of the app: `${if secret { "config.bank_key" } else { "config.bank_url" }}`, from a `.config.bs`") }
-    if !p.funcs[f].bare { fail bs.code.wrong(at, "$what is one all the while the app runs: written out, or a setting of the app, `${if secret { "config.bank_key" } else { "config.bank_url" }}`") }
+    let .Some(f) = p.func(root) else { fail bs.code.wrong(at, "$what is ${if secret { "" } else { "written out, or is " }}a setting of the app: `${if secret { "config.bank_key" } else { "config.bank_url" }}`, from a `.config.bs`") }
+    if !p.funcs[f].bare { fail bs.code.wrong(at, "$what is one all the while the app runs: ${if secret { "" } else { "written out, or " }}a setting of the app, `${if secret { "config.bank_key" } else { "config.bank_url" }}`") }
     let may = p.may
     p.may = .Reaches
     p.check(e, [])?
@@ -129,15 +129,6 @@ fn address(p: bs.code.Code, e: u64) -> str fails { bs.Problem } {
     at
 }
 
-fn variable(p: bs.code.Code, e: u64) -> str fails { bs.Problem } {
-    let key = written(p, e, "the name of the variable that has the key")?
-    for j in 0..key.len() {
-        let c = key.byte(j)
-        if !(c == '_' || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { fail bs.code.wrong(p.tree.exps[e].at.a, "`key` is a `secret` of a `.config.bs`, `config.bank_key`, or the name of a variable of the environment, such as \"PAYMENTS_KEY\": a key itself is never written here") }
-    }
-    key
-}
-
 fn read(mut p: bs.code.Code) -> Vec<Call> fails { bs.Problem } {
     let out: Vec<Call> = []
     p.functions()?
@@ -145,32 +136,32 @@ fn read(mut p: bs.code.Code) -> Vec<Call> fails { bs.Problem } {
     let sources: Vec<Source> = []
     for n in p.tree.top.clone() {
         if p.word(n) != "source" { continue }
-        let one = source(mut p, n, 1)?
+        let one = source(mut p, n)?
         if p.slot(n, 0) is .Name(s) && (bs.code.listed(VERBS, one.name) || sources.any({ x => x.name == one.name })) { fail bs.code.wrong(s.a, if bs.code.listed(VERBS, one.name) { "`${one.name}` is how a call is made, so a source goes by another name: `source mail at …`" } else { "there is already a source `${one.name}`" }) }
         sources.push(move one)
     }
     for n in p.tree.top.clone() {
         if p.word(n) != "resource" { continue }
         let .Name(s) = p.slot(n, 0) else { continue }
-        let here = source(mut p, n, 2)?
-        if p.piece(RESOURCE, here.name).is_some() { fail bs.code.wrong(s.a, "there is already a resource `${here.name}`") }
+        let here = p.tree.text(s)
+        if p.piece(RESOURCE, here).is_some() { fail bs.code.wrong(s.a, "there is already a resource `$here`") }
         let of: Vec<bs.code.Field> = []
         if p.slot(n, 1) is .Type(t) {
             let ty = p.type_of(t)?
-            if !(p.tys[ty] is .Record(_)) { fail bs.code.wrong(s.a, "`of` names the type of one, as `resource ${here.name} of Customer`") }
+            if !(p.tys[ty] is .Record(_)) { fail bs.code.wrong(s.a, "`of` names the type of one, as `resource $here of Customer`") }
             of.push(bs.code.Field { name: "of", ty })
         }
         let marks: Vec<str> = []
-        let .Nodes { first, count } = p.slot(n, 4 + 1) else { continue }
+        let .Nodes { first, count } = p.slot(n, 2) else { continue }
         for i in 0..count {
             let call = p.tree.ids[first + i]
             let word = p.word(call)
             if bs.code.listed(" add change delete ", word) && marks.any({ m => m.starts_with("$word ") }) { fail bs.code.wrong(p.tree.nodes[call].word.a, "a resource has one `$word`: another way to do it is a `do`") }
             let .Name(x) = p.slot(call, 0) else { continue }
-            if p.slot(call, 1) is .Missing { as_it_is(mut p, x, word)? } else { out.push(read_call(mut p, call, here, sources)?) }
+            if p.slot(call, 1) is .Missing { as_it_is(mut p, x, word)? } else { out.push(read_call(mut p, call, sources)?) }
             marks.push("$word ${p.tree.text(x)}")
         }
-        p.pieces.push(bs.code.Piece { name: here.name.clone(), role: RESOURCE, params: of, marks, node: n, at: s.a })
+        p.pieces.push(bs.code.Piece { name: here, role: RESOURCE, params: of, marks, node: n, at: s.a })
     }
     out
 }
@@ -193,7 +184,7 @@ fn changes(p: bs.code.Code, i: u64, at: u64, word: str) fails { bs.Problem } {
 /// Whether one value goes in a path, after a `?` or in a column.
 fn is_plain(p: bs.code.Code, t: u64) -> bool { p.tys[p.base(t)] is .Text | .Int | .Num | .Bool | .Day | .Time }
 
-fn read_call(mut p: bs.code.Code, n: u64, here: Source, sources: Vec<Source>) -> Call fails { bs.Problem } {
+fn read_call(mut p: bs.code.Code, n: u64, sources: Vec<Source>) -> Call fails { bs.Problem } {
     let word = p.word(n)
     let reads = word == "read"
     let at = p.tree.nodes[n].word.a
@@ -210,8 +201,8 @@ fn read_call(mut p: bs.code.Code, n: u64, here: Source, sources: Vec<Source>) ->
     let func = bs.code.Func { name: p.tree.text(s), params: params.clone(), result, written: true, effect: if reads { .Reaches } else { .Changes }, quiet: !gives }
 
     let .Exp(path) = p.slot(n, k + 1) else {
-        if p.tree.exps[what].ex is .Name && bs.code.listed(VERBS, p.tree.text(p.tree.exps[what].at)) { fail bs.code.wrong(what_at, "`${p.tree.text(p.tree.exps[what].at)}` takes a path: `from ${p.tree.text(p.tree.exps[what].at)} \"/…\"`") }
-        if keep > 0 { fail bs.code.wrong(p.tree.exps[p.exp_slot(n, k + 2)].at.a, "`keep` is for what an API answers: what is the app's own is always as it is now") }
+        if p.tree.exps[what].ex is .Name && bs.code.listed(VERBS, p.tree.text(p.tree.exps[what].at)) { fail bs.code.wrong(what_at, "`${p.tree.text(p.tree.exps[what].at)}` is of a source, and takes a path: `from bank.${p.tree.text(p.tree.exps[what].at)} \"/…\"`") }
+        if keep > 0 { fail bs.code.wrong(p.tree.exps[p.exp_slot(n, k + 2)].at.a, "`cache` is for what an API answers: what is the app's own is always as it is now") }
         own(mut p, what, mut func, word)?
         let read_ = names_in(p, what)
         unused(p, func, read_, s.a)?
@@ -219,27 +210,21 @@ fn read_call(mut p: bs.code.Code, n: u64, here: Source, sources: Vec<Source>) ->
         return Call { func: p.funcs.len() - 1, gives, from: .Own(what) }
     }
 
-    // `get "/…"` is of the resource's own address, `bank.get "/…"` of a source, and `old "…"` asks a database.
+    // `bank.get "/…"` is of a source with an address, and `old "…"` asks a database.
     let names: Vec<str> = [x.name.clone() for x in sources]
-    let far = here.clone()
+    let far = Source { name: "" }
     let by = ""
     match p.tree.exps[what].ex {
         .Name => {
             let said = p.tree.text(p.tree.exps[what].at)
-            if bs.code.listed(VERBS, said) {
-                if here.at.is_empty() { fail bs.code.wrong(what_at, "`$said` of whom? Say it as `bank.$said \"/…\"`, with `source bank at \"https://…\"` above") }
-                by = said
-            } else {
-                let .Some(i) = names.find_index({ x => x == said }) else {
-                    fail bs.code.wrong(what_at, if here.at.is_empty() { "there is no source `$said`${bs.near(said, names)}" } else { "one asks by `get`, `post`, `put`, `patch` or `delete`, not `$said`${bs.near(said, ["$x" for x in VERBS.trim().split(" ")])}" })
-                }
-                if !sources[i].at.is_empty() { fail bs.code.wrong(what_at, "say how `$said` is asked: `$said.${if reads { "get" } else { "post" }} \"/…\"`") }
-                if keep > 0 { fail bs.code.wrong(p.tree.exps[p.exp_slot(n, k + 2)].at.a, "`keep` is for what an API answers: a database is asked each time") }
-                let from = base(mut p, said, path, func, s, reads)?
-                func.needs = BASES
-                p.add_func(s, func)?
-                return Call { func: p.funcs.len() - 1, gives, from }
-            }
+            if bs.code.listed(VERBS, said) { fail bs.code.wrong(what_at, "`$said` of whom? Say it as `bank.$said \"/…\"`, with `source bank at \"https://…\"` above") }
+            let .Some(i) = names.find_index({ x => x == said }) else { fail bs.code.wrong(what_at, "there is no source `$said`${bs.near(said, names)}") }
+            if !sources[i].at.is_empty() { fail bs.code.wrong(what_at, "say how `$said` is asked: `$said.${if reads { "get" } else { "post" }} \"/…\"`") }
+            if keep > 0 { fail bs.code.wrong(p.tree.exps[p.exp_slot(n, k + 2)].at.a, "`cache` is for what an API answers: a database is asked each time") }
+            let from = base(mut p, said, path, func, s, reads)?
+            func.needs = BASES
+            p.add_func(s, func)?
+            return Call { func: p.funcs.len() - 1, gives, from }
         }
         .Field { of, name } if p.tree.exps[of].ex is .Name => {
             let said = p.tree.text(p.tree.exps[of].at)
@@ -253,7 +238,7 @@ fn read_call(mut p: bs.code.Code, n: u64, here: Source, sources: Vec<Source>) ->
     let ways: Vec<str> = if reads { ["get"] } else { ["post", "put", "patch", "delete"] }
     if !ways.contains(by) { fail bs.code.wrong(what_at, if reads { "a `read` is `from get`: what changes something is a `do`" } else if by == "get" { "a `$word` is not `from get`, which changes nothing: this is a `read`" } else { "one asks by `post`, `put`, `patch` or `delete`, not `$by`${bs.near(by, ways)}" }) }
     let from = asked(p, far, by, path, func, s, keep)?
-    func.needs = "$NEEDS${if far.key.is_empty() { "" } else { KEYS }}${if far.needs.is_empty() { "" } else { ", ${far.needs}" }}"
+    func.needs = "$NEEDS${if far.needs.is_empty() { "" } else { ", ${far.needs}" }}"
     func.keyed = true
     p.add_func(s, func)?
     Call { func: p.funcs.len() - 1, gives, from }
@@ -436,7 +421,7 @@ fn own_blood(p: bs.code.Code, c: Call, f: bs.code.Func, e: u64) -> str {
 }
 
 fn far_blood(p: bs.code.Code, c: Call, f: bs.code.Func, of: Source, by: str, parts: Vec<str>, names: Vec<u64>, keep: u64) -> str {
-    let out = "    let ask_ = bs.http.Ask { of: ${bs.code.text_literal(of.name)}, by: \"${std.text.ascii_upper_str(by.clone())}\", at: ${if of.at_is.is_empty() { bs.code.text_literal(of.at) } else { of.at_is.clone() }}, secret: ${if !of.secret_is.is_empty() { of.secret_is.clone() } else if of.key.is_empty() { "\"\"" } else { "bs.http.key(${bs.code.text_literal(of.name)}, ${bs.code.text_literal(of.key)})?" }}, header: ${bs.code.text_literal(of.header)}${if keep > 0 { ", keep: $keep" } else { "" }} }\n"
+    let out = "    let ask_ = bs.http.Ask { of: ${bs.code.text_literal(of.name)}, by: \"${std.text.ascii_upper_str(by.clone())}\", at: ${if of.at_is.is_empty() { bs.code.text_literal(of.at) } else { of.at_is.clone() }}, secret: ${if of.secret_is.is_empty() { "\"\"" } else { of.secret_is.clone() }}, header: ${bs.code.text_literal(of.header)}${if keep > 0 { ", keep: $keep" } else { "" }} }\n"
     for i in 0..parts.len() {
         if !parts[i].is_empty() { out.push("    ask_.at.push(${bs.code.text_literal(parts[i])})\n") }
         if i < names.len() {
