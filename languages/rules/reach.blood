@@ -299,6 +299,14 @@ fn Cases.read(mut c: Cases, e: u64) -> u64 {
                     let i = c.asked[of].texts.find_index({ x => x == said }) ?? 0
                     return c.push(.Held { of, op: way, to: i.to_f64() })
                 }
+                // Two that are not known are held to each other: the one is less, the same or more, whichever stands first.
+                let other = c.path(right)
+                if !other.is_empty() && ty == c.p.ty[right] && (ty == bs.code.INT || ty == bs.code.NUM || ty == bs.code.DAY || ty == bs.code.TIME) {
+                    let of = c.place(if name <= other { "$name beside $other" } else { "$other beside $name" })
+                    c.asked[of].sure = false
+                    c.asked[of].marks.push(0.0)
+                    return c.push(.Held { of, op: if name <= other { way } else { turned(way) }, to: 0.0 })
+                }
                 c.either(e)
             }
             _ => c.either(e),

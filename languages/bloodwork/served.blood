@@ -107,6 +107,7 @@ fn Served.serve(mut s: Served) fails { bs.Problem } {
             _ => "post",
         }
         if s.has(by, at) { continue }
+        if !s.gives("who") && s.p.funcs[f].params.any({ x => x.name == "who" && x.ty == bs.code.INT }) { fail bs.code.wrong(of.a, "`${s.p.funcs[f].name}` takes a `who`, and whoever asks would say whose it is to be: say it here, `who=me.id`, or write $by \"$at\" out") }
         if s.open_to_all(f, about) is .Some(x) {
             let how = if s.one is .Some(one) && !about { ", and is not about one, which is found by its `${s.key}`" } else { "" }
             fail bs.code.wrong(of.a, "`${s.p.funcs[f].name}` takes no `$x`$how: it would tell anybody of what is somebody else's. Have it take that, or write $by \"$at\" out")

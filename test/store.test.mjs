@@ -1,10 +1,10 @@
 /** The store as it is: an API alone, used by staff, by two customers, and by many at once. */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { compiler } from '../bs.mjs';
-import { store, work } from './fixtures.mjs';
+import { files, store, work } from './fixtures.mjs';
 
 test('an order goes from open to shipped', async () => {
   const app = work('store');
@@ -15,8 +15,7 @@ test('an order goes from open to shipped', async () => {
   };
   const no = (field, say) => [422, { error: say, wrong: { [field]: say } }];
   const signIn = (email) => ask('POST', '/sign-in', { email, password: 'correct horse' });
-  const notes = () =>
-    existsSync(join(app, 'receipts')) ? readdirSync(join(app, 'receipts')).map((f) => readFileSync(join(app, 'receipts', f), 'utf8')) : [];
+  const notes = () => files(join(app, 'receipts')).map((f) => readFileSync(join(app, 'receipts', f), 'utf8'));
   try {
     // The catalogue is for anyone, and nothing else is.
     assert.deepEqual(await call('GET', '/products'), [200, []]);

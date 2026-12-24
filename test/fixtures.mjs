@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,3 +96,6 @@ export async function store(bs, app) {
   }
   return { ask, charges, until, close };
 }
+
+/** The files an app has put in a folder. One it is still writing has a name with a dot before it. */
+export const files = (at) => (existsSync(at) ? readdirSync(at).filter((f) => !f.startsWith('.')) : []);

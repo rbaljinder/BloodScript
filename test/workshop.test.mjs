@@ -1,11 +1,11 @@
 /** The workshop as it is: a whole app whose web is in a language of its own, used by a customer, by staff and by a program. */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { compiler } from '../bs.mjs';
-import { ROOT, work } from './fixtures.mjs';
+import { files, ROOT, work } from './fixtures.mjs';
 
 test('a repair goes from booked to billed', async () => {
   const app = work('workshop');
@@ -28,7 +28,7 @@ test('a repair goes from booked to billed', async () => {
   };
   const texts = () => {
     const at = join(app, 'texts/555010123');
-    return existsSync(at) ? readdirSync(at).map((f) => readFileSync(join(at, f), 'utf8')) : [];
+    return files(at).map((f) => readFileSync(join(at, f), 'utf8'));
   };
   let cookie = '';
   const ask = async (method, path, body, headers = {}) => {
@@ -99,8 +99,8 @@ test('a repair goes from booked to billed', async () => {
     assert.equal((await api('GET', '/jobs/1'))[1].state, 'quoted', 'nothing is done before they agree');
     await post('/jobs/1/answer', { says: 'agreed' });
     await post('/jobs/1/done');
-    await until(() => texts().length === 3 && existsSync(join(app, 'invoices')) && readdirSync(join(app, 'invoices')).length === 1);
-    const bill = JSON.parse(readFileSync(join(app, 'invoices', readdirSync(join(app, 'invoices'))[0]), 'utf8'));
+    await until(() => texts().length === 3 && files(join(app, 'invoices')).length === 1);
+    const bill = JSON.parse(readFileSync(join(app, 'invoices', files(join(app, 'invoices'))[0]), 'utf8'));
     assert.deepEqual([bill.state, bill.labour, bill.lines[0].cost, bill.bike.customer.name], ['done', 3005, 2500, 'Bo']);
     assert.deepEqual((await api('GET', '/jobs'))[1], []);
     assert.equal((await api('GET', '/jobs?only=done'))[1].length, 1);
@@ -111,7 +111,7 @@ test('a repair goes from booked to billed', async () => {
       writeFileSync(join(app, 'a.tmp'), JSON.stringify(what));
       renameSync(join(app, 'a.tmp'), join(app, folder, name));
     };
-    const odd = () => (existsSync(join(app, 'look-at-these')) ? readdirSync(join(app, 'look-at-these')) : []);
+    const odd = () => files(join(app, 'look-at-these'));
     drop('payments', '1.json', { reference: 'x1', job: 1 });
     drop('payments', '2.json', { job: 1, reference: 'x1' });
     drop('payments', '3.json', { reference: 'x2', job: 99 });

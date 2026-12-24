@@ -71,7 +71,7 @@ pub const MODEL: str = """
 
     // One row of the answer for all that have the same here. What else it has is worked out of them, with `count()`,
     // `sum(cost)`, `min(cost)` or `max(cost)`, and a `where` of those is of the groups.
-    step group = name:name ["=" by:expr] ["," also:name] ["=" also_by:expr] ["," last:name] ["=" last_by:expr]
+    step group = name:name ["=" by:expr] ["," also:name] ["=" also_by:expr] ["," last:name] ["=" last_by:expr] [then:name "=" then_by:expr] [after:name "=" after_by:expr]
 
     // The order; `down` puts the greatest first.
     step sort = by:expr [down:flag]
@@ -127,6 +127,7 @@ pub const MODEL: str = """
     instead call, run, perform: "another change is done with `do`: `do pay(id)`"
     instead offset: "write `skip`"
     instead take, top, first: "write `limit 5`; a query that answers with `Book?` gives the first"
+    instead include, with, populate: "what a row points at comes with the answer when its type has a field for it: `type Card { id: int  customer: Buyer }`"
     instead like, contains: "write `where has(title, part)`"
     instead join, inner, left: "a row is reached by the column that points there, as `Order.customer.name`"
     instead avg, average: "a query may answer with a `count`, a `sum`, a `max` or a `min`, and what they are on average is one through the other. Of the rows that point at each it goes `let paid = sum(gifts.amount)`, and of rows in groups `group month = format(paid, \\"YYYY-MM\\")` and `let total = sum(amount)`"
@@ -1290,8 +1291,8 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         if word == "limit" || word == "skip" { cut_ = true }
         if word == "group" {
             if plan.takes.len() > plan.keys.len() || !sorts.is_empty() { fail bs.code.wrong(here, "what rows are grouped by stands before what is worked out of each group") }
-            // One, or a few with a `,` between.
-            for k in 0..3 {
+            // One, or a few, with a `,` between or without.
+            for k in 0..5 {
                 let .Name(x) = p.c.slot(s, k * 2) else {
                     if p.c.slot(s, k * 2 + 1) is .Exp(e) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "this has no name: `group month = month_start(made), who = who.name`") }
                     continue
@@ -1430,8 +1431,8 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         if limit is .Some(e) && !(p.c.tree.exps[e].ex is .Int && p.c.tree.text(p.c.tree.exps[e].at) == "1") { fail bs.code.wrong(p.c.tree.exps[e].at.a, "this answers with one row, the first: for several it is `-> [${p.c.records[r].name}]`") }
         limit = .None
     }
-    if limit is .Some(e) { end.push(" LIMIT ${p.sql(mut q, e)?}") } else if skip.is_some() && many { fail bs.code.wrong(at, "`skip` goes with `limit`") }
-    if skip is .Some(e) { end.push(" OFFSET ${p.sql(mut q, e)?}") }
+    if limit is .Some(e) { end.push(" LIMIT ${p.rows(mut q, e)?}") } else if skip.is_some() && many { fail bs.code.wrong(at, "`skip` goes with `limit`") }
+    if skip is .Some(e) { end.push(" OFFSET ${p.rows(mut q, e)?}") }
     let out = "    let out_: Vec<${p.c.blood_ty(shape)}> = []\n"
     if lists { out.push("    let ids_: Vec<i64> = []\n") }
     out.push("    for r_ in bs.data.rows(${told("SELECT ${std.text.join(plan.cols, ", ")} FROM ${dq(name)}${q.joined()}$test_$end")}, ${q.given()})? {\n")
@@ -1678,6 +1679,12 @@ fn Model.untold(p: Model, at: u64) -> bs.Problem { bs.code.wrong(at, "whoever ca
 fn Model.first_add(p: Model, first: u64, count: u64) -> Option<u64> {
     for i in 0..count { if p.c.word(p.c.tree.ids[first + i]) == "add" { return .Some(p.c.tree.ids[first + i]) } }
     .None
+}
+
+/// How many rows, which is never less than none: one database refuses less, and the other takes it for all there are.
+fn Model.rows(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
+    let n = p.sql(mut q, e)?
+    if p.c.tree.exps[e].ex is .Int { n } else { either("max(0, $n)", "greatest(0, CAST($n AS BIGINT))") }
 }
 
 /// The words of a query or a change, of a call with its `(`: what it asks for is found in these before any of it is written.

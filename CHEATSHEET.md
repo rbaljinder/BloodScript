@@ -203,8 +203,8 @@ flow report every month at 6:00 -> let last = add_months(month_start(today()), -
 | texts and lists | `len(x)` `has(whole, part)` `starts(x, "a")` `trim(x)` `join(all.name, ", ")` `first(all)` |
 | numbers | `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
 | of a table | a query may end in `count`, `sum cost`, `max cost` or `min cost`; the last two are `-> int?`, as there may be no row |
-| of a list | `count(all where paid)` `sum(all.cost where paid)`; the names after `where` are those of each |
-| of a group | after `group`: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
+| of a list | `count(all where paid)` `sum(all.cost where paid)`; the names after `where` are those of each. In a query there is no `max` of a list: sort and take the first, or ask `from` its own table |
+| of a group | after `group month = month_start(on)  who = by.name`, which may have several, and with every `let` after it: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
 | days and times | `today()` `now()` `day(at)` `due + 7d` `at - 30m` `days(from, to)` `minutes(from, to)` `hours(from, to)` `years(born, on)` `add_months(on, 1)` `month_start(on)` `month_end(on)` |
 | parts of them, of a day or a time | `year(on)` `month(on)` `weekday(on)`, 1 for a Monday to 7, `hour(at)` `minute(at)` `format(on, "dddd D MMMM YYYY")` |
 | only once each | `uuid()` for a code nobody can guess, `secret(password)` and `matches(password, person?.secret)` |
@@ -213,7 +213,7 @@ flow report every month at 6:00 -> let last = add_months(month_start(today()), -
 
 | | |
 |---|---|
-| A column and what is passed in have one name | the column is `Order.id`: `where Order.id == id`. Held to a row it points at, `where cake.id == id`, a bare `id` is what is passed in |
+| A column and what is passed in have one name | the column is `Order.id`: `where Order.id == id`, in an `update` as well. Held to a row it points at, `where cake.id == id`, a bare `id` is what is passed in |
 | the order of a query | `from`, `let` and `where`, `group`, `sort`, then `limit` and `skip`, or `count`, `sum x`, `max x`, `min x`. A `let` is there by its name for the lines after it |
 | one of a few states | `where has(["new", "paid"], state)` |
 | no two at the same time | ask first, in the same change: `if clash(room, from, to) > 0 { stop }` |

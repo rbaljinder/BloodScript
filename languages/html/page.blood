@@ -254,6 +254,7 @@ fn Page.check_component(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>
 
 fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let at = p.c.tree.nodes[n].word.a
+    if bs.code.listed(NOT_YET, tag) && bs.code.find(scope, tag).is_some() { fail bs.code.wrong(at, "`$tag` is a value: write `= $tag` to draw it") }
     if bs.code.listed(NOT_YET, tag) || tag.contains("-") || tag.contains("_") { fail bs.code.wrong(at, "a page does not draw `$tag` yet") }
     if !bs.code.listed(TAGS, tag) && bs.code.find(scope, tag).is_some() { fail bs.code.wrong(at, "`$tag` is a value: write `= $tag` to draw it") }
     if !bs.code.listed(TAGS, tag) { fail bs.code.wrong(at, "there is no element `$tag`${if !p.c.lang.elsewhere(tag).is_empty() { ": ${p.c.lang.elsewhere(tag)}" } else { bs.near(tag, "if each slot $TAGS".split(" ")) }}") }

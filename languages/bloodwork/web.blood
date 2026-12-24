@@ -498,7 +498,8 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
             }
             "for" => {
                 let e = p.f.c.exp_slot(n, 0)
-                if p.who.is_none() { fail bs.code.wrong(at, NOBODY) }
+                // Said of an app where nobody signs in, it is as true as if it were not said.
+                if p.who.is_none() && p.f.c.path(e) != ANYONE { fail bs.code.wrong(at, NOBODY) }
                 if within != .Route { fail bs.code.wrong(at, "`for` stands in the route itself") }
                 if done { fail bs.code.wrong(at, "who may is asked before anything is done") }
                 // The first was typed with less in scope, before the rest.

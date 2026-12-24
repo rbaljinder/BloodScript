@@ -52,8 +52,9 @@ const RULES = [
     'rules a(note: text?) -> int {\n  | "x" | 2\n  | != "x" | 3\n}',
     '1:7: `a` has no answer when `note` is missing: add a row for that, or `| _ | …` last',
   ],
+  ['rules a(n: int, most: int) -> int {\n  | < most | _ | 2\n  | >= most | _ | 3\n}', ''],
   [
-    'rules a(n: int, most: int) -> int {\n  | < most | _ | 2\n  | >= most | _ | 3\n}',
+    'rules a(n: int, most: int) -> int {\n  | < most | _ | 2\n  | > most | _ | 3\n}',
     '1:7: `a` may have no answer: say what it is for all the rest, `| _ | _ | …` last',
   ],
   [
@@ -118,6 +119,12 @@ const MODEL = [
   ['query a(id: int) -> [Order] { where total == id }', /`id` is a column of Order and what is passed in as well/],
   ['query a(id: int) -> [Order] { where Order.id == id + 1 }', ''],
   ['query a(id: int) -> [Order] { where customer.id == id }', ''],
+  // Several to group by are told apart by a space, as all else on a line is, or by a comma.
+  [
+    'type S { day: text  who: text  n: int }\nquery a() -> [S] { from Order  group day = note ?? ""  who = customer.name  let n = count()  sort n down }',
+    '',
+  ],
+  ['type S { note: text?  total: int  n: int }\nquery a() -> [S] { from Order  group note, total  let n = count() }', ''],
   // What a `let` works out is there for the lines after it, in the answer or not.
   [
     'type S { id: int  half: number }\nquery a() -> [S] { from Order  let twice = total * 2  let half = twice / 4  where twice > 3  sort twice down }',
@@ -138,7 +145,7 @@ const MODEL = [
   ],
   [
     'change b(id: int) { delete Order where Order.id == id }\nchange a(id: int) { b(id) }',
-    '4:21: what is called for what it does is called with `do`: `do b(…)`',
+    '4:21: what is called for what it does is called with `do`: `do b(…)`, and what one answers that does nothing has a name, `let x = b(…)`, or is held to in a test',
   ],
   ['query a(id: int) -> [Order] { where total == id + 1 }', /`id` is a column of Order and what is passed in as well/],
   ['query a(id: int) -> [Order] { where Order.total > 1  sort id }', /`id` is a column of Order and what is passed in as well/],

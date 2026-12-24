@@ -1252,6 +1252,13 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
                 fail wrong(at, "`has` looks for a text, a number or a day in a list of those, and this is ${p.ty_name(p.ty[a])}: `count(${if p.path(a).is_empty() { "…" } else { p.path(a) }} where $known == …) > 0`")
             }
             p.fits(b, of)?
+            // One of a few is looked for among those, as it is held to them by `==`.
+            if p.few_of(p.ty[b]) is .Some(_) && p.tree.exps[a].ex is .List { first: from, count: many } {
+                for i in 0..many {
+                    let x = p.tree.ids[from + i]
+                    if p.tree.exps[x].ex is .Lit && p.stray(x, p.ty[b]) is .Some(w) { fail w }
+                }
+            }
             return BOOL
         }
         if name == "has" || name == "starts" {

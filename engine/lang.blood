@@ -707,7 +707,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             if x.group == group && x.word != "_" { words.push(if x.word == "=" { "a text" } else { x.word.clone() }) }
         }
         if t.kind == .Word && p.tree.text(p.toks[p.pos + 1].at) == "(" && p.toks[p.pos + 1].at.a == t.at.b && lang.rule(group, "do").is_some() && lang.elsewhere(p.said()).is_empty() && !words.contains(p.said()) {
-            fail Problem { at: t.at.a, say: "what is called for what it does is called with `do`: `do ${p.said()}(…)`" }
+            fail Problem { at: t.at.a, say: "what is called for what it does is called with `do`: `do ${p.said()}(…)`, and what one answers that does nothing has a name, `let x = ${p.said()}(…)`, or is held to in a test" }
         }
         if p.is(",") { fail Problem { at: t.at.a, say: "what stands in { } is told apart by itself: there is no `,` between" } }
         fail p.off(lang, "`${p.said()}` is not a word here${near(p.said(), words)} (${std.text.join(words, ", ")})")

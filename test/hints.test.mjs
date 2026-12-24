@@ -186,7 +186,35 @@ const CASES = [
     '2:31',
     /^say what is told when this does not hold/,
   ],
+  [
+    'model',
+    'table A { s: "new" | "old" }\nquery q() -> [A] { from A  where has(["nwe"], s) }',
+    '2:40',
+    '"nwe" is none of "new" | "old"; did you mean new?',
+  ],
+  ['rules', 'fn a(s: "new" | "old") -> bool = has(["old", "gone"], s)', '1:47', '"gone" is none of "new" | "old"'],
+  ['page', 'component A(s: "new" | "old") { if has(["gone"], s) { p { "x" } } }', '1:42', '"gone" is none of "new" | "old"'],
+  [
+    'rules',
+    'rules r(n: int, m: int) -> int {\n  when n > m then 1\n  when m < n then 2\n  otherwise 3\n}',
+    '3:8',
+    'this rule is never reached: whatever it holds for, one above it has answered',
+  ],
+  [
+    'rules',
+    'rules r(n: int, m: int) -> int {\n  when n > m then 1\n  when m > n then 2\n}',
+    '1:7',
+    '`r` may have no answer: end it with `otherwise`',
+  ],
   // What was said of the wrong thing.
+  ['page', 'component A(title: text) { h1 { title } }', '1:33', '`title` is a value: write `= title` to draw it'],
+  ['route', 'post "/a" (n: int) { return n }', '1:22', 'there is no `return` here: write `reply total`'],
+  [
+    'model',
+    'table A { n: int }\nquery q() -> [A] { from A  include n }',
+    '2:28',
+    /^there is no `include` here: what a row points at comes with the answer/,
+  ],
   ['model', 'table A { n: text | null }', '1:19', 'what may be missing has a `?`: `text?`'],
   ['model', 'table A { n: int\nquery q() -> [A] { from A }', '2:1', 'a `}` is missing before this: the `{` on line 1 is not closed'],
   [
@@ -195,7 +223,12 @@ const CASES = [
     '2:1',
     'a `}` is missing before this: the `{` on line 1 is not closed',
   ],
-  ['flow', 'flow f every day at 7:30 -> tell(3)', '1:29', 'what is called for what it does is called with `do`: `do tell(…)`'],
+  [
+    'flow',
+    'flow f every day at 7:30 -> tell(3)',
+    '1:29',
+    'what is called for what it does is called with `do`: `do tell(…)`, and what one answers that does nothing has a name, `let x = tell(…)`, or is held to in a test',
+  ],
   [
     'flow',
     'flow f every day at 7:30 in "Europe/London" -> log "x"',

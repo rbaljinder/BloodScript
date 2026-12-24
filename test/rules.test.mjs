@@ -261,6 +261,51 @@ say(approve.rules.last(7, on))
   }
 });
 
+test('two values are held to each other, whichever stands first', async () => {
+  const dir = work('rules-two');
+  const ops = ['<', '<=', '>', '>=', '==', '!='];
+  const asked = ops.flatMap((op) => [`n ${op} m`, `m ${op} n`]);
+  const facts = [
+    [1, 2],
+    [2, 2],
+    [3, 2],
+  ];
+  // eslint-disable-next-line no-new-func
+  const holds = (said) => facts.map((f) => new Function('n', 'm', `return ${said}`)(...f));
+  const sets = asked.flatMap((a) =>
+    asked.flatMap((b) => [
+      [a, b, false],
+      [a, b, true],
+    ]),
+  );
+  let next = 0;
+  const bad = [];
+  const go = async (k) => {
+    while (next < sets.length) {
+      const [a, b, bare] = sets[next++];
+      const [x, y] = [holds(a), holds(b)];
+      const whole = facts.every((_, i) => x[i] || y[i]);
+      const want = facts.some((_, i) => y[i] && !x[i])
+        ? bare
+          ? whole
+            ? ''
+            : 'may have no answer'
+          : whole
+            ? 'this is never reached'
+            : ''
+        : 'this rule is never reached';
+      writeFileSync(
+        join(dir, `t${k}.rules.bs`),
+        `rules r(n: int, m: int) -> int {\n  when ${a} then 1\n  when ${b} then 2\n${bare ? '' : '  otherwise 3\n'}}\n`,
+      );
+      const said = await run(['check', `t${k}.rules.bs`], dir);
+      if (want ? !said.includes(want) : said) bad.push([a, b, bare, want, said]);
+    }
+  };
+  await Promise.all(Array.from({ length: availableParallelism() }, (_, k) => go(k)));
+  assert.deepEqual(bad.slice(0, 3), []);
+});
+
 test('what a rule asked to be missing is there for those after it', async () => {
   const dir = work('rules-there');
   writeFileSync(
@@ -316,7 +361,7 @@ test('what cannot be known is let be', async () => {
   // Two values held to each other, functions, and what may be missing.
   assert.equal(
     await said(
-      `${HEAD}rules r(x: Crate, y: int) -> int {\n  when x.a > y then 1\n  when x.a <= y then 2\n  when has("a", "b") then 3\n  when has("a", "c") then 4\n  otherwise 5\n}\n`,
+      `${HEAD}rules r(x: Crate, y: int) -> int {\n  when x.a > y then 1\n  when x.a < y then 2\n  when has("a", "b") then 3\n  when has("a", "c") then 4\n  otherwise 5\n}\n`,
     ),
     '',
   );
