@@ -110,6 +110,9 @@ const MODEL = [
   ['query a(id: int) -> [Order] { where Order.id == id  sort Order.total down }', ''],
   ['query a(id: int, total: int) -> [Order] { where id == Order.id && Order.total >= total }', ''],
   ['change a(id: int, total: int) { update Order { total = Order.total - (total + 1) * 2 } where Order.id == id }', ''],
+  ['table L { back: day?  n: int }\nchange a(id: int) { update L { back = none } where L.id == id && back != none }\nquery b() -> [L] { where back == none }', ''],
+  ['table L { back: day?  n: int }\nchange a(id: int, d: day) { update L { back = L.n > 1 ? none : d } where L.id == id }', ''],
+  ['change a(id: int) { update Order { total = none } where Order.id == id }', /this is int, which is never missing/],
   // What is held to something is there from then on, and what is held to be another may still be missing.
   ['table L { back: day?  n: int }\ntype M { month: day  n: int }\nquery a(d: day) -> [M] { from L  where back >= d  group month = month_start(back)  let n = count() }', ''],
   ['table L { back: day?  n: int }\ntype M { month: day  n: int }\nquery a(d: day) -> [M] { from L  where back != d  group month = month_start(back)  let n = count() }', /expected day here, and this is day\?/],
@@ -240,8 +243,8 @@ const ROUTE = [
   [from('do order(id)  go "/"'), '3:6: `do` is for what changes something, and `order` changes nothing'],
   [from('let n = do order(id)  go "/"'), '3:14: `do` is for what changes something, and `order` changes nothing'],
   [from('do len("x")  go "/"'), '3:6: `do` is for what changes something, and `len` changes nothing'],
-  [from('do id  go "/"'), '3:6: after `do` comes a call, as in `do pay(id)`'],
-  [from('let x = do id + 1  go "/"'), '3:14: after `do` comes a call, as in `do pay(id)`'],
+  [from('do id  go "/"'), '3:6: there is no function `id`'],
+  [from('let x = do id + 1  go "/"'), '3:14: there is no function `id`'],
   [from('let x = do forget(id)  go "/"'), '3:11: `forget` answers with nothing, and a value is wanted here'],
   [api('get "/{id}" (id: int) -> do pay(id)'), '3:31: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
   [

@@ -39,6 +39,8 @@ pub enum Ty {
     Record(u64)
     /// One that a language added, by its place in `Code.owns`.
     Own(u64)
+    /// What `none` is of, which is always that it may be missing: a `Nothing?` is any `T?`.
+    Nothing
 }
 
 pub const TEXT: u64 = 0
@@ -226,6 +228,7 @@ pub fn Code.is_text(p: Code, t: u64) -> bool { p.tys[t] is .Text }
 
 pub fn Code.ty_name(p: Code, t: u64) -> str {
     if p.few_of(t) is .Some(all) { return std.text.join([bs.quoted(x) for x in all], " | ") }
+    if p.is_none(t) { return "none" }
     match p.tys[t] {
         .Text => "text",
         .Int => "int",
@@ -237,8 +240,12 @@ pub fn Code.ty_name(p: Code, t: u64) -> str {
         .Maybe(of) => "${p.ty_name(of)}?",
         .Record(r) => if p.records[r].open { "fields" } else { p.records[r].name.clone() },
         .Own(i) => p.owns[i].name.clone(),
+        .Nothing => "none",
     }
 }
+
+/// Whether this is the type of `none`.
+pub fn Code.is_none(p: Code, t: u64) -> bool { p.tys[t] is .Maybe(of) && p.tys[of] is .Nothing }
 
 /// The name of a type that a language added, or empty for any other.
 pub fn Code.own(p: Code, t: u64) -> str { if p.tys[t] is .Own(i) { p.owns[i].name.clone() } else { "" } }
@@ -864,6 +871,11 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                 p.check(e, scope)?
                 return
             }
+            if path == "none" {
+                p.place[e] = ".None"
+                p.ty[e] = p.intern(.Maybe(p.intern(.Nothing)))
+                return
+            }
             // Every one of a few texts, in their order, by the name they go by: `each k in Kind`.
             if p.sets.find({ x => x.name == path }) is .Some(x) && p.few_of(x.ty) is .Some(all) {
                 p.ty[e] = p.intern(.List(x.ty))
@@ -943,9 +955,23 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             p.condition(when)?
             p.check(yes, p.known(when, scope))?
             p.check(no, scope)?
+            // `paid ? on : none` may be missing.
+            for (x, y) in [(yes, no), (no, yes)] {
+                if p.is_none(p.ty[x]) && !p.is_none(p.ty[y]) { return p.is(e, if p.is_maybe(p.ty[y]) { p.ty[y] } else { p.intern(.Maybe(p.ty[y])) }) }
+            }
             p.same(yes, no)?
         }
         .Two { op, a, b } => {
+            // `due == none` is `!due`, and `due != none` is `due`.
+            if op is .Eq | .Ne && find(scope, "none").is_none() {
+                let (x, y) = (p.path(a) == "none", p.path(b) == "none")
+                if x != y {
+                    let of = if x { b } else { a }
+                    p.tree.exps[e].ex = .Not(if op == .Eq { of } else { p.made(.Not(of), p.tree.exps[of].at) })
+                    p.check(e, scope)?
+                    return
+                }
+            }
             p.check(a, scope)?
             if (op is .Add | .Sub) && p.far(b) is .Some(f) && f.times is .Some(n) {
                 p.check(n, scope)?
@@ -1245,6 +1271,7 @@ fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
 /// Types a call that is made for what it does: the one after `do`.
 pub fn Code.done(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
     let at = p.tree.exps[e].at.a
+    if p.tree.exps[e].ex is .Name { p.tree.exps[e].ex = .Call { first: p.tree.ids.len(), count: 0 } }
     if !(p.tree.exps[e].ex is .Call { .. }) { fail wrong(at, "after `do` comes a call, as in `do pay(id)`") }
     let name = p.tree.text(p.tree.exps[e].at)
     if p.builtin(name) || p.func(name) is .Some(f) && p.funcs[f].effect != .Changes && !p.funcs[f].far { fail wrong(at, "`do` is for what changes something, and `$name` changes nothing") }
@@ -1699,6 +1726,7 @@ pub fn Code.number(p: Code, e: u64) fails { bs.Problem } {
 
 /// A condition is a bool, or an optional value asked whether it is there.
 pub fn Code.condition(mut p: Code, e: u64) fails { bs.Problem } {
+    if p.is_none(p.ty[e]) { fail wrong(p.tree.exps[e].at.a, "`none` is never there, so this never holds: `!x` asks whether `x` is missing") }
     // One that is not there does not hold: `lift ? 0 : floor` of a `bool?` is `(lift ?? false) ? 0 : floor`.
     if p.is_maybe(p.ty[e]) && p.base(p.ty[e]) == BOOL {
         let at = p.tree.exps[e].at
@@ -1730,6 +1758,7 @@ pub fn Code.within(p: Code, have: u64, want: u64) -> bool {
         },
         .List(a) => p.tys[want] is .List(b) && p.within(a, b),
         .Maybe(a) => p.tys[want] is .Maybe(b) && p.within(a, b),
+        .Nothing => true,
         _ => false,
     }
 }
@@ -1768,6 +1797,7 @@ pub fn Code.fits(p: Code, e: u64, want: u64) fails { bs.Problem } {
         if p.stray(e, p.base(want)) is .Some(said) { fail said }
         return
     }
+    if p.is_none(p.ty[e]) && !p.is_maybe(want) { fail wrong(p.tree.exps[e].at.a, "this is ${p.ty_name(want)}, which is never missing: only what is written with a `?`, as `due: day?`, may be `none`") }
     if !p.fits_ty(p.ty[e], want) { fail wrong(p.tree.exps[e].at.a, "expected ${p.ty_name(want)} here, and this is ${p.ty_name(p.ty[e])}${if p.is_maybe(p.ty[e]) && !p.is_maybe(want) { ": say what stands in with `??`" } else { p.as_day(e, p.base(want)) }}") }
 }
 
@@ -1804,7 +1834,7 @@ fn Code.widest(p: Code, t: u64) -> u64 { if p.is_maybe(t) { p.tys.find_index({ x
 
 /// The scope where `when` does not hold: after `!x`, and after each of `!x || !y`, that is there.
 pub fn Code.known_not(mut p: Code, when: u64, scope: Vec<Local>) -> Vec<Local> {
-    match p.tree.exps[when].ex {
+    match p.tree.exps[p.asked(when)].ex {
         .Not(of) => p.known(of, scope),
         .Two { op, a, b } if op == .Or => p.known_not(b, p.known_not(a, scope)),
         _ => scope.clone(),
@@ -1812,7 +1842,8 @@ pub fn Code.known_not(mut p: Code, when: u64, scope: Vec<Local>) -> Vec<Local> {
 }
 
 /// What a condition binds in Blood where it holds, or with `not` where it does not, in the order it asks.
-pub fn Code.binds(p: Code, e: u64, not: bool = false) -> Vec<u64> {
+pub fn Code.binds(p: Code, said: u64, not: bool = false) -> Vec<u64> {
+    let e = p.asked(said)
     if !not && !p.bound[e].is_empty() { return [e] }
     match p.tree.exps[e].ex {
         .Not(of) if not => p.binds(of),
@@ -1853,7 +1884,11 @@ pub fn Code.check_given(mut p: Code, role: str, name: str, at: u64, slot: bs.Val
 }
 
 /// The scope where `when` holds: an optional value it names is there, under a name of its own.
-pub fn Code.known(mut p: Code, when: u64, scope: Vec<Local>) -> Vec<Local> {
+/// What is asked by `!!x`, which is whether `x` is there.
+pub fn Code.asked(p: Code, e: u64) -> u64 { if p.tree.exps[e].ex is .Not(a) && p.tree.exps[a].ex is .Not(b) { p.asked(b) } else { e } }
+
+pub fn Code.known(mut p: Code, e: u64, scope: Vec<Local>) -> Vec<Local> {
+    let when = p.asked(e)
     if p.tree.exps[when].ex is .Two { op, a, b } && op == .And { return p.known(b, p.known(a, scope)) }
     let inner = scope.clone()
     let path = p.path(when)

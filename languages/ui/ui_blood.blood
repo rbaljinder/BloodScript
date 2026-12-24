@@ -54,7 +54,6 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
         if u.c.word(n) != "on" { continue }
         let .Name(s) = u.c.slot(n, 0) else { continue }
         let params = u.params(n, 1)?
-        for x in params { if bs.code.find(state, x.name).is_some() { fail bs.code.wrong(s.a, "`${x.name}` is already in the `state`: what `${u.c.tree.text(s)}` is given goes by another name") } }
         if bs.code.find(state, u.c.tree.text(s)).is_some() { fail bs.code.wrong(s.a, "`${u.c.tree.text(s)}` is already in the `state`") }
         u.c.add_func(s, bs.code.Func { name: u.c.tree.text(s), params, result: bs.code.BOOL, effect: .Changes, caller: "what stands after a control", written: true, quiet: true })?
     }
@@ -64,7 +63,10 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
         let .Name(s) = u.c.slot(n, 0) else { continue }
         let .Some(f) = u.c.func(u.c.tree.text(s)) else { continue }
         let scope = state.clone()
-        for l in u.c.scope_of(u.c.funcs[f].params.clone(), s.a)? { scope.push(l.clone()) }
+        for l in u.c.scope_of(u.c.funcs[f].params.clone(), s.a)? {
+            if bs.code.find(state, l.name).is_some() { u.over.push(l.place.clone()) }
+            scope.push(l.clone())
+        }
         let body = ""
         if u.c.slot(n, 2) is .Nodes { first, count } { u.steps(mut body, first, count, scope, "    ")? }
         let params = u.c.blood_params(u.c.funcs[f].params.clone())
@@ -238,6 +240,19 @@ fn Ui.draw_all(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.c
     while u.c.pieces.len() > pieces { let _ = (try u.c.pieces.pop()).ok() }
 }
 
+/// Whether this is something in the state itself, and no item or field of it.
+fn Ui.cell(u: Ui, l: bs.code.Local) -> bool { l.place == "s.${bs.code.blood_name(l.name)}" }
+
+/// A name for what comes with an answer, which may be that of something in the state: that is then not seen where the answer is.
+fn Ui.fresh(mut u: Ui, name: str, at: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    u.c.plain_name(name, at)?
+    let hides = bs.code.find(scope, name) is .Some(i) && u.cell(scope[i])
+    if !hides { u.free(name, at, scope)? }
+    let place = u.c.local(name)
+    if hides { u.over.push(place.clone()) }
+    place
+}
+
 /// A name that nothing here has: one in the state, or of a list gone through, is what a step changes by it.
 fn Ui.free(u: Ui, name: str, at: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     u.c.plain_name(name, at)?
@@ -357,6 +372,17 @@ fn Ui.primary(u: Ui, form: u64) -> bs.Value fails { bs.Problem } {
         if hit.is_some() { fail bs.code.wrong(x.word.a, "this form has two `primary` buttons, so say which Enter does, after it: `form { … } send { … }`") }
         hit = .Some(n)
     }
+    if hit.is_none() {
+        // In a dialog the button stands at its foot.
+        for n in 0..u.c.tree.nodes.len() {
+            let x = u.c.tree.nodes[n]
+            if !bs.code.listed(" dialog drawer ", u.c.word(n)) || x.word.a > a || x.end < b || form == n { continue }
+            for m in 0..u.c.tree.nodes.len() {
+                let y = u.c.tree.nodes[m]
+                if y.word.a > x.word.a && y.end <= x.end && u.c.word(m) == "button" && u.marks(m, 1).any({ k => k.alone && k.name == "primary" }) { hit = .Some(m) }
+            }
+        }
+    }
     let .Some(n) = hit else { fail bs.code.wrong(a, "say what Enter does in here: a `button \"Send\" primary { … }` in the form is that, or `send { … }` after it") }
     u.c.slot(n, 2)
 }
@@ -395,10 +421,25 @@ fn Ui.each(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     }
     let test_ = ""
     if u.c.slot(n, 2) is .Exp(w) {
-        u.c.check(w, inner)?
+        // What each has goes by its bare name too, `where state == "free"`, unless something else here has that name.
+        let bare: Vec<bs.code.Local> = []
+        if u.c.tys[of] is .Record(r) {
+            for f in u.c.records[r].fields {
+                if bs.code.find(inner, f.name).is_none() { bare.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: "$item.${bs.code.blood_name(f.name)}" }) }
+            }
+        }
+        if !u.c.says(w, name) && !bare.any({ x => u.c.says(w, x.name) }) { fail bs.code.wrong(u.c.tree.exps[w].at.a, "this is the same for every one of them, as nothing in it is of `$name`: write `$name.…`") }
+        for x in inner { bare.push(x.clone()) }
+        u.c.check(w, bare)?
         u.c.condition(w)?
+        // What it was asked there is there in the block as well, and is of the item by its name.
+        let more = u.c.known(w, bare)
+        for i in bare.len()..more.len() {
+            let l = more[i].clone()
+            if bs.code.find(inner, base_of(l.name)).is_none() { l.name = "$name.${l.name}" }
+            inner.push(l)
+        }
         test_ = u.c.when(w)
-        inner = u.c.known(w, inner)
     }
     let none = u.c.slot(n, 5) is .Nodes { .. }
     out.push("${pad}let count${n}_: u64 = 0\n")
@@ -688,13 +729,8 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
     }
 }
 
-/// What something in the state becomes. What may be missing there is `none` when it is.
+/// What something in the state becomes.
 fn Ui.becomes(mut u: Ui, e: u64, ty: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
-    let at = u.c.tree.exps[e].at
-    if u.c.tree.exps[e].ex is .Name && u.c.tree.text(at) == "none" && bs.code.find(scope, "none").is_none() {
-        if !u.c.is_maybe(ty) { fail bs.code.wrong(at.a, "this is ${u.c.ty_name(ty)}, which is never missing: only what is written with a `?`, as `due: day?`, may be `none`") }
-        return ".None"
-    }
     u.c.check(e, scope)?
     u.c.fits(e, ty)?
     u.c.give(e, ty, .Kept)

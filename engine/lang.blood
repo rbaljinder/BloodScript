@@ -538,7 +538,7 @@ pub fn Language.elsewhere(lang: Language, word: str) -> str {
         "or" | "OR" => "write `||`",
         "not" | "NOT" => "write `!x`",
         "is" => "write `==`, or `!x` to ask whether `x` is missing",
-        "null" | "nil" | "none" | "None" | "NULL" | "undefined" => "`!x` asks whether `x` is missing, and what is missing is left out: `Order { id = 7 }`, `add(name)`, or `add(name, note = said)` for one after it",
+        "null" | "nil" | "None" | "NULL" | "undefined" => "what is missing is `none`, and `!x` asks whether `x` is",
         "True" | "TRUE" => "write `true`",
         "False" | "FALSE" => "write `false`",
         "return" => "nothing is returned by a word: a `fn` answers with the one expression it is, `fn twice(n: int) -> int = n * 2`",
@@ -1184,6 +1184,8 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
         p.pos += 1
         let of = p.unary(lang)?
         p.depth -= 1
+        // `do close` is `do close()`: with nothing to give it there is nothing to say.
+        if p.tree.exps[of].ex is .Name { p.tree.exps[of].ex = .Call { first: p.tree.ids.len(), count: 0 } }
         if !(p.tree.exps[of].ex is .Call { .. }) { fail Problem { at: p.tree.exps[of].at.a, say: "after `do` comes a call, as in `do pay(id)`" } }
         return p.add(.Do(of), t.at.a, p.tree.exps[of].at.b)
     }

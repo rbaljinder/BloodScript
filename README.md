@@ -538,7 +538,7 @@ provide { store.config.With(config.clone()), sql.sqlite.Open(config.database, â€
 - **A `secret` is never in the file**: `bs check` refuses one that has a value there. Nor does it leave the app, in an answer, a page, a message or a log. What
   a variable had in it is told when it cannot be read, but never a secret's. An address with a password in it, as a database's often has, is a `secret` too.
 - **What is on your desk stays there.** A `url` that is `http://localhost` when nobody says otherwise is refused anywhere but in `dev`, unless the file says it for that place.
-- **The types** are `text`, `url`, `int`, `number`, `bool`, `secret`, one of a few texts, `"quiet" | "loud"`, and a list of texts, `[text]`, told with commas. One that may be missing
+- **The types** are `text`, `url`, `int`, `number`, `bool`, `secret`, one of a few texts, `"quiet" | "loud"`, and a list of texts or whole numbers, `[text]` `[int]`, told with commas. One that may be missing
   is `url?`.
 - **`bs config store.config.bs .`** writes `.env.example`, with a line for each.
 - **A test** says what it needs: `provide { store.config.With(store.config.of([("PAYMENTS_KEY", "k")])?) }`.

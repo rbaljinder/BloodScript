@@ -282,15 +282,16 @@ app "Counter" {
 ```
 
 **Told from outside.** `config` is a value to whoever imports a `.config.bs`: `config.port`, `config.env == "production"`. What has no value there has to be set, or the app does not start. A `secret` has none, ever, and is
-only for what lets the app in somewhere.
+only for what lets the app in somewhere. A setting is a `text`, `url`, `int`, `number`, `bool`, `secret`, one of a few texts, `[text]` or `[int]`. A page, a component and a rule are handed what they need of it, `-> Front sizes=config.sizes`.
 
 **An API** that is somebody else's says itself what it takes: `api wire at "https://api.wire.example" { read rate(from: text) -> Rate? from get "/rates/{from}" }`. A `load` stands at the top, with a condition if it
-has one, `load one = find(id) where opened`, and is asked for again when what it is asked by changes, and after a `send`. `loaded one { … } else { … }` draws it: a list, or what is there by then, with no `if`.
+has one, `load one = find(id) where opened`, and is asked for again when what it is asked by changes, and after a `send`. `loaded one { … } else { … }` draws it, and is where it is there: anywhere else one thing is still `T?`, and a list is empty.
+What stands after the `else` is said when there is none, or none in the list. The types come with the routes: a `.rules.bs` that a screen imports as well has none of those from the model.
 
 **In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. One of a few is given bare or by name, `badge "Late" critical` or
 `tone=critical`. A control changes what it is about in the `state`; a `button` says what it does. A view may have a `state` of its own, draws its block at `slot`,
-and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. What is missing is `none`. `dialog` `drawer` and `confirm` stand in the `app` or a `page`, never in a view, and are open while what they are about
-is there, or `true`. Enter in a `form` does what its `primary` button does.
+and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. `on fill { … }`, given nothing, is `do fill`. `dialog` `drawer` and `confirm` stand in the `app` or a `page`, never in a view, and are open while what they are about
+is there, or `true`. Enter in a `form` does what its `primary` button does, or that of the `dialog` it is in. In `each it in all where …` a bare name is of each, as in a query.
 
 | | |
 |---|---|
@@ -307,13 +308,14 @@ is there, or `true`. Enter in a `form` does what its `primary` button does.
 | does something | `button "Save" primary icon=check { … }`, or `secondary` `outline` `ghost` `danger`; `icon_button "Edit" pencil_simple ghost { … }` `dropdown_menu "More" { item "Remove" danger { … } }` |
 | over the rest | `dialog "New" asking { … } foot { … }` `drawer "Order" opened { … }` `confirm "Really?" leaving { … }`, and `toast "Saved" good` |
 | what is done | `n = n + 1` `it.done = true` `add todos { said = draft }` `update todos { done = true } where late` `delete todos where done` `do save(it.id)` `go orders` `load cakes` `send order(…) { … }` `after 3s { … }` `toast "Saved" good` `if x { … } else { … }` `let y = …` `if !when { stop }` |
-| tones | `neutral` `info` `good` `warning` `critical` `accent` |
+| tones | `neutral` `info` `good` `warning` `critical` `accent`. One that is worked out is of a type: `type Tone = "good" | "critical"`, `fn tone(left: int) -> Tone = left > 3 ? "good" : "critical"` |
+| palettes | `crimson` `safety` `amber` `moss` `fern` `emerald` `teal` `sky` `cobalt` `violet` `plum` `rose` `slate` `ink` `blood`, or a color, `palette="#2d4fd6"` |
 | icons | `plus` `minus` `x` `check` `trash` `pencil_simple` `magnifying_glass` `gear` `user` `users` `house` `calendar` `clock` `package` `truck` `shopping_cart` `credit_card` `chart_bar` `list` `folder` `file` `envelope` `phone` `bell` `star` `heart` `warning` `info` `lock` `key` `ticket` `wrench` `bicycle` `car` `leaf` `coffee` `fork_knife` `book_open`, and some 150 more of Phosphor's |
 
 **Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`.
 
-**Values.** `text int number bool day time`, `[T]` a list, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. There is no `null`: `!x` asks whether
-`x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, and it is there after `if x`, `given x` or `check a: x else …`.
+**Values.** `text int number bool day time`, `[T]` a list, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. What is missing is `none`: `update Bike { rider = none }`,
+`where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, and it is there after `if x`, `given x` or `check a: x else …`.
 
 | | |
 |---|---|
@@ -323,7 +325,7 @@ is there, or `true`. Enter in a `form` does what its `primary` button does.
 | of a list | `count(all where paid)` `sum(all.cost where paid)`, and `max(all.cost)` and `min(all.cost)`, which may be missing: `max(all.cost) ?? 0`. The names after `where` are those of each. A query asks the same of the rows that point at its own: `let best = max(games.left where won)` |
 | of a group | after `group month = month_start(on)  who = by.name`, which may have several, and with every `let` after it: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
 | days and times | `today()` `now()` `day(at)` `due + 7d` `at - 30m` `days(from, to)` `minutes(from, to)` `hours(from, to)` `years(born, on)` `add_months(on, 1)` `month_start(on)` `month_end(on)` |
-| parts of them, of a day or a time | `year(on)` `month(on)` `weekday(on)`, 1 for a Monday to 7, `hour(at)` `minute(at)` `format(on, "dddd D MMMM YYYY")` |
+| parts of them, of a day or a time | `year(on)` `month(on)` `weekday(on)`, 1 for a Monday to 7, `hour(at)` `minute(at)` `format(on, "dddd D MMMM YYYY")`, of `YYYY` `MMMM` `MMM` `MM` `M` `DD` `D` `dddd` `ddd` `HH` `H` `mm` `ss` |
 | only once each | `uuid()` for a code nobody can guess, `secret(password)` and `matches(password, person?.secret)` |
 
 **Easily got wrong**
@@ -350,6 +352,8 @@ is there, or `true`. Enter in a `form` does what its `primary` button does.
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |
 | `by`, `where`, `sort` | a row is reached by its column: `by.name`, `lines.cake.name`; there is no `join` |
+| a `fn` | at the top of any file, and whoever imports that has it: `fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"` |
+| one line, two things | what takes `name=value`, as a `toast` or a `button`, ends its line: `n = 1` after it goes on the next |
 | a limit | `allow 5 per 1h by email on email`: by whom it is counted, for this route alone, and beside which field it is said. Without its `by` it counts everybody together: where a request comes from is not known. First in the route, in a `get` as well |
 | for some alone | `for me.role == "baker"`, on a line or a whole `api` |
 | by the clock | `every 5m`, `every day at 7:30`, `every monday at 8:30`, `every month at 6:00`, all in UTC |

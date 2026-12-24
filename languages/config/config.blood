@@ -112,9 +112,9 @@ fn Read.setting(mut r: Read, n: u64) fails { bs.Problem } {
     let .Type(t) = r.c.slot(n, 0) else { return }
     let (ty, url) = r.type_of(t)?
     let bare = r.c.base(ty)
-    let texts = r.c.tys[bare] is .List(of) && of == bs.code.TEXT
+    let texts = r.c.tys[bare] is .List(of) && (of == bs.code.TEXT || of == bs.code.INT)
     if !(r.c.is_text(bare) || bare == bs.code.INT || bare == bs.code.NUM || bare == bs.code.BOOL || r.c.own(bare) == SECRET || texts) || texts && r.c.is_maybe(ty) {
-        fail bs.code.wrong(s.a, "a setting is a `text`, a `url`, an `int`, a `number`, a `bool`, a `secret`, one of a few texts or a list of texts, and this is ${r.c.ty_name(ty)}")
+        fail bs.code.wrong(s.a, "a setting is a `text`, a `url`, an `int`, a `number`, a `bool`, a `secret`, one of a few texts or a list, `[text]` or `[int]`, and this is ${r.c.ty_name(ty)}")
     }
     r.all.push(Setting { name, ty, url, start: .None, at: s.a })
     if r.c.slot(n, 1) is .Exp(e) {
@@ -231,6 +231,7 @@ fn made_(mut v_: bs.outside.Told) -> Config {
             else if bare == bs.code.NUM { ("number", "", "0.0") }
             else if bare == bs.code.BOOL { ("flag", "", "false") }
             else if bare == bs.code.TEXT { ("words", "", "\"\"") }
+            else if r.c.tys[bare] is .List(of) && of == bs.code.INT { ("ints", "", "[]") }
             else { ("list", "", "[]") }
         out.push("        ${bs.code.blood_name(x.name)}: v_.$by(\"${x.name}\", ${if by == "secret" { "" } else { "$start, " }}$must$more)${if must { " ?? $none" } else { "" }},\n")
     }

@@ -31,7 +31,7 @@ const EQUALS = '`=` gives a name its value: two are compared with `==`';
 const SAME = 'two are the same with `==`, and are not with `!=`';
 const COMMENT = 'a comment starts with `//`';
 const MISSING =
-  '`!x` asks whether `x` is missing, and what is missing is left out: `Order { id = 7 }`, `add(name)`, or `add(name, note = said)` for one after it';
+  'what is missing is `none`, and `!x` asks whether `x` is';
 const WHEN = 'write `when total > 100 then 5`, and `otherwise` last';
 const no = (word, instead) => `there is no \`${word}\` here: ${instead}`;
 
@@ -57,7 +57,7 @@ const CASES = [
   // What is not there.
   ['model', asked('where note == null'), '2:46', no('null', MISSING)],
   ['rules', 'fn r(n: int) -> int? = nil', '1:24', no('nil', MISSING)],
-  ['page', drawn('if none { p }'), '1:39', no('none', MISSING)],
+  ['page', drawn('if none { p }'), '1:39', '`none` is never there, so this never holds: `!x` asks whether `x` is missing'],
   ['rules', 'fn r(n: int) -> int? = undefined', '1:24', no('undefined', MISSING)],
   ['rules', 'fn r(n: int) -> bool = True', '1:24', no('True', 'write `true`')],
   // SQL's own.
@@ -283,7 +283,7 @@ const CASES = [
     'rules',
     'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = f(n, null, 2)',
     '2:28',
-    'there is no `null` here: `!x` asks whether `x` is missing, and what is missing is left out: `Order { id = 7 }`, `add(name)`, or `add(name, note = said)` for one after it',
+    'there is no `null` here: what is missing is `none`, and `!x` asks whether `x` is',
   ],
   [
     'rules',

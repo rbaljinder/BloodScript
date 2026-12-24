@@ -287,8 +287,7 @@ fn Ui.send(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     if u.c.slot(n, 1) is .Name(s) {
         let name = u.c.tree.text(s)
         if !one.gives { fail bs.code.wrong(s.a, "`${f.name}` answers with nothing: `send ${f.name}(…) { … }`") }
-        u.free(name, s.a, scope)?
-        took = u.c.local(name)
+        took = u.fresh(name, s.a, scope)?
         after.push(bs.code.Local { name, ty: f.result, place: took.clone() })
     }
     body.push("                .Ok($took) => {\n")
@@ -297,8 +296,7 @@ fn Ui.send(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     if u.c.slot(n, 4) is .Nodes { first, count } {
         let .Name(s) = u.c.slot(n, 3) else { return }
         let name = u.c.tree.text(s)
-        u.free(name, s.a, scope)?
-        let why = u.c.local(name)
+        let why = u.fresh(name, s.a, scope)?
         let inner = scope.clone()
         inner.push(bs.code.Local { name, ty: bs.code.TEXT, place: why.clone() })
         body.push("                .Err($why) => {\n")
@@ -343,15 +341,17 @@ fn Ui.shows(mut u: Ui, mut out: str, n: u64, key: str, scope: Vec<bs.code.Local>
         inner = u.c.known(what, scope)
         out.push("$pad    if ${u.c.when(what)} {\n")
     }
-    let deep = if maybe { "$pad        " } else { "$pad    " }
+    // A list is always there, and what is said instead is of one with nothing in it.
+    if !maybe && u.c.slot(n, 3) is .Nodes { .. } { out.push("$pad    if !${u.c.value(what, .Lent)}.is_empty() {\n") }
+    let deep = if maybe || u.c.slot(n, 3) is .Nodes { .. } { "$pad        " } else { "$pad    " }
     if u.c.slot(n, 2) is .Nodes { first, count } { u.draw_all(mut out, first, count, inner, deep, false)? }
-    if maybe { out.push("$pad    }") }
+    let either = maybe || u.c.slot(n, 3) is .Nodes { .. }
+    if either { out.push("$pad    }") }
     if u.c.slot(n, 3) is .Nodes { first, count } {
-        if !maybe { fail bs.code.wrong(at.a, "`$name` is a list, which is always there once it is loaded: what is said of an empty one stands after the `else` of its `each`") }
         out.push(" else {\n")
         u.draw_all(mut out, first, count, scope, deep, false)?
         out.push("$pad    }")
     }
-    if maybe { out.push("\n") }
+    if either { out.push("\n") }
     out.push("$pad}, ${said_of(got, "shape") ?? ".Lines"}, ${said_of(got, "lines") ?? "3"})\n")
 }

@@ -38,13 +38,14 @@ pub fn Code.blood_ty(p: Code, t: u64) -> str {
         .Day => "bs.time.Day",
         .Time => "bs.time.Time",
         .Own(i) => if p.owns[i].blood.is_empty() { "()" } else { p.owns[i].blood.clone() },
+        .Nothing => "()",
         .List(of) => "Vec<${p.blood_ty(of)}>",
         .Maybe(of) => "Option<${p.blood_ty(of)}>",
         .Record(r) => if p.records[r].path.is_empty() { p.records[r].name.clone() } else { p.records[r].path.clone() },
     }
 }
 
-pub fn Code.plain(p: Code, t: u64) -> bool { p.tys[t] is .Int | .Num | .Bool | .Day | .Time }
+pub fn Code.plain(p: Code, t: u64) -> bool { p.tys[t] is .Int | .Num | .Bool | .Day | .Time || p.is_none(t) }
 
 pub fn Code.literal(p: Code, e: u64) -> str { bs.unescape(p.tree.text(p.tree.exps[e].at)) }
 
@@ -154,6 +155,7 @@ fn blood_day(s: str) -> str { "bs.time.Day { n: ${written_day(s) ?? 0}i64 }" }
 /// A value where `want` is asked for: an int given as a number, a value given as one that may be missing.
 pub fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
     let have = p.ty[e]
+    if p.is_none(have) { return "Option<${p.blood_ty(p.base(want))}>.None" }
     if p.tree.exps[e].ex is .List { .. } {
         let said = p.listed_out(e, p.base(want))
         return if p.is_maybe(want) { ".Some($said)" } else { said }
@@ -194,7 +196,8 @@ pub fn Code.condition_of(p: Code, e: u64) -> str {
 }
 
 /// A condition as an `if` asks it, binding the value it shows is there.
-pub fn Code.when(p: Code, e: u64) -> str {
+pub fn Code.when(p: Code, said: u64) -> str {
+    let e = p.asked(said)
     if !p.bound[e].is_empty() { return p.binding([e]) }
     if p.tree.exps[e].ex is .Two { op, a, b } && op == .And && !p.binds(e).is_empty() { return "${p.when(a)} && ${p.when(b)}" }
     p.condition_of(e)

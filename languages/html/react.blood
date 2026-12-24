@@ -18,6 +18,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
         .No => "false",
         .Int | .Num => p.c.tree.text(x.at),
         .Lit => js_text(p.c.literal(e)),
+        .Name if p.c.place[e] == ".None" => "null",
         .Name => if p.c.meant.any({ m => m.0 == e }) { "${js_name(p.c.tree.text(x.at))}$$one" } else { js_name(p.c.tree.text(x.at)) },
         .Field { of, name } => "${p.js(of)}.${p.c.tree.text(name)}",
         .Reach { of, name } => "${p.js(of)}?.${p.c.tree.text(name)}",
@@ -347,6 +348,7 @@ fn Page.ts(p: Page, t: u64) -> str {
         .Text | .Day | .Time => "string",
         .Int | .Num => "number",
         .Bool => "boolean",
+        .Nothing => "null",
         .Own(i) => match p.c.owns[i].blood {
             "" => "(...args: any[]) => unknown",
             "str" => "string",

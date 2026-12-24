@@ -63,7 +63,7 @@ const WORDS: str = """
     node view = name:name [params:params] body:{node}
 
     // What is done, under a name, as more than one thing does it.
-    top on = name:name params:params body:{step}
+    top on = name:name [params:params] body:{step}
 
     // What a view remembers for itself, each time it is drawn on its own.
     node state = body:{cell}
@@ -237,6 +237,8 @@ struct Ui {
     c: bs.code.Code
     seen: Vec<Seen> = []
     loops: Vec<Loop> = []
+    /// Where something is that goes by the name of what is in the state, which is not seen beside it.
+    over: Vec<str> = []
     mine: Vec<Mine> = []
     /// Each message: its name and what it holds, and what answers it.
     msgs: Vec<(str, str)> = []
@@ -343,7 +345,8 @@ fn Ui.meet(mut u: Ui, n: u64, blood: str, scope: Vec<bs.code.Local>) fails { bs.
     let name = u.c.type_name(s)?
     if u.c.piece(VIEW, name).is_some() { fail bs.code.wrong(s.a, "there is already a view `$name`") }
     let params = u.params(n, 1)?
-    for x in params { if bs.code.find(scope, x.name).is_some() { fail bs.code.wrong(s.a, "`${x.name}` is already here: `$name` calls what it is given by another name") } }
+    // What it is given may be called what something in the state is, which it then does not see: who imports it may have either.
+    for x in params { if bs.code.find(scope, x.name) is .Some(i) && !u.cell(scope[i]) { fail bs.code.wrong(s.a, "`${x.name}` is already here: `$name` calls what it is given by another name") } }
     let slot = u.c.slot(n, 2) is .Nodes { first, count } && u.has_slot(first, count)
     u.c.pieces.push(bs.code.Piece { name: name.clone(), role: VIEW, params, node: n, marks: if slot { ["slot"] } else { [] }, at: s.a })
     u.seen.push(Seen { name, blood: blood.clone(), held: u.hold(scope), slot })
@@ -356,7 +359,7 @@ fn Ui.kept(u: Ui, path: str, scope: Vec<bs.code.Local>) -> Option<(str, u64)> {
     let parts: Vec<str> = [x.clone() for x in path.split(".")]
     // The innermost of that name, and not what a condition has shown of it: that is a copy of what is there.
     let found: Option<(str, u64)> = .None
-    for l in scope { if l.name == parts[0] && (l.place.starts_with("s.") || found.is_none()) { found = .Some((l.place.clone(), l.ty)) } }
+    for l in scope { if l.name == parts[0] && (l.place.starts_with("s.") || found.is_none() || u.over.contains(l.place)) { found = .Some((l.place.clone(), l.ty)) } }
     let .Some(x) = found else { return .None }
     let (place, ty) = (x.0.clone(), x.1)
     // What the app is told from outside is as it was told.

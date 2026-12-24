@@ -65,7 +65,6 @@ test('what is wrong with what an API is asked', () => {
     [`${api} load rs = buy(1)`, '', '`buy` changes something'],
     [`${api} load rs = n`, '', 'what is loaded is what an api answers'],
     [`${api} load rs = find("a")`, 'loaded rows { }', '`loaded` is about what a `load` asks for, and `rows` is none'],
-    [`${api} load rs = find("a")`, 'loaded rs { } else { text "none" }', '`rs` is a list, which is always there once it is loaded'],
     [api, 'button "x" { send find("a") }', '`find` is a `read`: it is asked for by a `load`'],
     [api, 'button "x" { send buy(1) as got { n = 1 } }', '`buy` answers with nothing'],
     [api, 'button "x" { do buy(1) }', '`send buy('],
@@ -319,6 +318,37 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
       api.kill();
       between.close();
     }
+  });
+
+  test('each is asked by its bare name, what is given hides the state, and nothing given needs no brackets', async () => {
+    const at = work('ui');
+    writeFileSync(
+      join(at, 'w.ui.bs'),
+      `type P { id: int  name: text  state: text  due: day? }
+state { why: text = "one"  all: [P] = []  n: int = 0  asking: bool = false  only: text = "free" }
+on fill {
+  add all { id = 1  name = "Ann"  state = "free"  due = none }
+  add all { id = 2  name = "Bo"   state = "let"   due = today() }
+  add all { id = 3  name = "Cy"   state = "free"  due = day("2026-12-24") }
+}
+on bump(n: int) { why = "bumped {n}" }
+on yes { asking = false  do bump(3) }
+app "W" {
+  button "Fill" { do fill }
+  button "Ask" { asking = true }
+  text "why {why} n {n}"
+  Row all=[P { id = 9  name = "Zed"  state = "free" }]
+  each p in all where state == "free" by p.id { text "free {p.name}" }
+  each p in all where p.state == only && due != none by p.id { text "due {p.name} {p.due}" }
+  dialog "Really" asking { form { input "Say" why } } foot { button "Yes" primary { do yes } }
+}
+view Row(all: [P]) { each a in all by a.id { text "row {a.name}" } }
+`,
+    );
+    const says = await app(join(at, 'w.ui.bs'));
+    const all = await says('press Fill,press Ask,press Say,key enter,wait 300');
+    for (const x of ['why bumped 3 n 0', 'row Zed', 'free Ann', 'free Cy', 'due Cy 24 Dec 2026']) assert.ok(all.includes(x), `${x} is not in\n${all.join('\n')}`);
+    assert.ok(!all.includes('row Ann') && !all.includes('free Bo'), all.join('\n'));
   });
 
   test("the cheat sheet's screens", async () => {

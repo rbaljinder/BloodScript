@@ -160,6 +160,23 @@ pub fn Told.list(mut t: Told, name: str, start: Option<Vec<str>>, must: bool) ->
     .Some(["${y.trim()}" for y in x.split(",") if !y.trim().is_empty()])
 }
 
+pub fn Told.ints(mut t: Told, name: str, start: Option<Vec<i64>>, must: bool) -> Option<Vec<i64>> {
+    let .Some(x) = t.said(name) else {
+        if start.is_none() { t.lacks(name, must, "a list of ints, with commas between them") }
+        return start.clone()
+    }
+    let out: Vec<i64> = []
+    for y in x.split(",") {
+        if y.trim().is_empty() { continue }
+        let .Some(n) = (try y.trim().parse_i64()).ok() else {
+            t.odd(name, x, "a list of ints, with commas between them")
+            return .None
+        }
+        out.push(n)
+    }
+    .Some(out)
+}
+
 /// All that was wrong, when anything was.
 pub fn Told.sure(t: Told) fails { Unset } {
     if t.wrong.is_empty() { return }
