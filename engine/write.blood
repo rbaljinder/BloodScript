@@ -714,6 +714,7 @@ pub fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
             w.add(" where ", a, by)
             t.write_exp(holds, by, mut w)
         }
+        .Each { said, .. } => t.write_exp(said, by, mut w),
         .Gone => {}
         .Make { first, count } => {
             w.keep(t, x.at.a, x.at.b)

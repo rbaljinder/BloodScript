@@ -18,7 +18,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
         .No => "false",
         .Int | .Num => p.c.tree.text(x.at),
         .Lit => js_text(p.c.literal(e)),
-        .Name => js_name(p.c.tree.text(x.at)),
+        .Name => if p.c.meant.any({ m => m.0 == e }) { "${js_name(p.c.tree.text(x.at))}$$one" } else { js_name(p.c.tree.text(x.at)) },
         .Field { of, name } => "${p.js(of)}.${p.c.tree.text(name)}",
         .Reach { of, name } => "${p.js(of)}?.${p.c.tree.text(name)}",
         .Say { first, count } => {
@@ -44,6 +44,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
         .Named { of, .. } => p.js(of),
         .List { first, count } => "[${std.text.join([p.js(p.c.tree.ids[first + i]) for i in 0..count], ", ")}]",
         .Where { of, .. } => p.js(of),
+        .Each { value, .. } => p.js(value),
         .Gone => if p.c.place[e].is_empty() { "null" } else { js_start(p.c.place[e]) },
         .Make { first, count } => {
             let fields: Vec<str> = []
@@ -71,6 +72,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
             if name == "has" { return "${args[0]}.includes(${args[1]})" }
             if name == "starts" { return "${args[0]}.startsWith(${args[1]})" }
             if name == "group" { return "$$group(${args[0]})" }
+            if name == "day" && count == 3 { return "$$on(${std.text.join(args, ", ")})" }
             if name == "day" && p.c.tree.exps[p.c.tree.ids[first]].ex is .Lit { return args[0].clone() }
             if name == "day" { return "${args[0]}.slice(0, 10)" }
             if name == "floor" || name == "ceil" { return "(Math.max(-9007199254740992, Math.min(9007199254740992, Math.$name(${args[0]}))) || 0)" }
@@ -90,13 +92,15 @@ fn Page.js_of(p: Page, e: u64) -> str {
 /// A list as `sum`, `len` and `count` go through it: what each in one has, and those for which something holds.
 fn Page.js_each(p: Page, e: u64) -> str {
     if p.c.spread(e) is .Some(x) { return "${p.js_each(x.0)}.${if p.c.deep(e) { "flatMap" } else { "map" }}((x) => x.${x.1})" }
+    if p.c.tree.exps[e].ex is .Each { of, value, .. } { return "${p.js_each(of)}${p.js_out(of, value)}" }
     let .Where { of, holds } = p.c.tree.exps[e].ex else { return p.js(e) }
     let rows = p.c.rows_of(of)
     let .List(item) = p.c.tys[p.c.ty[rows]] else { return p.js(of) }
     let .Record(r) = p.c.tys[item] else { return p.js(of) }
-    let names = [if js_name(f.name) == f.name { f.name.clone() } else { "${f.name}: ${js_name(f.name)}" } for f in p.c.records[r].fields]
+    let names = [if p.c.around.any({ m => m.0 == holds && m.1 == f.name }) { "${f.name}: ${js_name(f.name)}$$one" } else if js_name(f.name) == f.name { f.name.clone() } else { "${f.name}: ${js_name(f.name)}" } for f in p.c.records[r].fields]
     let out = "${p.js_each(rows)}.filter(({ ${std.text.join(names, ", ")} }) => ${p.js_when(holds)})"
     // What is asked of each comes after, since by then its row is no longer there.
+    if p.c.tree.exps[of].ex is .Each { value, .. } { return "$out${p.js_out(rows, value)}" }
     let more = ""
     let at = of
     while at != rows && p.c.spread(at) is .Some(x) {
@@ -104,6 +108,14 @@ fn Page.js_each(p: Page, e: u64) -> str {
         at = x.0
     }
     "$out$more"
+}
+
+/// `value`, worked out for each row of a list.
+fn Page.js_out(p: Page, rows: u64, value: u64) -> str {
+    let .List(item) = p.c.tys[p.c.ty[rows]] else { return "" }
+    let .Record(r) = p.c.tys[item] else { return "" }
+    let names = ["${f.name}: ${js_name(f.name)}$$one" for f in p.c.records[r].fields]
+    ".map(({ ${std.text.join(names, ", ")} }) => ${p.js(value)})"
 }
 
 /// A value written out as Blood, for a script.
@@ -278,7 +290,7 @@ pub fn Page.react(p: Page, file: str) -> str {
         out.push("\nexport function ${c.name}($from) {\n  return ${js_one(nodes)};\n}\n")
     }
     let said = out[dated..out.len()].clone()
-    if ["$$shown(", "$$format(", "$$days(", "$$moved(", "$$years(", "$$months(", "$$add_months(", "$$month_end("].any({ x => said.contains(x) }) { out = "${out[0..dated]}$DATES$said" }
+    if ["$$shown(", "$$format(", "$$days(", "$$moved(", "$$years(", "$$months(", "$$add_months(", "$$on(", "$$month_end("].any({ x => said.contains(x) }) { out = "${out[0..dated]}$DATES$said" }
     out
 }
 
@@ -314,6 +326,11 @@ const DATES: str = """
       if (all >= 120000) return '9999-12-31';
       const on = (at, day) => { const t = new Date(0); t.setUTCFullYear(Math.floor(at / 12), at % 12, day); return t; };
       return on(all, Math.min(d, on(all + 1, 0).getUTCDate())).toISOString().slice(0, 10);
+    };
+    const $$on = (y, m, d) => {
+      const held = (n, from, to) => Math.min(to, Math.max(from, n));
+      const first = $$add_months('0001-01-01', held(y, -10000, 20000) * 12 + held(m, -100000, 100000) - 13);
+      return first.slice(0, 8) + String(held(d, 1, +$$month_end(first).slice(8))).padStart(2, '0');
     };
     const $$month_end = (x) => { const t = new Date(0); t.setUTCFullYear(+x.slice(0, 4), +x.slice(5, 7), 0); return t.toISOString().slice(0, 10); };
     const $$moved = (x, ms) => new Date(Math.min(253402300799999, Math.max(-62135596800000, Date.parse(x) + ms))).toISOString().slice(0, x.length);

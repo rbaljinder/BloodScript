@@ -75,6 +75,13 @@ pub fn add_months(d: Day, n: i64) -> Day {
     Day { n: first + (if x.day.to_i64() > long { long } else { x.day.to_i64() }) - 1 }
 }
 
+/// The day with these numbers. A month past the twelfth is one of the next year, and a day past the end of its month is
+/// the last of it, so there is one for whatever is asked.
+pub fn of(y: i64, m: i64, d: i64) -> Day {
+    let first = add_months(Day { n: FIRST }, held(y, -10000, 20000) * 12 + held(m, -100000, 100000) - 13)
+    Day { n: held(first.n + held(d, 1, 31) - 1, first.n, month_end(first).n) }
+}
+
 /// The day a month begins on, by how many months it is after the year 0.
 fn first_of(all: i64) -> i64 { std.time.days_from_civil(std.time.Date { year: (all / 12).to_i32(), month: std.time.Month((all % 12 + 1).to_u8()), day: 1 }) }
 

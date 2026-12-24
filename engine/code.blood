@@ -132,6 +132,8 @@ pub struct Code {
     sets: Vec<Few> = []
     /// Expressions already known to mean one thing and no other, whatever else goes by the name.
     meant: Vec<(u64, Local)> = []
+    /// Of a list's `where`, the names that are not of each, though each has one by that name.
+    around: Vec<(u64, str)> = []
     /// The types languages added that are known here. This file's own language has the first `mine` of them, and a source
     /// may name those alone: the others came with what it imports.
     owns: Vec<bs.Own> = []
@@ -997,6 +999,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             }
             p.intern(.List(p.ty[wide]))
         }
+        .Each { .. } => p.ty[e],
         .Where { of, .. } => fail wrong(at, "`where` is asked of a list by what goes through it: `sum(orders.total where paid)`, `count(orders where paid)`"),
         .Named { name, .. } => fail wrong(at, "a value is given by name to a function: `f(${p.tree.text(name)} = …)`"),
         // Its type is what is left out, said where that was found.
@@ -1063,6 +1066,7 @@ pub fn Code.again(mut p: Code, e: u64, names: Vec<(str, u64, bool)>) -> u64 {
         }
         .Named { name, of } => bs.Ex.Named { name, of: p.again(of, names) },
         .Where { of, holds } => bs.Ex.Where { of: p.again(of, names), holds: p.again(holds, names) },
+        .Each { said, .. } => return p.again(said, names),
         .Two { op, a, b } => {
             if op == .Else && p.found_there(a, names) { return p.again(a, names) }
             let asks = op == .And || op == .Or
@@ -1236,18 +1240,25 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
             if count == 1 && p.some_of(name, a, scope)? { continue }
             if name == "sum" || name == "len" || name == "count" || name == "first" || count == 1 && (name == "min" || name == "max") || name == "join" && i == 0 { p.check_each(a, scope)? } else { p.check(a, scope)? }
         }
+        // One of the file's own has the name of this, and what it is given is nothing this could go through.
+        if count > 0 && !doing && listed(" join sum count first max min ", name) && p.func(name) is .Some(f) && p.funcs[f].effect == .Changes && p.funcs[f].params.len() == count && !(p.tys[p.ty[p.tree.ids[first]]] is .List(_)) { fail wrong(at, "`$name` changes something, so it is called with `do`: `do $name(…)`") }
         if p.grouped && p.of_group(name, first, count) is .Some(t) {
             p.place[e] = OF_GROUP
             return t
         }
         if name == "count" && count == 0 { fail wrong(at, "`count(…)` is of a list, and of the rows in each group after `group`") }
         if count == 1 && (name == "min" || name == "max") { return p.most(name, p.tree.ids[first])? }
-        let wants = takes(name)
+        let wants = if name == "day" && count == 3 { 3 } else { takes(name) }
+        if name == "day" && count != 1 && count != 3 { fail wrong(at, "`day` is of a time, `day(at)`, of a day that is written out, `day(\"2026-12-23\")`, or of a year, a month and a day, `day(2026, 12, 23)`") }
         if count == 1 && listed(" hours minutes seconds ", name) { fail wrong(at, "`$name(from, to)` is how long it is from one time to another, and how long is a number of them: `at + n * ${if name == "hours" { "1h" } else if name == "minutes" { "1m" } else { "1s" }}`") }
         if count != wants { fail wrong(at, "`$name` takes ${if wants == 0 { "nothing" } else { "$wants" }}, and this gives $count") }
         if name == "uuid" {
             if !p.chance { fail wrong(at, "`uuid()` answers something else each time, and is for a change, a column, a route or a flow: make it there, and pass it in") }
             return TEXT
+        }
+        if name == "day" && count == 3 {
+            for i in 0..3 { p.fits(p.tree.ids[first + i], INT)? }
+            return DAY
         }
         if listed(DATED, name) { return p.check_dated(at, name, first)? }
         let a = p.tree.ids[first]
@@ -1397,7 +1408,13 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
         let away = p.place[rows].starts_with("#") || p.place[root].starts_with("#")
         let inner = [l.clone() for l in scope if !l.place.starts_with("#")]
         for f in p.records[r].fields {
-            if inner.any({ l => l.name == f.name }) && p.says(holds, f.name) { fail wrong(p.tree.exps[holds].at.a, "`${f.name}` is of each ${p.records[r].name} here, and something else as well: give the other another name") }
+            if inner.any({ l => l.name == f.name }) && p.says(holds, f.name) {
+                // What is not of each keeps the bare name, and what is of each is told where it stands.
+                let own = Local { name: f.name.clone(), ty: f.ty, place: if away { "#${f.name}" } else { "one${rows}_.${blood_name(f.name)}" } }
+                p.held_to(holds, own, p.records[r].name.clone())?
+                p.around.push((holds, f.name.clone()))
+                continue
+            }
             inner.push(Local { name: f.name.clone(), ty: f.ty, place: if away { "#${f.name}" } else { "one${rows}_.${blood_name(f.name)}" } })
         }
         p.check(holds, inner)?
@@ -1418,7 +1435,101 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
             return
         }
     }
+    if p.path(e).is_empty() && p.each_of(e, scope)? { return }
     p.check(e, scope)?
+}
+
+/// `sum(basket.price * basket.count)`: what is worked out of the fields of each in one list is a list of that. Whether `e`
+/// is such, and then typed.
+priv fn Code.each_of(mut p: Code, e: u64, scope: Vec<Local>) -> bool fails { bs.Problem } {
+    let found: Vec<u64> = []
+    p.lists_in(e, scope, mut found)
+    if found.is_empty() { return false }
+    let list = p.path(found[0])
+    for x in found { if p.path(x) != list { fail wrong(p.tree.exps[x].at.a, "this goes through one list, and here are `$list` and `${p.path(x)}`: of the other, say which one it is") } }
+    let of = found[0]
+    let .List(item) = p.tys[p.ty[of]] else { return false }
+    let .Record(r) = p.tys[item] else { return false }
+    let root = of
+    while p.tree.exps[root].ex is .Field { of: from, .. } { root = from }
+    let away = p.place[of].starts_with("#") || p.place[root].starts_with("#")
+    // A row's own columns are not to be had while going through others.
+    if away { for l in scope { if l.place.starts_with("#") && !l.name.contains(".") && l.name != list && p.says(e, l.name) { fail wrong(p.tree.exps[e].at.a, "`${l.name}` is not of the rows in `$list`: go through those with their own columns, and do the rest with what comes of it, as in `sum($list.…) * ${l.name}`") } } }
+    let value = p.again(e, [])
+    p.of_each(value, list, of, r, away)?
+    p.check(value, [l.clone() for l in scope if !away || !l.place.starts_with("#")])?
+    let said = p.again(e, [])
+    p.tree.exps[e].ex = .Each { of, value, said }
+    p.ty[e] = p.intern(.List(p.ty[value]))
+    p.place[e] = ""
+    true
+}
+
+/// What an expression is made of, but for the lists a call in it goes through itself.
+priv fn Code.made_of(p: Code, e: u64) -> Vec<u64> {
+    match p.tree.exps[e].ex {
+        .Not(of) | .Minus(of) | .Do(of) | .Field { of, .. } | .Reach { of, .. } | .Named { of, .. } => [of],
+        .Two { a, b, .. } => [a, b],
+        .Pick { when, yes, no } => [when, yes, no],
+        .Make { first, count } => [p.tree.attrs[first + i].value for i in 0..count],
+        .Call { first, count } => {
+            let name = p.tree.text(p.tree.exps[e].at)
+            if listed(" sum len count first join has ", name) || count == 1 && (name == "min" || name == "max") { [] } else { [p.tree.ids[first + i] for i in 0..count] }
+        }
+        .Say { first, count } | .List { first, count } => [p.tree.ids[first + i] for i in 0..count],
+        _ => [],
+    }
+}
+
+/// The lists of rows that a field is asked of in here, each typed.
+priv fn Code.lists_in(mut p: Code, e: u64, scope: Vec<Local>, mut found: Vec<u64>) {
+    if !p.path(e).is_empty() {
+        if find(scope, p.path(e)).is_some() { return }
+        let at = e
+        while p.tree.exps[at].ex is .Field { of, .. } {
+            at = of
+            let list = p.again(at, [])
+            let typed = try p.check_each(list, scope)
+            if typed is .Ok(_) && p.rows_of(list) == list && p.tys[p.ty[list]] is .List(item) && p.tys[item] is .Record(_) {
+                found.push(list)
+                return
+            }
+        }
+        return
+    }
+    for x in p.made_of(e) { p.lists_in(x, scope, mut found) }
+}
+
+/// Has what is asked of the list be asked of each in it.
+priv fn Code.of_each(mut p: Code, e: u64, list: str, of: u64, r: u64, away: bool) fails { bs.Problem } {
+    if p.tree.exps[e].ex is .Field { of: from, name } && p.path(from) == list {
+        let word = p.tree.text(name)
+        let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
+        let .Some(k) = known.find_index({ x => x == word }) else { fail wrong(name.a, "${p.records[r].name} has no `$word`${bs.near(word, known)}") }
+        p.tree.exps[e] = bs.Exp { ex: .Name, at: name }
+        p.meant.push((e, Local { name: word.clone(), ty: p.records[r].fields[k].ty, place: if away { "#$word" } else { "one${of}_.${blood_name(word)}" } }))
+        return
+    }
+    for x in p.made_of(e) { p.of_each(x, list, of, r, away)? }
+}
+
+/// `count(pots where state == state)`: what each has is held to what stands around it under the same name, whichever is
+/// which, and `maker.id == id` to an `id` from there. Said anywhere else it could be either.
+priv fn Code.held_to(mut p: Code, e: u64, own: Local, each: str) fails { bs.Problem } {
+    match p.tree.exps[e].ex {
+        .Two { op, a, b } => {
+            if op == .Eq || op == .Ne {
+                if p.path(a) == own.name && p.path(b) == own.name {
+                    p.meant.push((a, own.clone()))
+                    return
+                }
+                for (x, y) in [(a, b), (b, a)] { if own.name == "id" && p.path(x) == "id" && (p.path(y).ends_with(".id") || p.path(y).ends_with("_id")) && !p.path(y).starts_with("id.") { return } }
+            }
+            for x in [a, b] { if p.says(x, own.name) { p.held_to(x, own, each)? } }
+        }
+        .Not(of) => p.held_to(of, own, each)?,
+        _ => fail wrong(p.tree.exps[e].at.a, "`${own.name}` is of each $each here, and stands around it as well: they are held to each other as `${own.name} == ${own.name}`, and for anything else one of them needs another name"),
+    }
 }
 
 /// Whether a name is said by itself in here.
@@ -1453,7 +1564,7 @@ pub fn Code.deep(p: Code, e: u64) -> bool {
 }
 
 /// The list whose rows `e` is of: of `claims.asked`, `claims`.
-pub fn Code.rows_of(p: Code, e: u64) -> u64 { if p.spread(e) is .Some(x) && !p.deep(e) { p.rows_of(x.0) } else { e } }
+pub fn Code.rows_of(p: Code, e: u64) -> u64 { if p.tree.exps[e].ex is .Each { of, .. } { of } else if p.spread(e) is .Some(x) && !p.deep(e) { p.rows_of(x.0) } else { e } }
 
 /// Has a time read as the day it is on, for what goes by a day.
 priv fn Code.on_day(mut p: Code, e: u64) {
@@ -1480,7 +1591,7 @@ priv fn Code.check_dated(mut p: Code, at: u64, name: str, first: u64) -> u64 fai
     if name == "day" {
         if p.ty[a] == TIME { return DAY }
         if p.ty[a] == DAY { fail wrong(here, "this is a day already") }
-        if !(p.tree.exps[a].ex is .Lit) || p.tree.long(a) { fail wrong(here, "`day` is the day a time is on, or one that is written out, `day(\"2026-12-23\")`, and this is ${p.ty_name(p.ty[a])}${if p.tree.exps[a].ex is .Say { .. } { ": the first of a month is `month_start(day)`, and one so long after it `month_start(day) + n * 1d`" } else { missing }}") }
+        if !(p.tree.exps[a].ex is .Lit) || p.tree.long(a) { fail wrong(here, "`day` is the day a time is on, or one that is written out, `day(\"2026-12-23\")`, and this is ${p.ty_name(p.ty[a])}${if p.tree.exps[a].ex is .Say { .. } { ": one by its numbers is `day(year, month, day)`" } else { missing }}") }
         if written_day(p.literal(a)) is .None { fail p.no_day(a) }
         return DAY
     }

@@ -40,8 +40,8 @@ pub const ROUTE_WORDS: str = """
     top api = at:expr [for who:expr] calls:{call}
 
     // `get`, `post`, `put`, `patch` or `delete`: what it takes, who may when that is not everybody the API is for, and
-    // what is answered. Nothing found is 404, and a change with nothing to say is 204. What is wrong is told as JSON.
-    call _ = at:expr [asks:params] [for who:expr] ["->" gives:expr] [status code:expr] [body:{step}]
+    // what is answered. What it needs may be `given`, as for a page. Nothing found is 404, and a change with nothing to say is 204. What is wrong is told as JSON.
+    call _ = at:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] ["->" gives:expr] [status code:expr] [body:{step}]
 
     // All of a resource: a list, one by its id, and what is done with one. What is given here is not asked for, so
     // `who=me.id` keeps each to their own. A call written out for the same address stands in place of this.
@@ -51,8 +51,8 @@ pub const ROUTE_WORDS: str = """
     // change, `check code: do admit(code) else …`, and when one fails whatever was done before it is undone. One that asks a
     // set of `rules`, `check on: may_book(on)`, tells their `because` when it says nothing itself.
     step check = field:name ":" test:expr ["else" say:expr]
-    // How often one may ask, by what they say or who they are.
-    step allow = times:expr per span:expr by whose:expr on field:name ["else" say:expr]
+    // How often one may ask, `by` what they say or who they are, or all of them together.
+    step allow = times:expr per span:expr [by whose:expr] on field:name ["else" say:expr]
     step let = name:name "=" value:expr
     // What the rest needs, `given job = card(id)` or `given job.open`: when it is not there, or does not hold, it is not found.
     step given = [name:name "="] value:expr
@@ -193,6 +193,7 @@ pub const ROUTE_WORDS: str = """
         route $${word}$${api.at}$${at} {
           from $$word "$${api.at}$$at" $$if asks { ($$asks) }
           $$if who { for $$who } $$else { $$if api.who { for $$api.who } }
+          $$if value { given $$if it { $$it = } $$value }
           $$if body { $$body }
           $$if gives { reply $$gives $$if code { status $$code } }
         }
@@ -203,7 +204,7 @@ pub const ROUTE_WORDS: str = """
     }
 
     write check as web { check $$field: $$test $$if say { else $$say } }
-    write allow as web { allow $$times per $$span by $$whose on $$field $$if say { else $$say } }
+    write allow as web { allow $$times per $$span $$if whose { by $$whose } on $$field $$if say { else $$say } }
     write let as web { let $$name = $$value }
     write given as web { given $$if name { $$name = } $$value }
     write if as web { choose { when $$test { $$body } $$if other { otherwise { $$other } } } }
