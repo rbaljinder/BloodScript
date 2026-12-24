@@ -273,24 +273,76 @@ pub fn Files.together(mut f: Files, all: Vec<Dsl>, paths: Vec<str>) -> Vec<str> 
 /// Types `src`, which is the file `one` or that file with some of it blanked. `lean` is told of what it imports that is wrong.
 fn Files.typed(mut f: Files, all: Vec<Dsl>, one: Source, src: str, mut lean: Lean) -> bs.code.Brought needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
     let tree = one.lang.parse(src)?
+    if one.here is .Some(d) && all[d].joins {
+        let whole = Joined { text: src.clone() }
+        for x in bs.code.imports(one.lang, tree)? { f.join(all, one.lang, one.path, x.0, x.1, mut whole)? }
+        if !whole.parts.is_empty() { return f.typed_whole(all, one, src, whole, mut lean)? }
+    }
     let from: Vec<bs.code.Brought> = []
-    for x in bs.code.imports(one.lang, tree)? {
-        let to = joined(folder(one.path), x.0)
-        if !is_source(to) { fail Problem { at: x.1, say: "import a file written in one of these languages:${kinds_of(all)}, or in one of your own" } }
-        if f.open.contains(to) { fail Problem { at: x.1, say: "${x.0} imports this file, itself or through another" } }
-        if !(std.sys.Fs.exists(to) ?? false) { fail Problem { at: x.1, say: "there is no ${x.0}" } }
-        let got = try f.read(all, to)
-        match got {
-            .Ok(i) => from.push(f.done[i].clone()),
-            .Err(wrong) => {
-                let .Some(h) = f.half.find({ h => h.path == to }) else { fail wrong.clone() }
-                from.push(h.made.clone())
-                if !lean.say.contains(wrong.say) { lean.say = if lean.say.is_empty() { wrong.say.clone() } else { "${lean.say}\n\n${wrong.say}" } }
-                for x in h.lost { lean.lost.push(x.clone()) }
-            }
+    for x in bs.code.imports(one.lang, tree)? { from.push(f.imported(all, one, joined(folder(one.path), x.0), x.0, x.1, mut lean)?) }
+    if one.here is .Some(d) { compiled(all[d], one.name, one.path, tree, from)? } else { expanded(all, one.lang, tree, one.words, one.name, one.path, from)? }
+}
+
+/// What the file at `to` has to give to `one`, which imports it as `name` at `at`.
+fn Files.imported(mut f: Files, all: Vec<Dsl>, one: Source, to: str, name: str, at: u64, mut lean: Lean) -> bs.code.Brought needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
+    if !is_source(to) { fail Problem { at, say: "import a file written in one of these languages:${kinds_of(all)}, or in one of your own" } }
+    if f.open.contains(to) { fail Problem { at, say: "$name imports this file, itself or through another" } }
+    if !(std.sys.Fs.exists(to) ?? false) { fail Problem { at, say: "there is no $name" } }
+    let got = try f.read(all, to)
+    match got {
+        .Ok(i) => f.done[i].clone(),
+        .Err(wrong) => {
+            let .Some(h) = f.half.find({ h => h.path == to }) else { fail wrong.clone() }
+            if !lean.say.contains(wrong.say) { lean.say = if lean.say.is_empty() { wrong.say.clone() } else { "${lean.say}\n\n${wrong.say}" } }
+            for x in h.lost { lean.lost.push(x.clone()) }
+            h.made.clone()
         }
     }
-    if one.here is .Some(d) { compiled(all[d], one.name, one.path, tree, from)? } else { expanded(all, one.lang, tree, one.words, one.name, one.path, from)? }
+}
+
+/// A file and those of its kind that it imports as one text. `parts` has where each of those begins there, its path and where it
+/// was imported; `others` the files of other kinds that any of them imports, and where.
+struct Joined { text: str, others: Vec<(str, u64)> = [], parts: Vec<(u64, str, u64)> = [] }
+
+/// Puts what the file `by` imports as `name` into `w`. `at` is where the file that is read has what brought it in.
+fn Files.join(mut f: Files, all: Vec<Dsl>, lang: Language, by: str, name: str, at: u64, mut w: Joined) needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
+    let to = joined(folder(by), name)
+    if w.parts.any({ x => x.1 == to }) || w.others.any({ x => x.0 == to }) { return }
+    if kind_of(to) != lang.name {
+        w.others.push((to, at))
+        return
+    }
+    if f.open.contains(to) { fail Problem { at, say: "$name imports this file, itself or through another" } }
+    if !(std.sys.Fs.exists(to) ?? false) { fail Problem { at, say: "there is no $name" } }
+    // It is right by itself first: what is wrong with it is said of it, and not of whoever imports it.
+    let _ = f.read(all, to)?
+    let src = std.sys.Fs.read_text(to) ?? ""
+    w.text.push("\n")
+    w.parts.push((w.text.len(), to.clone(), at))
+    w.text.push(src)
+    for x in bs.code.imports(lang, lang.parse(src)?)? { f.join(all, lang, to, x.0, at, mut w)? }
+}
+
+/// Types a file and those of its kind that it imports as the one they are. What is wrong with them together is placed where the
+/// other was imported.
+fn Files.typed_whole(mut f: Files, all: Vec<Dsl>, one: Source, src: str, w: Joined, mut lean: Lean) -> bs.code.Brought needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
+    let .Some(d) = one.here else { fail Problem { at: 0, say: "" } }
+    let tree = one.lang.parse(w.text)?
+    let tops: Vec<u64> = []
+    for n in tree.top { if one.lang.rules[tree.nodes[n].rule].word != "import" { tops.push(n) } }
+    tree.top = tops
+    tree.source = src.clone()
+    tree.from = [From { at: 0, src: 0, exact: true, by: 0 }]
+    for x in w.parts { tree.from.push(From { at: x.0, src: x.2, exact: false, by: 0 }) }
+    tree.imported = [x.1 for x in w.others]
+    let from: Vec<bs.code.Brought> = []
+    for x in w.others { from.push(f.imported(all, one, x.0, x.0, x.1, mut lean)?) }
+    try { compiled(all[d], one.name, one.path, tree, from)? } catch { Problem { at, say } => {
+        let part: Option<str> = .None
+        for x in w.parts { if at >= x.0 { part = .Some(x.1.clone()) } }
+        let place = if origin(tree.from, at) is .Some(o) { o.src } else { at }
+        fail Problem { at: place, say: if part is .Some(p) { "$p does not go with this file: $say" } else { say } }
+    } }
 }
 
 /// The first mistake in a file, and whatever else is wrong with it whatever becomes of the first.

@@ -11,13 +11,16 @@ namespace bs.raktui
 /// The language as the engine is told it.
 pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "ui", words: "$WORDS\n$BLOCK_WORDS\n$HINTS", compile: made, told: " view on "
+        name: "ui", words: "$WORDS\n$BLOCK_WORDS\n$HINTS", compile: made, joins: true, told: " view on "
         runtime: [bs.Runtime {
             name: "ui", file: "ui/ui.blood", needs: ["text", "time"]
             asks: .Some(bs.Ask { has: "\"rakt\"", say: "bs: an app with a .ui.bs file draws with RaktUI: put a checkout of it beside the app, https://github.com/rbaljinder/RaktUI, and add `Dep { name: \"rakt\", caps: [.Fs], allow_ffi: true }`, `Dep { name: \"ui\", allow_ffi: true, allow_callbacks: [\"blood_ui_live_relayout_cb\"] }` and `Dep { name: \"ui.tokens\" }` to `deps` in package.blood. `node ui.mjs` does all of it" })
+        }, bs.Runtime {
+            name: "far", file: "ui/far.blood", needs: ["ui"]
+            asks: .Some(bs.Ask { has: "\"rakt.live\"", say: "bs: an app that asks an `api` needs `Dep { name: \"rakt.live\", caps: [.Fs, .Scheduler] }` and `Dep { name: \"http\", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }` in `deps` in package.blood. `node ui.mjs` does all of it" })
         }]
         types: [bs.Own { name: ACTION, blood: "Msg" }]
-        always: ["State", "Msg", "draw_", "on_", "first_", "run", "arrange_", "wears_"]
+        always: ["State", "Msg", "draw_", "on_", "first_", "run", "arrange_", "wears_", "loads_", "came_"]
     }
 }
 
@@ -33,6 +36,16 @@ const WORDS: str = """
     // A page of the app, and pages under a heading. `actions` stand at the end of the page's own head.
     node page = name:name title:text attrs:marks body:{node} [actions acts:{node}]
     node group = title:text body:{node}
+
+    // An API that is asked over HTTP, and what it is asked: `read find(like: text) -> [Bike] from get "/bikes"`. What the path has
+    // no place for goes after a `?`, or in a body of JSON. `key` is what lets us in, and may be in the state.
+    top api = name:name at at:expr [key secret:expr] body:{call}
+    call read = name:name params:params "->" result:type from by:name path:text
+    call do = name:name params:params ["->" result:type] from by:name path:text
+
+    // What is loaded, and asked for again whenever what it is asked by is another, or something was changed there. It is a value
+    // in the state, empty until it is there: `load bikes = find(search)`.
+    top load = name:name "=" what:expr [where test:expr]
 
     // What is remembered, and what each begins as.
     top state = body:{cell}
@@ -59,6 +72,10 @@ const WORDS: str = """
     node each = item:name in list:expr [where test:expr] [by key:expr] body:{node} [else none:{node}]
 
     node let = name:name "=" value:expr
+
+    // What a `load` asks for, once it is there: until then placeholders, and when it is refused why, with a button to ask again.
+    // What stands after `else` is for one thing that there is none of.
+    node loaded = what:expr attrs:marks body:{node} [else none:{node}]
 
     // Where a view draws the block it was given.
     node slot =
@@ -124,6 +141,11 @@ const WORDS: str = """
     step go = name:name
     // Says so in the corner of the window: `toast "Saved" good`.
     step toast = says:expr attrs:marks
+    // Has an api do something, and goes on once it has: `send order(bike.id) as made { … } failed why { … }`. With no `failed`, why
+    // not is said in the corner of the window.
+    step send = what:expr [as got:name] [then:{step}] [failed why:name other:{step}]
+    // Asks again for what is loaded.
+    step load = name:name
     // Later, and once: `after 3s { said = "" }`.
     step after = wait:expr body:{step}
     // A list in the state. An `id` that is left out is one more than the greatest there.
@@ -162,6 +184,8 @@ const HINTS: str = """
     instead set: "write `draft = \\"\\"`"
     instead navigate, goto, open_page: "write `go jobs`"
     instead notify: "write `toast \\"Saved\\" good`"
+    instead fetch, request, call: "what an api is asked is said once: `api shop at \\"http://…\\" \\{ read find(like: text) -> [Bike] from get \\"/bikes\\" }`, and then `load bikes = find(search)` at the top, or `send order(…)` where something is pressed"
+    instead reload, refresh: "write `load bikes`, by the name of what is loaded"
     instead wait, timeout, delay: "write `after 3s \\{ … }`"
     instead onclick, click, press: "what a `button` does stands in the block after it, and what a `row` or a `col` does after `tap`"
     instead option: "write `item \\"Paid\\" \\"paid\\"`"
@@ -213,6 +237,9 @@ struct Ui {
     arranges: str = ""
     toasts: bool = false
     today: bool = false
+    apis: Vec<Api> = []
+    asks: Vec<Asks> = []
+    loads: Vec<Load> = []
 }
 
 fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {

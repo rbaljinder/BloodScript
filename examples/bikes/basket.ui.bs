@@ -1,0 +1,34 @@
+// The basket: what is in it, what is done with it, and how it is drawn.
+import "api.ui.bs"
+
+state {
+  basket: [Bike] = []
+  name: text = ""
+}
+
+on take(bike: Bike) {
+  if count(basket where id == bike.id) == 0 {
+    add basket { id = bike.id  name = bike.name  price = bike.price  left = bike.left  about = bike.about }
+  }
+}
+
+view Basket {
+  card "Basket" said="{count(basket)} chosen" {
+    each b in basket by b.id {
+      row {
+        text b.name
+        space
+        text kroner(b.price) muted
+        button "Order {b.name}" sm primary disabled=(name == "" || sending) {
+          send order(b.id, name) as bought {
+            delete basket where id == bought.id
+            toast "{bought.name} is yours" good
+          } failed why {
+            toast "Not ordered" error said=why
+          }
+        }
+      }
+    } else { text "Nothing yet." muted }
+    text_field "Your name" name placeholder="Amina Yusuf"
+  }
+}

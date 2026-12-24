@@ -1,0 +1,20 @@
+
+@export("page_answer")
+pub fn page_answer(at: u64, no: u64, said: [u8]) {
+    let .Some(p) = std.hot.try_box_take<rakt.page.LivePage<UI.State, UI.Msg, bs.far.Ask, str>>(at) else { return }
+    defer { std.hot.box_put<rakt.page.LivePage<UI.State, UI.Msg, bs.far.Ask, str>>(at, move p) }
+    provide { ui.WindowHost } { p.answer(no, said) }
+}
+
+// The worker, which is another instance of the same module: it may wait, and the page never does.
+
+extern service Reply { fn say(no: u64, said: [u8]) = "work_reply" }
+
+@export("work_open")
+pub fn work_open() -> u64 { 0 }
+
+@export("work_do")
+pub fn work_do(_kept: u64, no: u64, want: [u8]) {
+    let said = provide { rakt.page.http.Net } { rakt.page.worked<bs.far.Ask, str>(want) { a => provide { rakt.page.http.Fetch } { bs.far.work(a) } } }
+    provide { Reply } { Reply.say(no, said.view_of()) }
+}

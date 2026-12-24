@@ -12,6 +12,7 @@ const APP_TAKES: [str; 5] = ["width f64", "height f64", "user str", "user_line s
 fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     u.c.functions()?
     u.c.bodies()?
+    u.apis()?
     for x in ["s", "v", "c", "m", "ui", "rakt"] { u.c.roots.push(x.clone()) }
     u.c.pieces = [x.clone() for x in u.c.pieces if x.role == VIEW]
     u.action = u.c.own_type(ACTION)
@@ -31,6 +32,15 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
         if w == "app" || w == "theme" {
             if (if w == "app" { app } else { theme }) is .Some(o) { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "there is one `$w`, and line ${u.c.line(u.c.tree.nodes[o].word.a)} has it") }
             if w == "app" { app = .Some(n) } else { theme = .Some(n) }
+        }
+    }
+    u.loaded(mut state, mut cells)?
+    if !u.asks.is_empty() {
+        for x in [("sent_", "Vec<(i64, Msg)>", "[]"), ("asks_", "Vec<bs.far.Ask>", "[]"), ("got_", "Result<str, str>", ".Ok(\"\")"), ("count_", "i64", "0")] { u.more.push((x.0.clone(), x.1.clone(), x.2.clone())) }
+        // Whether something that was sent has no answer yet, for whoever has nothing of that name.
+        if bs.code.find(state, "sending").is_none() {
+            u.more.push(("sending_", "bool", "false"))
+            state.push(bs.code.Local { name: "sending", ty: bs.code.BOOL, place: "s.sending_" })
         }
     }
     if app is .Some(n) { u.paged(n, state)? }
@@ -56,6 +66,8 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
         u.fns.push("\n${u.c.mark(s.a)}fn ${bs.code.blood_name(u.c.funcs[f].name)}(mut s: State, mut c: ui.Cmds<Msg>${if params.is_empty() { "" } else { ", $params" }}) {\n$body}\n")
     }
     for i in 0..u.seen.len() { u.view(i, state)? }
+    let far = !u.asks.is_empty()
+    let loads = if far { "${u.loading(state)?}${u.came()}" } else { "" }
     let wears = if theme is .Some(n) { made_of("bs.ui.ThemeSpec", "spec", u.taken("theme", u.marks(n, 0), rooms("ThemeSpec", "spec"), state)?) } else { "bs.ui.ThemeSpec {}" }
     let screen = ""
     let (title, width, height) = ("\"\"", "960.0", "640.0")
@@ -103,30 +115,31 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
         for x in m.cells { out.push("    pub ${bs.code.blood_name(x.name)}: ${u.c.blood_ty(x.ty)},\n") }
         out.push("}\n\nfn own${m.n}_at_(mut s: State, is_: ui.Id, first_: Own${m.n}_) -> u64 {\n    if s.own${m.n}_.find_index({ x => x.0 == is_ }) is .Some(at_) { return at_ }\n    s.own${m.n}_.push((is_, first_.clone()))\n    s.own${m.n}_.len() - 1\n}\n")
     }
-    out.push("\n/// What may be done, with what it is done to.\npub enum Msg {\n    Nothing_\n")
+    out.push("\n/// What may be done, with what it is done to.\npub enum Msg {\n    Nothing_\n${if far { "    Came_ { ask_: bs.far.Ask, got_: Result<str, str> }\n" } else { "" }}")
     for x in u.msgs { out.push("    ${x.0}\n") }
     out.push("}\n\n/// How it is dressed.\npub fn wears_(s: State) -> bs.ui.ThemeSpec { $wears }\n")
     out.push(u.fns)
+    if app is .Some(_) { out.push(loads) }
     if app is .None { return out }
     out.push("\n/// All that is on the screen.\npub fn draw_(s: State, t_: rakt.Theme, mut v: ui.View<Msg>) {\n    let k_ = \"\"\n$screen}\n")
-    out.push("\n/// Answers what was done.\npub fn on_(mut s: State, mut t_: rakt.Theme, move m: Msg, mut c: ui.Cmds<Msg>) {\n    match move m {\n        .Nothing_ => {}\n${std.text.join([x.1.clone() for x in u.msgs], "")}    }\n}\n")
+    out.push("\n/// Answers what was done.\npub fn on_(mut s: State, mut t_: rakt.Theme, move m: Msg, mut c: ui.Cmds<Msg>) {\n    match move m {\n        .Nothing_ => {}\n${if far { "        .Came_ { ask_, got_ } => { came_(mut s, mut t_, move ask_, move got_, mut c) }\n" } else { "" }}${std.text.join([x.1.clone() for x in u.msgs], "")}    }\n}\n")
     out.push("\n/// Puts in order what follows from the state: the rows of a table, the cards of a board.\nfn arrange_(mut s: State, mut t_: rakt.Theme) {\n${u.arranges}}\n")
     out.push("""
 
-impl rakt.App<Msg> for State {
+impl ${if far { "rakt.LiveApp<Msg, bs.far.Ask, str>" } else { "rakt.App<Msg>" }} for State {
     fn draw(s: State, t: rakt.Theme, mut v: ui.View<Msg>) { draw_(s, t, mut v) }
-    fn on(mut s: State, mut t: rakt.Theme, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+${if far { "    fn came(ask: bs.far.Ask, got: Result<str, str>) -> Msg { .Came_ { ask_: ask.clone(), got_: got.clone() } }\n" } else { "" }}    fn on(mut s: State, mut t: rakt.Theme, msg: Msg, mut cmds: ui.Cmds<Msg>${if far { ", mut wants: rakt.Wants<bs.far.Ask>" } else { "" }}) {
         on_(mut s, mut t, msg.clone(), mut cmds)
-        arrange_(mut s, mut t)
+${if far { "        loads_(mut s)\n        bs.far.hand(mut wants, std.mem.take(mut s.asks_))\n${if u.more.any({ x => x.0 == "sending_" }) { "        s.sending_ = !s.sent_.is_empty()\n" } else { "" }}" } else { "" }}        arrange_(mut s, mut t)
 ${if u.toasts { "        if s.toasts_.len() > 0 && !s.ticking_ {\n            s.ticking_ = true\n            cmds.after(std.time.millis(250), Msg.Tick_)\n        }\n" } else { "" }}        bs.ui.wear(mut t, wears_(s))
     }
 }
 
 /// Opens the window, and is back when it is closed.
-pub fn run() -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+pub fn run() -> u8 needs { ${if far { "ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio" } else { "ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock" }} } {
     let s = first_()
 ${if u.today { "    s.today_ = bs.ui.today()\n" } else { "" }}    let wears = wears_(s)
-    bs.ui.run($title, $width, $height, wears, move s) { mut s, mut t => arrange_(mut s, mut t) }
+    bs.${if far { "far" } else { "ui" }}.run($title, $width, $height, wears, ${if far { "[${std.text.join(["\"${x.name}\"" for x in u.apis], ", ")}], " } else { "" }}move s${if far { ", Msg.Nothing_" } else { "" }}) { mut s, mut t => arrange_(mut s, mut t) }
 }
 
 pub const TITLE: str = $title
@@ -243,6 +256,7 @@ fn Ui.draw(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str,
             out.push("$pad}\n")
         }
         "each" => u.each(mut out, n, scope, pad)?,
+        "loaded" => u.shows(mut out, n, key, scope, pad)?,
         "row" | "col" | "stack" | "scroll" => {
             let got = u.taken(w, u.marks(n, 0), rooms("BoxSpec", "spec"), scope)?
             out.push("${pad}let box${n}_ = bs.ui.$w(mut v, t_, ${made_of("bs.ui.BoxSpec", "spec", got)})\n${pad}v.$w($key, box${n}_) { v =>\n")
@@ -504,6 +518,7 @@ fn Ui.do_(mut u: Ui, mut out: str, e: u64, scope: Vec<bs.code.Local>, pad: str) 
     let .Call { first, count } = u.c.tree.exps[e].ex else { return }
     let name = u.c.tree.text(at)
     let .Some(f) = u.c.func(name) else { return }
+    if u.asks.any({ x => x.func == f }) { fail bs.code.wrong(at.a, "`$name` is answered by `${u.apis[u.asks[u.asks.find_index({ x => x.func == f }) ?? 0].api].name}`, and nobody waits for that: `send $name(…) \\{ … }`, with what is done once it is") }
     if !u.c.funcs[f].written || !u.c.funcs[f].path.is_empty() { fail bs.code.wrong(at.a, "`$name` reaches outside of what is drawn, which a window does not wait for yet: what is done here is an `on`") }
     let args = ""
     out.push("${pad}{\n")
@@ -562,6 +577,14 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
                 out.push("$pad}\n")
             }
             "do" => u.do_(mut out, u.c.exp_slot(n, 0), scope, pad)?,
+            "send" => u.send(mut out, n, scope, pad)?,
+            "load" => {
+                let .Name(s) = u.c.slot(n, 0) else { continue }
+                let name = u.c.tree.text(s)
+                let known: Vec<str> = [l.name.clone() for l in u.loads]
+                if !known.contains(name) { fail bs.code.wrong(s.a, "nothing that is loaded is called `$name`${bs.near(name, known)}: `load` here asks again for what a `load $name = …` at the top asks for") }
+                out.push("${pad}s.${bs.code.blood_name(name)}_for_ = \"\"\n")
+            }
             "after" => {
                 let wait = u.c.exp_slot(n, 0)
                 let ms = u.c.span(wait)?

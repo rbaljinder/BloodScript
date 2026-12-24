@@ -1,0 +1,132 @@
+/// What an app drawn by RaktUI asks of an API: `rakt.live` with one kind of want, an `Ask`, and one of answer, JSON.
+namespace bs.far
+
+/// What is asked. A read has the name of what is loaded in `key`, and only the newest under it is answered. What changes something
+/// has a number, `no`, and they are made one after another.
+@derive(Eq, std.Json)
+pub struct Ask {
+    pub of: str
+    pub base: str
+    pub by: str
+    pub at: str = ""
+    pub secret: str = ""
+    pub body: str = ""
+    pub key: str = ""
+    pub no: i64 = 0
+    pub wait_ms: i64 = 0
+    pub may_miss: bool = false
+    many: bool = false
+    nowhere: bool = false
+}
+
+/// A value in the path, which cannot lead out of its place there: `..` is what is above, however it is written.
+pub fn Ask.place(mut a: Ask, value: str) {
+    if value.is_empty() || value == "." || value == ".." { a.nowhere = true }
+    std.enc.push_percent(mut a.at, value, .Component)
+}
+
+/// A value after the `?`.
+pub fn Ask.asks(mut a: Ask, name: str, value: str) {
+    a.at.push(if a.many { "&" } else { "?" })
+    a.many = true
+    std.enc.push_percent(mut a.at, name, .Component)
+    a.at.push("=")
+    std.enc.push_percent(mut a.at, value, .Component)
+}
+
+/// A value in the body, as JSON already.
+pub fn Ask.says(mut a: Ask, name: str, json: str) { a.body.push("${if a.body.is_empty() { "{" } else { "," }}${std.json.encode(name)}:$json") }
+
+/// What two that ask for the same have the same.
+pub fn Ask.same(a: Ask) -> str { "${a.by} ${a.base}${a.at} ${a.secret}" }
+
+/// Hands on what is asked: the newest read of each name, and every change in its turn.
+pub fn hand(mut wants: rakt.Wants<Ask>, move all: Vec<Ask>) {
+    for a in all {
+        if a.no == 0 { wants.read(a.key, a.clone(), std.time.millis(a.wait_ms)) } else { wants.write(a.of, a.clone()) }
+    }
+}
+
+/// What was answered, as what the file says it is.
+pub fn read<T: std.Json>(of: str, got: Result<str, str>) -> Result<T, str> {
+    match got {
+        .Err(why) => .Err(why.clone())
+        .Ok(said) => try { .Ok(std.json.decode<T>(said)?) } catch { _ => .Err("$of answered with something else than was asked for.") }
+    }
+}
+
+pub fn done(got: Result<str, str>) -> Result<bool, str> {
+    match got {
+        .Err(why) => .Err(why.clone())
+        .Ok(_) => .Ok(true)
+    }
+}
+
+fn silent(of: str) -> str { "$of does not answer." }
+
+/// Whether an API answered at all, be it that it refused.
+pub fn heard(a: Ask, got: Result<str, str>) -> bool { !(got is .Err(why) && why == silent(a.of)) }
+
+@derive(std.Json)
+struct Refusal { error: str = "" }
+
+/// Asks, and waits for the answer: this is done beside the window, or in the worker of a page.
+pub fn work(a: Ask) -> Result<str, str> needs { http.Call } {
+    if a.nowhere { return if a.by == "GET" && a.may_miss { .Ok("null") } else { .Err("${a.of} has nothing by that name.") } }
+    let r = http.ClientRequest.new(match a.by {
+        "POST" => .Post,
+        "PUT" => .Put,
+        "PATCH" => .Patch,
+        "DELETE" => .Delete,
+        _ => .Get,
+    }, "${a.base}${a.at}")
+    let ready = try {
+        r = r.with_header("Accept", "application/json")?
+        if !a.secret.is_empty() { r = r.with_bearer(a.secret)? }
+        if a.by != "GET" { r = r.with_json_body(if a.body.is_empty() { "{}" } else { "${a.body}}" }) }
+        r
+    } catch { _ => return .Err("${a.of} cannot be asked with that key.") }
+    let got = http.Call.execute(ready) catch { _ => return .Err(silent(a.of)) }
+    let said = (try std.text.from_utf8_slice(got.body.view_of())).ok() ?? ""
+    if got.status == 404 && a.may_miss { return .Ok("null") }
+    if got.is_ok() { return .Ok(if said.is_empty() { "null" } else { said.clone() }) }
+    // An API that says why is let to say it itself.
+    let why = try { std.json.decode<Refusal>(said)?.error.clone() } catch { _ => "" }
+    .Err(if why.is_empty() { "${a.of} answered ${got.status}." } else { why })
+}
+
+/// Where the APIs of these names are for this run, when the environment has it: `SHOP_AT=http://127.0.0.1:9000/v1` for `shop`.
+fn places(names: Vec<str>) -> Vec<(str, str)> needs { std.sys.Env } {
+    let out: Vec<(str, str)> = []
+    for x in names { if std.sys.Env.var("${std.text.ascii_upper_str(x.clone())}_AT") is .Some(at) { out.push((x.clone(), at.clone())) } }
+    out
+}
+
+fn answer(a: Ask, places: Vec<(str, str)>) -> Result<str, str> needs { http.Client } {
+    let to = a.clone()
+    for x in places { if x.0 == a.of { to.base = x.1.clone() } }
+    provide { http.Call.FromClient } { work(to) }
+}
+
+/// Opens the window as `bs.ui.run` does, for an app that asks. With no window what is asked is answered before the next is done.
+pub fn run<S: rakt.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, wide: f64, high: f64, wears: bs.ui.ThemeSpec, apis: Vec<str>, move app: S, first: Msg, ready: |mut S, mut rakt.Theme| -> ()) -> u8 needs { ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let a = bs.ui.asked()
+    let at = places(apis)
+    let (width, height) = (wide.to_f32(), high.to_f32())
+    let .Some(t) = bs.ui.dressed(a, wears) else { return 1u8 }
+    ready(mut app, mut t)
+    if a.picture.is_empty() && !a.say { return rakt.live.run(title, width, height, move t, move app, first.clone()) { want => answer(want, at) } }
+    let begun = false
+    bs.ui.without_window(title, width, height, a, move t, rakt.Asking<S, Ask, str> { app: move app }) { mut app_, now =>
+        let out: Vec<Msg> = []
+        if !begun {
+            begun = true
+            out.push(first.clone())
+        }
+        while app_.app.wants.start(now) is .Some(one) {
+            let got = answer(one.want, at)
+            if app_.app.wants.answer(one.no) is .Some(want) { out.push(rakt.LiveApp.came<S>(want, got)) }
+        }
+        out
+    }
+}

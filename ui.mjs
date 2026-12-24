@@ -11,7 +11,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compiler } from './bs.mjs';
 
@@ -40,11 +40,25 @@ const run = (program, args, cwd, env = {}, stdout = 'ignore') => {
 // RaktUI's own packages stand beside the app, as Blood takes what is in the same workspace.
 mkdirSync(work, { recursive: true });
 for (const one of ['rakt', 'pkg', 'web/page']) if (!existsSync(join(work, one))) cpSync(join(rakt, one), join(work, one), { recursive: true });
-writeFileSync(join(work, 'workspace.blood'), 'Workspace { members: ["app", "rakt", "web/page", "pkg/abi", "pkg/ui", "pkg/ui/**"] }\n');
+// What Blood's HTTP stands on is let to do what it does, as in RaktUI's own workspace.
+const grants = '[Grant { via: ["http", "schedule"], caps: [.Clock] }, Grant { via: ["http", "tls"], caps: [.Fs] }, Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }]';
+writeFileSync(join(work, 'workspace.blood'), `Workspace { members: ["app", "rakt", "rakt/live", "web/page", "web/page/http", "pkg/abi", "pkg/ui", "pkg/ui/**"], grants: ${grants} }\n`);
+
+/** What the page calls of the app. One that asks an API has a worker beside it, which does the asking. */
+function exported() {
+  const page = readFileSync(join(ROOT, 'runtime/ui/page.blood.in'), 'utf8');
+  if (!asks) return page;
+  const live = page
+    .replaceAll('rakt.page.Page<UI.State, UI.Msg>', 'rakt.page.LivePage<UI.State, UI.Msg, bs.far.Ask, str>')
+    .replace('rakt.page.Page.open(UI.TITLE, width, height, move t, move app)', 'rakt.page.LivePage.open(UI.TITLE, width, height, move t, move app, UI.Msg.Nothing_)')
+    .replace('provide { ui.WindowHost } { p.turn() }', 'provide { ui.WindowHost, rakt.page.Hands } { p.turn() }')
+    .replace(/\bp\.(?=asks|dress|refont|emoji|win\b)/g, 'p.page.');
+  return live + readFileSync(join(ROOT, 'runtime/ui/worker.blood.in'), 'utf8');
+}
 
 /** The app as WebAssembly on a page of RaktUI's own, which draws it on a canvas. */
 async function onPage() {
-  writeFileSync(join(app, 'page.blood'), readFileSync(join(ROOT, 'runtime/ui/page.blood.in'), 'utf8').replace(/\bUI\./g, `${name}.ui.`));
+  writeFileSync(join(app, 'page.blood'), exported().replace(/\bUI\./g, `${name}.ui.`));
   run(compiler(), ['gen'], app);
   mkdirSync(out, { recursive: true });
   run('python3', [join(rakt, 'web/build.py'), '--no-wasm', '--out', out], work, { PYTHONDONTWRITEBYTECODE: '1' });
@@ -56,23 +70,45 @@ async function onPage() {
   if (now === was) stop('web/js/host.js of RaktUI is not as it was: it has no `const page = {`');
   writeFileSync(host, now);
   const title = (readFileSync(join(app, 'gen', `${name}.ui.blood`), 'utf8').match(/pub const TITLE: str = "([^"\\]*)"/)?.[1] ?? name).replace(/[<&]/g, (c) => ({ '<': '&lt;', '&': '&amp;' })[c]);
-  writeFileSync(join(out, 'index.html'), readFileSync(join(rakt, 'web/index.html'), 'utf8').replace(/<title>.*<\/title>/, `<title>${title}</title>`).replaceAll("'centre'", "'app'"));
+  writeFileSync(join(out, 'index.html'), readFileSync(join(rakt, 'web/index.html'), 'utf8').replace(/<title>.*<\/title>/, `<title>${title}</title>`).replaceAll("'centre'", "'app'").replace(/work: name === 'records' \? ('[^']+') : null/, asks ? 'work: $1' : 'work: null'));
   run('blood', ['build', 'app', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '--opt', 's', '-o', join(out, 'app.wasm')], work);
   console.log(out);
   process.exit(0);
 }
 
-// All that stands beside the app comes along: it may import from there.
 rmSync(app, { recursive: true, force: true });
 mkdirSync(app, { recursive: true });
-for (const x of readdirSync(from)) if (x === basename(file) || /\.(rules|model)\.bs$/.test(x)) copyFileSync(join(from, x), join(app, x));
-const caps = 'caps: [.Fs, .Env, .Stdio, .Clock]';
-const page = canvas ? ', Dep { name: "rakt.page", caps: [.Fs, .Env, .Stdio], allow_ffi: true }' : '';
-const deps = `deps: [Dep { name: "rakt", caps: [.Fs] }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.tokens" }${page}]`;
-const start = canvas ? 'ffi: Ffi { symbols: ["page_*"], common: Link { ld_flags: ["--allow-undefined"] } }' : 'entry: "app.main"';
+// The app is the file and all that it imports, itself or through another.
+const files = [basename(file)];
+let asks = false;
+for (const x of files) {
+  if (relative(from, join(from, x)).startsWith('..')) stop(`${x} is outside of the folder of ${file}: what an app imports stands beside it or below`);
+  const text = readFileSync(join(from, x), 'utf8');
+  asks ||= x.endsWith('.ui.bs') && /^\s*api\s+\w+\s+at\b/m.test(text);
+  for (const [, to] of text.matchAll(/^\s*import\s+"([^"]+)"/gm)) {
+    const one = join(dirname(x), to);
+    if (!files.includes(one)) files.push(one);
+  }
+  mkdirSync(dirname(join(app, x)), { recursive: true });
+  copyFileSync(join(from, x), join(app, x));
+}
+const net = '.Clock, .Fs, .Net, .Process, .Random, .Scheduler';
+const caps = asks ? `caps: [${net}, .Env, .Stdio]` : 'caps: [.Fs, .Env, .Stdio, .Clock]';
+const far = asks ? `, Dep { name: "rakt.live", caps: [.Fs, .Scheduler] }, Dep { name: "http", source: .Blood, caps: [${net}] }` : '';
+const page = canvas ? `${asks ? `, Dep { name: "rakt.page.http", caps: [${net}], allow_ffi: true }` : ''}, Dep { name: "rakt.page", caps: [.Fs, .Env, .Stdio], allow_ffi: true }` : '';
+const deps = `deps: [Dep { name: "rakt", caps: [.Fs] }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.tokens" }${far}${page}]`;
+const start = canvas ? `ffi: Ffi { symbols: ["page_*"${asks ? ', "work_*"' : ''}], common: Link { ld_flags: ["--allow-undefined"] } }` : 'entry: "app.main"';
 writeFileSync(join(app, 'package.blood'), `/// ${name}, drawn by RaktUI.\nPackage {\n    name: "${name}"\n    ${start}\n    ${caps}\n    ${deps}\n}\n`);
+// HTTP comes from Blood's repository, at the version RaktUI is tried with.
+if (asks) {
+  copyFileSync(join(rakt, 'package.lock'), join(work, 'package.lock'));
+  run('blood', ['pkg', 'lock'], work);
+}
 if (canvas) await onPage();
-writeFileSync(join(app, 'main.blood'), `namespace app\npub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } { provide { ui.WindowHost } { ${name}.ui.run() } }\n`);
+const needs = asks ? 'std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Random, std.sys.Stdio, std.sys.TlsRoots' : 'std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock';
+// An API on this machine or in this house is asked over plain HTTP.
+const given = `provide { std.tasks.PoolTasks, ui.WindowHost, http.DnsLookup } { provide { http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } { ${name}.ui.run() } }`;
+writeFileSync(join(app, 'main.blood'), `namespace app\npub fn main() -> u8 needs { ${needs} } { ${asks ? given : `provide { ui.WindowHost } { ${name}.ui.run() }`} }\n`);
 run(compiler(), ['gen'], app);
 mkdirSync(out, { recursive: true });
 run('blood', ['build', 'app.main', '-o', join(out, name)], work);
