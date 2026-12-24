@@ -20,12 +20,12 @@ api "/v1" auth {
   }
 
   // Staff keep it. A crate list is one body, and all of it is put away or none.
-  post "/products" (sku: text, name: text, price: int) allow me.staff {
+  post "/products" (sku: text, name: text, price: int) allow staff {
     check sku: !product(sku) else "There is a product with that number."
     check price: price > 0 else "A price is in cents, from 1."
     created do list(sku, name, price)
   }
-  post "/deliveries" (crates: [Crate]) allow me.staff -> do unpack(crates)
+  post "/deliveries" (crates: [Crate]) allow staff -> do unpack(crates)
 
   // Orders, one of them, and what was paid for it: ?state=paid. Everybody has their own, and somebody else's is not there.
   serve orders at "/orders" who=me.id
@@ -67,9 +67,9 @@ api "/v1" auth {
   delete "/wishes/{sku}" { require do unwish(me.id, sku)  reply wishes(me.id) }
 
   // For the warehouse, and the office.
-  get  "/waiting"          allow me.staff -> waiting()
-  get  "/takings/{year: int}" allow me.staff -> takings(year)
-  post "/orders/{id: int}/ship" allow me.staff {
+  get  "/waiting"          allow staff -> waiting()
+  get  "/takings/{year: int}" allow staff -> takings(year)
+  post "/orders/{id: int}/ship" allow staff {
     if do ship(id) { to topic "shipped" with id }
     reply waiting()
   }

@@ -8,10 +8,10 @@ api "/api" auth {
   get   "/parts"                    -> parts()
   get   "/parts/worn"               -> worn()
   get   "/parts/{sku}"  -> part(sku)
-  post  "/parts"       (sku: text, name: text, price: int) allow me.lead {
+  post  "/parts"       (sku: text, name: text, price: int) allow lead {
     check sku: !part(sku) else "There is a part with that number."
     check price: price > 0 else "A price is in cents, from 1."
     created do sell(sku, name, price)
   }
-  patch "/parts/{sku}" (more: int) allow me.lead -> do stock(sku, more)
+  patch "/parts/{sku}" (more: int) allow lead -> do stock(sku, more)
 }

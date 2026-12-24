@@ -45,7 +45,7 @@ api "/shops" extends ours {
   get "" -> theirs(me.id)
   api "/{id: int}" require shop = shop(id, me.id) {
     get "" -> shop
-    api "/desk" allow me.staff {
+    api "/desk" allow staff {
       post "/shut" { check id: do shut(shop.id) else "It is shut."  do tell(me.id, "Shut.")  reply true }
     }
   }
@@ -70,7 +70,7 @@ test('an api in an api has the address, the people and the needs of what it stan
   for (const x of [
     'from get "/v1/shops" auth reply theirs(me.id)',
     'from get "/v1/shops/{id: int}" auth require shop = shop(id, me.id) reply shop',
-    'from post "/v1/shops/{id: int}/desk/shut" auth require shop = shop(id, me.id) allow me.staff check id: do shut(shop.id)',
+    'from post "/v1/shops/{id: int}/desk/shut" auth require shop = shop(id, me.id) allow staff check id: do shut(shop.id)',
     'cors "/v1/shops/{id: int}/desk"',
   ])
     assert.ok(shown.includes(x), `${x}\n${shown}`);
@@ -81,9 +81,9 @@ test('who may is asked in turn, about `me` first, and `public` ends what stands 
     'a.route.bs': `import "a.model.bs"
 import "who.route.bs"
 api "/shops/{id: int}" extends ours require shop = shop(id, me.id) {
-  get "" allow shop: me.name == shop.owner else "Not yours." allow me.staff -> shop
+  get "" allow shop: me.name == shop.owner else "Not yours." allow staff -> shop
 }
-api "/open" extends ours allow me.staff { get "" public -> 1  get "/x" -> 2 }
+api "/open" extends ours allow staff { get "" public -> 1  get "/x" -> 2 }
 `,
   });
   const { stdout, stderr } = run('blood', 'a.route.bs');
@@ -96,13 +96,36 @@ api "/open" extends ours allow me.staff { get "" public -> 1  get "/x" -> 2 }
   assert.match(of('get_v1_open_x_('), /unknown[^]*refused\(ask_\)/);
 });
 
+test('a name by itself after `allow` is who one is, and never what was sent under it', () => {
+  put({
+    'h.model.bs': `type Role = "baker" | "driver" | "open"
+table Hand { name: text  email: text unique  staff: bool = false  open: bool = false  role: Role = "baker"  secret: secret }
+query hand(id: int) -> Hand? { from Hand  where id == $id }
+query hand_by(email: text) -> Hand? { from Hand  where email == $email }
+`,
+  });
+  const line = (needs) => {
+    const text = `import "h.model.bs"\nauth me = hand { login "/in" find hand_by }\napi "/v" auth {\n  get "/a/{id: int}" (staff: bool?, mine: bool = false) ${needs} -> 1\n}\n`;
+    const wrong = said('h.route.bs', text);
+    return wrong || /if !\((.*)\) \{ return bs\.web\.refused/.exec(run('blood', 'h.route.bs').stdout)[1];
+  };
+  assert.equal(line('allow staff'), 'me_v_.staff');
+  assert.equal(line('allow baker || !driver'), '((me_v_.role == "baker") || !((me_v_.role == "driver")))');
+  assert.equal(line('allow staff || id == me.id'), '(me_v_.staff || (id == me_v_.id))');
+  assert.match(line('allow mine'), /^h\.route\.bs:4:\d+: nobody is `mine` \(a name by itself is who may: staff, open, baker, driver\)/);
+  assert.match(line('allow bakr'), /nobody is `bakr`; did you mean baker\?/);
+  assert.match(line('allow open'), /`open` is a column of `me` and one of its roles: say which, `me\.open` or `me\.role == "open"`/);
+  assert.match(line('allow baker, driver'), /one or the other of two is `a \|\| b`/);
+  assert.match(line('allow me'), /whoever has signed in is `auth`/);
+});
+
 test('and what does not go together is refused where it stands', () => {
   for (const [from, to, says] of [
     ['extends ours', 'extends our', /^a\.route\.bs:4:\d+: there is no `base our`.*did you mean ours\?/],
     ['api "/desk"', 'api "desk"', /^a\.route\.bs:8:\d+: this goes after the `at` around it, so it starts as that does, with `\/`/],
     ['theirs(me.id)', 'theirs(me.idd)', /^a\.route\.bs:5:\d+: Person has no `idd`; did you mean id\?/],
     ['shop(id, me.id)', 'shop(idd, me.id)', /^a\.route\.bs:6:\d+: there is no `idd` here; did you mean id\?/],
-    ['"/desk" allow me.staff', '"/{id: int}" allow me.staff', /^a\.route\.bs:8:\d+: `id` stands in this address already/],
+    ['"/desk" allow staff', '"/{id: int}" allow staff', /^a\.route\.bs:8:\d+: `id` stands in this address already/],
     ['get "" -> shop\n', 'get "" -> shop\n    get "" -> shop\n', /^a\.route\.bs:8:\d+: /],
   ]) {
     assert.ok(ROUTE.includes(from), from);

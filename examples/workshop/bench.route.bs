@@ -9,7 +9,7 @@ page "/parts" "Parts"                   auth -> Parts me=me parts=parts()
 
 page "/jobs/{id: int}" "{job.bike.what}" auth require job = card(id) -> Work me=me job=job parts=parts()
 
-form "/people" "People" (email: text, name: text, password: text) allow me.lead -> People me=me rows=people() {
+form "/people" "People" (email: text, name: text, password: text) allow lead -> People me=me rows=people() {
   check email: !by_email(email) else "Somebody here has that address."
   check password: len(password) > 7 else "At least eight characters."
   do hire(email, name, hash(password), lead=false)

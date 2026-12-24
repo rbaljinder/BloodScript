@@ -116,7 +116,7 @@ import "shop.page.bs"
 page "/" "Cakes" (kind: Cake.kind?) public -> Shop cakes=cakes(kind) kind=kind
 page "/mine" "My orders" auth -> Mine me=me orders=orders(me.id)
 page "/orders/{code}" "Order {it.id}" public require it = order(code) require it.state != "fetched" -> One order=it
-page "/today" "Today" allow me.staff -> Day orders=on_day(today()) months=months(year(today()))
+page "/today" "Today" allow staff -> Day orders=on_day(today()) months=months(year(today()))
 
 form "/join" "Join us" (email: text, name: text, password: text) public -> Join {
   limit 5 per 1h by email else "Too many tries. Wait an hour."
@@ -135,7 +135,7 @@ form "/order/{id: int}" "Order" (on: date, count: int) auth require cake = cake(
   to queue "ordered" with made
   redirect "/mine"
 }
-post "/orders/{id: int}/pay" allow me.staff {
+post "/orders/{id: int}/pay" allow staff {
   if do pay(id) { to topic "paid" with id }
   redirect "/today"
 }
@@ -153,7 +153,7 @@ api "/api" auth {
     created id
   }
   // One inside another has its address, who it is for, and what it requires.
-  api "/desk" allow me.staff {
+  api "/desk" allow staff {
     post "/orders" (on: date, wants: [Want]) {
       check wants: do order_paid(me.id, on, wants) else "We have not got all of that."
       reply true
@@ -408,7 +408,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | only for whose it is | `allow it.owner.id == me.id` tells others 403, and `require it.owner.id == me.id` that there is none; both stand on the line of a `page`, a `form`, a `post` or a call of an `api`: `page "/pets/{id: int}" "{it.name}" auth require it = pet(id) require it.owner.id == me.id -> Pet it=it` |
 | a `check` that fails | in a `form` the page comes back with it said beside the field; in a `post` of its own, or an `api`, whoever asked is told, with a 422 |
 | several `.ui.bs` files | one has the `app`, and imports the others: their `state`, `load`s and views are there as its own |
-| a value a page needs twice | `page "/year" "A year" (of: int?) allow me.staff { let y = of ?? year(today()) } -> Year y=y months=months(y)`. A `form` has that too, and what it finds is there for the page and for the checks: `form … { let cost = price(size) } -> Ask cost=cost { check … }` |
+| a value a page needs twice | `page "/year" "A year" (of: int?) allow staff { let y = of ?? year(today()) } -> Year y=y months=months(y)`. A `form` has that too, and what it finds is there for the page and for the checks: `form … { let cost = price(size) } -> Ask cost=cost { check … }` |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | an API as others wrote it down | `api "/api" cors auth else "is missing" { post "/users" (email: text = "", tags: [text] = []) in user public { … } }`: `in user` when it all stands in `{"user": {…}}`, `cors` when pages of other sites ask, and what whoever has not signed in is told. `login id as token` answers with one instead of a cookie, `token()` is the one that was sent, and `sent.email` whether that was sent at all |
 | a status of its own | `check email: !by_email(email) else "is taken" status 409`, from 400 to 499; with one, a `check` may be about any name |
@@ -424,6 +424,6 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | a `fn` | at the top of any file, and whoever imports that has it: `fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"` |
 | one line, two things | what takes `name=value`, as a `toast` or a `button`, ends its line: `n = 1` after it goes on the next |
 | a limit | `limit 5 per 1h by email`: by whom it is counted, for this route alone. It is said beside that field, or the one after `on`. Without its `by` it counts everybody together: where a request comes from is not known. First in the route, in a `get` as well |
-| who may | `public`, `auth` for whoever has signed in, or `allow me.role == "baker"`, on a line or a whole `api`. One in another adds to it, and `public` ends it |
+| who may | `public`, `auth` for whoever has signed in, or `allow staff \|\| baker`, on a line or a whole `api`: a name by itself is a `bool` column of theirs, or one of the texts their `role` may be, and anything else is written out, `allow it.by.id == me.id`. One in another adds to it, and `public` ends it |
 | by the clock | `every 5m`, `every day at 7:30`, `every monday at 8:30`, `every month at 6:00`, on the first, all in UTC |
 | `option` | says what it sends: `option value="a" selected=(x == "a") { "A" }` |

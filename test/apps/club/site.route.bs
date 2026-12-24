@@ -53,6 +53,6 @@ form "/games/{code}" "How it went" (result: Result?, moves: int?, say: text?) au
   redirect "/games/{code}"
 }
 
-page "/year" "A year" (of: int?) allow me.runs {
+page "/year" "A year" (of: int?) allow runs {
   let y = of ?? year(today())
 } -> Year y=y rows=months(y) winners=winners(y)

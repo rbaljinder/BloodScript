@@ -762,7 +762,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
         if t.kind == .Word && p.tree.text(p.toks[p.pos + 1].at) == "(" && p.toks[p.pos + 1].at.a == t.at.b && lang.rule(group, "do").is_some() && lang.elsewhere(p.said()).is_empty() && !words.contains(p.said()) {
             fail Problem { at: t.at.a, say: "what is called for what it does is called with `do`: `do ${p.said()}(…)`, and what one answers that does nothing has a name, `let x = ${p.said()}(…)`, or is held to in a test" }
         }
-        if p.is(",") { fail Problem { at: t.at.a, say: "what stands in { } is told apart by itself: there is no `,` between" } }
+        if p.is(",") { fail Problem { at: t.at.a, say: "what stands in { } is told apart by itself: there is no `,` between, and one or the other of two is `a || b`" } }
         if p.is("}") { fail Problem { at: t.at.a, say: "there is one `}` too many: nothing is open here for it to close" } }
         // `stat "Sold" 6`: it is the word the line begins with that is none, and what stands after it only shows that.
         let k = p.tree.nodes.len()

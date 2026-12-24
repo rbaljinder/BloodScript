@@ -308,8 +308,18 @@ const CASES = [
   ['flow', 'flow a from queue "x" as n: int => log "x"', '1:33', 'an arrow is written `->`'],
   ['model', done('add Book { title: "x" }'), '2:47', 'what `title` is given stands after a `=`: `title = …`'],
   ['model', 'table A { x = int }', '1:13', 'what `x` is stands after a `:`: `x: text`'],
-  ['page', drawn('ul { li, li }'), '1:38', 'what stands in { } is told apart by itself: there is no `,` between'],
-  ['model', asked('where sold, limit 5'), '2:42', 'what stands in { } is told apart by itself: there is no `,` between'],
+  [
+    'page',
+    drawn('ul { li, li }'),
+    '1:38',
+    'what stands in { } is told apart by itself: there is no `,` between, and one or the other of two is `a || b`',
+  ],
+  [
+    'model',
+    asked('where sold, limit 5'),
+    '2:42',
+    'what stands in { } is told apart by itself: there is no `,` between, and one or the other of two is `a || b`',
+  ],
   // Flows and routes.
   ['flow', 'flow a from queue "x" as n: int -> filter n > 1 -> log "x"', '1:36', /^there is no `filter` here: write `require total > 0`/],
   ['flow', 'flow a from queue "x" as n: int -> queue "b"', '1:36', no('queue', 'what goes somewhere goes `to` it: `to queue "stock"`')],

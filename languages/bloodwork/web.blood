@@ -404,9 +404,62 @@ fn Routes.guessed(p: Routes, r: bs.integration.Flow) -> Option<u64> {
 }
 
 fn Routes.allowed(mut p: Routes, e: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
+    p.roles(e, scope)?
     p.f.c.check(e, scope)?
     if p.who is .Some(w) && p.f.c.path(e) == w.name { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "whoever has signed in is `auth`; `allow` is for those of them that something holds of, `allow ${w.name}.…`") }
     if p.f.c.ty[e] != bs.code.BOOL && !p.f.c.is_maybe(p.f.c.ty[e]) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`allow` takes what has to hold, and this is ${p.f.c.ty_name(p.f.c.ty[e])}") }
+}
+
+/// `allow staff || baker`: a name that stands alone there is always who one is, and never what goes by it here, as that may be
+/// what whoever asks has sent. It is a column of theirs that is true, `staff: bool`, or one of what their `role` may be.
+fn Routes.roles(mut p: Routes, e: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
+    let x = p.f.c.tree.exps[e]
+    match x.ex {
+        .Two { op, a, b } if op == bs.Op.And || op == bs.Op.Or => {
+            p.roles(a, scope)?
+            p.roles(b, scope)?
+        }
+        .Not(of) => p.roles(of, scope)?,
+        .Name => {
+            let .Some(w) = p.who.clone() else { return }
+            let name = p.f.c.tree.text(x.at).clone()
+            if name == w.name || name == "none" { return }
+            let .Some(i) = bs.code.find(scope, w.name) else { return }
+            let .Record(r) = p.f.c.tys[p.f.c.base(scope[i].ty)] else { return }
+            let known: Vec<str> = []
+            let (mark, asked) = (false, false)
+            for f in p.f.c.records[r].fields.clone() {
+                if p.f.c.tys[f.ty] is .Bool {
+                    known.push(f.name.clone())
+                    if f.name == name { mark = true }
+                }
+                if f.name == "role" && p.f.c.few_of(p.f.c.base(f.ty)) is .Some(few) {
+                    for y in few {
+                        if !known.contains(y) { known.push(y.clone()) }
+                        if y == name { asked = true }
+                    }
+                }
+            }
+            if mark && asked { fail bs.code.wrong(x.at.a, "`$name` is a column of `${w.name}` and one of its roles: say which, `${w.name}.$name` or `${w.name}.role == \"$name\"`") }
+            if !mark && !asked {
+                let all = if known.is_empty() { "a column of `${w.name}` that is a bool, `staff: bool`, or one of what its `role` may be" } else { std.text.join(known, ", ") }
+                fail bs.code.wrong(x.at.a, "nobody is `$name`${bs.near(name, known)} (a name by itself is who may: $all)")
+            }
+            let from = p.f.c.tree.src.len() + 1
+            p.f.c.tree.src.push(" ${w.name} ${if mark { name } else { "role" }} \"$name\"")
+            let of = p.f.c.made(.Name, bs.Span { a: from, b: from + w.name.len() })
+            let column = from + w.name.len() + 1
+            let field = bs.Ex.Field { of, name: bs.Span { a: column, b: column + if mark { name.len() } else { 4 } } }
+            if mark {
+                p.f.c.tree.exps[e].ex = field
+                return
+            }
+            let a = p.f.c.made(field, x.at)
+            let b = p.f.c.made(.Lit, bs.Span { a: column + 6, b: column + 6 + name.len() })
+            p.f.c.tree.exps[e].ex = .Two { op: .Eq, a, b }
+        }
+        _ => {}
+    }
 }
 
 /// Where steps stand: some words belong in one place alone.

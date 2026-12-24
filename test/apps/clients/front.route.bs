@@ -5,11 +5,11 @@ import "after.flow.bs"
 auth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/v1/orders" }
 
 api "/v1" auth {
-  serve customers at "/customers" allow me.staff
+  serve customers at "/customers" allow staff
   serve orders at "/orders" who=me.id
 
   // The bank does not take back what it was told, so this one is written out, in place of what is served.
-  post "/customers/{id: int}/raise" (limit: int) allow me.staff {
+  post "/customers/{id: int}/raise" (limit: int) allow staff {
     check limit: limit > 0 else "A limit is more than nothing."
     to queue "raise" with Raise { id  limit }
     reply limit status 202

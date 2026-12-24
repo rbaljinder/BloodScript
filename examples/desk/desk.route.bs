@@ -51,7 +51,7 @@ form "/start" "Start" (email: text, name: text, password: text) public require h
   redirect "/inbox"
 }
 
-form "/people" "People" (email: text, name: text, password: text) allow me.lead -> People me=me rows=people() {
+form "/people" "People" (email: text, name: text, password: text) allow lead -> People me=me rows=people() {
   check email: !by_email(email) else "Somebody here has that address."
   check password: len(password) > 7 else "At least eight characters."
   do hire(email, name, false, hash(password))

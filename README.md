@@ -568,7 +568,7 @@ and what it has besides is left. A 404, or no row, is what may be missing, being
 | `do` | `POST /orders/{id}/send-off` | |
 
 Everything about one asks for the one first. What is given on the line, `who=me.id`, is not asked of anybody, and holds each to their own: a call
-that neither takes it nor is about one that does would open what is somebody else's, so it stops the build, and so does one that takes a `who: int` that is not given. `allow me.staff` says who may, as on any
+that neither takes it nor is about one that does would open what is somebody else's, so it stops the build, and so does one that takes a `who: int` that is not given. `allow staff` says who may, as on any
 route. A route written out for the same address stands in place of the one served, and `bs expand api.route.bs` shows them all.
 
 ### Asking somebody else
@@ -660,12 +660,12 @@ keys "/v1/keys" auth
 api "/v1" auth {
   get  "/products"    (like: text?, under: int?, page: int?) public -> products(like ?? "", under, page ?? 1)
   get  "/orders/{id: int}" -> order(id, me.id)
-  post "/products"    (sku: text, name: text, price: int) allow me.staff {
+  post "/products"    (sku: text, name: text, price: int) allow staff {
     check sku: !product(sku) else "There is a product with that number."
     check price: price > 0 else "A price is in cents, from 1."
     created do list(sku, name, price)
   }
-  post "/deliveries"  (crates: [Crate]) allow me.staff -> do unpack(crates)
+  post "/deliveries"  (crates: [Crate]) allow staff -> do unpack(crates)
 }
 ```
 
@@ -749,7 +749,7 @@ api "/shops" extends ours {
   api "/{id: int}" require shop = shop(id, me.id) {       // not found, for all of these, when it is not theirs
     get "" -> shop
     get "/orders" (page: int = 1) -> orders(shop.id, page)
-    api "/desk" allow me.staff { post "/close" -> do close(shop.id) }
+    api "/desk" allow staff { post "/close" -> do close(shop.id) }
   }
 }
 ```
@@ -842,7 +842,7 @@ auth me = person { login "/sign-in" }               // person(id: int) -> Person
 
 page "/inbox" "Inbox" auth -> Inbox me=me rows=contact_all()
 
-form "/people" "People" (email: text, name: text, password: text) allow me.lead -> People me=me rows=people() {
+form "/people" "People" (email: text, name: text, password: text) allow lead -> People me=me rows=people() {
   check email: !by_email(email) else "Somebody here has that address."
   check password: len(password) > 7 else "At least eight characters."
   do hire(email, name, false, hash(password))
@@ -865,7 +865,11 @@ post "/sign-out" public { logout  redirect "/sign-in" }     // or `logout everyw
 |---|---|
 | `public` | whoever comes, signed in or not |
 | `auth` | whoever has signed in. Others are sent to sign in, or told so with a 401 when it is no person asking for a page |
-| `allow me.staff` | of those, the ones it holds of. Others get a 403 |
+| `allow staff`, `allow baker \|\| driver` | of those, the ones who are that. Others get a 403 |
+| `allow staff \|\| article.author.id == me.id` | or of whom something holds |
+
+A name by itself after `allow` is who one is: a column of the people that is a `bool`, `staff: bool`, or one of what their `role` may be,
+`role: "baker" | "driver"`. It is never what goes by that name in the call, which whoever asks may fill in, and one that nobody can be does not compile.
 
 `allow` and `require` stand together and are asked in turn, so one may ask about what the other found:
 
@@ -882,7 +886,7 @@ api "/articles/{id: int}" auth require article = article(id) {
 An `api` in another adds to what is asked there, and `public` ends it. What asks about `me` alone is asked before anything of the
 request is read. Where even that there is one is nobody's business, ask by `require mine = order(id, me.id)`: somebody else's is then not
 there. `allow me.firm`, of what may be missing, lets in whoever has one, and from there on it is there.
-There is one `auth` in an app. Two kinds of people are one table, with a column for what each is, `role: "guest" | "staff"`, and `allow me.role == "staff"`.
+There is one `auth` in an app. Two kinds of people are one table, with a `role: "guest" | "staff"`.
 
 A column of the type `secret` holds what is kept of a password: `hash(password)` makes one (Argon2id, as other programs write it), and
 `matches` holds a password to it, taking as long when there is none. Both are slow on purpose, and are worked out with no

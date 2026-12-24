@@ -90,7 +90,7 @@ try {
   ];
   const REFUSED = [
     ['store', 'api.route.bs', 'api "/v1" auth {', 'api "/v1" {', 'Forget to say who may use it'],
-    ['store', 'api.route.bs', 'allow me.staff -> waiting()', 'allow me.staff -> do ship(1)', 'Change something when all they did was look'],
+    ['store', 'api.route.bs', 'allow staff -> waiting()', 'allow staff -> do ship(1)', 'Change something when all they did was look'],
     [
       'store',
       'api.route.bs',

@@ -17,7 +17,8 @@ pub const ROUTE_WORDS: str = """
     // it once, a get lists them, and a delete of `/ID` ends one.
     top keys = at:expr held:*{need}
 
-    // Who may, once people sign in: anybody, whoever has signed in, or of those the ones something holds of, `allow me.staff`.
+    // Who may, once people sign in: anybody, whoever has signed in, or of those the ones who are something, `allow staff || baker`, or of whom
+    // something holds, `allow it.by.id == me.id`. A name by itself is a column of theirs that is a bool, or one of what their `role` may be.
     // Whoever has not signed in is sent to where they can, or told what stands after `else`, and whoever may not is told
     // so. An address in another goes by what is said there as well, unless it is `public`.
     need public =
@@ -111,11 +112,11 @@ pub const ROUTE_WORDS: str = """
     instead get, put, patch, delete: "data for other programs goes in an `api`: `api \\"/v1\\" \\{ get \\"/orders\\" -> orders() }`"
     instead route, router, endpoint, app, controller: "each address has a line: `page`, `form` or `post`, and calls for other programs in an `api`"
     instead authenticate, session: "write `auth me = person \\{ login \\"/sign-in\\" find by_email  logout \\"/sign-out\\"  home \\"/\\" }`"
-    once auth: "one table of people signs everybody in, with a column for what each is, `role: \\"guest\\" | \\"staff\\"`, and `allow me.role == \\"staff\\"` says who may"
+    once auth: "one table of people signs everybody in, with a column for what each is, `role: \\"guest\\" | \\"staff\\"`, and `allow staff` says who may"
     instead signin: "who signs in is said once, `auth me = person \\{ login \\"/sign-in\\" find by_email }`, and a step of your own does it by `login found.id`"
-    instead for: "who may is `public`, `auth` or `allow me.staff`, and each of a list is gone through by `each job in jobs \\{ … }`"
+    instead for: "who may is `public`, `auth` or `allow staff`, and each of a list is gone through by `each job in jobs \\{ … }`"
     instead signout: "write `logout`"
-    instead guard, authorize, only, permit: "who may stands in the line: `page \\"/bench\\" \\"Bench\\" allow me.staff -> Bench`"
+    instead guard, authorize, only, permit: "who may stands in the line: `page \\"/bench\\" \\"Bench\\" allow staff -> Bench`"
     instead validate, assert, ensure: "write `check name: len(name) > 0 else \\"Say who you are.\\"`"
     instead filter, where: "write `require total > 0`: when it does not hold it is not found"
     instead go, navigate: "write `redirect \\"/orders\\"`"

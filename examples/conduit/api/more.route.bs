@@ -51,7 +51,7 @@ api "" extends ours {
   post "/notices/seen" -> do seen(me.id)
 
   // ── What should not be here ──
-  api "/desk" allow me.staff {
+  api "/desk" allow staff {
     get "" -> cases()
     post "/{id: int}" (hide: bool) require case = case(id) -> do settle(case.article.id, hide)
     post "/people/{username}" (barred: bool) {

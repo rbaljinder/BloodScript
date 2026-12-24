@@ -182,7 +182,8 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
   itself. It says only what it can be sure of: an address with a hole in it matches any that has something there, and where a name is worked out nothing is said.
 - **Who may is part of the line.** The usual hole is the route somebody forgot, so a file with an `auth` has none that
   says nothing. `me` is a row of the app's own, by a query of its own, looked up for each request, so who was let go or lost a right
-  loses it at once. Under `public` it is a value that may be missing, and the types hold a route to that. `public`, `auth` and `allow` are the words
+  loses it at once. Under `public` it is a value that may be missing, and the types hold a route to that. A name by itself after `allow` is a role, looked for among the people and nowhere else: were it
+  looked for among what was asked, `staff=true` in an address would open what is for the staff. `public`, `auth` and `allow` are the words
   other frameworks have. An `allow` is one of what a line needs, beside its `require`s, so it may be about what was just found, and an `api` in
   another adds to what is asked there: what is said further in never takes a guard away but by saying `public`.
 - **A secret is a type, and not a rule to remember.** What is kept of a password can be kept and held to a password. No other word takes one,
