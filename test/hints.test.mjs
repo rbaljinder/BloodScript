@@ -352,7 +352,7 @@ const CASES = [
   ['rules', 'fn a(n: text) -> int = len(1..n)', '1:31', 'expected int here, and this is text'],
   ['rules', 'fn a(n: int) -> int = len(range(1, n))', '1:27', 'there is no function `range`: write `1..n`, for 1 up to `n` and not `n` itself, as in `each i in 1..n + 1 { … }`'],
   ['page', drawn('each a in 1..=3 { p }'), '1:49', 'a range ends before its last, and has no `=`: 0 to 7 is `0..8`'],
-  ['rules', 'type Out { n: int }', '1:6', '`Out` is what Blood calls one of its own: this goes by another name'],
+  ['rules', 'type Option { n: int }', '1:6', '`Option` is what Blood calls one of its own: this goes by another name'],
   ['rules', 'fn a(true: int) -> int = 1', '1:6', '`true` is a value, and names nothing else'],
 ];
 

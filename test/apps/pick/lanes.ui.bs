@@ -1,0 +1,11 @@
+// A card that is put in another lane, and what is done then.
+type Stage = "new" | "doing" | "done"
+type Job { id: int  name: text  stage: Stage }
+state {
+  jobs: [Job] = [Job { id = 1  name = "Paint"  stage = "new" }, Job { id = 2  name = "Sand"  stage = "doing" }]
+  said: text = "nothing"
+}
+app "Drag" {
+  board "Jobs" each j in jobs by j.id lane j.stage { card j.name  moved { said = "{j.name} is {j.stage}" } }
+  text "Told {said}"
+}

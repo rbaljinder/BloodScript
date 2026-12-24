@@ -81,6 +81,7 @@ pub const MODEL: str = """
     step sum = of:expr
     step max = of:expr
     step min = of:expr
+    step avg = of:expr
 
     // Changes made together: all of them, or none. It answers with nothing, with an `int`, the id of the row it adds, or
     // with a `bool`, whether it changed anything.
@@ -616,7 +617,7 @@ fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
                     of = each
                     asked = .Some(holds)
                 }
-                let said = if p.c.tree.exps[of].ex is .Gone { "count(*)" } else { "$name(${p.sql(mut q, of)?})" }
+                let said = if p.c.tree.exps[of].ex is .Gone { "count(*)" } else if name == "avg" { p.average(p.sql(mut q, of)?) } else { "$name(${p.sql(mut q, of)?})" }
                 if asked is .Some(holds) { said.push(" FILTER (WHERE ${p.sql_when(mut q, holds)?})") }
                 if name != "sum" { return said }
                 return "CAST(COALESCE($said, 0) AS ${if p.c.ty[e] == bs.code.INT { "BIGINT" } else { "DOUBLE PRECISION" }})"
@@ -628,7 +629,7 @@ fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
                 let of = p.sql_as(mut q, a, bs.code.NUM)?
                 return either("CAST(ROUND($of) AS INTEGER)", "CAST(ROUND(CAST($of AS NUMERIC)) AS BIGINT)")
             }
-            if count == 1 && (name == "min" || name == "max") {
+            if count == 1 && (name == "min" || name == "max" || name == "avg") {
                 let of = if p.c.tree.exps[a].ex is .Where { of, .. } { of } else { a }
                 if !(p.c.tree.exps[of].ex is .Each { .. }) && (p.c.spread(of) is .None || p.c.deep(of)) { fail bs.code.wrong(x.at.a, "in a query, `$name` is of a column of the rows that point here, as in `$name(lines.cost)`") }
                 return p.among(mut q, a, name)?
@@ -778,6 +779,9 @@ const MONTHS: str = "January February March April May June July August September
 /// From the one both databases count from.
 const WEEKDAYS: str = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday"
 
+/// The average, as a number with a fraction whatever it is of: PostgreSQL has another kind of number for that of whole ones.
+fn Model.average(p: Model, of: str) -> str { "avg(CAST($of AS DOUBLE PRECISION))" }
+
 /// What `sum`, `len` and `count` make of the rows that point here, or at those, as `Code.check_each` typed them. `what` is what
 /// is asked, or empty for the sum of the column that `e` ends in. A list of lists is a question inside a question, and a row
 /// that is pointed at one more, since Blood's SQLite joins nothing in what is asked for each row.
@@ -813,14 +817,15 @@ fn Model.among(p: Model, mut q: Sql, e: u64, what: str) -> str fails { bs.Proble
         here = next
         left = []
     }
-    let most = what == "min" || what == "max"
+    let most = what == "min" || what == "max" || what == "avg"
+    if what == "avg" && lists.len() > 1 { fail bs.code.wrong(p.c.tree.exps[e].at.a, "in a query, `avg` is of the rows that point at this one, and these point at those in turn: ask with `from` of their own table, or answer with `sum` and `count` and divide them") }
     let each = p.of_row(t, here, left)
     if p.c.tree.exps[of].ex is .Each { value, .. } && (what.is_empty() || most) {
         let inner = Sql { table: t, alias: here.clone(), apart: true }
         each = p.sql(mut inner, value)?
         for a in inner.args { q.args.push(a.clone()) }
     }
-    let out = if what.is_empty() || most { "${if most { what.clone() } else { "sum" }}($each)" } else { what.clone() }
+    let out = if what == "avg" { p.average(each) } else if what.is_empty() || most { "${if most { what.clone() } else { "sum" }}($each)" } else { what.clone() }
     let when = ""
     if held_by is .Some(w) {
         let inner = Sql { table: t, alias: here, apart: true }
@@ -1319,7 +1324,7 @@ fn Model.named(mut p: Model, e: u64, takes: Vec<(str, u64)>, mut mine: Vec<u64>)
         .Say { first, count } | .List { first, count } => for i in 0..count { p.named(p.c.tree.ids[first + i], takes, mut mine)? },
         .Call { first, count } => {
             let name = p.c.tree.text(p.c.tree.exps[e].at)
-            if !p.by_row && count == 1 && (name == "sum" || name == "min" || name == "max" || p.c.tree.exps[p.c.tree.ids[first]].ex is .Where { of, .. } && p.c.tree.exps[of].ex is .Gone) { return }
+            if !p.by_row && count == 1 && (name == "sum" || name == "min" || name == "max" || name == "avg" || p.c.tree.exps[p.c.tree.ids[first]].ex is .Where { of, .. } && p.c.tree.exps[of].ex is .Gone) { return }
             for i in 0..count { p.named(p.c.tree.ids[first + i], takes, mut mine)? }
         }
         _ => {}
@@ -1531,7 +1536,8 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
             // What is missing adds nothing, as in a group.
             if p.c.base(p.c.ty[e]) != bs.code.INT && p.c.base(p.c.ty[e]) != bs.code.NUM { p.c.number(e)? }
             total = .Some(e)
-        } else if word == "max" || word == "min" {
+        } else if word == "max" || word == "min" || word == "avg" {
+            if word == "avg" && p.c.base(p.c.ty[e]) != bs.code.INT && p.c.base(p.c.ty[e]) != bs.code.NUM { p.c.number(e)? }
             if !p.c.simple(p.c.base(p.c.ty[e])) { fail bs.code.wrong(here, "`$word` is of a number, a text, a day or a time, and this is ${p.c.ty_name(p.c.ty[e])}") }
             if most.is_some() { fail bs.code.wrong(here, "a query answers with one of these") }
             most = .Some((word.clone(), e))
@@ -1548,12 +1554,12 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let number = counted || total.is_some() || most.is_some()
     if number && grouped { fail bs.code.wrong(at, "of a group it goes `let n = count()` or `let total = sum(cost)`") }
     if number {
-        if !sorts.is_empty() || limit.is_some() || skip.is_some() || plan.takes.any({ x => !plan.used.contains(x.0) }) || (counted && total.is_some()) || most.is_some() && (counted || total.is_some()) { fail bs.code.wrong(at, "a count, a sum, a max or a min is one value: it goes with `from` and `where` alone") }
+        if !sorts.is_empty() || limit.is_some() || skip.is_some() || plan.takes.any({ x => !plan.used.contains(x.0) }) || (counted && total.is_some()) || most.is_some() && (counted || total.is_some()) { fail bs.code.wrong(at, "a count, a sum, a max, a min or an avg is one value: it goes with `from` and `where` alone") }
         if most is .Some(m) {
             // Of no rows there is none.
-            let of = p.c.intern(.Maybe(p.c.base(p.c.ty[m.1])))
+            let of = p.c.intern(.Maybe(if m.0 == "avg" { bs.code.NUM } else { p.c.base(p.c.ty[m.1]) }))
             if result != of { fail bs.code.wrong(at, "this answers with ${p.c.ty_name(of)}, as there may be no row, and not ${p.c.ty_name(result)}") }
-            let what = "${m.0}(${p.sql(mut q, m.1)?})"
+            let what = if m.0 == "avg" { p.average(p.sql(mut q, m.1)?) } else { "${m.0}(${p.sql(mut q, m.1)?})" }
             let test_ = p.where_sql(mut q, tests)?
             return "    for r_ in bs.data.rows(${told("SELECT $what FROM ${dq(name)}${q.joined()}$test_")}, ${q.given()})? { return ${p.from(0, of)} }\n    Option<${p.c.blood_ty(p.c.base(of))}>.None\n"
         }
@@ -1563,7 +1569,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         let test_ = p.where_sql(mut q, tests)?
         return "    bs.data.one(${told("SELECT $what FROM ${dq(name)}${q.joined()}$test_")}, ${q.given()})?\n"
     }
-    let .Record(r) = p.c.tys[shape] else { fail bs.code.wrong(at, "a query answers with a list of rows, one that may be missing, or a `count`, `sum`, `max` or `min`") }
+    let .Record(r) = p.c.tys[shape] else { fail bs.code.wrong(at, "a query answers with a list of rows, one that may be missing, or a `count`, `sum`, `max`, `min` or `avg`") }
     if result == shape { fail bs.code.wrong(at, "there may be no such row, so this answers with `${p.c.ty_name(shape)}?`") }
     let id = "${dq(name)}.\"id\""
     let lists = p.c.records[r].fields.any({ x => p.c.tys[x.ty] is .List(_) })

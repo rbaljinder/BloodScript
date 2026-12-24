@@ -108,6 +108,21 @@ query dear(than: number) -> [Client] { where !(rate < than) }
 query settled() -> [Paid] { from Bill  where paid }
 type Paid { id: int  paid: day }
 
+// How long a client takes to pay, as the average of those who have.
+type Pays { name: text  took: number?  each: number?  worked: number?  all: int }
+query pays() -> [Pays] {
+  from Bill
+  group name = client.name
+  let took = avg(days(sent, paid) where paid)
+  let each = avg(amount)
+  let worked = avg(hours)
+  let all = sum(days(sent, paid) where paid && hours)
+  sort name
+}
+query average(least: number) -> number? { from Bill  where amount >= $least  avg amount }
+type Mean { name: text  mean: number?  large: number? }
+query means() -> [Mean] { from Client  let mean = avg(bills.amount)  let large = avg(bills.hours where amount > 40)  sort name }
+
 query client(code: text) -> Client? { where Client.code == code }
 
 change sign(name: text, rate: number?, vat: bool?) -> int { add Client { name  rate  vat } }

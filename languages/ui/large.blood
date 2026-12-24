@@ -360,7 +360,7 @@ fn Ui.board(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
     let .Some(few) = u.c.few_of(u.c.ty[lane]) else { fail bs.code.wrong(where_, "the lanes of a board are the few texts a field may be, `type Stage = \"new\" | \"doing\" | \"done\"`, and this is ${u.c.ty_name(u.c.ty[lane])}") }
     let .Some(place) = u.field_of(lane, r) else { fail bs.code.wrong(where_, "moving a card changes a field of `${r.item}`, as `lane ${r.item}.stage`, and this is worked out") }
     let lanes: Vec<Vec<(str, str)>> = [[("it.name", "bs.ui.spoken(${bs.code.text_literal(x)})")] for x in few]
-    let (card, open) = ("", "")
+    let (card, open, moved) = ("", "", "")
     let .Nodes { first, count } = u.c.slot(n, 7) else { return }
     for i in 0..count {
         let m = u.c.tree.ids[first + i]
@@ -373,27 +373,35 @@ fn Ui.board(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
             "lane" => {
                 let e = u.c.exp_slot(m, 0)
                 let one = if u.c.tree.exps[e].ex is .Lit { u.c.literal(e) } else { u.c.tree.text(u.c.tree.exps[e].at) }
-                let .Some(k) = few.find_index({ x => x == one }) else { fail bs.code.wrong(u.c.tree.exps[e].at.a, "there is no lane `$one`${bs.near(one, few)}: one is ${std.text.join(few, ", ")}") }
+                let .Some(k) = few.find_index({ x => x == one }) else { fail bs.code.wrong(u.c.tree.exps[e].at.a, "there is no lane `$one`: one is ${std.text.join(few, ", ")}${bs.near(one, few)}") }
                 let said = u.taken("lane", u.marks(m, 2), [x.clone() for x in rooms("BoardLane", "it") if x.name() != "name"], around)?
                 said.push(if u.c.slot(m, 1) is .Exp(t) { ("it.name", u.owned(t, around)?) } else { lanes[k][0].clone() })
                 lanes[k] = said
             }
-            _ => if u.c.slot(m, 0) is .Nodes { first: a, count: b } { open = u.does(a, b, r.scope)? }
+            w => if u.c.slot(m, 0) is .Nodes { first: a, count: b } {
+                let done = u.does(a, b, r.scope)?
+                if w == "open" { open = done } else { moved = done }
+            }
         }
     }
     u.left()
+    // What came from a server is that server's: with nothing to send there, a card stays in the lane it has it in.
+    let list = u.c.tree.text(u.c.tree.exps[u.c.exp_slot(n, 2)].at)
+    let stays = moved.is_empty() && u.loads.any({ l => l.name == list })
     if card.is_empty() { fail bs.code.wrong(at, "say what is on a card: `card ${r.item}.title`") }
     if !open.is_empty() { got.push(("spec.pressable", "true")) }
     u.fns.push("\nfn lanes${n}_(s: State) -> Vec<rakt.BoardLane> { [${std.text.join([made_of("rakt.BoardLane", "it", x) for x in lanes], ", ")}] }\n")
     u.fns.push("\nfn card${n}_(s: State, ${r.place}: ${r.ty}) -> rakt.BoardCard { $card }\n")
     if !open.is_empty() { u.fns.push("\nfn open${n}_(s: State, ${r.place}: ${r.ty}) -> Msg { $open }\n") }
+    if !moved.is_empty() { u.fns.push("\nfn moved${n}_(s: State, ${r.place}: ${r.ty}) -> Msg { $moved }\n") }
+    let then = if moved.is_empty() { "" } else { "\n                        let now${n}_ = ${r.list}[at${n}_].clone()\n                        on_(mut s, mut t_, moved${n}_(s, now${n}_), mut c)\n                   " }
     let all = "[${std.text.join([bs.code.text_literal(x) for x in few], ", ")}]"
     let ask = if open.is_empty() { "" } else { "                .Open { card } => if card < all_.len() { on_(mut s, mut t_, open${n}_(s, all_[card]), mut c) }\n" }
-    u.msgs.push(("Board${n}_ { ev_: rakt.BoardEvent }", "        .Board${n}_ { ev_ } => {\n            let all_ = all${n}_(s)\n            match s.b${n}_.state.take(ev_.clone()) {\n$ask                .Moved { card, to, .. } => if card < all_.len() {\n                    let lanes_: Vec<str> = $all\n                    let ${r.place} = all_[card].clone()\n                    let key_ = ${r.key}${if r.key_ty == "str" { ".clone()" } else { "" }}\n                    if ${r.list}.find_index({ ${r.place} => ${r.key} == key_ }) is .Some(at${n}_) { $place = lanes_[to].clone() }\n                }\n                _ => {}\n            }\n        }\n"))
+    u.msgs.push(("Board${n}_ { ev_: rakt.BoardEvent }", "        .Board${n}_ { ev_ } => {\n            let all_ = all${n}_(s)\n            match s.b${n}_.state.take(ev_.clone()) {\n$ask                .Moved { card, to, .. } => if card < all_.len() {\n                    let lanes_: Vec<str> = $all\n                    let ${r.place} = all_[card].clone()\n                    let key_ = ${r.key}${if r.key_ty == "str" { ".clone()" } else { "" }}\n                    if ${r.list}.find_index({ ${r.place} => ${r.key} == key_ }) is .Some(at${n}_) { $place = lanes_[to].clone()$then }\n                }\n                _ => {}\n            }\n        }\n"))
     u.more.push(("b${n}_", "bs.ui.Board", "bs.ui.Board {}"))
     u.arranges.push("    {\n        let all_ = all${n}_(s)\n        let lanes_: Vec<str> = $all\n        let kept_ = std.mem.replace(mut s.b${n}_, bs.ui.Board {})\n        kept_.arrange([\"$${${r.key}}\" for ${r.place} in all_], [bs.ui.place(lanes_[..], ${u.c.value(lane, .Lent)}) ?? 0 for ${r.place} in all_], ${few.len()})\n        s.b${n}_ = move kept_\n        let aim_ = s.b${n}_.state.aimed()\n        if !aim_.is_none() { t_.aim(aim_) }\n    }\n")
     u.alone(u.fns[from..u.fns.len()].clone(), around, n)?
-    out.push("${pad}rakt.kanban_board(mut v, t_, $key, lanes${n}_(s), [card${n}_(s, x_) for x_ in all${n}_(s)], s.b${n}_.state, ${made_of("rakt.BoardSpec", "spec", got)}, { _, _ => true }, { move ev_ => Msg.Board${n}_ { ev_: move ev_ } }) { _v, move _piece => }\n")
+    out.push("${pad}rakt.kanban_board(mut v, t_, $key, lanes${n}_(s), [card${n}_(s, x_) for x_ in all${n}_(s)], s.b${n}_.state, ${made_of("rakt.BoardSpec", "spec", got)}, { _, _ => ${!stays} }, { move ev_ => Msg.Board${n}_ { ev_: move ev_ } }) { _v, move _piece => }\n")
 }
 
 // ── A chart ─────────────────────────────────────────────────────────────────

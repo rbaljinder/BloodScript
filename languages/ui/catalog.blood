@@ -147,9 +147,15 @@ fn Ui.taken(mut u: Ui, word: str, marks: Vec<Mark>, may: Vec<Room>, scope: Vec<b
     out
 }
 
+/// What RaktUI calls the smaller words below the first, each part of it by its own name.
+const SMALLER: [str; 5] = ["said", "caption", "second", "note", "description"]
+
 /// What RaktUI calls one thing in one place and another in the next goes by either name in both: an `icon` where only one that
 /// leads is taken, and `critical` for the `danger` of a button.
 fn Ui.meant(u: Ui, m: Mark, may: Vec<Room>) -> Mark {
+    if !m.alone && SMALLER.any({ x => x == m.name }) && !takes(may, m.name) {
+        for x in SMALLER { if takes(may, x) { return Mark { name: x.clone(), at: m.at, e: m.e, alone: m.alone } } }
+    }
     let other = if m.name == "icon" && !m.alone { "leading" } else if m.name == "critical" && m.alone { "danger" } else if m.name == "danger" && m.alone { "critical" } else { return m.clone() }
     Mark { name: if !takes(may, m.name) && takes(may, other) { other } else { m.name.clone() }, at: m.at, e: m.e, alone: m.alone }
 }
@@ -165,6 +171,7 @@ fn Ui.near_mark(u: Ui, name: str, may: Vec<Room>, alone: bool = false) -> str {
         let few: Vec<str> = if alone && r.kind.starts_with(":") && variants(few_name(r.kind)).len() < 9 { [snake(x) for x in variants(few_name(r.kind))] } else { [] }
         if few.is_empty() { few.push(r.name()) }
         for x in few { if !names.contains(x) { names.push(x.clone()) } }
+        if !alone && SMALLER.any({ x => x == r.name() }) && !names.contains("said") { names.push("said") }
     }
     let near = bs.near(name, names)
     if !near.is_empty() || names.is_empty() { return if names.is_empty() { ": it takes nothing by name" } else { near } }

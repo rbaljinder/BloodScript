@@ -41,7 +41,7 @@ pub fn Code.blood_ty(p: Code, t: u64) -> str {
         .Nothing => "()",
         .List(of) => "Vec<${p.blood_ty(of)}>",
         .Maybe(of) => "Option<${p.blood_ty(of)}>",
-        .Record(r) => if p.records[r].path.is_empty() { p.records[r].name.clone() } else { p.records[r].path.clone() },
+        .Record(r) => p.blood_record(r),
     }
 }
 
@@ -249,6 +249,12 @@ fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str
     if name == "sum" {
         return "{ let sum${e}_: ${p.blood_ty(p.ty[e])} = ${if p.ty[e] == INT { "0" } else { "0.0" }}; ${p.through(a, if p.tys[p.ty[a]] is .List(of) && p.is_maybe(of) { "if ${p.each_one(a)} is .Some(some${e}_) { sum${e}_ += some${e}_ }" } else { "sum${e}_ += ${p.each_one(a)}" })}; sum${e}_ }"
     }
+    if name == "avg" {
+        // What is missing is not one of them, and of none there is no average.
+        let more = "sum${e}_ += (${if p.tys[p.ty[a]] is .List(of) && p.is_maybe(of) { "some${e}_" } else { p.each_one(a) }})${if p.tys[p.ty[a]] is .List(of) && p.base(of) == INT { ".to_f64()" } else { "" }}; many${e}_ += 1.0"
+        let every = p.through(a, if p.tys[p.ty[a]] is .List(of) && p.is_maybe(of) { "if ${p.each_one(a)} is .Some(some${e}_) { $more }" } else { more })
+        return "{ let sum${e}_: f64 = 0.0; let many${e}_: f64 = 0.0; $every; let avg${e}_: Option<f64> = .None; if many${e}_ > 0.0 { avg${e}_ = .Some(sum${e}_ / many${e}_) }; avg${e}_ }"
+    }
     if count == 1 && (name == "min" || name == "max") {
         // What is missing is neither the most nor the least.
         let (all, one) = ("most${e}_", "one_of${e}_")
@@ -336,7 +342,7 @@ pub fn Code.type_text(p: Code, id: u64) -> str fails { bs.Problem } {
         .Named(s) => match p.named(s)? {
             .Own(i) if p.owns[i].blood.is_empty() => fail wrong(s.a, "`${p.owns[i].name}` is nothing in Blood"),
             .Own(i) => p.owns[i].blood.clone(),
-            .Record(r) => if p.records[r].path.is_empty() { p.records[r].name.clone() } else { p.records[r].path.clone() },
+            .Record(r) => p.blood_record(r),
             t => p.blood_ty(p.tys.find_index({ x => x == t }) ?? TEXT),
         },
         .Among { .. } => "str",

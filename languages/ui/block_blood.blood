@@ -92,7 +92,7 @@ fn Ui.block(mut u: Ui, mut out: str, n: u64, b: Block, key: str, scope: Vec<bs.c
     if list is .Some(l) {
         let chosen: Option<Cell> = if cell is .Some(c) && c.kind != "nth" && c.kind != "count" { about } else { .None }
         let body = u.slot_of(n, "body")
-        if chosen.is_some() && !b.has("parts") && !b.has("body") && u.doing(body) { body = .Missing }
+        if chosen.is_some() && !b.has("parts") && !b.has("body") { body = u.halves(body)?.0 }
         u.items(mut out, n, body, Listing { n, of: after(l.kind), part: b.has("parts") || b.has("body"), chooses: chosen, does }, scope, pad)?
         if l.kind.starts_with("labels:") {
             out.push("${pad}let labels${n}_: Vec<str> = [x_.title.clone() for x_ in items${n}_]\n")
@@ -171,7 +171,11 @@ fn Ui.sends(mut u: Ui, mut out: str, n: u64, b: Block, cell: Option<Par>, about:
     let at = u.c.tree.nodes[n].word.a
     let id = ("is_", "ui.Id", "id${n}_")
     let body = u.slot_of(n, "body")
-    let steps = body is .Nodes { first, count } && !b.has("body") && !b.has("parts") && (u.doing(body) || b.pars.find({ p => p.kind.starts_with("list:") }).is_none())
+    let steps = body is .Nodes { .. } && !b.has("body") && !b.has("parts")
+    if steps && about.is_some() && b.pars.find({ p => p.kind.starts_with("list:") }).is_some() {
+        body = u.halves(body)?.1
+        steps = body is .Nodes { .. }
+    }
     for p in b.pars {
         if p.kind.starts_with("press?") {
             let word = p.kind[6..p.kind.len()].clone()
@@ -310,13 +314,22 @@ fn Ui.sends(mut u: Ui, mut out: str, n: u64, b: Block, cell: Option<Par>, about:
 
 fn read_chart(n: u64) -> str { "            let kept_ = bs.ui.kept(s.k${n}_, is_, rakt.ChartState {})\n            kept_.take(ev_)\n            bs.ui.keep(mut s.k${n}_, is_, kept_)\n" }
 
-/// Whether what stands in a block is done, `tour = none`, and is not one of what there is to choose, `item "All" "all"`.
-fn Ui.doing(u: Ui, body: bs.Value) -> bool {
-    let .Nodes { first, count } = body else { return false }
-    if count == 0 { return false }
-    let n = u.c.tree.ids[first]
+/// What there is to choose, `item "All" "all"`, and what is done once one is, `tour = none`, which stands after it.
+fn Ui.halves(u: Ui, body: bs.Value) -> (bs.Value, bs.Value) fails { bs.Problem } {
+    let .Nodes { first, count } = body else { return (bs.Value.Missing, bs.Value.Missing) }
+    let items: u64 = 0
+    while items < count && !u.does_it(u.c.tree.ids[first + items]) { items += 1 }
+    for i in items..count {
+        let n = u.c.tree.ids[first + i]
+        if !u.does_it(n) { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "what there is to choose stands first, and what is done once it is chosen after it") }
+    }
+    (if items == 0 { bs.Value.Missing } else { bs.Value.Nodes { first, count: items } }, if items == count { bs.Value.Missing } else { bs.Value.Nodes { first: first + items, count: count - items } })
+}
+
+/// Whether this is something done, and not one of what there is to choose.
+fn Ui.does_it(u: Ui, n: u64) -> bool {
     let w = u.c.word(n)
-    if w == "if" { return u.doing(u.c.slot(n, 1)) }
+    if w == "if" { return if u.c.slot(n, 1) is .Nodes { first, count } { count > 0 && u.does_it(u.c.tree.ids[first]) } else { false } }
     STEPS.contains(" $w ")
 }
 

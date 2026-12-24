@@ -83,6 +83,18 @@ async function billed(app, port, db) {
 
     // What is missing adds nothing.
     assert.equal(await get('/worked'), 18);
+    // Neither is it one of those an average is of, and of none there is no average.
+    assert.deepEqual(await get('/pays'), [
+      { name: 'Ada', took: 10, each: 195.5 / 3, worked: 3, all: 25 },
+      { name: 'Bo', took: -3, each: 36.25, worked: 5, all: -6 },
+    ]);
+    assert.equal(await get('/average?least=50'), 220.5 / 3);
+    assert.equal((await get('/average?least=1000')).error, 'There is nothing here.');
+    assert.deepEqual((await get('/means')).filter((x) => x.name.length < 3 || x.name === 'Ada'), [
+      { name: 'Ada', mean: 195.5 / 3, large: 3 },
+      { name: 'Bo', mean: 36.25, large: 9 },
+      { name: 'Cy', mean: null, large: null },
+    ]);
     // What the row it points at has a list of: read once for all that point there.
     assert.deepEqual(await get('/beside?least=60'), [
       { amount: 100, client: { name: 'Ada', bills: [{ amount: 100 }, { amount: 50.5 }, { amount: 45 }] } },
@@ -170,7 +182,7 @@ test('what makes no sense of a group is said', () => {
   assert.match(query(`  let total = sum(amount)\n${month}`), /`let` is of each group, so it stands after `group`/);
   assert.match(query(`  group month = client\n  let total = sum(amount)`), /rows are grouped by a value, and this is a row: `group client_id`, or `group name = client.name`/);
   assert.match(query('  let n = count()', 'Bill'), /`count\(…\)` is of a list, and of the rows in each group after `group`/);
-  assert.match(query('  let total = avg(amount)'), /write `sum\(jobs\.cost\) \/ len\(jobs\)`, or `sum\(cost\) \/ count\(\)` where rows are in groups/);
+  assert.match(query('  let total = avg(amount)'), /`avg` is of a list of numbers, .* or of the rows in each group after `group`, and this is number/);
 });
 
 test('what no two rows have the same is said beside a column or by itself, on one line or several', () => {

@@ -80,7 +80,7 @@ export function page(seed, count) {
       () => (d > 0 ? `(${bool(d - 1, item)} ? ${text(d - 1, item)} : ${text(d - 1, item)})` : 't'),
     ])();
   const int = (item) => r.pick(['n', '3', 'n + 1', '(-n)', 'len(list)', 'len(t)', 'n % 2', item ? 'it.size' : 'n', 'days(d, day(ts))', 'minutes(ts, ts + 90m)', 'hours(ts + 5h, ts)', 'seconds(ts - 1500s, ts)', 'round(n * 2.5)', 'round(f)', 'floor(f)', 'ceil(-f)', 'round(-n / 2)', 'min(n, 2)', 'max(len(t), n)', '(mn && mn > 3 ? 1 : 2)', 'sum(list.size)', '(max(list.size) ?? n)', '(min(list.size where note) ?? 0)', '(max([n, 2, len(t)]) ?? 1)', 'count(list where size > 1)', 'sum(list.size where note && size < 2)', 'sum(list.kin.age)', 'count(list.kin where on)', 'sum(list.kin.age where age > 0 || on)', 'len(list.kin)', 'count(list)', 'floor(f / 1000)', 'ceil(n * 0.3)', 'hour(ts)', 'minute(ts)', 'year(d)', 'month(day(ts))', 'weekday(d)', 'weekday(add_months(d, n))', 'sum(list.kin.old)', 'sum(list.kin.old where on)', '(mb ? 1 : 2)', 'years(d, day(ts))', 'months(d, day(ts))', 'more(n)', 'more(n, by=3)', 'add(n)', 'add(n, all=false)', 'len([n, 3])', 'sum([n, 2, len(t)])', 'count([t])']);
-  const number = () => r.pick(['f', '2.5', 'n / 2', 'f + n', '-f', '(mn ?? 1)', 'max(f, n)', 'min(2.5, f)']);
+  const number = () => r.pick(['f', '2.5', 'n / 2', 'f + n', '-f', '(mn ?? 1)', 'max(f, n)', 'min(2.5, f)', '(avg(list.size) ?? 0)', '(avg(list.size where size > 1) ?? f)', '(avg([mn ?? 2, n, f]) ?? 0)']);
   const bool = (d, item) =>
     r.pick([
       () => 'b',

@@ -76,6 +76,61 @@ fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
   assert.match(said(dir, 'check').all, /^books\.rules\.bs:2:\d+: Book has no `titel`; did you mean title\?/m);
 });
 
+test('a table or a type may be called what Blood calls one of its own', () => {
+  const dir = work('blood-names');
+  for (const f of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'starter', f), join(dir, f));
+  put(dir, {
+    'lib.model.bs': `table Show { name: text  copies: [Copy] }
+table Copy { show: Show  box: Box?  cost: int? }
+table Box { name: text unique  copies: [Copy] }
+type Out { id: int  show: Show.name  cost: int? }
+type Map { name: text  outs: [Out]  first: Out?  mean: number? }
+query outs() -> [Out] { from Copy  let show = show.name  sort id }
+query copies() -> [Copy] { from Copy  sort id }
+query box(id: int) -> Box? { where Box.id == id }
+change add_show(name: text) -> int { add Show { name } }
+change add_copy(show: int, cost: int?) -> int { add Copy { show  cost } }
+`,
+    'say.rules.bs': `import "lib.model.bs"
+type Tape { n: int  of: [Out] }
+fn map(name: text, outs: [Out]) -> Map = Map { name, outs, first = first(outs), mean = avg(outs.cost) }
+fn tape(m: Map) -> Tape = Tape { n = len(m.outs), of = m.outs }
+rules dear(o: Out) -> bool { when o.cost && o.cost > 10 then true  otherwise false }
+`,
+    'lib.page.bs': `import "lib.model.bs"
+import "say.rules.bs"
+type Set { on: Out  n: int }
+component One(on: Set) { li { "{on.on.show} {on.n} {dear(on.on) ? "dear" : "cheap"}" } }
+component All(m: Map) { ul { each o in m.outs by o.id { One on=(Set { on = o, n = tape(m).n }) } }  p { "{fixed(m.mean ?? 0, 2)}" } }
+`,
+    'lib.flow.bs': `import "lib.model.bs"
+flow boxed from queue "boxes" as id: int -> given b = box(id) -> each c in copies() { log "{b.name} {c.id}" }
+`,
+    'main.blood': `namespace app
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            provide { sql.sqlite.Open("lib.db", sql.sqlite.OpenOptions { trusted: true }) } { shown()? }
+            0
+        } catch { _ => 1 }
+    }
+}
+
+fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
+    lib.model.prepare()?
+    let id = lib.model.add_show("Hamlet")?
+    for cost in [Option<i64>.Some(12), .Some(3), .None] { lib.model.add_copy(id, cost)? }
+    let m = say.rules.map("Mine", lib.model.outs()?)
+    std.sys.Stdio.eprintln(lib.page.AllProps { m }.html().to_str() ?? "")
+}
+`,
+  });
+  const ran = said(dir, 'run');
+  assert.equal(ran.status, 0, ran.all);
+  assert.match(ran.all, /<ul><li>Hamlet 3 dear<\/li><li>Hamlet 3 cheap<\/li><li>Hamlet 3 cheap<\/li><\/ul><p>7\.50<\/p>/);
+});
+
 test('two files that would be one namespace are refused by both names', () => {
   const dir = work('two-of-one');
   for (const f of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'starter', f), join(dir, f));

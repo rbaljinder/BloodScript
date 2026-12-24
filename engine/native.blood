@@ -11,6 +11,7 @@ pub fn native(lang: Language, tree: Tree, name: str, path: str, known: Vec<bs.co
     let shared = tree.clone()
     shared.top = [n for n in tree.top if first && tree.nodes[n].rule >= lang.own]
     let code = bs.code.Code.begin(lang, shared, known, [], types)?
+    code.space = name.clone()
     code.functions()?
     code.bodies()?
     let w = lang.written_native(tree, code)?

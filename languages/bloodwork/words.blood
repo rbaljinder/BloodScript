@@ -30,8 +30,9 @@ pub const ROUTE_WORDS: str = """
     top page = at:expr title:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] [before:{step}] ["->" show:name props:attrs]
 
     // A page that asks, and what is done with what was typed. Until all of it is right the page comes back as it was typed.
-    // What is in the address, `form "/events/{id}"`, is there for the page as well: `given event = event(id)`.
-    top form = at:expr title:expr asks:params [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] "->" show:name props:attrs body:{step}
+    // What is in the address, `form "/events/{id}"`, is there for the page as well: `given event = event(id)`. So is what the
+    // steps before the arrow find, `{ let cost = price(id) }`, for the page and for what is checked.
+    top form = at:expr title:expr asks:params [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] [before:{step}] "->" show:name props:attrs body:{step}
 
     // What a button does.
     top post = at:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] body:{step}
@@ -170,14 +171,17 @@ pub const ROUTE_WORDS: str = """
         from get $$at ($$asks) shown
         $$if who { for $$who }
         $$if value { given $$if it { $$it = } $$value } $$if value2 { given $$if it2 { $$it2 = } $$value2 } $$if value3 { given $$if it3 { $$it3 = } $$value3 }
+        $$if before { $$before }
         answer $$show $$props titled $$title
       }
       route sent$${at} {
         from post $$at ($$asks)
         $$if who { for $$who }
         $$if value { given $$if it { $$it = } $$value } $$if value2 { given $$if it2 { $$it2 = } $$value2 } $$if value3 { given $$if it3 { $$it3 = } $$value3 }
+        $$if before { $$before }
         wrong {
           $$if value { given $$if it { $$it = } $$value } $$if value2 { given $$if it2 { $$it2 = } $$value2 } $$if value3 { given $$if it3 { $$it3 = } $$value3 }
+          $$if before { $$before }
           answer $$show $$props typed=typed wrong=wrong titled $$title
         }
         $$body

@@ -120,6 +120,7 @@ const WORDS: str = """
     lane card = says:expr attrs:marks
     lane lane = of:expr [says:text] attrs:marks
     lane open = body:{step}
+    lane moved = body:{step}
 
     // A chart over a list: `bar_chart "Sales" each m in months at m.name { series "Sold" = m.sold }`.
     node area_chart = says:expr each item:name in list:expr [where test:expr] at of:expr attrs:marks body:{series}

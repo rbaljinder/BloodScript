@@ -199,8 +199,24 @@ test('a bare name in a where', () => {
   // Asked again where it is there already.
   assert.equal(of('if tour { if tour && kind == "a" { text "x" } }'), '');
   assert.match(of('if tour { if !tour { text "x" } }'), /`tour` is there, as was asked further out, so `!tour` never holds here/);
-  assert.match(of('select "Kind" kind { item "A" "a"\n whom = 1 }'), /here stands an `item` for each/);
+  // What there is to choose, and then what is done once it is.
+  assert.equal(of('select "Kind" kind { item "A" "a"\n if kind == "a" { item "B" "b" }\n whom = 1 }'), '');
+  assert.match(of('select "Kind" kind { whom = 1\n item "A" "a" }'), /what there is to choose stands first, and what is done once it is chosen after it/);
+  // The smaller words are `said` wherever there are any.
+  assert.equal(of('stat_card "Sold" 66 said="of 100"\n person "Ada" said="Baker"\n item_list { item "Heron" said="City" }'), '');
+  assert.match(of('stat_card "Sold" 66 sayd="of 100"'), /`stat_card` takes no `sayd`; did you mean said\?/);
   assert.match(of('text_area "Kind" kind { whom = 1 }'), /./);
+});
+
+test('what is wrong in several files of one screen is told of each', () => {
+  const at = work('ui-two-wrong');
+  writeFileSync(join(at, 'part.ui.bs'), 'state { n: int = 0 }\nview Part { text "{m}" }\nview Other { text "{n}" }\n');
+  writeFileSync(join(at, 'whole.ui.bs'), 'import "part.ui.bs"\napp "A" {\n  Part\n  Other\n  stat_card "Sold" 6 colour="red"\n}\n');
+  const { stderr, stdout } = spawnSync(bs, ['check', 'whole.ui.bs', 'part.ui.bs'], { cwd: at, encoding: 'utf8' });
+  const told = (stdout + stderr).split('\n').filter((x) => /^\S+\.bs:/.test(x));
+  assert.equal(told.length, 2, told.join('\n'));
+  assert.match(told.join('\n'), /part\.ui\.bs:2:20: there is no `m` here/);
+  assert.match(told.join('\n'), /whole\.ui\.bs:5:\d+: `stat_card` takes no `colour`/);
 });
 
 test('every component as the cheat sheet writes it', () => {
@@ -209,7 +225,7 @@ test('every component as the cheat sheet writes it', () => {
   const of = (name) => rows.find((x) => x[0] === name)[1];
   const filled = (x) => x.replaceAll('{ … }', '{ }').replaceAll('"…"', '"-"').replaceAll('= …', '= 1').replaceAll('(…)', '(1)').replace('if x', 'if on');
   const whole = (x) => /^\w+ /.test(x);
-  const drawn = ['holds others', 'typed', 'a day, a time', 'yes or no', 'one of a few texts', 'one of a list', 'marks', 'figures', 'lists', 'a board', 'charts', 'does something'].flatMap(of).filter(whole);
+  const drawn = ['holds others', 'typed', 'a day, a time', 'yes or no', 'one of a few texts', 'one of a list', 'marks', 'figures', 'lists', 'a board', 'charts', 'does something'].flatMap(of).filter((x) => whole(x) && !x.startsWith('moved'));
   const over = of('over the rest').filter((x) => whole(x) && !x.startsWith('toast'));
   const steps = of('what is done');
   assert.ok(drawn.length > 40 && steps.length > 12, `${drawn.length} ${steps.length}`);
@@ -303,6 +319,13 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
     // The question, and under it what is said with it.
     assert.ok(asks.includes('Start it?') && asks.includes('All of them get a letter.') && asks.includes('Yes') && !asks.includes('Delete'));
     assert.ok(yes.includes('Changed 0') && !yes.includes('Start it?'));
+  });
+
+  test('what is done once a card is in another lane', async () => {
+    const says = await app('test/apps/pick/lanes.ui.bs');
+    const [one, two] = await Promise.all([says('press Move  Paint,wait 50,key space,wait 50,key right,wait 50,key space,wait 200'), says('wait 50')]);
+    assert.ok(one.includes('Told Paint is doing'), one.join('\n'));
+    assert.ok(two.includes('Told nothing'));
   });
 
   test("the screens of the club, with several loads of one API and none there to answer", async () => {

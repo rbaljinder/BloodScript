@@ -46,7 +46,7 @@ fn wrongs_in(all: Vec<Problem>, file: str, src: str) -> Wrong { Wrong { say: std
 pub struct Files { done: Vec<bs.code.Brought> = [], open: Vec<str> = [], bad: Vec<(str, str)> = [], own: Vec<(str, str)> = [], half: Vec<Half> = [] }
 
 /// A file with what is wrong in it left out, and the names that went with that.
-struct Half { path: str, made: bs.code.Brought, lost: Vec<str> }
+struct Half { path: str, made: bs.code.Brought, lost: Vec<str>, src: str }
 
 /// What the files that one imports have wrong, and lost by it.
 struct Lean { say: str = "", lost: Vec<str> = [] }
@@ -200,6 +200,7 @@ fn compiled(d: Dsl, name: str, path: str, tree: Tree, from: Vec<bs.code.Brought>
 }
 
 fn written(d: Dsl, move code: bs.code.Code, name: str, path: str) -> bs.code.Brought fails { Problem } {
+    code.space = name.clone()
     let compile = d.compile
     // Blood cannot see into a function that is a value, so what it answers with is copied to be kept.
     match compile(move code, name, path) {
@@ -243,7 +244,7 @@ pub fn Files.read(mut f: Files, all: Vec<Dsl>, path: str) -> u64 needs { std.sys
     let _ = (try f.open.pop()).ok()
     if !lean.say.is_empty() {
         f.bad.push((path.clone(), lean.say.clone()))
-        f.half.push(Half { path: path.clone(), made: move made, lost: lean.lost.clone() })
+        f.half.push(Half { path: path.clone(), made: move made, lost: lean.lost.clone(), src: one.src.clone() })
         fail Wrong { say: lean.say.clone() }
     }
     f.done.push(move made)
@@ -275,7 +276,7 @@ fn Files.typed(mut f: Files, all: Vec<Dsl>, one: Source, src: str, mut lean: Lea
     let tree = one.lang.parse(src)?
     if one.here is .Some(d) && all[d].joins {
         let whole = Joined { text: src.clone() }
-        for x in bs.code.imports(one.lang, tree)? { f.join(all, one.lang, one.path, x.0, x.1, mut whole)? }
+        for x in bs.code.imports(one.lang, tree)? { f.join(all, one.lang, one.path, x.0, x.1, mut whole, mut lean)? }
         told_to(all, all[d].asks, one.lang, tree, one.path, .None, mut whole)?
         if !whole.parts.is_empty() { return f.typed_whole(all, one, src, whole, mut lean)? }
     }
@@ -292,13 +293,16 @@ fn Files.imported(mut f: Files, all: Vec<Dsl>, one: Source, to: str, name: str, 
     let got = try f.read(all, to)
     match got {
         .Ok(i) => f.done[i].clone(),
-        .Err(wrong) => {
-            let .Some(h) = f.half.find({ h => h.path == to }) else { fail wrong.clone() }
-            if !lean.say.contains(wrong.say) { lean.say = if lean.say.is_empty() { wrong.say.clone() } else { "${lean.say}\n\n${wrong.say}" } }
-            for x in h.lost { lean.lost.push(x.clone()) }
-            h.made.clone()
-        }
+        .Err(wrong) => f.without(to, wrong, mut lean)?.made.clone(),
     }
+}
+
+/// What is left of the file at `to` with what is wrong in it left out, when that is enough to go on with.
+fn Files.without(f: Files, to: str, wrong: Wrong, mut lean: Lean) -> Half fails { Wrong } {
+    let .Some(h) = f.half.find({ h => h.path == to }) else { fail wrong.clone() }
+    if !lean.say.contains(wrong.say) { lean.say = if lean.say.is_empty() { wrong.say.clone() } else { "${lean.say}\n\n${wrong.say}" } }
+    for x in h.lost { lean.lost.push(x.clone()) }
+    h.clone()
 }
 
 /// A file and those of its kind that it imports as one text. `parts` has where each of those begins there, its path and where it
@@ -306,7 +310,7 @@ fn Files.imported(mut f: Files, all: Vec<Dsl>, one: Source, to: str, name: str, 
 struct Joined { text: str, others: Vec<(str, u64)> = [], parts: Vec<(u64, str, u64)> = [] }
 
 /// Puts what the file `by` imports as `name` into `w`. `at` is where the file that is read has what brought it in.
-fn Files.join(mut f: Files, all: Vec<Dsl>, lang: Language, by: str, name: str, at: u64, mut w: Joined) needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
+fn Files.join(mut f: Files, all: Vec<Dsl>, lang: Language, by: str, name: str, at: u64, mut w: Joined, mut lean: Lean) needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
     let to = joined(folder(by), name)
     if w.parts.any({ x => x.1 == to }) || w.others.any({ x => x.0 == to }) { return }
     if kind_of(to) != lang.name {
@@ -316,13 +320,16 @@ fn Files.join(mut f: Files, all: Vec<Dsl>, lang: Language, by: str, name: str, a
     if f.open.contains(to) { fail Problem { at, say: "$name imports this file, itself or through another" } }
     if !(std.sys.Fs.exists(to) ?? false) { fail Problem { at, say: "there is no $name" } }
     // It is right by itself first: what is wrong with it is said of it, and not of whoever imports it.
-    let _ = f.read(all, to)?
-    let src = std.sys.Fs.read_text(to) ?? ""
+    let got = try f.read(all, to)
+    let src = match got {
+        .Ok(i_) => std.sys.Fs.read_text(to) ?? "",
+        .Err(wrong) => f.without(to, wrong, mut lean)?.src.clone(),
+    }
     w.text.push("\n")
     w.parts.push((w.text.len(), to.clone(), at))
     w.text.push(src)
     let tree = lang.parse(src)?
-    for x in bs.code.imports(lang, tree)? { f.join(all, lang, to, x.0, at, mut w)? }
+    for x in bs.code.imports(lang, tree)? { f.join(all, lang, to, x.0, at, mut w, mut lean)? }
     if dsl_of(all, lang.name) is .Some(d) { told_to(all, all[d].asks, lang, tree, to, .Some(at), mut w)? }
 }
 
@@ -394,7 +401,7 @@ fn Files.mistakes(mut f: Files, all: Vec<Dsl>, one: Source, first: Problem, lost
     while hunt.after(next) {
         let more: Option<Problem> = try {
             let made = f.typed(all, one, hunt.src, mut lean)?
-            f.half.push(Half { path: one.path.clone(), made: move made, lost: hunt.lost() })
+            f.half.push(Half { path: one.path.clone(), made: move made, lost: hunt.lost(), src: hunt.src.clone() })
             Option<Problem>.None
         } catch {
             Problem { at, say } => .Some(Problem { at, say }),

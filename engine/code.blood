@@ -127,6 +127,8 @@ struct Few { name: str, ty: u64, at: u64, of: str = "" }
 
 pub struct Code {
     lang: bs.Language
+    /// The namespace of what is written from it, once that is known.
+    space: str = ""
     tree: bs.Tree
     tys: Vec<Ty> = []
     records: Vec<Record> = []
@@ -187,12 +189,13 @@ pub struct Code {
 
 /// Those about days and times.
 const DATED: str = " now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
-pub const BUILTINS: str = " .. len count first join fixed round floor ceil min max sum group has starts trim lower upper uuid now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
+pub const BUILTINS: str = " .. len count first join fixed round floor ceil min max avg sum group has starts trim lower upper uuid now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
 const STD: str = "std"
 pub fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
 priv const BLOOD_WORDS: str = " _ all as assert break buf bundle catch const continue copy default defer dyn else ensures enum errdefer extern fail fails false fn for fork from if impl in is layer let linear loop match move mut namespace needs priv prop provide pub quote race race_ok recur region requires return scope self service shareable simd struct test trait true try type view where while with_timeout async await and or not use static unsafe package "
-priv const PRELUDE: str = " Vec Option Map Set Box Ordering Shared Mutex Atomic NotFound Out Tape Eq Ord Hash Show Default Copy Clone Discard Storable Self "
+/// Names a file in Blood has without a word: whoever means one of the app's own says whose it is.
+priv const PRELUDE: str = " Map Set Box Ordering Shared Mutex Atomic NotFound Out Tape Eq Ord Hash Show Default Copy Clone Discard Storable Self "
 
 pub fn listed(list: str, word: str) -> bool { list.contains(" $word ") }
 
@@ -685,9 +688,12 @@ pub fn Code.add_func(mut p: Code, s: bs.Span, move f: Func) fails { bs.Problem }
 }
 
 /// The name a type is given at `s`, when it may have it.
-pub fn Code.type_name(p: Code, s: bs.Span) -> str fails { bs.Problem } {
-    if listed(PRELUDE, p.tree.text(s)) { fail wrong(s.a, "`${p.tree.text(s)}` is what Blood calls one of its own: this goes by another name") }
-    p.piece_name(s)?
+pub fn Code.type_name(p: Code, s: bs.Span) -> str fails { bs.Problem } { p.piece_name(s)? }
+
+/// What a type goes by in Blood. A bare `Copy` or `Box` is one of Blood's own there, and a library has copies all the same.
+pub fn Code.blood_record(p: Code, r: u64) -> str {
+    let (name, path) = (p.records[r].name.clone(), p.records[r].path.clone())
+    if !path.is_empty() { path } else if listed(PRELUDE, name) && !p.space.is_empty() { "${p.space}.$name" } else { name }
 }
 
 /// The same of a piece, which is a function in Blood, and those may be called what most types of its own are.
@@ -1219,10 +1225,12 @@ priv fn Code.copies(mut p: Code, first: u64, count: u64, names: Vec<(str, u64, b
 /// Of a call that is one number for a group of rows: what it gives.
 priv fn Code.of_group(mut p: Code, name: str, first: u64, count: u64) -> Option<u64> {
     if name == "count" && (count == 0 || p.tree.exps[p.tree.ids[first]].ex is .Where { of, .. } && p.tree.exps[of].ex is .Gone) { return .Some(INT) }
-    if count != 1 || !listed(" sum min max ", name) { return .None }
+    if count != 1 || !listed(" sum min max avg ", name) { return .None }
     let t = p.ty[p.tree.ids[first]]
     if p.tys[p.base(t)] is .List(_) { return .None }
     if name == "sum" { return if p.base(t) == INT || p.base(t) == NUM { .Some(p.base(t)) } else { .None } }
+    // Of no numbers there is no average.
+    if name == "avg" { return if p.base(t) == INT || p.base(t) == NUM { .Some(p.intern(.Maybe(NUM))) } else { .None } }
     if !p.simple(p.base(t)) { return .None }
     // Of those for which something holds there may be none.
     .Some(if p.tree.exps[p.tree.ids[first]].ex is .Where { .. } { p.intern(.Maybe(p.base(t))) } else { t })
@@ -1234,7 +1242,15 @@ priv fn Code.some_of(mut p: Code, name: str, a: u64, scope: Vec<Local>) -> bool 
     let .Where { of, holds } = p.tree.exps[a].ex else { return false }
     let all = p.tree.exps[of].ex is .Gone
     if all && !(p.grouped && name == "count") { fail wrong(p.tree.exps[a].at.a, "`count(where …)` is of the rows in each group, after `group`. Elsewhere it says which list: `count(orders where paid)`") }
-    if !p.grouped || !listed(" sum min max count ", name) { return false }
+    if !p.grouped || !listed(" sum min max avg count ", name) { return false }
+    if !all && !(p.tree.exps[of].ex is .Name | .Field { .. } | .Where { .. } | .Each { .. }) {
+        // It is worked out only of those for which that holds, so what is asked there is there in it.
+        p.check(holds, scope)?
+        p.condition(holds)?
+        p.check(of, p.known(holds, scope))?
+        p.ty[a] = p.ty[of]
+        return true
+    }
     if !all {
         p.check_each(of, scope)?
         if p.tys[p.base(p.ty[of])] is .List(_) || name == "count" { return false }
@@ -1248,6 +1264,10 @@ priv fn Code.some_of(mut p: Code, name: str, a: u64, scope: Vec<Local>) -> bool 
 /// The type of `max(jobs.cost)` and `min(jobs.cost)`: what each has, which may be missing, as a list may have none.
 priv fn Code.most(mut p: Code, name: str, a: u64) -> u64 fails { bs.Problem } {
     let t = p.ty[a]
+    if name == "avg" {
+        if p.tys[t] is .List(of) && (p.base(of) == INT || p.base(of) == NUM) { return p.intern(.Maybe(NUM)) }
+        fail wrong(p.tree.exps[a].at.a, "`avg` is of a list of numbers, of a field of each in a list, `avg(jobs.cost)`, or of the rows in each group after `group`, and this is ${p.ty_name(t)}")
+    }
     if p.tys[t] is .List(of) && (p.base(of) == INT || p.base(of) == NUM || p.dated(of)) { return p.intern(.Maybe(p.base(of))) }
     fail wrong(p.tree.exps[a].at.a, "`$name` is of two values, `$name(a, b)`, or of a list of numbers, days or times, `$name(jobs.cost)`, and this is ${p.ty_name(t)}")
 }
@@ -1305,7 +1325,7 @@ priv fn Code.moved(p: Code, op: bs.Op, a: u64, b: u64) -> u64 fails { bs.Problem
 }
 
 /// How many values one of `BUILTINS` takes.
-pub fn takes(name: str) -> u64 { if name == "now" || name == "today" || name == "uuid" { 0 } else if name == "year" || name == "month" || name == "weekday" || name == "len" || name == "count" || name == "first" || name == "floor" || name == "ceil" || name == "hour" || name == "minute" || name == "group" || name == "trim" || name == "lower" || name == "upper" || name == "day" || name == "round" || name == "sum" || name == "month_start" || name == "month_end" { 1 } else { 2 } }
+pub fn takes(name: str) -> u64 { if name == "now" || name == "today" || name == "uuid" { 0 } else if name == "year" || name == "month" || name == "weekday" || name == "len" || name == "count" || name == "first" || name == "floor" || name == "ceil" || name == "hour" || name == "minute" || name == "group" || name == "trim" || name == "lower" || name == "upper" || name == "day" || name == "round" || name == "sum" || name == "avg" || name == "month_start" || name == "month_end" { 1 } else { 2 } }
 
 fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
     let known: Vec<str> = [x.name.clone() for x in p.funcs]
@@ -1325,7 +1345,7 @@ fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
         "random" | "token" | "new_id" | "guid" | "nanoid" | "cuid" | "new_code" | "gen_random_uuid" | "randomUUID" => "write `uuid()`, a code that nobody else has",
         "dow" | "day_of_week" | "dayOfWeek" | "week_day" => "write `weekday(day)`, 1 for a Monday to 7",
         "day_of_month" => "write `days(month_start(day), day) + 1`",
-        "avg" | "average" | "mean" => "write `sum(jobs.cost) / len(jobs)`, or `sum(cost) / count()` where rows are in groups",
+        "average" | "mean" => "write `avg(jobs.cost)`, or `avg(cost)` where rows are in groups",
         "plus_months" | "date_add" | "addMonths" | "add_years" | "add_days" => "write `day + 7d`, or `add_months(day, 3)`",
         "strip" => "write `trim(x)`",
         "concat" | "str" | "string" | "format" | "toString" => "texts are put together in one: \"{a} {b}\"",
@@ -1363,16 +1383,16 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
         for i in 0..count {
             let a = p.tree.ids[first + i]
             if count == 1 && p.some_of(name, a, scope)? { continue }
-            if name == "sum" || name == "len" || name == "count" || name == "first" || count == 1 && (name == "min" || name == "max") || name == "join" && i == 0 { p.check_each(a, scope)? } else { p.check(a, scope)? }
+            if name == "sum" || name == "len" || name == "count" || name == "first" || count == 1 && listed(" min max avg ", name) || name == "join" && i == 0 { p.check_each(a, scope)? } else { p.check(a, scope)? }
         }
         // One of the file's own has the name of this, and what it is given is nothing this could go through.
-        if count > 0 && !doing && listed(" join sum count first max min ", name) && p.func(name) is .Some(f) && p.funcs[f].effect == .Changes && p.funcs[f].params.len() == count && !(p.tys[p.ty[p.tree.ids[first]]] is .List(_)) { fail wrong(at, "`$name` changes something, so it is called with `do`: `do $name(…)`") }
+        if count > 0 && !doing && listed(" join sum count first max min avg ", name) && p.func(name) is .Some(f) && p.funcs[f].effect == .Changes && p.funcs[f].params.len() == count && !(p.tys[p.ty[p.tree.ids[first]]] is .List(_)) { fail wrong(at, "`$name` changes something, so it is called with `do`: `do $name(…)`") }
         if p.grouped && p.of_group(name, first, count) is .Some(t) {
             p.place[e] = OF_GROUP
             return t
         }
         if name == "count" && count == 0 { fail wrong(at, "`count(…)` is of a list, and of the rows in each group after `group`") }
-        if count == 1 && (name == "min" || name == "max") { return p.most(name, p.tree.ids[first])? }
+        if count == 1 && listed(" min max avg ", name) { return p.most(name, p.tree.ids[first])? }
         let wants = if name == "day" && count == 3 { 3 } else { takes(name) }
         if name == "day" && count != 1 && count != 3 { fail wrong(at, "`day` is of a time, `day(at)`, of a day that is written out, `day(\"2026-12-23\")`, or of a year, a month and a day, `day(2026, 12, 23)`") }
         if count == 1 && listed(" hours minutes seconds ", name) { fail wrong(at, "`$name(from, to)` is how long it is from one time to another, and how long is a number of them: `at + n * ${if name == "hours" { "1h" } else if name == "minutes" { "1m" } else { "1s" }}`") }
@@ -1612,7 +1632,7 @@ priv fn Code.made_of(p: Code, e: u64) -> Vec<u64> {
         .Make { first, count } => [p.tree.attrs[first + i].value for i in 0..count],
         .Call { first, count } => {
             let name = p.tree.text(p.tree.exps[e].at)
-            if listed(" sum len count first join has ", name) || count == 1 && (name == "min" || name == "max") { [] } else { [p.tree.ids[first + i] for i in 0..count] }
+            if listed(" sum len count first join has ", name) || count == 1 && listed(" min max avg ", name) { [] } else { [p.tree.ids[first + i] for i in 0..count] }
         }
         .Say { first, count } | .List { first, count } => [p.tree.ids[first + i] for i in 0..count],
         _ => [],
