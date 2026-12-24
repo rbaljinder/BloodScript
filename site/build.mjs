@@ -345,6 +345,84 @@ try {
   conduit('api/articles.model.bs', 'published', 'query published(', '}');
   conduit('api/articles.model.bs', 'listed', 'query articles(', '}');
 
+  // Spoke, all of it, in the order it is understood in. Its pictures are of the bench with the server of `test/spoke.test.mjs` behind it.
+  const SPOKE = [
+    [
+      'kept',
+      'What it keeps',
+      'Tables, and a function for each thing that is asked or done. A change is all or nothing.',
+      [['shop.model.bs', 'A query answers with a type of its own, and `...` takes over what another has.']],
+    ],
+    [
+      'decided',
+      'What it decides',
+      'Rules are read from the top, and say why. The page, the API and other rules ask them as any function.',
+      [['price.rules.bs', 'A table with a column for each question, the first line that holds, and a sum of all that do.']],
+    ],
+    [
+      'pages',
+      'What people see',
+      'Each address says who may use it, what it asks and what it shows. A form that is not right comes back as it was typed.',
+      [
+        ['who.route.bs', 'Who anybody is. Every other file of routes imports this one.'],
+        ['front.route.bs', 'The pages and forms.'],
+        ['shop.page.bs', 'Their HTML. A view takes what it draws, and has nothing else.'],
+      ],
+    ],
+    [
+      'calls',
+      'What programs ask',
+      'The bench asks these, with a key, and so may anybody’s program.',
+      [['api.route.bs', 'What is said of `/jobs/{id}` holds for each call in it.']],
+    ],
+    [
+      'alone',
+      'What happens by itself',
+      'A flow starts where something arrives, or by the clock, and takes a step for each arrow.',
+      [
+        ['after.flow.bs', 'Tried again when it fails, and set aside with the reason when it goes on failing.'],
+        ['outside.resource.bs', 'What others do for the shop, as functions with types.'],
+        ['shop.config.bs', 'What is another where it runs. Without its `secret` the app does not start.'],
+      ],
+    ],
+    [
+      'own',
+      'A language of its own',
+      'Letters were all the same flow, so the shop made up a word for them. It is held to the same types as the rest.',
+      [
+        ['letter.lang.bs', 'What a `letter` looks like, and the flow it stands for.'],
+        ['ready.letter.bs', 'One letter. Say `job.rider.nam` in it, and this line is where you hear of it.'],
+      ],
+    ],
+    [
+      'bench',
+      'The bench',
+      'A window of its own, or a canvas on a page, drawn by RaktUI. It asks the API above, and the routes there give it its types.',
+      [
+        ['bench/bench.ui.bs', 'A board whose cards are dragged, a table with a search and a chart, and a drawer for one bike.'],
+        ['bench/bench.config.bs', 'Where the shop is, and the key it gave.'],
+      ],
+    ],
+  ];
+  const spokes = SPOKE.flatMap(([, , , files]) => files.map(([name]) => name));
+  const there = ['', 'bench'].flatMap((x) =>
+    readdirSync(join(ROOT, 'examples/spoke', x))
+      .filter((y) => y.endsWith('.bs'))
+      .map((y) => join(x, y)),
+  );
+  if (there.toSorted().join() !== spokes.toSorted().join()) throw new Error(`the page of Spoke has ${spokes}, and there is ${there}`);
+  put(
+    'spoke',
+    SPOKE.flatMap(([id, title, about, files]) => [`${id}\t${title}\t${about}`, ...files.map((x) => `\t${x.join('\t')}`)]).join('\n'),
+  );
+  let long = 0;
+  for (const name of spokes) {
+    const text = read(join(ROOT, 'examples/spoke', name));
+    long += text.trimEnd().split('\n').length;
+    put(`spoke.${name.replace('/', '.')}.txt`, text);
+  }
+  put('spoke.lines', String(long));
+
   // What `bench/api.mjs` measured last, ours beside Node's.
   const took = JSON.parse(read(join(ROOT, 'bench/result.json')));
   // Rounded up, since it is what they waited at most.
@@ -391,6 +469,7 @@ try {
     ['home', 'index.html'],
     ['bloodwork', 'bloodwork.html'],
     ['sheet', 'sheet.html'],
+    ['spoke', 'spoke.html'],
   ])
     writeFileSync(join(www, file), execFileSync(join(HERE, 'gen/site'), [page], { cwd: HERE, encoding: 'utf8' }));
 } finally {

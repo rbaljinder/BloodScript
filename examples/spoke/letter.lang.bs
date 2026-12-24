@@ -1,0 +1,12 @@
+// A language of your own: `letter` writes the flow that sends it.
+language letter
+start top
+
+top letter = name:name on:expr title:expr body:{part}
+part say = what:expr
+
+write letter as flow {
+  flow $name from topic $on as id: int retry 5 after 1m
+    -> require job = job(id)
+    -> do mail(job.rider.email, $title, join([$each say in body with ", " { $what }], "\n"))
+}

@@ -17,12 +17,11 @@ view Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: 
       a href="#files" { "Languages" }
       a href="#app" { "An API" }
       a href="#screens" { "Screens" }
-      a href="#told" { "Settings" }
       a href="#decide" { "Decisions" }
       a href="#slips" { "Mistakes" }
       a href="#own" { "Your own" }
-      a href="#inside" { "Inside" }
       a href="#stands" { "Status" }
+      a class="other" href="spoke.html" { "A whole app" }
       a class="other" href="sheet.html" { "On a page" }
       a class="other" href="bloodwork.html" { "Bloodwork" }
     }
@@ -31,7 +30,7 @@ view Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: 
         h1 { "Small typed languages that compile to Blood" }
         p { "Say what a page shows, how a decision is made, what is kept and what happens next, each in a language made for it. They share one set of types, and they build into one native program with the rest of your Blood." }
         p class="also" { "When those words run out, write your own." }
-        p { a class="go" href="#files" { "Read four files" } }
+        p { a class="go" href="#files" { "Read four files" }  " or "  a href="spoke.html" { "one app in every language" } }
       }
       Bag
     }

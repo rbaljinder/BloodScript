@@ -34,6 +34,7 @@ fn whole(all: Vec<bs.code.Brought>) -> Vec<(str, bs.Problem)> {
             if x.kind == "page" { w.pages(x) }
             if x.kind == "web" { w.goes(x) }
         }
+        w.typed()
     }
     w.queues()
     w.out.clone()
@@ -413,6 +414,81 @@ fn Whole.back(mut w: Whole, x: bs.code.Brought, name: str, to: str, deep: u64) {
         let s = Sent { by, to: to.clone(), asks: [], at: v.c.tree.nodes[n].word.a }
         if v.attr(n, "method").is_none() && w.unsent(of, f, s) { continue }
         if w.answers(of, s) is .Some(r) { w.along(of, r, s, f, f.sure) }
+    }
+}
+
+// ── What was typed ──────────────────────────────────────────────────────────
+
+/// A component that is shown again with what was typed, and everything that is asked by whoever shows it.
+struct Again { x: bs.code.Brought, view: str, asks: Vec<str>, sure: bool = true }
+
+/// Holds what a page says was typed, `typed.name`, and what is wrong with it, to what is asked by the routes that show it. A page may
+/// have the forms of several, so it is all of theirs that is meant, which only the app knows.
+fn Whole.typed(mut w: Whole) {
+    let all: Vec<Again> = []
+    for x in w.files {
+        if x.kind != "web" { continue }
+        let v = View { c: x.code.clone() }
+        for n in v.c.tree.top {
+            if v.c.word(n) != "route" { continue }
+            let asks: Vec<str> = []
+            let sure = true
+            for s in v.under(n) {
+                if v.c.word(s) != "from" { continue }
+                if v.c.slot(s, 2) is .Params { first, count } { for k in 0..count { asks.push(v.c.tree.text(v.c.tree.params[first + k].name)) } } else { sure = false }
+            }
+            for s in v.under(n) {
+                if v.c.word(s) != "wrong" { continue }
+                for a in v.under(s) {
+                    if v.c.word(a) != "answer" { continue }
+                    let .Name(page) = v.c.slot(a, 0) else { continue }
+                    let .Some((of, _)) = w.view_of(x, v.c.tree.text(page)) else { continue }
+                    let i = all.find_index({ y => y.view == v.c.tree.text(page) && y.x.file == of.file }) ?? all.len()
+                    if i == all.len() { all.push(Again { x: of.clone(), view: v.c.tree.text(page), asks: [] }) }
+                    for y in asks { if !all[i].asks.contains(y) { all[i].asks.push(y.clone()) } }
+                    if !sure { all[i].sure = false }
+                }
+            }
+        }
+    }
+    for a in all {
+        if !a.sure { continue }
+        for part in ["typed", "wrong"] { w.unasked(a.x, a.view, part, a, 0) }
+    }
+}
+
+/// Where a component is: the file, and its place among what that has.
+fn Whole.view_of(w: Whole, x: bs.code.Brought, name: str) -> Option<(bs.code.Brought, u64)> {
+    let .Some(i) = x.code.piece(ANSWERS, name) else { return .None }
+    let one = x.code.pieces[i].clone()
+    let of = if one.module.is_empty() { x.clone() } else if w.files.find({ y => y.name == one.module && y.kind == "page" }) is .Some(y) { y.clone() } else { return .None }
+    let .Some(k) = of.code.piece(ANSWERS, name) else { return .None }
+    .Some((of, k))
+}
+
+/// What a component says of `part`, which it may hand on by another name, that nobody asks for.
+fn Whole.unasked(mut w: Whole, x: bs.code.Brought, name: str, part: str, a: Again, deep: u64) {
+    if deep > 8 { return }
+    let .Some((of, i)) = w.view_of(x, name) else { return }
+    let c = of.code.clone()
+    let node = c.pieces[i].node
+    let (from, to) = (c.tree.nodes[node].word.a, c.tree.nodes[node].end)
+    for e in 0..c.tree.exps.len() {
+        let at = c.tree.exps[e].at
+        if at.a < from || at.a > to { continue }
+        let .Field { of: whose, name: said } = c.tree.exps[e].ex else { continue }
+        if !(c.tree.exps[whose].ex is .Name) || c.path(whose) != part { continue }
+        let word = c.tree.text(said)
+        if !a.asks.contains(word) { w.wrong(of, said.a, "nothing asks for `$word` where `${a.view}` is shown, so there is never a `$part.$word`${bs.near(word, a.asks)}") }
+    }
+    for n in 0..c.tree.nodes.len() {
+        let s = c.tree.nodes[n].word
+        if s.a < from || s.a > to || c.word(n) != "_" || !bs.code.big(c.tree.text(s)) { continue }
+        let .Attrs { first, count } = c.slot(n, 0) else { continue }
+        for k in 0..count {
+            let g = c.tree.attrs[first + k]
+            if c.tree.exps[g.value].ex is .Name && c.path(g.value) == part { w.unasked(of, c.tree.text(s), c.tree.text(g.name), a, deep + 1) }
+        }
     }
 }
 

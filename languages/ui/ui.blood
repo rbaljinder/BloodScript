@@ -256,6 +256,8 @@ struct Ui {
     c: bs.code.Code
     seen: Vec<Seen> = []
     loops: Vec<Loop> = []
+    /// Each `let` around what is drawn now: where it is, and what it is.
+    lets: Vec<(str, str)> = []
     /// Where something is that goes by the name of what is in the state, which is not seen beside it.
     over: Vec<str> = []
     mine: Vec<Mine> = []

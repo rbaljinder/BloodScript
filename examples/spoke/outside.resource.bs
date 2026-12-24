@@ -1,0 +1,18 @@
+// What somebody else has or does, as if it were ours.
+import "shop.model.bs"
+import "shop.config.bs"
+
+source sender at config.mail_url key config.mail_key
+source maker at "https://bikes.example/v2"
+
+type Recall { model: text  why: text }
+
+resource letters {
+  do mail(to: text, title: text, say: text) from sender.post "/letters"
+}
+resource bench {
+  read recalls(model: text) -> [Recall]     from maker.get "/recalls" cache 1h
+}
+resource stock of Part {
+  read parts_like(like: text?) -> [Part]    from parts(like)
+}

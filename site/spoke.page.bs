@@ -1,0 +1,37 @@
+import "logo.page.bs"
+import "parts.page.bs"
+import "sheet.page.bs"
+
+// A part of the app: what it does, and its files.
+type Part { id: text  title: text  about: [Piece]  files: [Sheet] }
+
+view SpokePage(parts: [Part], lines: text) {
+  header class="hero" {
+    nav aria-label="On this page" {
+      a class="mark" href="index.html" { ScriptName }
+      a href="#kept" { "Data" }
+      a href="#pages" { "Pages" }
+      a href="#calls" { "API" }
+      a href="#own" { "Its own words" }
+      a href="#bench" { "The bench" }
+      a class="other" href="sheet.html" { "The sheet" }
+    }
+    div class="short" id="top" {
+      h1 { "One app, in every language" }
+      p { "Spoke is a bike workshop. Somebody books a repair on a page and is told by a letter, the bench has a window of its own, and the price says why. All of it is {lines} lines, and all of it is here. Our tests run it, from booked to collected." }
+    }
+  }
+  main {
+    each p, at in parts by p.id {
+      section id=p.id class=(at % 2 == 0 ? "sheet" : "sheet inside") {
+        div class="lead" { h2 { = p.title }  p { Said said=p.about } }
+        if p.id == "bench" { img class="shot" src="spoke.png" width=2688 height=1792 alt="The bench: how many bikes are waiting, on the stand, ready and collected, and a board with a card for each, which are dragged from one to the next" }
+        ol class="steps" { each f in p.files by f.name {
+          li { h3 { code { = f.name } }  p { Said said=f.about }  Code lines=f.lines label=f.name }
+        } }
+        if p.id == "bench" { img class="shot after" src="spoke-bike.png" width=2688 height=1792 loading="lazy" alt="A bike that was pressed on the board, in a drawer: whose it is, when it is due, the parts it had, and a form to add one more and call it ready" }
+      }
+    }
+  }
+  Foot { "This page is " code { "spoke.page.bs" } ", and what is on it is read from " code { "examples/spoke" } " when it is built." }
+}

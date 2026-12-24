@@ -208,7 +208,7 @@ fn Ui.write_view(mut u: Ui, one: Seen, node: u64, params: Vec<bs.code.Field>, ar
 /// Draws these one after another. `over` is where a dialog may stand: in the app itself, or in a page of it.
 fn Ui.draw_all(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code.Local>, pad: str, over: bool) fails { bs.Problem } {
     let scope = around.clone()
-    let (seen, pieces) = (u.seen.len(), u.c.pieces.len())
+    let (seen, pieces, lets) = (u.seen.len(), u.c.pieces.len(), u.lets.len())
     for i in 0..count {
         let n = u.c.tree.ids[first + i]
         let w = u.c.word(n)
@@ -221,6 +221,7 @@ fn Ui.draw_all(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.c
             u.c.check(e, scope)?
             out.push("${u.c.mark(word.a)}${pad}let ${u.c.local(name)}: ${u.c.blood_ty(u.c.ty[e])} = ${u.c.value(e, .Kept)}\n")
             scope.push(bs.code.Local { name: name.clone(), ty: u.c.ty[e], place: u.c.local(name) })
+            u.lets.push((u.c.local(name), u.c.value(e, .Kept)))
         } else if w == "state" {
             let cells = u.cells(n, scope, scope)?
             if u.stays(n, u.c.tree.ids[first + count - 1], cells, scope)? {
@@ -246,6 +247,7 @@ fn Ui.draw_all(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.c
     }
     while u.seen.len() > seen { let _ = (try u.seen.pop()).ok() }
     while u.c.pieces.len() > pieces { let _ = (try u.c.pieces.pop()).ok() }
+    while u.lets.len() > lets { let _ = (try u.lets.pop()).ok() }
 }
 
 /// Whether what a view keeps for itself is kept with the state of the app. A table and a board are about that alone, and
@@ -272,6 +274,20 @@ fn Ui.once(u: Ui, n: u64) -> bool {
         return drawn.len() < 2 && drawn.all({ k => u.once(k) })
     }
     true
+}
+
+/// Whether what stands at `n` is drawn for each of a list.
+fn Ui.repeated(u: Ui, n: u64, deep: u64 = 0) -> bool {
+    if deep > 8 { return false }
+    let t = u.c.tree
+    for i in 0..t.nodes.len() {
+        if !(t.nodes[i].word.a < t.nodes[n].word.a && t.nodes[i].end >= t.nodes[n].end) { continue }
+        if u.c.word(i) == "each" { return true }
+        if u.c.word(i) != VIEW { continue }
+        let .Name(s) = u.c.slot(i, 0) else { continue }
+        for k in 0..t.nodes.len() { if u.c.word(k) != VIEW && t.text(t.nodes[k].word) == t.text(s) && u.repeated(k, deep + 1) { return true } }
+    }
+    false
 }
 
 /// Whether this is something in the state itself, and no item or field of it.

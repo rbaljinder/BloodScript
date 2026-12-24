@@ -43,6 +43,7 @@ view Ask(typed: fields, wrong: fields) {
     button { "Send" }
   }
 }
+view Told(why: fields) { strong { = why.begin } }
 `,
   'after.flow.bs': `type Asked { name: text  phone: text }
 flow asked from queue "asked" as it: Asked -> log it.name
@@ -80,6 +81,19 @@ for (const [file, from, to, ...want] of [
   ['site.page.bs', 'name="phone"', 'name="fone"', 'site.page.bs:14:17: `/ask` asks for no `fone`; did you mean phone?'],
   ['site.page.bs', /\n.*name="phone".*/, '', 'site.page.bs:12:30: `/ask` asks for `phone` too, and nothing here sends it'],
   ['site.page.bs', 'action="/ask"', 'action="/jobs/7"', 'site.page.bs:12:30: nothing takes a `post` at `/jobs/7`, only a `get`'],
+  // What a page draws of what was typed is asked for by whoever shows it, by whatever name it is handed on.
+  [
+    'site.page.bs',
+    '    textarea name="note"',
+    '    textarea name="note" { = typed.nte }',
+    'front.route.bs:7:61: `Ask` draws `typed.nte`, and that is not asked here; did you mean note?',
+  ],
+  [
+    'site.page.bs',
+    '    textarea name="note"',
+    '    Told why=wrong  textarea name="note"',
+    'site.page.bs:19:41: nothing asks for `begin` where `Ask` is shown, so there is never a `why.begin`',
+  ],
   // A button may send the form to an address of its own.
   [
     'site.page.bs',

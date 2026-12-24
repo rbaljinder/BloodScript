@@ -117,6 +117,11 @@ view Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
 The struct needs nothing added for it. What is said of it is held to what it is: a field it does not have, or has as something
 else, is an error at your line. A function that reaches a database or a file, and so may fail, says `fails` at the end.
 
+### One in every language
+
+[`examples/spoke`](examples/spoke) is a bike workshop, small enough to read in one go: what it keeps, its prices with their reasons, pages, an API, flows, the letters of somebody else, a
+language of its own in twelve lines, and a window for the bench. `test/spoke.test.mjs` takes a bike through all of it, from booked to collected.
+
 ### A large one
 
 [`examples/conduit`](examples/conduit) is Conduit, the app that [RealWorld](https://github.com/realworld-apps/realworld) has people build to compare frameworks: articles, tags,
@@ -823,7 +828,7 @@ form "/" "Write to us" (name: text, order: int, message: text, phone: text?) pub
 
 The page is given `typed` and `wrong` beside what the line gives it: `typed.name` is what was typed and `wrong.name` what is wrong with it, if
 anything. It takes them as `fields`, `view ContactForm(action: text, typed: fields, wrong: fields)`: whatever name is asked of one is there, as a
-`text?`, and one that no form of the page asks for is a mistake. All checks that stand
+`text?`, and one that no form of the page asks for is a mistake, in whatever view of it that is drawn. All checks that stand
 together are tried, those of one field until one fails, and after `check phone: phone else "…"` the phone is there.
 One that asks a set of `rules` may leave the words to them: `check on: may_book(on, me.staff)` tells the `because` of the rule that said no.
 A change that says whether it did anything is a check too, and one that fails after something was done undoes that:
@@ -1053,6 +1058,9 @@ board "Jobs by stage" each j in jobs by j.id lane j.stage {
   open { opened = j }
 }
 ```
+
+A table goes through any list that the state or a `load` leads to: `each p in opened.parts where it.left > 0`, or a `let` before it. What is `editable`, and what a step changes in a row, has to be in
+the `state` itself, as everything on a board does. Each remembers how it was sorted and what was ticked, so it stands in one place, and in no `each`.
 
 A press on a card opens it where the cards stay in their lanes, as those of a `load` do. Where they are dragged, RaktUI takes every press for a drag that went nowhere, and
 only Enter opens one, until [its issue 9](https://github.com/rbaljinder/RaktUI/issues/9) is mended.

@@ -1,0 +1,31 @@
+// For the screens at the bench, and for other programs.
+import "who.route.bs"
+import "shop.model.bs"
+import "outside.resource.bs"
+
+keys "/keys" auth
+
+api "" extends ours allow mechanic || owner {
+  get "/jobs" (state: State?) -> jobs(state)
+  serve stock at "/parts"
+  post "/parts" (name: text, price: int, count: int) {
+    check count: count > 0 else "One, or more."
+    check name: do stock_up(name, price, count) else "Somebody was before you."
+  }
+  post "/people" (email: text, role: Person.role) allow owner {
+    check email: do hire(email, role) else "Nobody has joined with that address."
+  }
+
+  api "/jobs/{id: int}" require it = job(id) {
+    get  "" -> it
+    get  "/recalls" -> recalls(it.bike)
+    post "/move" (to: State) {
+      check to: do move(it.id, to) else "It is {it.state} already."
+    }
+    post "/finish" (wants: [Want]) {
+      limit 60 per 1h by me.id on wants
+      check wants: do finish(it.id, wants) else "There are too few parts left for that."
+      reply job(id) also as done { to topic "ready" with id }
+    }
+  }
+}

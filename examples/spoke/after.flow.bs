@@ -1,0 +1,26 @@
+// What happens by itself: it starts where something arrives, or by the clock.
+import "shop.model.bs"
+import "shop.config.bs"
+import "outside.resource.bs"
+
+type Booked { id: int  code: text }
+
+flow confirm from queue "booked" as it: Booked retry 5 after 1m
+  -> once by it.code for 30d
+  -> require job = job(it.id)
+  -> do write_to(job, "We expect it on {format(job.due, "dddd D MMMM")}.")
+  catch why -> to files "look-at-these" with "{it.id}: {why}"
+
+flow remind every day at 7:30
+  -> let tomorrow = jobs("waiting") where it.due == today() + 1d
+  -> each job in tomorrow where contains(it.rider.email, "@") { do write_to(job, "See you tomorrow.") }
+
+flow tally from topic "collected" as id: int -> batch 100 or 1d as ids -> to files "days" with ids
+flow report every month at 6:00
+  -> let last = add_months(month_start(today()), -1)
+  -> if config.log == "loud" { log "The month of {last}" }
+  -> to files "months" with months(year(last))
+
+// One that takes something is a step of others.
+flow write_to(job: Full, say: text)
+  -> do mail(job.rider.email, "Your {job.bike}", "{say} {config.site}/jobs/{job.code}")

@@ -1,0 +1,58 @@
+// The screens at the bench, over RaktUI: a window of its own, or a canvas on a page.
+import "bench.config.bs"
+
+source shop at config.api_url of "../api.route.bs" key config.api_key {
+  read jobs   from get "/jobs"
+  read stock  from get "/parts"
+  do   move   from post "/jobs/{id}/move"
+  do   finish from post "/jobs/{id}/finish"
+}
+state { looking: text = ""  opened: Full?  part: int?  many: int = 1  night: bool = false }
+theme look="lumen" palette="teal" dark=night
+
+load jobs = jobs()
+load stock = stock()
+
+app "Spoke" about="The bench" width=1200 height=800 {
+  page board "Board" icon=wrench count="{count(jobs where it.state == "waiting")}" {
+    kpi_strip { each s in State { item s "{count(jobs where it.state == s)}" } }
+    board "Jobs" each j in jobs by j.id lane j.state {
+      card j.bike code="{format(j.due, "ddd D MMM")}" said=j.rider.name
+      lane ready tone=good
+      open { opened = j }
+      moved { do move(j.id, j.state) }
+    }
+  }
+  page parts "Parts" icon=package {
+    input "Search" looking leading=magnifying_glass clearable framed
+    loaded stock {
+      table "Parts" each p in stock where contains(lower(it.name), lower(looking)) by p.id {
+        column "Part" = p.name sortable
+        column "Left" = p.left sortable badge tone=(p.left > 3 ? good : critical)
+      } else "No such part"
+      bar_chart "On the shelf" each p in stock at p.name height=160 { series "Left" = p.left }
+    }
+  } actions { switch_row "Dark" night }
+
+  drawer "{opened.bike}" opened {
+    Fact title="Whose" { text opened.rider.name }
+    Fact title="By" { text "{format(opened.due, "dddd D MMMM")}" }
+    table "Used" each l in opened.used by l.part.name {
+      column "Part" = l.part.name
+      column "Count" = l.count
+    } else "Nothing yet"
+    field "One more part" { select "Part" part framed { each p in stock where it.left > 0 { item "{p.name} ({p.left} left)" p.id } } }
+    field "How many" { number_input "How many" many min=1 max=10 framed }
+  } footer {
+    button "Ready" primary icon=check disabled=(!part || sending) {
+      if part {
+        do finish(opened.id, [Want { part  count = many }]) as it {
+          toast "Ready" good said=it.bike
+          opened = none
+          load jobs
+        }
+      }
+    }
+  }
+}
+view Fact(title: text) { row { text title muted  space  slot } }

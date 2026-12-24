@@ -149,12 +149,14 @@ fn Ui.over(mut u: Ui, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
 // ── What goes through a list in the state ───────────────────────────────────
 
 /// A list a table, a board or a chart has a row, a card or a point of.
-struct Rows { item: str, place: str, ty: str, list: str, key: str, key_ty: str, scope: Vec<bs.code.Local>, when: str }
+/// `made` when it is worked out, or is a copy of what is there: then its items are looked at, and nothing in them is changed.
+struct Rows { item: str, place: str, ty: str, list: str, key: str, key_ty: str, scope: Vec<bs.code.Local>, when: str, made: bool = false, needs: Vec<(str, str)> = [] }
 
 /// Reads `each j in jobs where … by j.id`. `i` is where the name stands; `by` says whether each is told from another.
 fn Ui.rows(mut u: Ui, n: u64, i: u64, scope: Vec<bs.code.Local>, by: bool) -> Rows fails { bs.Problem } {
     let w = u.c.word(n)
     let .Name(s) = u.c.slot(n, i) else { fail bs.code.wrong(0, "") }
+    if by && u.repeated(n) { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "a `$w` remembers what is done in it, so it stands in one place, and an `each` would draw it for each: have the `each` draw an `item_list`, or show the `$w` of the one that is chosen") }
     let name = u.c.tree.text(s)
     let list = u.c.exp_slot(n, i + 1)
     u.c.check(list, scope)?
@@ -162,7 +164,7 @@ fn Ui.rows(mut u: Ui, n: u64, i: u64, scope: Vec<bs.code.Local>, by: bool) -> Ro
     let .List(of) = u.c.tys[u.c.ty[list]] else { fail bs.code.wrong(at.a, "a `$w` goes through a list, and this is ${u.c.ty_name(u.c.ty[list])}") }
     u.free(name, s.a, scope)?
     let kept = if u.c.tree.exps[list].ex is .Name | .Field { .. } { u.kept(u.c.tree.text(at), u.in_step(scope)) } else { Option<(str, u64)>.None }
-    if by && kept.is_none() { fail bs.code.wrong(at.a, "a `$w` is about a list in the `state`, so that it can change it: `each $name in jobs where …`") }
+    if w == "board" && kept.is_none() { fail bs.code.wrong(at.a, "a `board` is about a list in the `state`, or a `load`, so that a card can be moved: `each $name in jobs by $name.id`") }
     let place = u.c.local(name)
     let inner = scope.clone()
     inner.push(bs.code.Local { name: name.clone(), ty: of, place: place.clone() })
@@ -179,19 +181,51 @@ fn Ui.rows(mut u: Ui, n: u64, i: u64, scope: Vec<bs.code.Local>, by: bool) -> Ro
         key = u.c.value(k, .Lent)
         key_ty = u.c.blood_ty(u.c.ty[k])
     }
-    Rows { item: name, place, ty: u.c.blood_ty(of), list: if kept is .Some(x) { x.0 } else { u.c.value(list, .Lent) }, key, key_ty, scope: inner, when: test_ }
+    let from = if kept is .Some(x) { x.0 } else { u.c.value(list, .Lent) }
+    // A chart is drawn where it stands. What a table has is asked for as well when somebody has pressed on it.
+    let needs: Vec<(str, str)> = if by { u.needs("$from $test_", scope, n)? } else { [] }
+    Rows { item: name, place, ty: u.c.blood_ty(of), list: from, key, key_ty, scope: inner, when: test_, made: by && kept.is_none(), needs }
+}
+
+/// What has to be there for `said`, which is worked out where only the state is: what a condition has shown to be there, and
+/// each `let`, the outermost first. Of each, how it begins and how it ends.
+fn Ui.needs(u: Ui, said: str, scope: Vec<bs.code.Local>, n: u64) -> Vec<(str, str)> fails { bs.Problem } {
+    let need = said.clone()
+    let out: Vec<(str, str)> = []
+    let done: Vec<str> = []
+    // One may need another that stands before it.
+    for i in 0..scope.len() {
+        let l = scope[scope.len() - 1 - i]
+        if l.place.starts_with("s.") || done.contains(l.place) || !names(need, l.place) { continue }
+        done.push(l.place.clone())
+        if u.lets.find({ x => x.0 == l.place }) is .Some(x) {
+            out.push(("let ${x.0}: ${u.c.blood_ty(l.ty)} = ${x.1}", ""))
+            need = "$need ${x.1}"
+        } else if u.c.bound.find_index({ x => !x.is_empty() && x == l.place }) is .Some(e) {
+            out.push(("if ${u.c.place[e]} is .Some(${l.place}) {", "}"))
+            need = "$need ${u.c.place[e]}"
+        } else {
+            fail bs.code.wrong(u.c.tree.nodes[n].word.a, "a `${u.c.word(n)}` is about the `state` and what is loaded, and `${l.name}` is neither: it is drawn in one place, and what it goes through has to be found from there")
+        }
+    }
+    out
 }
 
 /// A function with the items it is about, in a table or on a board.
 fn Ui.all(mut u: Ui, n: u64, r: Rows) {
-    let push = "out.push(${r.place}.clone())"
-    u.fns.push("\nfn all${n}_(s: State) -> Vec<${r.ty}> {\n    let out: Vec<${r.ty}> = []\n    for ${r.place} in ${r.list} { ${if r.when.is_empty() { push } else { "if ${r.when} { $push }" }} }\n    out\n}\n")
+    let push = "rows_.push(${r.place}.clone())"
+    let (opens, ends) = ("", "")
+    for x in r.needs {
+        opens = "    ${x.0}\n$opens"
+        if !x.1.is_empty() { ends.push(" ${x.1}") }
+    }
+    u.fns.push("\nfn all${n}_(s: State) -> Vec<${r.ty}> {\n    let rows_: Vec<${r.ty}> = []\n$opens    for ${r.place} in ${r.list} { ${if r.when.is_empty() { push } else { "if ${r.when} { $push }" }} }$ends\n    rows_\n}\n")
 }
 
-/// While what is about one item is written: a step finds it again by its key.
-fn Ui.entered(mut u: Ui, n: u64, r: Rows) { u.loops.push(Loop { at: "at${n}_", list: r.list.clone(), key: r.key.clone(), item: r.place.clone(), ty: r.key_ty.clone() }) }
+/// While what is about one item is written: a step finds it again by its key, and is handed what is only `made`.
+fn Ui.entered(mut u: Ui, n: u64, r: Rows) { if !r.made { u.loops.push(Loop { at: "at${n}_", list: r.list.clone(), key: r.key.clone(), item: r.place.clone(), ty: r.key_ty.clone() }) } }
 
-fn Ui.left(mut u: Ui) { let _ = (try u.loops.pop()).ok() }
+fn Ui.left(mut u: Ui, r: Rows) { if !r.made { let _ = (try u.loops.pop()).ok() } }
 
 /// A field of the item, which a cell or a card may change.
 fn Ui.field_of(u: Ui, e: u64, r: Rows) -> Option<str> {
@@ -207,8 +241,8 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
     let r = u.rows(n, 1, around, true)?
     let got = u.taken("table", u.marks(n, 5), [x.clone() for x in rooms("TableSpec", "spec") if !bs.code.listed(" label pressable acts expandable tools grouped ", x.name())], around)?
     got.push(("spec.label", title))
-    let from = u.fns.len()
     u.all(n, r)
+    let from = u.fns.len()
     u.entered(n, r)
     let .Nodes { first, count } = u.c.slot(n, 6) else { return }
     let (columns, cells, values, owns, edits, bulks, bulk_msgs) = ("", "", "", "", "", "", "")
@@ -251,7 +285,7 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
                 if u.c.slot(m, 3) is .Nodes { first: a, count: b } { owns.push("                $many => {\n${u.inline(a, b, r.scope, "                    ")?}                }\n") }
                 if said_of(col, "it.editable").is_some() {
                     if maybe { fail bs.code.wrong(where_, "what is typed in a table is a text or a number that is always there, and this is ${u.c.ty_name(u.c.ty[asked])}") }
-                    let .Some(place) = u.field_of(e, r) else { fail bs.code.wrong(where_, "what can be edited is a field of `${r.item}`, as `${r.item}.name`, and this is worked out") }
+                    let .Some(place) = u.field_of(e, r) else { fail bs.code.wrong(where_, if r.made { "what can be edited is in a list of the `state`, and `${r.item}` is of one that is worked out, or part of something else" } else { "what can be edited is a field of `${r.item}`, as `${r.item}.name`, and this is worked out" }) }
                     if !number && (!u.c.is_text(ty) || u.c.few_of(ty).is_some()) { fail bs.code.wrong(where_, "what is typed in a table is a text or a number, and this is ${u.c.ty_name(ty)}") }
                     edits.push("                        $many => { ${if number { "if bs.ui.number(said) is .Some(n_) { $place = ${if ty == bs.code.INT { "bs.ui.whole(n_)" } else { "n_" }} }" } else { "$place = said.clone()" }} }\n")
                 }
@@ -280,14 +314,14 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
             }
             "tools" => if u.c.slot(m, 0) is .Nodes { first: a, count: b } {
                 once(tools, "tools", where_)?
-                u.left()
+                u.left(r)
                 tools = u.inline(a, b, around, "            ")?
                 u.entered(n, r)
             }
             _ => {}
         }
     }
-    u.left()
+    u.left(r)
     if u.c.slot(n, 7) is .Exp(e) {
         let said = u.taken("else", u.marks(n, 8), [x.clone() for x in rooms("EmptyStateSpec", "it") if x.name() != "title"], around)?
         said.push(("it.title", u.owned(e, around)?))
@@ -353,8 +387,8 @@ fn Ui.board(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
     let r = u.rows(n, 1, around, true)?
     let got = u.taken("board", u.marks(n, 6), [x.clone() for x in rooms("BoardSpec", "spec") if !bs.code.listed(" label pressable creates renames chosen ", x.name())], around)?
     got.push(("spec.label", title))
-    let from = u.fns.len()
     u.all(n, r)
+    let from = u.fns.len()
     u.entered(n, r)
     let lane = u.c.exp_slot(n, 5)
     u.c.check(lane, r.scope)?
@@ -386,7 +420,7 @@ fn Ui.board(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
             }
         }
     }
-    u.left()
+    u.left(r)
     // What came from a server is that server's: with nothing to send there, a card stays in the lane it has it in.
     let list = u.c.tree.text(u.c.tree.exps[u.c.exp_slot(n, 2)].at)
     let stays = moved.is_empty() && u.loads.any({ l => l.name == list })

@@ -1,0 +1,25 @@
+// Tables of what no list in the state is by itself: some of one, and the parts of whatever is opened.
+type Part { id: int  name: text  left: int }
+type Job { id: int  bike: text  rate: int  parts: [Part] }
+state {
+  jobs: [Job] = [
+    Job { id = 1  bike = "Red"  rate = 0  parts = [Part { id = 1  name = "Chain"  left = 3 }, Part { id = 2  name = "Bell"  left = 1 }] },
+    Job { id = 2  bike = "Green"  rate = 0  parts = [] },
+  ]
+  opened: Job? = Job { id = 9  bike = "Blue"  rate = 3  parts = [Part { id = 7  name = "Pump"  left = 5 }, Part { id = 8  name = "Lamp"  left = 2 }] }
+  chosen: Part?
+}
+app "Parts" {
+  let busy = jobs where count(it.parts) > 1
+  table "Jobs" each j in busy by j.id { column "Bike" = j.bike  open { opened = j } } else "None"
+  if opened {
+    let low = opened.parts where it.left < 9
+    table "Its parts" each p in low where it.left > opened.rate || opened.id != 9 by p.id choose {
+      column "Name" = p.name
+      column "Left" = p.left badge
+      open { chosen = p }
+      bulk "Take" { chosen = p }
+    }
+  }
+  text "Chosen {chosen?.name ?? "none"}"
+}

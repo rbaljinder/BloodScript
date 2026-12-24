@@ -1,0 +1,9 @@
+gen/
+*.db*
+texts/
+orders/
+invoices/
+reports/
+deliveries/
+payments/
+look-at-these/

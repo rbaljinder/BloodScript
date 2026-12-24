@@ -1,0 +1,58 @@
+// Plain HTML from the server.
+import "shop.model.bs"
+import "price.rules.bs"
+
+view Sheet(title: text) { main { h1 { = title }  slot } }
+
+view Front(me: Person?) {
+  Sheet title="Bikes mended while you wait" {
+    if me { a href="/mine" { "Hello {me.name}" } } else { a href="/join" { "Join us" } }
+  }
+}
+view Mine(me: Person, jobs: [Full]) {
+  let open = jobs where it.state != "collected"
+  Sheet title="{me.name}, {count(open)} with us" {
+    each job, at in open by job.id {
+      article class=(job.state == "ready" ? "good" : "plain") {
+        h2 { "{at + 1}. "  a href="/jobs/{job.code}" { = job.bike } }
+        p { = say(job.state) }
+      }
+    } else { p { "Nothing here. "  a href="/book" { "Bring a bike" } } }
+  }
+}
+view One(job: Full, cost: int, because: text) {
+  Sheet title=job.bike {
+    ul { each line in job.used { li { "{line.count} × {line.part.name}, {euros(line.part.price)}" } } }
+    p { strong { = euros(cost) }  " {because}" }
+  }
+}
+view Year(year: int, months: [Month]) {
+  Sheet title="{year}" {
+    table { tbody { each m in months by m.month { tr { td { = format(m.month, "MMMM") }  td { = m.jobs }  td { = m.done } } } } }
+  }
+}
+view Join(typed: fields, wrong: fields) {
+  form method="post" action="/join" {
+    Field name="email" label="E-mail" value=typed.email wrong=wrong.email
+    Field name="name" label="Name" value=typed.name wrong=wrong.name
+    Field name="password" label="Password" type="password" wrong=wrong.password
+    button { "Join" }
+  }
+}
+view Book(today: date, typed: fields, wrong: fields) {
+  form method="post" action="/book" {
+    Field name="bike" label="Which bike" value=typed.bike wrong=wrong.bike
+    label { "What kind"  select name="kind" { each k in Kind { option value=k selected=(typed.kind == k) { = k } } } }
+    Field name="due" label="Which day" type="date" value=(typed.due ?? "{today + 1d}") wrong=wrong.due
+    button { "Book" }
+  }
+}
+view Field(name: text, label: text, type: text = "text", value: text?, wrong: text?) {
+  label { = label  input name=name type=type value=value required=true  if wrong { strong { = wrong } } }
+}
+fn say(state: State) -> text = when state {
+  "waiting"      -> "Waiting for a stand"
+  "on the stand" -> "Being mended"
+  "ready"        -> "Ready: come and get it"
+  "collected"    -> "Yours again"
+}

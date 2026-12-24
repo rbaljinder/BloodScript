@@ -1,0 +1,19 @@
+:root { color-scheme: light dark; --ink: light-dark(#14211f, #e8efed); --soft: light-dark(#5b6b68, #9fb0ac); --line: light-dark(#d5dedc, #33413e); --mark: light-dark(#0b6e66, #6fd3c8); --bad: light-dark(#a3271f, #ff8f80); }
+body { margin: 0; font: 1.0625rem/1.55 system-ui, sans-serif; color: var(--ink); background: light-dark(#f7faf9, #121a18); }
+main, form { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem; }
+h1 { font-size: 2rem; line-height: 1.15; margin: 1rem 0; text-wrap: balance; }
+h2 { font-size: 1.125rem; margin: 0; }
+a { color: var(--mark); }
+article { padding: .9rem 0; border-top: 1px solid var(--line); }
+article p { margin: .15rem 0 0; color: var(--soft); }
+article.good p { color: var(--mark); font-weight: 600; }
+ul { list-style: none; padding: 0; }
+li { padding: .4rem 0; border-top: 1px solid var(--line); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+td { padding: .5rem 0; border-top: 1px solid var(--line); }
+form { display: grid; gap: 1rem; }
+label { display: grid; gap: .3rem; font-weight: 600; }
+label strong { color: var(--bad); font-weight: 500; }
+input, select, button { font: inherit; color: inherit; min-height: 2.75rem; box-sizing: border-box; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: .4rem; background: light-dark(#fff, #1b2523); }
+button { justify-self: start; background: var(--mark); border-color: var(--mark); color: light-dark(#fff, #0c1412); font-weight: 600; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }

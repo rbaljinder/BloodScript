@@ -36,6 +36,7 @@ nav .mark { margin-right: auto; padding-block: 0; align-self: center }
 .open p { font-size: clamp(18px, 1.6vw, 21px); max-width: 34em }
 .open .also { font-weight: 700 }
 .go { display: inline-block; background: #fff; color: #86041a; font-weight: 700; padding: 13px 24px; border-radius: 6px; text-decoration: none; margin-top: 6px }
+.hero .go + a { margin-left: 4px; color: inherit }
 .go:hover { background: var(--straw); color: #3c000c }
 .bag { width: 100%; max-height: 690px; display: block; align-self: end; margin-top: 26px; overflow: visible }
 .bag text { font-family: Archivo, Arial, sans-serif; fill: #1b0508 }
@@ -127,8 +128,10 @@ nav .other { font-weight: 700 }
 .short p { font-size: 20px; max-width: 40em }
 .sheet .steps { list-style: none; padding: 0; gap: 56px }
 .sheet .steps > li { display: grid; gap: 10px }
-.sheet .steps h2 { font-size: 26px }
-.sheet .steps h2 code { font-size: 1em }
+.sheet .steps h2, .sheet .steps h3 { font-size: 26px }
+.shot.after { margin: 40px 0 0 }
+.sheet.inside .steps p { color: inherit }
+.sheet .steps h2 code, .sheet .steps h3 code { font-size: 1em }
 .rows { margin: 0; border-top: 1px solid var(--line) }
 .rows > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 4px 32px; padding: 14px 0; border-bottom: 1px solid var(--line) }
 .rows dt { font-weight: 700 } .rows dd { margin: 0 }

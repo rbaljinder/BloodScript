@@ -1,0 +1,7 @@
+import "shop.model.bs"
+auth me = person {
+  login "/sign-in" find by_email
+  logout "/sign-out"
+  home "/mine"
+}
+base ours = "/api" auth

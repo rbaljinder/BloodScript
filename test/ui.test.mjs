@@ -262,6 +262,50 @@ test('a bare name in a where', () => {
   assert.equal(of('text "{first(rows)?.tour.crowd ?? 0}"\n if tour?.crowd { text "{tour.crowd}" }'), '');
 });
 
+test('a table goes through any list that the state leads to', () => {
+  const at = work('ui-tables');
+  const said = (body, more = '') => {
+    writeFileSync(
+      join(at, 'x.ui.bs'),
+      `type Part { id: int  name: text  left: int }
+type Job { id: int  bike: text  parts: [Part] }
+state { jobs: [Job] = []  opened: Job?  few: int = 0  name: text = "" }
+app "A" { ${body} }
+${more}`,
+    );
+    const { stdout, stderr } = spawnSync(bs, ['check', join(at, 'x.ui.bs')], { encoding: 'utf8' });
+    return (stdout + stderr).split('\n')[0].replace(/^\S+x\.ui\.bs:/, '');
+  };
+  const parts = 'table "Parts" each p in opened.parts where it.left > few by p.id { column "Name" = p.name  open { name = p.name } }';
+  assert.equal(said(`if opened { ${parts} }`), '');
+  assert.equal(said('drawer "Job" opened { Parts }', `view Parts { if opened { ${parts} } }`), '');
+  assert.equal(
+    said('let some = jobs where it.id > few  let more = some where it.id < 9  table "J" each j in more by j.id { column "B" = j.bike }'),
+    '',
+  );
+  assert.equal(
+    said('table "J" each j in (jobs where it.id > 1) by j.id { column "B" = j.bike editable }'),
+    '4:64: what can be edited is in a list of the `state`, and `j` is of one that is worked out, or part of something else',
+  );
+  // It is drawn in one place, and what is pressed in it is found again from the state alone.
+  assert.match(
+    said('each j in jobs by j.id { table "P" each p in j.parts by p.id { column "N" = p.name } }'),
+    /^4:36: a `table` remembers .* stands in one place/,
+  );
+  assert.match(
+    said('each j in jobs by j.id { P }', `view P { table "J" each j in jobs by j.id { column "B" = j.bike } }`),
+    /^5:10: a `table` remembers/,
+  );
+  assert.match(
+    said('P all=jobs', 'view P(all: [Job]) { table "J" each j in all by j.id { column "B" = j.bike } }'),
+    /^5:22: a `table` is about the `state` and what is loaded, and `all` is neither/,
+  );
+  assert.match(
+    said('let some = jobs where it.id > 1  board "J" each j in some by j.id lane j.bike { card j.bike }'),
+    /a `board` is about a list in the `state`, or a `load`/,
+  );
+});
+
 test('what is wrong in several files of one screen is told of each', () => {
   const at = work('ui-two-wrong');
   writeFileSync(join(at, 'part.ui.bs'), 'state { n: int = 0 }\nview Part { text "{m}" }\nview Other { text "{n}" }\n');
@@ -304,6 +348,7 @@ test('every component as the cheat sheet writes it', () => {
     'figures',
     'lists',
     'a board',
+    'a table',
     'charts',
     'does something',
   ]
@@ -317,19 +362,21 @@ test('every component as the cheat sheet writes it', () => {
     join(at, 'x.ui.bs'),
     `type Size = "s" | "l"
 type Row { id: int  name: text  sold: number  aim: number  said: text  done: bool  late: bool }
+type Part { id: int  name: text  left: int }
+type Open { ...Row  parts: [Part] }
 type Job { id: int  name: text  note: text  state: "new" | "done" }
 state {
   jobs: [Job] = []
   name: text = ""  words: text = ""  secret: text = ""  price: text = ""  clock: text = ""  draft: text = ""
   n: number = 1  step: int = 1  stars: number?  when: date?  who: int?  on: bool = false  size: Size = "s"
   staff: [Row] = []  months: [Row] = []  sums: [Row] = []  todos: [Row] = []
-  asking: bool = false  opened: Row?  leaving: Row?
+  asking: bool = false  opened: Open?  leaving: Row?  part: int?
 }
 source shop at "/v1" { read find() -> [Row] from get "/a"  do order(id: int) -> int from post "/a" }
 load cakes = find()
 action save(id: int) { n = 2 }
 app "A" { page orders "Orders" {
-${drawn.map((x) => filled(x) + (/^(grid|card|scroll|form_columns) /.test(x) ? ' { }' : '')).join('\n')}
+${drawn.map((x) => (x.startsWith('table') ? `if opened { ${filled(x)} }` : filled(x)) + (/^(grid|card|scroll|form_columns) /.test(x) ? ' { }' : '')).join('\n')}
 ${over.map(filled).join('\n')}
 ${steps
   .map((x) =>
@@ -403,6 +450,21 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
     assert.deepEqual(only(asks, 'Remove', 'Really?'), ['Remove', 'Really?']);
     assert.deepEqual(only(thought, 'Remove', 'Really?'), ['Remove', 'Remove']);
     assert.deepEqual(only(gone, 'Milk', 'Bread'), ['Milk']);
+  });
+
+  test('a table of what is worked out, and of what something else has', async () => {
+    const says = await app('test/apps/pick/parts.ui.bs');
+    const [first, pick, other, bulk] = await Promise.all([
+      says('wait 50'),
+      says('press Pump,wait 200'),
+      says('press Red,wait 200'),
+      says('press Select row 1,wait 200,press Take,wait 200'),
+    ]);
+    const has = (all, ...these) => these.filter((x) => all.includes(x));
+    assert.deepEqual(has(first, 'Red', 'Blue', 'Pump', 'Lamp', 'Chain', 'Chosen none'), ['Red', 'Pump', 'Chosen none']);
+    assert.ok(pick.includes('Chosen Pump'), pick.join('\n'));
+    assert.deepEqual(has(other, 'Pump', 'Chain', 'Bell'), ['Chain', 'Bell']);
+    assert.ok(bulk.includes('Chosen Pump'), bulk.join('\n'));
   });
 
   test('what is done once a control has changed, and what a bare name is of', async () => {

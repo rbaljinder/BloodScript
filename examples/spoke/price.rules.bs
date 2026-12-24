@@ -1,0 +1,27 @@
+import "shop.model.bs"
+
+// A decision table: a column for each question, and `_` for whatever it is.
+rules days_needed(busy: int, kind: Kind) -> int {
+  | busy | kind       |
+  | > 5  | "electric" | 5
+  | > 5  | _          | 3
+  | _    | "electric" | 2
+  | _    | _          | 1
+}
+// The first line that holds, and why.
+rules may_book(due: date, today: date, kind: Kind, busy: int) -> bool {
+  let need = days_needed(busy, kind)
+  when due < today + need * 1d -> false because "We need {need} days for that."
+  when weekday(due) == 7       -> false because "We are closed on Sundays."
+  when busy >= 8               -> false because "The stands are full on {due}."
+  else -> true
+}
+// A sum: every line that holds counts, and each says why.
+rules price(parts: int, times: int, on: date) -> int sum {
+  let work = max(2500, round(parts * 40 / 100))
+  always parts + work                             because "Parts, and {euros(work)} for the work."
+  when times > 5      -> -round(work * 10 / 100)  because "A tenth off the work: you come here often."
+  when weekday(on) > 5 -> 500                     because "Saturdays are 5 euros more."
+  never under 2000 because "It is never less than 20 euros."
+}
+fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"

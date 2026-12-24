@@ -1,0 +1,9 @@
+config {
+  port: int = 8080
+  database: text = "app.db"
+  site: url = "http://localhost:8080"
+  mail_url: url = "http://localhost:9000"
+  mail_key: secret
+  log: "quiet" | "loud" = "loud"
+}
+for production { site = "https://spoke.example"  mail_url = "https://mail.example/v1"  log = "quiet" }
