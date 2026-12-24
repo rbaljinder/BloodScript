@@ -1410,6 +1410,8 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
     if p.tree.exps[e].ex is .Where { of, holds } {
         p.check_each(of, scope)?
         let rows = p.rows_of(of)
+        // What is a column here would be of the rows of a group, had there been one.
+        if p.place[rows].starts_with("#") && !(p.tys[p.ty[rows]] is .List(_)) { fail wrong(p.tree.exps[of].at.a, "`${p.path(rows)} where …` is of the rows in each group, after `group`. Elsewhere it says which list: `sum(orders.total where paid)`") }
         let .List(item) = p.tys[p.ty[rows]] else { fail wrong(p.tree.exps[of].at.a, "`where` is asked of a list, and this is ${p.ty_name(p.ty[rows])}") }
         let .Record(r) = p.tys[item] else { fail wrong(p.tree.exps[of].at.a, "`where` goes by the fields of each, and each of these is ${p.ty_name(item)}") }
         // The fields of each go by their names alone. A language whose rows are elsewhere has them still to be asked there.
