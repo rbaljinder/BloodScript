@@ -98,7 +98,7 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
   /** The app, and what is on its screen after what is done, less what only says a control's name again. */
   const app = async (file) => {
     const at = await ui(file);
-    const name = at.split('/').pop();
+    const name = file.split('/').pop().replace('.ui.bs', '');
     const does = async (steps, ...more) => (await run(join(at, name), ['--assets', join(resolve(rakt), 'assets'), '--say', '--do', steps, ...more], { cwd: at, encoding: 'utf8' })).stdout.trim().split('\n');
     return async (steps, ...more) => (await does(steps, ...more)).map((x) => x.replace(/^(button|text field|text|group|heading|dialog|switch|list item) /, '')).filter((x, i, all) => x !== all[i - 1]);
   };

@@ -14,8 +14,9 @@ priv const PLAIN: str = " text int number bool true false "
 /// A piece that was blanked. `gave` is what it made, `used` every name in it, and `words` those of the language it was in.
 /// `text` is all of it, and `part` has the names of the statement of the file it was in. `lost` when it may have made more than can be told: it was
 /// a statement of the file itself, which its language knows best, or what was wrong with it was its own name, or it
-/// could not be read. `whole` when it was a statement of the file, which others know by its own name alone.
-priv struct Gone { at: Span, gave: Vec<str> = [], used: Vec<str> = [], words: Vec<str> = [], part: Vec<str> = [], text: str = "", lost: bool = false, whole: bool = false }
+/// could not be read. `whole` when it was a statement of the file, which others know by its own name alone. `silent`
+/// when what was wrong with it was itself put down to something before it.
+priv struct Gone { at: Span, gave: Vec<str> = [], used: Vec<str> = [], words: Vec<str> = [], part: Vec<str> = [], text: str = "", lost: bool = false, whole: bool = false, silent: bool = false }
 
 /// `src` is the source as it is to be read next, as long as it ever was, so a place in it is a place in the source.
 /// `told` are the words of the language whose statements bring what they name and no more, beside those of every language.
@@ -145,7 +146,8 @@ priv fn Tree.around(t: Tree, s: Span, more: bool) -> Option<u64> {
 priv fn Hunt.past(mut h: Hunt, t: Tree, p: Problem) -> bool {
     let first = h.tries == 1
     let hit = if p.at < h.src.len() { t.around(Span { a: p.at, b: p.at + 1 }, false) } else { Option<u64>.None }
-    if !h.about(t, hit, p) && (first || h.stands(t, hit, p)) { h.say(p, t.top_names(p.at)) }
+    let says = !h.about(t, hit, p) && (first || h.stands(t, hit, p))
+    if says { h.say(p, t.top_names(p.at)) }
     // What has no place, or is said of the whole file, cannot be blanked.
     if h.said.len() >= MOST_SAID || p.at == 0 { return false }
     let at = hit
@@ -161,6 +163,7 @@ priv fn Hunt.past(mut h: Hunt, t: Tree, p: Problem) -> bool {
             for x in marked_in(p.say) { if h.lang.rule(h.lang.start, x).is_some() && !bs.code.listed("$TOLD${h.told}", x) { one.lost = true } }
             for x in subject(p.say) { if one.gave.contains(x) { one.lost = true } }
             if renames(p.say) { one.lost = true }
+            one.silent = !says
             h.gone.push(one)
             h.src = next
             return true
@@ -185,6 +188,8 @@ priv fn Hunt.stands(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
     let whole = Span { a: p.at, b: p.at }
     for m in t.top { if t.span(m).a <= p.at && t.span(m).b > p.at { whole = t.span(m) } }
     for g in h.gone {
+        // What went for want of something else, as a `group` by a column that is misspelt, was right, and what is after it counts on it.
+        if g.silent && g.at.a >= whole.a && g.at.b <= p.at { return false }
         // It may have been where a value was seen to be there.
         if g.at.a >= whole.a && g.at.b <= p.at && p.say.contains("may be missing") { return false }
         // A component without its `slot` takes no block, and a task that is lost has no effect.
