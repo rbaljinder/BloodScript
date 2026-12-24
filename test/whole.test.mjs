@@ -80,6 +80,9 @@ for (const [file, from, to, ...want] of [
   ['site.page.bs', 'name="phone"', 'name="fone"', 'site.page.bs:14:17: `/ask` asks for no `fone`; did you mean phone?'],
   ['site.page.bs', /\n.*name="phone".*/, '', 'site.page.bs:12:30: `/ask` asks for `phone` too, and nothing here sends it'],
   ['site.page.bs', 'action="/ask"', 'action="/jobs/7"', 'site.page.bs:12:30: nothing takes a `post` at `/jobs/7`, only a `get`'],
+  // What is written out is held to what is asked for, and to what it may be.
+  ['site.page.bs', '/jobs/{len(kind ?? "")}', '/jobs/seven', 'site.page.bs:3:11: `id` of `/jobs/{id}` is int, and this is `seven`'],
+  ['site.page.bs', 'form method="post" action="/ask"', 'form', 'site.page.bs:12:3: this sends what is typed in the address, as a `get`, and what is asked for here takes a `post`: `form method="post"`'],
   ['front.route.bs', 'go "/jobs/7"', 'go "/jbs/7"', 'front.route.bs:9:7: nothing answers at `/jbs/7`; did you mean /jobs/{id}?'],
   [
     'after.flow.bs',

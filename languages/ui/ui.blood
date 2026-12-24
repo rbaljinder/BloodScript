@@ -276,13 +276,15 @@ fn Ui.hold(u: Ui, scope: Vec<bs.code.Local>) -> Vec<(str, str)> {
 }
 
 fn Ui.has_slot(u: Ui, first: u64, count: u64) -> bool {
-    for i in 0..count {
-        let n = u.c.tree.ids[first + i]
-        if u.c.word(n) == "slot" { return true }
-        if u.c.word(n) == VIEW { continue }
-        for j in 0..u.c.lang.rules[u.c.tree.nodes[n].rule].slots.len() {
-            if u.c.slot(n, j) is .Nodes { first: a, count: c } && u.has_slot(a, c) { return true }
-        }
+    for i in 0..count { if u.slotted(u.c.tree.ids[first + i]) { return true } }
+    false
+}
+
+fn Ui.slotted(u: Ui, n: u64) -> bool {
+    if u.c.word(n) == "slot" { return true }
+    if u.c.word(n) == VIEW { return false }
+    for j in 0..u.c.lang.rules[u.c.tree.nodes[n].rule].slots.len() {
+        if u.c.slot(n, j) is .Nodes { first, count } && u.has_slot(first, count) { return true }
     }
     false
 }

@@ -33,9 +33,9 @@ fn held<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec, gap: rakt.Gap, alig
 }
 
 pub fn row<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec) -> ui.Box { held(mut v, t, s, .Md, .Center) }
-pub fn col<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec) -> ui.Box { held(mut v, t, s, .Md, .Stretch) }
+pub fn col<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec) -> ui.Box { held(mut v, t, s, .Md, .Start) }
 pub fn stack<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec) -> ui.Box { held(mut v, t, s, .None, .Start) }
-pub fn scroll<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec) -> ui.Box { ui.Box { h: if s.height is .Some(pt) { ui.Sizing.Fixed { pt } } else { .Fill }, ..held(mut v, t, s, .Md, .Stretch) } }
+pub fn scroll<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec) -> ui.Box { ui.Box { h: if s.height is .Some(pt) { ui.Sizing.Fixed { pt } } else { .Fill }, ..held(mut v, t, s, .Md, .Start) } }
 
 /// The whole window, on the look's own ground, with the distance between its parts that a page has.
 pub fn page<Msg>(mut v: ui.View<Msg>, t: rakt.Theme) -> ui.Box {
@@ -46,7 +46,7 @@ pub struct ContainerSpec { pub width: rakt.PageWidth = .Lg, pub padded: bool = f
 pub fn container<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, spec: ContainerSpec, body: |mut ui.View<Msg>| -> ()) { rakt.container(mut v, t, key, spec.width, spec.padded, body) }
 
 pub fn form_section<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, spec: rakt.FormSectionSpec, fields: |mut ui.View<Msg>| -> ()) {
-    rakt.form_section(mut v, t, key, spec, false, fields) { _ => }
+    rakt.form_section(mut v, t, key, spec, false, { v => fields(mut v) }) { _ => }
 }
 
 // ── What says something ─────────────────────────────────────────────────────
@@ -97,15 +97,18 @@ pub fn facts<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, list: Vec<rakt.F
     rakt.facts(mut v, t, key, list, spec) { _, ix => on(ix) }
 }
 
-pub fn activity_feed<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, name: str, items: Vec<rakt.ActivityItem>, spec: rakt.FeedSpec, on: |u64| -> Msg) {
+pub fn activity_feed<Msg: std.Clone>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, name: str, items: Vec<rakt.ActivityItem>, spec: rakt.FeedSpec, on: |u64| -> Msg) {
     rakt.activity_feed(mut v, t, key, name, items[..], spec) { move ev => on(match ev { .Offer { item } => item, .React { item, .. } => item, .File { item, .. } => item }) }
 }
 
 /// Rows under one another, each pressed as a whole where it has something to do.
-pub fn item_list<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, list: Vec<rakt.Item>, spec: rakt.ItemsSpec, on: |u64| -> Msg, does: |u64| -> bool) {
+pub fn item_list<Msg: std.Clone>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, list: Vec<rakt.Item>, spec: rakt.ItemsSpec, on: |u64| -> Msg, does: |u64| -> bool) {
+    let msgs: Vec<Option<Msg>> = []
+    for i in 0..list.len() { msgs.push(if does(i) { .Some(on(i)) } else { .None }) }
+    let n = list.len()
     rakt.item_list(mut v, t, key, spec) { v =>
-        for i in 0..list.len() {
-            if does(i) { rakt.item_press(mut v, t, spec.at(i, list.len()), list[i], on(i)) { _ => } } else { rakt.item_row(mut v, t, spec.at(i, list.len()), list[i]) { _ => } }
+        for i in 0..n {
+            if msgs[i] is .Some(msg) { rakt.item_press(mut v, t, spec.at(i, n), list[i], msg.clone()) { _ => } } else { rakt.item_row(mut v, t, spec.at(i, n), list[i]) { _ => } }
         }
     }
 }
@@ -182,6 +185,9 @@ pub fn told(said: str, tone: rakt.Tone) -> rakt.TableCell { if tone == .Neutral 
 
 /// Today, as RaktUI's calendars have a day.
 pub fn today() -> str needs { std.sys.Clock } { bs.time.iso(bs.time.today()) }
+
+/// The day `n` days after the first of 1970.
+pub fn day_after(n: i64) -> str { bs.time.iso(bs.time.Day { n }) }
 pub fn day(said: str) -> Option<bs.time.Day> { (try bs.time.parse_day(said)).ok() }
 
 /// A board, and by what each of its cards is known: the cards stay in the order they were put in however the list changes.
@@ -222,12 +228,13 @@ pub fn wear(mut t: rakt.Theme, x: ThemeSpec) {
 // ── The window ──────────────────────────────────────────────────────────────
 
 /// What may be said to the program: where the looks are, and a picture to take in place of opening a window.
-struct Asked { assets: str = "assets", picture: str = "", size: Option<(f32, f32)> = .None, moves: Vec<str> = [] }
+struct Asked { assets: str = "assets", picture: str = "", size: Option<(f32, f32)> = .None, moves: Vec<str> = [], say: bool = false }
 
 fn asked() -> Asked needs { std.sys.Env } {
     let a = Asked {}
     let args = std.os.args()
     for i in 0..args.len() {
+        if args[i] == "--say" { a.say = true }
         if i + 1 == args.len() { break }
         let next = args[i + 1].clone()
         match args[i] {
@@ -237,15 +244,16 @@ fn asked() -> Asked needs { std.sys.Env } {
                 let by = next.split("x")
                 if by.len() == 2 { a.size = .Some(((by[0].parse_u64() ?? 1240).to_f32(), (by[1].parse_u64() ?? 820).to_f32())) }
             }
-            "--do" => { a.moves = [x.clone() for x in next.split(",")] }
+            "--do" => { for x in next.split(",") { a.moves.push(x.trim().clone()) } }
             _ => ()
         }
     }
     a
 }
 
-/// Opens the window and is back when it is closed; with `--picture FILE`, draws it once into a file and opens none. `--do` has
-/// what is done first: `--do "120 40,type Ann,key tab"` presses there, types, and goes on.
+/// Opens the window and is back when it is closed. `--picture FILE` draws it into a file instead, and `--say` says what is on it,
+/// a line each, as a screen reader is told. `--do` has what is done first: `--do "press New task,type Milk,key enter,wait 500"`,
+/// by what a control is called, by the second of that name, `press Remove #2`, or by where it is, `120 40`.
 pub fn run<S: rakt.App<Msg>, Msg: std.Clone>(title: str, wide: f64, high: f64, wears: ThemeSpec, move app: S, ready: |mut S, mut rakt.Theme| -> ()) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let a = asked()
     let (width, height) = (wide.to_f32(), high.to_f32())
@@ -253,9 +261,9 @@ pub fn run<S: rakt.App<Msg>, Msg: std.Clone>(title: str, wide: f64, high: f64, w
         let t = rakt.Theme.load(a.assets, wears.look, wears.palette, if wears.dark { .Dark } else { .Light })?
         t.density = wears.density
         ready(mut app, mut t)
-        if a.picture.is_empty() { return rakt.run(title, width, height, move t, move app) }
+        if a.picture.is_empty() && !a.say { return rakt.run(title, width, height, move t, move app) }
         let (w, h) = a.size ?? (width, height)
-        if picture(title, w, h, a.picture, a.moves, move t, move app) { 0u8 } else { 3u8 }
+        without_window(title, w, h, a, move t, move app)
     } catch {
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("there is no look `${wears.look}` with the palette `${wears.palette}` in ${a.assets}: say where RaktUI's assets are with --assets DIR")
@@ -268,30 +276,90 @@ pub fn run<S: rakt.App<Msg>, Msg: std.Clone>(title: str, wide: f64, high: f64, w
     }
 }
 
-fn picture<S: rakt.App<Msg>, Msg: std.Clone>(title: str, w: f32, h: f32, file: str, moves: Vec<str>, move t: rakt.Theme, move app: S) -> bool needs { ui.WindowHost, std.sys.Fs } {
-    let sh = ui.Window.open(w, h, title, if t.mode == .Dark { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light }, ui.SurfaceMode.Headless {})
-    if !sh.is_open() { return false }
-    defer sh.close()
-    t.register(mut sh)
-    let _ = t.upload(mut sh)
-    let scene = ui.Scene.new<Msg>(w, h)
-    scene.prefer(.Instant)
-    let it = rakt.Dressed { app: move app, theme: move t }
+fn without_window<S: rakt.App<Msg>, Msg: std.Clone>(title: str, w: f32, h: f32, a: Asked, move t: rakt.Theme, move app: S) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
     // The same picture every time: signs of work stand still.
-    it.theme.motion = .Still
-    let kind = rakt.settle(mut scene, mut sh, mut it)
-    for step in moves {
-        for ev in inputs(step) {
-            scene.input(mut it, ev)
-            it.theme.change() ?? ()
-            let _ = it.theme.follow(scene)
-            scene.invalidate()
-            kind = rakt.settle(mut scene, mut sh, mut it)
+    t.motion = .Still
+    let o: rakt.Opened<S, Msg> = rakt.Opened.new(title, w, h, move t, move app, ui.SurfaceMode.Headless {})
+    if !o.sh.is_open() { return 3u8 }
+    defer o.sh.close()
+    let _ = o.app.theme.upload(mut o.sh)
+    o.scene.prefer(.Instant)
+    let kind = rakt.settle(mut o.scene, mut o.sh, mut o.app)
+    let now: u64 = 1
+    o.scene.input(mut o.app, .Tick { now_ns: now })
+    for step in a.moves {
+        if step.starts_with("wait ") {
+            // The clock is only told on: nobody waits.
+            for _ in 0..(step[5..step.len()].parse_u64() ?? 0) / 50 {
+                now += 50000000
+                o.scene.input(mut o.app, .Tick { now_ns: now })
+                kind = rakt.settle(mut o.scene, mut o.sh, mut o.app)
+            }
+            continue
+        }
+        let does = inputs(step)
+        if step.starts_with("press ") {
+            let .Some((x, y)) = called(o.scene, step[6..step.len()]) else {
+                std.sys.Stdio.eprintln("nothing here is called `${step[6..step.len()]}`:\n${std.text.join(told_of(o.scene), "\n")}")
+                return 4u8
+            }
+            does = [.Move { x, y }, .Down { x, y }, .Up { x, y }]
+        }
+        for ev in does {
+            o.scene.input(mut o.app, ev)
+            o.app.theme.change() ?? ()
+            let _ = o.app.theme.follow(o.scene)
+            o.scene.invalidate()
+            kind = rakt.settle(mut o.scene, mut o.sh, mut o.app)
         }
     }
-    let _ = it.theme.upload(mut sh)
-    let _ = sh.present_offscreen(mut scene, kind, false)
-    sh.screenshot(file)
+    if a.say { try { std.sys.Stdio.write_out("${std.text.join(told_of(o.scene), "\n")}\n")? } catch { std.sys.IoError { .. } => return 3u8 } }
+    if a.picture.is_empty() { return 0u8 }
+    let _ = o.app.theme.upload(mut o.sh)
+    let _ = o.sh.present_offscreen(mut o.scene, kind, false)
+    if o.sh.screenshot(a.picture) { 0u8 } else { 3u8 }
+}
+
+fn words_at(bytes: Vec<u8>, at: u32, len: u32) -> str { std.text.from_utf8_lossy(bytes[at.to_u64()..(at + len).to_u64()]) }
+
+/// What is on the screen, in the words a screen reader has: `button Add`, `text field New task = Milk`.
+fn told_of<Msg>(w: ui.Scene<Msg>) -> Vec<str> {
+    let tree = w.a11y.curr
+    let out: Vec<str> = []
+    for n in tree.nodes {
+        let (label, value) = (words_at(tree.bytes, n.label_at, n.label_len), words_at(tree.bytes, n.value_at, n.value_len))
+        if label.is_empty() && value.is_empty() { continue }
+        // A button says its name as its value.
+        out.push("${n.role.name()} ${if label.is_empty() { value } else if value.is_empty() || value == label { label } else { "$label = $value" }}")
+    }
+    out
+}
+
+/// Where to press for what is called `name`: a control before a text of the same words.
+fn called<Msg>(w: ui.Scene<Msg>, name: str) -> Option<(f32, f32)> {
+    let parts = name.split(" #")
+    let says = parts[0].clone()
+    let nth: u64 = if parts.len() == 2 { parts[1].parse_u64() ?? 1 } else { 1 }
+    let tree = w.a11y.curr
+    for texts in [false, true] {
+        let seen: u64 = 0
+        for n in tree.nodes {
+            let text = match n.role { .Label | .Heading | .Group | .Grid | .List | .ScrollView | .Embed => true, _ => false }
+            if text != texts || words_at(tree.bytes, n.label_at, n.label_len) != says && words_at(tree.bytes, n.value_at, n.value_len) != says { continue }
+            seen += 1
+            if seen < nth { continue }
+            // Each lies within the one around it.
+            let (x, y) = (n.bounds.x + n.bounds.w / 2.0, n.bounds.y + n.bounds.h / 2.0)
+            let around = tree.find(n.parent)
+            while around is .Some(i) {
+                x += tree.nodes[i].bounds.x
+                y += tree.nodes[i].bounds.y
+                around = tree.find(tree.nodes[i].parent)
+            }
+            return .Some((x, y))
+        }
+    }
+    .None
 }
 
 fn inputs(step: str) -> Vec<ui.Input> {

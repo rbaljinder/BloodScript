@@ -22,7 +22,7 @@ const BLOCK_WORDS: str = """
     node person_card = says:expr attrs:marks
     node person_link = says:expr attrs:marks body:{step}
     node callout = says:expr attrs:marks [dismiss dismiss:{step}]
-    node empty_state = says:expr attrs:marks body:{node}
+    node empty_state = says:expr attrs:marks [body:{node}]
     node figure = says:expr attrs:marks
     node media_card = says:expr attrs:marks
     node artwork = says:expr attrs:marks
@@ -137,10 +137,10 @@ const BLOCKS: str = """
     block person_card rakt.person_card key=key name1=str role=str="" email=str="" presence=:Presence?=.None
     block person_link rakt.person_link key=key name1=str spec=spec:PersonSpec msg=press
     block callout rakt.callout key=key spec=spec!:CalloutSpec dismiss=press?dismiss title1=in:spec
-    block empty_state rakt.empty_state_with key=key spec=spec!:EmptyStateSpec actions=body title1=in:spec
+    block empty_state rakt.empty_state_with key=key spec=spec!:EmptyStateSpec actions=body=rakt.empty_state title1=in:spec
     block figure rakt.figure key=key value1=str was=str="" note=str="" size=:FigureSize=.Md
     block media_card rakt.media_card key=key title1=str width=f32=240.0 spec=spec:MediaSpec
-    block artwork rakt.artwork key=key name1=str variant=u64=0 w=f32=240.0 h=f32=160.0
+    block artwork rakt.artwork key=key name1=str variant=u64=0 width=f32=240.0 height=f32=160.0
     block diff_count rakt.diff_count key=key added1=u64 gone2=u64
     block meter rakt.meter key=key value1=f64 spec=spec:MeterSpec
     block progress_bar rakt.progress_bar key=key value1=f64 max2=f64 label=str=""
@@ -182,7 +182,7 @@ const BLOCKS: str = """
     block date_field rakt.date_field key=key label1=str value2=str today=str=s.today_ state=state:rakt.DateState spec=spec:DateFieldSpec send=send:rakt.DatePick
     block time_input rakt.time_input key=key label1=str value2=str state=state:rakt.TimeState spec=spec:TimeSpec send=send:rakt.TimePick
     block yes_no rakt.yes_no key=key question1=str yes=str="Yes" no=str="No" answer2=bool? frame=spec:rakt.ChoiceFrame pick=send:bool
-    block pagination rakt.pagination key=key name1=str page2=nth pages=u64 spec=spec:PaginationSpec go=pick
+    block pagination rakt.pagination key=key name1=str page2=count pages=u64 spec=spec:PaginationSpec go=pick
     block collapsible rakt.collapsible key=key title1=str open2=bool toggle=press body=body
     block segmented_control rakt.segmented_control key=key name1=str segments=list:Segment chosen2=is:Option<u64> spec=spec:SegmentedSpec pick=pick
     block tab_list rakt.tab_list key=key name1=str items=list:Tab chosen2=is:Option<u64> spec=spec:TabsSpec pick=pick
@@ -255,7 +255,7 @@ const BLOCKS: str = """
     struct TextFieldSpec placeholder=str disabled=bool read_only=bool valid=bool? pill=bool keys=:Keys
     struct NumberSpec size=:ControlSize placeholder=str min=str max=str step=str prefix=str suffix=str scrub=str hide_steppers=bool framed=bool wrong=bool disabled=bool read_only=bool less=str more=str
     struct OtpSpec length=u64 gap_after=u64 size=:ControlSize letters=bool wrong=bool disabled=bool mark=u64?
-    struct PasswordSpec size=:ControlSize placeholder=str shown=bool leading=icon copyable=bool caps=bool strength=bool mono=bool framed=bool wrong=bool disabled=bool read_only=bool show_label=str hide_label=str copy_label=str
+    struct PasswordSpec size=:ControlSize placeholder=str shown=bool leading=icon caps=bool strength=bool mono=bool framed=bool wrong=bool disabled=bool read_only=bool show_label=str hide_label=str
     struct TextAreaSpec placeholder=str rows=u64 mono=bool disabled=bool read_only=bool yields=bool grows=bool
     struct ColorsSpec swatches=strs alpha=bool input=bool
     struct SliderSpec span=@Span amount=:Amount frame=@ChoiceFrame disabled=bool
@@ -282,7 +282,7 @@ const BLOCKS: str = """
     struct ToggleItem label!=str icon=icon icon_only=bool disabled=bool
     struct ToggleGroupSpec size=:ControlSize disabled=bool
     struct Kpi label!=str value!=str spec!=@StatSpec follow=bool
-    struct Fact label!=str value!=str icon=icon ai=bool link=bool tone=:Tone? tabular=bool copyable=bool copied=bool badge=str badge_tone=:Tone
+    struct Fact label!=str value!=str icon=icon ai=bool link=bool tone=:Tone? tabular=bool badge=str badge_tone=:Tone
     struct FactsSpec columns=u64 grid=bool workstation=bool
     struct Step label!=str description=str status=:StepStatus?
     struct BreakdownItem label!=str value!=f64 said=str note=str tone=:Tone? color=color?
@@ -389,7 +389,7 @@ const BLOCKS: str = """
     enum PageWidth Sm Md Lg Xl Xxl Full
     enum ToolbarVariant Surface Subtle Plain
     enum ActionsAlign Start End Between
-    enum Align Start Center End Stretch Baseline
+    enum Align Start Center End Baseline
     enum Justify Start Center End SpaceBetween SpaceAround SpaceEvenly
     enum FormGap Sm Md Lg
     enum TableAlign Left Center Right

@@ -643,6 +643,8 @@ fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
                 q.args.push("sql.text(\" \\t\\r\\n\")")
                 return "trim($whole, ?)"
             }
+            // Said so that both databases turn A to Z and leave the rest: SQLite knows no other letters.
+            if name == "lower" || name == "upper" { return "$name(${p.sql(mut q, a)?}${either("", " COLLATE \"C\"")})" }
             if name == "len" || name == "count" { return p.among(mut q, a, "count(*)")? }
             if name == "sum" {
                 let of = if p.c.tree.exps[a].ex is .Where { of, .. } { of } else { a }

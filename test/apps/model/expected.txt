@@ -22,6 +22,7 @@ all or none: -1 true
 moved: false true true 3
 halves: [{"id":1,"half":700.0,"says":"moved"},{"id":2,"half":500.0,"says":"ring twice"}]
 bests: [{"name":"Ada","most":1400,"least":0,"count":2},{"name":"Bob's \"shop\"","most":1000,"least":1000,"count":null}]
+slow: ["Bob's \"shop\""] ["Bob's \"shop\""]
 top: 0 1400
 mine: [1400,100,0]
 mine: [1400,1000,100,0]

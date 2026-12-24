@@ -69,6 +69,8 @@ export function page(seed, count) {
       () => 'twice(t)',
       () => r.pick(['said(t)', 'said(t, n=n)', 'said(of=t, m=mt)', 'said(t, m=t, n=mn)']),
       () => 'trim(t)',
+      () => 'lower(t)',
+      () => 'upper(t)',
       () => '(mi && mi.note ? mi.note : t)',
       () => r.pick(['"{d}"', '"{ts}{t}"', '"{(md ?? d)}"', '"{(d + 90m)}"', '"{add_months(d, n)}"', '"{month_end(add_months(d, n))}"', '"{month_start(day(ts))} {month_end(d)}"', 'join([t, "-", "{n}"], "/")', '"{add_months(d, n * 11)}"']),
       () => r.pick(['few', '(few == "s" ? t : few)', '(typed.a ?? few)', '(typed.b ?? t)', '"{(typed.c ?? "no")}"']),

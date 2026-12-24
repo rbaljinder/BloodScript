@@ -1,0 +1,208 @@
+// Every block that is built in, once, with something in it: what to copy from. Pages hold them by what they are for.
+type Size = "small" | "medium" | "large"
+type Person { id: int  name: text  role: text }
+type Sale { id: int  name: text  sold: number  aim: number }
+
+state {
+  // What is typed.
+  name: text = "Amina"
+  price: text = "12.50"
+  amount: number = 4
+  few: int = 3
+  code: text = ""
+  secret: text = ""
+  words: text = "Two lines,\nthe second one here."
+  tint: text = "#0f766e"
+  loud: number = 40
+  stars: number?
+  when: day?
+  later: day?
+  clock: text = "09:30"
+  // What is chosen.
+  size: Size = "medium"
+  maybe: Size?
+  sizes: [Size] = ["small", "large"]
+  staff: [Person] = [Person { id = 1  name = "Amina Yusuf"  role = "Mechanic" }, Person { id = 2  name = "Devon Park"  role = "Front desk" }, Person { id = 3  name = "Mia Larsen"  role = "Buyer" }]
+  who: int?
+  crew: [int] = [1]
+  agreed: bool = false
+  news: bool = true
+  answer: bool?
+  // Where one is.
+  which: text = "all"
+  at: int = 1
+  slide: int = 1
+  stage: int = 2
+  shown: bool = true
+  said: text = ""
+  sales: [Sale] = [Sale { id = 1  name = "Mon"  sold = 12  aim = 10 }, Sale { id = 2  name = "Tue"  sold = 9  aim = 10 }, Sale { id = 3  name = "Wed"  sold = 15  aim = 12 }, Sale { id = 4  name = "Thu"  sold = 11  aim = 12 }, Sale { id = 5  name = "Fri"  sold = 19  aim = 14 }]
+}
+
+theme lumen violet
+
+fn whole(n: number) -> text = "{round(n)}"
+
+app "Gallery" about="Every block" width=1360 height=900 {
+  page words "Words" icon=book_open { Words }
+  page fields "Fields" icon=pencil_simple { Fields }
+  page choosing "Choosing" icon=check_circle { Choosing }
+  page lists "Lists" icon=list { Lists }
+  page holding "Holding" icon=squares_four { Holding }
+  page charts "Charts" icon=chart_bar { Charts }
+}
+
+view Words {
+  grid columns=3 {
+    card "Text" {
+      eyebrow "Chapter one"
+      heading "A heading" md
+      text "Plain, " muted
+      text "small and strong" sm bold
+      code "blood build"
+      kbd "Ctrl"
+      shortcut_key "mod+k"
+      value "1,204" 
+      code_block "let x = 1\nlet y = 2" title="sum.blood" numbered=1
+      highlight_match "Harbour Street" query="harb"
+      separator_label "or"
+    }
+    card "Marks" {
+      row { badge "Paid" good  badge "Late" critical pill  hero_badge "New" icon=sparkle  ai_badge "Summary" }
+      row { status_dot "Online" tone=good  tone_mark "Careful" tone=warning  counted_label "Unread" 7 tone=accent }
+      row { avatar "Amina Yusuf"  avatar_group staff.name max=2  person "Devon Park" second="Front desk" }
+      person_card "Mia Larsen" role="Buyer" email="mia@example.com"
+      person_link "Karl Weiss" { said = "Karl" }
+      row { figure "£240" was="£300" note="this week"  diff_count 12 3 }
+      row { separator_tall  text "after a line" }
+      separator
+      text said
+    }
+    card "Notices" {
+      callout "Saved" good said="Everybody can see it." dismiss { said = "gone" }
+      empty_state "Nothing here" said="Add the first one." icon=package compact { button "Add" sm { said = "added" } }
+      if shown { waiting "Loading the list" lines=2 }
+      skeleton width=120 height=14
+      skeleton_text lines=2
+      skeleton_card avatar
+    }
+    card "Pictures" {
+      media_card "Heron 3" width=260 subtitle="City bike" value="£540"
+      media_link "Swift GT" width=260 { said = "Swift" }
+      artwork "Otter" width=260 height=90
+    }
+    card "Measures" {
+      stat_card "Sold" 66 delta="8%" trend=up
+      stat_action "Waiting" 3 { said = "waiting" }
+      meter 30 max=45 tone=good shown="30 of 45"
+      progress_bar 3 5 label="Three of five"
+      radial_gauge 72 max=100 label="72%" half
+      strength_meter 3
+    }
+    card "Buttons" {
+      row { button "Save" primary { said = "saved" }  button "Delete" danger leading=trash { said = "deleted" } }
+      row { icon_button "Edit" pencil_simple ghost { said = "edit" }  chip "Bikes" on count="4" { said = "chip" }  ghost_trigger "More" { said = "more" } }
+      dropdown_menu "Do" { item "Rename" icon=pencil_simple { said = "rename" }  item "Remove" danger { said = "remove" } }
+    }
+  }
+}
+
+view Fields {
+  form_columns columns=2 {
+    text_field "Name" name hint="As it is on the invoice" required
+    money_field "Price" price
+    field "Search" { input "Search" name leading=magnifying_glass clearable framed }
+    field "How many" { number_input "How many" amount min="0" max="10" framed }
+    field "Whole ones" { number_input "Whole ones" few framed }
+    field "The code we sent" { otp_input "The code we sent" code length=6 gap_after=3 }
+    field "Password" { password_input "Password" secret framed strength }
+    text_area "Notes" words rows=3
+    field "Colour" { color_picker "Colour" tint input }
+    slider "Loudness" loud min=0 max=100
+    rating "How was it?" stars max=5
+    field "Day" { date_picker "Day" when clearable framed }
+    field "Another day" { date_field "Another day" later framed }
+    field "Time" { time_input "Time" clock framed }
+    yes_no "Will you come back?" answer
+    switch_row "Send me news" news description="Once a month."
+    row { switch "Send me news" news  toggle "Bold" news  icon_toggle "Pin" news glyph=push_pin  checkbox "Bold" news }
+    check_field "Keep me signed in" news hint="On this computer"
+    consent "I have read the terms" agreed
+  }
+}
+
+view Choosing {
+  grid columns=3 {
+    card "One of a few" {
+      segmented_control "Size" size
+      select "Size" size framed
+      select "Perhaps" maybe placeholder="Any size" framed
+      radio_group "Size" size horizontal
+      choice_cards "Size" size { item "Small" "small" hint="Fits a drawer"  item "Medium" "medium"  item "Large" "large" }
+      listbox "Size" size
+    }
+    card "One of a list" {
+      combobox "Who" who placeholder="Who does it" framed { each p in staff { item p.name p.id detail=p.role } }
+      entity_picker "Who" who placeholder="Who does it" framed { each p in staff { item p.name p.id subtitle=p.role } }
+      select "Who" who framed { each p in staff { item p.name p.id } }
+    }
+    card "Several" {
+      multi_select "Sizes" sizes framed
+      combobox_multi "Crew" crew framed { each p in staff { item p.name p.id } }
+      listbox_multi "Crew" crew { each p in staff { item p.name p.id } }
+      checkbox_group "Sizes" sizes
+      toggle_group "Sizes" sizes
+      check_cards sizes { item "Small" "small"  item "Medium" "medium"  item "Large" "large" }
+    }
+  }
+}
+
+view Lists {
+  breadcrumbs { item "Home" { said = "home" }  item "Shop" { said = "shop" }  item "Heron 3" }
+  kpi_strip { item "Sold" "66"  item "Late" "2" tone=critical  item "Ready" "5" { said = "ready" } }
+  grid columns=2 {
+    facts columns=2 { item "Reference" "J-118"  item "Due" "Friday" }
+    stepper "Order" stage { item "Basket"  item "Address"  item "Pay" }
+    activity_feed "What happened" { item "Amina" "2 min ago" did="closed" target="J-118" tone=good  item "Devon" "1 h ago" did="opened" target="J-124" }
+    item_list divided { item "Heron 3" note="City bike" meta="£540" { said = "heron" }  item "Swift GT" note="Racer" }
+    icon_rows { item "Free collection" icon=truck  item "Two years' warranty" icon=check_circle }
+    checklist "Getting started" lead="Three things" { item "Add a bike" done  item "Ask someone in" action="Invite" { said = "invite" } }
+    breakdown_list "Takings" percent { item "Repairs" 5200  item "Sales" 8100 }
+    pagination "Pages" at pages=9
+  }
+}
+
+view Holding {
+  tab_list "Which" which { item "All" "all"  item "Mine" "mine" }
+  tabs "About" { part "History" { text "Since 1998." }  part "People" icon=user { text "Three of us." } }
+  accordion { part "How long does it take?" { text "A week." }  part "What does it cost?" said="Roughly" { text "Ask us." } }
+  collapsible "More" { text "What is more." }
+  carousel "Pictures" slide { part "One" { artwork "One" width=300 height=80 }  part "Two" { artwork "Two" width=300 height=80 } }
+  plate ground=raised pad=md { text "On a plate" }
+  container width=md {
+    form_section "Who you are" said="We only need a name." {
+      text_field "Name" name
+      form_actions { button "Save" primary { said = "saved" } }
+    }
+  }
+  toolbar "Tools" { toolbar_group { icon_button "Bold" pencil_simple ghost sm { said = "b" } }  toolbar_group { why_not "Nothing is chosen" { button "Send" sm disabled { said = "" } } } }
+  bulk_action_bar "Chosen" count=2 { button "Archive" sm { said = "archived" } } clear { said = "" }
+  navigation_group "Shelves" { button "Bikes" ghost { said = "bikes" } }
+  flow gap=sm { each s in sales { badge s.name } }
+  scroll height=60 { each s in sales { text s.name } }
+  stack { text "under" }
+}
+
+view Charts {
+  grid columns=2 {
+    card "Lines" { line_chart "Sold" each s in sales at s.name height=160 { series "Sold" = s.sold  series "Aim" = s.aim  reference "Break even" = 10 } }
+    card "Bars" { bar_chart "Sold" each s in sales at s.name height=160 format=whole { series "Sold" = s.sold  series "Aim" = s.aim } }
+    card "On top" { stacked_bar_chart "Sold" each s in sales at s.name height=160 { series "Sold" = s.sold  series "Aim" = s.aim } }
+    card "Areas" { area_chart "Sold" each s in sales where s.sold > 10 at s.name height=160 { series "Sold" = s.sold } }
+    card "Round" { donut_chart "By day" size=120 { each s in sales { item s.name s.sold } } }
+    card "Small" {
+      row { mini_bars "Week" { each s in sales { item s.sold } }  sparkline "Week" sales.sold width=120 height=32 end_dot }
+      funnel_chart "Visits" { item "Came" 400  item "Asked" 120  item "Bought" 60 }
+    }
+    card "Points" { scatter_chart "Sold by aim" height=160 { each s in sales { item s.aim s.sold label=s.name } } }
+  }
+}

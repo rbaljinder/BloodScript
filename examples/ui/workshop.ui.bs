@@ -43,8 +43,8 @@ state {
   opened: Job?
   leaving: Job?
 
-  bike: text = ""
-  owner: text = ""
+  new_bike: text = ""
+  new_owner: text = ""
   urgency: Urgency = "normal"
   quote: number = 60
   due: day? 
@@ -58,12 +58,11 @@ state {
 theme look=look palette="teal" dark=night
 
 fn pounds(n: number) -> text = "£{n}"
-fn tone_of(j: Job) -> text = j.stage
-fn late(j: Job) -> bool = j.spent > j.quoted
+fn found(j: Job, looking: text) -> bool = has(lower("{j.ref} {j.bike} {j.owner}"), lower(looking))
 
 on book(whose: text) {
-  add jobs { ref = "J-{124 + count(jobs) - 7}"  bike  owner = whose  stage = "waiting"  urgency  quoted = quote  spent = 0  due = (due ?? day("2026-12-31"))  note }
-  bike = ""  owner = ""  note = ""  due = none
+  add jobs { ref = "J-{124 + count(jobs) - 7}"  bike = new_bike  owner = whose  stage = "waiting"  urgency  quoted = quote  spent = 0  due = (due ?? day("2026-12-31"))  note }
+  new_bike = ""  new_owner = ""  note = ""  due = none
   toast "Booked in" good said="{whose} is on the board."
   go board
 }
@@ -124,7 +123,7 @@ app "Spoke & Co" about="Bike workshop, Harbour Street" user="Rosa Medina" user_l
   drawer "Job" opened {
     person opened.owner second="Brought in {opened.bike}"
     facts columns=2 {
-      item "Reference" opened.ref copyable
+      item "Reference" opened.ref
       item "Due" "{opened.due}"
       item "Quoted" pounds(opened.quoted)
       item "Spent so far" pounds(opened.spent) tone=(opened.spent > opened.quoted ? critical : good)
@@ -148,9 +147,9 @@ view Jobs {
     input "Search jobs" looking leading=magnifying_glass placeholder="Bike, owner or reference" clearable framed
     select "Stage" only placeholder="Every stage" framed
     space
-    text "{count(jobs where !only || stage == only)} shown" muted
+    text "{count(jobs where (!only || stage == only) && has(lower("{ref} {bike} {owner}"), lower(looking)))} shown" muted
   }
-  table "Jobs" each j in jobs where (!only || j.stage == only) && has("{j.ref} {j.bike} {j.owner}", looking) by j.id page_size=10 choose {
+  table "Jobs" each j in jobs where (!only || j.stage == only) && found(j, looking) by j.id page_size=10 choose {
     column "Ref" = j.ref mono sortable width=90
     column "Bike" = j.bike sortable editable
     column "Owner" = j.owner sortable { person j.owner sm }
@@ -174,8 +173,8 @@ view Booking {
     card {
       form {
         form_columns columns=2 {
-          text_field "Bike" bike placeholder="Heron 3" required
-          text_field "Whose it is" owner placeholder="Amina Yusuf" required
+          text_field "Bike" new_bike placeholder="Heron 3" required
+          text_field "Whose it is" new_owner placeholder="Amina Yusuf" required
         }
         radio_group "How urgent" urgency horizontal {
           item "Can wait" "low" hint="Within two weeks"
@@ -189,10 +188,10 @@ view Booking {
         text_area "What is wrong with it" note rows=3
         check_field "Text them when it is ready" told
         form_actions {
-          button "Clear" ghost { bike = ""  owner = ""  note = "" }
-          button "Book in" primary disabled=(bike == "" || owner == "") { do book(owner) }
+          button "Clear" ghost { new_bike = ""  new_owner = ""  note = "" }
+          button "Book in" primary disabled=(new_bike == "" || new_owner == "") { do book(new_owner) }
         }
-      } send { if bike != "" && owner != "" { do book(owner) } }
+      } send { if new_bike != "" && new_owner != "" { do book(new_owner) } }
     }
   }
 }

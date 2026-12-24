@@ -1,7 +1,7 @@
 /** `CHEATSHEET.md` is an app: every sample in it is held to the others, built and run, so what somebody copies from it works. */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -22,6 +22,8 @@ test('what the sheet says is an app that runs', async () => {
     assert.equal(r.status, 0, r.stdout + r.stderr);
   };
   bs('check', ...files);
+  // Its screens are an app of their own, which test/ui.test.mjs builds with RaktUI.
+  rmSync(join(app, 'orders.ui.bs'));
   // What stands around it is the same for any app.
   for (const x of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'test/apps/bills', x), join(app, x));
   writeFileSync(

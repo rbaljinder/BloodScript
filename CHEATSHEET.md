@@ -195,6 +195,57 @@ flow remind every day at 7:30
 flow report every month at 6:00 -> let last = add_months(month_start(today()), -1) -> to files "months" with months(year(last))
 ```
 
+```
+// orders.ui.bs : the screens of an app, over RaktUI. Not a page of HTML: a window of its own, or a canvas on a page.
+type Order { id: int  by: text  cakes: int  state: State  on: day }
+type State = "new" | "baked" | "gone"
+
+state {
+  orders: [Order] = []
+  looking: text = ""
+  opened: Order?
+  by: text = ""
+  cakes: int = 1
+  night: bool = false
+}
+theme look="lumen" palette="teal" dark=night
+
+on take(who: text) {
+  add orders { by = who  cakes  state = "new"  on = day("2026-12-24") }
+  toast "Taken" good said=who
+  go all
+}
+
+app "Bakery" about="Orders" width=1200 height=800 {
+  page all "Orders" icon=package count="{count(orders)}" {
+    input "Search" looking leading=magnifying_glass clearable framed
+    table "Orders" each o in orders where has(lower(o.by), lower(looking)) by o.id choose {
+      column "By" = o.by sortable { person o.by sm }
+      column "State" = o.state badge tone=(o.state == "baked" ? good : neutral)
+      open { opened = o }
+      bulk "Baked" icon=check { o.state = "baked" }
+      none "No orders" said="Take one first."
+    }
+  }
+  page new "New order" icon=plus {
+    card { form {
+      text_field "Who for" by required
+      number_input "Cakes" cakes framed
+      form_actions { button "Take it" primary disabled=(by == "") { do take(by) } }
+    } send { do take(by) } }
+  }
+  drawer "Order" opened {
+    Line title="By" { text opened.by }
+  } foot { button "Close" outline { opened = none } }
+}
+
+view Line(title: text) { row { text title muted  space  slot } }
+```
+
+**In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. One of a few is given bare or by name, `badge "Late" critical` or
+`tone=critical`. A control changes what it is about in the `state`; a `button` says what it does. `row` `col` `card` `grid columns=3` `form` `tabs` hold others. A view may have a `state` of its own, draws its block at `slot`,
+and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. What is missing is `none`, and a `dialog`, `drawer` or `confirm` is open while what it is about is there, or `true`.
+
 **Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`.
 
 **Values.** `text int number bool day time`, `[T]` a list, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. There is no `null`: `!x` asks whether
@@ -202,7 +253,7 @@ flow report every month at 6:00 -> let last = add_months(month_start(today()), -
 
 | | |
 |---|---|
-| texts and lists | `len(x)` `has(whole, part)` `starts(x, "a")` `trim(x)` `join(all.name, ", ")` `first(all)` |
+| texts and lists | `len(x)` `has(whole, part)` `starts(x, "a")` `trim(x)` `lower(x)` `upper(x)` `join(all.name, ", ")` `first(all)` |
 | numbers | `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
 | of a table | a query may end in `count`, `sum cost`, `max cost` or `min cost`; the last two are `-> int?`, as there may be no row |
 | of a list | `count(all where paid)` `sum(all.cost where paid)`, and `max(all.cost)` and `min(all.cost)`, which may be missing: `max(all.cost) ?? 0`. The names after `where` are those of each. A query asks the same of the rows that point at its own: `let best = max(games.left where won)` |

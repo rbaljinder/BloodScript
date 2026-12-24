@@ -8,49 +8,44 @@ state {
   night: bool = false
 }
 
-theme accent="#0f766e" dark=night
+theme look="lumen" palette="teal" dark=night
 
 fn belongs(it: Todo, shown: Shown) -> bool = shown == "all" || it.done == (shown == "done")
 
-on add() {
-  if draft != "" {
-    add todos { said = draft  done = false }
+on keep(said: text) {
+  if trim(said) != "" {
+    add todos { said = trim(said)  done = false }
     draft = ""
   }
 }
 
-app "Today" width=420 height=560 {
-  view Head(title: text) {
+app "Today" width=460 height=620 {
+  row { heading "Today"  space  switch_row "Dark" night }
+  form {
     row {
-      text title title
-      space
-      slot
+      input "New task" draft placeholder="What needs doing?" framed
+      button "Add" primary disabled=(trim(draft) == "") { do keep(draft) }
     }
-  }
-  Head title="Today" { switch "Night" night }
-
-  row {
-    field "New task" draft { do add() }
-    button "Add" main off=(draft == "") { do add() }
-  }
-  choose shown
-
-  scroll gap=2 {
+  } send { do keep(draft) }
+  segmented_control "Which ones" shown
+  scroll {
     each it in todos where belongs(it, shown) by it.id {
-      Row it=it drop=do forget(it.id) { check it.said it.done }
+      Row drop=do forget(it.id) { check_field it.said it.done }
     } else {
-      text "Nothing here. Go outside." faint
+      empty_state "Nothing here" said="Go outside." icon=sun
     }
   }
 }
 
 on forget(gone: int) { delete todos where id == gone }
 
-view Row(it: Todo, drop: action) {
+// Whatever stands in its braces, and a button that asks once more before it does what it was handed.
+view Row(drop: action) {
   state { sure: bool = false }
   row {
     slot
     space
-    if sure { button "Really?" danger small { do drop } } else { button "Remove" quiet small { sure = true  after 3s { sure = false } } }
+    if sure { button "Really?" danger sm { do drop } }
+    else { button "Remove" ghost sm { sure = true  after 3s { sure = false } } }
   }
 }

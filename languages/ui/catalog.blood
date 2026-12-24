@@ -191,7 +191,8 @@ fn Ui.of_kind(mut u: Ui, r: Room, e: u64, scope: Vec<bs.code.Local>) -> str fail
         fail bs.code.wrong(at, "`${r.name()}` is a function of yours that says a number: `fn pounds(n: number) -> text = \"£\\{n}\"`, and `${r.name()}=pounds`")
     }
     if kind == "str" { return may_be(r.kind, u.owned(e, scope)?) }
-    u.c.check(e, scope)?
+    // One of each in a list is a list of those: `values=sales.sold`.
+    if kind == "strs" || kind == "f64s" { u.c.check_each(e, scope)? } else { u.c.check(e, scope)? }
     let ty = u.c.ty[e]
     match kind {
         "bool" => {
@@ -201,11 +202,11 @@ fn Ui.of_kind(mut u: Ui, r: Room, e: u64, scope: Vec<bs.code.Local>) -> str fail
         "strs" => {
             let .List(of) = u.c.tys[ty] else { fail bs.code.wrong(at, "`${r.name()}` is a list of texts, and this is ${u.c.ty_name(ty)}") }
             if !u.c.is_text(of) { fail bs.code.wrong(at, "`${r.name()}` is a list of texts, and this is ${u.c.ty_name(ty)}") }
-            u.c.value(e, .Kept)
+            u.c.gathered(e, "")
         }
         "f64s" => {
             let .List(of) = u.c.tys[ty] else { fail bs.code.wrong(at, "`${r.name()}` is a list of numbers, and this is ${u.c.ty_name(ty)}") }
-            if of == bs.code.NUM { u.c.value(e, .Kept) } else if of == bs.code.INT { "[x_.to_f64() for x_ in ${u.c.value(e, .Lent)}]" } else { fail bs.code.wrong(at, "`${r.name()}` is a list of numbers, and this is ${u.c.ty_name(ty)}") }
+            if of == bs.code.NUM { u.c.gathered(e, "") } else if of == bs.code.INT { u.c.gathered(e, ".to_f64()") } else { fail bs.code.wrong(at, "`${r.name()}` is a list of numbers, and this is ${u.c.ty_name(ty)}") }
         }
         "color" => {
             if !u.c.is_text(ty) { fail bs.code.wrong(at, "a color is a text, `#0f766e`, and this is ${u.c.ty_name(ty)}") }

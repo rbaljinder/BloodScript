@@ -843,6 +843,9 @@ priv fn Parser.lacks(p: Parser, kind: SlotKind, after_word: bool) -> Option<str>
     }
 }
 
+/// Whether a word is here that starts a statement of this group, and not a value: right after it, on its line, stands a text.
+priv fn Parser.speaks(p: Parser, lang: Language, group: str) -> bool { p.peek().kind == .Word && p.toks[p.pos + 1].kind == .Text && lang.rule(group, p.said()).is_some() }
+
 /// Whether the optional run whose first part is `i` is here, from the next token alone.
 priv fn Parser.starts(p: Parser, lang: Language, rule: Rule, i: u64) -> bool {
     match rule.parts[i] {
@@ -854,7 +857,7 @@ priv fn Parser.starts(p: Parser, lang: Language, rule: Rule, i: u64) -> bool {
             .Attrs | .Marks => true,
             .Params => p.is("("),
             // A value could be the start of the next statement as well, so it stands on the line it is about.
-            .Exp => p.beside() && !p.is("{") && !(p.peek().kind == .Word && p.tree.text(p.toks[p.pos + 1].at) == "="),
+            .Exp => p.beside() && !p.is("{") && !p.speaks(lang, rule.group) && !(p.peek().kind == .Word && p.tree.text(p.toks[p.pos + 1].at) == "="),
             .Text => p.peek().kind == .Text,
             // A name alone could be the start of anything, so it is taken with the mark after it: `[it:name "="]`.
             .Name => p.peek().kind == .Word && i + 1 < rule.parts.len() && rule.parts[i + 1] is .Literal(w) && {
@@ -868,10 +871,17 @@ priv fn Parser.starts(p: Parser, lang: Language, rule: Rule, i: u64) -> bool {
     }
 }
 
+/// Whether what this says begins with a value or a name it can't be without.
+fn Rule.says_first(r: Rule) -> bool { r.parts.len() > 0 && r.parts[0] is .Slot(i) && r.slots[i].kind is .Exp | .Text | .Name }
+
 /// Whether the word that was just read is a mark of the line it is on, and not where the rest of the rule or the next statement
 /// starts.
 priv fn Parser.alone(p: Parser, lang: Language, r: u64, word: str) -> bool {
-    if lang.rule(lang.rules[r].group, word).is_some() || lang.rules[r].parts.any({ x => x is .Literal(w) && w == word }) || p.is(".") || p.is("(") { return false }
+    // One that starts a statement too starts none where what that has to say first is missing: `skeleton_card avatar`.
+    // `text word  Row title=word`: what has a capital is somebody's own, and says for itself what it is.
+    if !word.is_empty() && word.byte(0) >= 'A' && word.byte(0) <= 'Z' { return false }
+    let starts = match lang.rule(lang.rules[r].group, word) { .Some(k) => p.beside() || !lang.rules[k].says_first(), .None => false }
+    if starts || lang.rules[r].parts.any({ x => x is .Literal(w) && w == word }) || p.is(".") || p.is("(") { return false }
     !p.beside() || p.peek().kind == .Word || p.is("{") || p.is("}") || p.is(",") || p.peek().kind == .End
 }
 

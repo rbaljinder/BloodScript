@@ -22,6 +22,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
  * Where one is `free` it keeps by itself which is open, unless it is given something in the `state` for that.
  * `more` are blocks after its own, each what one of its messages does.
  */
+const LONG = { w: 'width', h: 'height' };
 const WORDS = {
   // What says something.
   text: { fn: 'bs.ui.text' },
@@ -30,7 +31,7 @@ const WORDS = {
   badge: {}, hero_badge: {}, ai_badge: { or: { kind: '.Pill' } }, status_dot: { or: { tone: '.Neutral' } }, tone_mark: { at: ['spec.said'], or: { tone: '.Neutral' } }, counted_label: { at: ['label', 'count'] },
   avatar: {}, avatar_group: { at: ['names'], or: { size: '.Md', max: '4' } }, person: {}, person_card: { or: { role: '""', email: '""', presence: '.None' } }, person_link: {},
   callout: { at: ['spec.title'], more: ['dismiss'] },
-  empty_state: { fn: 'rakt.empty_state_with', at: ['spec.title'] },
+  empty_state: { fn: 'rakt.empty_state_with', without: 'rakt.empty_state', at: ['spec.title'] },
   figure: { at: ['value'], or: { was: '""', note: '""', size: '.Md' } }, media_card: { or: { width: '240.0' } }, artwork: { or: { variant: '0', w: '240.0', h: '160.0' } }, diff_count: { at: ['added', 'gone'] },
   meter: { at: ['value'] }, progress_bar: { at: ['value', 'max'], or: { label: '""' } }, radial_gauge: { at: ['value'] }, strength_meter: { at: ['score'] },
   stat_card: { at: ['label', 'value'] }, separator: {}, separator_tall: {}, separator_label: {},
@@ -142,7 +143,7 @@ if (!source) {
 const all = { enums: {}, structs: {}, fns: {}, icons: [] };
 for (const x of ['', 'core', 'behaviors']) read(join(source, 'rakt', x), 'rakt', all);
 read(join(HERE, '../../runtime/ui'), 'bs.ui', all);
-Object.assign(all.enums, { Align: ['Start', 'Center', 'End', 'Stretch', 'Baseline'], Justify: ['Start', 'Center', 'End', 'SpaceBetween', 'SpaceAround', 'SpaceEvenly'] });
+Object.assign(all.enums, { Align: ['Start', 'Center', 'End', 'Baseline'], Justify: ['Start', 'Center', 'End', 'SpaceBetween', 'SpaceAround', 'SpaceEvenly'] });
 all.enums.Keys = split(inside(readFileSync(join(source, 'pkg/ui/touch.blood'), 'utf8').replace(/\/\/.*$/gm, ''), readFileSync(join(source, 'pkg/ui/touch.blood'), 'utf8').replace(/\/\/.*$/gm, '').indexOf('{', readFileSync(join(source, 'pkg/ui/touch.blood'), 'utf8').replace(/\/\/.*$/gm, '').indexOf('pub enum Keys'))), ',\n');
 
 // ── Writing ─────────────────────────────────────────────────────────────────
@@ -168,6 +169,8 @@ const kind = (x) => {
   if (all.structs[ty] && ['ChoiceFrame', 'Span', 'FieldFrame', 'StatSpec'].includes(ty)) return `@${ty}`;
   return null;
 };
+/** Buttons that say they copy, which an app has no way to do yet: Blood's window reaches the clipboard, and what answers a message doesn't. */
+const NOT_YET = new Set(['copyable', 'copied', 'copy_label']);
 /** What RaktUI takes as a text and has a few of. */
 const NAMES = { look: 'LOOKS', palette: 'PALETTES' };
 const [structs, enums] = [new Map(), new Map()];
@@ -180,7 +183,7 @@ const need = (k) => {
 const spec = (name) => {
   if (structs.has(name)) return;
   structs.set(name, []);
-  structs.set(name, all.structs[name].map((x) => ({ ...x, kind: need(name === 'ThemeSpec' && NAMES[x.name] ? `%${NAMES[x.name]}` : kind(x)) })).filter((x) => x.kind));
+  structs.set(name, all.structs[name].filter((x) => !NOT_YET.has(x.name)).map((x) => ({ ...x, kind: need(name === 'ThemeSpec' && NAMES[x.name] ? `%${NAMES[x.name]}` : kind(x)) })).filter((x) => x.kind));
 };
 
 const blocks = [];
@@ -199,12 +202,12 @@ for (const [word, how] of Object.entries(WORDS)) {
     const say = (k) => out.push(`${x.name}${place || ''}=${k}`);
     if (x.name === 'key') say('key');
     // A place among many is counted from one, as people do.
-    else if (place && ty === 'u64' && ['page', 'now', 'at'].includes(x.name)) say('nth');
+    else if (place && ty === 'u64' && ['page', 'now', 'at'].includes(x.name)) say(x.name === 'page' ? 'count' : 'nth');
     else if (word === 'carousel' && x.name === 'labels') { spec('Fold'); say('labels:Fold'); }
     else if (ty === 'Msg') { say('press'); body = 'step'; }
     else if (ty === 'Option<Msg>') say(`press?${more.shift() ?? ''}`);
     else if (/^\[?(Vec<)?(rakt\.)?\w+[\]>]$/.test(ty) && all.structs[bare(ty.replace(/^(\[|Vec<)|[\]>]$/g, ''))]) { const of = bare(ty.replace(/^(\[|Vec<)|[\]>]$/g, '')); spec(of); say(`list:${of}`); body ||= 'node'; }
-    else if (/^\|(mut )?ui\.View<Msg>\| -> \(\)$/.test(ty)) { say('body'); body = 'node'; }
+    else if (/^\|(mut )?ui\.View<Msg>\| -> \(\)$/.test(ty)) { say(how.without ? `body=${how.without}` : 'body'); body = 'node'; }
     else if (/^\|(mut )?ui\.View<Msg>, u64\| -> \(\)$/.test(ty)) { say('parts'); body = 'node'; }
     else if (ty === '|u64| -> Msg') say('pick');
     else if (ty === '|u64| -> bool') say('among');
@@ -217,14 +220,16 @@ for (const [word, how] of Object.entries(WORDS)) {
       if (!k) throw new Error(`${word}: ${x.name}: ${x.ty}`);
       const or = how.or?.[x.name] ?? x.start;
       if (or?.includes(' ')) throw new Error(`${word}: ${x.name} = ${or}`);
-      say(`${k}${or === undefined ? '' : `=${or}`}`);
+      // `width` and `height` are called that wherever they are given.
+      if (!place && k === 'f32' && LONG[x.name]) out.push(`${LONG[x.name]}=${k}${or === undefined ? '' : `=${or}`}`);
+      else say(`${k}${or === undefined ? '' : `=${or}`}`);
     }
   }
   for (const a of at) if (a.includes('.')) out.push(`${a.split('.')[1]}${at.indexOf(a) + 1}=in:${a.split('.')[0]}`);
   blocks.push(`${word} ${fn} ${out.join(' ')}`);
   const slots = at.map((_, i) => (how.optional ? '[says:expr]' : how.free && i ? '[of:expr]' : `${['says', 'of'][i]}:expr`));
   if (how.enter) body = 'step';
-  const own = body ? [out.some((x) => /=press$/.test(x)) && !at.includes('on') && !at.includes('check') ? `body:{${body}}` : body === 'node' && !/list:/.test(out.join()) ? `body:{${body}}` : `[body:{${body}}]`] : [];
+  const own = body ? [out.some((x) => /=press$/.test(x)) && !at.includes('on') && !at.includes('check') ? `body:{${body}}` : body === 'node' && !how.without && !/list:/.test(out.join()) ? `body:{${body}}` : `[body:{${body}}]`] : [];
   rules.push(`    node ${word} = ${[...slots, 'attrs:marks', ...own, ...(how.more ?? []).map((m) => `[${m} ${m}:{step}]`)].join(' ')}`);
 }
 for (const x of ['TableColumn', 'TableSpec', 'BoardSpec', 'BoardCard', 'BoardLane', 'ChartSpec', 'DrawerSpec', 'ModalSpec', 'ConfirmSpec', 'AlertSpec', 'Toast', 'SideItem', 'SidebarSpec', 'PageHeadSpec', 'ThemeSpec', 'BoxSpec', 'ChartReference', 'BadgeSpec', 'CardSpec', 'BesideSpec', 'SplitSpec', 'FormActionsSpec', 'EmptyStateSpec', 'SplitItem', 'SplitViewSpec', 'CalendarEvent', 'CalendarViewSpec', 'Command', 'CommandSpec', 'FormSectionSpec', 'RadarSpec', 'ShellSpec', 'TableBulk', 'BoardTag', 'Toast', 'SideItem', 'ChartReference', 'ChartSeries', 'PageHeadSpec', 'SidebarSpec']) spec(x);

@@ -1,139 +1,142 @@
-/** `.ui.bs`: what is wrong with one is said, and two apps are built for a canvas and used, with no browser. */
+/** `.ui.bs`: what is wrong with one is said, every block of RaktUI's is there, and three apps are built and used. */
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import { ROOT, work } from './fixtures.mjs';
 
 const bs = join(ROOT, '.build/bs');
-const [TICK, MOVE, DOWN, UP, KEY] = [1, 3, 4, 5, 7];
-const [ENTER, ESCAPE] = [13, 27];
 
-const said = (body, before = '') => {
+const said = (body) => {
   const at = work('ui');
-  writeFileSync(join(at, 'x.ui.bs'), `state { n: int = 0  on: bool = false  words: [text] = []  rows: [R] = [] }\ntype R { id: int }\n${before}app "A" {\n${body}\n}\n`);
+  writeFileSync(
+    join(at, 'x.ui.bs'),
+    `state { n: int = 0  on: bool = false  words: [text] = []  rows: [R] = [] }\ntype R { id: int }\nview Row(title: text) { text title }\napp "A" {\n${body}\n}\n`,
+  );
   return spawnSync(bs, ['check', join(at, 'x.ui.bs')], { encoding: 'utf8' });
 };
 
 test('what is wrong is said by what to write', () => {
   const wrong = [
     ['div { }', '`div` is not a word here: what stands under each other is a `col`, and beside each other a `row`'],
-    ['checkbox "On" on', 'write `check "Done" done`'],
+    ['modal "x" on { }', 'write `dialog "Sure?" asking { … }`'],
     ['button "+" { n++ }', 'write out what it becomes: `n = n + 1`'],
-    ['button "+" { n += 1 }', 'write out what it becomes: `n = n + 1`'],
-    ['button "x" { go() }', 'is called with `do`: `do go(…)`'],
     ['button "x" { m = 1 }', 'there is no `m` in the `state`; did you mean n?'],
-    ['button "x" { n = "a" }', 'text'],
-    ['button "x" onclick=1 { n = 1 }', '`button` takes no `onclick`'],
-    ['check "x" n', 'a `check` is on or not, and this is int'],
-    ['field "x" n', 'what is typed is a text, and this is int'],
-    ['slider "x" n', 'say how far it goes: `slider … most=10`'],
-    ['choose on', '`choose` shows all there are of a few texts'],
-    ['text "a" color="grey"', 'there is no color `grey`: one is page, panel'],
+    ['button "x" { n = "a" }', 'expected int here, and this is text'],
+    ['button "x" onclick=1 { n = 1 }', '`button` takes no `onclick`: it takes variant, size'],
+    ['check_field "x" n', 'a `check_field` is on or not, and this is int'],
+    ['slider "x" words', 'a `slider` is about a number, and this is [text]'],
+    ['segmented_control "x" on', 'say what there is to choose: `{ item "Paid" "paid" … }`'],
+    ['badge "a" tone=grey', 'there is no tone `grey`: one is neutral, info, good, warning, critical, accent'],
+    ['badge "a" grey', '`grey` is nothing that `badge` takes: it takes tone, pill'],
     ['Foo a=1', 'there is no view `Foo`'],
+    ['Button "x"', 'there is no view `Button`: RaktUI\'s is `button`'],
     ['Row', 'Row needs `title`: text'],
     ['Row title="a" { text "b" }', 'Row draws no `slot`, so it takes no block'],
-    ['col { dialog "x" on { } }', 'a `dialog` stands in the `app` itself'],
+    ['col { dialog "x" on { } }', 'a `dialog` stands in the `app` itself or in a `page` of it'],
+    ['page a "A" { } text "b"', 'an app with pages has all that is drawn in one of them'],
     ['let n = 1', '`n` is already here'],
     ['each r in rows { button "x" { delete rows where id == r.id  n = r.id } }', '`r` may be gone by now'],
     ['each r in rows { button "x" { if on { rows = [] }  r.id = 2 } }', '`r` may be gone by now'],
   ];
   for (const [body, why] of wrong) {
-    const { status, stdout, stderr } = said(body, 'view Row(title: text) { text title }\n');
+    const { status, stdout, stderr } = said(body);
     assert.equal(status, 1, body);
     assert.ok((stdout + stderr).includes(why), `${body}\n${stdout}${stderr}`);
   }
 });
 
-/** An app on a canvas, as the page around it sees it. Every letter is half as wide as it is high. */
-const open = async (dir, [width, height]) => {
-  const { instance } = await WebAssembly.instantiate(readFileSync(join(dir, 'app.wasm')), {});
-  const app = instance.exports;
-  app.__wasm_call_ctors?.();
-  const room = app.blood_alloc(1 << 20, 16) >>> 0;
-  new Float32Array(app.memory.buffer, room, 7 * 96).fill(0.5);
-  const it = app.bs_open(width, height, room, 7 * 96);
-  let now = 0;
-  const step = (kind = TICK, mods = 0, a = 0, b = 0) => app.bs_step(it, BigInt((now += 20) * 1e6), kind, mods, Math.round(a), Math.round(b));
-  /** Every text that is drawn, and where. */
-  const texts = () => {
-    const d = new Float32Array(app.memory.buffer, room, app.bs_painting(it, room, 1 << 18)).slice();
-    const text = new Uint8Array(app.memory.buffer, room, app.bs_said(it, room, 1 << 20)).slice();
-    const all = [];
-    for (let i = 0; i < d.length; i += 28) {
-      if (d[i] !== 1) continue;
-      const [from, n] = [d[i + 21], d[i + 22]];
-      all.push({ says: new TextDecoder().decode(text.subarray(from, from + n)), x: d[i + 2] + d[i + 4] / 2, y: d[i + 3] + d[i + 5] / 2 });
-    }
-    return all;
-  };
-  const says = () => texts().map((t) => t.says);
-  const press = (what, which = 0) => {
-    const t = texts().filter((x) => x.says === what)[which];
-    assert.ok(t, `there is no "${what}" to press: ${says().join(' | ')}`);
-    for (const kind of [MOVE, DOWN, UP]) step(kind, 0, t.x * 16, t.y * 16);
-  };
-  const type = (text) => { for (const c of text) step(KEY, 0, c.codePointAt(0)); };
-  step();
-  return { says, press, type, key: (code) => step(KEY, 0, code), wait: (ms) => { now += ms; step(); }, step };
-};
+test('every block is in the gallery', () => {
+  const words = [...readFileSync(join(ROOT, 'languages/ui/blocks.blood'), 'utf8').matchAll(/^ {4}block (\w+) /gm)].map((x) => x[1]);
+  const gallery = readFileSync(join(ROOT, 'examples/ui/gallery.ui.bs'), 'utf8');
+  assert.ok(words.length > 100);
+  assert.deepEqual(words.filter((x) => !new RegExp(`\\b${x}\\b`).test(gallery)), []);
+  const { status, stdout, stderr } = spawnSync(bs, ['check', join(ROOT, 'examples/ui/gallery.ui.bs')], { encoding: 'utf8' });
+  assert.equal(status, 0, stdout + stderr);
+});
 
-const source = process.env.BLOOD_SOURCE;
-describe('on a canvas', { skip: !source && 'BLOOD_SOURCE names no checkout of Blood', concurrency: 3 }, () => {
-  const built = async (file) => (await promisify(execFile)('node', ['ui.mjs', file, '--canvas'], { cwd: ROOT, encoding: 'utf8' })).stdout.trim();
+const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find((x) => x && existsSync(join(x, 'rakt/package.blood')));
+const run = promisify(execFile);
+describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI', concurrency: 2 }, () => {
+  const ui = async (file, ...how) => (await run('node', ['ui.mjs', file, ...how], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 })).stdout.trim();
+  /** The app, and what is on its screen after what is done, less what only says a control's name again. */
+  const app = async (file) => {
+    const at = await ui(file);
+    const name = at.split('/').pop();
+    const does = async (steps, ...more) => (await run(join(at, name), ['--assets', join(resolve(rakt), 'assets'), '--say', '--do', steps, ...more], { cwd: at, encoding: 'utf8' })).stdout.trim().split('\n');
+    return async (steps, ...more) => (await does(steps, ...more)).map((x) => x.replace(/^(button|text field|text|group|heading|dialog|switch|list item) /, '')).filter((x, i, all) => x !== all[i - 1]);
+  };
+
+  test('the words are those of this RaktUI', async () => {
+    const { stdout } = await run('node', ['languages/ui/blocks.mjs', rakt, '--check'], { cwd: ROOT, encoding: 'utf8' });
+    assert.match(stdout, /1\d\d blocks/);
+  });
 
   test('a list, what is typed, what is shown of it, and a view that remembers', async () => {
-    const app = await open(await built('examples/ui/today.ui.bs'), [420, 560]);
-    assert.ok(app.says().includes('Nothing here. Go outside.'));
-    app.press('New task');
-    app.type('Milk');
-    app.key(ENTER);
-    app.type('Bread');
-    app.press('Add');
-    assert.deepEqual(app.says().filter((x) => ['Milk', 'Bread', 'New task'].includes(x)), ['New task', 'Milk', 'Bread']);
-    app.press('Milk');
-    app.press('Done');
-    assert.ok(app.says().includes('Milk') && !app.says().includes('Bread'));
-    app.press('All');
+    const says = await app('examples/ui/today.ui.bs');
+    const only = (all, ...these) => all.filter((x) => these.includes(x));
+    const two = 'press New task,type Milk,key enter,type Bread,press Add';
+    const [none, both, done, asks, thought, gone] = await Promise.all([
+      says('press Add'),
+      says(two),
+      says(`${two},press Milk,press Done`),
+      says(`${two},press Remove #2`),
+      says(`${two},press Remove #2,wait 3100`),
+      says(`${two},press Remove #2,press Really?`),
+    ]);
+    assert.ok(none.includes('Nothing here') && none.includes('Go outside.'));
+    assert.deepEqual(only(both, 'Milk', 'Bread', 'Remove', 'Nothing here'), ['Milk', 'Remove', 'Bread', 'Remove']);
+    assert.deepEqual(only(done, 'Milk', 'Bread'), ['Milk']);
     // The second row asks, and the first does not: each has a memory of its own.
-    app.press('Remove', 1);
-    assert.deepEqual(app.says().filter((x) => x === 'Remove' || x === 'Really?'), ['Remove', 'Really?']);
-    app.wait(3100);
-    assert.deepEqual(app.says().filter((x) => x === 'Remove' || x === 'Really?'), ['Remove', 'Remove']);
-    app.press('Remove', 1);
-    app.press('Really?');
-    assert.ok(app.says().includes('Milk') && !app.says().includes('Bread'));
+    assert.deepEqual(only(asks, 'Remove', 'Really?'), ['Remove', 'Really?']);
+    assert.deepEqual(only(thought, 'Remove', 'Really?'), ['Remove', 'Remove']);
+    assert.deepEqual(only(gone, 'Milk', 'Bread'), ['Milk']);
   });
 
   test('views in views, a list that is changed, and a dialog', async () => {
-    const app = await open(await built('examples/ui/shop.ui.bs'), [760, 560]);
-    app.press('Take');
-    app.press('Take', 1);
-    app.press('Take');
-    assert.ok(app.says().includes('2 in the basket'));
-    app.press('More');
-    assert.ok(app.says().includes('steel') && app.says().filter((x) => x === 'More').length === 2);
-    app.press('Take', 2); // Sold out.
-    assert.ok(app.says().includes('2 in the basket'));
-    app.press('Basket');
-    assert.ok(app.says().includes('2 at 640') && app.says().includes('3170'));
-    app.press('−');
-    assert.ok(app.says().includes('1 at 640') && app.says().includes('2530'));
-    app.press('Remove', 1);
-    assert.ok(app.says().includes('640') && !app.says().includes('Swift GT'));
-    app.press('Pay');
-    assert.ok(app.says().includes('Who is it for?'));
-    app.key(ESCAPE);
-    assert.ok(!app.says().includes('Who is it for?'));
-    app.press('Pay');
-    app.press('Pay 640'); // Nobody has said who.
-    assert.ok(app.says().includes('Who is it for?'));
-    app.press('Your name');
-    app.type('Asha');
-    app.press('Pay 640');
-    assert.ok(app.says().includes('Heron 3') && !app.says().includes('Who is it for?') && !app.says().some((x) => x.endsWith('in the basket')));
+    const says = await app('examples/ui/shop.ui.bs');
+    const took = 'press Take #1,press Take #2,press Take #1';
+    const [more, out, basket, less, asks, paid, nameless] = await Promise.all([
+      says(`${took},press More #1`),
+      says('press Take #3'),
+      says(`${took},press Basket`),
+      says(`${took},press Basket,press One less #1,press Remove #2`),
+      says(`${took},press Basket,press Pay`),
+      says(`${took},press Basket,press Pay,press Your name,type Asha,press Pay £3170`),
+      says(`${took},press Basket,press Pay,press Pay £3170`),
+    ]);
+    assert.ok(more.includes('2 in the basket') && more.includes('steel') && more.filter((x) => x === 'More').length === 2);
+    assert.ok(!out.some((x) => x.endsWith('in the basket')), 'what is sold out is not taken');
+    assert.ok(basket.includes('2 at £640') && basket.includes('£3170'));
+    assert.ok(less.includes('1 at £640') && less.includes('£640') && !less.includes('1 at £1890'));
+    assert.ok(asks.includes('Who is it for?') && nameless.includes('Who is it for?'));
+    assert.ok(paid.includes('Thank you, Asha') && paid.includes('Heron 3') && !paid.includes('Who is it for?') && !paid.some((x) => x.endsWith('in the basket')));
+  });
+
+  test('pages, a table, a form that is sent, and a look that is changed', async () => {
+    const says = await app('examples/ui/workshop.ui.bs');
+    const picture = join(work('ui'), 'workshop.png');
+    const [found, opened, booked, dark] = await Promise.all([
+      says('press Jobs,press Search jobs,type HERON'),
+      says('press Jobs,press J-121'),
+      says('press Book in,press Bike,type Kestrel,press Whose it is,type Asha,press Book in #2'),
+      says('press Look,press Dark,press Mono', '--picture', picture),
+    ]);
+    assert.ok(found.includes('2 shown') && found.includes('Amina Yusuf') && !found.includes('Devon Park'));
+    assert.ok(opened.includes('Over the quote') && opened.some((x) => x.startsWith('By £90')));
+    assert.ok(booked.includes('Asha is on the board.') && booked.some((x) => x.includes('Kestrel')));
+    assert.ok(dark.includes('Dark') && readFileSync(picture).length > 20000);
+  });
+
+  test("the cheat sheet's screens", async () => {
+    const at = work('ui');
+    const sheet = readFileSync(join(ROOT, 'CHEATSHEET.md'), 'utf8');
+    writeFileSync(join(at, 'orders.ui.bs'), /```\n(\/\/ orders\.ui\.bs.*?)```/s.exec(sheet)[1]);
+    const says = await app(join(at, 'orders.ui.bs'));
+    const all = await says('press New order,press Who for,type Asha,press Take it,press Asha');
+    assert.ok(all.includes('Taken') && all.includes('Order') && all.includes('By') && all.filter((x) => x === 'Asha').length > 1, all.join('\n'));
   });
 
   test('a block that is handed on through three views, with what stands around each', async () => {
@@ -144,7 +147,7 @@ describe('on a canvas', { skip: !source && 'BLOOD_SOURCE names no checkout of Bl
       `type One { id: int  word: text }
 state { n: int = 1  all: [One] = [One { id = 1  word = "p" }, One { id = 2  word = "q" }] }
 app "Deep" {
-  each one in all by one.id { button one.word { after 1s { one.word = "{one.word}!"  after 1s { delete all where id == one.id } } } }
+  each one in all by one.id { button one.word ghost { after 1s { one.word = "{one.word}!"  after 1s { delete all where id == one.id } } } }
   let word = "in {n}"
   Outer title="a" { row { card { text word  Outer title=word { row { text "{word} and {n}"  button "more" { n = n + 1 } } } } } }
 }
@@ -155,22 +158,28 @@ view Outer(title: text) {
 view Inner { col { row { slot } } }
 `,
     );
-    const app = await open(await built(join(at, 'deep.ui.bs')), [600, 400]);
-    assert.deepEqual(app.says(), ['p', 'q', 'a', 'open a']);
+    const says = await app(join(at, 'deep.ui.bs'));
     // What is done later is about the same one, though another went from before it.
-    app.press('p');
-    app.wait(600);
-    app.press('q');
-    app.wait(500);
-    assert.deepEqual(app.says().slice(0, 2), ['p!', 'q']);
-    app.wait(600);
-    app.wait(500);
-    assert.deepEqual(app.says().slice(0, 2), ['q!', 'a']);
-    app.wait(1000);
-    assert.equal(app.says()[0], 'a');
-    app.press('open a');
-    app.press('open in 1');
-    app.press('more');
-    assert.deepEqual(app.says(), ['a', 'in 2', 'in 2', 'in 2 and 2', 'more', 'open in 2', 'open a']);
+    const pressed = 'press p,wait 600,press q,wait 500';
+    const [first, one, two, none, deep] = await Promise.all([
+      says('wait 50'),
+      says(pressed),
+      says(`${pressed},wait 1100`),
+      says(`${pressed},wait 2100`),
+      says('press open a,press open in 1,press more'),
+    ]);
+    assert.deepEqual(first, ['p', 'q', 'a', 'open a']);
+    assert.deepEqual(one.slice(0, 2), ['p!', 'q']);
+    assert.deepEqual(two.slice(0, 2), ['q!', 'a']);
+    assert.equal(none[0], 'a');
+    assert.deepEqual(deep.slice(2), ['a', 'in 2', 'in 2 and 2', 'more', 'open in 2', 'open a']);
+  });
+
+  test('the same app on a page', async () => {
+    const at = await ui('examples/ui/today.ui.bs', '--canvas');
+    const has = WebAssembly.Module.exports(new WebAssembly.Module(readFileSync(join(at, 'app.wasm')))).map((x) => x.name);
+    for (const x of ['page_open', 'page_turn', 'page_dress', 'page_finger']) assert.ok(has.includes(x), x);
+    assert.match(readFileSync(join(at, 'index.html'), 'utf8'), /<title>Today<\/title>/);
+    assert.match(readFileSync(join(at, 'js/host.js'), 'utf8'), /page_day\(\)/);
   });
 });

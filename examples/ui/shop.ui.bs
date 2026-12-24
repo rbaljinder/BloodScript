@@ -15,7 +15,9 @@ state {
   name: text = ""
 }
 
-theme accent="#7c3aed" radius=10
+theme look="lumen" palette="violet"
+
+fn pounds(n: number) -> text = "£{n}"
 
 on take(wanted: Bike) {
   if count(basket where bike == wanted.id) > 0 {
@@ -23,67 +25,72 @@ on take(wanted: Bike) {
   } else {
     add basket { bike = wanted.id  name = wanted.name  price = wanted.price  count = 1  cost = wanted.price }
   }
+  toast "In the basket" good said=wanted.name
 }
 
-app "Spoke & Co" width=760 height=560 {
+on pay(who: text) {
+  basket = []  paying = false  tab = "bikes"
+  toast "Thank you, {who}" good said="We will write when it is ready."
+}
+
+app "Spoke & Co" width=860 height=720 {
   row {
-    text "Spoke & Co" title
+    heading "Spoke & Co"
     space
-    choose tab
-    if count(basket) > 0 { badge "{count(basket)} in the basket" tone="accent" }
+    segmented_control "Where" tab
+    if count(basket) > 0 { badge "{count(basket)} in the basket" }
   }
 
   if tab == "bikes" {
-    row { slider "Up to" most least=0 most=2000 step=10  text "up to {most}" faint }
-    scroll gap=10 {
+    slider "Up to" most min=0 max=2000 step=10 amount=money
+    grid columns=3 {
       each bike in bikes where bike.price <= most by bike.id { BikeCard bike=bike take=do take(bike) }
-      else { text "Nothing at that price." faint }
     }
+    if count(bikes where price <= most) == 0 { empty_state "Nothing at that price" icon=bicycle }
+  } else if count(basket) == 0 {
+    empty_state "The basket is empty" icon=basket { button "See the bikes" { tab = "bikes" } }
   } else {
     each l in basket by l.id {
-      Row title=l.name note="{l.count} at {l.price}" {
-        button "−" small off=(l.count == 1) { l.count = l.count - 1  l.cost = l.cost - l.price }
-        button "+" small { l.count = l.count + 1  l.cost = l.cost + l.price }
-        button "Remove" quiet small { delete basket where id == l.id }
+      card {
+        row {
+          Named title=l.name note="{l.count} at {pounds(l.price)}"
+          space
+          icon_button "One less" minus sm disabled=(l.count == 1) { l.count = l.count - 1  l.cost = l.cost - l.price }
+          icon_button "One more" plus sm { l.count = l.count + 1  l.cost = l.cost + l.price }
+          button "Remove" ghost sm { delete basket where id == l.id }
+        }
       }
-    } else { text "The basket is empty." faint }
-    line
-    Row title="Total" note="" { text "{sum(basket.cost)}" big }
-    button "Pay" main off=(count(basket) == 0) { paying = true }
+    }
+    row { Named title="Total" note=""  space  value pounds(sum(basket.cost)) }
+    button "Pay" primary { paying = true }
   }
 
   dialog "Who is it for?" paying {
-    field "Your name" name
-    row spread="end" {
-      button "Not yet" quiet { paying = false }
-      button "Pay {sum(basket.cost)}" main off=(name == "") { basket = []  paying = false  tab = "bikes" }
-    }
+    text_field "Your name" name placeholder="Amina Yusuf"
+  } foot {
+    button "Not yet" ghost { paying = false }
+    button "Pay {pounds(sum(basket.cost))}" primary disabled=(name == "") { do pay(name) }
   }
 }
 
 view BikeCard(bike: Bike, take: action) {
-  state { open: bool = false }
+  state { more: bool = false }
 
   view Stock(left: int) {
-    if left == 0 { badge "Sold out" tone="bad" }
-    else if left == 1 { badge "Last one" tone="warn" }
-    else { badge "{left} left" tone="good" }
+    if left == 0 { badge "Sold out" critical }
+    else if left == 1 { badge "Last one" warning }
+    else { badge "{left} left" good }
   }
 
   card {
-    Row title=bike.name note="{bike.price}" {
-      Stock left=bike.left
-      button (open ? "Less" : "More") quiet small { open = !open }
-      button "Take" main small off=(bike.left == 0) { do take }
-    }
-    if open { row gap=6 { each t in bike.tags { badge t } } }
+    row { Named title=bike.name note=pounds(bike.price)  space  Stock left=bike.left }
+    if more { row { each t in bike.tags { badge t } } }
+  } foot {
+    button (more ? "Less" : "More") ghost sm { more = !more }
+    button "Take" primary sm disabled=(bike.left == 0) { do take }
   }
 }
 
-view Row(title: text, note: text) {
-  row {
-    col gap=2 { text title bold  if note != "" { text note small faint } }
-    space
-    slot
-  }
+view Named(title: text, note: text) {
+  col { text title semibold  if note != "" { text note muted sm } }
 }

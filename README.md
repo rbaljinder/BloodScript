@@ -705,7 +705,7 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 `= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`,
 `let first = rows.name` for what stands after it in the same block, `slot` (the block a component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `day`, `time`, `action`,
-`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `has(text, part)`
+`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `lower` and `upper` (in a query, of the letters A to Z), `has(text, part)`
 and `has(list, one)`, `starts`, `join`, `fixed`, `group`, `round`, `floor`, `ceil`, `min`, `max`, `sum` and `count`, and
 those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int` again, a half going away from nothing. `sum(lines.cost)` and `count(jobs where paid)` are
 of any list, as are `first(jobs where paid)`, which may be missing, `max(jobs.cost)` and `min(jobs.cost where paid)`, which may be as well, and `join(jobs.title, ", ")`; `[a, b]` is one that is written out.
@@ -738,9 +738,10 @@ Forecourt fixture all 60 vehicles, the Vehicles list and the Dealers list come o
 **Drawing is not what a visitor waits for**: it is under 3% of the request, and the difference is lost in the noise. The
 rest is mistri's own work around the page: reading, the row policy, and the data the client starts from.
 
-## An interface, drawn natively
+## An interface, drawn by RaktUI
 
-A `.ui.bs` file is an app with an interface of its own: a native window, or a canvas on a page, drawn by Blood's `ui` with no HTML and no CSS. [`examples/ui/today.ui.bs`](examples/ui/today.ui.bs):
+A `.ui.bs` file is an app's screens, written over [RaktUI](https://raktui.dev), whose components are native in Blood. The same file is a window of
+its own, or a canvas on a page. There is no HTML and no CSS in it. [`examples/ui/today.ui.bs`](examples/ui/today.ui.bs):
 
 ```
 type Todo { id: int  said: text  done: bool }
@@ -753,64 +754,104 @@ state {
   night: bool = false
 }
 
-theme accent="#0f766e" dark=night
+theme look="lumen" palette="teal" dark=night
 
-on add() {
-  if draft != "" {
-    add todos { said = draft  done = false }
+fn belongs(it: Todo, shown: Shown) -> bool = shown == "all" || it.done == (shown == "done")
+
+on keep(said: text) {
+  if trim(said) != "" {
+    add todos { said = trim(said)  done = false }
     draft = ""
   }
 }
 
-app "Today" width=420 height=560 {
-  view Head(title: text) { row { text title title  space  slot } }
-  Head title="Today" { switch "Night" night }
-
-  row {
-    field "New task" draft { do add() }
-    button "Add" main off=(draft == "") { do add() }
-  }
-  choose shown
-
-  scroll gap=2 {
+app "Today" width=460 height=620 {
+  row { heading "Today"  space  switch_row "Dark" night }
+  form {
+    row {
+      input "New task" draft placeholder="What needs doing?" framed
+      button "Add" primary disabled=(trim(draft) == "") { do keep(draft) }
+    }
+  } send { do keep(draft) }
+  segmented_control "Which ones" shown
+  scroll {
     each it in todos where belongs(it, shown) by it.id {
-      Row it=it drop=do forget(it.id) { check it.said it.done }
-    } else { text "Nothing here. Go outside." faint }
+      Row drop=do forget(it.id) { check_field it.said it.done }
+    } else {
+      empty_state "Nothing here" said="Go outside." icon=sun
+    }
   }
 }
 
-view Row(it: Todo, drop: action) {
+on forget(gone: int) { delete todos where id == gone }
+
+// Whatever stands in its braces, and a button that asks once more before it does what it was handed.
+view Row(drop: action) {
   state { sure: bool = false }
   row {
     slot
     space
-    if sure { button "Really?" danger small { do drop } }
-    else { button "Remove" quiet small { sure = true  after 3s { sure = false } } }
+    if sure { button "Really?" danger sm { do drop } }
+    else { button "Remove" ghost sm { sure = true  after 3s { sure = false } } }
   }
 }
 ```
 
-- **Views nest.** One may be written inside another, or inside a block, and sees what stands before it there. What stands in a view's block is drawn where it says `slot`.
-- **A view may remember.** Its `state` is its own, one for each place it is drawn, and an item keeps it by its `by` when the list changes.
-- **A control is about something in the `state`**, and changes it: `check it.said it.done`, `field "New task" draft`, `slider "Up to" most least=0 most=2000`, `choose shown`. Of anything else, a block says what it does.
-- **An `action`** is something to do that a view is given: `drop=do forget(it.id)`, and `do drop` does it.
-- **What is done** is written as it is: `n = n + 1`, `it.done = true`, `add todos { … }`, `update todos { … } where …`, `delete todos where …`, `do add()`, `after 3s { … }`. An item is not touched once its list was taken from: `bs check` says so.
+**RaktUI's components are the words.** 112 of them, each by the name RaktUI has for it, with what it takes by the names it has there: `badge "Late" critical`,
+`stat_card "Ready" 3 icon=check_circle tone=good`, `date_picker "Ready by" due monday_first`. What a word takes, `bs check` says when it is given something else.
+[`examples/ui/gallery.ui.bs`](examples/ui/gallery.ui.bs) has every one.
 
 | | |
 |---|---|
-| holds others | `row` `col` `stack` `card` `scroll`, with `gap pad width height bg border radius align spread grow`, and `tap { … }` after the block; `space` and `line` between |
-| is read | `text "…" title big small bold faint mono`, `badge "…" tone="good"`, `progress 0.4` |
-| is pressed | `button "…" main quiet danger small off=…`, `check` `switch` `field` `slider` `choose` |
-| is over the rest | `dialog "Sure?" asking { … }`, in the `app` itself: Escape closes it, and pressing beside it |
+| words and marks | `heading` `text` `eyebrow` `code` `code_block` `kbd` `value` `badge` `status_dot` `avatar` `person` `callout` `empty_state` `progress_bar` `meter` `radial_gauge` and more |
+| fields | `text_field` `input` `number_input` `password_input` `text_area` `date_picker` `time_input` `slider` `color_picker` `rating` `check_field` `switch_row` and more |
+| one or several of a few | `segmented_control` `select` `radio_group` `combobox` `multi_select` `checkbox_group` `toggle_group` and more |
+| that hold others | `row` `col` `card` `grid` `form` `form_columns` `tabs` `accordion` `carousel` `toolbar` `scroll` |
+| lists | `facts` `stepper` `activity_feed` `item_list` `checklist` `breadcrumbs` `pagination` `kpi_strip` |
+| charts | `line_chart` `area_chart` `bar_chart` `stacked_bar_chart` `donut_chart` `scatter_chart` `sparkline` `funnel_chart` |
+| over the rest | `dialog` `drawer` `confirm`, open while what they are about is there, and `toast` |
 
-```sh
-export BLOOD_SOURCE=~/blood               # a checkout of Blood 0.0.19
-node ui.mjs today.ui.bs --run             # a window
-node ui.mjs today.ui.bs --canvas          # dist/ui/today-canvas: a page, a script of 6 KB and the app as wasm
+**The large ones are a few lines.** A table that is sorted, searched, paged, ticked and edited, and a board whose cards are dragged, from [`examples/ui/workshop.ui.bs`](examples/ui/workshop.ui.bs):
+
+```
+table "Jobs" each j in jobs where found(j, looking) by j.id page_size=10 choose {
+  column "Bike" = j.bike sortable editable
+  column "Owner" = j.owner sortable { person j.owner sm }
+  column "Spent" = j.spent sortable format=pounds tone=(j.spent > j.quoted ? critical : neutral)
+  open { opened = j }
+  menu { item "Take off the books" icon=trash danger { leaving = j } }
+  bulk "Mark ready" icon=check { j.stage = "ready" }
+  none "No such job" said="Try another word."
+}
+
+board "Jobs by stage" each j in jobs by j.id lane j.stage {
+  card j.bike code=j.ref said=j.note who=j.owner
+  lane in_repair "On the stand" tone=info limit=4
+  open { opened = j }
+}
 ```
 
-The canvas version of `today` is 0.18 MB as it is sent, compressed. What is not there yet: an app of several `.ui.bs` files, asking a server, pictures and icons, a field for a password, a field of several lines, and on a canvas
-anything for a screen reader, a phone's keyboard or an input method. A window tells a screen reader what it shows on a Mac and on Windows; Blood has no bridge to one on Linux yet. All here was run on Linux and in Chromium only.
+An app with a `page` in it has RaktUI's shell around them, with the way between them at its side: `page jobs "Jobs" icon=wrench count="{count(jobs)}" { … }`, in a
+`group` or not, and `go jobs` leads there.
+
+- **Views nest.** One may be written inside another, or inside a block, and sees what stands before it there. What stands in a view's block is drawn where it says `slot`.
+- **A view may remember.** Its `state` is its own, one for each place it is drawn, and an item keeps it by its `by` when the list changes.
+- **A control is about something in the `state`**, and changes it: `check_field it.said it.done`, `select "Stage" only`. What it keeps for itself, whether a list is open or which month a calendar shows, is kept for it. Of anything else, a block says what it does.
+- **An `action`** is something to do that a view is given: `drop=do forget(it.id)`, and `do drop` does it.
+- **What is done** is written as it is: `n = n + 1`, `it.done = true`, `add todos { … }`, `update todos { … } where …`, `delete todos where …`, `do keep(draft)`, `after 3s { … }`, `toast "Saved" good`. An item is not touched once its list was taken from: `bs check` says so.
+- **`theme`** is one of RaktUI's looks and palettes, and may change while the app runs: `theme look=look palette="teal" dark=night`. A palette may be a color of one's own, `palette="#2d4fd6"`.
+
+```sh
+export RAKTUI=~/RaktUI                    # git clone https://github.com/rbaljinder/RaktUI
+node ui.mjs today.ui.bs --run             # a window
+node ui.mjs today.ui.bs --canvas          # dist/ui/today-canvas: a page that any web server serves
+node ui.mjs today.ui.bs --picture a.png   # what it looks like, with no window
+node ui.mjs today.ui.bs --say --do "press New task,type Milk,key enter,wait 500"
+```
+
+The last one uses the app by the names of what is on it, and says what is there afterwards, in the words a screen reader is told: `test/ui.test.mjs` tests the examples that way, with no browser and no window.
+
+What is not there yet: an app of several `.ui.bs` files, asking a server, copying to the clipboard, and RaktUI's trees, calendars, split views and command palette. All here was run on Linux and in Chromium only.
 
 ## Days and times
 
@@ -1100,7 +1141,7 @@ Some suites want something to run against, and are skipped without it:
 | `BS_TEST_KAFKA`, `BS_TEST_KAFKA_HOME`, `BS_TEST_SQS` | a Kafka, its tools, and an SQS or ElasticMQ address |
 | `BS_TEST_KAFKA_SECURE` | how to reach that Kafka encrypted and with a password, as `name=value;…` |
 | `BS_DIRECT` | a `blood` from `direct/build.sh` |
-| `BLOOD_SOURCE` | a checkout of Blood: `.ui.bs` apps are built for a canvas and used |
+| `RAKTUI` | a checkout of RaktUI: `.ui.bs` apps are built and used |
 | `MISTRI` | a built checkout of mistri, with Node 24 |
 
 ## How fast it is

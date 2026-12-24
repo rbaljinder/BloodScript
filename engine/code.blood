@@ -175,7 +175,7 @@ pub struct Code {
 
 /// Those about days and times.
 const DATED: str = " now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
-pub const BUILTINS: str = " len count first join fixed round floor ceil min max sum group has starts trim uuid now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
+pub const BUILTINS: str = " len count first join fixed round floor ceil min max sum group has starts trim lower upper uuid now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
 const STD: str = "std"
 pub fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
@@ -1157,11 +1157,21 @@ pub fn Code.address(mut p: Code, e: u64) {
     }
 }
 
+/// Whether this is a column, or the most or the least of one, `max(visits.on)`: something a database works out.
+fn Code.away(p: Code, e: u64) -> bool {
+    if p.place[e].starts_with("#") { return true }
+    match p.tree.exps[e].ex {
+        .Call { first, count } => count == 1 && p.away(p.tree.ids[first]),
+        .Where { of, .. } | .Field { of, .. } => p.away(of),
+        _ => false,
+    }
+}
+
 /// Whether both sides of a `<` are there to be held to each other.
 priv fn Code.there(p: Code, op: bs.Op, a: u64, b: u64) fails { bs.Problem } {
     for x in [a, b] {
         // A column with nothing in it is neither less nor more than anything, as a database has it.
-        if !p.is_maybe(p.ty[x]) || p.place[x].starts_with("#") { continue }
+        if !p.is_maybe(p.ty[x]) || p.away(x) { continue }
         let path = p.path(x)
         let how = if path.is_empty() { "" } else { "ask first, `$path && $path ${if x == a { op.sign() } else { op.turned().sign() }} …`, or " }
         fail wrong(p.tree.exps[x].at.a, "this may be missing, and is ${p.ty_name(p.ty[x])}: ${how}say what stands in with `??`")
@@ -1182,7 +1192,7 @@ priv fn Code.moved(p: Code, op: bs.Op, a: u64, b: u64) -> u64 fails { bs.Problem
 }
 
 /// How many values one of `BUILTINS` takes.
-pub fn takes(name: str) -> u64 { if name == "now" || name == "today" || name == "uuid" { 0 } else if name == "year" || name == "month" || name == "weekday" || name == "len" || name == "count" || name == "first" || name == "floor" || name == "ceil" || name == "hour" || name == "minute" || name == "group" || name == "trim" || name == "day" || name == "round" || name == "sum" || name == "month_start" || name == "month_end" { 1 } else { 2 } }
+pub fn takes(name: str) -> u64 { if name == "now" || name == "today" || name == "uuid" { 0 } else if name == "year" || name == "month" || name == "weekday" || name == "len" || name == "count" || name == "first" || name == "floor" || name == "ceil" || name == "hour" || name == "minute" || name == "group" || name == "trim" || name == "lower" || name == "upper" || name == "day" || name == "round" || name == "sum" || name == "month_start" || name == "month_end" { 1 } else { 2 } }
 
 fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
     let known: Vec<str> = [x.name.clone() for x in p.funcs]
@@ -1289,7 +1299,7 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
             p.fits(a, INT)?
             return TEXT
         }
-        if name == "trim" {
+        if name == "trim" || name == "lower" || name == "upper" {
             p.fits(a, TEXT)?
             return TEXT
         }

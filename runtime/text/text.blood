@@ -58,6 +58,12 @@ pub fn num(n: f64) -> str {
     out.to_str() ?? "0"
 }
 
+/// In small letters, each letter by itself, so that a text has as many after as before; in the browser it is worked out the same.
+pub fn lower(s: str) -> str { std.text.lower(s) }
+
+/// In capitals, each letter by itself: one that has no single capital, such as `ß`, stays.
+pub fn upper(s: str) -> str { std.text.upper(s) }
+
 /// Whether something is in a list.
 pub fn holds<T: Eq>(all: Vec<T>, one: T) -> bool {
     for x in all { if x == one { return true } }

@@ -129,6 +129,16 @@ ${if u.today { "    s.today_ = bs.ui.today()\n" } else { "" }}    let wears = we
     bs.ui.run($title, $width, $height, wears, move s) { mut s, mut t => arrange_(mut s, mut t) }
 }
 
+pub const TITLE: str = $title
+
+/// What a page begins with, on the day `today` there. It asks the page for the look it wears.
+pub fn begun(mut t: rakt.Theme, today: str) -> State {
+    let s = first_()
+${if u.today { "    s.today_ = today.clone()\n" } else { "" }}    arrange_(mut s, mut t)
+    bs.ui.wear(mut t, wears_(s))
+    s
+}
+
 """)
     out
 }
@@ -268,7 +278,13 @@ fn Ui.one(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str) 
     if mode == .Items { return u.item(mut out, n, scope, pad)? }
     u.mode = .Plain
     out.push("${pad}if want_ == cell_ {\n")
-    if mode == .Cells { u.draw(mut out, n, scope, "$pad    ", false)? } else {
+    if mode == .Cells {
+        // A function for each, as one that draws a whole page of them is more than a compiler takes well.
+        let body = ""
+        u.draw(mut body, n, scope, "    ", false)?
+        let _ = u.closed("one$n", body, u.slotted(n), scope)
+        out.push("$pad    one${n}_($HANDS${u.around(scope).1}${if u.slotted(n) { ", { v => slot_(mut v) }" } else { "" }})\n")
+    } else {
         if w != "part" { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "here stands a `part` for each: `part \"History\" \\{ … }`") }
         if u.c.slot(n, 3) is .Nodes { first, count } { out.push(u.under(first, count, scope, "$pad    ", true)?) }
     }
@@ -302,7 +318,7 @@ fn Ui.card_of(mut u: Ui, mut out: str, n: u64, key: str, got: Vec<(str, str)>, s
     let body = "    rakt.card_head(mut v, t_, $spec, ${if acts is .Nodes { first: a, count: b } { u.piece("acts$n", a, b, scope)? } else { "{ _v => }" }})\n"
     body.push(u.under(first, count, scope, "    ", true)?)
     if foot is .Nodes { first: a, count: b } { body.push("    v.col(\"foot_\", ui.Box { h: .Hug, pad: ui.Insets { left: 0.0, right: 0.0, top: t_.gap(.Md), bottom: 0.0 } }) { v => rakt.card_foot(mut v, t_, ${u.piece("foot$n", a, b, scope)?}) }\n") }
-    out.push("${pad}rakt.card_frame(mut v, t_, $key, $spec) ${u.closed("in$n", body, first, count, scope)}\n")
+    out.push("${pad}rakt.card_frame(mut v, t_, $key, $spec) ${u.closed("in$n", body, u.has_slot(first, count), scope)}\n")
 }
 
 /// What a control is about: something in the state, as a step reaches it.
@@ -373,7 +389,7 @@ fn Ui.other(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str
     let views: Vec<str> = [x.name.clone() for x in u.seen]
     let .Some(k) = u.c.piece(VIEW, name) else {
         if bs.code.find(scope, name).is_some() { fail bs.code.wrong(word.a, "`$name` is a value: write `text $name` to draw it") }
-        if bs.code.big(name) { fail bs.code.wrong(word.a, "there is no view `$name`${bs.near(name, views)}") }
+        if bs.code.big(name) { fail bs.code.wrong(word.a, "there is no view `$name`${if block(snake(name)).is_some() { ": RaktUI's is `${snake(name)}`" } else { bs.near(name, views) }}") }
         let words: Vec<str> = [x.word.clone() for x in u.c.lang.rules if x.group == "node" && x.word != "_" && x.word != "="]
         fail bs.code.wrong(word.a, "`$name` is not a word here${if u.c.lang.elsewhere(name).is_empty() { bs.near(name, words) } else { ": ${u.c.lang.elsewhere(name)}" }}")
     }
@@ -416,7 +432,7 @@ fn spaced(word: str) -> bool { bs.code.listed(" card form dialog drawer plate co
 
 fn Ui.piece(mut u: Ui, name: str, first: u64, count: u64, scope: Vec<bs.code.Local>, apart: bool = false) -> str fails { bs.Problem } {
     let body = u.under(first, count, scope, "    ", apart)?
-    u.closed(name, body, first, count, scope)
+    u.closed(name, body, u.has_slot(first, count), scope)
 }
 
 /// These one after another where they stand; `apart`, under each other with some distance between.
@@ -431,9 +447,9 @@ fn Ui.under(mut u: Ui, first: u64, count: u64, scope: Vec<bs.code.Local>, pad: s
 }
 
 /// `body` as the function `name`, and the closure that calls it.
-fn Ui.closed(mut u: Ui, name: str, body: str, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str {
+fn Ui.closed(mut u: Ui, name: str, body: str, slot: bool, scope: Vec<bs.code.Local>) -> str {
     let (takes, hands) = u.around(scope)
-    if u.has_slot(first, count) {
+    if slot {
         takes.push(", slot_: |mut ui.View<Msg>| -> ()")
         hands.push(", { v => slot_(mut v) }")
     }

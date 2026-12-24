@@ -1,0 +1,69 @@
+/// What the page around the app calls, as RaktUI's web/js/page.js does.
+namespace app
+
+/// ui.mjs has the page answer it: a page has no clock but this.
+pub shareable extern service Here { fn day() -> i64 = "page_day" }
+
+@export("page_open")
+pub fn page_open(width: f32, height: f32, dark: bool, density: u32, still: bool, assets: [u8], look: [u8], palette: [u8], tables: [u8]) -> u64 {
+    let t = rakt.page.theme(assets, look, palette, dark, density, still, tables)
+    let app = UI.begun(mut t, provide { Here } { bs.ui.day_after(Here.day()) })
+    std.hot.box_new<rakt.page.Page<UI.State, UI.Msg>>(provide { ui.WindowHost } { rakt.page.Page.open(UI.TITLE, width, height, move t, move app) })
+}
+
+@export("page_turn")
+pub fn page_turn(at: u64) -> f64 {
+    let .Some(p) = std.hot.try_box_take<rakt.page.Page<UI.State, UI.Msg>>(at) else { return -1.0 }
+    defer { std.hot.box_put<rakt.page.Page<UI.State, UI.Msg>>(at, move p) }
+    provide { ui.WindowHost } { p.turn() }
+}
+
+@export("page_asks")
+pub fn page_asks(at: u64, mut out: [u8]) -> u32 {
+    let .Some(p) = std.hot.try_box_take<rakt.page.Page<UI.State, UI.Msg>>(at) else { return 0u32 }
+    defer { std.hot.box_put<rakt.page.Page<UI.State, UI.Msg>>(at, move p) }
+    let n = out.len()
+    p.asks(mut out[0u64..n])
+}
+
+@export("page_dress")
+pub fn page_dress(at: u64, dark: bool, density: u32, look: [u8], palette: [u8], tables: [u8]) {
+    let .Some(p) = std.hot.try_box_take<rakt.page.Page<UI.State, UI.Msg>>(at) else { return }
+    defer { std.hot.box_put<rakt.page.Page<UI.State, UI.Msg>>(at, move p) }
+    p.dress(look, palette, dark, density, tables)
+}
+
+@export("page_refont")
+pub fn page_refont(at: u64) {
+    let .Some(p) = std.hot.try_box_take<rakt.page.Page<UI.State, UI.Msg>>(at) else { return }
+    defer { std.hot.box_put<rakt.page.Page<UI.State, UI.Msg>>(at, move p) }
+    provide { ui.WindowHost } { p.refont() }
+}
+
+@export("page_emoji")
+pub fn page_emoji(at: u64, rgba: [u8]) {
+    let .Some(p) = std.hot.try_box_take<rakt.page.Page<UI.State, UI.Msg>>(at) else { return }
+    defer { std.hot.box_put<rakt.page.Page<UI.State, UI.Msg>>(at, move p) }
+    provide { ui.WindowHost } { p.emoji(rgba) }
+}
+
+@export("page_finger")
+pub fn page_finger(at: u64, x: f32, y: f32, mut out: [u8]) -> u32 {
+    let .Some(p) = std.hot.try_box_take<rakt.page.Page<UI.State, UI.Msg>>(at) else { return 0u32 }
+    defer { std.hot.box_put<rakt.page.Page<UI.State, UI.Msg>>(at, move p) }
+    rakt.page.hand_out(rakt.page.finger_words(p.win.finger(x, y)), mut out)
+}
+
+@export("page_flick")
+pub fn page_flick(at: u64, x: f32, y: f32, dx: f32, dy: f32) -> bool {
+    let .Some(p) = std.hot.try_box_take<rakt.page.Page<UI.State, UI.Msg>>(at) else { return false }
+    defer { std.hot.box_put<rakt.page.Page<UI.State, UI.Msg>>(at, move p) }
+    p.win.flick(x, y, dx, dy)
+}
+
+@export("page_reveal")
+pub fn page_reveal(at: u64) {
+    let .Some(p) = std.hot.try_box_take<rakt.page.Page<UI.State, UI.Msg>>(at) else { return }
+    defer { std.hot.box_put<rakt.page.Page<UI.State, UI.Msg>>(at, move p) }
+    p.win.reveal()
+}

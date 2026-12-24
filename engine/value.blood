@@ -228,6 +228,17 @@ fn Code.each_one(p: Code, e: u64) -> str {
     if p.spread(e) is .Some(x) && !p.deep(e) { "${p.each_one(x.0)}.${blood_name(x.1)}" } else { "one${e}_" }
 }
 
+/// The list that `sales.sold` or `sales where sold > 3` is of what is there, each of it `how`: a list of its own.
+pub fn Code.gathered(p: Code, e: u64, how: str) -> str {
+    let .List(of) = p.tys[p.ty[e]] else { return p.value(e, .Kept) }
+    let ty = if how.is_empty() { p.blood_ty(of) } else { "f64" }
+    if !(p.tree.exps[e].ex is .Where { .. } | .Each { .. }) && p.spread(e).is_none() {
+        if how.is_empty() { return p.value(e, .Kept) }
+        return "[x_$how for x_ in ${p.value(e, .Lent)}]"
+    }
+    "{ let all${e}_: Vec<$ty> = []; ${p.through(e, "all${e}_.push(${p.each_one(e)}${if how.is_empty() { ".clone()" } else { how.clone() }})")}; all${e}_ }"
+}
+
 /// A call of one of the functions every file has.
 fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str {
     let a = p.tree.ids[first + 0]
@@ -266,7 +277,7 @@ fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str
         "has" => "${args[0]}.contains(${args[1]})",
         "starts" => "${args[0]}.starts_with(${args[1]})",
         "join" => "std.text.join(${args[0]}, ${args[1]})",
-        "group" | "trim" => "bs.text.$name(${args[0]})",
+        "group" | "trim" | "lower" | "upper" => "bs.text.$name(${args[0]})",
         "uuid" => "bs.data.uuid()?",
         _ => "bs.time.$name(${std.text.join(args, ", ")})",
     }
