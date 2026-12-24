@@ -13,7 +13,7 @@ priv layer Kept: post.Mailer, Letters {
 }
 
 test "whoever ordered is told that it is paid" {
-    provide { std.sys.Host, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {}), Kept, bs.http.With([]), sql.sqlite.Memory } {
+    provide { std.sys.Host, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {}), Kept, store.config.With(store.config.of([("PAYMENTS_KEY", "k")])?), sql.sqlite.Memory } {
         shop.model.prepare()?
         api.route.prepare()?
         let ada = shop.model.join_in("ada@x", "Ada", false, "none")?

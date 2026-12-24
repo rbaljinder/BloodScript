@@ -1,0 +1,284 @@
+/// The config language: what an app is told from outside, and what each is where nobody says otherwise.
+///
+/// A setting has a type, and one that has no value here has to be set where the app runs, in a variable of its own name:
+/// `bank_key` in `BANK_KEY`. Whatever is missing or cannot be read is told together, before the app has begun. A secret has no
+/// value in a file, ever.
+///
+/// A file that imports one has all of it as one value, `config`, and nothing there says where any of it is from. This names no
+/// other language, and none names this: `config` is a value with a type, as a parameter is.
+namespace bs.config
+
+/// The language as the engine is told it.
+pub fn language() -> bs.Dsl {
+    bs.Dsl {
+        name: "config", words: WORDS, compile: made, told: " config for "
+        always: ["Config", "Settings", "With", "config", "load", "of", "fixed", "made_"]
+        types: [bs.Own { name: SECRET, blood: "str", stays: true }]
+        runtime: [bs.Runtime { name: "outside", file: "config/config.blood" }]
+        forms: .Some(bs.Forms { say: "write `.env.example`, with a line for each setting", make: example })
+    }
+}
+
+const SECRET: str = "secret"
+/// Where an app runs when nobody says: at the desk of whoever writes it.
+const HERE: str = "dev"
+
+const WORDS: str = """
+    // What the app is told from outside. Each has a type, `text`, `url`, `int`, `number`, `bool`, `secret`, one of a few texts or a
+    // list of texts, and what it is when nobody says: `port: int = 8080`. One with no value has to be set where the app
+    // runs, `bank_key` in `BANK_KEY`, and any may be. One that may be missing says so: `proxy: url?`.
+    top config = body:{setting}
+    setting _ = ":" of:type ["=" start:expr]
+
+    // What is another where the app runs as this, which `APP_ENV=production` says: `for production { workers = 16 }`.
+    top for = env:name body:{change}
+    change _ = "=" value:expr
+
+    // What is written here for words that other ways to say this have.
+    instead env, environment, profile, stage, when: "what is another in one place stands in `for production \\{ … }`"
+    instead settings, default, defaults, vars: "what the app is told from outside stands in `config \\{ port: int = 8080 }`"
+    instead secret, secrets: "a secret is a setting with that type, `bank_key: secret`, in the `config`"
+    """
+
+struct Setting { name: str, ty: u64, url: bool, start: Option<str>, plain: str = "", at: u64 }
+struct Change { env: u64, of: u64, value: str }
+
+struct Read { c: bs.code.Code, all: Vec<Setting> = [], envs: Vec<str> = [], changes: Vec<Change> = [] }
+
+fn made(move c: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
+    try {
+        let r = read(c, space)?
+        let blood = written(r, space, file)
+        bs.code.Made { code: r.c, blood }
+    }
+}
+
+fn read(move c: bs.code.Code, space: str) -> Read fails { bs.Problem } {
+    let r = Read { c: move c }
+    r.c.functions()?
+    r.c.bodies()?
+    let config: Option<u64> = .None
+    for n in r.c.tree.top.clone() {
+        let w = r.c.word(n)
+        if w == "config" {
+            if config is .Some(o) { fail bs.code.wrong(r.c.tree.nodes[n].word.a, "there is one `config`, and line ${r.c.line(r.c.tree.nodes[o].word.a)} has it") }
+            config = .Some(n)
+        }
+        if w != "for" { continue }
+        let .Name(s) = r.c.slot(n, 0) else { continue }
+        let env = r.c.tree.text(s)
+        r.c.plain_name(env, s.a)?
+        if env == HERE { fail bs.code.wrong(s.a, "what stands in `config` is what it all is in `$HERE`: write it there") }
+        if r.envs.contains(env) { fail bs.code.wrong(s.a, "there is already a `for $env`") }
+        r.envs.push(env)
+    }
+    let .Some(n) = config else { fail bs.code.wrong(0, "say what the app is told from outside: `config { port: int = 8080 }`") }
+    if r.c.slot(n, 0) is .Nodes { first, count } { for i in 0..count { r.setting(r.c.tree.ids[first + i])? } }
+    let k: u64 = 0
+    for n in r.c.tree.top.clone() {
+        if r.c.word(n) != "for" { continue }
+        if r.c.slot(n, 1) is .Nodes { first, count } { for i in 0..count { r.change(r.c.tree.ids[first + i], k)? } }
+        k += 1
+    }
+    let fields: Vec<bs.code.Field> = [bs.code.Field { name: "env", ty: r.c.among(r.names()) }]
+    for x in r.all { fields.push(bs.code.Field { name: x.name.clone(), ty: x.ty }) }
+    if r.c.records.any({ x => x.name == "Config" }) { fail bs.code.wrong(r.c.tree.nodes[n].word.a, "what is here is a `Config` to whoever imports it, so no type of the file's own goes by that name") }
+    let at = r.c.tree.nodes[n].word.a
+    r.c.records.push(bs.code.Record { name: "Config", path: "$space.Config", fields, at })
+    let ty = r.c.intern(.Record(r.c.records.len() - 1))
+    r.c.funcs.push(bs.code.Func { name: "config", params: [], result: ty, at, effect: .Reaches, caller: "", written: true, sure: true, far: true, needs: "$space.Settings", bare: true })
+    r
+}
+
+/// Where the app may run.
+fn Read.names(r: Read) -> Vec<str> {
+    let out: Vec<str> = [HERE.clone()]
+    for x in r.envs { out.push(x.clone()) }
+    out
+}
+
+fn Read.setting(mut r: Read, n: u64) fails { bs.Problem } {
+    let s = r.c.tree.nodes[n].word
+    let name = r.c.tree.text(s)
+    r.c.plain_name(name, s.a, true)?
+    if name.contains("-") || name.contains(".") || name != std.text.ascii_lower_str(name.clone()) { fail bs.code.wrong(s.a, "a setting is in small letters, with `_` between its words: `bank_key` is `BANK_KEY` where the app runs") }
+    if name == "env" { fail bs.code.wrong(s.a, "`env` is there already: `config.env` is where the app runs, as `APP_ENV` says it") }
+    if r.all.any({ x => x.name == name }) { fail bs.code.wrong(s.a, "`$name` is already here") }
+    let .Type(t) = r.c.slot(n, 0) else { return }
+    let (ty, url) = r.type_of(t)?
+    let bare = r.c.base(ty)
+    let texts = r.c.tys[bare] is .List(of) && of == bs.code.TEXT
+    if !(r.c.is_text(bare) || bare == bs.code.INT || bare == bs.code.NUM || bare == bs.code.BOOL || r.c.own(bare) == SECRET || texts) || texts && r.c.is_maybe(ty) {
+        fail bs.code.wrong(s.a, "a setting is a `text`, a `url`, an `int`, a `number`, a `bool`, a `secret`, one of a few texts or a list of texts, and this is ${r.c.ty_name(ty)}")
+    }
+    r.all.push(Setting { name, ty, url, start: .None, at: s.a })
+    if r.c.slot(n, 1) is .Exp(e) {
+        let k = r.all.len() - 1
+        r.all[k].start = .Some(r.value(k, e)?)
+        r.all[k].plain = r.c.literal(e)
+    }
+}
+
+/// A type as it is here, where `url` is a text that is looked at closer.
+fn Read.type_of(mut r: Read, t: u64) -> (u64, bool) fails { bs.Problem } {
+    match r.c.tree.types[t] {
+        .Named(s) if r.c.tree.text(s) == "url" => (bs.code.TEXT, true),
+        .Maybe(of) if r.c.tree.types[of] is .Named(s) && r.c.tree.text(s) == "url" => (r.c.intern(.Maybe(bs.code.TEXT)), true),
+        _ => (r.c.type_of(t)?, false),
+    }
+}
+
+/// What a setting is said to be, in Blood. It is written out: a file that has to be worked out to be read is one more to run.
+fn Read.value(mut r: Read, k: u64, e: u64) -> str fails { bs.Problem } {
+    let x = r.all[k].clone()
+    let at = r.c.tree.exps[e].at.a
+    if r.c.own(r.c.base(x.ty)) == SECRET { fail bs.code.wrong(at, "a secret is not written in a file, which others read: leave `${x.name}: secret`, and set ${std.text.ascii_upper_str(x.name.clone())} where the app runs") }
+    r.c.check(e, [])?
+    r.c.fits(e, r.c.base(x.ty))?
+    if !r.written_out(e) { fail bs.code.wrong(at, "what a setting is stands here written out") }
+    if x.url && !is_url(r.c.literal(e)) { fail bs.code.wrong(at, "a `url` starts with `https://`, or `http://`, or with `/` on a page of the same place, and has no space in it") }
+    r.c.give(e, r.c.base(x.ty), .Kept)
+}
+
+fn Read.written_out(r: Read, e: u64) -> bool {
+    match r.c.tree.exps[e].ex {
+        .Lit | .Int | .Num | .Yes | .No => true,
+        .Minus(of) => r.written_out(of),
+        .List { first, count } => {
+            for i in 0..count { if !r.written_out(r.c.tree.ids[first + i]) { return false } }
+            true
+        }
+        _ => false,
+    }
+}
+
+fn on_a_desk(s: str) -> bool { ["http://localhost", "https://localhost", "http://127.", "http://[::1]", "http://0.0.0.0"].any({ x => s.starts_with(x) }) }
+
+/// The same as `bs.outside.is_url`, which the app has.
+pub fn is_url(s: str) -> bool { (s.starts_with("https://") && s.len() > 8 || s.starts_with("http://") && s.len() > 7 || s.starts_with("/")) && !s.contains(" ") }
+
+fn Read.change(mut r: Read, n: u64, env: u64) fails { bs.Problem } {
+    let s = r.c.tree.nodes[n].word
+    let name = r.c.tree.text(s)
+    let known: Vec<str> = [x.name.clone() for x in r.all]
+    let .Some(of) = known.find_index({ x => x == name }) else { fail bs.code.wrong(s.a, "the `config` has no `$name`${bs.near(name, known)}") }
+    if r.changes.any({ x => x.env == env && x.of == of }) { fail bs.code.wrong(s.a, "`$name` is already said for `${r.envs[env]}`") }
+    let value = r.value(of, r.c.exp_slot(n, 0))?
+    r.changes.push(Change { env, of, value })
+}
+
+// ── Blood ───────────────────────────────────────────────────────────────────
+
+fn written(r: Read, space: str, file: str) -> str {
+    let out = r.c.opening(space, file)
+    out.push("\n@derive(std.Json)\npub struct Config {\n    pub env: str,\n")
+    for x in r.all { out.push("    pub ${bs.code.blood_name(x.name)}: ${r.c.blood_ty(x.ty)},\n") }
+    let envs = std.text.join(["\"$x\"" for x in r.envs], ", ")
+    out.push("}
+
+/// What the app is told, while it runs. `main` provides it, `With(load()?)`, and a test another.
+pub shareable service Settings { fn all() -> Config; }
+
+pub layer With(c: Config): Settings { fn all() -> Config { c.clone() } }
+
+pub fn config() -> Config needs { Settings } { Settings.all() }
+
+/// All of it, from the environment, and at a desk from `.env` too. An app that lacks any does not start.
+pub fn load() -> Config needs { std.sys.Env, std.sys.Fs } fails { bs.outside.Unset } {
+    let v_ = bs.outside.told(${bs.code.text_literal(last(file))}, [$envs])
+    let c_ = made_(mut v_)
+    v_.sure()?
+    c_
+}
+
+/// All of it as these variables say, for a test: `of([(\"BANK_KEY\", \"k\")])?`.
+pub fn of(all: Vec<(str, str)>) -> Config fails { bs.outside.Unset } {
+    let v_ = bs.outside.given(${bs.code.text_literal(last(file))}, all, [$envs])
+    let c_ = made_(mut v_)
+    v_.sure()?
+    c_
+}
+
+/// All of it as this file has it for `env`, for what runs where there is no environment, such as a page. What it has no value
+/// for is empty: whoever makes one looks at `LACKS` first.
+pub fn fixed(env: str) -> Config {
+    let v_ = bs.outside.untold(${bs.code.text_literal(last(file))}, env)
+    made_(mut v_)
+}
+
+fn made_(mut v_: bs.outside.Told) -> Config {
+    Config {
+        env: v_.env.clone(),
+")
+    for k in 0..r.all.len() {
+        let x = r.all[k]
+        let bare = r.c.base(x.ty)
+        let must = !r.c.is_maybe(x.ty)
+        let few = r.c.few_of(bare)
+        let own: Vec<Change> = [y.clone() for y in r.changes if y.of == k]
+        let start = if x.start is .Some(v) { ".Some($v)" } else { ".None" }
+        if !own.is_empty() { start = "match v_.env { ${std.text.join(["\"${r.envs[y.env]}\" => .Some(${y.value})" for y in own], ", ")}, _ => $start }" }
+        let said = if own.is_empty() { "false" } else { std.text.join(["v_.env == \"${r.envs[y.env]}\"" for y in own], " || ") }
+        let (by, more, none) = if r.c.own(bare) == SECRET { ("secret", "", "\"\"") }
+            else if x.url { ("url", ", $said", "\"\"") }
+            else if few is .Some(all) { ("one_of", ", [${std.text.join([bs.code.text_literal(y) for y in all], ", ")}]", "\"\"") }
+            else if bare == bs.code.INT { ("int", "", "0") }
+            else if bare == bs.code.NUM { ("number", "", "0.0") }
+            else if bare == bs.code.BOOL { ("flag", "", "false") }
+            else if bare == bs.code.TEXT { ("words", "", "\"\"") }
+            else { ("list", "", "[]") }
+        out.push("        ${bs.code.blood_name(x.name)}: v_.$by(\"${x.name}\", ${if by == "secret" { "" } else { "$start, " }}$must$more)${if must { " ?? $none" } else { "" }},\n")
+    }
+    out.push("    }\n}\n")
+    // For whoever makes a page, which is not told anything once it is made.
+    out.push("\n/// What has no value here, for each place the app may run.\npub const LACKS: str = \"")
+    let all: Vec<str> = r.names()
+    for i in 0..all.len() {
+        let lacks: Vec<str> = []
+        for k in 0..r.all.len() {
+            let x = r.all[k]
+            if r.c.is_maybe(x.ty) || i > 0 && r.changes.any({ y => y.of == k && y.env == i - 1 }) { continue }
+            // What is on the desk of whoever writes it is nowhere else.
+            if x.start.is_some() && !(i > 0 && x.url && on_a_desk(x.plain)) { continue }
+            lacks.push(x.name.clone())
+        }
+        out.push("${all[i]}=${std.text.join(lacks, " ")};")
+    }
+    out.push("\"\n")
+    out
+}
+
+/// A file's own name, without the folders it is in.
+fn last(path: str) -> str {
+    let from: u64 = 0
+    for i in 0..path.len() { if path.byte(i) == '/' { from = i + 1 } }
+    path[from..path.len()].clone()
+}
+
+/// What the app is told by, to copy to `.env`.
+fn example(c: bs.code.Code, _name: str, file: str, asked: bool) -> Vec<(str, str)> {
+    if !asked { return [] }
+    let envs: Vec<str> = []
+    let out = "# What ${last(file)} is told where the app runs. At a desk it may stand in `.env`, which git is not to have.\n"
+    for n in c.tree.top { if c.word(n) == "for" && c.slot(n, 0) is .Name(s) { envs.push(c.tree.text(s)) } }
+    if !envs.is_empty() { out.push("# APP_ENV=${std.text.join(envs, " | ")}\n") }
+    for n in c.tree.top {
+        if c.word(n) != "config" { continue }
+        let .Nodes { first, count } = c.slot(n, 0) else { continue }
+        for i in 0..count {
+            let one = c.tree.ids[first + i]
+            let upper = std.text.ascii_upper_str(c.tree.text(c.tree.nodes[one].word))
+            let may = c.slot(one, 0) is .Type(t) && c.tree.types[t] is .Maybe(_)
+            if c.slot(one, 1) is .Exp(e) { out.push("# $upper=${shown(c, e)}\n") } else { out.push("${if may { "# " } else { "" }}$upper=\n") }
+        }
+    }
+    [(".env.example", out)]
+}
+
+fn shown(c: bs.code.Code, e: u64) -> str {
+    match c.tree.exps[e].ex {
+        .Lit => c.literal(e),
+        .List { first, count } => std.text.join([shown(c, c.tree.ids[first + i]) for i in 0..count], ","),
+        _ => c.tree.text(c.tree.exps[e].at),
+    }
+}

@@ -242,6 +242,44 @@ app "Bakery" about="Orders" width=1200 height=800 {
 view Line(title: text) { row { text title muted  space  slot } }
 ```
 
+```
+// bakery.config.bs : what is another where the app runs. `ORDERS_KEY` and the rest are variables there, or lines of `.env` on your desk.
+config {
+  port: int = 8080
+  orders_url: url = "http://localhost:8080/v1"
+  orders_key: secret
+  mail_from: text?
+  log: "quiet" | "loud" = "loud"
+}
+for production { orders_url = "https://bakery.example/v1"  log = "quiet" }
+```
+
+```
+// counter.ui.bs : an app that asks an API. In a `.resource.bs` it is `source bakery at config.orders_url key config.orders_key`.
+import "bakery.config.bs"
+
+type Order { id: int  by: text }
+
+api bakery at config.orders_url key config.orders_key {
+  read find(like: text) -> [Order]  from get "/orders"
+  do   bake(id: int)                from post "/orders/{id}/baked"
+}
+state { looking: text = "" }
+load orders = find(looking)
+
+app "Counter" {
+  input "Search" looking
+  loaded orders {
+    each o in orders by o.id {
+      row { text o.by  space  button "Baked" disabled=sending { send bake(o.id) { toast "Baked" good } failed why { toast "Not baked" error said=why } } }
+    } else { text "No orders" }
+  }
+}
+```
+
+**Told from outside.** `config` is a value to whoever imports a `.config.bs`: `config.port`, `config.env == "production"`. What has no value there has to be set, or the app does not start. A `secret` has none, ever, and is
+only for what lets the app in somewhere. `load` is asked for again when what it is asked by changes, and after a `send`.
+
 **In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. One of a few is given bare or by name, `badge "Late" critical` or
 `tone=critical`. A control changes what it is about in the `state`; a `button` says what it does. `row` `col` `card` `grid columns=3` `form` `tabs` hold others. A view may have a `state` of its own, draws its block at `slot`,
 and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. What is missing is `none`, and a `dialog`, `drawer` or `confirm` is open while what it is about is there, or `true`.
@@ -284,7 +322,7 @@ and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done b
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |
 | `by`, `where`, `sort` | a row is reached by its column: `by.name`, `lines.cake.name`; there is no `join` |
-| a limit | `allow 5 per 1h by email on email`: by whom it is counted, for this route alone, and beside which field it is said. First in the route, in a `get` as well |
+| a limit | `allow 5 per 1h by email on email`: by whom it is counted, for this route alone, and beside which field it is said. Without its `by` it counts everybody together: where a request comes from is not known. First in the route, in a `get` as well |
 | for some alone | `for me.role == "baker"`, on a line or a whole `api` |
 | by the clock | `every 5m`, `every day at 7:30`, `every monday at 8:30`, `every month at 6:00`, all in UTC |
 | `option` | says what it sends: `option value="a" selected=(x == "a") { "A" }` |

@@ -15,8 +15,20 @@ const LOADED_MARKS: [str; 2] = ["shape =WaitingShape", "lines u64"]
 
 fn is_plain(c: bs.code.Code, t: u64) -> bool { c.tys[c.base(t)] is .Text | .Int | .Num | .Bool | .Day | .Time }
 
+/// What is there all the while the app runs is found before it begins, and is in the state from then on.
+fn Ui.tells(mut u: Ui) -> Vec<bs.code.Local> {
+    let out: Vec<bs.code.Local> = []
+    for f in u.c.funcs {
+        if !f.bare { continue }
+        let field = "${bs.code.blood_name(f.name)}_is_"
+        u.told.push((field.clone(), f.path[0..f.path.len() - f.name.len() - 1].clone(), u.c.blood_ty(f.result)))
+        out.push(bs.code.Local { name: f.name.clone(), ty: f.result, place: "s.$field" })
+    }
+    out
+}
+
 /// The APIs of the file, and what each is asked, as functions that only a `load` or a `send` calls.
-fn Ui.apis(mut u: Ui) fails { bs.Problem } {
+fn Ui.apis(mut u: Ui, there: Vec<bs.code.Local>) fails { bs.Problem } {
     for n in u.c.tree.top.clone() {
         if u.c.word(n) != "api" { continue }
         let .Name(s) = u.c.slot(n, 0) else { continue }
@@ -25,11 +37,20 @@ fn Ui.apis(mut u: Ui) fails { bs.Problem } {
         if u.apis.any({ x => x.name == name }) { fail bs.code.wrong(s.a, "there is already an api `$name`") }
         let at = u.c.exp_slot(n, 1)
         let from = u.c.tree.exps[at].at.a
-        if !(u.c.tree.exps[at].ex is .Lit) { fail bs.code.wrong(from, "an api is at one address: `api $name at \"http://localhost:8080/v1\"`") }
+        if !(u.c.tree.exps[at].ex is .Lit) {
+            // One that is told from outside is in the state from the start, and is no other after.
+            let path = u.c.path(at)
+            if bs.code.find(there, path[0..path.find(".") ?? path.len()].clone()).is_none() { fail bs.code.wrong(from, "an api is at one address, written out or a setting of the app: `api $name at \"http://localhost:8080/v1\"`, or `at config.${name}_url`, from a `.config.bs`") }
+            u.c.check(at, there)?
+            if !u.c.is_text(u.c.ty[at]) { fail bs.code.wrong(from, "an address is a `url`, and `$path` is ${u.c.ty_name(u.c.ty[at])}") }
+            u.apis.push(Api { name, at: u.c.value(at, .Kept), key: u.c.exp_slot(n, 2) })
+            if u.c.slot(n, 3) is .Nodes { first, count } { for i in 0..count { u.asked(u.c.tree.ids[first + i])? } }
+            continue
+        }
         let place = u.c.literal(at)
         if !place.starts_with("http://") && !place.starts_with("https://") && !place.starts_with("/") { fail bs.code.wrong(from, "an address starts with `http://` or `https://`, or with `/` on the server that a page comes from") }
         if place.ends_with("/") { place = place[0..place.len() - 1].clone() }
-        u.apis.push(Api { name, at: place, key: u.c.exp_slot(n, 2) })
+        u.apis.push(Api { name, at: bs.code.text_literal(place), key: u.c.exp_slot(n, 2) })
         let .Nodes { first, count } = u.c.slot(n, 3) else { continue }
         for i in 0..count { u.asked(u.c.tree.ids[first + i])? }
     }
@@ -115,11 +136,11 @@ fn Ui.ask(mut u: Ui, mut out: str, e: u64, k: u64, scope: Vec<bs.code.Local>, pa
     let api = u.apis[one.api].clone()
     let f = u.c.funcs[one.func].clone()
     for i in 0..count { out.push("${pad}let a${i}_: ${u.c.blood_ty(f.params[i].ty)} = ${u.c.give(u.c.tree.ids[first + i], f.params[i].ty, .Kept)}\n") }
-    out.push("${pad}let ask_ = bs.far.Ask { of: \"${api.name}\", base: ${bs.code.text_literal(api.at)}, by: \"${std.text.ascii_upper_str(one.by.clone())}\"${if u.c.is_maybe(f.result) { ", may_miss: true" } else { "" }} }\n")
+    out.push("${pad}let ask_ = bs.far.Ask { of: \"${api.name}\", base: ${api.at}, by: \"${std.text.ascii_upper_str(one.by.clone())}\"${if u.c.is_maybe(f.result) { ", may_miss: true" } else { "" }} }\n")
     if api.key > 0 {
         u.c.check(api.key, scope)?
         let ty = u.c.ty[api.key]
-        if !u.c.is_text(u.c.base(ty)) { fail bs.code.wrong(u.c.tree.exps[api.key].at.a, "what lets us in is a text, and this is ${u.c.ty_name(ty)}") }
+        if !u.c.is_text(u.c.base(ty)) && u.c.own(u.c.base(ty)).is_empty() { fail bs.code.wrong(u.c.tree.exps[api.key].at.a, "what lets us in is a text, and this is ${u.c.ty_name(ty)}") }
         out.push(if u.c.is_maybe(ty) { "${pad}ask_.secret = ${u.c.value(api.key, .Kept)} ?? \"\"\n" } else { "${pad}ask_.secret = ${u.c.value(api.key, .Kept)}\n" })
     }
     for i in 0..one.parts.len() {

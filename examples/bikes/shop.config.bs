@@ -1,0 +1,5 @@
+// Where the shop is asked. A page asks whatever it came from.
+config { shop_url: url = "http://localhost:8080/v1" }
+
+for web { shop_url = "/v1" }
+for production { shop_url = "https://bikes.example/v1" }

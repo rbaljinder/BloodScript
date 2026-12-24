@@ -23,7 +23,7 @@ test('what the sheet says is an app that runs', async () => {
   };
   bs('check', ...files);
   // Its screens are an app of their own, which test/ui.test.mjs builds with RaktUI.
-  rmSync(join(app, 'orders.ui.bs'));
+  for (const x of ['orders.ui.bs', 'counter.ui.bs']) rmSync(join(app, x));
   // What stands around it is the same for any app.
   for (const x of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'test/apps/bills', x), join(app, x));
   writeFileSync(

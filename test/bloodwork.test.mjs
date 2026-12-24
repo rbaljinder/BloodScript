@@ -38,7 +38,7 @@ test('its words are there for any app, and an app may have others', () => {
   );
   assert.equal(blood('front.route.bs', `${HEAD}data "/api" for me { get "/one" -> 1 }`), made);
   rmSync(join(dir, 'route.lang.bs'));
-  assert.match(bs('language', 'wbe').stderr, /there is no language `wbe` here; there are .* resource ui route /);
+  assert.match(bs('language', 'wbe').stderr, /there is no language `wbe` here; there are .* resource config ui route /);
   assert.match(blood('a.wbe.bs', 'x'), /there is no wbe\.lang\.bs beside it or above to say what `wbe` is/);
 });
 

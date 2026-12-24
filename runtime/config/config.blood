@@ -1,0 +1,164 @@
+/// What an app is told from outside, read once, before anything of it runs. Whatever is wrong with it is kept until all of it
+/// has been looked at, and told together. What a variable had in it is told too, but never a secret's.
+namespace bs.outside
+
+/// What an app cannot start without, or cannot read.
+pub struct Unset { say: str }
+
+pub struct Told { pub env: str, file: str, all: Vec<(str, str)> = [], outside: bool = true, wrong: Vec<str> = [] }
+
+/// `APP_ENV` says where the app runs, one of `envs`, and is `dev` where nobody says. There whatever the environment has not may
+/// stand in `.env`, as `NAME=value`.
+pub fn told(file: str, envs: Vec<str>) -> Told needs { std.sys.Env, std.sys.Fs } {
+    let env = std.sys.Env.var("APP_ENV") ?? ""
+    let t = Told { env: if env.is_empty() { "dev" } else { env }, file: file.clone() }
+    t.known(envs)
+    for x in std.sys.Env.vars() { t.all.push((x.0.clone(), x.1.clone())) }
+    if t.env == "dev" { for x in lines(try { std.sys.Fs.read_text(".env")? } catch { _ => "" }) { if !t.all.any({ y => y.0 == x.0 && !y.1.is_empty() }) { t.all.push((x.0.clone(), x.1.clone())) } } }
+    t
+}
+
+/// Told by these, whatever the environment has.
+pub fn given(file: str, all: Vec<(str, str)>, envs: Vec<str>) -> Told {
+    let t = Told { env: "dev", file: file.clone() }
+    for x in all { t.all.push((x.0.clone(), x.1.clone())) }
+    if t.said("app_env") is .Some(env) { t.env = env }
+    t.known(envs)
+    t
+}
+
+/// Where there is no environment to be told by.
+pub fn untold(file: str, env: str) -> Told {
+    Told { env: env.clone(), file: file.clone(), outside: false }
+}
+
+fn Told.known(mut t: Told, envs: Vec<str>) {
+    if t.env == "dev" || envs.contains(t.env) { return }
+    t.wrong.push("APP_ENV is `${t.env}`, and ${t.file} has ${if envs.is_empty() { "only `dev`" } else { "`dev`, `${std.text.join(envs, "`, `")}`" }}")
+}
+
+/// `NAME=value`, one on a line. What stands after a `#` at the start of a line is for whoever reads it.
+fn lines(text: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for line in text.split("\n") {
+        let l = "${line.trim()}"
+        if l.starts_with("export ") { l = "${l[7..l.len()].trim()}" }
+        if l.starts_with("#") { continue }
+        let at = l.find("=") ?? 0
+        if at == 0 { continue }
+        let value = "${l[at + 1..l.len()].trim()}"
+        for q in ["\"", "'"] { if value.len() > 1 && value.starts_with(q) && value.ends_with(q) { value = value[1..value.len() - 1].clone() } }
+        out.push(("${l[0..at].trim()}", value))
+    }
+    out
+}
+
+/// What was said of `name`. One that is there with nothing in it is as one that is not.
+fn Told.said(t: Told, name: str) -> Option<str> {
+    let upper = std.text.ascii_upper_str(name.clone())
+    for x in t.all { if x.0 == upper && !x.1.is_empty() { return .Some(x.1.clone()) } }
+    .None
+}
+
+fn Told.lacks(mut t: Told, name: str, must: bool, what: str) {
+    if must { t.wrong.push(if t.outside { "${std.text.ascii_upper_str(name.clone())} is not set: `$name` is $what, and has no value in ${t.file}" } else { "`$name` has no value for `${t.env}` in ${t.file}" }) }
+}
+
+fn Told.odd(mut t: Told, name: str, said: str, what: str) { t.wrong.push("${std.text.ascii_upper_str(name.clone())} is `$said`, and `$name` is $what") }
+
+pub fn Told.words(mut t: Told, name: str, start: Option<str>, must: bool) -> Option<str> {
+    let got = t.said(name)
+    if got.is_some() { return got }
+    if start.is_none() { t.lacks(name, must, "a text") }
+    start.clone()
+}
+
+pub fn Told.secret(mut t: Told, name: str, must: bool) -> Option<str> {
+    let got = t.said(name)
+    if got.is_none() { t.lacks(name, must, "a secret") }
+    got
+}
+
+/// `own` says that the file has a value for this very place. One it has for a desk, and that is on that desk, is not taken for
+/// what it is anywhere else.
+pub fn Told.url(mut t: Told, name: str, start: Option<str>, must: bool, own: bool) -> Option<str> {
+    if t.said(name) is .Some(x) {
+        if !is_url(x) {
+            t.odd(name, x, "a url, which starts with `https://` or `http://`")
+            return .None
+        }
+        return .Some(bare(x))
+    }
+    let .Some(x) = start else {
+        t.lacks(name, must, "a url")
+        return .None
+    }
+    if t.env != "dev" && !own && here(x) {
+        t.wrong.push("`$name` is $x, which is this very machine: say what it is `for ${t.env}` in ${t.file}${if t.outside { ", or set ${std.text.ascii_upper_str(name.clone())}" } else { "" }}")
+    }
+    .Some(bare(x))
+}
+
+fn is_url(s: str) -> bool { (s.starts_with("https://") && s.len() > 8 || s.starts_with("http://") && s.len() > 7 || s.starts_with("/")) && !s.contains(" ") }
+
+/// Without the `/` at its end, as a path starts with one.
+fn bare(s: str) -> str { if s.len() > 1 && s.ends_with("/") { s[0..s.len() - 1].clone() } else { s.clone() } }
+
+fn here(s: str) -> bool { ["http://localhost", "https://localhost", "http://127.", "http://[::1]", "http://0.0.0.0"].any({ x => s.starts_with(x) }) }
+
+pub fn Told.one_of(mut t: Told, name: str, start: Option<str>, must: bool, all: Vec<str>) -> Option<str> {
+    let what = "one of `${std.text.join(all, "`, `")}`"
+    let .Some(x) = t.said(name) else {
+        if start.is_none() { t.lacks(name, must, what) }
+        return start.clone()
+    }
+    if !all.contains(x) { t.odd(name, x, what) }
+    .Some(x)
+}
+
+pub fn Told.int(mut t: Told, name: str, start: Option<i64>, must: bool) -> Option<i64> {
+    let .Some(x) = t.said(name) else {
+        if start.is_none() { t.lacks(name, must, "an int") }
+        return start
+    }
+    let n = (try x.parse_i64()).ok()
+    if n.is_none() { t.odd(name, x, "an int") }
+    n
+}
+
+pub fn Told.number(mut t: Told, name: str, start: Option<f64>, must: bool) -> Option<f64> {
+    let .Some(x) = t.said(name) else {
+        if start.is_none() { t.lacks(name, must, "a number") }
+        return start
+    }
+    let n = (try std.num.parse_f64(x)).ok()
+    if n.is_none() { t.odd(name, x, "a number") }
+    n
+}
+
+pub fn Told.flag(mut t: Told, name: str, start: Option<bool>, must: bool) -> Option<bool> {
+    let .Some(x) = t.said(name) else {
+        if start.is_none() { t.lacks(name, must, "a bool") }
+        return start
+    }
+    let low = std.text.ascii_lower_str(x.clone())
+    if low == "true" || low == "yes" || low == "on" || low == "1" { return .Some(true) }
+    if low == "false" || low == "no" || low == "off" || low == "0" { return .Some(false) }
+    t.odd(name, x, "a bool, `true` or `false`")
+    .None
+}
+
+/// Texts with commas between them.
+pub fn Told.list(mut t: Told, name: str, start: Option<Vec<str>>, must: bool) -> Option<Vec<str>> {
+    let .Some(x) = t.said(name) else {
+        if start.is_none() { t.lacks(name, must, "a list of texts, with commas between them") }
+        return start.clone()
+    }
+    .Some(["${y.trim()}" for y in x.split(",") if !y.trim().is_empty()])
+}
+
+/// All that was wrong, when anything was.
+pub fn Told.sure(t: Told) fails { Unset } {
+    if t.wrong.is_empty() { return }
+    fail Unset { say: "this cannot start as `${t.env}`:\n  ${std.text.join(t.wrong, "\n  ")}" }
+}

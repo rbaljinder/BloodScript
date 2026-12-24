@@ -1,0 +1,14 @@
+// What the shop is told where it runs, each in a variable of its name: `PORT=9000`. `bs config store.config.bs .` lists them all.
+config {
+  port: int = 8080
+  database: text = "app.db"
+
+  payments_url: url = "http://localhost:9000/v1"
+  payments_key: secret
+
+  // Who runs it, made the first time it does.
+  lead: text?
+  password: secret?
+}
+
+for production { payments_url = "https://payments.example/v1" }

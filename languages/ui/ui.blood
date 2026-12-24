@@ -234,6 +234,8 @@ struct Ui {
     keeps: Vec<(u64, str)> = []
     /// What the state has beside: a field, its type and what it begins as. `arranges` is what is done to them after each message.
     more: Vec<(str, str, str)> = []
+    /// What is there all the while the app runs, as a setting is: the field that has it, the file that finds it, and its type.
+    told: Vec<(str, str, str)> = []
     arranges: str = ""
     toasts: bool = false
     today: bool = false
@@ -338,7 +340,8 @@ fn Ui.kept(u: Ui, path: str, scope: Vec<bs.code.Local>) -> Option<(str, u64)> {
     for l in scope { if l.name == parts[0] && (l.place.starts_with("s.") || found.is_none()) { found = .Some((l.place.clone(), l.ty)) } }
     let .Some(x) = found else { return .None }
     let (place, ty) = (x.0.clone(), x.1)
-    if !place.starts_with("s.") { return .None }
+    // What the app is told from outside is as it was told.
+    if !place.starts_with("s.") || u.told.any({ x => place == "s.${x.0}" }) { return .None }
     for i in 1..parts.len() {
         let .Record(r) = u.c.tys[ty] else { return .None }
         let .Some(f) = u.c.records[r].fields.find({ f => f.name == parts[i] }) else { return .None }

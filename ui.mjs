@@ -17,6 +17,7 @@ import { compiler } from './bs.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const [file, ...flags] = process.argv.slice(2);
+const at = (flag) => (flags.includes(flag) ? flags[flags.indexOf(flag) + 1] : undefined);
 const stop = (why) => {
   console.error(why);
   process.exit(2);
@@ -40,15 +41,13 @@ const run = (program, args, cwd, env = {}, stdout = 'ignore') => {
 // RaktUI's own packages stand beside the app, as Blood takes what is in the same workspace.
 mkdirSync(work, { recursive: true });
 for (const one of ['rakt', 'pkg', 'web/page']) if (!existsSync(join(work, one))) cpSync(join(rakt, one), join(work, one), { recursive: true });
-// What Blood's HTTP stands on is let to do what it does, as in RaktUI's own workspace.
-const grants = '[Grant { via: ["http", "schedule"], caps: [.Clock] }, Grant { via: ["http", "tls"], caps: [.Fs] }, Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }]';
-writeFileSync(join(work, 'workspace.blood'), `Workspace { members: ["app", "rakt", "rakt/live", "web/page", "web/page/http", "pkg/abi", "pkg/ui", "pkg/ui/**"], grants: ${grants} }\n`);
-
 /** What the page calls of the app. One that asks an API has a worker beside it, which does the asking. */
 function exported() {
   const page = readFileSync(join(ROOT, 'runtime/ui/page.blood.in'), 'utf8');
-  if (!asks) return page;
+  const where = JSON.stringify(at('--env') ?? 'dev');
+  if (!asks) return page.replace('WHERE', where);
   const live = page
+    .replace('WHERE', where)
     .replaceAll('rakt.page.Page<UI.State, UI.Msg>', 'rakt.page.LivePage<UI.State, UI.Msg, bs.far.Ask, str>')
     .replace('rakt.page.Page.open(UI.TITLE, width, height, move t, move app)', 'rakt.page.LivePage.open(UI.TITLE, width, height, move t, move app, UI.Msg.Nothing_)')
     .replace('provide { ui.WindowHost } { p.turn() }', 'provide { ui.WindowHost, rakt.page.Hands } { p.turn() }')
@@ -99,12 +98,27 @@ const page = canvas ? `${asks ? `, Dep { name: "rakt.page.http", caps: [${net}],
 const deps = `deps: [Dep { name: "rakt", caps: [.Fs] }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.tokens" }${far}${page}]`;
 const start = canvas ? `ffi: Ffi { symbols: ["page_*"${asks ? ', "work_*"' : ''}], common: Link { ld_flags: ["--allow-undefined"] } }` : 'entry: "app.main"';
 writeFileSync(join(app, 'package.blood'), `/// ${name}, drawn by RaktUI.\nPackage {\n    name: "${name}"\n    ${start}\n    ${caps}\n    ${deps}\n}\n`);
+// What Blood's HTTP stands on is let to do what it does, as in RaktUI's own workspace.
+const grants = ', grants: [Grant { via: ["http", "schedule"], caps: [.Clock] }, Grant { via: ["http", "tls"], caps: [.Fs] }, Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }]';
+writeFileSync(join(work, 'workspace.blood'), `Workspace { members: ["app", "rakt", "web/page", ${asks ? '"rakt/live", "web/page/http", ' : ''}"pkg/abi", "pkg/ui", "pkg/ui/**"]${asks ? grants : ''} }\n`);
+rmSync(join(work, 'package.lock'), { force: true });
 // HTTP comes from Blood's repository, at the version RaktUI is tried with.
 if (asks) {
   copyFileSync(join(rakt, 'package.lock'), join(work, 'package.lock'));
   run('blood', ['pkg', 'lock'], work);
 }
-if (canvas) await onPage();
+// A page is not told anything once it is made, so all of its settings are in their file, and none is a secret.
+if (canvas) {
+  run(compiler(), ['gen'], app);
+  const where = at('--env') ?? 'dev';
+  for (const x of files.filter((x) => x.endsWith('.config.bs'))) {
+    const all = [.../LACKS: str = "([^"]*)"/.exec(readFileSync(join(app, 'gen', `${basename(x, '.bs')}.blood`), 'utf8'))[1].matchAll(/(\w+)=([^;]*);/g)];
+    const one = all.find((y) => y[1] === where);
+    if (!one) stop(`${x} has ${all.map((y) => y[1]).join(', ')}, and no \`${where}\``);
+    if (one[2]) stop(`a page has what ${x} has for \`${where}\` and is told no more, and nothing there says what this is: ${one[2].split(' ').join(', ')}. A secret has no place on a page at all`);
+  }
+  await onPage();
+}
 const needs = asks ? 'std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Random, std.sys.Stdio, std.sys.TlsRoots' : 'std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock';
 // An API on this machine or in this house is asked over plain HTTP.
 const given = `provide { std.tasks.PoolTasks, ui.WindowHost, http.DnsLookup } { provide { http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } { ${name}.ui.run() } }`;
@@ -113,8 +127,8 @@ run(compiler(), ['gen'], app);
 mkdirSync(out, { recursive: true });
 run('blood', ['build', 'app.main', '-o', join(out, name)], work);
 console.log(out);
-const at = (flag) => (flags.includes(flag) ? flags[flags.indexOf(flag) + 1] : undefined);
 const said = ['--size', '--do'].flatMap((x) => (at(x) ? [x, at(x)] : []));
 if (flags.includes('--say')) said.push('--say');
 if (at('--picture')) said.push('--picture', resolve(at('--picture')));
+if (at('--env')) process.env.APP_ENV = at('--env');
 if (at('--picture') || flags.includes('--say') || flags.includes('--run')) run(join(out, name), ['--assets', join(rakt, 'assets'), ...said], out, {}, 'inherit');

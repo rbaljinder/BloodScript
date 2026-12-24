@@ -1,7 +1,8 @@
 // What the shop is asked: `api/` is the other end of it.
 import "bike.ui.bs"
+import "shop.config.bs"
 
-api shop at "http://localhost:8080/v1" {
+api shop at config.shop_url {
   read find(like: text) -> [Bike]         from get "/bikes"
   read bike(id: int) -> Bike?             from get "/bikes/{id}"
   do   order(id: int, name: text) -> Bike from post "/orders"

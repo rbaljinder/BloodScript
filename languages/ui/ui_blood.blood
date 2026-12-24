@@ -12,13 +12,13 @@ const APP_TAKES: [str; 5] = ["width f64", "height f64", "user str", "user_line s
 fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     u.c.functions()?
     u.c.bodies()?
-    u.apis()?
+    let state = u.tells()
+    u.apis(state)?
     for x in ["s", "v", "c", "m", "ui", "rakt"] { u.c.roots.push(x.clone()) }
     u.c.pieces = [x.clone() for x in u.c.pieces if x.role == VIEW]
     u.action = u.c.own_type(ACTION)
     u.c.still = "what changes something is done when something is pressed, and not when this is drawn"
     let cells: Vec<bs.code.Field> = []
-    let state: Vec<bs.code.Local> = []
     let app: Option<u64> = .None
     let theme: Option<u64> = .None
     for n in u.c.tree.top.clone() {
@@ -104,7 +104,9 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     for m in u.mine { out.push("    own${m.n}_: Vec<(ui.Id, Own${m.n}_)>,\n") }
     for k in u.keeps { out.push("    k${k.0}_: Vec<(ui.Id, ${k.1})>,\n") }
     for x in u.more { out.push("    ${x.0}: ${x.1},\n") }
-    out.push("}\n\n/// What it all begins as.\npub fn first_() -> State {\n    State {\n")
+    for x in u.told { out.push("    ${x.0}: ${x.2},\n") }
+    out.push("}\n\n/// What it all begins as.\npub fn first_(${std.text.join(["${x.0}: ${x.2}" for x in u.told], ", ")}) -> State {\n    State {\n")
+    for x in u.told { out.push("        ${x.0}: ${x.0}.clone(),\n") }
     for x in cells { out.push("        ${bs.code.blood_name(x.name)}: ${x.start},\n") }
     for m in u.mine { out.push("        own${m.n}_: [],\n") }
     for k in u.keeps { out.push("        k${k.0}_: [],\n") }
@@ -137,16 +139,16 @@ ${if u.toasts { "        if s.toasts_.len() > 0 && !s.ticking_ {\n            s.
 
 /// Opens the window, and is back when it is closed.
 pub fn run() -> u8 needs { ${if far { "ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio" } else { "ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock" }} } {
-    let s = first_()
+${std.text.join(["    let is_${x.0} = try ${x.1}.load()\n    let ${x.0} = match move is_${x.0} {\n        .Ok(x_) => x_,\n        .Err(e_) => {\n            std.sys.Stdio.eprintln(e_.say)\n            return 1u8\n        }\n    }\n" for x in u.told], "")}    let s = first_(${std.text.join([x.0.clone() for x in u.told], ", ")})
 ${if u.today { "    s.today_ = bs.ui.today()\n" } else { "" }}    let wears = wears_(s)
-    bs.${if far { "far" } else { "ui" }}.run($title, $width, $height, wears, ${if far { "[${std.text.join(["\"${x.name}\"" for x in u.apis], ", ")}], " } else { "" }}move s${if far { ", Msg.Nothing_" } else { "" }}) { mut s, mut t => arrange_(mut s, mut t) }
+    bs.${if far { "far" } else { "ui" }}.run($title, $width, $height, wears, move s${if far { ", Msg.Nothing_" } else { "" }}) { mut s, mut t => arrange_(mut s, mut t) }
 }
 
 pub const TITLE: str = $title
 
-/// What a page begins with, on the day `today` there. It asks the page for the look it wears.
-pub fn begun(mut t: rakt.Theme, today: str) -> State {
-    let s = first_()
+/// What a page begins with, on the day `today` there. It asks the page for the look it wears, and was made for one place, `where_`.
+pub fn begun(mut t: rakt.Theme, today: str, where_: str) -> State {
+${std.text.join(["    let ${x.0} = ${x.1}.fixed(where_)\n" for x in u.told], "")}    let s = first_(${std.text.join([x.0.clone() for x in u.told], ", ")})
 ${if u.today { "    s.today_ = today.clone()\n" } else { "" }}    arrange_(mut s, mut t)
     bs.ui.wear(mut t, wears_(s))
     s

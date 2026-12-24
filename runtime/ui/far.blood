@@ -95,27 +95,15 @@ pub fn work(a: Ask) -> Result<str, str> needs { http.Call } {
     .Err(if why.is_empty() { "${a.of} answered ${got.status}." } else { why })
 }
 
-/// Where the APIs of these names are for this run, when the environment has it: `SHOP_AT=http://127.0.0.1:9000/v1` for `shop`.
-fn places(names: Vec<str>) -> Vec<(str, str)> needs { std.sys.Env } {
-    let out: Vec<(str, str)> = []
-    for x in names { if std.sys.Env.var("${std.text.ascii_upper_str(x.clone())}_AT") is .Some(at) { out.push((x.clone(), at.clone())) } }
-    out
-}
-
-fn answer(a: Ask, places: Vec<(str, str)>) -> Result<str, str> needs { http.Client } {
-    let to = a.clone()
-    for x in places { if x.0 == a.of { to.base = x.1.clone() } }
-    provide { http.Call.FromClient } { work(to) }
-}
+fn answer(a: Ask) -> Result<str, str> needs { http.Client } { provide { http.Call.FromClient } { work(a) } }
 
 /// Opens the window as `bs.ui.run` does, for an app that asks. With no window what is asked is answered before the next is done.
-pub fn run<S: rakt.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, wide: f64, high: f64, wears: bs.ui.ThemeSpec, apis: Vec<str>, move app: S, first: Msg, ready: |mut S, mut rakt.Theme| -> ()) -> u8 needs { ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+pub fn run<S: rakt.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, wide: f64, high: f64, wears: bs.ui.ThemeSpec, move app: S, first: Msg, ready: |mut S, mut rakt.Theme| -> ()) -> u8 needs { ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let a = bs.ui.asked()
-    let at = places(apis)
     let (width, height) = (wide.to_f32(), high.to_f32())
     let .Some(t) = bs.ui.dressed(a, wears) else { return 1u8 }
     ready(mut app, mut t)
-    if a.picture.is_empty() && !a.say { return rakt.live.run(title, width, height, move t, move app, first.clone()) { want => answer(want, at) } }
+    if a.picture.is_empty() && !a.say { return rakt.live.run(title, width, height, move t, move app, first.clone()) { want => answer(want) } }
     let begun = false
     bs.ui.without_window(title, width, height, a, move t, rakt.Asking<S, Ask, str> { app: move app }) { mut app_, now =>
         let out: Vec<Msg> = []
@@ -124,7 +112,7 @@ pub fn run<S: rakt.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, wide: f64
             out.push(first.clone())
         }
         while app_.app.wants.start(now) is .Some(one) {
-            let got = answer(one.want, at)
+            let got = answer(one.want)
             if app_.app.wants.answer(one.no) is .Some(want) { out.push(rakt.LiveApp.came<S>(want, got)) }
         }
         out

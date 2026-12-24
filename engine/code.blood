@@ -92,6 +92,10 @@ pub struct Func {
     /// The services of the app it reaches by, as Blood lists them, and whether it answers whatever comes of it.
     needs: str = ""
     sure: bool = false
+    /// It is said by its name alone, and takes nothing: a value that is there all the while the app runs, which its service has.
+    /// Where it is written there is a `load()` that finds it, before the app begins, and a `fixed(where)` for what
+    /// has no outside, which never fails.
+    bare: bool = false
     /// What its Blood asks of the machine, as its language says it: for one of the same language that calls it.
     asks: str = ""
     /// What it reaches is somebody else's, who is told by a key which tries are the same: `Code.hands` is given first.
@@ -718,7 +722,7 @@ priv fn Code.bring(mut p: Code, from: Brought, at: u64) fails { bs.Problem } {
         let params = p.carry_all(c, f.params, to)
         let result = p.carry(c, f.result, to)
         p.funcs.push(Func {
-            name: f.name.clone(), params, result, at, effect: f.effect, caller: f.caller.clone(), quiet: f.quiet, far: f.far, needs: f.needs.clone(), asks: f.asks.clone(), sure: f.sure, keyed: f.keyed, mine: false,
+            name: f.name.clone(), params, result, at, effect: f.effect, caller: f.caller.clone(), quiet: f.quiet, far: f.far, needs: f.needs.clone(), asks: f.asks.clone(), sure: f.sure, bare: f.bare, keyed: f.keyed, mine: false,
             path
             module: if own && f.twin { from.name.clone() } else { "" },
         })
@@ -796,6 +800,8 @@ pub fn Code.path(p: Code, e: u64) -> str {
             let base = p.path(of)
             if base.is_empty() { "" } else { "$base.${p.tree.text(name)}" }
         }
+        // One that is said by its name alone is a name to whoever asks what may be missing in it.
+        .Call { count, .. } if count == 0 && p.func(p.tree.text(p.tree.exps[e].at)) is .Some(f) && p.funcs[f].bare => p.tree.text(p.tree.exps[e].at),
         _ => "",
     }
 }
@@ -848,6 +854,11 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             TEXT
         }
         .Name => {
+            if p.func(path) is .Some(f) && p.funcs[f].bare {
+                p.tree.exps[e].ex = .Call { first: p.tree.ids.len(), count: 0 }
+                p.check(e, scope)?
+                return
+            }
             let known: Vec<str> = [l.name.clone() for l in scope]
             let ours = p.lang.elsewhere(path)
             // What answers it may be here: `job` where `job(id)` was meant.

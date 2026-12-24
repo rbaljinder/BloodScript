@@ -187,7 +187,7 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
     const api = spawn('./gen/app', { cwd: join(at, 'api'), env: { ...process.env, PORT: String(port), DATABASE: 'app.db' } });
     try {
       await Promise.race([once(api.stderr, 'data'), once(api, 'exit').then(() => assert.fail('the API ended'))]);
-      process.env.SHOP_AT = `http://127.0.0.1:${between.address().port}/v1`;
+      process.env.SHOP_URL = `http://127.0.0.1:${between.address().port}/v1`;
       const take = (name) => `press Put in the basket #3,press Your name,type ${name},press Order Roadster,wait 100`;
       const [found, none, refused] = await Promise.all([says('press Search bikes,type tern,wait 500'), says('press Search bikes,type zz,wait 500'), says(take('Nobody'))]);
       assert.ok(found.includes('Tern') && !found.includes('Roadster') && none.includes('No such bike'), found.join('\n'));
@@ -197,11 +197,11 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
       assert.ok(bought.includes('Roadster is yours') && bought.includes('0 chosen') && bought.filter((x) => x === 'None left').length === 2, bought.join('\n'));
       // What is on the screen is asked for again after a change.
       assert.deepEqual(asked, ['GET /v1/bikes?like=', 'POST /v1/orders {"id":3,"name":"Amina"}', 'GET /v1/bikes?like=']);
-      process.env.SHOP_AT = 'http://127.0.0.1:1/v1';
+      process.env.SHOP_URL = 'http://127.0.0.1:1/v1';
       const down = await says('wait 50');
       assert.ok(down.includes('shop does not answer.') && down.includes('Try again') && down.includes('Nothing yet.'), down.join('\n'));
     } finally {
-      delete process.env.SHOP_AT;
+      delete process.env.SHOP_URL;
       api.kill();
       between.close();
     }
