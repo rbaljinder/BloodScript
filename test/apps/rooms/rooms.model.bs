@@ -66,14 +66,14 @@ change settle(id: int, yes: bool, extra: int?) -> bool {
   } else if extra {
     stop
   } else {
-    each n in notes(id) { delete Note where Note.id == n.id }
+    each n in notes(id) where says != "" && n.id > 0 { delete Note where Note.id == n.id }
     update Booking { state = "off" } where Booking.id == id
   }
 }
 
 // Whether anything was changed, by the way that was taken.
 change tidy(room: int, on: day) -> bool {
-  if on(room, on) == 0 && room > 0 { add Note { booking = 1  says = "nothing on {room}" } }
+  if on(room, on) == 0 && room > 0 { each n in 1..room + 9 where n < 2 { add Note { booking = n  says = "nothing on {room}" } } }
 }
 
 change move(ids: [int], to: day) -> bool {

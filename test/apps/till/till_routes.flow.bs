@@ -14,7 +14,7 @@ flow orders from queue "orders" as order: Order retry 3 after 1s
   -> do sell(order.code, order.amount + extra)
   -> to topic "sold" with Done { code = order.code  amount = order.amount + extra } trace="t-{order.code}"
   -> to queue "late" with order.code after 1h
-  -> each line in order.lines {
+  -> each line in order.lines where count > 0 {
     given line.count > 0
     choose {
       when line.count > 9 { do see("many {line.sku}", "split") }

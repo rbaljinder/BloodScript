@@ -85,7 +85,7 @@ const WORDS: str = """
     step choose = cases:{case}
     case when = test:expr body:{step}
     case otherwise = body:{step}
-    step each = item:name in list:expr body:{step}
+    step each = item:name in list:expr [where test:expr] body:{step}
 
     step do = what:expr
     step log = what:expr

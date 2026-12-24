@@ -239,7 +239,8 @@ pub fn Flows.blocks(mut p: Flows, n: u64, scope: Vec<bs.code.Local>) -> Blocks f
             p.c.plain_name(name, s.a)?
             let inner = scope.clone()
             inner.push(bs.code.Local { name: name.clone(), ty: of, place: p.c.local(name) })
-            p.block(mut out, n, 2, inner)
+            if p.c.slot(n, 2) is .Exp(w) { inner = p.c.which(w, of, name, p.c.local(name), inner)? }
+            p.block(mut out, n, 3, inner)
         }
     }
     out

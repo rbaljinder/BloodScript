@@ -62,7 +62,7 @@ pub const ROUTE_WORDS: str = """
     case otherwise = body:{step}
 
     // For each of a list.
-    step each = item:name in list:expr body:{step}
+    step each = item:name in list:expr [where test:expr] body:{step}
 
     // Whatever changes something is called with `do`, here and wherever its answer is wanted: `let id = do open(name)`.
     step do = what:expr
@@ -211,7 +211,7 @@ pub const ROUTE_WORDS: str = """
     write choose as web { choose { $$cases } }
     write when as web { when $$test { $$body } }
     write otherwise as web { otherwise { $$body } }
-    write each as web { each $$item in $$list { $$body } }
+    write each as web { each $$item in $$list $$if test { where $$test } { $$body } }
     write do as web { do $$what }
     write to as web { to $$by $$at $$if value { with $$value } $$if wait { after $$wait } $$headers }
     write log as web { log $$what }

@@ -60,6 +60,8 @@ fn Ui.block(mut u: Ui, mut out: str, n: u64, b: Block, key: str, scope: Vec<bs.c
         may = [x.clone() for x in may if x.path != "spec.actions"]
         may.push(Room { path: "clearable", kind: "bool" })
     }
+    // Pressed again, the one that is chosen is let go.
+    if b.word == "segmented_control" { may.push(Room { path: "clearable", kind: "bool" }) }
     let (first, marks) = u.second(n, "says", if u.slot_at(n, "attrs") is .Some(i) { u.marks(n, i) } else { [] }, if b.word == "form_section" { may } else { [] }, scope)
     let (second, marks) = u.second(n, "of", marks, may, scope)
     let got = u.taken(b.word, marks, may, scope)?
@@ -321,6 +323,11 @@ fn Ui.chooses(mut u: Ui, mut out: str, n: u64, b: Block, c: Par, x: Cell, to: Pa
     if b.word == "tabs" { out.push("${pad}let now${n}_: u64 = on${n}_.find_index({ x_ => x_ }) ?? 0\n") }
     let put = if many { "if ${x.place}.contains(to_) { ${x.place} = [x_.clone() for x_ in ${x.place} if x_ != to_] } else { ${x.place}.push(to_) }" } else if u.c.is_maybe(x.ty) { "${x.place} = .Some(to_)" } else { "${x.place} = to_" }
     if to.kind == "pick" {
+        if got.any({ x => x.0 == "clearable" }) {
+            got = [x.clone() for x in got if x.0 != "clearable"]
+            if !u.c.is_maybe(x.ty) { fail bs.code.wrong(e_at, "`clearable` empties what it is about, and this is ${u.c.ty_name(x.ty)}, which is never missing: `kind: Kind?` may be") }
+            put = "if ${x.place} is .Some(was_) && was_ == to_ { ${x.place} = .None } else { $put }"
+        }
         let msg = u.message("            $put\n", scope, [("to_", ty, "to${n}_[ix_].clone()")])
         got.push((to.name.clone(), "{ ix_ => if ix_ < to${n}_.len() { $msg } else { Msg.Nothing_ } }"))
         return

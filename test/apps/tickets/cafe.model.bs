@@ -80,7 +80,7 @@ type Bit { id: int  count: int }
 // All lines of an order, or none of it and no order.
 change sell(cafe: int, sent: time?, bits: [Bit]) -> int? {
   add Order as order { cafe  sent  state = sent ? "sent" : "new" }
-  each bit in bits {
+  each bit in bits where count != 0 {
     update Goods { left = left - bit.count } where id == bit.id && left >= bit.count else stop
     add Line { order  goods = bit.id  count = bit.count }
     update Order { total = total + bit.count } where id == order

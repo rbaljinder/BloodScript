@@ -76,7 +76,8 @@ type Some { name: text  bills: int  both: number }
 query some(than: number) -> [Some] {
   from Bill
   let twice = amount * 2
-  group who = client_id, name = client.name, big = amount >= $than
+  group who = client_id, name = client.name  big = amount >= $than  rate = client.rate,
+    vat = client.vat  code = client.code
   let bills = count()
   let both = sum(twice)
   sort name

@@ -357,7 +357,7 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         p.c.open = true
         let params = p.c.fields_of(first, count)?
         p.c.open = false
-        let name = p.c.type_name(s)?
+        let name = p.c.piece_name(s)?
         for r in p.c.records { if r.name == "${name}Props" { fail bs.code.wrong(s.a, "`${r.name}` is already a type") } }
         if p.c.piece(COMPONENT, name).is_some() { fail bs.code.wrong(s.a, "there is already a component `$name`") }
         let .Nodes { first: a, count: c } = p.c.slot(n, 2) else { continue }

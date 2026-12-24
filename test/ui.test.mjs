@@ -361,15 +361,16 @@ view Row(all: [P]) { each a in all by a.id { text "row {a.name}" } }
       join(at, 'z.ui.bs'),
       `import "back.ui.bs"
 type Kind = "sweet" | "sour"
+type Way = "up" | "down"
 type P { id: int  name: text  due: day?  left: int? }
 state {
   all: [P] = [P { id = 1  name = "Ann"  due = day("2026-12-24")  left = none }, P { id = 2  name = "Bo"  due = none  left = 3 }, P { id = 3  name = "Cy"  due = none  left = 44 }]
-  kind: Kind? = "sour"  who: int?  on: bool = false  n: int = 0  said: text = ""
+  kind: Kind? = "sour"  way: Way?  who: int?  on: bool = false  n: int = 0  said: text = ""
 }
 app "Z" {
   page all "All" {
     select "Kind" kind placeholder="Any" clearable
-    switch_row "Loud" on { said = on ? "loud" : "quiet" }
+    row { switch_row "Loud" on { said = on ? "loud" : "quiet" }  segmented_control "Way" way clearable  each i in 1..n + 2 where i != 2 by i { text "row {i} {way ?? "-"}" } }
     select "Who" who { each p in all { item p.name value=p.id } }
     text "kind {kind ?? "none"} n {n} {said} who {who ?? 0} of {join(all.name, "/")}"
     table "People" each p in all where id < 9 && name != "Cy" by p.id { column "Name" = p.name  column "Due" = p.due sortable  column "Left" = p.left sortable }
@@ -382,9 +383,9 @@ view Two(kept: action) { button "Both" { said = "both"  do kept } }
 `,
     );
     const says = await app(join(at, 'z.ui.bs'));
-    const all = await says('press Both,wait 200,press Loud,wait 200,press Kind,wait 200,press Clear,wait 200,press Who,wait 200,press Ann,wait 200');
+    const all = await says('press Both,wait 200,press Up,wait 200,press Down,wait 200,press Down,wait 200,press Loud,wait 200,press Kind,wait 200,press Clear,wait 200,press Who,wait 200,press Ann,wait 200');
     assert.ok(!all.includes('44'), all.join('\n'));
-    for (const x of ['kind none n 2 loud who 1 of Ann/Bo/Cy', '24 Dec 2026', '3']) assert.ok(all.includes(x), `${x} is not in\n${all.join('\n')}`);
+    for (const x of ['kind none n 2 loud who 1 of Ann/Bo/Cy', '24 Dec 2026', '3', 'row 1 -', 'row 3 -']) assert.ok(all.includes(x), `${x} is not in\n${all.join('\n')}`);
     // What is chosen stands second, and one the other way round is told so.
     const turned = readFileSync(join(at, 'z.ui.bs'), 'utf8').replace('item p.name value=p.id', 'item p.id p.name');
     writeFileSync(join(at, 'turned.ui.bs'), turned);

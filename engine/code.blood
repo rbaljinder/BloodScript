@@ -187,7 +187,7 @@ pub struct Code {
 
 /// Those about days and times.
 const DATED: str = " now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
-pub const BUILTINS: str = " len count first join fixed round floor ceil min max sum group has starts trim lower upper uuid now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
+pub const BUILTINS: str = " .. len count first join fixed round floor ceil min max sum group has starts trim lower upper uuid now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
 const STD: str = "std"
 pub fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
@@ -661,10 +661,16 @@ pub fn Code.add_func(mut p: Code, s: bs.Span, move f: Func) fails { bs.Problem }
     p.funcs.push(move f)
 }
 
-/// The name a type or a piece is given at `s`, when it may have it.
+/// The name a type is given at `s`, when it may have it.
 pub fn Code.type_name(p: Code, s: bs.Span) -> str fails { bs.Problem } {
+    if listed(PRELUDE, p.tree.text(s)) { fail wrong(s.a, "`${p.tree.text(s)}` is what Blood calls one of its own: this goes by another name") }
+    p.piece_name(s)?
+}
+
+/// The same of a piece, which is a function in Blood, and those may be called what most types of its own are.
+pub fn Code.piece_name(p: Code, s: bs.Span) -> str fails { bs.Problem } {
     let name = p.tree.text(s)
-    if listed(PRELUDE, name) { fail wrong(s.a, "`$name` is what Blood calls one of its own: this goes by another name") }
+    if name == "Vec" || name == "Option" || name == "Self" { fail wrong(s.a, "`$name` is what Blood calls one of its own: this goes by another name") }
     if !big(name) || name.contains("_") { fail wrong(s.a, "a name here starts with a capital and has no `_`, and `$name` ${if big(name) { "has one" } else { "does not" }}") }
     for x in p.sets { if x.name == name { fail wrong(s.a, "there is already a type `$name`${if x.of.is_empty() { ", on line ${p.line(x.at)}" } else { ", which is of ${x.of}" }}") } }
     for r in p.records { if r.name == name { fail wrong(s.a, "there is already a type `${r.name}`${if r.path.is_empty() { ", on line ${p.line(r.at)}" } else { from_of(r.path) }}") } }
@@ -1274,7 +1280,7 @@ pub fn takes(name: str) -> u64 { if name == "now" || name == "today" || name == 
 
 fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
     let known: Vec<str> = [x.name.clone() for x in p.funcs]
-    for b in BUILTINS.trim().split(" ") { known.push(b.clone()) }
+    for b in BUILTINS.trim().split(" ") { if b != ".." { known.push(b.clone()) } }
     let ours = match name {
         "length" | "size" | "strlen" => "write `len(x)`",
         "contains" | "includes" | "any" | "in_list" | "one_of" => "write `has(whole, part)`, for what is in a text or in a list",
@@ -1282,6 +1288,7 @@ fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
         "month_last" | "last_of_month" | "end_of_month" | "endOfMonth" => "write `month_end(day)`",
         "startsWith" | "starts_with" | "startswith" => "write `starts(whole, part)`",
         "toFixed" => "write `fixed(n, 2)`, which gives a text, or `round(n)`, which gives an int",
+        "range" | "numbers" | "seq" | "sequence" => "write `1..n`, for 1 up to `n` and not `n` itself, as in `each i in 1..n + 1 { … }`",
         "head" | "at" | "nth" | "one" => "write `first(list)`, which may be missing",
         "int" | "trunc" | "parseInt" | "toInt" | "percent" => "write `round(n)`, as in `round(sum * 10 / 100)`",
         "abs" => "write `max(n, -n)`",
@@ -1387,6 +1394,17 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
             return if p.is_maybe(of) { of } else { p.intern(.Maybe(of)) }
         }
         let b = p.tree.ids[first + 1]
+        if name == ".." {
+            if p.ty[a] == DAY || p.ty[a] == TIME {
+                p.on_day(a)
+                p.on_day(b)
+                p.fits(b, DAY)?
+                return p.intern(.List(DAY))
+            }
+            p.fits(a, INT)?
+            p.fits(b, INT)?
+            return p.intern(.List(INT))
+        }
         if name == "has" && p.tys[p.ty[a]] is .List(of) {
             if !p.simple(of) {
                 let known = if p.tys[of] is .Record(r) && !p.records[r].fields.is_empty() { p.records[r].fields[0].name.clone() } else { "…" }
@@ -1658,6 +1676,25 @@ fn Code.only_id(mut p: Code, e: u64, scope: Vec<Local>) -> Option<(u64, str)> {
 pub fn Code.bare_of(p: Code, of: u64, item: str, scope: Vec<Local>) -> Vec<Local> {
     let .Record(r) = p.tys[of] else { return [] }
     [Local { name: f.name.clone(), ty: f.ty, place: "$item.${blood_name(f.name)}" } for f in p.records[r].fields if find(scope, f.name).is_none()]
+}
+
+/// Types the `where w` of an `each`, whose item goes by `name` and stands at `place`. What is known in its block, `inner` and
+/// what was asked for there: a condition of an item that is there is one of `name` too.
+pub fn Code.which(mut p: Code, w: u64, of: u64, name: str, place: str, inner: Vec<Local>) -> Vec<Local> fails { bs.Problem } {
+    // What each has goes by its bare name too, `where state == "free"`, unless something else here has that name.
+    let bare = p.bare_of(of, place, inner)
+    if !p.says(w, name) && !bare.any({ x => p.says(w, x.name) }) { fail wrong(p.tree.exps[w].at.a, "this is the same for every one of them, as nothing in it is of `$name`: write `$name.…`") }
+    for x in inner { bare.push(x.clone()) }
+    p.check(w, bare)?
+    p.condition(w)?
+    let out = inner.clone()
+    let more = p.known(w, bare)
+    for i in bare.len()..more.len() {
+        let l = more[i].clone()
+        if find(inner, l.name[0..l.name.find(".") ?? l.name.len()].clone()).is_none() { l.name = "$name.${l.name}" }
+        out.push(l)
+    }
+    out
 }
 
 fn Code.each_has(p: Code, item: u64, name: str) -> bool { p.tys[item] is .Record(r) && p.records[r].fields.any({ f => f.name == name }) }

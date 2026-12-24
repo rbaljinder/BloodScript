@@ -79,8 +79,9 @@ pub fn Flows.openings(p: Flows, n: u64, pad: str) -> Vec<Opening> {
         }
         _ => {
             let .Name(s) = p.c.slot(n, 0) else { return out }
-            let .Nodes { first, count } = p.c.slot(n, 2) else { return out }
-            out.push(Opening { before: "${pad}for ${p.c.local(p.c.tree.text(s))} in ${p.c.value(p.c.exp_slot(n, 1), .Lent)} {\n", first, count, after: "$pad}\n", each: true })
+            let .Nodes { first, count } = p.c.slot(n, 3) else { return out }
+            let (some, end) = if p.c.slot(n, 2) is .Exp(w) { ("$pad    if ${p.c.when(w)} {\n", "$pad    }\n") } else { ("", "") }
+            out.push(Opening { before: "${pad}for ${p.c.local(p.c.tree.text(s))} in ${p.c.value(p.c.exp_slot(n, 1), .Lent)} {\n$some", first, count, after: "$end$pad}\n", each: true })
         }
     }
     out

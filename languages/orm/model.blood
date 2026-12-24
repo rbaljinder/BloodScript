@@ -71,7 +71,7 @@ pub const MODEL: str = """
 
     // One row of the answer for all that have the same here. What else it has is worked out of them, with `count()`,
     // `sum(cost)`, `min(cost)` or `max(cost)`, and a `where` of those is of the groups.
-    step group = name:name ["=" by:expr] ["," also:name] ["=" also_by:expr] ["," last:name] ["=" last_by:expr] [then:name "=" then_by:expr] [after:name "=" after_by:expr]
+    step group = by:marks
 
     // The order; `down` puts the greatest first.
     step sort = by:expr [down:flag]
@@ -100,7 +100,7 @@ pub const MODEL: str = """
     act delete = table:name where test:expr [else stop:flag]
 
     // The changes inside, for every item of a list.
-    act each = item:name in list:expr body:{act}
+    act each = item:name in list:expr [where test:expr] body:{act}
 
     // What is read, by a query or worked out, under a name of its own.
     act let = name:name "=" value:expr
@@ -1247,7 +1247,7 @@ fn Model.clear(mut p: Model, e: u64, row: Row) fails { bs.Problem } {
             }
             let (one, other) = (p.own(row.table, p.c.path(a)), p.own(row.table, p.c.path(b)))
             let named = row.shared.contains(root_of(one)) && (one == p.c.path(a)) != (other == p.c.path(b))
-            if compares && !one.is_empty() && one == other && !named { fail bs.code.wrong(p.c.tree.exps[e].at.a, "this holds `$one` to itself, which says nothing of a row: pass in what it is held to") }
+            if compares && !one.is_empty() && one == other && !named { fail bs.code.wrong(p.c.tree.exps[e].at.a, "this holds `$one` to itself, which says nothing of a row: ${if p.c.marks.is_empty() { "pass in what it is held to" } else { "what is passed in is marked, `$one == $$$one`" }}") }
         }
         _ => {}
     }
@@ -1402,12 +1402,10 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         if word == "group" {
             if plan.takes.len() > plan.keys.len() || !sorts.is_empty() { fail bs.code.wrong(here, "what rows are grouped by stands before what is worked out of each group") }
             // One, or a few, with a `,` between or without.
-            for k in 0..5 {
-                let .Name(x) = p.c.slot(s, k * 2) else {
-                    if p.c.slot(s, k * 2 + 1) is .Exp(e) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "this has no name: `group month = month_start(made), who = who.name`") }
-                    continue
-                }
-                let e = if p.c.slot(s, k * 2 + 1) is .Exp(e) { e } else { p.c.made(.Name, x) }
+            let .Attrs { first: from, count: many } = p.c.slot(s, 0) else { continue }
+            if many == 0 { fail bs.code.wrong(here, "say what rows are grouped by, each with a name: `group month = month_start(made), who = who.name`") }
+            for k in 0..many {
+                let (x, e) = (p.c.tree.attrs[from + k].name, p.c.tree.attrs[from + k].value)
                 for r in rows { if p.c.says(e, r.0) { said.push(r.0.clone()) } }
                 if !rows.is_empty() { e = p.c.again(e, rows) }
                 p.check(e, row)?
@@ -1653,7 +1651,7 @@ fn Model.stopping(p: Model, n: u64) -> bool {
         "delete" => p.c.slot(n, 2) is .Set,
         "add" => p.c.slot(n, 3) is .Set,
         "do" => p.c.slot(n, 1) is .Set,
-        "each" => p.c.slot(n, 2) is .Nodes { first: a, count: c } && p.stops(a, c),
+        "each" => p.c.slot(n, 3) is .Nodes { first: a, count: c } && p.stops(a, c),
         "if" => p.c.slot(n, 1) is .Nodes { first: a, count: c } && p.stops(a, c) || p.c.slot(n, 2) is .Nodes { first: a, count: c } && p.stops(a, c),
         "stop" => true,
         _ => false,
@@ -1756,9 +1754,14 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             p.c.plain_name(name, s.a)?
             let inner = scope.clone()
             inner.push(bs.code.Local { name: name.clone(), ty: of, place: p.c.local(name) })
-            let .Nodes { first: a, count: c } = p.c.slot(n, 2) else { continue }
+            let .Nodes { first: a, count: c } = p.c.slot(n, 3) else { continue }
             out.push("${pad}for ${p.c.local(name)} in ${p.c.value(list, .Lent)} {\n")
-            p.acts(mut out, a, c, answer, stop, inner, "$pad    ")?
+            if p.c.slot(n, 2) is .Exp(w) {
+                inner = p.c.which(w, of, name, p.c.local(name), inner)?
+                out.push("$pad    if ${p.c.when(w)} {\n")
+                p.acts(mut out, a, c, answer, stop, inner, "$pad        ")?
+                out.push("$pad    }\n")
+            } else { p.acts(mut out, a, c, answer, stop, inner, "$pad    ")? }
             out.push("$pad}\n")
             continue
         }

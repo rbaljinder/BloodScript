@@ -138,3 +138,6 @@ impl<T> Counted for Vec<T> { fn as_count(x: Vec<T>) -> i64 { x.len().to_i64() } 
 pub fn number<T: Number>(n: T) -> f64 { n.as_number() }
 pub fn said<T: Said>(x: T) -> str { x.as_said() }
 pub fn count<T: Counted>(x: T) -> i64 { x.as_count() }
+
+/// Each whole number from the one until the other, which is not among them: what `1..n` is.
+pub fn between(from: i64, to: i64) -> Vec<i64> { [n for n in from..to] }

@@ -514,7 +514,7 @@ priv const DEEPEST: u64 = 200
 
 /// `valued` is where the last expression ended.
 /// `held` is where a value starts that a block of its statement follows: `each k in Kind { … }` makes no `Kind`.
-priv struct Parser { toks: Vec<Tok>, pos: u64 = 0, depth: u64 = 0, valued: u64 = 0, held: Option<u64> = .None, tree: Tree }
+priv struct Parser { toks: Vec<Tok>, pos: u64 = 0, depth: u64 = 0, celling: bool = false, valued: u64 = 0, held: Option<u64> = .None, tree: Tree }
 
 pub fn Language.parse(lang: Language, src: str) -> Tree fails { Problem } {
     let p = Parser { toks: lex(src, 0, src.len())?, tree: Tree { src: src.clone() } }
@@ -933,6 +933,9 @@ priv fn Parser.alone(p: Parser, lang: Language, r: u64, word: str) -> bool {
 /// Whether what comes next stands on the line of what was just read.
 priv fn Parser.beside(p: Parser) -> bool { p.pos > 0 && p.peek().kind != .End && !p.is("}") && !p.tree.src[p.toks[p.pos - 1].at.b..p.peek().at.a].contains("\n") }
 
+/// Takes the `,` some put between one mark of a line and the next.
+priv fn Parser.between(mut p: Parser) { if p.beside() && p.is(",") && p.toks[p.pos + 1].kind == .Word { p.pos += 1 } }
+
 /// Whether a `|` follows on this line, so that what stands here is a cell and not what comes after them.
 priv fn Parser.celled(p: Parser) -> bool {
     let deep: i64 = 0
@@ -973,7 +976,9 @@ priv fn Parser.cell(mut p: Parser, lang: Language) -> u64 fails { Problem } {
     }
     let out: Option<u64> = .None
     while true {
+        p.celling = true
         let from = p.expr(lang)?
+        p.celling = false
         if p.tree.exps[from].ex is .Two { op: .Or | .And, .. } || p.is("or") || p.is("and") { fail Problem { at: at.a, say: "one of several is written `\"IN\", \"FR\"`, and all of a row's cells have to hold" } }
         let one = if p.take("..") {
             if p.is("=") { fail Problem { at: p.peek().at.a, say: "a range ends before its last, and has no `=`: 0 to 7 is `0..8`" } }
@@ -1038,10 +1043,12 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
                 // Of an element with a value under it, `button` and then `= says`, that is no attribute of the line before.
                 if p.beside() && p.take("=") {
                     mine.push(Attr { name, value: p.expr(lang)? })
+                    p.between()
                     continue
                 }
                 if kind is .Marks && here && p.alone(lang, r, p.tree.text(name)) {
                     mine.push(Attr { name, value: p.add(.Name, name.a, name.b) })
+                    p.between()
                     continue
                 }
                 p.pos = back
@@ -1161,6 +1168,17 @@ priv fn Parser.expr_from(mut p: Parser, lang: Language, least: u64) -> u64 fails
         p.pos += 1
         let right = p.expr_from(lang, found.1)?
         left = p.add(.Two { op: found.0, a: left, b: right }, a, p.tree.exps[right].at.b)
+    }
+    // `1..n` is a list of what lies between. In a cell of a table it is asked of what stands above it.
+    if least == 0 && !p.celling && p.is("..") {
+        let at = p.peek().at
+        p.pos += 1
+        if p.is("=") { fail Problem { at: p.peek().at.a, say: "a range ends before its last, and has no `=`: 0 to 7 is `0..8`" } }
+        let to = p.expr_from(lang, 1)?
+        let first = p.tree.ids.len()
+        p.tree.ids.push(left)
+        p.tree.ids.push(to)
+        left = p.add(.Call { first, count: 2 }, at.a, at.b)
     }
     if least == 0 && p.take("?") {
         let yes = p.expr(lang)?

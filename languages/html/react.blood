@@ -75,6 +75,8 @@ fn Page.js_of(p: Page, e: u64) -> str {
             if name == "fixed" { return "(${args[0]}).toFixed(${args[1]})" }
             if name == "has" { return "${args[0]}.includes(${args[1]})" }
             if name == "starts" { return "${args[0]}.startsWith(${args[1]})" }
+            if name == ".." && p.c.ty[p.c.tree.ids[first]] == bs.code.INT { return "((a, b) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i))(${args[0]}, ${args[1]})" }
+            if name == ".." { return "((a, b) => { const out = []; for (let t = Date.parse(a + 'T00:00:00Z'); t < Date.parse(b + 'T00:00:00Z'); t += 86400000) out.push(new Date(t).toISOString().slice(0, 10)); return out; })(${args[0]}, ${args[1]})" }
             if name == "group" { return "$$group(${args[0]})" }
             if name == "day" && count == 3 { return "$$on(${std.text.join(args, ", ")})" }
             if name == "day" && p.c.tree.exps[p.c.tree.ids[first]].ex is .Lit { return args[0].clone() }

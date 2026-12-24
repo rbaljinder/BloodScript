@@ -203,14 +203,16 @@ export function page(seed, count) {
       () => `if mt && len(mt) > 1 && mn { = mt = mn }`,
       () => `each it, at in list by ${r.pick(['"{at}"', 'it.note', 'mt'])} {\n${nodes(d - 1, true)}\n}`,
       () => `each word in words { = word }`,
+      () => `each i in ${r.pick(['1..5', '0..len(words) + 1', '3..n', 'n..n + 3'])} where i < 60 && i > -60 { = i }`,
+      () => `each i in ${r.pick(['d..d + 3d', 'd - 2d..ts', 'ts..d + 30d'])} where i < d + 40d { = i }`,
       () => `each it, at in list where ${r.pick(['size > 0', 'note', 'name == t', 'it.size == n || !note', 'size < 2 && note == mt'])} by ${r.pick(['"{at}"', 'it.note'])} {\n${nodes(d - 1, true)}\n}${r.chance(2) ? '' : ` else {\n${nodes(d - 1, item)}\n}`}`,
       () => `each word, at in words { b { = at } } else { ${nodes(d - 1, item)} }`,
       () => `each one in ${r.pick(['list.name', 'list.size', 'list.note', 'list.kin.age', '(b ? list.name : words)'])} { = one }`,
-      () => `Still { ${drawn()} }`,
+      () => `Show { ${drawn()} }`,
       () => `each one in ${r.pick(['[t, "z"]', '[mt, t]', '[n, 2.5]', '[d]'])} { = one }`,
       () =>
         `Frame label=${text(0, item)}${r.chance(2) ? ` tone=${r.pick(['mt', 't'])}` : ''}${r.chance(4) ? '' : ` {\n${nodes(d - 1, item)}\n}`}`,
-      () => `Bare n=${r.pick(['n', 'f', '2'])}`,
+      () => `Map n=${r.pick(['n', 'f', '2'])}`,
     ])();
   };
   const TAKES =
@@ -225,8 +227,8 @@ component Frame(label: text, tone: text?) { = label
   slot
   = tone
   i { slot } }
-component Still { i { slot } }
-component Bare(n: number) { "n is " = n }
+component Show { i { slot } }
+component Map(n: number) { "n is " = n }
 ${Array.from({ length: count }, (_, i) => `component C${i}(${TAKES}) {\n${nodes(3, false)}\n}`).join('\n')}
 `;
 }

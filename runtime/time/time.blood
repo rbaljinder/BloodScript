@@ -39,6 +39,9 @@ pub fn today() -> Day needs { std.sys.Clock } { day(now()) }
 /// The day a time is on.
 pub fn day(t: Time) -> Day { Day { n: held(std.i64.div_floor(t.ms, DAY), FIRST, LAST) } }
 
+/// Each day from the one until the other, which is not among them.
+pub fn between(from: Day, to: Day) -> Vec<Day> { [Day { n } for n in from.n..to.n] }
+
 /// How many days from the one to the other: less than none when the other is before it.
 pub fn days(from: Day, to: Day) -> i64 { to.n - from.n }
 

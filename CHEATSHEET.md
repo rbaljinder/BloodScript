@@ -192,7 +192,7 @@ flow tell from queue "ordered" as id: int retry 5 after 1m
   failed -> to files "look-at-these" with id
 flow thank from topic "paid" as id: int -> log "order {id} is paid"
 flow remind every day at 7:30
-  -> each o in on_day(today() + 1d) { if o.state == "new" { do mail(o.by.email, "Tomorrow: {o.cakes} cakes, /orders/{o.code}") } }
+  -> each o in on_day(today() + 1d) where state == "new" { do mail(o.by.email, "Tomorrow: {o.cakes} cakes, /orders/{o.code}") }
 flow report every month at 6:00 -> let last = add_months(month_start(today()), -1) -> to files "months" with months(year(last))
 ```
 
@@ -306,7 +306,7 @@ What stands after the `else` is said when there is none, or none in the list, an
 **In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. One of a few is given bare or by name, `badge "Late" critical` or
 `tone=critical`. A control changes what it is about in the `state`; a `button` says what it does. A view may have a `state` of its own, draws its block at `slot`,
 and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. `on fill { … }`, given nothing, is `do fill`. `dialog` `drawer` and `confirm` stand in the `app` or a `page`, never in a view, and are open while what they are about
-is there, or `true`: in their title and their block it is there, with no `if` and no `?.` to ask it. Enter in a `form` does what its `primary` button does, or that of the `dialog` it is in. In `each it in all where …` a bare name is of each, as in a query: in a page too, and in a `table` or a chart.
+is there, or `true`: in their title and their block it is there, with no `if` and no `?.` to ask it. Enter in a `form` does what its `primary` button does, or that of the `dialog` it is in. In `each it in all where …` a bare name is of each, as in a query: in a `table` or a chart, a page, a flow, a route and a change.
 
 | | |
 |---|---|
@@ -314,7 +314,7 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 | typed | `text_field "Name" name required` `text_area "Notes" words rows=3` `number_input "How many" n min="0" max="10" framed` `money_field "Price" price` `password_input "Password" secret framed` `slider "Loud" n min=0 max=100` `rating "Stars" stars max=5` |
 | a day, a time | `date_picker "Day" when clearable framed`, about a `day?`, and `time_input "Time" clock framed`, about a text |
 | yes or no | `check_field "Keep me in" on` `switch_row "News" on description="Once a month."`. With a block, `switch_row "News" on { n = on ? 1 : 0 }`, that is done once it has changed |
-| one of a few texts | `segmented_control "Size" size` `select "Size" size framed`, with `clearable` where it may be `none` `radio_group "Size" size`, with nothing more when `size` is of a `type` of a few texts |
+| one of a few texts | `segmented_control "Size" size` `select "Size" size framed`, either with `clearable` where it may be `none` `radio_group "Size" size`, with nothing more when `size` is of a `type` of a few texts |
 | one of a list | `select "Who" who framed { each p in staff { item p.name p.id } }`, and `combobox` for a long one. What is read stands first, and second what `who` becomes, or `value=p.id`. Several: `multi_select` `checkbox_group` about a list |
 | marks | `heading "A"` `text "b" muted sm` `eyebrow "C"` `badge "Late" critical` `avatar "Amina"` `person "Amina" second="Baker"` `callout "Saved" good said="…"` `empty_state "None" said="Add one." icon=package` |
 | figures | `stat_card "Sold" 66 delta="8%" trend=up` `meter 30 max=45 shown="30 of 45"` `progress_bar 3 5 label="Three of five"` `radial_gauge 72 max=100` `kpi_strip { item "Sold" "66" }` |
@@ -327,8 +327,8 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 | palettes | `crimson` `safety` `amber` `moss` `fern` `emerald` `teal` `sky` `cobalt` `violet` `plum` `rose` `slate` `ink` `blood`, or a color, `palette="#2d4fd6"` |
 | icons | `plus` `minus` `x` `check` `trash` `pencil_simple` `magnifying_glass` `gear` `user` `users` `house` `calendar` `clock` `package` `truck` `shopping_cart` `credit_card` `chart_bar` `list` `folder` `file` `envelope` `phone` `bell` `star` `heart` `warning` `info` `lock` `key` `ticket` `wrench` `bicycle` `car` `leaf` `coffee` `fork_knife` `book_open`, and some 150 more of Phosphor's |
 
-**Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`, and no two share a name. A few are Blood's own: `Show` `Map` `Set` `Box` `Option` `Copy` `Default` `Out`; and
-a `source` is not called `get`, `post` or `delete`.
+**Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`, and no two share a name. A type is not called `Map` `Set` `Box` `Option` `Copy` `Default` `Show`, as
+Blood has those, and a `source` is not called `get`, `post` or `delete`.
 
 **Values.** `text int number bool day time`, `[T]` a list, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. What is missing is `none`: `update Bike { rider = none }`,
 `where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, and it is there after `if x`, `given x`, `check a: x else …` or, in rules, the line `when !x then …`.
@@ -339,7 +339,7 @@ a `source` is not called `get`, `post` or `delete`.
 | numbers | `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
 | of a table | a query may end in `count`, `sum cost`, `max cost` or `min cost`; the last two are `-> int?`, as there may be no row |
 | of a list | `count(all where paid)` `sum(all.cost where paid)`, and `max(all.cost)` and `min(all.cost)`, which may be missing: `max(all.cost) ?? 0`. The names after `where` are those of each. A query asks the same of the rows that point at its own: `let best = max(games.left where won)` |
-| of a group | after `group month = month_start(on)  who = by.name`, which may have several, and need not all be in the answer; and with every `let` after it: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
+| of a group | after `group month = month_start(on)  who = by.name  kind`, as many as there are, which need not all be in the answer; and with every `let` after it: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
 | days and times | `today()` `now()` `day(at)` `day(year, month, 1)` `due + 7d` `at - 30m` `days(from, to)` `minutes(from, to)` `hours(from, to)` `years(born, on)` `add_months(on, 1)` `month_start(on)` `month_end(on)` |
 | parts of them, of a day or a time | `year(on)` `month(on)` `weekday(on)`, 1 for a Monday to 7, `hour(at)` `minute(at)` `format(on, "dddd D MMMM YYYY")`, of `YYYY` `MMMM` `MMM` `MM` `M` `DD` `D` `dddd` `ddd` `HH` `H` `mm` `ss` |
 | only once each | `uuid()` for a code nobody can guess, `secret(password)` and `matches(password, person?.secret)` |
@@ -355,6 +355,7 @@ a `source` is not called `get`, `post` or `delete`.
 | `change … -> int` | the id of the first row it adds. With an `else stop` in it `-> int?`, or `-> bool` for whether anything was changed |
 | `add … else stop` | stops where there is one already of what is `unique` |
 | an `update` that finds no row | changes nothing, and the change goes on: `else stop` where that is not what is meant |
+| so many times | `each n in 1..seats + 1 { … }`: from 1 up to `seats`, as what stands last is not in it. `today()..today() + 7d` is a week of days, and `len(1..5)` is 4 |
 | each of a few | `type Kind = "sweet" | "savoury"` goes by its name as a list too: `each k in Kind { … }`, `len(Kind)` |
 | A `type` cannot hold a table's rows | say which columns: `type Buyer { name: text }`, and `by: Buyer`. A query, or a component, may take the table itself, whose rows know of what they point at only which it is: `order.by.id`, and never `order.by.name` |
 | `do` | before every change, in a route, a flow or another change, and every `use` that does something; a query or a rule has none |
@@ -368,6 +369,7 @@ a `source` is not called `get`, `post` or `delete`.
 | only for whose it is | one `given` after another, up to three on the line of a `page`, a `form`, a `post` or a call of an `api`: `page "/pets/{id}" "{it.name}" (id: int) for me given it = pet(id) given it.owner.id == me.id -> Pet it=it` |
 | a `check` that fails | in a `form` the page comes back with it said beside the field; in a `post` of its own, or an `api`, whoever asked is told, with a 422 |
 | several `.ui.bs` files | one has the `app`, and imports the others: their `state`, `load`s and views are there as its own |
+| a value a page needs twice | `page "/year" "A year" (of: int?) for me.staff { let y = of ?? year(today()) } -> Year y=y months=months(y)` |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |
 | two columns that point at one table | `table Said { by: Person  about: Person }`, and `heard: [Said] by about` in `Person` says which |

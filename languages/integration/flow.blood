@@ -42,7 +42,7 @@ pub const FLOW: str = """
     case otherwise = body:->{step}
 
     // For each of a list, all that stands after it: `-> each v in due -> to queue "remind" with v`, or what is in its `{ }`.
-    step each = item:name in list:expr body:->{step}
+    step each = item:name in list:expr [where test:expr] body:->{step}
 
     // Whatever changes something is called with `do`, here and wherever its answer is wanted: `let id = do open(name)`.
     step do = what:expr
