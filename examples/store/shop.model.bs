@@ -63,7 +63,7 @@ change open(by: int, ship_to: text) -> int { add Order { by  ship_to } }
 // Nothing of it is done when there are not so many left, however many ask at once.
 change put(id: int, what: int, count: int, cost: int) -> bool {
   update Product { left = left - $count } where id == $what && left >= $count else stop
-  add Line { order = id  product = what  count  cost }
+  add Line { order = $id  product = $what  count  cost }
 }
 // An order is open, then paying until the bank has answered, then paid, or open again.
 change pay(id: int, total: int) -> bool { update Order { state = "paying"  total } where id == $id && state == "open" }

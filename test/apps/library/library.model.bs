@@ -17,7 +17,7 @@ type Titled { title: text  added: date }
 
 change buy(name: text) -> int { add Book { title = $name } }
 change lend(book: int, who: text, until: date?) -> int { add Loan { book  who  due = $until ?? today() + 21d } }
-change lend_since(book: int, who: text, at: time, until: date) -> int { add Loan { book  who  out = at  due = until } }
+change lend_since(book: int, who: text, at: time, until: date) -> int { add Loan { book  who  out = $at  due = $until } }
 change renew(loan: int, most: date) -> bool { update Loan { due = due + 7d } where id == $loan && !back && due + 7d <= $most }
 change give_back(loan: int, at: time?) -> bool { update Loan { back = $at ?? now() } where id == $loan && !back }
 change noted(for_loan: int, by: date, at: time) { add Note { loan = $for_loan  due = $by  sent = $at } }

@@ -257,7 +257,7 @@ why(discount(…))` they use `off.answer` and `off.because`.
   ```
   change put(id: int, what: int, count: int, cost: int) -> bool {
     update Product { left = left - $count } where id == $what && left >= $count else stop
-    add Line { order = id  product = what  count  cost }
+    add Line { order = $id  product = $what  count  cost }
   }
   ```
   `else stop` may stand further on, and in an `each`, too: what was done before it is undone, so a list is sold whole or not at all.
@@ -275,8 +275,8 @@ why(discount(…))` they use `off.answer` and `off.because`.
 
   change book(room: int, day: date, who: text) -> int? {
     require it = room(room)
-    add Booking as id { room = it.id  day  who  cost = it.price } else stop
-    if it.price > 100 { add Note { booking = id  says = "{who} pays before the day" } }
+    add Booking as id { room = $it.id  day  who  cost = $it.price } else stop
+    if it.price > 100 { add Note { booking = $id  says = "{$who} pays before the day" } }
   }
   ```
 
@@ -304,7 +304,7 @@ why(discount(…))` they use `off.answer` and `off.because`.
   `type Role = "owner" | "nurse" | "vet"`, then `role: Role = "vet"` and `query staff(role: Role?) -> …`.
 - A column may be a [`date` or a `time`](#days-and-times), and start from what the clock says: `added: date = today()`.
 - In a query, and in what a change does to a row, **a name is a column, and `$name` is what was passed in**: `where state == $state if $state`,
-  `{ left = left - $by }`. It is so always, so nobody has to know what columns there are, and what is passed in and never asked for is a mistake. Of a list
+  `{ left = left - $by }`, `add Line { order = $id }`. It is so always, so nobody has to know what columns there are, and what is passed in and never asked for is a mistake. Of a list
   that is here already, on a page, in a rule or in a flow, each is **`it`**, as in Kotlin, and every other name is what stands around: `count(orders where it.state == state)`.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
@@ -340,8 +340,8 @@ why(discount(…))` they use `off.answer` and `off.because`.
   `let author.following = count(author.followers where who.id == $me) > 0`, where `author` is answered with a type that has a `following`.
 - **How many there are in all**, beside a `limit`, is `total(articles(…))`, of the same call: what it is given for its `limit` and `skip` is left out.
 - **What a `let` worked out** goes by its name in a `where` or a `sort` after it: `let sold = sum(lines.cost)  where sold > 100  sort sold desc`.
-- **What goes by the same name** is said once: `add Person { email  name  lead = true }` is `email = email` and `name = name`. It is so in an
-  `update`, and in what is made of a `type`, `Charge { order = id  cents }`.
+- **What goes by the same name** is said once: `add Person { email  name  lead = true }` is `email = $email` and `name = $name`. It is so in an
+  `update`, and in what is made of a `type`, `Charge { order = id  cents }`, where there is no row and so no `$`.
 - **What a `where` asks for is there** for the lines after it: past `where paid`, `paid` is a `date` and no longer a `date?`, in what is answered too.
   A column with nothing in it is neither less nor more than anything, adds nothing to a `sum`, and as a `bool?` does not hold.
 - **A code that nobody else has**, for a link in a letter, is `uuid()`: `code: text = uuid() unique`, or in a change or a route.

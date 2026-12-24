@@ -111,7 +111,7 @@ change start(season: int) -> bool {
       let j = count(all where it.pool == a.pool && it.id < b.id)
       let round = round_of(i, j, turn)
       let turned = (i + j) % 2 == 0
-      add Game { season  pool = a.pool  white = turned ? b.id : a.id  black = turned ? a.id : b.id  round  on = it.starts + (round - 1) * 7d }
+      add Game { season  pool = $a.pool  white = $turned ? $b.id : $a.id  black = $turned ? $a.id : $b.id  round  on = $it.starts + ($round - 1) * 7d }
     }
   }
 }

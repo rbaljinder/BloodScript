@@ -48,7 +48,7 @@ change seen(who: int) { update Notice { seen = true } where who.id == $who && !s
 
 change tell(who: int, from: int, kind: Happened, article: int?) { add Notice { who  from  kind  article } }
 change tell_followers(article: int, author: int) {
-  each f in followers_of(author) { add Notice { who = f.who.id  from = author  kind = "published"  article } }
+  each f in followers_of(author) { add Notice { who = $f.who.id  from = $author  kind = "published"  article } }
 }
 query followers_of(whom: int) -> [Follow] { from Follow  where whom.id == $whom }
 

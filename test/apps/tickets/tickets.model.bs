@@ -33,7 +33,7 @@ change plan(title: text, starts: time, minutes: int, left: int, about: text?, by
   add Event { title  starts  minutes  left  about  by  tone }
 }
 change join(event: int, name: text, code: text, used: time?, many: int?) -> bool {
-  add Pass { event  name  code  used  many = many ?? 1 }
+  add Pass { event  name  code  used  many = $many ?? 1 }
 }
 change night(on: date) { add Night { on } }
 change take(event: int, many: int) -> bool { update Event { left = left - $many } where id == $event && left >= $many }

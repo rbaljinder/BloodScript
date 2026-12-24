@@ -26,8 +26,8 @@ query asked(name: text) -> int { from Booking  where contains(room.name, $name) 
 
 change hand(room: int, code: text, who: text) -> int? {
   require it = room(room)
-  add Booking as stay { room = it.id  day = date("2024-05-01")  who  cost = it.price } else stop
-  add Key { room = it.id  booking = stay  code  out = true }
+  add Booking as stay { room = $it.id  day = date("2024-05-01")  who  cost = $it.price } else stop
+  add Key { room = $it.id  booking = $stay  code  out = true }
   reply stay
 }
 change rename(id: int, name: text) -> bool {

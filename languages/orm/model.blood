@@ -127,7 +127,8 @@ pub const MODEL: str = """
     // Which row's id the change answers with, where it adds several: `add Job as job { … }`, and last `reply job`.
     act reply = of:expr
 
-    // What a column becomes. A name alone is what goes by that name here: `add Person { name  email }`.
+    // What a column becomes, `by = $$who`: what stands around or is passed in has its `$$` in an `add` as it has in an `update`. A name
+    // with no `=` is what goes by that name here: `add Person { name  email }`.
     set _ = ["=" value:expr]
 
     // What is written here for words that other ways to ask a database have.
@@ -1662,6 +1663,12 @@ fn both(given: Vec<bs.code.Local>) -> Vec<bs.code.Local> {
     out
 }
 
+/// One more of these, by its name and with its `$`.
+fn also(mut given: Vec<bs.code.Local>, name: str, ty: u64, place: str) {
+    given.push(bs.code.Local { name: name.clone(), ty, place: place.clone() })
+    given.push(bs.code.Local { name: "$$$name", ty, place: place.clone() })
+}
+
 /// Whether a change may stop, at a row that is not there.
 fn Model.stops(p: Model, first: u64, count: u64) -> bool {
     for i in 0..count { if p.stopping(p.c.tree.ids[first + i]) { return true } }
@@ -1724,7 +1731,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             p.c.plain_name(name, s.a)?
             if scope.any({ l => l.name == name }) { fail bs.code.wrong(s.a, "`$name` is already here") }
             if !p.c.is_maybe(p.c.ty[e]) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "this is always there, so nothing stops for the lack of it: `let $name = …`") }
-            scope.push(bs.code.Local { name: name.clone(), ty: p.c.base(p.c.ty[e]), place: p.c.local(name) })
+            also(mut scope, name, p.c.base(p.c.ty[e]), p.c.local(name))
             out.push("${pad}let .Some(${p.c.local(name)}) = ${p.c.value(e, .Kept)} else { $stop }\n")
             continue
         }
@@ -1747,7 +1754,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             if p.c.tree.exps[e].ex is .Do(of) {
                 p.is_change(of)?
             }
-            scope.push(bs.code.Local { name: name.clone(), ty: p.c.ty[e], place: p.c.local(name) })
+            also(mut scope, name, p.c.ty[e], p.c.local(name))
             out.push("${pad}let ${p.c.local(name)}: ${p.c.blood_ty(p.c.ty[e])} = ${p.c.value(e, .Kept)}\n")
             if p.counting && p.c.tree.exps[e].ex is .Do(_) { out.push("${pad}${if p.c.ty[e] == bs.code.BOOL { "if ${p.c.local(name)} " } else if p.c.is_maybe(p.c.ty[e]) { "if ${p.c.local(name)}.is_some() " } else { "" }}{ count_ += 1 }\n") }
             continue
@@ -1793,7 +1800,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             let name = p.c.tree.text(s)
             p.c.plain_name(name, s.a)?
             let inner = scope.clone()
-            inner.push(bs.code.Local { name: name.clone(), ty: of, place: p.c.local(name) })
+            also(mut inner, name, of, p.c.local(name))
             let .Nodes { first: a, count: c } = p.c.slot(n, 3) else { continue }
             out.push("${pad}for ${p.c.local(name)} in ${p.c.value(list, .Lent)} {\n")
             if p.c.slot(n, 2) is .Exp(w) {
@@ -1809,7 +1816,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
         let t = p.table_at(s)?
         let sql_ = p.tables[t].sql.clone()
         if word == "add" {
-            let sets = p.sets(t, n, 2, Row { table: t, scope: both(scope) })?
+            let sets = p.sets(t, n, 2, Row { table: t, scope: bs.code.yours(scope) })?
             for i in 0..p.tables[t].cols.len() {
                 let c = p.tables[t].cols[i]
                 if c.start.is_none() && c.begins.is_empty() && !p.c.is_maybe(c.ty) && !sets.any({ x => x.0 == i }) { fail bs.code.wrong(at, "a new ${p.tables[t].name} needs `${c.name}`") }
@@ -1844,7 +1851,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
                 let name = p.c.tree.text(as_)
                 p.c.plain_name(name, as_.a)?
                 if scope.any({ l => l.name == name }) { fail bs.code.wrong(as_.a, "`$name` is already here") }
-                scope.push(bs.code.Local { name: name.clone(), ty: bs.code.INT, place: if answer == .Some(n) { "done_" } else { p.c.local(name) } })
+                also(mut scope, name, bs.code.INT, if answer == .Some(n) { "done_" } else { p.c.local(name) })
             }
             continue
         }

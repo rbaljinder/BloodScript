@@ -58,15 +58,15 @@ query running_out() -> [Part] { from Part  where left < least && !coming }
 change meet(phone: text, name: text) -> int { add Customer { phone  name } }
 
 change book(who: int, what: text, fault: text, urgent: bool) -> int {
-  add Bike as it { customer = who  what }
-  add Job as job { bike = it  fault  urgent }
+  add Bike as it { customer = $who  what }
+  add Job as job { bike = $it  fault  urgent }
   reply job
 }
 
 // Nothing of it is done when there are not so many left.
 change use_part(job: int, piece: int, count: int, each: int) -> bool {
   update Part { left = left - $count } where id == $piece && left >= $count else stop
-  add Line { job  part = piece  count  cost = each * count }
+  add Line { job  part = $piece  count  cost = $each * $count }
 }
 
 change quote(id: int, labour: int, taken_off: int, reason: text) -> bool {

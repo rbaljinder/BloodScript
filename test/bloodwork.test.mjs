@@ -20,7 +20,7 @@ const blood = (name, text) => {
 const PEOPLE = `table Person { email: text unique  name: text  boss: bool = false  secret: secret }
 query person(who: int) -> Person? { from Person  where id == $who }
 query by_email(address: text) -> Person? { from Person  where email == $address }
-change add_one(address: text) -> int { add Person { email = address  name = ""  secret = "" } }
+change add_one(address: text) -> int { add Person { email = $address  name = ""  secret = "" } }
 `;
 const HEAD = 'import "people.model.bs"\nauth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/" }\n';
 

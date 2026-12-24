@@ -26,7 +26,7 @@ test('files of several kinds share a name, and a value has it too', () => {
     'books.model.bs': `table Book { title: text, price: int }
 query books() -> [Book] { from Book  sort title }
 query book(id: int) -> Book? { from Book  where id == $id }
-change add_book(title: text, price: int) -> int { add Book { title = title, price = price } }
+change add_book(title: text, price: int) -> int { add Book { title = $title, price = $price } }
 `,
     'books.rules.bs': `import "books.model.bs"
 rules shelf(book: Book) -> text {

@@ -6,5 +6,5 @@ table Note {
 
 query notes() -> [Note] { from Note  sort id desc  limit 100 }
 
-change write(body: text) -> int { add Note { body = body } }
+change write(body: text) -> int { add Note { body } }
 change finish(id: int) { update Note { done = true } where id == $id }

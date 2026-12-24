@@ -10,5 +10,5 @@ change stock(name: text, price: int, left: int, about: text) { add Bike { name  
 // Nothing of it is done when the last one is gone, however many ask at once.
 change place(which: int, who: text) -> bool {
   update Bike { left = left - 1 } where id == $which && left > 0 else stop
-  add Order { bike = which  name = who }
+  add Order { bike = $which  name = $who }
 }

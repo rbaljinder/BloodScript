@@ -13,7 +13,7 @@ table Order  { by: Person  on: date  made: time = now()  state: State = "new"  n
 table Line   { order: Order  cake: Cake  count: int  unique order, cake }
 
 // A query answers with a type of your own, and reads what that has: columns, rows it points at, lists of rows, or a `let`.
-// In a query, and in what a change does to a row, a name is a column, and `$name` what was passed in.
+// In a query, and in what a change does to a row or puts in a new one, a name is a column, and `$name` what was passed in.
 type Short { id: int  on: date  state: State }
 type Card  { ...Short  code: text  by: Buyer  lines: [Part]  cakes: int }   // all that Short has, and more
 type Buyer { name: text  email: text }
@@ -54,8 +54,8 @@ change pay(id: int) -> bool { update Order { state = "paid" } where id == $id &&
 // All of it or nothing: `else stop` undoes what came before, so the answer may be missing.
 change order_cakes(who: int, on: date, wants: [Want]) -> int? {
   each w in wants { update Cake { left = left - $w.count } where id == $w.cake && left >= $w.count else stop }
-  add Order as it { by = who  on }
-  each w in wants { add Line { order = it  cake = w.cake  count = w.count } else stop }
+  add Order as it { by = $who  on }
+  each w in wants { add Line { order = $it  cake = $w.cake  count = $w.count } else stop }
 }
 // A change may do another, which is then part of it: this pays for the order at once, or does neither.
 change order_paid(who: int, on: date, wants: [Want]) -> bool {
@@ -378,7 +378,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 
 | | |
 |---|---|
-| a column, and what is passed in | in a query and a change a bare name is a column, and `$name` is what is passed in, or a `let`: `where kind == $kind if $kind`, `update Cake { left = left - $by }`. In what is asked of another query as well: `from cakes($kind)`. Only an `add` has no row yet to take a column from, so `add Order { by = who  on  note }` takes what goes by those names here; with a `$` it is right there too. In an `if`, a `require`, a `let` or a `do` of a change there is no row either: `if free { … }` |
+| a column, and what is passed in | where a row is asked for or written, a bare name is a column, and `$name` is what is passed in, a `let`, an `as` or the item of an `each`. That is in every `where`, and after every `=` of an `add` and an `update`: `where kind == $kind if $kind`, `update Cake { left = left - $by }`, `add Line { cake = $w.cake  count = $n  says = "{$n} in all" }`. A name with no `=` is short for its own: `add Order { on  note }` is `on = $on  note = $note`. What is asked of another query has it as well, `from cakes($kind)`. In an `if`, a `require`, a `let`, an `each` or a `do` of a change there is no row, so names go bare: `if free { … }` |
 | the order of a query | `from`, `let` and `where`, `group`, `sort`, then `limit` and `skip`, or `count()`, `sum(x)`, `avg(x)`, `max(x)`, `min(x)`. A `let` is there by its name for the lines after it |
 | one of several | `state in ["new", "paid"]`, `!in`, `id in $ids`, of any list, wherever a condition stands; `contains` is of a text |
 | no two at the same time | ask first, in the same change: `require clash(room, from, to) == 0`. Of changes that ask how many there are, or which, one is done after another, so that still holds when it writes. What a row itself has to say is asked where it is changed: `update Cake { left = left - 1 } where id == $id && left > 0 else stop` |

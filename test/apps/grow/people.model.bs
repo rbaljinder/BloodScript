@@ -26,6 +26,6 @@ query errands() -> int { from Errand  count() }
 
 query all() -> [Person] { from Person  sort id }
 query visits() -> [Visit] { from Visit  sort id }
-change admit(name: text, address: text) { add Person { full = name  mail = address } }
+change admit(name: text, address: text) { add Person { full = $name  mail = $address } }
 
 query under(whom: text) -> int { from Person  where (boss ? boss.mail : "") == $whom  count() }

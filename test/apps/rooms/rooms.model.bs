@@ -53,8 +53,8 @@ type End { first: date  last: date  said: text }
 // The row is only there once, whoever asks.
 change book(room: int, day: date, who: text) -> int? {
   require it = room(room)
-  add Booking as id { room = it.id  day  who  cost = it.price } else stop
-  add Note { booking = id  says = "{who} asked for {it.name}" }
+  add Booking as id { room = $it.id  day  who  cost = $it.price } else stop
+  add Note { booking = $id  says = "{$who} asked for {$it.name}" }
   reply id
 }
 
@@ -62,7 +62,7 @@ change settle(id: int, yes: bool, extra: int?) -> bool {
   if yes {
     update Booking { state = "sure" } where id == $id && state == "asked" else stop
     if extra { update Booking { cost = cost + $extra } where id == $id }
-    add Note { booking = id  says = "sure"  about = 1 }
+    add Note { booking = $id  says = "sure"  about = 1 }
   } else {
     require !extra
     each n in notes(id) where n.says != "" && n.id > 0 { delete Note where id == $n.id }
@@ -72,7 +72,7 @@ change settle(id: int, yes: bool, extra: int?) -> bool {
 
 // Whether anything was changed, by the way that was taken.
 change tidy(room: int, on: date) -> bool {
-  if on(room, on) == 0 && room > 0 { each n in 1..room + 9 where n < 2 { add Note { booking = n  says = "nothing on {room}" } } }
+  if on(room, on) == 0 && room > 0 { each n in 1..room + 9 where n < 2 { add Note { booking = $n  says = "nothing on {$room}" } } }
 }
 
 change move(ids: [int], to: date) -> bool {

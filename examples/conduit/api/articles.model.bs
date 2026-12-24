@@ -163,14 +163,14 @@ query feed(home: text, tag: text?, author: text?) -> [Item] {
 // Nothing, where somebody has the address already.
 change write(author: int, slug: text, title: text, description: text, body: text, minutes: int, state: State, due: time?, tags: [text]) -> int? {
   add Article as it { author  slug  title  description  body  minutes  state  due } else stop
-  each t in tags { add Tag { article = it  name = t } }
+  each t in tags { add Tag { article = $it  name = $t } }
 }
 change rewrite(id: int, slug: text, title: text, description: text, body: text, minutes: int, tags: [text]) -> bool {
   require was = as_it_is(id)
-  add Revision { article = id  slug = was.slug  title = was.title  description = was.description  body = was.body }
+  add Revision { article = $id  slug = $was.slug  title = $was.title  description = $was.description  body = $was.body }
   update Article { slug  title  description  body  minutes  updatedAt = now() } where id == $id else stop
   delete Tag where article.id == $id
-  each t in tags { add Tag { article = id  name = t } }
+  each t in tags { add Tag { article = $id  name = $t } }
 }
 // Out now, or by itself once it is due; and back again.
 change publish(id: int, due: time?) -> bool {

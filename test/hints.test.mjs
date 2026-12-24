@@ -419,6 +419,19 @@ const CASES = [
     '2:52',
     'expected a number here, and this is int?: say what stands in with `??`',
   ],
+  // What is passed in, a `let` and each of a list have their `$` in a new row as in one that is changed.
+  [
+    'model',
+    'table P { c: int }\nchange f(n: int) { add P { c = n } }',
+    '2:32',
+    '`n` alone would be of the row, and what stands around it, or is passed in, is `$n`',
+  ],
+  [
+    'model',
+    'table P { c: text }\nchange f(all: [text]) { each x in all { add P { c = "{x}!" } } }',
+    '2:55',
+    '`x` alone would be of the row, and what stands around it, or is passed in, is `$x`',
+  ],
   [
     'model',
     'table P { c: int }\nchange f(c: int) -> bool { add P as it { c }  reply it }',
@@ -517,6 +530,11 @@ const CASES = [
 
 test('and what is right is let be', () => {
   for (const [kind, source] of [
+    // Where there is no row a `$` does no harm, of a `let` as of what is passed in.
+    [
+      'model',
+      'table P { c: int  d: int = 0 }\nchange f(c: int, all: [int]) -> bool { let n = $c + 1  require $n > 2  add P as it { c = $n }  if $it > n { update P { d = $it } where id == $it }  each x in $all where $x > 1 { add P { c = $x } } }',
+    ],
     // A list of anything, one named further out, and one of the few that a `let` chose between.
     ['rules', 'fn a(from: date, to: date) -> int = count(from..=to where weekday(it) != 7)'],
     [

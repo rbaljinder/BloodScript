@@ -145,7 +145,7 @@ const MODEL = [
   ['query a(id: int) -> [Order] { from Order  where customer.id == $id && id != $id }', ''],
   ['query a(n: int) -> [Order] { where id == $n && total > 1 }', ''],
   ['change a(id: int, note: text, total: int) -> bool { update Order { note = $note, total = $total } where id == $id }', ''],
-  ['change a(name: text) -> int { add Customer { name = name } }', ''],
+  ['change a(name: text) -> int { add Customer { name = $name } }', ''],
   ['change a(id: int) { delete Order where id == $id }', ''],
   ['query a(id: int) -> [Order] { where id == $id }', ''],
   ['query a(id: int) -> [Order] { where id != $id }', ''],

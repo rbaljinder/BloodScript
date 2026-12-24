@@ -36,7 +36,7 @@ const model = () => {
     out.push(`query ${named('m_one', of)}(${typed(of, 'a_')}) -> Kept? { from Kept  where ${holds(of)} }`);
     out.push(`query ${named('m_sum', of)}(${typed(of, 'a_')}) -> int { from Kept  where ${holds(of)}  count() }`);
     out.push(
-      `change ${named('m_add', of)}(${typed(of, 'a_')}) -> int { add Kept { owner = ${of.map((x) => `a_${x}`).join(' + ') || 0}  place = "" } }`,
+      `change ${named('m_add', of)}(${typed(of, 'a_')}) -> int { add Kept { owner = ${of.map((x) => `$a_${x}`).join(' + ') || 0}  place = "" } }`,
     );
     out.push(`change ${named('m_set', of)}(${typed(of, 'a_')}) { update Kept { place = "x" } where ${holds(of)} }`);
   }

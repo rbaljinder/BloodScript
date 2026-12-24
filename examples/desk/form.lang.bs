@@ -19,8 +19,8 @@ write form as model {
 
   query ${name}_all() -> [$Name] { from $Name  sort id desc  limit 200 }
 
-  change ${name}_save($each field in body with ", " { new_$name: $of }) -> int {
-    add $Name { $each field in body { $name = new_$name } }
+  change ${name}_save($each field in body with ", " { $name: $of }) -> int {
+    add $Name { $each field in body { $name } }
   }
 }
 
