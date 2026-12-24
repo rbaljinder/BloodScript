@@ -1,0 +1,89 @@
+type Bike { id: int  name: text  price: number  left: int  tags: [text] }
+type Line { id: int  bike: int  name: text  price: number  count: int  cost: number }
+type Tab = "bikes" | "basket"
+
+state {
+  bikes: [Bike] = [
+    Bike { id = 1  name = "Heron 3"   price = 640   left = 4  tags = ["city", "steel"] },
+    Bike { id = 2  name = "Swift GT"  price = 1890  left = 1  tags = ["road"] },
+    Bike { id = 3  name = "Otter"     price = 420   left = 0  tags = ["kids"] },
+  ]
+  basket: [Line] = []
+  tab: Tab = "bikes"
+  most: number = 2000
+  paying: bool = false
+  name: text = ""
+}
+
+theme accent="#7c3aed" radius=10
+
+on take(wanted: Bike) {
+  if count(basket where bike == wanted.id) > 0 {
+    update basket { count = count + 1  cost = cost + price } where bike == wanted.id
+  } else {
+    add basket { bike = wanted.id  name = wanted.name  price = wanted.price  count = 1  cost = wanted.price }
+  }
+}
+
+app "Spoke & Co" width=760 height=560 {
+  row {
+    text "Spoke & Co" title
+    space
+    choose tab
+    if count(basket) > 0 { badge "{count(basket)} in the basket" tone="accent" }
+  }
+
+  if tab == "bikes" {
+    row { slider "Up to" most least=0 most=2000 step=10  text "up to {most}" faint }
+    scroll gap=10 {
+      each bike in bikes where bike.price <= most by bike.id { BikeCard bike=bike take=do take(bike) }
+      else { text "Nothing at that price." faint }
+    }
+  } else {
+    each l in basket by l.id {
+      Row title=l.name note="{l.count} at {l.price}" {
+        button "−" small off=(l.count == 1) { l.count = l.count - 1  l.cost = l.cost - l.price }
+        button "+" small { l.count = l.count + 1  l.cost = l.cost + l.price }
+        button "Remove" quiet small { delete basket where id == l.id }
+      }
+    } else { text "The basket is empty." faint }
+    line
+    Row title="Total" note="" { text "{sum(basket.cost)}" big }
+    button "Pay" main off=(count(basket) == 0) { paying = true }
+  }
+
+  dialog "Who is it for?" paying {
+    field "Your name" name
+    row spread="end" {
+      button "Not yet" quiet { paying = false }
+      button "Pay {sum(basket.cost)}" main off=(name == "") { basket = []  paying = false  tab = "bikes" }
+    }
+  }
+}
+
+view BikeCard(bike: Bike, take: action) {
+  state { open: bool = false }
+
+  view Stock(left: int) {
+    if left == 0 { badge "Sold out" tone="bad" }
+    else if left == 1 { badge "Last one" tone="warn" }
+    else { badge "{left} left" tone="good" }
+  }
+
+  card {
+    Row title=bike.name note="{bike.price}" {
+      Stock left=bike.left
+      button (open ? "Less" : "More") quiet small { open = !open }
+      button "Take" main small off=(bike.left == 0) { do take }
+    }
+    if open { row gap=6 { each t in bike.tags { badge t } } }
+  }
+}
+
+view Row(title: text, note: text) {
+  row {
+    col gap=2 { text title bold  if note != "" { text note small faint } }
+    space
+    slot
+  }
+}

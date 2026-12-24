@@ -699,7 +699,14 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             p.pos += 1
         } else {
             found = lang.rule(group, "_")
-            if found.is_some() { word = p.dashed()? }
+            if found is .Some(r) {
+                // A name of someone's own is followed by the mark of its line. A word of another language is not.
+                let next = p.toks[p.pos + 1].at
+                if !lang.elsewhere(p.said()).is_empty() && !(lang.rules[r].mark() is .Some(mark) && p.tree.text(next) == mark) {
+                    fail Problem { at: t.at.a, say: "`${p.said()}` is not a word here: ${lang.elsewhere(p.said())}" }
+                }
+                word = p.dashed()?
+            }
         }
     }
     let .Some(r) = found else {
@@ -728,6 +735,11 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             }
             .Close => {}
             .Literal(w) => {
+                if w == "=" && i == 0 && t.kind == .Word {
+                    let name = p.tree.text(word)
+                    if p.is("+") || p.is("-") { fail Problem { at: p.peek().at.a, say: "write out what it becomes: `$name = $name ${p.said()} 1`" } }
+                    if p.is("(") && lang.rule(group, "do").is_some() { fail Problem { at: word.a, say: "what is called for what it does is called with `do`: `do $name(…)`" } }
+                }
                 if !p.is(w) && w != ":" && !(w == "=" && p.is(":")) { fail p.off(lang, "expected `$w` here, and ${p.found()}: it goes `${lang.rules[r].shape()}`") }
                 p.want(lang, w)?
                 after_word = true

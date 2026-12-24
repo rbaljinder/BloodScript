@@ -738,6 +738,80 @@ Forecourt fixture all 60 vehicles, the Vehicles list and the Dealers list come o
 **Drawing is not what a visitor waits for**: it is under 3% of the request, and the difference is lost in the noise. The
 rest is mistri's own work around the page: reading, the row policy, and the data the client starts from.
 
+## An interface, drawn natively
+
+A `.ui.bs` file is an app with an interface of its own: a native window, or a canvas on a page, drawn by Blood's `ui` with no HTML and no CSS. [`examples/ui/today.ui.bs`](examples/ui/today.ui.bs):
+
+```
+type Todo { id: int  said: text  done: bool }
+type Shown = "all" | "open" | "done"
+
+state {
+  todos: [Todo] = []
+  draft: text = ""
+  shown: Shown = "all"
+  night: bool = false
+}
+
+theme accent="#0f766e" dark=night
+
+on add() {
+  if draft != "" {
+    add todos { said = draft  done = false }
+    draft = ""
+  }
+}
+
+app "Today" width=420 height=560 {
+  view Head(title: text) { row { text title title  space  slot } }
+  Head title="Today" { switch "Night" night }
+
+  row {
+    field "New task" draft { do add() }
+    button "Add" main off=(draft == "") { do add() }
+  }
+  choose shown
+
+  scroll gap=2 {
+    each it in todos where belongs(it, shown) by it.id {
+      Row it=it drop=do forget(it.id) { check it.said it.done }
+    } else { text "Nothing here. Go outside." faint }
+  }
+}
+
+view Row(it: Todo, drop: action) {
+  state { sure: bool = false }
+  row {
+    slot
+    space
+    if sure { button "Really?" danger small { do drop } }
+    else { button "Remove" quiet small { sure = true  after 3s { sure = false } } }
+  }
+}
+```
+
+- **Views nest.** One may be written inside another, or inside a block, and sees what stands before it there. What stands in a view's block is drawn where it says `slot`.
+- **A view may remember.** Its `state` is its own, one for each place it is drawn, and an item keeps it by its `by` when the list changes.
+- **A control is about something in the `state`**, and changes it: `check it.said it.done`, `field "New task" draft`, `slider "Up to" most least=0 most=2000`, `choose shown`. Of anything else, a block says what it does.
+- **An `action`** is something to do that a view is given: `drop=do forget(it.id)`, and `do drop` does it.
+- **What is done** is written as it is: `n = n + 1`, `it.done = true`, `add todos { … }`, `update todos { … } where …`, `delete todos where …`, `do add()`, `after 3s { … }`. An item is not touched once its list was taken from: `bs check` says so.
+
+| | |
+|---|---|
+| holds others | `row` `col` `stack` `card` `scroll`, with `gap pad width height bg border radius align spread grow`, and `tap { … }` after the block; `space` and `line` between |
+| is read | `text "…" title big small bold faint mono`, `badge "…" tone="good"`, `progress 0.4` |
+| is pressed | `button "…" main quiet danger small off=…`, `check` `switch` `field` `slider` `choose` |
+| is over the rest | `dialog "Sure?" asking { … }`, in the `app` itself: Escape closes it, and pressing beside it |
+
+```sh
+export BLOOD_SOURCE=~/blood               # a checkout of Blood 0.0.19
+node ui.mjs today.ui.bs --run             # a window
+node ui.mjs today.ui.bs --canvas          # dist/ui/today-canvas: a page, a script of 6 KB and the app as wasm
+```
+
+The canvas version of `today` is 0.18 MB as it is sent, compressed. What is not there yet: an app of several `.ui.bs` files, asking a server, pictures and icons, a field for a password, a field of several lines, and on a canvas
+anything for a screen reader, a phone's keyboard or an input method. A window tells a screen reader what it shows on a Mac and on Windows; Blood has no bridge to one on Linux yet. All here was run on Linux and in Chromium only.
+
 ## Days and times
 
 Every language has two types for them. A `day` is a date with no time, and a `time` is an instant, to the millisecond. **Both are UTC**: `today()`
@@ -1026,6 +1100,7 @@ Some suites want something to run against, and are skipped without it:
 | `BS_TEST_KAFKA`, `BS_TEST_KAFKA_HOME`, `BS_TEST_SQS` | a Kafka, its tools, and an SQS or ElasticMQ address |
 | `BS_TEST_KAFKA_SECURE` | how to reach that Kafka encrypted and with a password, as `name=value;…` |
 | `BS_DIRECT` | a `blood` from `direct/build.sh` |
+| `BLOOD_SOURCE` | a checkout of Blood: `.ui.bs` apps are built for a canvas and used |
 | `MISTRI` | a built checkout of mistri, with Node 24 |
 
 ## How fast it is

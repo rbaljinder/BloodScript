@@ -198,7 +198,7 @@ pub fn Code.intern(mut p: Code, t: Ty) -> u64 {
 }
 
 /// The type of a text that is one of these.
-fn Code.among(mut p: Code, of: Vec<str>) -> u64 {
+pub fn Code.among(mut p: Code, of: Vec<str>) -> u64 {
     for x in p.few { if x.1 == of { return x.0 } }
     p.tys.push(.Text)
     p.few.push((p.tys.len() - 1, of.clone()))
@@ -1422,7 +1422,7 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
 }
 
 /// Whether a name is said by itself in here.
-priv fn Code.says(p: Code, e: u64, name: str) -> bool {
+pub fn Code.says(p: Code, e: u64, name: str) -> bool {
     let path = p.path(e)
     if !path.is_empty() { return path == name || path.starts_with("$name.") }
     match p.tree.exps[e].ex {

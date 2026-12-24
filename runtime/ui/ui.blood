@@ -1,0 +1,351 @@
+/// The controls of a `.ui.bs` app, drawn with Blood's own `ui` in the colors of the app's `theme`.
+///
+/// Blood's kit has one accent, which cannot be changed, and a tick that is not drawn on every machine. These are built the way
+/// that kit builds its own, so the keyboard and a screen reader find in them what they find there.
+namespace bs.ui
+
+/// What the colors and sizes of an app come to.
+pub struct Look {
+    dark: bool
+    accent: ui.Color
+    page: ui.Color
+    panel: ui.Color
+    line: ui.Color
+    text: ui.Color
+    faint: ui.Color
+    radius: f32
+    size: f32
+}
+
+const GOOD: u32 = 0x16a34a
+const WARN: u32 = 0xd97706
+const BAD: u32 = 0xdc2626
+
+/// What an app says of it.
+pub struct Theme { accent: str = "#2563eb", dark: bool = false, radius: f64 = 8.0, size: f64 = 14.0 }
+
+pub fn Theme.look(x: Theme) -> Look {
+    Look {
+        dark: x.dark
+        accent: hex(x.accent) ?? ui.Color.from_rgb(0x2563eb, 1.0)
+        page: either(x, 0xffffff, 0x111113)
+        panel: either(x, 0xf4f4f5, 0x1c1c20)
+        line: either(x, 0xdcdce0, 0x34343a)
+        text: either(x, 0x18181b, 0xf4f4f5)
+        faint: either(x, 0x5b5b64, 0xa1a1aa)
+        radius: x.radius.to_f32()
+        size: x.size.to_f32()
+    }
+}
+
+fn either(x: Theme, light: u32, dark: u32) -> ui.Color { ui.Color.from_rgb(if x.dark { dark } else { light }, 1.0) }
+
+/// Which of Blood's two themes its own parts are drawn in, the caret among them.
+pub fn Look.theme(t: Look) -> ui.tokens.Theme { if t.dark { .Dark } else { .Light } }
+
+/// `#0f766e`, when it is that.
+fn hex(s: str) -> Option<ui.Color> {
+    if s.len() != 7 || s.byte(0) != '#' { return .None }
+    let n: u32 = 0
+    for i in 1..7 {
+        let c = s.byte(i)
+        let d = if c >= '0' && c <= '9' { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else if c >= 'A' && c <= 'F' { c - 'A' + 10 } else { return .None }
+        n = n * 16 + d.to_u32()
+    }
+    .Some(ui.Color.from_rgb(n, 1.0))
+}
+
+pub fn Look.color(t: Look, name: str) -> ui.Color {
+    match name {
+        "page" => t.page,
+        "panel" => t.panel,
+        "line" => t.line,
+        "faint" => t.faint,
+        "accent" => t.accent,
+        "good" => ui.Color.from_rgb(GOOD, 1.0),
+        "warn" => ui.Color.from_rgb(WARN, 1.0),
+        "bad" => ui.Color.from_rgb(BAD, 1.0),
+        _ => hex(name) ?? t.text,
+    }
+}
+
+/// What can be read on a color.
+fn over(c: ui.Color) -> ui.Color {
+    ui.Color.from_rgb(if c.r * 0.299 + c.g * 0.587 + c.b * 0.114 > 0.62 { 0x18181b } else { 0xffffff }, 1.0)
+}
+
+/// What may be said by name of what is drawn. Of a number left out, the word itself says what it is.
+pub struct At {
+    gap: f64 = -1.0
+    pad: f64 = -1.0
+    width: f64 = -1.0
+    height: f64 = -1.0
+    radius: f64 = -1.0
+    border: f64 = 0.0
+    size: f64 = 0.0
+    least: f64 = 0.0
+    most: f64 = 1.0
+    step: f64 = 0.0
+    color: str = ""
+    bg: str = ""
+    edge: str = "line"
+    align: str = ""
+    spread: str = "start"
+    grow: bool = false
+    off: bool = false
+    small: bool = false
+    big: bool = false
+    title: bool = false
+    bold: bool = false
+    faint: bool = false
+    mono: bool = false
+}
+
+fn or(n: f64, or: f64) -> f32 { (if n < 0.0 { or } else { n }).to_f32() }
+
+// ── What holds others ───────────────────────────────────────────────────────
+
+fn held<Msg>(mut v: ui.View<Msg>, t: Look, at: At, align: str, pad: f64, bg: str, radius: f64) -> ui.Box {
+    let bg = if at.bg.is_empty() { bg } else { at.bg }
+    let style = v.style(ui.Style {
+        pad: ui.Insets.all(or(at.pad, pad))
+        radius: or(at.radius, radius)
+        bg: if bg.is_empty() { .None } else { .Some(t.color(bg)) }
+        color: .Some(t.text)
+        border_w: at.border.to_f32()
+        border: if at.border > 0.0 { .Some(t.color(at.edge)) } else { .None }
+    })
+    ui.Box {
+        style
+        gap: or(at.gap, 8.0)
+        w: if at.width >= 0.0 { .Fixed { pt: at.width.to_f32() } } else { .Fill }
+        h: if at.height >= 0.0 { .Fixed { pt: at.height.to_f32() } } else if at.grow { .Fill } else { .Hug }
+        align: match if at.align.is_empty() { align } else { at.align } { "center" => .Center, "end" => .End, _ => .Start }
+        justify: match at.spread { "center" => .Center, "end" => .End, "between" => .SpaceBetween, "around" => .SpaceAround, _ => .Start }
+    }
+}
+
+pub fn row<Msg>(mut v: ui.View<Msg>, t: Look, at: At) -> ui.Box { held(mut v, t, at, "center", 0.0, "", 0.0) }
+pub fn col<Msg>(mut v: ui.View<Msg>, t: Look, at: At) -> ui.Box { held(mut v, t, at, "start", 0.0, "", 0.0) }
+pub fn stack<Msg>(mut v: ui.View<Msg>, t: Look, at: At) -> ui.Box { held(mut v, t, at, "start", 0.0, "", 0.0) }
+pub fn card<Msg>(mut v: ui.View<Msg>, t: Look, at: At) -> ui.Box { held(mut v, t, at, "start", 16.0, "panel", t.radius.to_f64() * 1.5) }
+
+/// All that is in the window, under each other.
+pub fn page<Msg>(mut v: ui.View<Msg>, t: Look, at: At) -> ui.Box {
+    let b = held(mut v, t, at, "start", 24.0, "page", 0.0)
+    b.h = .Fill
+    b.gap = or(at.gap, 16.0)
+    b
+}
+
+pub fn scroll<Msg>(mut v: ui.View<Msg>, t: Look, at: At) -> ui.Box {
+    let b = held(mut v, t, at, "start", 0.0, "", 0.0)
+    if at.height < 0.0 { b.h = .Fill }
+    b
+}
+
+pub fn line<Msg>(mut v: ui.View<Msg>, key: str, t: Look) {
+    let style = v.style(ui.Style { bg: .Some(t.line) })
+    v.rect(key, ui.Box { style, w: .Fill, h: .Fixed { pt: 1.0 } })
+    v.decorative()
+}
+
+// ── What is read ────────────────────────────────────────────────────────────
+
+pub fn text<Msg>(mut v: ui.View<Msg>, key: str, says: str, at: At, t: Look) {
+    let size = if at.size > 0.0 { at.size.to_f32() } else if at.title { t.size * 1.7 } else if at.big { t.size * 1.25 } else if at.small { t.size * 0.86 } else { t.size }
+    let face = if at.mono { ui.FACE_MONO } else if at.bold || at.title || at.big { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }
+    let color = if !at.color.is_empty() { t.color(at.color) } else if at.faint { t.faint } else { t.text }
+    let align: ui.TextAlign = match at.align { "center" => .Center, "end" => .Right, _ => .Left }
+    let style = v.style(ui.Style { font: ui.Font.aligned(size, face, align), color: .Some(color) })
+    if at.width >= 0.0 { v.text_box(key, says, .Fixed { pt: at.width.to_f32() }, .Hug, style) } else { v.text(key, says, style) }
+}
+
+pub fn badge<Msg>(mut v: ui.View<Msg>, key: str, says: str, tone: str, t: Look) {
+    let c = if tone == "plain" { t.faint } else { t.color(tone) }
+    let style = v.style(ui.Style { bg: .Some(c.with_alpha(0.14)), corners: .Capsule, pad: ui.Insets.xy(8.0, 3.0) })
+    let inner = v.style(ui.Style { font: ui.Font.sized(t.size * 0.82, ui.FACE_MEDIUM), color: .Some(c) })
+    v.row(key, ui.Box { style, w: .Hug, h: .Hug, align: .Center }) { mut v => v.text("says", says, inner) }
+}
+
+pub fn progress<Msg>(mut v: ui.View<Msg>, key: str, of: f64, at: At, t: Look) {
+    let part = ui.clamp01(of.to_f32())
+    let track = v.style(ui.Style { bg: .Some(t.faint.with_alpha(0.25)), corners: .Capsule, clip_children: true })
+    let done = v.style(ui.Style { bg: .Some(t.accent), corners: .Capsule })
+    let wide = or(at.width, 240.0)
+    v.row(key, ui.Box { style: track, w: .Fixed { pt: wide }, h: .Fixed { pt: 6.0 } }) { mut v =>
+        v.describe_u64(0u8, std.f32.round(part * 100.0).to_u64())
+        v.rect("done", ui.Box { style: done, w: .Fixed { pt: wide * part }, h: .Fill })
+    }
+}
+
+// ── What is pressed ─────────────────────────────────────────────────────────
+
+pub enum Kind { Plain, Main, Quiet, Danger }
+
+pub fn button<Msg>(mut v: ui.View<Msg>, key: str, says: str, kind: Kind, at: At, t: Look, move msg: Msg) {
+    let bg = match kind { .Main => t.accent, .Danger => ui.Color.from_rgb(BAD, 1.0), .Plain => t.panel, .Quiet => ui.Color.clear() }
+    let ink = match kind { .Main | .Danger => over(bg), .Plain => t.text, .Quiet => t.faint }
+    let edge = if kind is .Plain { t.line } else { ui.Color.clear() }
+    let high: f32 = if at.small { 26.0 } else { 34.0 }
+    let pad = if at.small { ui.Insets.xy(9.0, 3.0) } else { ui.Insets.xy(14.0, 6.0) }
+    let font = ui.Font.aligned(if at.small { t.size * 0.86 } else { t.size }, ui.FACE_MEDIUM, .Center)
+    let w: ui.Sizing = if at.width >= 0.0 { .Fixed { pt: at.width.to_f32() } } else { .Hug }
+    if at.off {
+        let style = v.style(ui.Style { bg: .Some(bg), radius: t.radius, border_w: 1.0, border: .Some(edge), pad, opacity: 0.42 })
+        let inner = v.style(ui.Style { font, color: .Some(ink) })
+        v.row(key, ui.Box { style, w, h: .Fixed { pt: high }, align: .Center }) { mut v =>
+            v.describe(ui.DISABLED, "")
+            v.text_box("says", says, w, .Hug, inner)
+        }
+        return
+    }
+    let stirred = if kind is .Quiet { t.faint.with_alpha(0.14) } else { ui.Color.mix_srgb(bg, ink, 0.1) }
+    let style = v.style(ui.Style {
+        font, bg: .Some(bg), hover_bg: .Some(stirred), pressed_bg: .Some(ui.Color.mix_srgb(stirred, ink, 0.1)), color: .Some(ink)
+        border_w: 1.0, border: .Some(edge), radius: t.radius, pad, focus_for: v.scope_id().child(key)
+    })
+    v.button_box(key, says, w, .Fixed { pt: high }, style, move msg)
+}
+
+const BOX: f32 = 18.0
+
+pub fn check<Msg>(mut v: ui.View<Msg>, key: str, says: str, on: bool, t: Look, move msg: Msg) {
+    v.stack(key, ui.Box { w: .Hug, h: .Fixed { pt: 30.0 } }) { mut v =>
+        let press = v.style(ui.Style { font: ui.Font.sized(t.size, ui.FACE_REGULAR), color: .Some(t.text), bg: .Some(ui.Color.clear()), pad: ui.Insets { left: BOX + 10.0, top: 5.0, right: 8.0, bottom: 5.0 } })
+        let whole = v.scope_id().child("press")
+        v.button_box("press", says, .Hug, .Fill, press, move msg)
+        v.describe_switch(on)
+        v.row("over", ui.Box { w: .Fixed { pt: BOX }, h: .Fill, align: .Center }) { mut v =>
+            v.decorative()
+            let edge = v.style(ui.Style {
+                radius: std.num.min(t.radius, 5.0), border_w: 1.5, border: .Some(if on { t.accent } else { t.faint.with_alpha(0.7) })
+                bg: .Some(if on { t.accent } else { t.page }), focus_for: whole
+            })
+            v.stack("box", ui.Box { style: edge, w: .Fixed { pt: BOX }, h: .Fixed { pt: BOX } }) { mut v =>
+                if on {
+                    let mark = v.style(ui.Style { font: ui.Font.aligned(12.0, ui.FACE_BOLD, .Center), color: .Some(over(t.accent)) })
+                    v.text_box("tick", "\u{2713}", .Fill, .Fill, mark)
+                }
+            }
+        }
+    }
+}
+
+pub fn switch<Msg>(mut v: ui.View<Msg>, key: str, says: str, on: bool, t: Look, move msg: Msg) {
+    let (wide, high): (f32, f32) = (38.0, 22.0)
+    v.stack(key, ui.Box { w: .Hug, h: .Fixed { pt: 30.0 } }) { mut v =>
+        let press = v.style(ui.Style { font: ui.Font.sized(t.size, ui.FACE_REGULAR), color: .Some(t.text), bg: .Some(ui.Color.clear()), pad: ui.Insets { left: wide + 10.0, top: 5.0, right: 8.0, bottom: 5.0 } })
+        let whole = v.scope_id().child("press")
+        v.button_box("press", says, .Hug, .Fill, press, move msg)
+        v.describe_switch(on)
+        v.row("over", ui.Box { w: .Fixed { pt: wide }, h: .Fill, align: .Center }) { mut v =>
+            v.decorative()
+            let track = v.style(ui.Style { corners: .Capsule, bg: .Some(if on { t.accent } else { t.faint.with_alpha(0.4) }), pad: ui.Insets.all(3.0), focus_for: whole })
+            v.row("track", ui.Box { style: track, w: .Fixed { pt: wide }, h: .Fixed { pt: high } }) { mut v =>
+                if on { v.space() }
+                let knob = v.style(ui.Style { corners: .Circle, bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)) })
+                v.rect("knob", ui.Box { style: knob, w: .Fixed { pt: high - 6.0 }, h: .Fixed { pt: high - 6.0 } })
+            }
+        }
+    }
+}
+
+/// How a field looks. Blood's `ui` keeps its caret and what of it is chosen, by where it is.
+pub fn field<Msg>(mut v: ui.View<Msg>, key: str, empty: bool, at: At, t: Look) -> ui.FieldSpec {
+    let style = v.style(ui.Style {
+        font: ui.Font.sized(t.size, ui.FACE_REGULAR), color: .Some(if empty { t.faint } else { t.text }), bg: .Some(t.page), border_w: 1.0, border: .Some(t.line)
+        radius: t.radius, pad: ui.Insets.xy(10.0, 6.0), focus_for: v.scope_id().child(key)
+    })
+    ui.FieldSpec { style, w: if at.width >= 0.0 { .Fixed { pt: at.width.to_f32() } } else { .Fill } }
+}
+
+/// One of a few, side by side.
+pub fn choose<Msg>(mut v: ui.View<Msg>, key: str, of: [str], now: str, at: At, t: Look, pick: |str| -> Msg) {
+    let rail = v.style(ui.Style { bg: .Some(t.panel), radius: t.radius, pad: ui.Insets.all(3.0) })
+    v.row(key, ui.Box { style: rail, gap: 2.0, w: if at.width >= 0.0 { .Fixed { pt: at.width.to_f32() } } else { .Hug }, h: .Fixed { pt: 34.0 } }) { mut v =>
+        for one in of {
+            let on = one == now
+            let style = v.style(ui.Style {
+                font: ui.Font.aligned(t.size * 0.93, if on { ui.FACE_MEDIUM } else { ui.FACE_REGULAR }, .Center), color: .Some(if on { t.text } else { t.faint })
+                bg: .Some(if on { t.page } else { ui.Color.clear() }), radius: std.num.max(t.radius - 2.0, 0.0), pad: ui.Insets.xy(12.0, 4.0), focus_for: v.scope_id().child(one)
+            })
+            v.button_box(one, shown(one), if at.width >= 0.0 { .Fill } else { .Hug }, .Fill, style, pick(one))
+            v.describe(if on { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+        }
+    }
+}
+
+/// `open` is `Open` to whoever reads it.
+fn shown(s: str) -> str {
+    if s.is_empty() || s.byte(0) < 'a' || s.byte(0) > 'z' { return s.clone() }
+    let first = std.bytes.Bytes.new()
+    first.push_byte(s.byte(0) - 32)
+    "${first.to_str() ?? ""}${s[1..s.len()]}"
+}
+
+/// The nearest there is to stop at.
+fn near(at: At, step: f64, n: f64) -> f64 {
+    let on = at.least + std.f64.round((n - at.least) / step) * step
+    if on < at.least { at.least } else if on > at.most { at.most } else { on }
+}
+
+/// `whole` is of a number that has no part.
+pub fn slider<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, says: str, now: f64, at: At, whole: bool, t: Look, change: |f64| -> Msg) {
+    let wide = or(at.width, 200.0)
+    let knob: f32 = 16.0
+    let span = at.most - at.least
+    let step = if at.step > 0.0 { at.step } else if whole { 1.0 } else { span / 100.0 }
+    let part = if span > 0.0 { ui.clamp01(((now - at.least) / span).to_f32()) } else { 0.0 }
+    v.stack(key, ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 26.0 } }) { mut v =>
+        let press = v.style(ui.Style { font: ui.Font.sized(0.0, ui.FACE_REGULAR), bg: .Some(ui.Color.clear()) })
+        let one = v.scope_id().child("press")
+        v.button_box("press", says, .Fill, .Fill, press, change(now))
+        v.describe_u64(0u8, std.f32.round(part * 100.0).to_u64())
+        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> {
+            if ev.kind is .Cancel { return .None }
+            let along = ((ev.x - ev.rect.x - knob * 0.5) / (ev.rect.w - knob)).to_f64()
+            let next = near(at, step, at.least + along * span)
+            if next == now { .None } else { .Some(change(next)) }
+        })
+        v.on_key(.Left, ui.Mods {}, change(near(at, step, now - step)))
+        v.on_key(.Down, ui.Mods {}, change(near(at, step, now - step)))
+        v.on_key(.Right, ui.Mods {}, change(near(at, step, now + step)))
+        v.on_key(.Up, ui.Mods {}, change(near(at, step, now + step)))
+        v.on_key(.Home, ui.Mods {}, change(at.least))
+        v.on_key(.End, ui.Mods {}, change(at.most))
+        v.row("over", ui.Box { h: .Fill, align: .Center }) { mut v =>
+            v.decorative()
+            let done = v.style(ui.Style { corners: .Capsule, bg: .Some(t.accent) })
+            let left = v.style(ui.Style { corners: .Capsule, bg: .Some(t.faint.with_alpha(0.3)) })
+            let round = v.style(ui.Style { corners: .Circle, bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)), border_w: 1.5, border: .Some(t.accent), focus_for: one })
+            v.rect("done", ui.Box { style: done, w: .Fixed { pt: (wide - knob) * part }, h: .Fixed { pt: 4.0 } })
+            v.rect("knob", ui.Box { style: round, w: .Fixed { pt: knob }, h: .Fixed { pt: knob } })
+            v.rect("left", ui.Box { style: left, w: .Fill, h: .Fixed { pt: 4.0 } })
+        }
+    }
+}
+
+pub fn whole(n: f64) -> i64 { std.f64.round(n).to_i64() }
+
+/// Over all the rest. Escape closes it, and so does pressing beside it.
+pub fn dialog<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, title: str, t: Look, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let shade = v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(ui.Color.srgb(0u8, 0u8, 0u8, if t.dark { 0.56 } else { 0.36 })) })
+    v.stack(key, ui.Box { style: shade, w: .Fill, h: .Fill }) { mut v =>
+        let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+        v.rect("beside", ui.Box { style: clear, w: .Fill, h: .Fill })
+        v.on_click(close.clone())
+        v.decorative()
+        v.col("middle", ui.Box { h: .Fill, justify: .Center }) { mut v =>
+            v.row("across", ui.Box { h: .Hug, justify: .Center }) { mut v =>
+                let panel = v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(t.page), border_w: 1.0, border: .Some(t.line), radius: t.radius * 1.5, pad: ui.Insets.all(20.0) })
+                v.col("panel", ui.Box { style: panel, w: .Fixed { pt: 380.0 }, h: .Hug, gap: 14.0 }) { mut v =>
+                    v.describe_dialog()
+                    v.key(.Escape, ui.Mods {}, close.clone())
+                    text(mut v, "title", title, At { big: true }, t)
+                    body(mut v)
+                }
+            }
+        }
+    }
+}

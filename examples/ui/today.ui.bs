@@ -1,0 +1,56 @@
+type Todo { id: int  said: text  done: bool }
+type Shown = "all" | "open" | "done"
+
+state {
+  todos: [Todo] = []
+  draft: text = ""
+  shown: Shown = "all"
+  night: bool = false
+}
+
+theme accent="#0f766e" dark=night
+
+fn belongs(it: Todo, shown: Shown) -> bool = shown == "all" || it.done == (shown == "done")
+
+on add() {
+  if draft != "" {
+    add todos { said = draft  done = false }
+    draft = ""
+  }
+}
+
+app "Today" width=420 height=560 {
+  view Head(title: text) {
+    row {
+      text title title
+      space
+      slot
+    }
+  }
+  Head title="Today" { switch "Night" night }
+
+  row {
+    field "New task" draft { do add() }
+    button "Add" main off=(draft == "") { do add() }
+  }
+  choose shown
+
+  scroll gap=2 {
+    each it in todos where belongs(it, shown) by it.id {
+      Row it=it drop=do forget(it.id) { check it.said it.done }
+    } else {
+      text "Nothing here. Go outside." faint
+    }
+  }
+}
+
+on forget(gone: int) { delete todos where id == gone }
+
+view Row(it: Todo, drop: action) {
+  state { sure: bool = false }
+  row {
+    slot
+    space
+    if sure { button "Really?" danger small { do drop } } else { button "Remove" quiet small { sure = true  after 3s { sure = false } } }
+  }
+}

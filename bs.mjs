@@ -44,6 +44,7 @@ const SOURCES = [
   'languages/integration',
   'languages/orm',
   'languages/rules',
+  'languages/ui',
   'compiler',
   'runtime/page',
   'runtime/text',

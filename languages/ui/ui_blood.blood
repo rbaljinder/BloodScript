@@ -1,0 +1,667 @@
+/// Types a `.ui.bs` file and writes it as Blood: what is remembered is the struct `State`, what may be done the enum `Msg`,
+/// and `draw_` and `on_` are what Blood's `ui` calls, the one to draw and the other when something was done.
+namespace bs.raktui
+
+/// What an attribute takes.
+@derive(Copy, Eq)
+enum Takes { Number, Color, Bool, Few }
+
+/// Those there are, and what of them each word has.
+const NUMBERS: str = " gap pad width height radius size border least most step "
+const COLORS: str = " color bg edge accent "
+const BOOLS: str = " off dark grow "
+fn few(name: str) -> str { match name { "align" => "start center end", "spread" => "start center end between around", _ => "plain accent good warn bad" } }
+const HOLDS: str = " gap pad width height radius border color bg edge align spread grow "
+/// The colors that go by a name: what they are is the theme's.
+const NAMED: str = " page panel line text faint accent good warn bad "
+
+fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
+    u.c.functions()?
+    u.c.bodies()?
+    for x in ["s", "v", "c", "m", "ui"] { u.c.roots.push(x.clone()) }
+    u.c.pieces = [x.clone() for x in u.c.pieces if x.role == VIEW]
+    u.action = u.c.own_type(ACTION)
+    u.c.still = "what changes something is done when something is pressed, and not when this is drawn"
+    let cells: Vec<bs.code.Field> = []
+    let state: Vec<bs.code.Local> = []
+    let app: Option<u64> = .None
+    let theme: Option<u64> = .None
+    for n in u.c.tree.top.clone() {
+        let w = u.c.word(n)
+        if w == "state" {
+            for x in u.cells(n, [], state)? {
+                state.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: "s.${bs.code.blood_name(x.name)}" })
+                cells.push(x.clone())
+            }
+        }
+        if w == "app" || w == "theme" {
+            if (if w == "app" { app } else { theme }) is .Some(o) { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "there is one `$w`, and line ${u.c.line(u.c.tree.nodes[o].word.a)} has it") }
+            if w == "app" { app = .Some(n) } else { theme = .Some(n) }
+        }
+    }
+    for n in u.c.tree.top.clone() {
+        if u.c.word(n) == VIEW { u.meet(n, "", state)? }
+        if u.c.word(n) != "on" { continue }
+        let .Name(s) = u.c.slot(n, 0) else { continue }
+        let params = u.params(n, 1)?
+        for x in params { if bs.code.find(state, x.name).is_some() { fail bs.code.wrong(s.a, "`${x.name}` is already in the `state`: what `${u.c.tree.text(s)}` is given goes by another name") } }
+        if bs.code.find(state, u.c.tree.text(s)).is_some() { fail bs.code.wrong(s.a, "`${u.c.tree.text(s)}` is already in the `state`") }
+        u.c.add_func(s, bs.code.Func { name: u.c.tree.text(s), params, result: bs.code.BOOL, effect: .Changes, caller: "what stands after a control", written: true, quiet: true })?
+    }
+    for i in 0..u.seen.len() { u.seen[i].blood = u.seen[i].name.clone() }
+    for n in u.c.tree.top.clone() {
+        if u.c.word(n) != "on" { continue }
+        let .Name(s) = u.c.slot(n, 0) else { continue }
+        let .Some(f) = u.c.func(u.c.tree.text(s)) else { continue }
+        let scope = state.clone()
+        for l in u.c.scope_of(u.c.funcs[f].params.clone(), s.a)? { scope.push(l.clone()) }
+        let body = ""
+        if u.c.slot(n, 2) is .Nodes { first, count } { u.steps(mut body, first, count, scope, "    ")? }
+        let params = u.c.blood_params(u.c.funcs[f].params.clone())
+        u.fns.push("\n${u.c.mark(s.a)}fn ${bs.code.blood_name(u.c.funcs[f].name)}(mut s: State, mut c: ui.Cmds<Msg>${if params.is_empty() { "" } else { ", $params" }}) {\n$body}\n")
+    }
+    for i in 0..u.seen.len() { u.view(i, state)? }
+    let look = "bs.ui.Theme { ${if theme is .Some(n) { u.look(n, state)? } else { "" }} }.look()"
+    let screen = ""
+    let (title, width, height) = ("\"\"", "960.0f64", "640.0f64")
+    if app is .Some(n) {
+        let says = u.c.exp_slot(n, 0)
+        u.c.check(says, state)?
+        title = u.c.value(says, .Lent)
+        let page: Vec<(str, str)> = []
+        for x in u.attrs(n, 1, " width height gap pad ", state)? {
+            if x.0 == "width" { width = x.1.clone() } else if x.0 == "height" { height = x.1.clone() } else { page.push((x.0.clone(), x.1.clone())) }
+        }
+        if u.c.slot(n, 2) is .Nodes { first, count } { u.draw_all(mut screen, first, count, state, "            ", true)? }
+        screen = "        let page_ = bs.ui.page(mut v, t_, ${at(page)})\n        v.col(\"page\", page_) { mut v =>\n$screen        }\n${u.dialogs}"
+    }
+    let out = u.c.opening(space, file)
+    out.push("\n/// What is remembered.\npub struct State {\n")
+    for x in cells { out.push("    pub ${bs.code.blood_name(x.name)}: ${u.c.blood_ty(x.ty)},\n") }
+    for m in u.mine { out.push("    own${m.n}_: Vec<(ui.Id, Own${m.n}_)>,\n") }
+    out.push("}\n\n/// What it all begins as.\npub fn first_() -> State {\n    State {\n")
+    for x in cells { out.push("        ${bs.code.blood_name(x.name)}: ${x.start},\n") }
+    for m in u.mine { out.push("        own${m.n}_: [],\n") }
+    out.push("    }\n}\n")
+    for m in u.mine {
+        out.push("\n/// What a view keeps for itself, wherever it is drawn.\npub struct Own${m.n}_ {\n")
+        for x in m.cells { out.push("    pub ${bs.code.blood_name(x.name)}: ${u.c.blood_ty(x.ty)},\n") }
+        out.push("}\n\nfn own${m.n}_at_(mut s: State, is_: ui.Id, first_: Own${m.n}_) -> u64 {\n    if s.own${m.n}_.find_index({ x => x.0 == is_ }) is .Some(at_) { return at_ }\n    s.own${m.n}_.push((is_, first_.clone()))\n    s.own${m.n}_.len() - 1\n}\n")
+    }
+    out.push("\n/// What may be done, with what it is done to.\npub enum Msg {\n")
+    if u.msgs.is_empty() { out.push("    Nothing_\n") }
+    for x in u.msgs { out.push("    ${x.0}\n") }
+    out.push("}\n\npub fn look_(s: State) -> bs.ui.Look { $look }\n")
+    out.push(u.fns)
+    if app is .None { return out }
+    out.push("\n/// All that is on the screen.\npub fn draw_(s: State, mut v: ui.View<Msg>) {\n    let t_ = look_(s)\n    let k_ = \"\"\n    v.stack(\"app\", ui.Box.fill()) { mut v =>\n$screen    }\n}\n")
+    out.push("\n/// Answers what was done.\npub fn on_(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) {\n    match move m {\n${if u.msgs.is_empty() { "        .Nothing_ => {}\n" } else { std.text.join([x.1.clone() for x in u.msgs], "") }}    }\n}\n")
+    out.push("\n/// Opens the window, and is back when it is closed.\npub fn run() -> u8 needs { ui.WindowHost } {\n    let s = first_()\n    let r = ui.app.Runner.open<ui.app.Main, Msg>()\n    defer r.close()\n    while r.next(\n        mut s,\n        |s, mut sh| sh.window_with(ui.app.MAIN, $title, ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size.new(($width).to_f32(), ($height).to_f32()) }, theme: look_(s).theme() }),\n        |_id, s, mut v| draw_(s, mut v),\n        |mut s, move m, mut c| on_(mut s, move m, mut c),\n    ) {}\n    if r.has_open_error(ui.app.MAIN) { 2 } else { 0 }\n}\n")
+    out
+}
+
+fn Ui.look(mut u: Ui, n: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    std.text.join(["${x.0}: ${x.1}" for x in u.attrs(n, 0, " accent dark radius size ", scope)?], ", ")
+}
+
+/// A view as a function: Blood hands it where it draws, the state, the look, and what tells this one from another like it.
+fn Ui.view(mut u: Ui, i: u64, state: Vec<bs.code.Local>) fails { bs.Problem } {
+    let one = u.seen[i].clone()
+    let .Some(k) = u.c.piece(VIEW, one.name) else { return }
+    let node = u.c.pieces[k].node
+    u.write_view(one, node, u.c.pieces[k].params.clone(), state)?
+}
+
+fn Ui.write_view(mut u: Ui, one: Seen, node: u64, params: Vec<bs.code.Field>, around: Vec<bs.code.Local>) fails { bs.Problem } {
+    let scope = around.clone()
+    for l in u.c.scope_of(params.clone(), 0)? { scope.push(l.clone()) }
+    let body = ""
+    if u.c.slot(node, 2) is .Nodes { first, count } { u.draw_all(mut body, first, count, scope, "    ", false)? }
+    let takes = "mut v: ui.View<Msg>, s: State, t_: bs.ui.Look, k_: str"
+    for h in one.held { takes.push(", ${h.0}: ${h.1}") }
+    let given = u.c.blood_params(params)
+    if !given.is_empty() { takes.push(", $given") }
+    if one.slot { takes.push(", slot_: |mut ui.View<Msg>| -> ()") }
+    u.fns.push("\n${u.c.mark(u.c.tree.nodes[node].word.a)}fn ${one.blood}($takes) {\n$body}\n")
+}
+
+// ── Attributes ──────────────────────────────────────────────────────────────
+
+/// What is given by name to one of our own words, each as Blood.
+fn Ui.attrs(mut u: Ui, n: u64, i: u64, may: str, scope: Vec<bs.code.Local>) -> Vec<(str, str)> fails { bs.Problem } {
+    let out: Vec<(str, str)> = []
+    let .Attrs { first, count } = u.c.slot(n, i) else { return out }
+    for j in 0..count {
+        let a = u.c.tree.attrs[first + j]
+        let name = u.c.tree.text(a.name)
+        if out.any({ x => x.0 == name }) { fail bs.code.wrong(a.name.a, "`$name` is given twice") }
+        if !bs.code.listed(may, name) { fail bs.code.wrong(a.name.a, "`${u.c.word(n)}` takes no `$name`${bs.near(name, may.trim().split(" "))}: it takes ${may.trim().replace(" ", ", ")}") }
+        u.c.check(a.value, scope)?
+        let at = u.c.tree.exps[a.value].at.a
+        let ty = u.c.ty[a.value]
+        if bs.code.listed(NUMBERS, name) {
+            if ty != bs.code.INT && ty != bs.code.NUM { fail bs.code.wrong(at, "`$name` is a number of points, and this is ${u.c.ty_name(ty)}") }
+            out.push((name, u.c.give(a.value, bs.code.NUM, .Lent)))
+        } else if bs.code.listed(BOOLS, name) {
+            u.c.condition(a.value)?
+            out.push((name, u.c.condition_of(a.value)))
+        } else if bs.code.listed(COLORS, name) {
+            u.color(a.value)?
+            out.push((name, u.c.value(a.value, .Lent)))
+        } else {
+            let of = u.c.among([x.clone() for x in few(name).split(" ")])
+            u.c.fits(a.value, of)?
+            out.push((name, u.c.value(a.value, .Lent)))
+        }
+    }
+    out
+}
+
+/// A color is one of the theme's by its name, or `#0f766e`.
+fn Ui.color(u: Ui, e: u64) fails { bs.Problem } {
+    let at = u.c.tree.exps[e].at.a
+    match u.c.tree.exps[e].ex {
+        .Pick { yes, no, .. } => {
+            u.color(yes)?
+            u.color(no)?
+        }
+        .Lit => {
+            let said = u.c.literal(e)
+            if is_hex(said) { return }
+            if !bs.code.listed(NAMED, said) { fail bs.code.wrong(at, "there is no color `$said`${bs.near(said, NAMED.trim().split(" "))}: one is ${NAMED.trim().replace(" ", ", ")}, or written as `#0f766e`") }
+        }
+        _ => if !u.c.is_text(u.c.ty[e]) { fail bs.code.wrong(at, "a color is a text, and this is ${u.c.ty_name(u.c.ty[e])}") },
+    }
+}
+
+/// Those as the struct a container or a text takes.
+fn at(given: Vec<(str, str)>) -> str { "bs.ui.At { ${std.text.join(["${x.0}: ${x.1}" for x in given], ", ")} }" }
+
+// ── Drawing ─────────────────────────────────────────────────────────────────
+
+fn Ui.draw_all(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code.Local>, pad: str, over: bool) fails { bs.Problem } {
+    let scope = around.clone()
+    let (seen, pieces) = (u.seen.len(), u.c.pieces.len())
+    for i in 0..count {
+        let n = u.c.tree.ids[first + i]
+        let w = u.c.word(n)
+        let word = u.c.tree.nodes[n].word
+        if w == "let" {
+            let .Name(s) = u.c.slot(n, 0) else { continue }
+            let name = u.c.tree.text(s)
+            u.free(name, s.a, scope)?
+            let e = u.c.exp_slot(n, 1)
+            u.c.check(e, scope)?
+            out.push("${u.c.mark(word.a)}${pad}let ${u.c.local(name)}: ${u.c.blood_ty(u.c.ty[e])} = ${u.c.value(e, .Kept)}\n")
+            scope.push(bs.code.Local { name: name.clone(), ty: u.c.ty[e], place: u.c.local(name) })
+        } else if w == "state" {
+            let cells = u.cells(n, scope, scope)?
+            let fields: Vec<str> = ["${bs.code.blood_name(x.name)}: ${x.start}" for x in cells]
+            out.push("${pad}let is_own${n}_ = v.scope_id().child(\"$${k_}own$n\")\n${pad}let own${n}_ = if s.own${n}_.find({ x => x.0 == is_own${n}_ }) is .Some(x) { x.1.clone() } else { Own${n}_ { ${std.text.join(fields, ", ")} } }\n")
+            for x in cells { scope.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: "own${n}_.${bs.code.blood_name(x.name)}" }) }
+            u.mine.push(Mine { n, cells })
+        } else if w == VIEW {
+            let .Name(s) = u.c.slot(n, 0) else { continue }
+            u.meet(n, "", scope)?
+            let k = u.seen.len() - 1
+            u.seen[k].blood = "${u.seen[k].name}${n}_"
+            let last = u.c.pieces.len() - 1
+            u.write_view(u.seen[k].clone(), n, u.c.pieces[last].params.clone(), scope)?
+        } else { u.draw(mut out, n, scope, pad, over)? }
+    }
+    while u.seen.len() > seen { let _ = (try u.seen.pop()).ok() }
+    while u.c.pieces.len() > pieces { let _ = (try u.c.pieces.pop()).ok() }
+}
+
+/// A name that nothing here has: one in the state, or of a list gone through, is what a step changes by it.
+fn Ui.free(u: Ui, name: str, at: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
+    u.c.plain_name(name, at)?
+    if bs.code.find(scope, name).is_some() { fail bs.code.wrong(at, "`$name` is already here") }
+}
+
+fn Ui.draw(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str, over: bool) fails { bs.Problem } {
+    let w = u.c.word(n)
+    let at_ = u.c.tree.nodes[n].word.a
+    out.push(u.c.mark(at_))
+    let key = "\"$${k_}n$n\""
+    match w {
+        "=" => {
+            let e = u.c.exp_slot(n, 0)
+            out.push("${pad}bs.ui.text(mut v, $key, ${u.said(e, scope)?}, bs.ui.At {}, t_)\n")
+        }
+        "text" => {
+            let says = u.said(u.c.exp_slot(n, 0), scope)?
+            let given = u.attrs(n, 7, " color size width align ", scope)?
+            for (i, name) in [(1u64, "title"), (2u64, "big"), (3u64, "small"), (4u64, "bold"), (5u64, "faint"), (6u64, "mono")] { if u.c.slot(n, i) is .Set { given.push((name.clone(), "true")) } }
+            out.push("${pad}bs.ui.text(mut v, $key, $says, ${at(given)}, t_)\n")
+        }
+        "badge" => {
+            let says = u.said(u.c.exp_slot(n, 0), scope)?
+            let tone = u.attrs(n, 1, " tone ", scope)?
+            out.push("${pad}bs.ui.badge(mut v, $key, $says, ${if tone.is_empty() { "\"plain\"" } else { tone[0].1.clone() }}, t_)\n")
+        }
+        "progress" => {
+            let e = u.c.exp_slot(n, 0)
+            u.c.check(e, scope)?
+            u.c.number(e)?
+            out.push("${pad}bs.ui.progress(mut v, $key, ${u.c.give(e, bs.code.NUM, .Lent)}, ${at(u.attrs(n, 1, " width ", scope)?)}, t_)\n")
+        }
+        "space" => out.push("${pad}v.space()\n"),
+        "line" => out.push("${pad}bs.ui.line(mut v, $key, t_)\n"),
+        "slot" => out.push("${pad}slot_(mut v)\n"),
+        "if" => {
+            let when = u.c.exp_slot(n, 0)
+            u.c.check(when, scope)?
+            u.c.condition(when)?
+            let inner = u.c.known(when, scope)
+            out.push("${pad}if ${u.c.when(when)} {\n")
+            if u.c.slot(n, 1) is .Nodes { first, count } { u.draw_all(mut out, first, count, inner, "$pad    ", false)? }
+            if u.c.slot(n, 2) is .Nodes { first, count } {
+                out.push("$pad} else {\n")
+                u.draw_all(mut out, first, count, scope, "$pad    ", false)?
+            }
+            out.push("$pad}\n")
+        }
+        "each" => u.each(mut out, n, scope, pad)?,
+        "row" | "col" | "stack" | "card" | "scroll" => {
+            let given = u.attrs(n, 0, HOLDS, scope)?
+            out.push("${pad}let box${n}_ = bs.ui.$w(mut v, t_, ${at(given)})\n${pad}v.${if w == "card" { "col" } else { w }}($key, box${n}_) { mut v =>\n")
+            if u.c.slot(n, 1) is .Nodes { first, count } { u.draw_all(mut out, first, count, scope, "$pad    ", false)? }
+            out.push("$pad}\n")
+            if w != "scroll" && u.c.slot(n, 2) is .Nodes { first, count } { out.push("${pad}v.on_click(${u.does(first, count, scope)?})\n") }
+        }
+        "button" => {
+            let says = u.said(u.c.exp_slot(n, 0), scope)?
+            let kind = if u.c.slot(n, 1) is .Set { "Main" } else if u.c.slot(n, 2) is .Set { "Quiet" } else if u.c.slot(n, 3) is .Set { "Danger" } else { "Plain" }
+            let off = u.attrs(n, 5, " off width ", scope)?
+            if u.c.slot(n, 4) is .Set { off.push(("small", "true")) }
+            let .Nodes { first, count } = u.c.slot(n, 6) else { return }
+            out.push("${pad}bs.ui.button(mut v, $key, $says, .$kind, ${at(off)}, t_, ${u.does(first, count, scope)?})\n")
+        }
+        "check" | "switch" => {
+            let says = u.said(u.c.exp_slot(n, 0), scope)?
+            let e = u.c.exp_slot(n, 1)
+            u.c.check(e, scope)?
+            if u.c.ty[e] != bs.code.BOOL { fail bs.code.wrong(u.c.tree.exps[e].at.a, "a `$w` is on or not, and this is ${u.c.ty_name(u.c.ty[e])}") }
+            let msg = if u.c.slot(n, 2) is .Nodes { first, count } { u.does(first, count, scope)? } else {
+                let (place, _) = u.about(e, scope, "say what pressing it does: `$w … \\{ … }`")?
+                u.message("            $place = !$place\n", scope, "", "")
+            }
+            out.push("${pad}bs.ui.$w(mut v, $key, $says, ${u.c.value(e, .Lent)}, t_, $msg)\n")
+        }
+        "field" => {
+            let says = u.said(u.c.exp_slot(n, 0), scope)?
+            let e = u.c.exp_slot(n, 1)
+            u.c.check(e, scope)?
+            let (place, ty) = u.about(e, scope, "")?
+            if !u.c.is_text(ty) || u.c.few_of(ty).is_some() { fail bs.code.wrong(u.c.tree.exps[e].at.a, "what is typed is a text, and this is ${u.c.ty_name(ty)}") }
+            if u.c.slot(n, 2) is .Set { fail bs.code.wrong(at_, "Blood's `ui` hides nothing that is typed yet, so there is no field for a password") }
+            let given = u.attrs(n, 3, " width ", scope)?
+            let msg = u.message("            $place = move typed_\n", scope, "typed_: str", "move typed_")
+            out.push("${pad}let look${n}_ = bs.ui.field(mut v, $key, ${u.c.value(e, .Lent)}.is_empty(), ${at(given)}, t_)\n${pad}v.field($key, $says, ${u.c.value(e, .Lent)}, look${n}_, |move typed_| $msg)\n")
+            if u.c.slot(n, 4) is .Nodes { first, count } { out.push("${pad}v.on_key(.Enter, ui.Mods {}, ${u.does(first, count, scope)?})\n") }
+        }
+        "slider" => {
+            let says = u.said(u.c.exp_slot(n, 0), scope)?
+            let e = u.c.exp_slot(n, 1)
+            u.c.check(e, scope)?
+            let (place, ty) = u.about(e, scope, "")?
+            if ty != bs.code.INT && ty != bs.code.NUM { fail bs.code.wrong(u.c.tree.exps[e].at.a, "a `slider` is about a number, and this is ${u.c.ty_name(ty)}") }
+            let given = u.attrs(n, 2, " least most step width ", scope)?
+            if !given.any({ x => x.0 == "most" }) { fail bs.code.wrong(at_, "say how far it goes: `slider … most=10`") }
+            let msg = u.message("            $place = ${if ty == bs.code.INT { "bs.ui.whole(to_)" } else { "to_" }}\n", scope, "to_: f64", "to_")
+            out.push("${pad}bs.ui.slider(mut v, $key, $says, ${u.c.give(e, bs.code.NUM, .Lent)}, ${at(given)}, ${ty == bs.code.INT}, t_, |to_| $msg)\n")
+        }
+        "choose" => {
+            let e = u.c.exp_slot(n, 0)
+            u.c.check(e, scope)?
+            let (place, ty) = u.about(e, scope, "")?
+            let .Some(few) = u.c.few_of(ty) else { fail bs.code.wrong(u.c.tree.exps[e].at.a, "`choose` shows all there are of a few texts, and this is ${u.c.ty_name(ty)}: have it be one of a few, `type Shown = \"All\" | \"Open\"`") }
+            let given = u.attrs(n, 1, " width ", scope)?
+            let msg = u.message("            $place = move to_\n", scope, "to_: str", "to_.clone()")
+            out.push("${pad}bs.ui.choose(mut v, $key, [${std.text.join([bs.code.text_literal(x) for x in few], ", ")}], ${u.c.value(e, .Lent)}, ${at(given)}, t_, |to_| $msg)\n")
+        }
+        "dialog" => {
+            if !over { fail bs.code.wrong(at_, "a `dialog` stands in the `app` itself, as it is over all that is there") }
+            let title = u.said(u.c.exp_slot(n, 0), scope)?
+            let open = u.c.exp_slot(n, 1)
+            u.c.check(open, scope)?
+            u.c.condition(open)?
+            let (place, ty) = u.about(open, scope, "")?
+            let msg = u.message("            $place = ${if ty == bs.code.BOOL { "false" } else { ".None" }}\n", scope, "", "")
+            let inner = u.c.known(open, scope)
+            let .Nodes { first, count } = u.c.slot(n, 2) else { return }
+            u.dialogs.push("${u.c.mark(at_)}        if ${u.c.when(open)} {\n            bs.ui.dialog(mut v, $key, $title, t_, $msg) ${u.apart(n, first, count, inner)?}\n        }\n")
+        }
+        _ => u.other(mut out, n, scope, pad)?,
+    }
+}
+
+/// What a control is about: something in the state, as a step reaches it.
+fn Ui.about(mut u: Ui, e: u64, scope: Vec<bs.code.Local>, or: str) -> (str, u64) fails { bs.Problem } {
+    let at = u.c.tree.exps[e].at
+    let here = u.in_step(scope)
+    let said = u.c.tree.text(at)
+    let plain = match u.c.tree.exps[e].ex { .Name | .Field { .. } => true, _ => false }
+    if plain && u.kept(said, here) is .Some(x) { return x }
+    fail bs.code.wrong(at.a, "this is about something in the `state`, which it changes, and `$said` is nothing there${if or.is_empty() { "" } else { ": $or" }}")
+}
+
+/// A text, a number, a day or a time as a text.
+fn Ui.said(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    u.c.check(e, scope)?
+    if !u.c.shown(u.c.ty[e]) { fail bs.code.wrong(u.c.tree.exps[e].at.a, "what is drawn is a text or a number, and this is ${u.c.ty_name(u.c.ty[e])}") }
+    u.c.as_text(e)
+}
+
+fn Ui.each(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let .Name(s) = u.c.slot(n, 0) else { return }
+    let name = u.c.tree.text(s)
+    let list = u.c.exp_slot(n, 1)
+    u.c.check(list, scope)?
+    let .List(of) = u.c.tys[u.c.ty[list]] else { fail bs.code.wrong(u.c.tree.exps[list].at.a, "`each` goes through a list, and this is ${u.c.ty_name(u.c.ty[list])}") }
+    u.free(name, s.a, scope)?
+    let item = u.c.local(name)
+    let inner = scope.clone()
+    inner.push(bs.code.Local { name: name.clone(), ty: of, place: item.clone() })
+    let kept = if u.c.tree.exps[list].ex is .Name | .Field { .. } { u.kept(u.c.tree.text(u.c.tree.exps[list].at), u.in_step(scope)) } else { Option<(str, u64)>.None }
+    let from = u.c.value(list, .Lent)
+    let key = ""
+    let ty = ""
+    let tells = "$${at${n}_}"
+    if u.c.slot(n, 3) is .Exp(k) {
+        u.c.check(k, inner)?
+        if u.c.ty[k] != bs.code.INT && !u.c.is_text(u.c.ty[k]) { fail bs.code.wrong(u.c.tree.exps[k].at.a, "what tells one from another is a text or an int, and this is ${u.c.ty_name(u.c.ty[k])}") }
+        key = u.c.value(k, .Lent)
+        ty = u.c.blood_ty(u.c.ty[k])
+        tells = "$${$key}"
+    }
+    let test_ = ""
+    if u.c.slot(n, 2) is .Exp(w) {
+        u.c.check(w, inner)?
+        u.c.condition(w)?
+        test_ = u.c.when(w)
+        inner = u.c.known(w, inner)
+    }
+    let none = u.c.slot(n, 5) is .Nodes { .. }
+    out.push("${pad}let count${n}_: u64 = 0\n")
+    if none { out.push("${pad}let any${n}_ = false\n") }
+    out.push("${pad}for $item in $from {\n$pad    let at${n}_ = count${n}_\n$pad    count${n}_ += 1\n$pad    let k_ = \"$${k_}e$n.$tells.\"\n")
+    let deeper = "$pad    "
+    if !test_.is_empty() {
+        out.push("${deeper}if $test_ {\n")
+        deeper = "$deeper    "
+    }
+    if none { out.push("${deeper}any${n}_ = true\n") }
+    if kept is .Some(x) { u.loops.push(Loop { at: "at${n}_", list: x.0.clone(), key, item, ty }) }
+    if u.c.slot(n, 4) is .Nodes { first, count } { u.draw_all(mut out, first, count, inner, deeper, false)? }
+    if kept.is_some() { let _ = (try u.loops.pop()).ok() }
+    if !test_.is_empty() { out.push("$pad    }\n") }
+    out.push("$pad}\n")
+    if u.c.slot(n, 5) is .Nodes { first, count } {
+        out.push("${pad}if !any${n}_ {\n")
+        u.draw_all(mut out, first, count, scope, "$pad    ", false)?
+        out.push("$pad}\n")
+    }
+}
+
+/// A view that was written here, drawn.
+fn Ui.other(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let word = u.c.tree.nodes[n].word
+    let name = u.c.tree.text(word)
+    let views: Vec<str> = [x.name.clone() for x in u.seen]
+    let .Some(k) = u.c.piece(VIEW, name) else {
+        if bs.code.find(scope, name).is_some() { fail bs.code.wrong(word.a, "`$name` is a value: write `text $name` to draw it") }
+        if bs.code.big(name) { fail bs.code.wrong(word.a, "there is no view `$name`${bs.near(name, views)}") }
+        let words: Vec<str> = [x.word.clone() for x in u.c.lang.rules if x.group == "node" && x.word != "_" && x.word != "="]
+        fail bs.code.wrong(word.a, "`$name` is not a word here${if u.c.lang.elsewhere(name).is_empty() { bs.near(name, words) } else { ": ${u.c.lang.elsewhere(name)}" }}")
+    }
+    let .Some(one) = u.seen.find({ x => x.name == name }) else { return }
+    let params = u.c.pieces[k].params.clone()
+    let said: Vec<(str, str)> = []
+    if u.c.slot(n, 0) is .Attrs { first, count } {
+        for i in 0..count {
+            let a = u.c.tree.attrs[first + i]
+            let word = u.c.tree.text(a.name)
+            if said.any({ x => x.0 == word }) { fail bs.code.wrong(a.name.a, "`$word` is given twice") }
+            let .Some(x) = params.find({ x => x.name == word }) else { fail bs.code.wrong(a.name.a, "$name takes no `$word`${bs.near(word, [x.name.clone() for x in params])}") }
+            if u.c.base(x.ty) != u.action {
+                u.c.check(a.value, scope)?
+                u.c.fits(a.value, x.ty)?
+                said.push((word, u.c.give(a.value, x.ty, .Lent)))
+                continue
+            }
+            let msg = u.done(a.value, scope)?
+            said.push((word, if u.c.is_maybe(x.ty) { ".Some($msg)" } else { msg }))
+        }
+    }
+    let args = "mut v, s, t_, \"$${k_}n$n.\""
+    for h in one.held { args.push(", ${h.0}") }
+    for x in params {
+        if said.find({ y => y.0 == x.name }) is .Some(y) { args.push(", ${y.1}") } else if !x.start.is_empty() { args.push(", ${x.start}") } else if u.c.is_maybe(x.ty) { args.push(", .None") } else { fail bs.code.wrong(word.a, "$name needs `${x.name}`: ${if u.c.own(x.ty) == ACTION { "what it does, as `${x.name}=do …`" } else { u.c.ty_name(x.ty) }}") }
+    }
+    if u.c.slot(n, 1) is .Nodes { first, count } {
+        if !one.slot { fail bs.code.wrong(word.a, "$name draws no `slot`, so it takes no block") }
+        out.push("$pad${one.blood}($args) ${u.apart(n, first, count, scope)?}\n")
+    } else { out.push("$pad${one.blood}($args)${if one.slot { " { mut v => {} }" } else { "" }}\n") }
+}
+
+/// What stands in a view's block, as a function of its own that is called there. Blood takes no closure within one that is
+/// handed on, when that asks for what stands around both.
+fn Ui.apart(mut u: Ui, n: u64, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    let body = ""
+    u.draw_all(mut body, first, count, scope, "    ", false)?
+    let takes = "mut v: ui.View<Msg>, s: State, t_: bs.ui.Look, k_: str"
+    let args = "mut v, s, t_, k_"
+    for h in u.hold(scope) {
+        takes.push(", ${h.0}: ${h.1}")
+        args.push(", ${h.0}")
+    }
+    if u.has_slot(first, count) {
+        takes.push(", slot_: |mut ui.View<Msg>| -> ()")
+        args.push(", { mut v => slot_(mut v) }")
+    }
+    u.fns.push("\nfn in${n}_($takes) {\n$body}\n")
+    "{ mut v => in${n}_($args) }"
+}
+
+// ── What is done ────────────────────────────────────────────────────────────
+
+/// What a view is given to do, `pick=do choose(it.id)`, or one it was itself given.
+fn Ui.done(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    let at = u.c.tree.exps[e].at
+    if u.c.tree.exps[e].ex is .Name && u.handed(u.c.tree.text(at), scope) is .Some(place) { return "$place.clone()" }
+    let .Do(of) = u.c.tree.exps[e].ex else { fail bs.code.wrong(at.a, "what is done is said with `do`: `=do ${u.c.tree.text(at)}`") }
+    let body = ""
+    u.do_(mut body, of, u.in_step(scope), "            ")?
+    u.message(body, scope, "", "")
+}
+
+/// Where an action this was given is.
+fn Ui.handed(u: Ui, name: str, scope: Vec<bs.code.Local>) -> Option<str> {
+    if bs.code.find(scope, name) is .Some(i) && scope[i].ty == u.action { .Some(scope[i].place.clone()) } else { Option<str>.None }
+}
+
+/// The message of a block of steps.
+fn Ui.does(mut u: Ui, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    if count == 1 && u.c.word(u.c.tree.ids[first]) == "do" {
+        let e = u.c.exp_slot(u.c.tree.ids[first], 0)
+        if u.c.tree.exps[e].ex is .Name && u.handed(u.c.tree.text(u.c.tree.exps[e].at), scope) is .Some(place) { return "$place.clone()" }
+    }
+    let body = ""
+    u.steps(mut body, first, count, u.in_step(scope), "            ")?
+    u.message(body, scope, "", "")
+}
+
+fn Ui.do_(mut u: Ui, mut out: str, e: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let at = u.c.tree.exps[e].at
+    if u.c.tree.exps[e].ex is .Name && u.handed(u.c.tree.text(at), scope).is_some() { fail bs.code.wrong(at.a, "`${u.c.tree.text(at)}` is given to this view as one thing to do, so it is done alone: `\\{ do ${u.c.tree.text(at)} }`") }
+    u.c.may = .Changes
+    u.c.done(e, scope)?
+    u.c.may = .None
+    let .Call { first, count } = u.c.tree.exps[e].ex else { return }
+    let name = u.c.tree.text(at)
+    let .Some(f) = u.c.func(name) else { return }
+    if !u.c.funcs[f].written || !u.c.funcs[f].path.is_empty() { fail bs.code.wrong(at.a, "`$name` reaches outside of what is drawn, which a window does not wait for yet: what is done here is an `on`") }
+    let args = ""
+    out.push("${pad}{\n")
+    for i in 0..count {
+        let y = u.c.tree.ids[first + i]
+        out.push("$pad    let a${i}_: ${u.c.blood_ty(u.c.funcs[f].params[i].ty)} = ${u.c.give(y, u.c.funcs[f].params[i].ty, .Kept)}\n")
+        args.push(", a${i}_")
+    }
+    out.push("$pad    ${bs.code.blood_name(name)}(mut s, mut c$args)\n$pad}\n")
+}
+
+fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let scope = around.clone()
+    let lost: Vec<u64> = []
+    let from = out.len()
+    for i in 0..count + 1 {
+        // What a list has been taken from may be without the item this is about.
+        let done = out[from..out.len()].clone()
+        for l in lost {
+            let x = u.loops[l]
+            if done.contains("${x.list}[${x.at}]") {
+                let name = if around.find({ y => y.place == "${x.list}[${x.at}]" }) is .Some(y) { y.name.clone() } else { "it" }
+                fail bs.code.wrong(u.c.tree.nodes[u.c.tree.ids[first + i - 1]].word.a, "`$name` may be gone by now, as what is above takes from the list it is in: do this first, or keep what it needs with `let`")
+            }
+        }
+        for l in 0..u.loops.len() {
+            let list = u.loops[l].list.clone()
+            if done.contains("$list.remove(") || done.contains("$list = move ") || done.contains("(mut s, mut c") { if !lost.contains(l) { lost.push(l) } }
+        }
+        if i == count { break }
+        from = out.len()
+        let n = u.c.tree.ids[first + i]
+        let at_ = u.c.tree.nodes[n].word.a
+        out.push(u.c.mark(at_))
+        match u.c.word(n) {
+            "let" => {
+                let .Name(s) = u.c.slot(n, 0) else { continue }
+                let name = u.c.tree.text(s)
+                u.free(name, s.a, scope)?
+                let e = u.c.exp_slot(n, 1)
+                u.c.check(e, scope)?
+                out.push("${pad}let ${u.c.local(name)}: ${u.c.blood_ty(u.c.ty[e])} = ${u.c.value(e, .Kept)}\n")
+                scope.push(bs.code.Local { name: name.clone(), ty: u.c.ty[e], place: u.c.local(name) })
+            }
+            "if" => {
+                let when = u.c.exp_slot(n, 0)
+                u.c.check(when, scope)?
+                u.c.condition(when)?
+                let inner = u.c.known(when, scope)
+                out.push("${pad}if ${u.c.when(when)} {\n")
+                if u.c.slot(n, 1) is .Nodes { first, count } { u.steps(mut out, first, count, inner, "$pad    ")? }
+                if u.c.slot(n, 2) is .Nodes { first, count } {
+                    out.push("$pad} else {\n")
+                    u.steps(mut out, first, count, scope, "$pad    ")?
+                }
+                out.push("$pad}\n")
+            }
+            "do" => u.do_(mut out, u.c.exp_slot(n, 0), scope, pad)?,
+            "after" => {
+                let wait = u.c.exp_slot(n, 0)
+                let ms = u.c.span(wait)?
+                let .Nodes { first, count } = u.c.slot(n, 1) else { continue }
+                let body = ""
+                u.steps(mut body, first, count, scope, "            ")?
+                let msg = u.message(body, scope, "", "", true)
+                out.push("${pad}c.after(std.time.millis($ms), $msg)\n")
+            }
+            "add" => {
+                let (list, r, name) = u.list(n, scope)?
+                let sets = u.sets(n, 1, r, scope)?
+                let fields: Vec<str> = []
+                for f in u.c.records[r].fields.clone() {
+                    let said = if sets.find({ x => x.0 == f.name }) is .Some(x) { x.1.clone() } else if u.c.is_maybe(f.ty) { ".None" } else if f.name == "id" && f.ty == bs.code.INT { "next_" } else { fail bs.code.wrong(at_, "a new one in `$name` needs `${f.name}`: ${u.c.ty_name(f.ty)}") }
+                    if said == "next_" { out.push("${pad}let next_: i64 = 1\n${pad}for x_ in $list { if x_.id >= next_ { next_ = x_.id + 1 } }\n") }
+                    fields.push("${bs.code.blood_name(f.name)}: $said")
+                }
+                out.push("$pad$list.push(${u.record(r)} { ${std.text.join(fields, ", ")} })\n")
+            }
+            "update" | "delete" => {
+                let (list, r, name) = u.list(n, scope)?
+                let test_ = u.c.exp_slot(n, if u.c.word(n) == "update" { 2 } else { 1 })
+                let row = "$list[i${n}_]"
+                let inner = u.of_each(r, row, scope, [test_], name)?
+                u.c.check(test_, inner)?
+                u.c.condition(test_)?
+                if u.c.word(n) == "delete" {
+                    // Which they are is asked of all before any goes: the test may be about one that does.
+                    out.push("${pad}let gone${n}_: Vec<u64> = []\n${pad}for i${n}_ in 0..$list.len() { if ${u.c.when(test_)} { gone${n}_.push(i${n}_) } }\n${pad}for n${n}_ in 0..gone${n}_.len() { let _ = (try $list.remove(gone${n}_[gone${n}_.len() - 1 - n${n}_])).ok() }\n")
+                    continue
+                }
+                out.push("${pad}for i${n}_ in 0..$list.len() {\n$pad    if ${u.c.when(test_)} {\n")
+                let sets = u.sets(n, 1, r, inner)?
+                for i in 0..sets.len() { out.push("$pad        let to${i}_: ${sets[i].2} = ${sets[i].1}\n") }
+                for i in 0..sets.len() { out.push("$pad        $row.${bs.code.blood_name(sets[i].0)} = to${i}_\n") }
+                out.push("$pad    }\n$pad}\n")
+            }
+            _ => {
+                let word = u.c.tree.nodes[n].word
+                let name = u.c.tree.text(word)
+                let e = u.c.exp_slot(n, 0)
+                let .Some(x) = u.kept(name, scope) else {
+                    let known: Vec<str> = [l.name.clone() for l in scope if l.place.starts_with("s.")]
+                    fail bs.code.wrong(word.a, if bs.code.find(scope, base_of(name)).is_some() { "`$name` is not in the `state`, so it does not change: only what is there does" } else { "there is no `$name` in the `state`${bs.near(name, known)}" })
+                }
+                u.c.check(e, scope)?
+                u.c.fits(e, x.1)?
+                out.push("${pad}{\n$pad    let to_: ${u.c.blood_ty(x.1)} = ${u.c.give(e, x.1, .Kept)}\n$pad    ${x.0} = move to_\n$pad}\n")
+            }
+        }
+    }
+}
+
+/// A record by its name in Blood.
+fn Ui.record(u: Ui, r: u64) -> str { if u.c.records[r].path.is_empty() { u.c.records[r].name.clone() } else { u.c.records[r].path.clone() } }
+
+/// The list in the state that a step is about: where it is, what it is of, and its name.
+fn Ui.list(mut u: Ui, n: u64, scope: Vec<bs.code.Local>) -> (str, u64, str) fails { bs.Problem } {
+    let e = u.c.exp_slot(n, 0)
+    let at = u.c.tree.exps[e].at
+    let name = u.c.tree.text(at)
+    let .Some(x) = u.kept(name, scope) else { fail bs.code.wrong(at.a, "`${u.c.word(n)}` is about a list in the `state`, and `$name` is none") }
+    let .List(of) = u.c.tys[x.1] else { fail bs.code.wrong(at.a, "`${u.c.word(n)}` is about a list, and `$name` is ${u.c.ty_name(x.1)}") }
+    let .Record(r) = u.c.tys[of] else { fail bs.code.wrong(at.a, "`${u.c.word(n)}` is about a list of a type with fields, and `$name` is ${u.c.ty_name(x.1)}") }
+    (x.0.clone(), r, name)
+}
+
+/// The names of each item as they stand after `where`, which nothing else that is asked for there may have.
+fn Ui.of_each(u: Ui, r: u64, row: str, scope: Vec<bs.code.Local>, said: Vec<u64>, list: str) -> Vec<bs.code.Local> fails { bs.Problem } {
+    let out = scope.clone()
+    for f in u.c.records[r].fields {
+        if bs.code.find(scope, f.name).is_some() {
+            for e in said { if u.c.says(e, f.name) { fail bs.code.wrong(u.c.tree.exps[e].at.a, "`${f.name}` is of each in `$list` here, and something else as well: give the other another name") } }
+        }
+        out.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: "$row.${bs.code.blood_name(f.name)}" })
+    }
+    out
+}
+
+/// What `\{ said = draft }` says of a record: each field, what it becomes as Blood, and its type there.
+fn Ui.sets(mut u: Ui, n: u64, i: u64, r: u64, scope: Vec<bs.code.Local>) -> Vec<(str, str, str)> fails { bs.Problem } {
+    let out: Vec<(str, str, str)> = []
+    let .Nodes { first, count } = u.c.slot(n, i) else { return out }
+    let known: Vec<str> = [f.name.clone() for f in u.c.records[r].fields]
+    for j in 0..count {
+        let set = u.c.tree.ids[first + j]
+        let word = u.c.tree.nodes[set].word
+        let name = u.c.tree.text(word)
+        if out.any({ x => x.0 == name }) { fail bs.code.wrong(word.a, "`$name` is given twice") }
+        let .Some(f) = u.c.records[r].fields.find({ f => f.name == name }) else { fail bs.code.wrong(word.a, "${u.c.records[r].name} has no `$name`${bs.near(name, known)}") }
+        let ty = f.ty
+        let e = if u.c.slot(set, 0) is .Exp(e) { e } else { u.c.made(.Name, word) }
+        u.c.check(e, scope)?
+        u.c.fits(e, ty)?
+        out.push((name, u.c.give(e, ty, .Kept), u.c.blood_ty(ty)))
+    }
+    out
+}
+
+/// `one` of `one.said`.
+fn base_of(name: str) -> str {
+    for i in 0..name.len() { if name.byte(i) == '.' { return name[0..i].clone() } }
+    name.clone()
+}
