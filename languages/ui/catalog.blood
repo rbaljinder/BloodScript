@@ -136,7 +136,10 @@ fn Ui.taken(mut u: Ui, word: str, marks: Vec<Mark>, may: Vec<Room>, scope: Vec<b
                 said = if first.kind.starts_with("%") { bs.code.text_literal(m.name) } else { may_be(first.kind, "${module_of(few_name(first.kind))}${few_name(first.kind)}.${variant(few_name(first.kind), m.name) ?? ""}") }
             }
         } else {
-            let .Some(r) = may.find({ r => r.name() == m.name }) else { fail bs.code.wrong(m.at, "`$word` takes no `${m.name}`${u.near_mark(m.name, may)}") }
+            let .Some(r) = may.find({ r => r.name() == m.name }) else {
+                if scope.any({ x => x.name == m.name }) { fail bs.code.wrong(m.at, "`${m.name} = …` is a step of its own, and here it is read as something `$word` is given: put it on the next line, or before the `$word`") }
+                fail bs.code.wrong(m.at, "`$word` takes no `${m.name}`${u.near_mark(m.name, may)}")
+            }
             room = .Some(r.clone())
             said = u.of_kind(r, m.e, scope)?
         }

@@ -289,7 +289,7 @@ why(discount(…))` they use `off.answer` and `off.because`.
 - **`unique room, day`**, of two columns or three, is kept by the database, so of two people who book at once one has it. `else stop` after
   an `add` is for that one that cannot be. Without it a row that is there already is an error, as it is for a single `unique` column.
 - **A `where` with an `if`** is asked only when that holds: `where price < $under if $under` leaves out nothing when `under` is not given.
-  `where state in $states` is for one of a list, `!in` for none of it, and a `fn` of the file may be asked: `fn late(due: date, on: date) -> bool = due < on`,
+  `where state in $states` is for one of a list, `on in $from..=$to` between two, `!in` for none of it, and a `fn` of the file may be asked: `fn late(due: date, on: date) -> bool = due < on`,
   `where late(due, $today)`.
 - **One of a few texts** is written so, and anything else is a mistake, wherever it is given or asked about. `Job.state` is the type
   that column has, for whatever else holds one, and a request that asks for one is held to it:

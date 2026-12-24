@@ -419,6 +419,24 @@ const CASES = [
     '2:52',
     'expected a number here, and this is int?: say what stands in with `??`',
   ],
+  [
+    'rules',
+    'fn a(n: int, m: int) -> bool = n in m',
+    '1:37',
+    '`in` looks in a list, `state in [a, b]`, or between two, `n in 1..=5`, and this is int',
+  ],
+  [
+    'page',
+    'type P { id: int }\nview A(all: [P]) { each p in all where it.id > 1 { p { = p.id } } }',
+    '2:40',
+    'each goes by the name it has here: `p.…`. It is `it` where it has none, as in `count(list where it.n > 1)`',
+  ],
+  [
+    'ui',
+    'state { on: bool = true }\napp "A" { button "x" { toast "Done" good  on = false } }',
+    '2:43',
+    '`on = …` is a step of its own, and here it is read as something `toast` is given: put it on the next line, or before the `toast`',
+  ],
   // What is passed in, a `let` and each of a list have their `$` in a new row as in one that is changed.
   [
     'model',
@@ -534,6 +552,14 @@ test('and what is right is let be', () => {
     [
       'model',
       'table P { c: int  d: int = 0 }\nchange f(c: int, all: [int]) -> bool { let n = $c + 1  require $n > 2  add P as it { c = $n }  if $it > n { update P { d = $it } where id == $it }  each x in $all where $x > 1 { add P { c = $x } } }',
+    ],
+    // Between two, wherever a condition stands; and what an `if` or a `require` found is there with its `$` as well.
+    ['rules', 'fn a(n: int, d: date) -> bool = n in 1..=5 && n + 1 !in n..n * 2 && d in d..d + 7d'],
+    ['page', 'view A(n: int) { if n in 1..=n + 2 { "x" } }'],
+    ['model', 'table P { n: int  on: date }\nquery a(n: int, d: date) -> [P] { from P  where n in $n..=9 && on !in $d..$d + 7d }'],
+    [
+      'model',
+      'table K { what: text }\ntable P { k: K? }\ntype O { id: int  k: K2? }\ntype K2 { id: int  what: text }\nquery o(id: int) -> O? { from P  where id == $id }\nchange a(id: int) -> bool { require it = o(id)  if it.k { update K { what = $it.k.what } where id == $it.k.id } }\nchange b(id: int) -> bool { require it = o(id)  require $it.k  add P { k = $it.k.id }  if it.k.id > 1 { delete K where id == $it.k.id } }',
     ],
     // A list of anything, one named further out, and one of the few that a `let` chose between.
     ['rules', 'fn a(from: date, to: date) -> int = count(from..=to where weekday(it) != 7)'],

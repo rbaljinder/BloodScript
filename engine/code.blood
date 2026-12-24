@@ -1124,7 +1124,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
         // `state in open` is `contains(open, state)`, which is written so by nobody.
         .Two { op: .In, a, b } => {
             p.check(b, scope)?
-            if !(p.tys[p.ty[b]] is .List(_)) { fail wrong(p.tree.exps[b].at.a, if p.is_text(p.ty[b]) { "`in` looks in a list, `[a, b]`: whether a text has another in it is `contains(text, part)`" } else { "`in` looks in a list, `state in [a, b]`, and this is ${p.ty_name(p.ty[b])}" }) }
+            if !(p.tys[p.ty[b]] is .List(_)) { fail wrong(p.tree.exps[b].at.a, if p.is_text(p.ty[b]) { "`in` looks in a list, `[a, b]`: whether a text has another in it is `contains(text, part)`" } else { "`in` looks in a list, `state in [a, b]`, or between two, `n in 1..=5`, and this is ${p.ty_name(p.ty[b])}" }) }
             let from = p.tree.src.len() + 1
             p.tree.src.push(" contains")
             let first = p.tree.ids.len()
@@ -1946,6 +1946,7 @@ pub fn Code.which(mut p: Code, w: u64, of: u64, name: str, inner: Vec<Local>) ->
     let had = try p.check(w, inner)
     if had is .Err(why) {
         let said = why.say
+        if name != "it" && said.starts_with("there is no `it` here") { fail wrong(why.at, "each goes by the name it has here: `$name.…`. It is `it` where it has none, as in `count(list where it.n > 1)`") }
         if p.tys[of] is .Record(r) { for f in p.records[r].fields { if said.starts_with("there is no `${f.name}` here") { fail wrong(why.at, if name == "it" { "each of them is `it` here: `it.${f.name}`" } else { "each goes by a name here, so what it has is `$name.${f.name}`" }) } } }
         fail why
     }
@@ -1970,7 +1971,8 @@ pub fn yours(given: Vec<Local>) -> Vec<Local> {
         l.name = "$$$bare"
         out.push(l)
     }
-    out
+    // In the order they came, as what is known of `it.kind` stands after `it`.
+    [out[out.len() - 1 - i].clone() for i in 0..out.len()]
 }
 
 fn Code.each_has(p: Code, item: u64, name: str) -> bool { p.tys[item] is .Record(r) && p.records[r].fields.any({ f => f.name == name }) }
@@ -2349,7 +2351,13 @@ pub fn Code.known(mut p: Code, e: u64, scope: Vec<Local>) -> Vec<Local> {
     if p.is_maybe(p.ty[when]) && !path.is_empty() {
         // A column stays a column: the database works the condition out.
         if !p.place[when].starts_with("#") { p.bound[when] = "known${when}_" }
-        inner.push(Local { name: path, ty: p.base(p.ty[when]), place: if p.bound[when].is_empty() { p.place[when].clone() } else { p.bound[when].clone() } })
+        let place = if p.bound[when].is_empty() { p.place[when].clone() } else { p.bound[when].clone() }
+        let ty = p.base(p.ty[when])
+        inner.push(Local { name: path.clone(), ty, place: place.clone() })
+        // Where the same goes by its name with a `$$` and without, it is known of both.
+        let twin = if path.starts_with("$") { path[1..path.len()].clone() } else { "$$$path" }
+        let (own, other) = (find(scope, path[0..path.find(".") ?? path.len()].clone()), find(scope, twin[0..twin.find(".") ?? twin.len()].clone()))
+        if own is .Some(x) && other is .Some(y) && scope[x].place == scope[y].place { inner.push(Local { name: twin, ty, place }) }
     }
     inner
 }

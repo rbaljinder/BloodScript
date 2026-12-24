@@ -1428,7 +1428,7 @@ priv fn Parser.add(mut p: Parser, ex: Ex, a: u64, b: u64) -> u64 {
 priv fn Parser.op(p: Parser) -> Option<(Op, u64)> {
     // A text after it is a place's clock, `at 7:00 in "Europe/Vienna"`, which there is none of.
     let here = p.pos + if p.is("!") && p.pos + 1 < p.toks.len() && p.tree.text(p.toks[p.pos + 1].at) == "in" { 1 } else { 0 }
-    if here + 1 < p.toks.len() && p.toks[here].kind == .Word && p.tree.text(p.toks[here].at) == "in" && !(p.toks[here + 1].kind is .Text | .Long | .Int) { return .Some((.In, 5)) }
+    if here + 1 < p.toks.len() && p.toks[here].kind == .Word && p.tree.text(p.toks[here].at) == "in" && (!(p.toks[here + 1].kind is .Text | .Long | .Int) || p.toks[here + 1].kind is .Int && here + 2 < p.toks.len() && p.tree.text(p.toks[here + 2].at).starts_with("..")) { return .Some((.In, 5)) }
     if p.peek().kind != .Mark { return .None }
     let s = p.said()
     if s == "??" { return .Some((.Else, 1)) }
@@ -1456,6 +1456,7 @@ priv fn Parser.expr(mut p: Parser, lang: Language) -> u64 fails { Problem } {
 
 priv fn Parser.expr_from(mut p: Parser, lang: Language, least: u64) -> u64 fails { Problem } {
     p.deeper()?
+    let begun = p.pos
     let left = p.unary(lang)?
     let a = p.tree.exps[left].at.a
     while p.op() is .Some(found) {
@@ -1463,7 +1464,10 @@ priv fn Parser.expr_from(mut p: Parser, lang: Language, least: u64) -> u64 fails
         let not_ = p.take("!")
         p.pos += 1
         let right = p.expr_from(lang, found.1)?
-        left = p.add(.Two { op: found.0, a: left, b: right }, a, p.tree.exps[right].at.b)
+        if found.0 is .In && p.is("..") {
+            right = p.ranged(lang, left, right, begun)?
+            left = right
+        } else { left = p.add(.Two { op: found.0, a: left, b: right }, a, p.tree.exps[right].at.b) }
         if not_ { left = p.add(.Not(left), a, p.tree.exps[right].at.b) }
     }
     // `1..n` is a list of what lies between. In a cell of a table it is asked of what stands above it.
@@ -1488,6 +1492,23 @@ priv fn Parser.expr_from(mut p: Parser, lang: Language, least: u64) -> u64 fails
     }
     p.depth -= 1
     left
+}
+
+/// `n in 1..=5` is `n >= 1 && n <= 5`: no list is made to look for it in, and a database goes by its index. What is looked for is
+/// read once more, as each of the two has its own.
+priv fn Parser.ranged(mut p: Parser, lang: Language, left: u64, from: u64, begun: u64) -> u64 fails { Problem } {
+    p.pos += 1
+    let whole = p.take("=")
+    let to = p.expr_from(lang, 5)?
+    let after = p.pos
+    p.pos = begun
+    let again = p.expr_from(lang, 5)?
+    p.pos = after
+    let a = p.tree.exps[left].at.a
+    let b = p.tree.exps[to].at.b
+    let low = p.add(.Two { op: .Ge, a: left, b: from }, a, b)
+    let high = p.add(.Two { op: if whole { .Le } else { .Lt }, a: again, b: to }, a, b)
+    p.add(.Two { op: .And, a: low, b: high }, a, b)
 }
 
 priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {

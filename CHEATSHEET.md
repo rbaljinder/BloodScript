@@ -361,7 +361,7 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 Blood has those, and a `source` is not called `get`, `post` or `delete`. What a view takes is not called `children`, which is what stands in its block.
 
 **Values.** `text int number bool date time`, `[T]` a list, which no column of a table holds: what has several has a table for them, whose rows point back, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. What is missing is `none`: `update Bike { rider = none }`,
-`where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, `x?.by.name` as far as you like, and it is there after `if x`, which holds for a 0 and an empty text too, `require x`, `check a: x else …` or, in rules, the line `when !x -> …`.
+`where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, `x?.by.name` as far as you like, and it is there after `if x`, as `$x` is in what stands in that block, which holds for a 0 and an empty text too, `require x`, `check a: x else …` or, in rules, the line `when !x -> …`.
 
 | | |
 |---|---|
@@ -380,7 +380,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 |---|---|
 | a column, and what is passed in | where a row is asked for or written, a bare name is a column, and `$name` is what is passed in, a `let`, an `as` or the item of an `each`. That is in every `where`, and after every `=` of an `add` and an `update`: `where kind == $kind if $kind`, `update Cake { left = left - $by }`, `add Line { cake = $w.cake  count = $n  says = "{$n} in all" }`. A name with no `=` is short for its own: `add Order { on  note }` is `on = $on  note = $note`. What is asked of another query has it as well, `from cakes($kind)`. In an `if`, a `require`, a `let`, an `each` or a `do` of a change there is no row, so names go bare: `if free { … }` |
 | the order of a query | `from`, `let` and `where`, `group`, `sort`, then `limit` and `skip`, or `count()`, `sum(x)`, `avg(x)`, `max(x)`, `min(x)`. A `let` is there by its name for the lines after it |
-| one of several | `state in ["new", "paid"]`, `!in`, `id in $ids`, of any list, wherever a condition stands; `contains` is of a text |
+| one of several | `state in ["new", "paid"]`, `!in`, `id in $ids`, of any list, wherever a condition stands, and between two: `stars in 1..=5`, `on in $from..=$to`; `contains` is of a text |
 | no two at the same time | ask first, in the same change: `require clash(room, from, to) == 0`. Of changes that ask how many there are, or which, one is done after another, so that still holds when it writes. What a row itself has to say is asked where it is changed: `update Cake { left = left - 1 } where id == $id && left > 0 else stop` |
 | `change … -> int` | the id of the first row it adds; of another where it says so last: `add Job as job { … }` and then `reply job`, as what comes after `as` is the id of the new row. With an `else stop` in it `-> int?`, or `-> bool` for whether anything was changed |
 | `add … else stop` | stops where there is one already of what is `unique`, by itself, `unique code`, or together, `unique order, cake` |
