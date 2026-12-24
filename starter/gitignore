@@ -1,3 +1,4 @@
 gen/
 .blood/
 *.db*
+.env

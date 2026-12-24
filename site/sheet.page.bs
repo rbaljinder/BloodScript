@@ -17,14 +17,14 @@ component SheetPage(files: [Sheet], values: [Piece], words: [Row], wrong: [Row])
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="index.html" { ScriptName }
-      a href="#files" { "Six files" }
+      a href="#files" { "Nine files" }
       a href="#values" { "Values" }
       a href="#wrong" { "Easily got wrong" }
       a class="other" href="bloodwork.html" { "Bloodwork" }
     }
     div class="short" id="top" {
       h1 { "BloodScript on a page" }
-      p { "A bakery that takes orders, whole, in six files, with nearly every word there is. Our tests build it as it stands here, run it, and order a cake from it." }
+      p { "A bakery that takes orders, whole, in nine files, with nearly every word there is. Our tests build it as it stands here, run it, order a cake from it, and use its screens." }
     }
   }
   main {

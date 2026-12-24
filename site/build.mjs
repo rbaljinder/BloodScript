@@ -254,6 +254,25 @@ try {
     shop.close();
   }
 
+  // The bike shop's screens, whose picture is taken with `site/picture.sh`, and what the store says when a key is missing.
+  const bikes = (name) => read(join(ROOT, 'examples/bikes', name)).split('\n');
+  const cut = (name, sample, start, end) => {
+    const all = bikes(name);
+    const a = all.findIndex((x) => x.trim().startsWith(start));
+    const b = all.findIndex((x, i) => i >= a && (end ? x === end : !all[i + 1]));
+    if (a < 0 || b < a) throw new Error(`${name} has no ${start}`);
+    const indent = all[a].search(/\S/);
+    put(sample, `${a + 1}\n${all.slice(a, b + 1).map((x) => x.slice(indent)).join('\n')}\n`);
+  };
+  put('screen', `1\n${bikes('shop.ui.bs').join('\n')}`);
+  cut('api.ui.bs', 'asked', 'api shop', '}');
+  cut('basket.ui.bs', 'basket', 'button "Order', '        }');
+  put('told', `1\n${read(join(ROOT, 'examples/store/store.config.bs'))}`);
+  const { PAYMENTS_KEY: _, ...bare } = process.env;
+  const untold = spawnSync(join(work, 'store/gen/app'), { cwd: join(work, 'store'), encoding: 'utf8', env: { ...bare, APP_ENV: 'production' } });
+  if (untold.status !== 1 || !untold.stderr.includes('PAYMENTS_KEY')) throw new Error(`the store started without its key: ${untold.stderr}`);
+  put('untold', untold.stderr);
+
   // What `bench/api.mjs` measured last, ours beside Node's.
   const took = JSON.parse(read(join(ROOT, 'bench/result.json')));
   // Rounded up, since it is what they waited at most.
@@ -277,7 +296,7 @@ try {
   // The sheet: its files, the paragraph on values, and its two tables.
   const [, first, last] = read(join(ROOT, 'CHEATSHEET.md')).match(/^([\s\S]*)\*\*Values\.\*\*([\s\S]*)$/);
   const files = [...first.matchAll(/```\n\/\/ (\S+) : (.*)\n([\s\S]*?)```/g)];
-  if (files.length !== 6) throw new Error(`the sheet has ${files.length} files`);
+  if (files.length !== 9) throw new Error(`the sheet has ${files.length} files`);
   put('sheet.files', files.map(([, name, about]) => `${name}\t${about[0].toUpperCase()}${about.slice(1)}`).join('\n'));
   files.forEach(([, , , text], i) => put(`sheet${i}`, text));
   const [values, ...tables] = last.split(/\n\| \| \|\n\|---\|---\|\n/);

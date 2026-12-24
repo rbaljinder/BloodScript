@@ -1,7 +1,9 @@
 /** `.ui.bs`: what is wrong with one is said, every block of RaktUI's is there, and three apps are built and used. */
 import assert from 'node:assert/strict';
-import { execFile, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
@@ -9,11 +11,11 @@ import { ROOT, work } from './fixtures.mjs';
 
 const bs = join(ROOT, '.build/bs');
 
-const said = (body) => {
+const said = (body, top = '') => {
   const at = work('ui');
   writeFileSync(
     join(at, 'x.ui.bs'),
-    `state { n: int = 0  on: bool = false  words: [text] = []  rows: [R] = [] }\ntype R { id: int }\nview Row(title: text) { text title }\napp "A" {\n${body}\n}\n`,
+    `state { n: int = 0  on: bool = false  words: [text] = []  rows: [R] = [] }\ntype R { id: int }\nview Row(title: text) { text title }\n${top}\napp "A" {\n${body}\n}\n`,
   );
   return spawnSync(bs, ['check', join(at, 'x.ui.bs')], { encoding: 'utf8' });
 };
@@ -46,6 +48,38 @@ test('what is wrong is said by what to write', () => {
     assert.equal(status, 1, body);
     assert.ok((stdout + stderr).includes(why), `${body}\n${stdout}${stderr}`);
   }
+});
+
+test('what is wrong with what an API is asked', () => {
+  const api = 'api shop at "/v1" { read find(like: text) -> [R] from get "/rows"  read one(id: int) -> R from get "/rows/{id}"  do buy(id: int) from post "/orders" }';
+  const wrong = [
+    [`${api} load rs = buy(1)`, '', '`buy` changes something'],
+    [`${api} load rs = n`, '', 'what is loaded is what an api answers'],
+    [`${api} load rs = find("a")`, 'loaded rows { }', '`loaded` is about what a `load` asks for, and `rows` is none'],
+    [`${api} load rs = find("a")`, 'loaded rs { } else { text "none" }', '`rs` is a list, which is always there once it is loaded'],
+    [api, 'button "x" { send find("a") }', '`find` is a `read`: it is asked for by a `load`'],
+    [api, 'button "x" { send buy(1) as got { n = 1 } }', '`buy` answers with nothing'],
+    [api, 'button "x" { do buy(1) }', '`send buy('],
+    [api, 'button "x" { send buy("a") }', 'expected int here, and this is text'],
+    [api, 'button "x" { fetch("/x") }', '`api'],
+  ];
+  for (const [top, body, why] of wrong) {
+    const { status, stdout, stderr } = said(body, top);
+    assert.equal(status, 1, `${top} ${body}`);
+    assert.ok((stdout + stderr).includes(why), `${top} ${body}\n${stdout}${stderr}`);
+  }
+});
+
+test('an app is as many files as it likes', () => {
+  const at = work('ui');
+  const put = (name, text) => writeFileSync(join(at, name), text);
+  put('a.ui.bs', 'import "b.ui.bs"\nstate { n: int = 0 }\napp "A" { Count by=2  text "{m}" }\n');
+  put('b.ui.bs', 'import "c.ui.bs"\nstate { m: int = 0 }\nview Count(by: int) { button "+" { m = m + twice(by) } }\n');
+  put('c.ui.bs', 'fn twice(n: int) -> int = n * 2\n');
+  const check = () => spawnSync(bs, ['check', join(at, 'a.ui.bs')], { encoding: 'utf8' });
+  assert.equal(check().status, 0, check().stdout + check().stderr);
+  put('b.ui.bs', 'import "c.ui.bs"\nstate { n: int = 0 }\nview Count(by: int) { button "+" { n = n + twice(by) } }\n');
+  assert.match(check().stdout + check().stderr, /a\.ui\.bs:1:9: .*b\.ui\.bs does not go with this file: `n` is already here/);
 });
 
 test('every block is in the gallery', () => {
@@ -128,6 +162,49 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
     assert.ok(opened.includes('Over the quote') && opened.some((x) => x.startsWith('By £90')));
     assert.ok(booked.includes('Asha is on the board.') && booked.some((x) => x.includes('Kestrel')));
     assert.ok(dark.includes('Dark') && readFileSync(picture).length > 20000);
+  });
+
+  test('an app of several files and the API it asks', async () => {
+    const at = work('bikes');
+    cpSync(join(ROOT, 'examples/bikes'), at, { recursive: true, filter: (from) => !/\/(gen|\.blood|app\.db.*)$/.test(from) });
+    const [says] = await Promise.all([app(join(at, 'shop.ui.bs')), run(bs, ['build', '--dev', '-o', 'gen/app'], { cwd: join(at, 'api') })]);
+    // What stands between them, which knows what was asked, and refuses when it is told to.
+    const asked = [];
+    const free = createServer().listen(0, '127.0.0.1');
+    await once(free, 'listening');
+    const { port } = free.address();
+    free.close();
+    const between = createServer((q, a) => {
+      let body = '';
+      q.on('data', (d) => (body += d)).on('end', async () => {
+        asked.push(`${q.method} ${q.url}${body && ` ${body}`}`);
+        if (body.includes('Nobody')) return a.writeHead(422, { 'content-type': 'application/json' }).end('{"error":"The last Roadster is gone."}');
+        const got = await fetch(`http://127.0.0.1:${port}${q.url}`, { method: q.method, headers: { 'content-type': 'application/json' }, body: body || undefined });
+        a.writeHead(got.status, { 'content-type': 'application/json' }).end(await got.text());
+      });
+    }).listen(0, '127.0.0.1');
+    await once(between, 'listening');
+    const api = spawn('./gen/app', { cwd: join(at, 'api'), env: { ...process.env, PORT: String(port), DATABASE: 'app.db' } });
+    try {
+      await Promise.race([once(api.stderr, 'data'), once(api, 'exit').then(() => assert.fail('the API ended'))]);
+      process.env.SHOP_URL = `http://127.0.0.1:${between.address().port}/v1`;
+      const take = (name) => `press Put in the basket #3,press Your name,type ${name},press Order Roadster,wait 100`;
+      const [found, none, refused] = await Promise.all([says('press Search bikes,type tern,wait 500'), says('press Search bikes,type zz,wait 500'), says(take('Nobody'))]);
+      assert.ok(found.includes('Tern') && !found.includes('Roadster') && none.includes('No such bike'), found.join('\n'));
+      assert.ok(refused.includes('Not ordered') && refused.includes('The last Roadster is gone.') && refused.includes('1 chosen'), refused.join('\n'));
+      asked.length = 0;
+      const bought = await says(take('Amina'));
+      assert.ok(bought.includes('Roadster is yours') && bought.includes('0 chosen') && bought.filter((x) => x === 'None left').length === 2, bought.join('\n'));
+      // What is on the screen is asked for again after a change.
+      assert.deepEqual(asked, ['GET /v1/bikes?like=', 'POST /v1/orders {"id":3,"name":"Amina"}', 'GET /v1/bikes?like=']);
+      process.env.SHOP_URL = 'http://127.0.0.1:1/v1';
+      const down = await says('wait 50');
+      assert.ok(down.includes('shop does not answer.') && down.includes('Try again') && down.includes('Nothing yet.'), down.join('\n'));
+    } finally {
+      delete process.env.SHOP_URL;
+      api.kill();
+      between.close();
+    }
   });
 
   test("the cheat sheet's screens", async () => {

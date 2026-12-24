@@ -1,0 +1,12 @@
+import "shop.model.bs"
+
+api "/v1" for anyone {
+  get  "/bikes"      (like: text?) -> bikes(like ?? "")
+  get  "/bikes/{id}" (id: int)     -> bike(id)
+  post "/orders"     (id: int, name: text) {
+    check name: len(trim(name)) > 0 else "Say whose it is."
+    given wanted = bike(id)
+    check id: do place(id, name) else "The last {wanted.name} is gone."
+    created wanted
+  }
+}

@@ -1,0 +1,28 @@
+// A bike shop: what it has comes from the API in `api/`, and what is ordered goes there.
+import "api.ui.bs"
+import "basket.ui.bs"
+
+state { search: text = "" }
+
+load bikes = find(search)
+
+theme lumen teal
+
+app "Spoke & Co" width=980 height=720 {
+  row {
+    heading "Spoke & Co"
+    space
+    input "Search bikes" search leading=magnifying_glass placeholder="Tern, Otter …" clearable framed
+  }
+  row align=start gap=lg {
+    col grow {
+      loaded bikes lines=6 {
+        grid columns=2 {
+          each b in bikes by b.id { BikeCard bike=b take=do take(b) }
+        }
+        if count(bikes) == 0 { empty_state "No such bike" icon=bicycle }
+      }
+    }
+    col width=340 { Basket }
+  }
+}

@@ -10,12 +10,14 @@ component Piece(name: text, now: text) {
   li { h3 { = name } p { slot } p class="now" { = now } }
 }
 
-component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], table: [Line], why: [Answer], gaps: [Slip], hook: [Line], api: [Line], size: text) {
+component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], table: [Line], why: [Answer], gaps: [Slip], hook: [Line], api: [Line], screen: [Line], asked: [Line], basket: [Line], told: [Line], untold: text, size: text) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { ScriptName }
       a href="#files" { "Languages" }
       a href="#app" { "An API" }
+      a href="#screens" { "Screens" }
+      a href="#told" { "Settings" }
       a href="#decide" { "Decisions" }
       a href="#slips" { "Mistakes" }
       a href="#own" { "Your own" }
@@ -73,6 +75,35 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
         li { b { "A " code { "get" } " changes nothing." } " Have one call a change, and that does not compile either." }
       }
       p class="under" { "The words are Bloodwork’s, a small framework over these languages. " a href="bloodwork.html#payment" { "Follow one payment through this shop" } ", from the call to the bank and the receipt." }
+    }
+
+    section id="screens" class="own" {
+      div class="lead" {
+        h2 { "Its screens, in the same words" }
+        p { "A bike shop’s app, over " a href="https://github.com/rbaljinder/RaktUI" { "RaktUI" } ", whose components are native in Blood. Each of them is a word: " code { "card" } ", " code { "input" } ", " code { "table" } ", " code { "drawer" } ". The same files build a window of its own, and a canvas on a web page. There is no HTML in it." }
+      }
+      img class="shot" src="bikes.png" width=1960 height=1440 alt="The bike shop: a search box, four bikes on cards with their prices and how many are left, and a basket beside them with a name and a button to order"
+      div class="three" {
+        div { h3 { "shop.ui.bs, all of it" } Code lines=screen label="shop.ui.bs" }
+        div {
+          h3 { "What it asks the API" }
+          Code lines=asked label="From api.ui.bs"
+          p { code { "load" } " asks again as one types, and after an order. " code { "loaded" } " draws the wait, and what went wrong, with a button to try again." }
+        }
+      }
+      h3 { "An order, and what is said when there is none left" }
+      Code lines=basket label="From basket.ui.bs"
+      p class="under" { "The other end of it is a Bloodwork app, and " code { "Bike" } " has one shape on both sides of the call." }
+    }
+
+    section id="told" class="slips" {
+      div class="lead" {
+        h2 { "What it is told where it runs" }
+        p { "Addresses, ports, keys. Each has a type, a value for your desk if you like, and others where it runs for real. A " code { "secret" } " is never in the file, nor in an answer, a page or a log." }
+      }
+      Code lines=told label="The shop’s settings, store.config.bs"
+      h3 class="asked" { "Started with one of them missing, it does not start" }
+      div class="shown" tabIndex=0 { = untold }
     }
 
     section id="decide" class="slips" {
@@ -147,14 +178,15 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
     section id="next" class="next" {
       div class="lead" {
         h2 { "Libraries over one engine" }
-        p { "The engine knows none of its languages by name. Pages, models, rules, flows, resources and the web are packages that use only what yours can." }
+        p { "The engine knows none of its languages by name. Pages, models, rules, flows, resources, settings, screens and the web are packages that use only what yours can." }
       }
       ul class="pieces" {
         Piece name="BloodScript" now="Works, and names no language" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
         Piece name="html" now="A package of its own" { "Components with typed props, drawn on the server. React can take the page over in the browser, if you want it to." }
         Piece name="orm" now="Works, as model" { "Tables, typed queries, changes, and a database that is brought to the model when the program starts." }
         Piece name="integration" now="Works, as flow" { "Flows from queues, topics, files and timers. The patterns Camel and Spring Integration are known for, with an outbox under them, and Kafka or SQS when you need them." }
-        Piece name="Bloodwork" now="Works, and bs new starts one" { "A small framework that knows the others: pages, forms, APIs, sign-in, keys, limits, and services of your own that a test can replace. " a href="bloodwork.html" { "Its own page" } }
+        Piece name="Screens" now="Works, as ui" { "Apps drawn by RaktUI: 112 of its components as words, views that nest and remember, and an API behind them." }
+        Piece name="Bloodwork" now="Works, and bs new starts one" { "A small framework that knows the others: pages, forms, APIs, settings, sign-in, keys, limits, and services of your own that a test can replace. " a href="bloodwork.html" { "Its own page" } }
       }
     }
 
@@ -182,6 +214,7 @@ component Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
           h3 { "Runs, with tests" }
           ul {
             li { "Pages, rules, models, flows, resources and the web, and languages of your own" }
+            li { "Screens over RaktUI, as a program on Linux and on a canvas in Chromium" }
             li { "SQLite and Postgres 16, Kafka through librdkafka, SQS against ElasticMQ" }
             li { "Databases that follow the model when it changes, or stop and say why" }
             li { "Forms that come back as they were typed, sign-in, keys for programs, APIs, and who may use what" }

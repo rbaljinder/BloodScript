@@ -102,7 +102,7 @@ pub fn main() -> u8 {
   );
   put(
     'workspace.blood',
-    'Workspace { members: ["engine", "languages/bloodwork", "languages/resource", "languages/html", "languages/integration", "languages/orm", "languages/rules", "languages/ui", "compiler", "runtime/page", "runtime/text", "scale", "mine"] }\n',
+    'Workspace { members: ["engine", "languages/bloodwork", "languages/config", "languages/resource", "languages/html", "languages/integration", "languages/orm", "languages/rules", "languages/ui", "compiler", "runtime/page", "runtime/text", "scale", "mine"] }\n',
   );
   const made = run(dir, process.env.BLOOD ?? 'blood', ['build', 'mine.main', '--dev', '-o', 'bs']);
   assert.equal(made.status, 0, made.stdout + made.stderr);
@@ -183,7 +183,7 @@ pub fn main() -> u8 {
   assert.equal(readFileSync(join(app, 'out/two.txt'), 'utf8'), 'two.scale.bs has width\n');
   assert.equal(readFileSync(join(app, 'out/parcel.txt'), 'utf8'), 'parcel.scale.bs is behind it, with size\n');
   assert.match(bs('scale', 'parcels.rules.bs', 'out').stderr, /nothing in this is written in `scale`/);
-  assert.match(bs().stderr, /bs page FILE\.page\.bs DIR .*\n *bs scale FILE\.scale\.bs DIR +write a scale as a table\n/);
+  assert.match(bs().stderr, /bs page FILE\.page\.bs DIR .*\n *bs config FILE\.config\.bs DIR .*\n *bs scale FILE\.scale\.bs DIR +write a scale as a table\n/);
 
   // It is one more that a template may write, and one more to be meant by a slip.
   file(

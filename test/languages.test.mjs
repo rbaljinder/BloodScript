@@ -330,6 +330,8 @@ const ROUTE = [
   [kept('allow 3 per 1h by id on id  reply matches("x", kept(1).key)'), ''],
   [by('allow 3 per 1h by me.id on id  allow 1 per 1m by id on id else "Later."  reply 1'), ''],
   [from('allow 3 per 1h by id on id  reply 1'), ''],
+  [from('allow 3 per 1h on id  reply 1'), ''],
+  [from('allow 3 per 1h by ip on id  reply 1'), "3:21: where a request comes from is not known here, as in front of most apps it is a proxy's address: `by` what they say, such as an `email` or a `code`, or by nothing, which holds all of them together"],
   [by('allow 3 per 1h by id on it  reply 1'), '6:27: what is asked has no `it`; did you mean id?'],
   [by('allow 3 per 1h by me on id  reply 1'), '6:21: one is known by a text or an int, and this is Order'],
   [by('allow 0 per 1h by id on id  reply 1'), '6:9: how often is a number, from 1'],

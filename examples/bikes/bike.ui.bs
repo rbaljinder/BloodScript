@@ -1,0 +1,16 @@
+// A bike as the API has it, and how one is shown.
+type Bike { id: int  name: text  price: int  left: int  about: text }
+
+fn kroner(n: number) -> text = "{n} kr"
+
+view BikeCard(bike: Bike, take: action) {
+  card bike.name said=bike.about {
+    row {
+      value kroner(bike.price)
+      space
+      if bike.left == 0 { badge "None left" critical } else { badge "{bike.left} left" good }
+    }
+  } foot {
+    button "Put in the basket" primary disabled=(bike.left == 0) { do take }
+  }
+}

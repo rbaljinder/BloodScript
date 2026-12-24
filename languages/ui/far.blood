@@ -1,0 +1,302 @@
+/// What a `.ui.bs` file asks of an API, and what it does with the answers. A window waits for none of it: what is loaded is a
+/// value in the state that is empty until it is there, and what stands after a `send` is done when that is answered.
+namespace bs.raktui
+
+/// An API, and where it is.
+struct Api { name: str, at: str, key: u64 }
+
+/// One thing it is asked: which function here, of which API, how, and the path as a text and a parameter's place, in turns.
+struct Asks { func: u64, api: u64, by: str, parts: Vec<str>, holes: Vec<u64>, gives: bool }
+
+/// What is loaded: the call that asks for it, the condition it is asked under, and its place among `asks`.
+struct Load { name: str, what: u64, when: Option<u64>, ask: u64, empty: str }
+
+const LOADED_MARKS: [str; 2] = ["shape =WaitingShape", "lines u64"]
+
+fn is_plain(c: bs.code.Code, t: u64) -> bool { c.tys[c.base(t)] is .Text | .Int | .Num | .Bool | .Day | .Time }
+
+/// What is there all the while the app runs is found before it begins, and is in the state from then on.
+fn Ui.tells(mut u: Ui) -> Vec<bs.code.Local> {
+    let out: Vec<bs.code.Local> = []
+    for f in u.c.funcs {
+        if !f.bare { continue }
+        let field = "${bs.code.blood_name(f.name)}_is_"
+        u.told.push((field.clone(), f.path[0..f.path.len() - f.name.len() - 1].clone(), u.c.blood_ty(f.result)))
+        out.push(bs.code.Local { name: f.name.clone(), ty: f.result, place: "s.$field" })
+    }
+    out
+}
+
+/// The APIs of the file, and what each is asked, as functions that only a `load` or a `send` calls.
+fn Ui.apis(mut u: Ui, there: Vec<bs.code.Local>) fails { bs.Problem } {
+    for n in u.c.tree.top.clone() {
+        if u.c.word(n) != "api" { continue }
+        let .Name(s) = u.c.slot(n, 0) else { continue }
+        let name = u.c.tree.text(s)
+        u.c.plain_name(name, s.a)?
+        if u.apis.any({ x => x.name == name }) { fail bs.code.wrong(s.a, "there is already an api `$name`") }
+        let at = u.c.exp_slot(n, 1)
+        let from = u.c.tree.exps[at].at.a
+        if !(u.c.tree.exps[at].ex is .Lit) {
+            // One that is told from outside is in the state from the start, and is no other after.
+            let path = u.c.path(at)
+            if bs.code.find(there, path[0..path.find(".") ?? path.len()].clone()).is_none() { fail bs.code.wrong(from, "an api is at one address, written out or a setting of the app: `api $name at \"http://localhost:8080/v1\"`, or `at config.${name}_url`, from a `.config.bs`") }
+            u.c.check(at, there)?
+            if !u.c.is_text(u.c.ty[at]) { fail bs.code.wrong(from, "an address is a `url`, and `$path` is ${u.c.ty_name(u.c.ty[at])}") }
+            u.apis.push(Api { name, at: u.c.value(at, .Kept), key: u.c.exp_slot(n, 2) })
+            if u.c.slot(n, 3) is .Nodes { first, count } { for i in 0..count { u.asked(u.c.tree.ids[first + i])? } }
+            continue
+        }
+        let place = u.c.literal(at)
+        if !place.starts_with("http://") && !place.starts_with("https://") && !place.starts_with("/") { fail bs.code.wrong(from, "an address starts with `http://` or `https://`, or with `/` on the server that a page comes from") }
+        if place.ends_with("/") { place = place[0..place.len() - 1].clone() }
+        u.apis.push(Api { name, at: bs.code.text_literal(place), key: u.c.exp_slot(n, 2) })
+        let .Nodes { first, count } = u.c.slot(n, 3) else { continue }
+        for i in 0..count { u.asked(u.c.tree.ids[first + i])? }
+    }
+}
+
+fn Ui.asked(mut u: Ui, n: u64) fails { bs.Problem } {
+    let .Name(s) = u.c.slot(n, 0) else { return }
+    let reads = u.c.word(n) == "read"
+    let name = u.c.tree.text(s)
+    let params = u.params(n, 1)?
+    let gives = u.c.slot(n, 2) is .Type(_)
+    let result = if u.c.slot(n, 2) is .Type(t) { u.c.type_of(t)? } else { bs.code.BOOL }
+    if !u.c.stays_in(result).is_empty() { fail bs.code.wrong(s.a, "a secret does not come from outside") }
+    let .Name(b) = u.c.slot(n, 3) else { return }
+    let by = u.c.tree.text(b)
+    let ways: Vec<str> = if reads { ["get"] } else { ["post", "put", "patch", "delete"] }
+    if !ways.contains(by) { fail bs.code.wrong(b.a, if reads { "a `read` is `from get`: what changes something is a `do`" } else if by == "get" { "a `do` is not `from get`, which changes nothing: this is a `read`" } else { "one asks by `post`, `put`, `patch` or `delete`, not `$by`" }) }
+    let path = u.c.exp_slot(n, 4)
+    let here = u.c.tree.exps[path].at.a
+    let parts: Vec<str> = [""]
+    let holes: Vec<u64> = []
+    let all: Vec<u64> = [path]
+    if u.c.tree.exps[path].ex is .Say { first, count } { all = [u.c.tree.ids[first + k] for k in 0..count] }
+    for x in all {
+        if u.c.tree.exps[x].ex is .Lit {
+            let k = parts.len() - 1
+            parts[k] = "${parts[k]}${u.c.literal(x)}"
+            continue
+        }
+        let from = u.c.tree.exps[x].at.a
+        if !(u.c.tree.exps[x].ex is .Name) { fail bs.code.wrong(from, "a path holds names, as in \"/orders/{id}\"") }
+        let hole = u.c.tree.text(u.c.tree.exps[x].at)
+        let .Some(i) = params.find_index({ y => y.name == hole }) else { fail bs.code.wrong(from, "`$name` takes no `$hole`${bs.near(hole, [y.name.clone() for y in params])}") }
+        if !u.c.is_text(params[i].ty) && params[i].ty != bs.code.INT && !u.c.dated(params[i].ty) { fail bs.code.wrong(from, "a path has a text or an int in it, and `$hole` is ${u.c.ty_name(params[i].ty)}") }
+        holes.push(i)
+        parts.push("")
+    }
+    if !parts[0].starts_with("/") || parts.any({ x => x.contains("?") }) { fail bs.code.wrong(here, "a path starts with `/` and has no `?`: what the path has no place for goes after one by itself") }
+    if reads { for i in 0..params.len() {
+        if !holes.contains(i) && !is_plain(u.c, params[i].ty) { fail bs.code.wrong(s.a, "`${params[i].name}` goes after a `?`, where there is room for a text, a number or a bool, and it is ${u.c.ty_name(params[i].ty)}") }
+    } }
+    u.c.add_func(s, bs.code.Func { name, params, result, effect: if reads { .Reaches } else { .Changes }, caller: if reads { "a `load`" } else { "a `send`" }, written: true, quiet: !gives })?
+    u.asks.push(Asks { func: u.c.funcs.len() - 1, api: u.apis.len() - 1, by, parts, holes, gives })
+}
+
+/// Which of `asks` a call is of.
+fn Ui.ask_of(u: Ui, e: u64) -> Option<u64> {
+    if !(u.c.tree.exps[e].ex is .Call { .. }) { return .None }
+    let .Some(f) = u.c.func(u.c.tree.text(u.c.tree.exps[e].at)) else { return .None }
+    u.asks.find_index({ x => x.func == f })
+}
+
+/// What is loaded, once all that is remembered is known: each is a value in the state too.
+fn Ui.loaded(mut u: Ui, mut state: Vec<bs.code.Local>, mut cells: Vec<bs.code.Field>) fails { bs.Problem } {
+    for n in u.c.tree.top.clone() {
+        if u.c.word(n) != "load" { continue }
+        let .Name(s) = u.c.slot(n, 0) else { continue }
+        let name = u.c.tree.text(s)
+        u.c.plain_name(name, s.a)?
+        if bs.code.find(state, name).is_some() { fail bs.code.wrong(s.a, "`$name` is already in the `state`") }
+        if u.c.func(name).is_some() { fail bs.code.wrong(s.a, "`$name` is already a function here: what is loaded goes by another name than what asks for it") }
+        let what = u.c.exp_slot(n, 1)
+        let at = u.c.tree.exps[what].at
+        let .Some(k) = u.ask_of(what) else { fail bs.code.wrong(at.a, "what is loaded is what an api answers: `load $name = …(…)`, where that is a `read` of an `api`") }
+        let f = u.asks[k].func
+        if u.c.funcs[f].effect == .Changes { fail bs.code.wrong(at.a, "`${u.c.funcs[f].name}` changes something, and what is loaded is asked for again and again: `send ${u.c.funcs[f].name}(…)` where it is pressed") }
+        let ty = u.c.funcs[f].result
+        if !(u.c.tys[ty] is .List(_)) && !u.c.is_maybe(ty) { ty = u.c.intern(.Maybe(ty)) }
+        let empty = if u.c.tys[ty] is .List(_) { "[]" } else { ".None" }
+        let field = bs.code.blood_name(name)
+        cells.push(bs.code.Field { name: name.clone(), ty, start: empty.clone() })
+        u.more.push(("${field}_at_", "rakt.Remote<bool>", "rakt.Remote<bool> {}"))
+        u.more.push(("${field}_for_", "str", "\"\""))
+        state.push(bs.code.Local { name: name.clone(), ty, place: "s.$field" })
+        u.loads.push(Load { name, what, when: if u.c.slot(n, 2) is .Exp(e) { .Some(e) } else { .None }, ask: k, empty })
+    }
+}
+
+/// The call `e` as something to ask, in `ask_`.
+fn Ui.ask(mut u: Ui, mut out: str, e: u64, k: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let .Call { first, count } = u.c.tree.exps[e].ex else { return }
+    let one = u.asks[k].clone()
+    let api = u.apis[one.api].clone()
+    let f = u.c.funcs[one.func].clone()
+    for i in 0..count { out.push("${pad}let a${i}_: ${u.c.blood_ty(f.params[i].ty)} = ${u.c.give(u.c.tree.ids[first + i], f.params[i].ty, .Kept)}\n") }
+    out.push("${pad}let ask_ = bs.far.Ask { of: \"${api.name}\", base: ${api.at}, by: \"${std.text.ascii_upper_str(one.by.clone())}\"${if u.c.is_maybe(f.result) { ", may_miss: true" } else { "" }} }\n")
+    if api.key > 0 {
+        u.c.check(api.key, scope)?
+        let ty = u.c.ty[api.key]
+        if !u.c.is_text(u.c.base(ty)) && u.c.own(u.c.base(ty)).is_empty() { fail bs.code.wrong(u.c.tree.exps[api.key].at.a, "what lets us in is a text, and this is ${u.c.ty_name(ty)}") }
+        out.push(if u.c.is_maybe(ty) { "${pad}ask_.secret = ${u.c.value(api.key, .Kept)} ?? \"\"\n" } else { "${pad}ask_.secret = ${u.c.value(api.key, .Kept)}\n" })
+    }
+    for i in 0..one.parts.len() {
+        if !one.parts[i].is_empty() { out.push("${pad}ask_.at.push(${bs.code.text_literal(one.parts[i])})\n") }
+        if i < one.holes.len() { out.push("${pad}ask_.place(${said_in(u.c, "a${one.holes[i]}_", f.params[one.holes[i]].ty)})\n") }
+    }
+    for i in 0..f.params.len() {
+        if one.holes.contains(i) { continue }
+        let maybe = u.c.is_maybe(f.params[i].ty)
+        let value = if maybe { "x_" } else { "a${i}_" }
+        let says = if one.by == "get" { "ask_.asks(\"${f.params[i].name}\", ${said_in(u.c, value, u.c.base(f.params[i].ty))})" } else { "ask_.says(\"${f.params[i].name}\", std.json.encode($value))" }
+        out.push("$pad${if maybe { "if a${i}_ is .Some(x_) { $says }" } else { says }}\n")
+    }
+}
+
+/// A value as an address has it.
+fn said_in(c: bs.code.Code, v: str, ty: u64) -> str { if c.dated(ty) { "bs.time.iso($v)" } else { "\"$${$v}\"" } }
+
+/// Checks the call `e`, which is made from outside of what is drawn.
+fn Ui.may_ask(mut u: Ui, e: u64, scope: Vec<bs.code.Local>, does: bool) fails { bs.Problem } {
+    u.c.may = if does { .Changes } else { .Reaches }
+    let was = u.c.doing
+    u.c.doing = does
+    u.c.check(e, scope)?
+    u.c.doing = was
+    u.c.may = .None
+    let .Call { first, count } = u.c.tree.exps[e].ex else { return }
+    // What it is given is worked out here and now, so none of it is asked for as well.
+    for i in 0..count { u.c.check(u.c.tree.ids[first + i], scope)? }
+}
+
+/// Asks for what is loaded, where what it depends on is not as it was.
+fn Ui.loading(mut u: Ui, state: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    let out = "\n/// Asks for what is loaded, where what it is asked by is not as it was.\nfn loads_(mut s: State) {\n"
+    for l in u.loads.clone() {
+        let field = bs.code.blood_name(l.name)
+        let scope = state.clone()
+        let pad = "    "
+        if l.when is .Some(e) {
+            u.c.check(e, scope)?
+            u.c.condition(e)?
+            scope = u.c.known(e, scope)
+            out.push("    if !(${u.c.when(e)}) {\n        s.$field = ${l.empty}\n        s.${field}_for_ = \"\"\n        s.${field}_at_ = rakt.Remote<bool> {}\n    }\n    if ${u.c.when(e)} {\n")
+        } else { out.push("    {\n") }
+        pad = "        "
+        u.may_ask(l.what, scope, false)?
+        u.ask(mut out, l.what, l.ask, scope, pad)?
+        out.push("${pad}ask_.key = \"${l.name}\"\n${pad}if ask_.same() != s.${field}_for_ {\n$pad    ask_.wait_ms = if s.${field}_for_.is_empty() { 0 } else { 250 }\n$pad    s.${field}_for_ = ask_.same()\n$pad    s.${field}_at_.ask()\n$pad    s.asks_.push(move ask_)\n$pad}\n    }\n")
+    }
+    out.push("}\n")
+    out
+}
+
+/// What becomes of an answer: of what was loaded, its value; of what was sent, what stands after it.
+fn Ui.came(u: Ui) -> str {
+    let out = "\n/// Takes what was answered to where it belongs.\nfn came_(mut s: State, mut t_: rakt.Theme, move ask_: bs.far.Ask, move got_: Result<str, str>, mut c: ui.Cmds<Msg>) {\n    match ask_.key {\n"
+    for l in u.loads {
+        let field = bs.code.blood_name(l.name)
+        let f = u.c.funcs[u.asks[l.ask].func]
+        let ty = u.c.blood_ty(f.result)
+        let kept = if u.c.tys[f.result] is .List(_) || u.c.is_maybe(f.result) { "x_" } else { ".Some(move x_)" }
+        out.push("        \"${l.name}\" => match bs.far.read<$ty>(ask_.of, got_) {\n            .Ok(x_) => {\n                s.$field = ${if kept == "x_" { "x_.clone()" } else { ".Some(x_.clone())" }}\n                s.${field}_at_.take(.Ok(true))\n            }\n            .Err(why_) => s.${field}_at_.take(.Err(why_.clone()))\n        }\n")
+    }
+    out.push("        _ => {\n")
+    for i in 0..u.apis.len() {
+        let again = ""
+        for l in u.loads { if u.asks[l.ask].api == i { again.push(" s.${bs.code.blood_name(l.name)}_for_ = \"\"") } }
+        // Whatever of it is on the screen may be another now: after a change, and after one that was refused, which was of something old.
+        if !again.is_empty() { out.push("            if bs.far.heard(ask_, got_) && ask_.of == \"${u.apis[i].name}\" {$again }\n") }
+    }
+    out.push("            let .Some(at_) = s.sent_.find_index({ x => x.0 == ask_.no }) else { return }\n            let .Some(next_) = (try s.sent_.remove(at_)).ok() else { return }\n            s.got_ = move got_\n            on_(mut s, mut t_, next_.1.clone(), mut c)\n        }\n    }\n}\n")
+    out
+}
+
+/// `send buy(bike.id) as order \{ … } failed why \{ … }`.
+fn Ui.send(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let what = u.c.exp_slot(n, 0)
+    let at = u.c.tree.exps[what].at
+    let .Some(k) = u.ask_of(what) else { fail bs.code.wrong(at.a, "what is sent is a `do` of an `api`: `send order(…)`") }
+    let one = u.asks[k].clone()
+    let f = u.c.funcs[one.func].clone()
+    if f.effect != .Changes { fail bs.code.wrong(at.a, "`${f.name}` is a `read`: it is asked for by a `load`, `load found = ${f.name}(…)`, which stands by itself in the file") }
+    u.may_ask(what, scope, true)?
+    let body = ""
+    let ty = u.c.blood_ty(f.result)
+    body.push(if one.gives { "            match bs.far.read<$ty>(\"${u.apis[one.api].name}\", s.got_.clone()) {\n" } else { "            match bs.far.done(s.got_.clone()) {\n" })
+    let after = scope.clone()
+    let took = "_"
+    if u.c.slot(n, 1) is .Name(s) {
+        let name = u.c.tree.text(s)
+        if !one.gives { fail bs.code.wrong(s.a, "`${f.name}` answers with nothing: `send ${f.name}(…) \\{ … }`") }
+        u.free(name, s.a, scope)?
+        took = u.c.local(name)
+        after.push(bs.code.Local { name, ty: f.result, place: took.clone() })
+    }
+    body.push("                .Ok($took) => {\n")
+    if u.c.slot(n, 2) is .Nodes { first, count } { u.steps(mut body, first, count, after, "                    ")? }
+    body.push("                }\n")
+    if u.c.slot(n, 4) is .Nodes { first, count } {
+        let .Name(s) = u.c.slot(n, 3) else { return }
+        let name = u.c.tree.text(s)
+        u.free(name, s.a, scope)?
+        let why = u.c.local(name)
+        let inner = scope.clone()
+        inner.push(bs.code.Local { name, ty: bs.code.TEXT, place: why.clone() })
+        body.push("                .Err($why) => {\n")
+        u.steps(mut body, first, count, inner, "                    ")?
+        body.push("                }\n")
+    } else {
+        // What nobody says anything of is still said: a press that did nothing looks like one that worked.
+        u.toasts = true
+        body.push("                .Err(why_) => { let _ = s.toasts_.show(rakt.Toast { kind: .Error, title: why_.clone() }) }\n")
+    }
+    body.push("            }\n")
+    let msg = u.message_but(body, scope, if took == "_" { [] } else { [took.clone()] })
+    out.push("$pad{\n")
+    u.ask(mut out, what, k, scope, "$pad    ")?
+    out.push("$pad    s.count_ += 1\n$pad    ask_.no = s.count_\n$pad    s.sent_.push((ask_.no, $msg))\n$pad    s.asks_.push(move ask_)\n$pad}\n")
+}
+
+/// The message of what is done later. `own` are the names that come with the answer, and not from here.
+fn Ui.message_but(mut u: Ui, body: str, scope: Vec<bs.code.Local>, own: Vec<str>) -> str {
+    let _ = own
+    u.message(body, scope, [], true)
+}
+
+/// `loaded bikes lines=4 \{ … }`: placeholders, what came, or what went wrong with a button to ask again.
+fn Ui.shows(mut u: Ui, mut out: str, n: u64, key: str, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let what = u.c.exp_slot(n, 0)
+    let at = u.c.tree.exps[what].at
+    let name = u.c.tree.text(at)
+    let known: Vec<str> = [l.name.clone() for l in u.loads]
+    let .Some(l) = u.loads.find({ l => l.name == name }) else { fail bs.code.wrong(at.a, "`loaded` is about what a `load` asks for, and `$name` is none${bs.near(name, known)}") }
+    let field = bs.code.blood_name(l.name)
+    let got = u.taken("loaded", u.marks(n, 1), [{
+        let (path, kind) = halves(x, ' ')
+        Room { path, kind }
+    } for x in LOADED_MARKS], scope)?
+    u.c.check(what, scope)?
+    let inner = scope.clone()
+    let again = u.message("            s.${field}_for_ = \"\"\n", scope, [])
+    out.push("${pad}rakt.remote(mut v, t_, $key, s.${field}_at_, $again, { v, _ =>\n")
+    let maybe = u.c.is_maybe(u.c.ty[what])
+    if maybe {
+        inner = u.c.known(what, scope)
+        out.push("$pad    if ${u.c.when(what)} {\n")
+    }
+    let deep = if maybe { "$pad        " } else { "$pad    " }
+    if u.c.slot(n, 2) is .Nodes { first, count } { u.draw_all(mut out, first, count, inner, deep, false)? }
+    if maybe { out.push("$pad    }") }
+    if u.c.slot(n, 3) is .Nodes { first, count } {
+        if !maybe { fail bs.code.wrong(at.a, "`$name` is a list, which is always there once it is loaded: what is said of an empty one stands after the `else` of its `each`") }
+        out.push(" else {\n")
+        u.draw_all(mut out, first, count, scope, deep, false)?
+        out.push("$pad    }")
+    }
+    if maybe { out.push("\n") }
+    out.push("$pad}, ${said_of(got, "shape") ?? ".Lines"}, ${said_of(got, "lines") ?? "3"})\n")
+}

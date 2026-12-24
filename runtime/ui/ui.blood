@@ -228,9 +228,9 @@ pub fn wear(mut t: rakt.Theme, x: ThemeSpec) {
 // ── The window ──────────────────────────────────────────────────────────────
 
 /// What may be said to the program: where the looks are, and a picture to take in place of opening a window.
-struct Asked { assets: str = "assets", picture: str = "", size: Option<(f32, f32)> = .None, moves: Vec<str> = [], say: bool = false }
+pub struct Asked { pub assets: str = "assets", pub picture: str = "", pub size: Option<(f32, f32)> = .None, pub moves: Vec<str> = [], pub say: bool = false }
 
-fn asked() -> Asked needs { std.sys.Env } {
+pub fn asked() -> Asked needs { std.sys.Env } {
     let a = Asked {}
     let args = std.os.args()
     for i in 0..args.len() {
@@ -257,26 +257,33 @@ fn asked() -> Asked needs { std.sys.Env } {
 pub fn run<S: rakt.App<Msg>, Msg: std.Clone>(title: str, wide: f64, high: f64, wears: ThemeSpec, move app: S, ready: |mut S, mut rakt.Theme| -> ()) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let a = asked()
     let (width, height) = (wide.to_f32(), high.to_f32())
+    let .Some(t) = dressed(a, wears) else { return 1u8 }
+    ready(mut app, mut t)
+    if a.picture.is_empty() && !a.say { return rakt.run(title, width, height, move t, move app) }
+    without_window(title, width, height, a, move t, move app) { _, _ => [] }
+}
+
+/// The look an app begins in, or none, which is said.
+pub fn dressed(a: Asked, wears: ThemeSpec) -> Option<rakt.Theme> needs { std.sys.Fs, std.sys.Stdio } {
     try {
         let t = rakt.Theme.load(a.assets, wears.look, wears.palette, if wears.dark { .Dark } else { .Light })?
         t.density = wears.density
-        ready(mut app, mut t)
-        if a.picture.is_empty() && !a.say { return rakt.run(title, width, height, move t, move app) }
-        let (w, h) = a.size ?? (width, height)
-        without_window(title, w, h, a, move t, move app)
+        .Some(move t)
     } catch {
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("there is no look `${wears.look}` with the palette `${wears.palette}` in ${a.assets}: say where RaktUI's assets are with --assets DIR")
-            1u8
+            .None
         }
         std.Malformed { .. } => {
             std.sys.Stdio.eprintln("a table in ${a.assets} is not text")
-            1u8
+            .None
         }
     }
 }
 
-fn without_window<S: rakt.App<Msg>, Msg: std.Clone>(title: str, w: f32, h: f32, a: Asked, move t: rakt.Theme, move app: S) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+/// `between` is run whenever all is still, with the time there, and says what has come of it: the answers to what an app asked.
+pub fn without_window<S: rakt.App<Msg>, Msg: std.Clone>(title: str, wide: f32, high: f32, a: Asked, move t: rakt.Theme, move app: S, between: |mut rakt.Dressed<S>, u64| -> Vec<Msg>) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+    let (w, h) = a.size ?? (wide, high)
     // The same picture every time: signs of work stand still.
     t.motion = .Still
     let o: rakt.Opened<S, Msg> = rakt.Opened.new(title, w, h, move t, move app, ui.SurfaceMode.Headless {})
@@ -287,12 +294,16 @@ fn without_window<S: rakt.App<Msg>, Msg: std.Clone>(title: str, w: f32, h: f32, 
     let kind = rakt.settle(mut o.scene, mut o.sh, mut o.app)
     let now: u64 = 1
     o.scene.input(mut o.app, .Tick { now_ns: now })
+    // What is asked for first, and what that asks for in its turn.
+    for _ in 0..2 { for msg in between(mut o.app, now) { ui.dispatch(mut o.scene, mut o.app, msg.clone()) } }
+    kind = rakt.settle(mut o.scene, mut o.sh, mut o.app)
     for step in a.moves {
         if step.starts_with("wait ") {
             // The clock is only told on: nobody waits.
             for _ in 0..(step[5..step.len()].parse_u64() ?? 0) / 50 {
                 now += 50000000
                 o.scene.input(mut o.app, .Tick { now_ns: now })
+                for msg in between(mut o.app, now) { ui.dispatch(mut o.scene, mut o.app, msg.clone()) }
                 kind = rakt.settle(mut o.scene, mut o.sh, mut o.app)
             }
             continue
@@ -307,6 +318,7 @@ fn without_window<S: rakt.App<Msg>, Msg: std.Clone>(title: str, w: f32, h: f32, 
         }
         for ev in does {
             o.scene.input(mut o.app, ev)
+            for msg in between(mut o.app, now) { ui.dispatch(mut o.scene, mut o.app, msg.clone()) }
             o.app.theme.change() ?? ()
             let _ = o.app.theme.follow(o.scene)
             o.scene.invalidate()

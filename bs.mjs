@@ -39,6 +39,7 @@ function findClang() {
 const SOURCES = [
   'engine',
   'languages/bloodwork',
+  'languages/config',
   'languages/resource',
   'languages/html',
   'languages/integration',

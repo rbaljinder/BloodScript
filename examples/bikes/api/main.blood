@@ -1,0 +1,31 @@
+/// Serves the shop's API until it is stopped. Where, and what it keeps things in, is in `api.config.bs`.
+namespace bikes
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        try {
+            let config = api.config.load()?
+            provide { sql.sqlite.Open(config.database, sql.sqlite.OpenOptions { trusted: true, readers: 4 }) } {
+                shop.model.prepare()?
+                if shop.model.bikes("")?.is_empty() {
+                    shop.model.stock("Otter 20", 420, 6, "For somebody of six or so.")?
+                    shop.model.stock("Tern", 900, 2, "Folds in ten seconds.")?
+                    shop.model.stock("Roadster", 1200, 1, "Upright, with a basket.")?
+                    shop.model.stock("Cargo Mule", 3900, 0, "Two children, or a sofa.")?
+                }
+                api.route.run(config.port.to_u16(), std.tasks.Tasks.width())?
+            }
+            0
+        } catch {
+            bs.outside.Unset { say } => gone(say),
+            bs.data.Unfit { say } => gone(say),
+            bs.route.Failed { say, .. } => gone(say),
+            e => gone(bs.route.why(e).say),
+        }
+    }
+}
+
+fn gone(say: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(say)
+    1
+}

@@ -1,0 +1,6 @@
+// What the app is told where it runs, each in a variable of its name: `PORT=9000`. At a desk they may stand in a file, `.env`.
+// A `secret` has no value here, and the app does not start until it is told one.
+config {
+  port: int = 8080
+  database: text = "app.db"
+}

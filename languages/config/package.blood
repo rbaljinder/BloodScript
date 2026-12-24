@@ -1,0 +1,7 @@
+/// The config language, over what the engine offers to anyone's.
+Package {
+    name: "bloodscript-config"
+    src: "."
+    deps: [Dep { name: "bloodscript-engine" }]
+    caps: []
+}

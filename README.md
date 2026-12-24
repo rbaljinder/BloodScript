@@ -397,8 +397,9 @@ Data under one name, wherever it is kept: in the app's own database, with somebo
 
 ```
 import "shop.model.bs"
+import "store.config.bs"
 
-source bank at "https://payments.example/v1" key "PAYMENTS_KEY"
+source bank at config.payments_url key config.payments_key
 
 type Payment { order: int  cents: int  settled: bool }
 
@@ -484,19 +485,63 @@ route. A route written out for the same address stands in place of the one serve
 - **`keep`** has all of the app's copies share an answer. A 404 is not kept, and a change at the same source forgets all that is kept of it.
 - **Whoever is away** is asked again as the flow's `retry` says. What they refuse, any 4xx but 408, 425 and 429, is given up at once, to `failed`.
 
-`key` is a name and never the key. `main` provides them from the environment, and an app that lacks one does not start; a test provides
-others with `bs.http.With([("PAYMENTS_KEY", "…")])`. Another database is opened around the app's own, and given its name:
+Where a source is and what lets the app in there are [told from outside](#told-from-outside): a key is a `secret`, and never written in a file. An
+address may be written out. Another database is opened around the app's own, and given its name:
 
 ```
-let keys = bs.http.from_env(["PAYMENTS_KEY"])?
 provide { sql.sqlite.Open("old.db", …) } {
-  provide { bs.base.As("old"), bs.http.With(keys) } {
+  provide { bs.base.As("old") } {
     provide { sql.pg.Pooled(pool) } { api.route.run(port, cores)? }
   }
 }
 ```
 
-A third is `bs.base.Also("ledger")` in the same way. A key goes as `Authorization: Bearer …`, or in a header of theirs: `key "RATES_KEY" as "X-Api-Key"`.
+A third is `bs.base.Also("ledger")` in the same way. A key goes as `Authorization: Bearer …`, or in a header of theirs: `key config.rates_key as "X-Api-Key"`.
+
+## Told from outside
+
+What is another on your desk than where the app runs, an address, a port, a key, stands in a `.config.bs`. This is
+[`examples/store/store.config.bs`](examples/store/store.config.bs):
+
+```
+config {
+  port: int = 8080
+  database: text = "app.db"
+
+  payments_url: url = "http://localhost:9000/v1"
+  payments_key: secret
+
+  // Who runs it, made the first time it does.
+  lead: text?
+  password: secret?
+}
+
+for production { payments_url = "https://payments.example/v1" }
+```
+
+A file that imports it has all of it as one value, `config`, with a type for each: `at config.payments_url`, `if config.env == "production"`,
+`to files config.letters`. In Blood it is `store.config.config()`, over a service that `main` provides:
+
+```
+let config = store.config.load()?
+provide { store.config.With(config.clone()), sql.sqlite.Open(config.database, …) } { api.route.run(config.port.to_u16(), cores)? }
+```
+
+- **Each is also a variable** of its own name, `PAYMENTS_KEY`, which goes before what the file has. `APP_ENV=production` says where the app runs, and it is `dev`
+  when nobody says. There, and only there, a file `.env` with `NAME=value` on its lines is read as well.
+- **An app that lacks anything does not start**, and says all of it at once: what is not set, and what cannot be read as what it is.
+  ```
+  this cannot start as `production`:
+    PORT is `x`, and `port` is an int
+    PAYMENTS_KEY is not set: `payments_key` is a secret, and has no value in store.config.bs
+  ```
+- **A `secret` is never in the file**: `bs check` refuses one that has a value there. Nor does it leave the app, in an answer, a page, a message or a log. What
+  a variable had in it is told when it cannot be read, but never a secret's. An address with a password in it, as a database's often has, is a `secret` too.
+- **What is on your desk stays there.** A `url` that is `http://localhost` when nobody says otherwise is refused anywhere but in `dev`, unless the file says it for that place.
+- **The types** are `text`, `url`, `int`, `number`, `bool`, `secret`, one of a few texts, `"quiet" | "loud"`, and a list of texts, `[text]`, told with commas. One that may be missing
+  is `url?`.
+- **`bs config store.config.bs .`** writes `.env.example`, with a line for each.
+- **A test** says what it needs: `provide { store.config.With(store.config.of([("PAYMENTS_KEY", "k")])?) }`.
 
 ## Bloodwork
 
@@ -533,7 +578,7 @@ api "/v1" for me {
 
 `page "/old" "Old" for anyone { go "/new" }` shows nothing, and only sends whoever comes on. In braces go `check`, `allow`, `let`, `given`, `if`, `choose`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `go` or
 `missing`; one that might end without an answer is an error, and so is a `get` or a `page` that changes something. `given found = order(id)`
-is not found when there is no such order, and a `reply` of something that is missing is a 404. Checks that stand together are all tried, and
+is not found when there is no such order, and a `reply` of something that is missing is a 404. A `given` holds what is always there as well, `given total = count(orders)`. Checks that stand together are all tried, and
 all that is wrong is told at once; one that goes by what another found, `check code: bill.open` after `check bill: bill else …`, waits for it.
 
 `bs language route` prints all of it, with what each word is written as, which `bs expand` shows for a file of yours. For words of your own, save
@@ -851,7 +896,38 @@ node ui.mjs today.ui.bs --say --do "press New task,type Milk,key enter,wait 500"
 
 The last one uses the app by the names of what is on it, and says what is there afterwards, in the words a screen reader is told: `test/ui.test.mjs` tests the examples that way, with no browser and no window.
 
-What is not there yet: an app of several `.ui.bs` files, asking a server, copying to the clipboard, and RaktUI's trees, calendars, split views and command palette. All here was run on Linux and in Chromium only.
+**An app is as many files as it likes.** One that imports another has all of it, what it remembers, does and draws, as if it stood there itself:
+`import "basket.ui.bs"`.
+
+**It asks an API**, as [`examples/bikes`](examples/bikes) does, whose other end is a Bloodwork app in `examples/bikes/api`:
+
+```
+api shop at config.shop_url {
+  read find(like: text) -> [Bike]         from get "/bikes"
+  read bike(id: int) -> Bike?             from get "/bikes/{id}"
+  do   order(id: int, name: text) -> Bike from post "/orders"
+}
+
+load bikes = find(search)
+
+app "Spoke & Co" {
+  input "Search bikes" search
+  loaded bikes lines=6 { each b in bikes by b.id { BikeCard bike=b take=do take(b) } }
+  …
+  button "Order" disabled=sending {
+    send order(b.id, name) as bought { toast "{bought.name} is yours" good } failed why { toast "Not ordered" error said=why }
+  }
+}
+```
+
+- **`load`** is a value in the state, and is asked for again whenever what it is asked by is another: here, as one types. `load bike = bike(id) where opened` waits until that holds.
+- **`loaded`** draws placeholders until it is there, and when it is refused says why, with a button to ask again. What stands after its `else` is for one thing that there is none of.
+- **`send`** changes something, and `sending` is true until there is an answer. What the API said when it refused is in `why`; with no `failed` it is told in a toast.
+  Whatever was loaded from there is asked for again, after a refusal too, which was of something old.
+- **On a page** a worker does the asking. An address such as `/v1` is on the server that the page came from: `for web { shop_url = "/v1" }`, and `node ui.mjs shop.ui.bs --canvas --env web`. A page is told no
+  more once it is made, so it is not made while a setting has no value there, and a secret never has.
+
+What is not there yet: copying to the clipboard, and RaktUI's trees, calendars, split views and command palette. All here was run on Linux and in Chromium only.
 
 ## Days and times
 
@@ -976,7 +1052,7 @@ instead input, textbox: "a field is its name and its type: `email: text \"Your e
 `and`, `null`, `string`, `for` and the like are answered so in every language. A word that stands once in a file says what to do when a second
 seems wanted: `once signin: "one table of people signs everybody in"`.
 
-**What they are written as.** `write WORD as page`, `model`, `rules`, `flow` or `web`, in the order they need each other, or
+**What they are written as.** `write WORD as page`, `model`, `rules`, `flow`, `resource`, `config` or `ui`, in the order they need each other, or
 `write WORD as blood`, which is for what none of them says. Inside:
 
 | | |

@@ -15,6 +15,9 @@ pub struct Dsl {
     /// What a source says in short, written out in the same language now that what it imports is known: the whole source as it
     /// then is, or nothing when there is none of that in it. It is read and typed as if it had been written so.
     unfold: Option<fn(bs.code.Code) -> std.Result<Option<Written>, Problem>> = .None
+    /// Whether a file of it that imports another of it is read with that one as a part of it: an app of several files, each of
+    /// which has some of what is remembered, some of what is done and some of what is drawn.
+    joins: bool = false
     /// What is wrong with the files of an app together, once each is right by itself: whatever one says of another without
     /// importing it, each with its file and its place there.
     whole: Option<fn(Vec<bs.code.Brought>) -> Vec<(str, Problem)>> = .None

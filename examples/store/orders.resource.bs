@@ -1,7 +1,8 @@
 // An order is ours, and what was paid for it is whoever's who takes the money. Nobody who asks for one can tell.
 import "shop.model.bs"
+import "store.config.bs"
 
-source bank at "https://payments.example/v1" key "PAYMENTS_KEY"
+source bank at config.payments_url key config.payments_key
 
 type Payment { order: int  cents: int  settled: bool }
 

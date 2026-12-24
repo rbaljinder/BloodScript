@@ -1,0 +1,5 @@
+// What the API is told where it runs: `PORT=9000 ./gen/app`.
+config {
+  port: int = 8080
+  database: text = "app.db"
+}
