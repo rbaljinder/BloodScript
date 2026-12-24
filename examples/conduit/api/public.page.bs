@@ -26,10 +26,12 @@ view Read(article: Full, blocks: [Block], minutes: int) {
   }
 }
 view Part(b: Block) {
-  if b.kind == "heading" { h2 { = b.text } }
-  else if b.kind == "quote" { blockquote { = b.text } }
-  else if b.kind == "code" { pre { code { = b.text } } }
-  else if b.kind == "item" { p { "• {b.text}" } }
-  else { p { = b.text } }
+  when b.kind {
+    "heading" -> h2 { = b.text }
+    "quote" -> blockquote { = b.text }
+    "code" -> pre { code { = b.text } }
+    "item" -> p { "• {b.text}" }
+    "text" -> p { = b.text }
+  }
 }
 view Written(author: text, on: date) { p { small { "{author}, {format(on, "D MMMM YYYY")}" } } }

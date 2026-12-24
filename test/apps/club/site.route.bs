@@ -6,33 +6,33 @@ import "play.rules.bs"
 import "after.flow.bs"
 import "site.page.bs"
 
-page "/" "The table" (season: int?) for anyone {
+page "/" "The table" (season: int?) public {
   let all = seasons()
   let shown = season ?? first(all)?.id ?? 0
 } -> Tables seasons=all rows=standings(shown, none)
 
-page "/players/{id: int}" "{it.name}" (season: int?) for anyone require it = person(id) {
+page "/players/{id: int}" "{it.name}" (season: int?) public require it = person(id) {
   let all = seasons()
   let shown = season ?? first(all)?.id ?? 0
 } -> Player name=it.name rating=it.rating seasons=all games=games_of(id, shown)
 
-form "/welcome" "Become a member" (email: text, name: text, born: date?, password: text) for anyone -> Welcome {
+form "/welcome" "Become a member" (email: text, name: text, born: date?, password: text) public -> Welcome {
   check email: contains(email, "@") && !by_email(email) else "That address will not do, or somebody has it."
   check password: len(password) > 7 else "At least eight characters."
-  signin do join_club(email, name, born, how_many() == 0, hash(password))
+  login do join_club(email, name, born, how_many() == 0, hash(password))
   redirect "/mine"
 }
 
-page "/mine" "My games" for me -> Mine me=me games=mine(me.id) seasons=seasons()
+page "/mine" "My games" auth -> Mine me=me games=mine(me.id) seasons=seasons()
 
-form "/seasons/{id: int}/join" "Join" (pool: Pool) for me require it = season(id) -> Join it=it {
+form "/seasons/{id: int}/join" "Join" (pool: Pool) auth require it = season(id) -> Join it=it {
   check pool: it.state == "open" else "{it.name} is {it.state}: nobody can join it now."
   check pool: may_play(me.rating, pool)
   check pool: do enter(id, me.id, pool) else "You are in {it.name} already."
   redirect "/mine"
 }
 
-form "/games/{code}/board" "Keep a board" (on: date, from_hour: int, board: int, hours: int) for me
+form "/games/{code}/board" "Keep a board" (on: date, from_hour: int, board: int, hours: int) auth
   require it = fixture(code) require plays(it, me.id) -> Keep it=it boards=config.boards {
   check on: it.state != "played" else "That game was played."
   check on: on >= today() else "That day is over."
@@ -43,7 +43,7 @@ form "/games/{code}/board" "Keep a board" (on: date, from_hour: int, board: int,
   redirect "/mine"
 }
 
-form "/games/{code}" "How it went" (result: Result?, moves: int?, say: text?) for me
+form "/games/{code}" "How it went" (result: Result?, moves: int?, say: text?) auth
   require it = fixture(code) require plays(it, me.id) -> Report it=it remarks=remarks(it.id) {
   if result {
     check result: do finish(it.id, result, moves) else "Somebody has said how it went already."
@@ -53,6 +53,6 @@ form "/games/{code}" "How it went" (result: Result?, moves: int?, say: text?) fo
   redirect "/games/{code}"
 }
 
-page "/year" "A year" (of: int?) for me.runs {
+page "/year" "A year" (of: int?) allow me.runs {
   let y = of ?? year(today())
 } -> Year y=y rows=months(y) winners=winners(y)

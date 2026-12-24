@@ -443,7 +443,10 @@ fn Files.mistakes(mut f: Files, all: Vec<Dsl>, one: Source, first: Problem, lost
     if hunt.all().is_empty() { return Wrong { say: "" } }
     let said: Vec<Problem> = []
     let imports: Vec<str> = []
+    // With a file that is not there, what no file has may well be in that one.
+    let astray = hunt.all().any({ p => p.say.starts_with("there is no ") && p.say.contains(".bs") && !p.say.starts_with("there is no `") })
     for p in hunt.all() {
+        if astray && p.say.contains(" here or in a file this one imports") { continue }
         let m = f.missed(one, p)
         // Whatever else is of a file that is to be imported is there with it.
         let from: str = if m.say != p.say { m.say[m.say.find(HAS_IT) ?? 0..m.say.len()].clone() } else { "" }
@@ -471,7 +474,7 @@ fn asked_of(said: str) -> str {
 const HAS_IT: str = " has it: `import \""
 
 /// What is not here may be in another file of the app, which is then what there is to say: `there is no type \`Spot\`` and
-/// `nothing says … here: \`signin …` are of what a file is to import.
+/// `nothing says … here: \`auth …` are of what a file is to import.
 fn Files.missed(f: Files, one: Source, p: Problem) -> Problem needs { std.sys.Fs } {
     let (word, name) = if p.say.starts_with("there is no ") {
         let parts: Vec<str> = p.say.split("`")

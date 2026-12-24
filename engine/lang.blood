@@ -116,7 +116,15 @@ pub struct Tree {
     from: Vec<From> = []
     /// And where each file it has was imported there, as places after its own end.
     imported: Vec<u64> = []
+    whens: Vec<When> = []
 }
+
+/// `when kind { "a", "b" -> x  else -> y }`, which is as many `a ? b : c` as it has cases, one in another, and `pick` the first.
+/// `of` is what it is about, if anything, and `said` are the plain values its cases have. With `all` it has no `else`, so they
+/// have to be all there are: `last` is then what the last one asks, which nothing else holds. One that does something, and is no
+/// value, is as many `if`s, and `pick` what the first asks. That may be about what has any number of cases, and do nothing for some:
+/// where it has all there are, `Tree.whole` has its last one be the `else` of the one before.
+pub struct When { pick: u64, at: Span, of: Option<u64>, said: Vec<u64>, all: bool, value: bool, last: Option<u64> }
 
 /// `Cells` are what stands between the marks of a row, `| < 100 | "IN", "FR" | …`, each a test of something that has a name
 /// nowhere: it is a `Name` that takes no room, where the cell starts.
@@ -170,10 +178,14 @@ priv fn text_end(src: str, at: u64) -> u64 fails { Problem } {
 
 priv fn hole_end(src: str, at: u64) -> u64 fails { Problem } {
     let i = at + 1
+    // A `when` in a hole has braces of its own.
+    let open: u64 = 0
     while i < src.len() {
         let c = src.byte(i)
-        if c == '}' { return i + 1 }
+        if c == '}' && open == 0 { return i + 1 }
         if c == '\n' { break }
+        if c == '{' { open += 1 }
+        if c == '}' { open -= 1 }
         if c == '"' { i = text_end(src, i)? } else { i += 1 }
     }
     fail Problem { at, say: "this { has no closing }; write \\{ for a plain brace" }
@@ -470,7 +482,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
             rule.parts[o] = .Open(after)
             i += 1
         } else if t.kind == .Text {
-            rule.parts.push(.Literal(word[1..word.len() - 1].clone()))
+            rule.parts.push(.Literal(unescape(word[1..word.len() - 1].clone())))
             i += 1
         } else if t.kind == .Word && said[i + 1] == ":" {
             let kind: SlotKind = .Name
@@ -530,7 +542,7 @@ priv const DEEPEST: u64 = 200
 /// `valued` is where the last expression ended.
 /// `held` is where a value starts that a block of its statement follows: `each k in Kind { … }` makes no `Kind`. `blocked` says
 /// that of the last value of one in a run, whose line goes on after it.
-priv struct Parser { toks: Vec<Tok>, pos: u64 = 0, depth: u64 = 0, celling: bool = false, valued: u64 = 0, held: Option<u64> = .None, blocked: bool = false, tree: Tree }
+priv struct Parser { toks: Vec<Tok>, pos: u64 = 0, depth: u64 = 0, celling: bool = false, whening: bool = false, valued: u64 = 0, held: Option<u64> = .None, blocked: bool = false, tree: Tree }
 
 pub fn Language.parse(lang: Language, src: str) -> Tree fails { Problem } {
     let p = Parser { toks: lex(src, 0, src.len())?, tree: Tree { src: src.clone() } }
@@ -563,6 +575,7 @@ pub fn Language.elsewhere(lang: Language, word: str) -> str {
         "function" | "def" | "func" | "fun" => "write `fn`: `fn twice(n: int) -> int = n * 2`",
         "class" | "struct" | "interface" => "write `type`: `type Size { width: int }`",
         "enum" => "a few texts with a name are a `type`: `type Role = \"owner\" | \"guest\"`",
+        "switch" | "match" | "case" | "when" => "for each of several cases it is `when kind { \"a\", \"b\" -> …  else -> … }`, and where something holds `if a { … } else { … }`",
         "elif" | "elsif" | "elseif" => if !lang.has_word("when") { "write `else if`" } else { "write `when` again, and `else` last" },
         "otherwise" | "default" => "write `else`, the last of them",
         "for" | "foreach" | "loop" if lang.has_word("each") => "write `each one in all { … }`",
@@ -650,6 +663,7 @@ priv fn Parser.off(p: Parser, lang: Language, say: str) -> Problem {
         if last.kind == .Word && (word == "not" || word == "NOT" || word == "return" || word == "await") { return Problem { at: last.at.a, say: "there is no `$word` here: ${lang.elsewhere(word)}" } }
         if p.is("(") && last.kind == .Word && p.pos > 1 && p.tree.text(p.toks[p.pos - 2].at) == "." {
             if " has includes any some ".contains(" $word ") { return Problem { at: last.at.a, say: "a function stands before what it is given: whether something is in a text or a list is `contains(whole, part)`" } }
+            if " copy with apply ".contains(" $word ") { return Problem { at: last.at.a, say: "the same with something changed is `it.apply { n = 1 }`" } }
             return Problem { at: last.at.a, say: "a function stands before what it is given: `$word(…)`" }
         }
         if t.kind == .Word && p.said() == "in" && !(p.toks[p.pos + 1].kind is .Long | .Int) { return Problem { at, say: if p.toks[p.pos + 1].kind == .Text && p.toks[p.pos - 1].kind == .Int { "nothing here goes by the clock of a place: days and times are in UTC" } else { "whether something is in a list is `contains(list, it)`" } } }
@@ -708,6 +722,11 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
     let t = p.peek()
     let word = t.at
     let found: Option<u64> = .None
+    if lang.rule(group, "when").is_none() && lang.rule(group, "if") is .Some(r) && p.is_when() {
+        let made = p.when_does(lang, r, group)?
+        p.depth -= 1
+        return made
+    }
     if group != lang.start && p.begins(lang, group) {
         fail Problem { at: t.at.a, say: "a `}` is missing before this: ${p.open()} is not closed" }
     }
@@ -988,8 +1007,216 @@ priv fn Parser.celled(p: Parser) -> bool {
     false
 }
 
-/// One cell, as a test: `_`, `!`, `< 100`, `1000..5000`, or one of several values.
-priv fn Parser.cell(mut p: Parser, lang: Language) -> u64 fails { Problem } {
+/// What a cell is about: what stands above it in a table, which has no name there, or what is asked by a `when`.
+priv fn Parser.about(mut p: Parser, of: Option<u64>, at: Span) -> u64 {
+    let .Some(e) = of else { return p.add(.Name, at.a, at.a) }
+    let x = p.tree.exps[e]
+    let ex = match x.ex {
+        .Field { of: a, name } => Ex.Field { of: p.about(.Some(a), at), name },
+        .Reach { of: a, name } => Ex.Reach { of: p.about(.Some(a), at), name },
+        _ => x.ex,
+    }
+    p.add(ex, x.at.a, x.at.b)
+}
+
+/// Whether a `when` that is a value starts here, and not something that goes by that name.
+priv fn Parser.is_when(p: Parser) -> bool {
+    if p.peek().kind != .Word || p.said() != "when" { return false }
+    let i = p.pos + 1
+    if p.toks[i].kind == .Word {
+        i += 1
+        while p.toks[i].kind == .Mark && " . ?. ".contains(" ${p.tree.text(p.toks[i].at)} ") && p.toks[i + 1].kind == .Word { i += 2 }
+        // Of what is worked out in its place it is told that it wants a name.
+        if p.toks[i].kind == .Mark && " ( [ + - * / % ".contains(" ${p.tree.text(p.toks[i].at)} ") { return true }
+    } else if p.before_block() { return false }
+    p.tree.text(p.toks[i].at) == "{" && !p.tree.src[p.peek().at.a..p.toks[i].at.a].contains("\n")
+}
+
+/// Whether the next case of a `when` starts at this mark, as `< 100 -> …` does on a line of its own.
+priv fn Parser.next_case(p: Parser) -> bool {
+    if !p.whening || p.pos == 0 || !p.tree.src[p.toks[p.pos - 1].at.b..p.peek().at.a].contains("\n") { return false }
+    let open: u64 = 0
+    for i in p.pos + 1..p.toks.len() {
+        if p.toks[i].kind == .End || p.tree.src[p.toks[i - 1].at.b..p.toks[i].at.a].contains("\n") { return false }
+        if p.toks[i].kind != .Mark { continue }
+        let said = p.tree.text(p.toks[i].at)
+        if said == "->" && open == 0 { return true }
+        if " ( [ { ".contains(" $said ") { open += 1 }
+        if " ) ] } ".contains(" $said ") {
+            if open == 0 { return false }
+            open -= 1
+        }
+    }
+    false
+}
+
+/// `when kind { "follow" -> …  else -> … }`, or `when { a > 3 -> …  else -> … }`: what each case asks, and what it comes to,
+/// which is a value or, where `to` is a group of words, what is done.
+priv fn Parser.cases(mut p: Parser, lang: Language, to: str) -> Cases fails { Problem } {
+    p.deeper()?
+    let start = p.peek().at
+    p.pos += 1
+    let of: Option<u64> = .None
+    if !p.is("{") {
+        let e = p.unary(lang)?
+        let x = p.tree.exps[e].ex
+        if !(x is .Name || x is .Field { .. } || x is .Reach { .. }) { fail Problem { at: p.tree.exps[e].at.a, say: "a `when` is about what has a name: say `let size = …`, and ask about `size`" } }
+        of = .Some(e)
+    }
+    let open = p.peek().at
+    p.want(lang, "{")?
+    let whening = std.mem.replace(mut p.whening, true)
+    let held = std.mem.replace(mut p.held, Option<u64>.None)
+    let tests: Vec<u64> = []
+    let gives: Vec<Value> = []
+    let said: Vec<u64> = []
+    let rest: Option<Value> = .None
+    while !p.is("}") {
+        let at = p.peek().at
+        if p.peek().kind == .End { fail Problem { at: start.a, say: "this `when` is never closed: a `}` ends it" } }
+        if rest.is_some() { fail Problem { at: at.a, say: "`else` is the last of a `when`, as nothing after it is asked" } }
+        if p.is("_") || p.is("default") || p.is("otherwise") { fail Problem { at: at.a, say: "whatever is left is `else -> …`" } }
+        if p.peek().kind == .Word && " in is case when ".contains(" ${p.said()} ") && p.toks[p.pos + 1].kind != .Mark { fail Problem { at: at.a, say: "a case is only what it is for: `\"paid\", \"sent\" -> …`, `100..500 -> …`, `< 100 -> …` or `none -> …`" } }
+        let last = p.take("else")
+        let asks = if last { 0 } else if of.is_some() { p.cell(lang, of, mut said)? } else { p.expr(lang)? }
+        if !p.is("->") {
+            if p.is("=>") || p.is(":") || p.is("then") || p.is("=") || p.is("{") { fail Problem { at: p.peek().at.a, say: if last { "write `else -> …`" } else { "what a case comes to stands after `->`: `${p.tree.src[at.a..p.toks[p.pos - 1].at.b]} -> …`" } } }
+            fail p.off(lang, "expected `->` and what this case comes to, and ${p.found()}")
+        }
+        p.pos += 1
+        let gives_ = if to.is_empty() { Value.Exp(p.expr(lang)?) } else if p.is("{") { p.slot(lang, .Nodes(to.clone()), false, 0)? } else {
+            p.pos -= 1
+            p.chain(lang, .Nodes(to.clone()))?
+        }
+        if last { rest = .Some(gives_) } else {
+            tests.push(asks)
+            gives.push(gives_)
+        }
+        let _ = p.take(",")
+    }
+    let b = p.peek().at.b
+    p.want(lang, "}")?
+    p.whening = whening
+    p.held = held
+    if tests.is_empty() { fail Problem { at: start.a, say: "a `when` has a case or more, `\"paid\" -> …`, and what it is otherwise, `else -> …`" } }
+    p.depth -= 1
+    Cases { at: start, end: b, of, said, tests, gives, rest }
+}
+
+priv struct Cases { at: Span, end: u64, of: Option<u64>, said: Vec<u64>, tests: Vec<u64>, gives: Vec<Value>, rest: Option<Value> }
+
+priv fn Parser.when_of(mut p: Parser, lang: Language) -> u64 fails { Problem } {
+    let c = p.cases(lang, "")?
+    let count = c.tests.len()
+    let all = c.rest.is_none()
+    if all && (c.of.is_none() || count == 1) { fail Problem { at: c.at.a, say: "a `when` says what it is otherwise: end it with `else -> …`" } }
+    // The last case of all there are is what is left when none of the others is it.
+    let asked = if all { count - 1 } else { count }
+    let .Exp(out) = c.rest ?? c.gives[asked] else { fail Problem { at: c.at.a, say: "a `when` has cases" } }
+    for i in 0..asked {
+        if c.gives[asked - 1 - i] is .Exp(yes) { out = p.add(.Pick { when: c.tests[asked - 1 - i], yes, no: out }, c.at.a, c.end) }
+    }
+    p.tree.whens.push(When { pick: out, at: c.at, of: c.of, said: c.said, all, value: true, last: if all { .Some(c.tests[count - 1]) } else { .None } })
+    out
+}
+
+/// The same where something is done: an `if` whose `else` is another, as the language has them, which is rule `r`.
+priv fn Parser.when_does(mut p: Parser, lang: Language, r: u64, group: str) -> u64 fails { Problem } {
+    let c = p.cases(lang, group)?
+    let other = c.rest ?? Value.Missing
+    let pick: u64 = 0
+    let made: u64 = 0
+    for i in 0..c.tests.len() {
+        let k = c.tests.len() - 1 - i
+        // `none -> a  else -> b` is `if x { b } else { a }`, so that `x` is there for `b`.
+        let missing: Option<u64> = if !(other is .Missing) && p.tree.exps[c.tests[k]].ex is .Two { op, a, b } && op == .Eq && p.tree.exps[b].ex is .Name && p.tree.text(p.tree.exps[b].at) == "none" { .Some(a) } else { .None }
+        if k == 0 { pick = missing ?? c.tests[0] }
+        let first = p.tree.slots.len()
+        for s in (if missing is .Some(x) { [Value.Exp(x), other, c.gives[k]] } else { [Value.Exp(c.tests[k]), c.gives[k], other] }) { p.tree.slots.push(s) }
+        made = p.tree.nodes.len()
+        p.tree.nodes.push(Node { word: c.at, rule: r, first, end: c.end })
+        other = .Nodes { first: p.tree.ids.len(), count: 1 }
+        p.tree.ids.push(made)
+    }
+    p.tree.whens.push(When { pick, at: c.at, of: c.of, said: c.said, all: c.rest.is_none() && c.of.is_some(), value: false, last: .Some(c.tests[c.tests.len() - 1]) })
+    made
+}
+
+/// What had been the last of such a `when` is the `else` of the one before, once it is known that nothing is left out.
+pub fn Tree.whole(mut t: Tree, last: u64) {
+    // A word that has nothing after it starts where the next has its own, so of those that start there it is the last one read.
+    let found: Option<u64> = .None
+    for i in 0..t.nodes.len() { if t.nodes[i].first < t.slots.len() && t.slots[t.nodes[i].first] is .Exp(e) && e == last { found = .Some(i) } }
+    let .Some(n) = found else { return }
+    let (does, count) = (t.slots[t.nodes[n].first + 1], t.slots.len())
+    for i in 0..count {
+        if t.slots[i] is .Nodes { first, count } && count == 1 && t.ids[first] == n {
+            t.slots[i] = does
+            return
+        }
+    }
+}
+
+/// `{ id  note = said  ...it }` after a type, or after `it.apply`, which is of the type of `it`. What all the rest is taken from
+/// has a name that takes no room.
+priv fn Parser.made_of(mut p: Parser, lang: Language, at: Span, of: Option<u64>) -> u64 fails { Problem } {
+    p.want(lang, "{")?
+    let mine: Vec<Attr> = if of is .Some(e) { [Attr { name: Span { a: at.a, b: at.a }, value: e }] } else { [] }
+    let whening = std.mem.replace(mut p.whening, false)
+    while !p.is("}") {
+        let here = p.peek().at.a
+        if p.take("...") {
+            if !mine.is_empty() { fail Problem { at: here, say: "`...` stands first, and what is different after it: `Line { ...it  kept = true }`" } }
+            mine.push(Attr { name: Span { a: here, b: here }, value: p.unary(lang)? })
+            let _ = p.take(",")
+            continue
+        }
+        let name = p.name()?
+        // `Order { id  note = said }`: a name alone is what goes by that name here.
+        let alone = p.is(",") || p.is("}") || p.peek().kind == .Word
+        if !alone { p.want(lang, "=")? }
+        mine.push(Attr { name, value: if alone { p.add(.Name, name.a, name.b) } else { p.expr(lang)? } })
+        let _ = p.take(",")
+    }
+    p.pos += 1
+    p.whening = whening
+    let first = p.tree.attrs.len()
+    for a in mine { p.tree.attrs.push(a) }
+    p.add(.Make { first, count: mine.len() }, at.a, at.b)
+}
+
+/// How that is written where a file is written again: `when_ kind { "a" "b" } (…)` is what follows, told of one that has those,
+/// and `last_ kind (…)` what its last one asks.
+priv fn Parser.told_when(mut p: Parser, lang: Language) -> u64 fails { Problem } {
+    let at = p.peek().at
+    p.pos += 1
+    if p.tree.text(at) == "last_" {
+        let of = p.unary(lang)?
+        let last = p.unary(lang)?
+        // The nearest before it that is about the same and has none yet.
+        let i = p.tree.whens.len()
+        while i > 0 {
+            i -= 1
+            let had = p.tree.whens[i].of
+            if !p.tree.whens[i].value && p.tree.whens[i].last.is_none() && had is .Some(x) && p.tree.exps[x].at.b - p.tree.exps[x].at.a == p.tree.exps[of].at.b - p.tree.exps[of].at.a && p.tree.text(p.tree.exps[x].at) == p.tree.text(p.tree.exps[of].at) {
+                p.tree.whens[i].last = .Some(last)
+                break
+            }
+        }
+        return last
+    }
+    let of = p.unary(lang)?
+    p.want(lang, "{")?
+    let said: Vec<u64> = []
+    while !p.is("}") { said.push(p.unary(lang)?) }
+    p.pos += 1
+    let pick = p.unary(lang)?
+    p.tree.whens.push(When { pick, at, of: .Some(of), said, all: true, value: false, last: .None })
+    pick
+}
+
+/// One cell, as a test: `_`, `!`, `< 100`, `1000..5000`, or one of several values. `said` gets the values it has by themselves.
+priv fn Parser.cell(mut p: Parser, lang: Language, of: Option<u64>, mut said: Vec<u64>) -> u64 fails { Problem } {
     let at = p.peek().at
     if p.is("|") || p.is("||") { fail Problem { at: at.a, say: "a cell for anything is `_`" } }
     let past = p.tree.text(p.toks[p.pos + 1].at) == "|"
@@ -998,7 +1225,7 @@ priv fn Parser.cell(mut p: Parser, lang: Language) -> u64 fails { Problem } {
         p.pos += 1
         return p.add(.Yes, at.a, at.b)
     }
-    let it = p.add(.Name, at.a, at.a)
+    let it = p.about(of, at)
     if p.is("!") && past {
         p.pos += 1
         return p.add(.Not(it), at.a, at.b)
@@ -1019,11 +1246,15 @@ priv fn Parser.cell(mut p: Parser, lang: Language) -> u64 fails { Problem } {
             let to = p.expr(lang)?
             let b = p.tree.exps[to].at.b
             let low = p.add(.Two { op: .Ge, a: it, b: from }, at.a, b)
-            let high = p.add(.Two { op: if whole { .Le } else { .Lt }, a: it, b: to }, at.a, b)
+            let high = p.add(.Two { op: if whole { .Le } else { .Lt }, a: p.about(of, at), b: to }, at.a, b)
             p.add(.Two { op: .And, a: low, b: high }, at.a, b)
-        } else { p.add(.Two { op: .Eq, a: it, b: from }, at.a, p.tree.exps[from].at.b) }
+        } else {
+            said.push(from)
+            p.add(.Two { op: .Eq, a: it, b: from }, at.a, p.tree.exps[from].at.b)
+        }
         out = .Some(if out is .Some(x) { p.add(.Two { op: .Or, a: x, b: one }, at.a, p.tree.exps[one].at.b) } else { one })
         if !p.take(",") { break }
+        it = p.about(of, at)
     }
     out ?? it
 }
@@ -1113,8 +1344,9 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
         }
         .Cells => {
             let mine: Vec<u64> = []
+            let plain: Vec<u64> = []
             while mine.is_empty() || p.beside() && p.celled() {
-                mine.push(p.cell(lang)?)
+                mine.push(p.cell(lang, .None, mut plain)?)
                 p.want(lang, "|")?
             }
             let first = p.tree.ids.len()
@@ -1217,7 +1449,7 @@ priv fn Parser.expr_from(mut p: Parser, lang: Language, least: u64) -> u64 fails
     let left = p.unary(lang)?
     let a = p.tree.exps[left].at.a
     while p.op() is .Some(found) {
-        if found.1 <= least { break }
+        if found.1 <= least || p.next_case() { break }
         p.pos += 1
         let right = p.expr_from(lang, found.1)?
         left = p.add(.Two { op: found.0, a: left, b: right }, a, p.tree.exps[right].at.b)
@@ -1267,7 +1499,12 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
         return p.add(.Do(of), t.at.a, p.tree.exps[of].at.b)
     }
     let left: u64 = 0
+    if t.kind == .Word && " match switch case ".contains(" ${p.said()} ") && p.toks[p.pos + 1].kind == .Word && p.tree.src.byte(p.toks[p.pos + 1].at.a - 1) == ' ' { fail Problem { at: t.at.a, say: "a value for each of several cases is `when kind { \"a\", \"b\" -> …  else -> … }`" } }
+    if t.kind == .Word && (p.said() == "when_" || p.said() == "last_") { return p.told_when(lang)? }
+    let when_ = p.is_when()
+    if when_ { left = p.when_of(lang)? }
     match t.kind {
+        _ if when_ => {}
         .Int => {
             p.pos += 1
             left = p.add(.Int, t.at.a, t.at.b)
@@ -1322,20 +1559,7 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
                 for x in args { p.tree.ids.push(x) }
                 left = p.add(.Call { first, count: args.len() }, t.at.a, t.at.b)
             } else if p.is("{") && word.byte(0) >= 'A' && word.byte(0) <= 'Z' && !p.before_block() {
-                p.pos += 1
-                let mine: Vec<Attr> = []
-                while !p.is("}") {
-                    let name = p.name()?
-                    // `Order { id  note = said }`: a name alone is what goes by that name here.
-                    let alone = p.is(",") || p.is("}") || p.peek().kind == .Word
-                    if !alone { p.want(lang, "=")? }
-                    mine.push(Attr { name, value: if alone { p.add(.Name, name.a, name.b) } else { p.expr(lang)? } })
-                    let _ = p.take(",")
-                }
-                p.want(lang, "}")?
-                let first = p.tree.attrs.len()
-                for a in mine { p.tree.attrs.push(a) }
-                left = p.add(.Make { first, count: mine.len() }, t.at.a, t.at.b)
+                left = p.made_of(lang, t.at, .None)?
             } else {
                 left = p.add(.Name, t.at.a, t.at.b)
             }
@@ -1371,6 +1595,10 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
         let may = p.take("?.")
         if !may { let _ = p.take(".") }
         let name = p.name()?
+        if !may && p.is("{") && p.tree.text(name) == "apply" {
+            left = p.made_of(lang, name, .Some(left))?
+            continue
+        }
         left = p.add(if may { .Reach { of: left, name } } else { .Field { of: left, name } }, p.tree.exps[left].at.a, name.b)
     }
     // Only where it touches: in a list of values another may stand beside this one.

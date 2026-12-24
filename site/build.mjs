@@ -80,10 +80,17 @@ try {
     ['orders', 'site.page.bs', 'order.customer.name }', 'order.customer.nmae }', 'Misspell a field, two tables away, in a page'],
     ['workshop', 'shop.model.bs', 'state != "declined"', 'state != "refused"', 'Ask for a state that no job can be in'],
     ['desk', 'form.lang.bs', 'h2 { = $title }', 'h22 { = $title }', 'Get a word wrong in a language of your own'],
+    [
+      'workshop',
+      'site.page.bs',
+      '      "declined", "done" -> small { "Nothing is left to do here." }\n',
+      '',
+      'Forget what is shown once a repair is done',
+    ],
   ];
   const REFUSED = [
-    ['store', 'api.route.bs', 'api "/v1" for me {', 'api "/v1" {', 'Forget to say who may use it'],
-    ['store', 'api.route.bs', 'for me.staff -> waiting()', 'for me.staff -> do ship(1)', 'Change something when all they did was look'],
+    ['store', 'api.route.bs', 'api "/v1" auth {', 'api "/v1" {', 'Forget to say who may use it'],
+    ['store', 'api.route.bs', 'allow me.staff -> waiting()', 'allow me.staff -> do ship(1)', 'Change something when all they did was look'],
     [
       'store',
       'api.route.bs',
@@ -163,7 +170,7 @@ try {
     ['  get  "/products/{sku}"', 'Data for other programs, or a 404'],
     ['  serve orders', 'Everything an order has, in one line: a list, one of them, and its payment'],
     ['  post "/deliveries"', 'A whole body of JSON, checked by its type'],
-    ['signin ', 'A session, and the page that asks for it'],
+    ['auth ', 'A session, and the page that asks for it'],
     ['keys ', 'Keys for programs, which act as whoever made them'],
     ['files ', 'Files as they are'],
   ];
@@ -304,7 +311,7 @@ try {
 
   // Conduit. Its picture, `public/conduit.png`, is of its own `--picture` too.
   const conduit = (name, sample, start, end) => {
-    const all = read(join(ROOT, 'examples/conduit/api', name)).split('\n');
+    const all = read(join(ROOT, 'examples/conduit', name)).split('\n');
     const a = all.findIndex((x) => x.trim().startsWith(start));
     const b = all.findIndex((x, i) => i > a && x === end);
     if (a < 0 || b < a) throw new Error(`${name} has no ${start}`);
@@ -317,7 +324,7 @@ try {
         .join('\n')}\n`,
     );
   };
-  conduit('people.route.bs', 'login', 'post "/users/login"', '  }');
+  conduit('api/people.route.bs', 'login', 'post "/users/login"', '  }');
   // What all of it has in common, and the calls about one article, each without what is done in it.
   const shared = read(join(ROOT, 'examples/conduit/api/who.route.bs'))
     .split('\n')
@@ -325,10 +332,18 @@ try {
   const about = read(join(ROOT, 'examples/conduit/api/articles.route.bs')).split('\n');
   const one = about.findIndex((x) => x.startsWith('api "/articles/{slug}"'));
   if (!shared || one < 0) throw new Error('conduit has no calls about one article');
-  const heads = about.slice(one, about.indexOf('}', one) + 1).filter((x) => !/^ {4}|^ {2}\}|^$/.test(x));
-  put('nested', `1\n${[shared, '', ...heads.map((x) => (/^ .*\{$/.test(x) ? `${x} … }` : x))].join('\n')}\n`);
-  conduit('articles.model.bs', 'published', 'query published(', '}');
-  conduit('articles.model.bs', 'listed', 'query articles(', '}');
+  const heads = [];
+  for (let i = one; i <= about.indexOf('}', one); i += 1) {
+    const [indent, word] = /^( *)(\S*)/.exec(about[i]).slice(1);
+    if (!about[i]) continue;
+    const long = /^(get|post|put|patch|delete)$/.test(word) && about[i].endsWith('{');
+    heads.push(long ? `${about[i]} … }` : about[i]);
+    if (long) i = about.indexOf(`${indent}}`, i);
+  }
+  put('nested', `1\n${[shared, '', ...heads].join('\n')}\n`);
+  conduit('screens/people.ui.bs', 'cases', 'fn said_of(', '}');
+  conduit('api/articles.model.bs', 'published', 'query published(', '}');
+  conduit('api/articles.model.bs', 'listed', 'query articles(', '}');
 
   // What `bench/api.mjs` measured last, ours beside Node's.
   const took = JSON.parse(read(join(ROOT, 'bench/result.json')));

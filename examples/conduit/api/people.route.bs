@@ -14,7 +14,7 @@ type Seen { profile: Profile }
 fn user(p: Person, token: text) -> Signed = Signed { user = User { email = p.email  token  username = p.username  bio = p.bio  image = p.image } }
 
 api "" extends ours {
-  post "/users" (username: text = "", email: text = "", password: text = "") in user for anyone {
+  post "/users" (username: text = "", email: text = "", password: text = "") in user public {
     limit 20 per 1h by email
     check username: username != "" else "can't be blank"
     check username: !by_name(username) else "has already been taken" status 409
@@ -25,11 +25,11 @@ api "" extends ours {
     check password: len(password) > 7 else "is too short (minimum is 8 characters)"
     let id = do join(username, email, hash(password))
     require it = person(id)
-    signin id as token
+    login id as token
     created user(it, token)
   }
 
-  post "/users/login" (email: text = "", password: text = "") in user for anyone {
+  post "/users/login" (email: text = "", password: text = "") in user public {
     limit 20 per 10m by email
     check email: email != "" else "can't be blank"
     check email: address(email) else "is invalid"
@@ -37,7 +37,7 @@ api "" extends ours {
     let it = by_email(email)
     check credentials: matches(password, it?.secret) else "invalid" status 401
     require it
-    signin it.id as token
+    login it.id as token
     reply user(it, token)
   }
 
@@ -60,7 +60,7 @@ api "" extends ours {
     reply user(now, token() ?? "")
   }
 
-  get    "/profiles/{username}" for anyone require profile = profile(username, me?.id) -> Seen { profile }
+  get    "/profiles/{username}" public require profile = profile(username, me?.id) -> Seen { profile }
   post   "/profiles/{username}/follow" require profile = profile(username, me.id) require who = by_name(username) {
     if do follow(me.id, who.id) { to topic "followed" with Followed { who = me.id  whom = who.id } }
     reply Seen { profile = profile(username, me.id) ?? profile }

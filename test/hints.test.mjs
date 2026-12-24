@@ -25,7 +25,7 @@ const said = (kind, source) => {
 const BOOK = 'table Book { title: text, price: int, sold: bool, note: text? }\n';
 const asked = (steps) => `${BOOK}query q(cost: int) -> [Book] { ${steps} }`;
 const done = (acts) => `${BOOK}change q(cost: int) -> bool { ${acts} }`;
-const rule = (line) => `rules r(n: int, b: bool) -> int {\n  ${line}\n  else 1\n}`;
+const rule = (line) => `rules r(n: int, b: bool) -> int {\n  ${line}\n  else -> 1\n}`;
 const drawn = (nodes) => `view A(xs: [text], b: bool) { ${nodes} }`;
 
 const FN = 'write `fn`: `fn twice(n: int) -> int = n * 2`';
@@ -33,28 +33,28 @@ const EQUALS = '`=` gives a name its value: two are compared with `==`';
 const SAME = 'two are the same with `==`, and are not with `!=`';
 const COMMENT = 'a comment starts with `//`';
 const MISSING = 'what is missing is `none`, and `!x` asks whether `x` is';
-const WHEN = 'write `when total > 100 then 5`, and `else` last';
+const WHEN = 'write `when total > 100 -> 5`, and `else -> 0` last';
 const no = (word, instead) => `there is no \`${word}\` here: ${instead}`;
 
 const CASES = [
   // Both, either, not, and the same.
   ['model', asked('where price > cost and sold'), '2:51', no('and', 'write `&&`')],
-  ['rules', rule('when n > 1 and b then 2'), '2:14', no('and', 'write `&&`')],
+  ['rules', rule('when n > 1 and b -> 2'), '2:14', no('and', 'write `&&`')],
   ['page', drawn('if b and b { p }'), '1:36', no('and', 'write `&&`')],
   ['flow', 'flow a from queue "x" as n: int -> require n > 1 and n < 3 -> log "x"', '1:50', no('and', 'write `&&`')],
-  ['rules', rule('when n > 1 & b then 2'), '2:14', 'both of two hold with `&&`'],
+  ['rules', rule('when n > 1 & b -> 2'), '2:14', 'both of two hold with `&&`'],
   ['model', asked('where price > cost OR sold'), '2:51', no('OR', 'write `||`')],
   ['model', asked('where not sold'), '2:38', no('not', 'write `!x`')],
-  ['rules', rule('when not (b) then 2'), '2:8', no('not', 'write `!x`')],
-  ['rules', rule('when not(b) then 2'), '2:8', 'there is no function `not`: write `!x`'],
+  ['rules', rule('when not (b) -> 2'), '2:8', no('not', 'write `!x`')],
+  ['rules', rule('when not(b) -> 2'), '2:8', 'there is no function `not`: write `!x`'],
   ['model', asked('where price = cost'), '2:44', EQUALS],
-  ['rules', rule('when n = 1 then 2'), '2:10', EQUALS],
+  ['rules', rule('when n = 1 -> 2'), '2:10', EQUALS],
   ['page', drawn('if b = true { p }'), '1:36', EQUALS],
   ['flow', 'flow a from queue "x" as n: int -> require n = 1 -> log "x"', '1:46', EQUALS],
   ['model', asked('where price === cost'), '2:44', SAME],
-  ['rules', rule('when n !== 1 then 2'), '2:10', SAME],
+  ['rules', rule('when n !== 1 -> 2'), '2:10', SAME],
   ['model', asked('where price <> cost'), '2:44', 'two are not the same with `!=`'],
-  ['rules', rule('when b is true then 2'), '2:10', no('is', 'write `==`, or `!x` to ask whether `x` is missing')],
+  ['rules', rule('when b is true -> 2'), '2:10', no('is', 'write `==`, or `!x` to ask whether `x` is missing')],
   // What is not there.
   ['model', asked('where note == null'), '2:46', no('null', MISSING)],
   ['rules', 'fn r(n: int) -> int? = nil', '1:24', no('nil', MISSING)],
@@ -85,7 +85,7 @@ const CASES = [
   ['model', 'table A { x: money }', '1:14', /^there is no type `money`: there are text, int, number, bool/],
   // Other words for what there is.
   ['rules', rule('if n > 1 then 2'), '2:3', no('if', WHEN)],
-  ['rules', rule('when n > 1 then 2\n  elif n > 0 then 3'), '3:3', no('elif', 'write `when` again, and `else` last')],
+  ['rules', rule('when n > 1 -> 2\n  elif n > 0 -> 3'), '3:3', no('elif', 'write `when` again, and `else` last')],
   ['page', drawn('if b { p } elif b { p }'), '1:42', 'there is no element `elif`: write `else if`'],
   ['page', drawn('for x in xs { p }'), '1:31', 'there is no element `for`: write `each one in all { … }`'],
   ['rules', 'fn r(n: int) -> int = return n', '1:23', /^there is no `return` here: nothing is returned by a word/],
@@ -100,9 +100,9 @@ const CASES = [
   ['rules', 'rules r(n: int) -> int {\n  | - | 2\n}', '2:5', 'a cell for anything is `_`'],
   ['rules', 'rules r(n: int) -> int {\n  | | 2\n}', '2:5', 'a cell for anything is `_`'],
   ['rules', 'rules r(c: text) -> int {\n  | "IN" or "FR" | 2\n  | _ | 3\n}', '2:5', /^one of several is written `"IN", "FR"`/],
-  ['rules', 'rules r(n: int) -> int {\n  | > 1 | 2\n  else 3\n}', '3:3', 'for all the rest a table has a row too: `| _ | …`'],
+  ['rules', 'rules r(n: int) -> int {\n  | > 1 | 2\n  else -> 3\n}', '3:3', 'for all the rest a table has a row too: `| _ | …`'],
   ['rules', 'decision r(n: int) -> int {\n}', '1:1', /^there is no `decision` here: a decision table is `rules` with rows in it/],
-  ['rules', rule('when n > 1 | b then 2'), '2:14', 'either of two holds with `||`'],
+  ['rules', rule('when n > 1 | b -> 2'), '2:14', 'either of two holds with `||`'],
   ['page', 'view A() { <b>"x"</b> }', '1:12', 'an element is its name and a block: `li { = plan.name }`'],
   [
     'page',
@@ -133,13 +133,13 @@ const CASES = [
   ],
   [
     'rules',
-    'rules r(n: int) -> int {\n  when n > 5 then 1\n  when n <= 5 then 3\n  else 7\n}',
+    'rules r(n: int) -> int {\n  when n > 5 -> 1\n  when n <= 5 -> 3\n  else -> 7\n}',
     '4:3',
     'this is never reached: one of the rules above it holds for everything',
   ],
   [
     'rules',
-    'rules r(n: int) -> int {\n  when n > 5 then 1\n  when n < 5 then 3\n}',
+    'rules r(n: int) -> int {\n  when n > 5 -> 1\n  when n < 5 -> 3\n}',
     '1:7',
     '`r` has no answer when `n` is 5: end it with `else`',
   ],
@@ -192,13 +192,13 @@ const CASES = [
   ['page', 'view A(s: "new" | "old") { if contains(["gone"], s) { p { "x" } } }', '1:42', '"gone" is none of "new" | "old"'],
   [
     'rules',
-    'rules r(n: int, m: int) -> int {\n  when n > m then 1\n  when m < n then 2\n  else 3\n}',
+    'rules r(n: int, m: int) -> int {\n  when n > m -> 1\n  when m < n -> 2\n  else -> 3\n}',
     '3:8',
     'this rule is never reached: whatever it holds for, one above it has answered',
   ],
   [
     'rules',
-    'rules r(n: int, m: int) -> int {\n  when n > m then 1\n  when m > n then 2\n}',
+    'rules r(n: int, m: int) -> int {\n  when n > m -> 1\n  when m > n -> 2\n}',
     '1:7',
     '`r` may have no answer: end it with `else`',
   ],
@@ -254,7 +254,12 @@ const CASES = [
     '`minutes(from, to)` is how long it is from one time to another, and how long is a number of them: `at + n * 1m`',
   ],
   ['rules', 'fn r(n: int) -> text = n * 1m', '1:24', 'how long is added to a day or a time: `at + minutes * 1m`'],
-  ['route', 'post "/a" (n: int) { allow 3 per 1h by n on n  redirect "/" }', '1:22', no('allow', 'write `limit 10 per 15m by email`')],
+  [
+    'route',
+    'post "/a" (n: int) { throttle 3 per 1h by n on n  redirect "/" }',
+    '1:22',
+    no('throttle', 'write `limit 10 per 15m by email`'),
+  ],
   ['route', 'serve "public" at "/a"', '1:1', no('serve', 'write `files "public" at "/assets"`')],
   [
     'rules',
@@ -326,7 +331,7 @@ const CASES = [
   ],
   ['page', 'component { p }', '1:1', 'there is no `component` here: write `view Card(title: text) { … }`'],
   ['page', 'view { p }', '1:6', 'expected a name here, and there is `{`: it goes `view name [(…)] {…}`'],
-  ['rules', rule('when n > 1 -> 2'), '2:14', 'expected `then` here, and there is `->`: it goes `when test then answer [because why]`'],
+  ['rules', rule('when n > 1 then 2'), '2:14', 'expected `->` here, and there is `then`: it goes `when test -> answer [because why]`'],
   ['rules', 'fn r(n: int) -> int { n }', '1:21', 'expected `=` here, and there is `{`: it goes `fn name(…) -> result = value`'],
   // Whose a name is that is taken.
   ['rules', 'fn a() -> int = 1\nfn a() -> int = 2', '2:4', 'there is already a function `a`, on line 1'],
@@ -402,7 +407,7 @@ const CASES = [
   ['rules', 'fn a() -> [int] = [1 2]', '1:22', 'a `,` stands between two of a list, `[a, b]`, or each has a line of its own'],
   [
     'rules',
-    'rules a(n: int) -> int { when n > 1 then 1\n  never under 3 }',
+    'rules a(n: int) -> int { when n > 1 -> 1\n  never under 3 }',
     '2:3',
     '`never` is for rules that are added up, `rules price(…) -> int sum { … }`: where the first that holds answers, a rule above the others says it',
   ],
@@ -459,11 +464,11 @@ const CASES = [
   ],
   [
     'rules',
-    'rules a(n: int) -> int sum {\n  when n > 1 then 5\n  else 3\n}',
+    'rules a(n: int) -> int sum {\n  when n > 1 -> 5\n  else -> 3\n}',
     '3:3',
     'rules that are added up come to 0 when none holds, so they take no `else`: what counts whatever is asked is `always 500 because "…"`',
   ],
-  ['rules', 'rules a(n: int) -> text sum { when n > 1 then "a" }', '1:7', '`sum` adds up numbers, and these answer with text'],
+  ['rules', 'rules a(n: int) -> text sum { when n > 1 -> "a" }', '1:7', '`sum` adds up numbers, and these answer with text'],
   ['rules', 'type Option { n: int }', '1:6', '`Option` is what Blood calls one of its own: this goes by another name'],
   ['rules', 'fn a(true: int) -> int = 1', '1:6', '`true` is a value, and names nothing else'],
 ];

@@ -107,7 +107,7 @@ view Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: 
     section id="decide" class="slips" {
       div class="lead" {
         h2 { "A decision, as the table it is" }
-        p { "Each column asks about one thing, and the first row that holds answers. A page, a flow, a call and other rules use it as a function. Where a question comes before the others, or one decision goes by another, the same word takes " code { "when … then" } " and " code { "let" } " in place of rows." }
+        p { "Each column asks about one thing, and the first row that holds answers. A page, a flow, a call and other rules use it as a function. Where a question comes before the others, or one decision goes by another, the same word takes " code { "when … -> …" } " and " code { "let" } " in place of rows." }
       }
       Code lines=table label="A decision table, judge.rules.bs"
       h3 class="asked" { "It says why" }
@@ -119,7 +119,7 @@ view Home(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: 
     section id="slips" class="slips" {
       div class="lead" {
         h2 { "A mistake is found where you made it" }
-        p { "Four slips in the same apps, and the compiler’s own words for each. They came out of the build that made this page." }
+        p { "Five slips in the same apps, and the compiler’s own words for each. They came out of the build that made this page." }
       }
       Slips slips=slips
     }

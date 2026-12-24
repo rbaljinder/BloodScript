@@ -193,7 +193,7 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
   const one = read('read all() -> [Customer] from search("")');
   const mine = (call) => `resource o of Kept {\n  read order(which: int, who: int) -> Kept? from order_of(which, who)\n  ${call}\n}`;
   const HELD =
-    'import "shop.model.bs"\nsignin me from person find by_email at "/in" out "/out" then "/"\napi "/v" for me { serve o at "/o" who=me.id }';
+    'import "shop.model.bs"\nauth me = person { login "/in" find by_email  logout "/out"  home "/" }\napi "/v" auth { serve o at "/o" who=me.id }';
   const cases = [
     [say(read('read x(id: int) -> Kept? from customer_by(id)')), /^a\.resource\.bs:6:\d+: expected Kept\? here, and this is Customer\?/],
     [say(read('read x(id: int) from remove(id)')), /expected `->` here/],
@@ -247,7 +247,7 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
     ],
     [say(mine('read charged(which: int) -> int? from bank.get "/o/{which}"'), HELD), /^$/],
     [say(mine('read states() -> int from 3'), HELD), /`states` takes no `who`/],
-    [say(mine('read states() -> int from 3'), HELD.replace(' }', '  get "/o/states" -> states() }')), /^$/],
+    [say(mine('read states() -> int from 3'), HELD.replace(/ \}$/, '  get "/o/states" -> states() }')), /^$/],
     // A function that is here already is one of a resource's by its name.
     [
       say(
@@ -272,8 +272,8 @@ test('what a resource cannot be, and what cannot be served, is said where it is 
   const shown = await run(['expand', 'front.route.bs'], APP);
   assert.match(
     shown,
-    /from patch "\/v1\/orders\/\{id: int\}" \(place: text\) for me require order\(id, me\.id\) do move\(id, place\) reply order\(id, me\.id\)/,
+    /from patch "\/v1\/orders\/\{id: int\}" \(place: text\) auth +require order\(id, me\.id\) do move\(id, place\) reply order\(id, me\.id\)/,
   );
-  assert.match(shown, /from post "\/v1\/orders" \(place: text\) for me reply order\(do begin\(me\.id, place\), me\.id\) status 201/);
+  assert.match(shown, /from post "\/v1\/orders" \(place: text\) auth +reply order\(do begin\(me\.id, place\), me\.id\) status 201/);
   assert.equal(shown.match(/from post "\/v1\/customers\/\{id: int\}\/raise"/g).length, 1);
 });

@@ -64,7 +64,7 @@ function open(shown) {
   if (routes.length === 0) return 'nothing is served';
   for (const r of routes) {
     const text = r.replace(/\s+/g, ' ');
-    if (!/ for me /.test(text)) return `not for me: ${text}`;
+    if (!/ auth /.test(text)) return `not auth: ${text}`;
     const calls = [...text.matchAll(/\b(?:require|do|reply) (?:([a-z_]+)\(([^()]*(?:\([^()]*\))?[^()]*)\))/g)].map((m) => [
       m[0].split(' ')[0],
       m[1],
@@ -97,12 +97,12 @@ test('no route of a resource that is served to its owner tells or changes what i
             all.push(`import "shop.model.bs"\nresource kept of Kept {\n${(last ? [...lines, more] : [more, ...lines]).join('\n')}\n}\n`);
           }
   // One that is open is told of, so that none being told of says something.
-  assert.match(open('route served_a { from get "/a" (id: int) for me reply m_one(id) }'), /for anybody/);
+  assert.match(open('route served_a { from get "/a" (id: int) auth reply m_one(id) }'), /for anybody/);
   assert.match(
-    open('route served_a { from post "/a/{id: int}" (which: int) for me require one(id, me.id) do more(which) reply one(id, me.id) }'),
+    open('route served_a { from post "/a/{id: int}" (which: int) auth require one(id, me.id) do more(which) reply one(id, me.id) }'),
     /for anybody/,
   );
-  assert.match(open('route served_a { from get "/a" for anyone reply all(me.id) }'), /not for me/);
+  assert.match(open('route served_a { from get "/a" public reply all(me.id) }'), /not auth/);
   const run = (args) => new Promise((go) => execFile(bs, args, { cwd: dir }, (_, out, err) => go([out, err])));
   const bad = [];
   let served = 0;
@@ -114,7 +114,7 @@ test('no route of a resource that is served to its owner tells or changes what i
       writeFileSync(join(dir, `k${n}.resource.bs`), all[n]);
       writeFileSync(
         join(dir, `w${n}.route.bs`),
-        `import "shop.model.bs"\nimport "k${n}.resource.bs"\nsignin me from person find by_email at "/in" out "/out" then "/"\napi "/v" for me { serve kept at "/kept" who=me.id }\n`,
+        `import "shop.model.bs"\nimport "k${n}.resource.bs"\nauth me = person { login "/in" find by_email  logout "/out"  home "/" }\napi "/v" auth { serve kept at "/kept" who=me.id }\n`,
       );
       const wrong = (await run(['check', `w${n}.route.bs`])).join('').split('\n')[0];
       if (wrong) {

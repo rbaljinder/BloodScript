@@ -17,9 +17,9 @@ use tidy(tags: [text]) -> [text] from "writing.tidy"
 use minutes(body: text) -> int from "writing.minutes"
 
 api "" extends ours {
-  get "/tags" for anyone -> Topics { tags = topics().name }
+  get "/tags" public -> Topics { tags = topics().name }
 
-  get "/articles" (tag: text?, author: text?, favorited: text?, like: text?, limit: int = 20, offset: int = 0) for anyone {
+  get "/articles" (tag: text?, author: text?, favorited: text?, like: text?, limit: int = 20, offset: int = 0) public {
     let some = min(max(limit, 0), 100)
     reply Page {
       articles = articles(me?.id, tag, author, favorited, false, false, like, some, max(offset, 0))
@@ -32,7 +32,7 @@ api "" extends ours {
       articlesCount = total(articles(me.id, followed = true))
     }
   }
-  get "/articles/{slug}" for anyone require article = full(slug, me?.id) -> Opened { article }
+  get "/articles/{slug}" public require article = full(slug, me?.id) -> Opened { article }
 
   post "/articles" (title: text = "", description: text = "", body: text = "", tagList: [text] = []) in article {
     limit 60 per 1h by me.id on title
@@ -46,28 +46,27 @@ api "" extends ours {
     require article = full(at, me.id)
     created Opened { article }
   }
-  get "/articles/{slug}/comments" for anyone require article = article(slug, me?.id) -> Talk { comments = remarks(article.id, me?.id) }
+  get "/articles/{slug}/comments" public require article = article(slug, me?.id) -> Talk { comments = remarks(article.id, me?.id) }
 }
 
 // One of them, as whoever signed in may see it.
 api "/articles/{slug}" extends ours require article = article(slug, me.id) {
-  put "" (title: text?, description: text?, body: text?, tagList: [text]?) in article {
-    check article: article.author.id == me.id else "forbidden" status 403
-    let new_title = sent.title ? title ?? "" : article.title
-    let new_description = sent.description ? description ?? "" : article.description
-    let new_body = sent.body ? body ?? "" : article.body
-    check title: new_title != "" else "can't be blank"
-    check description: new_description != "" else "can't be blank"
-    check body: new_body != "" else "can't be blank"
-    check tagList: !sent.tagList || tagList else "can't be blank"
-    let at = new_title == article.title ? article.slug : article(slug(new_title), me.id) ? "{slug(new_title)}-{uuid()}" : slug(new_title)
-    check title: do rewrite(article.id, at, new_title, new_description, new_body, minutes(new_body), tidy(tagList ?? article.tagList)) else "is being written by somebody else just now"
-    require changed = full(at, me.id)
-    reply Opened { article = changed }
-  }
-  delete "" {
-    check article: article.author.id == me.id else "forbidden" status 403
-    reply do discard(article.id)
+  // For whoever wrote it.
+  api "" allow article: article.author.id == me.id else "forbidden" {
+    put "" (title: text?, description: text?, body: text?, tagList: [text]?) in article {
+      let new_title = sent.title ? title ?? "" : article.title
+      let new_description = sent.description ? description ?? "" : article.description
+      let new_body = sent.body ? body ?? "" : article.body
+      check title: new_title != "" else "can't be blank"
+      check description: new_description != "" else "can't be blank"
+      check body: new_body != "" else "can't be blank"
+      check tagList: !sent.tagList || tagList else "can't be blank"
+      let at = new_title == article.title ? article.slug : article(slug(new_title), me.id) ? "{slug(new_title)}-{uuid()}" : slug(new_title)
+      check title: do rewrite(article.id, at, new_title, new_description, new_body, minutes(new_body), tidy(tagList ?? article.tagList)) else "is being written by somebody else just now"
+      require changed = full(at, me.id)
+      reply Opened { article = changed }
+    }
+    delete "" -> do discard(article.id)
   }
 
   post "/favorite" {
@@ -89,8 +88,5 @@ api "/articles/{slug}" extends ours require article = article(slug, me.id) {
     require comment = remark(id, me.id)
     created Said { comment }
   }
-  delete "/comments/{id: int}" require comment = comment(id, article.id) {
-    check comment: comment.author.id == me.id else "forbidden" status 403
-    reply do unsay(id)
-  }
+  delete "/comments/{id: int}" require comment = comment(id, article.id) allow comment: comment.author.id == me.id else "forbidden" -> do unsay(id)
 }

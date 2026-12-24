@@ -2,14 +2,14 @@ import "shop.model.bs"
 import "customers.resource.bs"
 import "after.flow.bs"
 
-signin me from person find by_email at "/sign-in" out "/sign-out" then "/v1/orders"
+auth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/v1/orders" }
 
-api "/v1" for me {
-  serve customers at "/customers" for me.staff
+api "/v1" auth {
+  serve customers at "/customers" allow me.staff
   serve orders at "/orders" who=me.id
 
   // The bank does not take back what it was told, so this one is written out, in place of what is served.
-  post "/customers/{id: int}/raise" (limit: int) for me.staff {
+  post "/customers/{id: int}/raise" (limit: int) allow me.staff {
     check limit: limit > 0 else "A limit is more than nothing."
     to queue "raise" with Raise { id  limit }
     reply limit status 202

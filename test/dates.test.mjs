@@ -149,7 +149,7 @@ test('a column, a field and a param may go by the names of what is asked of them
   assert.match(
     blood(
       'names.rules.bs',
-      'type A { day: date  time: time  now: int }\nrules late(day: date, today: date, a: A) -> int { when today > day then days(day, today)  else a.now }\n',
+      'type A { day: date  time: time  now: int }\nrules late(day: date, today: date, a: A) -> int { when today > day -> days(day, today)  else -> a.now }\n',
     ),
     /bs\.time\.days\(day, today\)/,
   );
@@ -166,18 +166,18 @@ test('a rule is reached as far as is known, and days are not', () => {
   assert.match(
     blood(
       'reach.rules.bs',
-      'rules r(due: date, today: date) -> int {\n when today > due then 1\n when today > due + 7d then 2\n when today > date("2026-01-01") then 3\n else 0\n}\n',
+      'rules r(due: date, today: date) -> int {\n when today > due -> 1\n when today > due + 7d -> 2\n when today > date("2026-01-01") -> 3\n else -> 0\n}\n',
     ),
     /pub fn r\(/,
   );
   assert.match(
-    blood('reach.rules.bs', 'rules r(due: date, today: date) -> int {\n when today > due then 1\n when today > due then 2\n else 0\n}\n'),
+    blood('reach.rules.bs', 'rules r(due: date, today: date) -> int {\n when today > due -> 1\n when today > due -> 2\n else -> 0\n}\n'),
     /^reach\.rules\.bs:3:7: this rule is never reached/,
   );
   assert.match(
     blood(
       'reach.rules.bs',
-      'rules r(due: date, today: date) -> int {\n when days(due, today) > 1 then 1\n when days(due, today) > 5 then 2\n else 0\n}\n',
+      'rules r(due: date, today: date) -> int {\n when days(due, today) > 1 -> 1\n when days(due, today) > 5 -> 2\n else -> 0\n}\n',
     ),
     /pub fn r\(/,
   );

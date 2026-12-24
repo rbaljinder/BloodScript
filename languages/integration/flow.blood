@@ -64,7 +64,7 @@ pub const FLOW: str = """
     instead call, run, task, set: "what changes something is called with `do`: `do paid(id)`"
     instead failed, try, error: "write `catch -> …`, last in the flow"
     instead print, echo, console: "write `log \\"order {id}\\"`"
-    instead switch, match, case, when, choose: "write `if a { … } else if b { … } else { … }`"
+    instead choose: "write `when it.state { \"paid\" -> …  else -> … }`, or `if a { … } else { … }`"
     """
 
 /// Where steps stand: some words belong in one place alone.

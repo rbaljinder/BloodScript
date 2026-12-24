@@ -11,8 +11,8 @@ const bs = compiler();
 const MODEL = 'table Person { name: text }\nquery person(who: int) -> Person? { from Person  where id == $who }\n';
 const WHO = `import "shop.model.bs"
 import "in.page.bs"
-signin me from person at "/in"
-page "/in" "In" for anyone -> In
+auth me = person { login "/in" }
+page "/in" "In" public -> In
 `;
 const says = (files, at = 'app.route.bs') => {
   const dir = work('parts');
@@ -27,7 +27,7 @@ const says = (files, at = 'app.route.bs') => {
   const { stderr } = spawnSync(bs, ['check', join(dir, at)], { encoding: 'utf8' });
   return stderr.split('\n')[0].replaceAll(`${dir}/`, '');
 };
-const open = (at) => `post "${at}" for anyone { not_found }\n`;
+const open = (at) => `post "${at}" public { not_found }\n`;
 const bare = (at) => `post "${at}" { not_found }\n`;
 const told = 'flow told from topic "t" as it: int -> log "c"\nflow kept from queue "q" as it: int -> log "c"\n';
 
@@ -35,7 +35,7 @@ test('files import each other’s routes, and one reached twice is there once', 
   assert.equal(
     says({
       'app.route.bs': `import "a.route.bs"\nimport "b.route.bs"\nimport "who.route.bs"\n${open('/')}`,
-      'a.route.bs': `import "who.route.bs"\npost "/a" for me { reply me.name }\n`,
+      'a.route.bs': `import "who.route.bs"\npost "/a" auth { reply me.name }\n`,
       'b.route.bs': `import "who.route.bs"\nimport "c.flow.bs"\n${open('/b')}`,
       'c.flow.bs': told,
     }),
@@ -103,15 +103,15 @@ test('where people sign in, every file says who may use its routes', () => {
 });
 
 test('an app has one session', () => {
-  const other = WHO.replace('signin me', 'signin you').replaceAll('/in', '/there');
+  const other = WHO.replace('auth me', 'auth you').replaceAll('/in', '/there');
   assert.match(
     says({ 'app.route.bs': 'import "who.route.bs"\nimport "b.route.bs"\n', 'b.route.bs': other }),
-    /there is one `signin` in an app/,
+    /there is one `auth` in an app/,
   );
   assert.match(
     says({
       'app.route.bs': `import "who.route.bs"\n${other.replace('import "shop.model.bs"\n', 'import "shop.model.bs"\n')}`,
     }),
-    /^app\.route\.bs:4:1: there is one `signin` in an app, and `who\.route` has it/,
+    /^app\.route\.bs:4:1: there is one `auth` in an app, and `who\.route` has it/,
   );
 });

@@ -36,7 +36,7 @@ view Report(findings: [Finding]) {
   }
 }
 
-view Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses: [Word], speeds: [Speed], pay: [Line], sums: [Line], collect: [Line], bank: [Line], receipt: [Line], tested: [Line], front: [Line], booking: [Line], quote: [Line], later: [Line], started: [Line], lines: text, login: [Line], listed: [Line], nested: [Line], published: [Line]) {
+view Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses: [Word], speeds: [Speed], pay: [Line], sums: [Line], collect: [Line], bank: [Line], receipt: [Line], tested: [Line], front: [Line], booking: [Line], quote: [Line], later: [Line], started: [Line], lines: text, login: [Line], listed: [Line], nested: [Line], cases: [Line], published: [Line]) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { WorkName }
@@ -110,12 +110,14 @@ view Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses: [Wor
       img class="shot" src="conduit.png" width=2778 height=2016 loading="lazy" alt="Conduit: an article about bees on a roof, open for reading, with its author, a quote, a list, buttons to keep and to like it, and its comments"
       h3 class="asked" { "Signing in, as RealWorld wants it: all in “user”, a token back, and an error by the name of what was wrong" }
       Code lines=login label="From people.route.bs"
-      h3 class="asked" { "What several calls have in common, said once: where they are, who they are for, and the article they are about" }
+      h3 class="asked" { "What several calls have in common, said once: where they are, who may, and the article they are about" }
       Code lines=nested label="From who.route.bs and articles.route.bs"
       h3 class="asked" { "What is out, as one question. Five others go on from it" }
       Code lines=published label="From articles.model.bs"
       h3 class="asked" { "One of them, asked six ways. How many there are in all comes by itself, as total(articles(…))" }
       Code lines=listed label="From articles.model.bs"
+      h3 class="asked" { "Each kind of news in a word. Were there one more kind, this would say that it has none for it" }
+      Code lines=cases label="From people.ui.bs"
       p class="under" { "Its screens are RaktUI over that API: the same program is a window, or a canvas on a page." }
     }
 

@@ -12,5 +12,5 @@ top use = name:name params:params "->" result:type from path:expr
 top rules = name:name params:params "->" result:type pick:name body:{rule}
 
 // One rule. `because` is kept with the answer, so a decision can say why.
-rule when = test:expr then answer:expr [because why:expr]
+rule when = test:expr -> answer:expr [because why:expr]
 rule otherwise = answer:expr [because why:expr]

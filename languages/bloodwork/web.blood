@@ -27,8 +27,8 @@ fn route_made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.c
 }
 
 /// A file of routes being read, and who is signed in there. Of a route, `more` has the names in its path.
-/// `parted` are the checks that go by what one before them found, and so are asked once that has held.
-struct Routes { f: bs.integration.Flows, who: Option<Who> = .None, parted: Vec<u64> = [] }
+/// `early` are those that say who may of whoever asks alone, which is asked before anything is read. `parted` are the checks that go by what one before them found, and so are asked once that has held.
+struct Routes { f: bs.integration.Flows, who: Option<Who> = .None, parted: Vec<u64> = [], early: Vec<u64> = [] }
 
 /// What a file of routes gives another beside its routes: its session, as a piece.
 const SESSION: str = "session"
@@ -40,9 +40,12 @@ const WORDS: str = """
     // The files of a folder, served as they are.
     top files = folder:expr at at:expr
 
-    // All of a resource, `serve orders at "/orders" for me who=me.id`: what it has many of, one by its id, and what is done with one. A param given here is not asked for, so `who=me.id` keeps
+    // All of a resource, `serve orders at "/orders" auth who=me.id`: what it has many of, one by its id, and what is done with one. A param given here is not asked for, so `who=me.id` keeps
     // each to their own. A route written out for the same address stands in place of this.
-    top serve = what:expr at at:expr [for who:expr] held:*{need} given:attrs
+    top serve = what:expr at at:expr held:*{need} given:attrs
+    need public =
+    need auth = ["else" no:expr]
+    need allow = [field:name ":"] test:expr ["else" say:expr]
     need require = [name:name "="] value:expr
 
     // What is under this address is answered by something else, which is beside this app: a link there is no mistake.
@@ -64,14 +67,17 @@ const WORDS: str = """
     // by its own name. `in article` has what is asked stand under that name in the body.
     step from = by:name at:expr [asks:params] [in under:name]
 
-    // Who a route is for. Where there is a `session` it is the first thing said: `anyone`, whoever is signed in
-    // by the session's name, or what has to hold of them. Whoever is not signed in is told what stands after `else`.
-    step for = who:expr ["else" no:expr]
+    // Who a route is for, which each says where there is a `session`: anybody, whoever has signed in, or of those the ones
+    // that something holds of. Whoever has not, or may not, is told what stands after `else`. A `public` ends what was
+    // said before it.
+    step public =
+    step auth = ["else" no:expr]
+    step allow = [field:name ":"] test:expr ["else" say:expr]
 
     // Signs in whoever has this id, or out: in this browser, or `everywhere`.
-    // A program is given what to send from then on: `signin id as token`.
-    step signin = id:expr ["as" token:name]
-    step signout = [everywhere:flag]
+    // A program is given what to send from then on: `login id as token`.
+    step login = id:expr ["as" token:name]
+    step logout = [everywhere:flag]
 
     // What each thing asked has to be, and the words when it is not. Checks that stand together
     // are all tried, those of one field until one fails. `wrong` answers when any does, or when what came
@@ -116,8 +122,9 @@ pub struct Who { name: str, by: u64, of: u64, to: str, long: u64, at: u64, space
 
 /// Where a value that asks whether something was sent has its name put.
 const SENT: str = "ask_.sent"
-const NOBODY: str = "nothing says who signs in here: `signin me from person find by_email at \"/sign-in\" out \"/sign-out\" then \"/\"`, once in an app"
-const ANYONE: str = "anyone"
+const NOBODY: str = "nothing says who signs in here: `auth me = person { login \"/sign-in\" find by_email  logout \"/sign-out\"  home \"/\" }`, once in an app"
+/// Words that say who may.
+const MAY: str = " public auth allow "
 const APART_FROM: str = "changes what is somebody else's, who does not take it back when the rest of this fails: send to a `queue`, and have a flow do it"
 const STILL: str = "a `get` changes nothing, as a browser may ask again or ahead: use `post`"
 
@@ -127,7 +134,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
     let tops = p.f.c.tree.top.clone()
     for x in p.f.c.pieces.clone() {
         if x.role != SESSION { continue }
-        if p.who.is_some() { fail bs.code.wrong(x.at, "there is one `signin` in an app, and these files bring two") }
+        if p.who.is_some() { fail bs.code.wrong(x.at, "there is one `auth` in an app, and these files bring two") }
         p.known(Who { name: x.name.clone(), by: 0, of: x.params[0].ty, to: x.marks[0].clone(), long: std.num.parse_u64(x.marks[1]) ?? 0, at: 0, space: x.module.clone() })
     }
     for n in tops { if p.f.c.word(n) == "session" { p.session(n)? } }
@@ -165,26 +172,35 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         p.f.c.may = if r.by == "get" { .Reaches } else { .Changes }
         p.f.c.apart = APART_FROM
         if p.who is .Some(w) {
-            let .Some(a) = p.allows(r) else { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "nothing says who this is for: `for anyone`, `for ${w.name}`, or `for` whoever something holds of, as `for ${w.name}.…`") }
+            let .Some(may) = p.may(r) else { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "nothing says who this is for: `public`, `auth` for whoever has signed in, or `allow ${w.name}.…` for those of them that something holds of") }
             let me = bs.code.Local { name: w.name.clone(), ty: w.of, place: p.f.c.local(w.name) }
             // The words of a route know nobody's name for them, and call them this.
             let known_as = me.clone()
             known_as.name = "who_"
-            if p.f.c.path(a) == ANYONE {
+            if may.open {
                 me.ty = p.f.c.intern(.Maybe(w.of))
             } else {
-                // Asked before anything is read, so whoever may not learns nothing.
-                p.allowed(a, [me.clone()])?
                 if p.says_no(r) is .Some(no) {
                     p.f.c.check(no, [])?
                     p.f.c.fits(no, bs.code.TEXT)?
                 }
-                if r.by == "get" && r.at == w.to { fail bs.code.wrong(p.f.c.tree.exps[a].at.a, "whoever is not signed in is sent here, so it is for `anyone`") }
+                if r.by == "get" && r.at == w.to { fail bs.code.wrong(may.at, "whoever is not signed in is sent here, so it is `public`") }
                 scope.push(known_as)
             }
             scope.push(me)
-            // `for me.firm` lets in who has one, and there it is from then on.
-            if p.f.c.path(a) != ANYONE && p.f.c.path(a) != w.name { scope = p.f.c.known(a, scope) }
+            // Asked before anything is read, so whoever may not learns nothing. `allow me.firm` lets in who has one, and there it is
+            // from then on.
+            let mine = [l.clone() for l in scope if l.name == w.name || l.name == "who_"]
+            for i in 0..count {
+                let n = p.f.c.tree.ids[first + i]
+                let word = p.f.c.word(n)
+                if word != "allow" || may.open || p.over(r, n) { continue }
+                let e = p.f.c.exp_slot(n, 1)
+                if (try p.allowed(e, mine)) is .Err(_) { continue }
+                p.early.push(n)
+                scope = p.f.c.known(e, scope)
+                mine = p.f.c.known(e, mine)
+            }
         }
         let sure = p.steps(first, count, scope, i, .Route)?
         p.f.c.may = .Changes
@@ -198,12 +214,11 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
 
 fn Routes.session(mut p: Routes, n: u64) fails { bs.Problem } {
     let at = p.f.c.tree.nodes[n].word.a
-    if p.who.is_some() { fail bs.code.wrong(at, "there is one `signin` in an app${if p.who is .Some(w) && !w.space.is_empty() { ", and `${w.space}` has it: one table of people signs everybody in, with a column for what each is" } else { "" }}") }
+    if p.who.is_some() { fail bs.code.wrong(at, "there is one `auth` in an app${if p.who is .Some(w) && !w.space.is_empty() { ", and `${w.space}` has it: one table of people signs everybody in, with a column for what each is" } else { "" }}") }
     let .Name(s) = p.f.c.slot(n, 0) else { return }
     let .Name(b) = p.f.c.slot(n, 1) else { return }
     let name = p.f.c.tree.text(s)
     p.f.c.plain_name(name, s.a)?
-    if name == ANYONE { fail bs.code.wrong(s.a, "`$name` is already something here") }
     let by = p.f.c.tree.text(b)
     let .Some(f) = p.f.c.func(by) else { fail bs.code.wrong(b.a, "there is no query `$by`${bs.near(by, [x.name.clone() for x in p.f.c.funcs])}") }
     if p.f.c.funcs[f].keyed { fail bs.code.wrong(b.a, "who is signed in is asked with every request, so it is found here and not at somebody else's") }
@@ -305,26 +320,50 @@ fn Routes.gets(p: Routes, route: u64, at: str) -> bool {
     false
 }
 
-/// Who may use a route, as it says first.
-fn Routes.allows(p: Routes, r: bs.integration.Flow) -> Option<u64> {
-    let .Nodes { first, count } = p.f.c.slot(r.node, 1) else { return Option<u64>.None }
+/// Who a route is for: anybody, or whoever has signed in. `at` is where it says so.
+@derive(Copy)
+struct May { open: bool, at: u64 }
+
+/// Who may use a route, as it says. The last `public` ends what was said before it, by what it stands in.
+fn Routes.may(p: Routes, r: bs.integration.Flow) -> Option<May> {
+    let out: Option<May> = .None
+    let .Nodes { first, count } = p.f.c.slot(r.node, 1) else { return out }
     for i in 0..count {
         let n = p.f.c.tree.ids[first + i]
-        if bs.code.listed(APART, p.f.c.word(n)) { continue }
-        return if p.f.c.word(n) == "for" { Option<u64>.Some(p.f.c.exp_slot(n, 0)) } else { Option<u64>.None }
+        let word = p.f.c.word(n)
+        if word == "public" || out.is_none() && bs.code.listed(MAY, word) { out = .Some(May { open: word == "public", at: p.f.c.tree.nodes[n].word.a }) }
     }
-    Option<u64>.None
+    out
+}
+
+/// Whether a step says who may, and a `public` after it ends that.
+fn Routes.over(p: Routes, r: bs.integration.Flow, n: u64) -> bool {
+    if !bs.code.listed(MAY, p.f.c.word(n)) { return false }
+    let .Nodes { first, count } = p.f.c.slot(r.node, 1) else { return false }
+    let after = false
+    for i in 0..count {
+        let x = p.f.c.tree.ids[first + i]
+        if x == n { after = true } else if after && p.f.c.word(x) == "public" { return true }
+    }
+    false
+}
+
+/// Whether a step is one of the route's own, and not in an `if`.
+fn Routes.of_route(p: Routes, r: bs.integration.Flow, n: u64) -> bool {
+    let .Nodes { first, count } = p.f.c.slot(r.node, 1) else { return false }
+    for i in 0..count { if p.f.c.tree.ids[first + i] == n { return true } }
+    false
 }
 
 /// What whoever is not signed in is told by a route, where it says so itself.
 fn Routes.says_no(p: Routes, r: bs.integration.Flow) -> Option<u64> {
-    let .Some(a) = p.allows(r) else { return .None }
     let .Nodes { first, count } = p.f.c.slot(r.node, 1) else { return .None }
+    let out: Option<u64> = .None
     for i in 0..count {
         let n = p.f.c.tree.ids[first + i]
-        if p.f.c.word(n) == "for" && p.f.c.exp_slot(n, 0) == a && p.f.c.slot(n, 1) is .Exp(e) { return .Some(e) }
+        if p.f.c.word(n) == "auth" && p.f.c.slot(n, 0) is .Exp(e) { out = .Some(e) }
     }
-    .None
+    out
 }
 
 /// The name that what is asked of a route stands under in the body, if it does.
@@ -365,10 +404,9 @@ fn Routes.guessed(p: Routes, r: bs.integration.Flow) -> Option<u64> {
 }
 
 fn Routes.allowed(mut p: Routes, e: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
-    let .Some(w) = p.who else { return }
-    if p.f.c.path(e) == ANYONE { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`anyone` is said first or not at all") }
     p.f.c.check(e, scope)?
-    if p.f.c.path(e) != w.name && p.f.c.ty[e] != bs.code.BOOL && !p.f.c.is_maybe(p.f.c.ty[e]) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`for` takes `anyone`, `${w.name}`, or what has to hold, and this is ${p.f.c.ty_name(p.f.c.ty[e])}") }
+    if p.who is .Some(w) && p.f.c.path(e) == w.name { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "whoever has signed in is `auth`; `allow` is for those of them that something holds of, `allow ${w.name}.…`") }
+    if p.f.c.ty[e] != bs.code.BOOL && !p.f.c.is_maybe(p.f.c.ty[e]) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`allow` takes what has to hold, and this is ${p.f.c.ty_name(p.f.c.ty[e])}") }
 }
 
 /// Where steps stand: some words belong in one place alone.
@@ -499,9 +537,9 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
             answered = true
             continue
         }
-        if within == .Wrong && bs.code.listed(" do to signin signout ", word) { fail bs.code.wrong(at, "what was sent is not right, so nothing is done with it") }
-        if bs.code.listed(" do to if each signin signout ", word) { done = true }
-        if route.by == "get" && bs.code.listed(" do to signin signout ", word) { fail bs.code.wrong(at, STILL) }
+        if within == .Wrong && bs.code.listed(" do to login logout ", word) { fail bs.code.wrong(at, "what was sent is not right, so nothing is done with it") }
+        if bs.code.listed(" do to if each login logout ", word) { done = true }
+        if route.by == "get" && bs.code.listed(" do to login logout ", word) { fail bs.code.wrong(at, STILL) }
         match word {
             "check" => {
                 if within != .Route { fail bs.code.wrong(at, "`check` stands in the route itself") }
@@ -544,7 +582,7 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
             }
             "limit" => {
                 if within != .Route { fail bs.code.wrong(at, "`limit` stands in the route itself") }
-                for j in 0..i { if !bs.code.listed("$APART for limit require ", p.f.c.word(p.f.c.tree.ids[first + j])) { fail bs.code.wrong(at, "`limit` is said first, before what it is about: only `for` and `require` stand before it") } }
+                for j in 0..i { if !bs.code.listed("$APART public auth allow limit require ", p.f.c.word(p.f.c.tree.ids[first + j])) { fail bs.code.wrong(at, "`limit` is said first, before what it is about: only who may and `require` stand before it") } }
                 if p.f.c.slot(n, 3) is .Name(s) { let _ = p.asked(route, p.f.c.tree.text(s), s.a)? } else if p.has_wrong(route) && !p.of_asked(route, p.told_on(route, n)) {
                     fail bs.code.wrong(at, "say beside which field this is told: `limit 10 per 15m by … on ${if route.loose && p.f.c.tys[route.of] is .Record(x) && !p.f.c.records[x].fields.is_empty() { p.f.c.records[x].fields[0].name.clone() } else { "email" }}`")
                 }
@@ -561,22 +599,27 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
                     p.f.c.fits(e, bs.code.TEXT)?
                 }
             }
-            "for" => {
-                let e = p.f.c.exp_slot(n, 0)
-                // Said of an app where nobody signs in, it is as true as if it were not said.
-                if p.who.is_none() && p.f.c.path(e) != ANYONE { fail bs.code.wrong(at, NOBODY) }
-                if within != .Route { fail bs.code.wrong(at, "`for` stands in the route itself") }
+            "public" | "auth" => {
+                // Said of an app where nobody signs in, `public` is as true as if it were not said.
+                if p.who.is_none() && word == "auth" { fail bs.code.wrong(at, NOBODY) }
+                if within == .Split || within == .Route && !p.of_route(route, n) { fail bs.code.wrong(at, "`$word` stands in the route itself") }
                 if done { fail bs.code.wrong(at, "who may is asked before anything is done") }
-                // The first was typed with less in scope, before the rest.
-                if p.allows(route) != .Some(e) {
-                    p.allowed(e, scope)?
-                    scope = p.f.c.known(e, scope)
-                }
             }
-            "signin" | "signout" => {
+            "allow" => {
+                if done || within == .Split { fail bs.code.wrong(at, "who may is asked before anything is done") }
+                if p.over(route, n) || p.early.contains(n) { continue }
+                let e = p.f.c.exp_slot(n, 1)
+                p.allowed(e, scope)?
+                if p.f.c.slot(n, 2) is .Exp(say) {
+                    p.f.c.check(say, scope)?
+                    p.f.c.fits(say, bs.code.TEXT)?
+                }
+                scope = p.f.c.known(e, scope)
+            }
+            "login" | "logout" => {
                 if p.who.is_none() { fail bs.code.wrong(at, NOBODY) }
                 if within == .Split { fail bs.code.wrong(at, "one signs in or out once, and this would for each") }
-                if word == "signin" {
+                if word == "login" {
                     p.f.c.check(p.f.c.exp_slot(n, 0), scope)?
                     p.f.c.fits(p.f.c.exp_slot(n, 0), bs.code.INT)?
                     if p.f.c.slot(n, 1) is .Name(s) {
@@ -603,7 +646,7 @@ fn Routes.alone(p: Routes, n: u64) -> bool { p.f.c.word(n) == "check" && p.chang
 /// Whether a step changes anything, however deep in it.
 fn Routes.does(p: Routes, n: u64) -> bool {
     let (from, to) = (p.f.c.tree.nodes[n].word.a, p.f.c.tree.nodes[n].end)
-    p.f.c.tree.exps.any({ e => e.ex is .Do(_) && e.at.a >= from && e.at.b <= to }) || p.f.c.tree.nodes.any({ x => x.word.a >= from && x.end <= to && bs.code.listed(" to signin signout ", p.f.c.tree.text(x.word)) })
+    p.f.c.tree.exps.any({ e => e.ex is .Do(_) && e.at.a >= from && e.at.b <= to }) || p.f.c.tree.nodes.any({ x => x.word.a >= from && x.end <= to && bs.code.listed(" to login logout ", p.f.c.tree.text(x.word)) })
 }
 
 /// The first step of a route that changes something, when a check stands after it: what is done from there on is undone
@@ -772,11 +815,9 @@ fn Routes.write_steps(p: Routes, mut w: Steps, first: u64, count: u64, pad: str)
         }
         w.out.push(p.f.c.mark(p.f.c.tree.nodes[n].word.a))
         match word {
-            "for" => {
-                let e = p.f.c.exp_slot(n, 0)
-                if p.allows(w.r) != .Some(e) && p.who is .Some(who) && p.f.c.path(e) != who.name { w.out.push(p.refuses(e, pad)) }
-            }
-            "signin" => if p.who is .Some(who) { w.out.push("$pad${if p.f.c.slot(n, 1) is .Name(s) { "let ${p.f.c.local(p.f.c.tree.text(s))} = bs.web.admit" } else { "set_ = bs.web.enter" }}(ask_, ${p.f.c.value(p.f.c.exp_slot(n, 0), .Lent)}, ${who.long})?\n${if p.limits(w.r).is_empty() { "" } else { "${pad}bs.web.forgive(tried_)?\n" }}") },
+            "public" | "auth" => {}
+            "allow" => if !p.over(w.r, n) && !p.early.contains(n) { w.out.push(p.refuses(n, pad)) }
+            "login" => if p.who is .Some(who) { w.out.push("$pad${if p.f.c.slot(n, 1) is .Name(s) { "let ${p.f.c.local(p.f.c.tree.text(s))} = bs.web.admit" } else { "set_ = bs.web.enter" }}(ask_, ${p.f.c.value(p.f.c.exp_slot(n, 0), .Lent)}, ${who.long})?\n${if p.limits(w.r).is_empty() { "" } else { "${pad}bs.web.forgive(tried_)?\n" }}") },
             "limit" => {
                 let field = p.told_on(w.r, n)
                 let by = if p.f.c.slot(n, 2) is .Exp(e) { p.f.c.as_text(e) } else { "\"\"" }
@@ -786,7 +827,7 @@ fn Routes.write_steps(p: Routes, mut w: Steps, first: u64, count: u64, pad: str)
                 let answer = if p.has_wrong(w.r) { "${w.r.name}_wrong_(ask_, [bs.web.Wrong { name: ${bs.code.text_literal(field)}, say: $say }], message_, 429${p.me()})?" } else { "bs.web.told(ask_, [bs.web.Wrong { name: ${bs.code.text_literal(field)}, say: $say }], 429)" }
                 w.out.push("${pad}tried_.push(bs.web.key(\"${p.f.space}.${w.r.name}.$field\", $by))\n${pad}let wait_ = bs.web.over(tried_, ${p.f.c.tree.text(p.f.c.tree.exps[p.f.c.exp_slot(n, 0)].at)}, $ms)?\n${pad}if wait_ > 0 { return bs.web.later(wait_, $answer) }\n")
             }
-            "signout" => w.out.push("${pad}set_ = bs.web.leave(ask_, ${p.f.c.slot(n, 0) is .Set})?\n"),
+            "logout" => w.out.push("${pad}set_ = bs.web.leave(ask_, ${p.f.c.slot(n, 0) is .Set})?\n"),
             "if" | "each" => {
                 let was = w.turn.clone()
                 for o in p.f.openings(n, pad) {
@@ -872,7 +913,7 @@ fn Routes.signs(p: Routes, first: u64, count: u64) -> bool {
     for i in 0..count {
         let n = p.f.c.tree.ids[first + i]
         let word = p.f.c.word(n)
-        if word == "signin" && !(p.f.c.slot(n, 1) is .Name(_)) || word == "signout" { return true }
+        if word == "login" && !(p.f.c.slot(n, 1) is .Name(_)) || word == "logout" { return true }
         if word == "if" { for k in 1..3 { if p.f.c.slot(n, k) is .Nodes { first: a, count: c } && p.signs(a, c) { return true } } }
     }
     false
@@ -881,19 +922,23 @@ fn Routes.signs(p: Routes, first: u64, count: u64) -> bool {
 /// Asks who is signed in, and stops whoever may not use a route.
 fn Routes.write_who(p: Routes, r: bs.integration.Flow) -> str {
     let .Some(w) = p.who else { return "" }
-    let .Some(e) = p.allows(r) else { return "" }
+    let .Some(may) = p.may(r) else { return "" }
     let me = p.f.c.local(w.name)
     let who_ = if w.space.is_empty() { "who_" } else { "${w.space}.who_" }
-    let at = p.f.c.mark(p.f.c.tree.exps[e].at.a)
-    if p.f.c.path(e) == ANYONE { return "$at    let $me = ${who_}(ask_)?\n" }
+    let at = p.f.c.mark(may.at)
+    if may.open { return "$at    let $me = ${who_}(ask_)?\n" }
     let out = "$at    let .Some($me) = ${who_}(ask_)? else { return bs.web.unknown(ask_, ${bs.code.text_literal(w.to)}${if p.says_no(r) is .Some(no) { ", ${p.f.c.value(no, .Lent)}" } else { "" }}) }\n"
-    if p.f.c.path(e) != w.name { out.push(p.refuses(e, "    ")) }
+    let .Nodes { first, count } = p.f.c.slot(r.node, 1) else { return out }
+    for i in 0..count { if p.early.contains(p.f.c.tree.ids[first + i]) { out.push(p.refuses(p.f.c.tree.ids[first + i], "    ")) } }
     out
 }
 
 /// Stops whoever this does not hold of.
-fn Routes.refuses(p: Routes, e: u64, pad: str) -> str {
-    let no = "return bs.web.refused(ask_)"
+fn Routes.refuses(p: Routes, n: u64, pad: str) -> str {
+    let e = p.f.c.exp_slot(n, 1)
+    let name = if p.f.c.slot(n, 0) is .Name(s) { p.f.c.tree.text(s).clone() } else { "" }
+    let say = if p.f.c.slot(n, 2) is .Exp(x) { p.f.c.value(x, .Kept) } else { "" }
+    let no = if name.is_empty() && say.is_empty() { "return bs.web.refused(ask_)" } else { "return bs.web.refused(ask_, \"${if name.is_empty() { "token" } else { name }}\"${if say.is_empty() { "" } else { ", $say" }})" }
     "${pad}if !(${p.f.c.condition_of(e)}) { $no }\n${p.f.c.bindings(e, no, pad)}"
 }
 
@@ -923,7 +968,7 @@ fn Routes.write_wrong(p: Routes, r: bs.integration.Flow, n: u64, needs: str) -> 
     p.write_steps(mut w, first, count, "    ")
     let me = ""
     if p.who is .Some(who) {
-        let open = p.allows(r) is .Some(a) && p.f.c.path(a) == ANYONE
+        let open = p.may(r) is .Some(m) && m.open
         me = ", ${p.f.c.local(who.name)}: ${if open { "Option<${p.f.c.blood_ty(who.of)}>" } else { p.f.c.blood_ty(who.of) }}"
     }
     let out = "\n${p.f.c.mark(p.f.c.tree.nodes[n].word.a)}priv fn ${r.name}_wrong_(ask_: bs.web.Ask, bad_: Vec<bs.web.Wrong>, message_: bs.route.Message, code_: i64$me) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n"

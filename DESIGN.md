@@ -180,9 +180,11 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
 - **What goes from file to file is looked at last.** Types hold what is imported. An address, a form's field and a queue's name are texts, and one
   that is misspelled is found by whoever clicks. So a language may say what is wrong with an app's files together (`Dsl.whole`), asked once each is right by
   itself. It says only what it can be sure of: an address with a hole in it matches any that has something there, and where a name is worked out nothing is said.
-- **Who may is part of the line.** The usual hole is the route somebody forgot, so a file with a `signin` has none that
+- **Who may is part of the line.** The usual hole is the route somebody forgot, so a file with an `auth` has none that
   says nothing. `me` is a row of the app's own, by a query of its own, looked up for each request, so who was let go or lost a right
-  loses it at once. Under `for anyone` it is a value that may be missing, and the types hold a route to that.
+  loses it at once. Under `public` it is a value that may be missing, and the types hold a route to that. `public`, `auth` and `allow` are the words
+  other frameworks have. An `allow` is one of what a line needs, beside its `require`s, so it may be about what was just found, and an `api` in
+  another adds to what is asked there: what is said further in never takes a guard away but by saying `public`.
 - **A secret is a type, and not a rule to remember.** What is kept of a password can be kept and held to a password. No other word takes one,
   so there is no list of places to look through when one is added: what sends asks whether there is a secret anywhere inside.
 - **Guesses are counted in the database,** before the password is looked at and in one statement, so asking many times at once, or each time

@@ -1,5 +1,5 @@
 rules discount(sum: int, paid_before: int) -> int {
-  when sum >= 50000      then round(sum * 10 / 100) because "a tenth off a large order"
-  when paid_before >= 10 then round(sum * 5 / 100)  because "a twentieth off for a regular"
-  else 0
+  when sum >= 50000      -> round(sum * 10 / 100) because "a tenth off a large order"
+  when paid_before >= 10 -> round(sum * 5 / 100)  because "a twentieth off for a regular"
+  else -> 0
 }

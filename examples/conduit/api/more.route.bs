@@ -40,10 +40,10 @@ api "" extends ours {
   }
 
   // ── Reading ──
-  get "/articles/{slug}/read" for anyone require article = full(slug, me?.id) require it = article(slug, me?.id) require extra = extra(it.id, me?.id) {
+  get "/articles/{slug}/read" public require article = full(slug, me?.id) require it = article(slug, me?.id) require extra = extra(it.id, me?.id) {
     reply Reading { article  extra  blocks = blocks(article.body)  threads = threads(it.id)  alike = alike(it.id, article.tagList) }
   }
-  get "/trending" for anyone -> trending(now() - 30d, now())
+  get "/trending" public -> trending(now() - 30d, now())
   get "/bookmarks" (limit: int = 20, offset: int = 0) -> articles(me.id, kept = true, limit = min(max(limit, 0), 100), offset = max(offset, 0))
 
   // ── Talking ──
@@ -51,7 +51,7 @@ api "" extends ours {
   post "/notices/seen" -> do seen(me.id)
 
   // ── What should not be here ──
-  api "/desk" for me.staff {
+  api "/desk" allow me.staff {
     get "" -> cases()
     post "/{id: int}" (hide: bool) require case = case(id) -> do settle(case.article.id, hide)
     post "/people/{username}" (barred: bool) {
@@ -63,20 +63,20 @@ api "" extends ours {
 
 // One article, as whoever signed in may see it.
 api "/articles/{slug}" extends ours require article = article(slug, me.id) {
-  post "/publish" (due: time?) {
-    check article: article.author.id == me.id else "forbidden" status 403
-    check body: article.description != "" && article.body != "" else "can't be blank" status 422
-    check due: may_come_out(due, now())
-    check article: do publish(article.id, due) else "is out already" status 409
-    if !due { to topic "published" with article.id }
-    require it = full(article.slug, me.id)
-    reply it
-  }
-  post "/withdraw" {
-    check article: article.author.id == me.id else "forbidden" status 403
-    check article: do withdraw(article.id) else "is not out" status 409
-    require it = full(article.slug, me.id)
-    reply it
+  api "" allow article: article.author.id == me.id else "forbidden" {
+    post "/publish" (due: time?) {
+      check body: article.description != "" && article.body != "" else "can't be blank" status 422
+      check due: may_come_out(due, now())
+      check article: do publish(article.id, due) else "is out already" status 409
+      if !due { to topic "published" with article.id }
+      require it = full(article.slug, me.id)
+      reply it
+    }
+    post "/withdraw" {
+      check article: do withdraw(article.id) else "is not out" status 409
+      require it = full(article.slug, me.id)
+      reply it
+    }
   }
 
   // Nothing that was written is lost: each change keeps what was there, and any of it can be had back.
@@ -98,9 +98,7 @@ api "/articles/{slug}" extends ours require article = article(slug, me.id) {
     limit 30 per 10m by me.id on body
     check body: trim(body) != "" else "can't be blank"
     // Answers go one deep: one to an answer stands beside it.
-    let said = do say(article.id, me.id, body, comment.to?.id ?? id)
-    to topic "commented" with said
-    created said
+    created do say(article.id, me.id, body, comment.to?.id ?? id) also { to topic "commented" with it }
   }
   post "/reports" (why: text = "") {
     check why: trim(why) != "" else "can't be blank"
@@ -111,7 +109,7 @@ api "/articles/{slug}" extends ours require article = article(slug, me.id) {
   }
 }
 
-api "/feed.json" cors for anyone {
+api "/feed.json" cors public {
   get "" (tag: text?, author: text?) -> Feed {
     version = "https://jsonfeed.org/version/1.1"
     title = "Conduit"

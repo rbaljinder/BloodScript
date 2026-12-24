@@ -242,7 +242,7 @@ pub fn main() -> u8 {
     const times = () => ['label.page', 'carrier.rules'].map((n) => statSync(join(app, `gen/${n}.blood`)).mtimeMs);
     const before = times();
     const file = join(app, 'parts/carrier.rules.bs');
-    writeFileSync(file, readFileSync(file, 'utf8').replace('50000 then "courier"', '70000 then "courier"'));
+    writeFileSync(file, readFileSync(file, 'utf8').replace('50000 -> "courier"', '70000 -> "courier"'));
     assert.match(run(app, bs, ['run']).all, /Order 7 by freight/);
     const after = times();
     assert.equal(after[0], before[0]);
@@ -250,24 +250,24 @@ pub fn main() -> u8 {
   });
 
   await t.test('says every file that is wrong, and where', () => {
-    put('a.rules.bs', 'rules a(n: int) -> text { else 1 }\n');
-    put('b.rules.bs', 'rules b(n: int) -> text { else m }\n');
+    put('a.rules.bs', 'rules a(n: int) -> text { else -> 1 }\n');
+    put('b.rules.bs', 'rules b(n: int) -> text { else -> m }\n');
     const { status, all } = run(app, bs, ['check']);
     assert.equal(status, 1);
-    assert.match(all, /a\.rules\.bs:1:32: expected text here, and this is int/);
-    assert.match(all, /b\.rules\.bs:1:32: there is no `m` here/);
-    put('a.rules.bs', 'rules a(n: int) -> text { else "x" }\n');
+    assert.match(all, /a\.rules\.bs:1:35: expected text here, and this is int/);
+    assert.match(all, /b\.rules\.bs:1:35: there is no `m` here/);
+    put('a.rules.bs', 'rules a(n: int) -> text { else -> "x" }\n');
     put('b.rules.bs', '');
   });
 
   await t.test("puts Blood's own complaint on the line that was written", () => {
     put(
       'b.rules.bs',
-      '\nuse worth(order: int) -> text from "ship.worth"\n\nrules b(n: int) -> text {\n  when n > 1 then worth(n)\n  else ""\n}\n',
+      '\nuse worth(order: int) -> text from "ship.worth"\n\nrules b(n: int) -> text {\n  when n > 1 -> worth(n)\n  else -> ""\n}\n',
     );
     const { status, all } = run(app, bs, ['check']);
     assert.equal(status, 1);
-    assert.match(all, /b\.rules\.bs:5 .*\n --> b\.rules\.bs:5\n {2}\|\n5 \| {3}when n > 1 then worth\(n\)/);
+    assert.match(all, /b\.rules\.bs:5 .*\n --> b\.rules\.bs:5\n {2}\|\n5 \| {3}when n > 1 -> worth\(n\)/);
     assert.doesNotMatch(all, /gen\//);
   });
 

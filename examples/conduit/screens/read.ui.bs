@@ -141,11 +141,13 @@ view Article { loaded open_now lines=12 {
 } }
 
 view Part(b: Block) {
-  if b.kind == "heading" { heading b.text sm }
-  else if b.kind == "quote" { callout b.text }
-  else if b.kind == "code" { code_block b.text }
-  else if b.kind == "item" { text "•  {b.text}" fit=wrap }
-  else { text b.text fit=wrap }
+  when b.kind {
+    "heading" -> heading b.text sm
+    "quote" -> callout b.text
+    "code" -> code_block b.text
+    "item" -> text "•  {b.text}" fit=wrap
+    "text" -> text b.text fit=wrap
+  }
 }
 
 view Spoken(who: text, at: time, body: text) { col { person who said=format(at, "D MMMM, HH:mm") sm  text body fit=wrap } }

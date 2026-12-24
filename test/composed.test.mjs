@@ -35,8 +35,8 @@ flow tell(who: int, say: text)
   -> to files "letters/{it.email}" with say
 `;
 const WHO = `import "a.model.bs"
-signin me from person find by_email at "/sign-in" out "/sign-out" then "/v1/shops"
-base ours = "/v1" cors for me
+auth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/v1/shops" }
+base ours = "/v1" cors auth
 `;
 const ROUTE = `import "a.model.bs"
 import "who.route.bs"
@@ -45,7 +45,7 @@ api "/shops" extends ours {
   get "" -> theirs(me.id)
   api "/{id: int}" require shop = shop(id, me.id) {
     get "" -> shop
-    api "/desk" for me.staff {
+    api "/desk" allow me.staff {
       post "/shut" { check id: do shut(shop.id) else "It is shut."  do tell(me.id, "Shut.")  reply true }
     }
   }
@@ -68,12 +68,32 @@ test('an api in an api has the address, the people and the needs of what it stan
   assert.equal(all.status, 0, all.stderr);
   const shown = run('expand', 'a.route.bs').stdout.replace(/\s+/g, ' ');
   for (const x of [
-    'from get "/v1/shops" for me reply theirs(me.id)',
-    'from get "/v1/shops/{id: int}" for me require shop = shop(id, me.id) reply shop',
-    'from post "/v1/shops/{id: int}/desk/shut" for me.staff require shop = shop(id, me.id) check id: do shut(shop.id)',
+    'from get "/v1/shops" auth reply theirs(me.id)',
+    'from get "/v1/shops/{id: int}" auth require shop = shop(id, me.id) reply shop',
+    'from post "/v1/shops/{id: int}/desk/shut" auth require shop = shop(id, me.id) allow me.staff check id: do shut(shop.id)',
     'cors "/v1/shops/{id: int}/desk"',
   ])
     assert.ok(shown.includes(x), `${x}\n${shown}`);
+});
+
+test('who may is asked in turn, about `me` first, and `public` ends what stands around it', () => {
+  put({
+    'a.route.bs': `import "a.model.bs"
+import "who.route.bs"
+api "/shops/{id: int}" extends ours require shop = shop(id, me.id) {
+  get "" allow shop: me.name == shop.owner else "Not yours." allow me.staff -> shop
+}
+api "/open" extends ours allow me.staff { get "" public -> 1  get "/x" -> 2 }
+`,
+  });
+  const { stdout, stderr } = run('blood', 'a.route.bs');
+  assert.equal(stderr, '');
+  const of = (name) => stdout.slice(stdout.indexOf(`fn ${name}`), stdout.indexOf('\n}\n', stdout.indexOf(`fn ${name}`)));
+  // Nothing is looked for before it is known that whoever asks may at all.
+  const one = of('get_v1_shops_by_id');
+  assert.match(one, /unknown\(ask_[^]*staff[^]*refused\(ask_\)[^]*shop\([^]*refused\(ask_, "shop", "Not yours\."/);
+  assert.doesNotMatch(of('get_v1_open_('), /refused|unknown/);
+  assert.match(of('get_v1_open_x_('), /unknown[^]*refused\(ask_\)/);
 });
 
 test('and what does not go together is refused where it stands', () => {
@@ -82,7 +102,7 @@ test('and what does not go together is refused where it stands', () => {
     ['api "/desk"', 'api "desk"', /^a\.route\.bs:8:\d+: this goes after the `at` around it, so it starts as that does, with `\/`/],
     ['theirs(me.id)', 'theirs(me.idd)', /^a\.route\.bs:5:\d+: Person has no `idd`; did you mean id\?/],
     ['shop(id, me.id)', 'shop(idd, me.id)', /^a\.route\.bs:6:\d+: there is no `idd` here; did you mean id\?/],
-    ['"/desk" for me.staff', '"/{id: int}" for me.staff', /^a\.route\.bs:8:\d+: `id` stands in this address already/],
+    ['"/desk" allow me.staff', '"/{id: int}" allow me.staff', /^a\.route\.bs:8:\d+: `id` stands in this address already/],
     ['get "" -> shop\n', 'get "" -> shop\n    get "" -> shop\n', /^a\.route\.bs:8:\d+: /],
   ]) {
     assert.ok(ROUTE.includes(from), from);

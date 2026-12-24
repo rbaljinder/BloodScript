@@ -101,7 +101,7 @@ app "Spoke & Co" about="Bike workshop, Harbour Street" user="Rosa Medina" user_l
     }
     page board "Board" icon=kanban about="Drag a bike on as it moves through the workshop." {
       board "Jobs by stage" each j in jobs by j.id lane j.stage {
-        card j.bike code=j.ref said=j.note who=j.owner due="{j.due}" overdue=(j.spent > j.quoted) priority=(j.urgency == "high" ? high : j.urgency == "low" ? low : medium)
+        card j.bike code=j.ref said=j.note who=j.owner due="{j.due}" overdue=(j.spent > j.quoted) priority=(when j.urgency { "high" -> high  "low" -> low  else -> medium })
         lane in_repair "On the stand" tone=info limit=4
         lane ready tone=good
         open { opened = j }
@@ -153,7 +153,7 @@ view Jobs {
     column "Ref" = j.ref mono sortable width=90
     column "Bike" = j.bike sortable editable
     column "Owner" = j.owner sortable { person j.owner sm }
-    column "Stage" = j.stage sortable badge tone=(j.stage == "ready" ? good : j.stage == "in_repair" ? info : neutral)
+    column "Stage" = j.stage sortable badge tone=(when j.stage { "ready" -> good  "in_repair" -> info  else -> neutral })
     column "Quoted" = j.quoted sortable format=pounds
     column "Spent" = j.spent sortable format=pounds tone=(j.spent > j.quoted ? critical : neutral)
     column "Due" = j.due sortable

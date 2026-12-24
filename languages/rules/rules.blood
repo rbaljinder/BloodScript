@@ -23,10 +23,10 @@ const WORDS: str = """
     top rules = name:name params:params "->" result:type [all:flag] [sum:flag] body:{rule}
 
     // Holds when its test does. `because` is kept for whoever asks why.
-    rule when = test:expr then answer:expr [because why:expr]
+    rule when = test:expr "->" answer:expr [because why:expr]
 
     // What is answered when nothing above holds.
-    rule else = answer:expr [because why:expr]
+    rule else = "->" answer:expr [because why:expr]
 
     // In rules that are added up, what counts whatever is asked.
     rule always = answer:expr [because why:expr]
@@ -42,7 +42,7 @@ const WORDS: str = """
     // with a `,` between, `< 100`, `100..500` which ends before 500, or `!` for what is missing. Then comes the answer.
     rule "|" = cells:cells [answer:expr [because why:expr]]
 
-    instead if, case, switch, match: "write `when total > 100 then 5`, and `else` last"
+    instead if, case, switch, match: "write `when total > 100 -> 5`, and `else -> 0` last"
     instead const, var, val: "what has a name is a `fn`, `fn twice(n: int) -> int = n * 2`, or in `rules` a `let`"
     instead table, decision, decide, row: "a decision table is `rules` with rows in it: `rules fee(total: int, country: text) -> int \\{ | > 100 | \\"IN\\" | 5 }`"
     """
@@ -111,7 +111,7 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
     for i in 0..count {
         let r = p.tree.ids[first + i]
         let at = p.tree.nodes[r].word.a
-        if p.word(r) == "|" { fail bs.code.wrong(at, "these are rules, and this is a row of a table: write all as `when … then …`, or all as rows") }
+        if p.word(r) == "|" { fail bs.code.wrong(at, "these are rules, and this is a row of a table: write all as `when … -> …`, or all as rows") }
         if last.is_some() { fail bs.code.wrong(at, "nothing is reached after `else`") }
         let inner = scope.clone()
         let from: u64 = 0
@@ -163,7 +163,7 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
         let never = !all && dead(p, [tests[i]], true).is_none()
         fail bs.code.wrong(p.tree.exps[tests[i]].at.a, if never { "this rule is never reached: whatever it holds for, one above it has answered" } else { "this never holds, whatever is asked" })
     }
-    if count == 0 { fail bs.code.wrong(s.a, "`${p.tree.text(s)}` says nothing yet: `when … then …` and `else …` last, or rows, `| > 100 | \"IN\" | 5`") }
+    if count == 0 { fail bs.code.wrong(s.a, "`${p.tree.text(s)}` says nothing yet: `when … -> …` and `else -> …` last, or rows, `| > 100 | \"IN\" | 5`") }
     if all { return }
     // When the rules hold for everything between them, the last is what is left: `else` would be one that is never reached.
     let name = p.tree.text(s)

@@ -29,7 +29,7 @@ action change_it {
 }
 action start { editing = none  title = ""  about = ""  words = ""  labels = ""  out_on = none }
 
-fn tone_of(state: State) -> Tone = state == "published" ? "good" : state == "hidden" ? "critical" : state == "due" ? "info" : "neutral"
+fn tone_of(state: State) -> Tone = when state { "published" -> "good"  "hidden" -> "critical"  "due" -> "info"  else -> "neutral" }
 type Tone = "good" | "critical" | "info" | "neutral"
 
 view Desk {

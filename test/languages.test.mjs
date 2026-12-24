@@ -18,20 +18,20 @@ const say = (name, source) => {
 };
 
 const RULES = [
-  ['rules a(n: int) -> text {\n  when n > 1 then "x"\n}', '1:7: `a` has no answer when `n` is 0: end it with `else`'],
+  ['rules a(n: int) -> text {\n  when n > 1 -> "x"\n}', '1:7: `a` has no answer when `n` is 0: end it with `else`'],
   [
-    'rules a(n: int) -> text {\n  when n then "x"\n  else "y"\n}',
+    'rules a(n: int) -> text {\n  when n -> "x"\n  else -> "y"\n}',
     '2:8: a condition is a bool or a value that may be missing, and this is int, which is never missing here',
   ],
-  ['rules a(n: int) -> text {\n  else "y"\n  when n > 1 then "x"\n}', '3:3: nothing is reached after `else`'],
-  ['rules a(n: int) -> text all {\n  when n > 1 then "x"\n}', '1:7: `all` answers with a list: write `-> [text] all`'],
-  ['rules a(n: int) -> [text] all {\n  else "x"\n}', '2:3: `all` answers with an empty list when nothing holds, so it takes no `else`'],
+  ['rules a(n: int) -> text {\n  else -> "y"\n  when n > 1 -> "x"\n}', '3:3: nothing is reached after `else`'],
+  ['rules a(n: int) -> text all {\n  when n > 1 -> "x"\n}', '1:7: `all` answers with a list: write `-> [text] all`'],
+  ['rules a(n: int) -> [text] all {\n  else -> "x"\n}', '2:3: `all` answers with an empty list when nothing holds, so it takes no `else`'],
   [
-    'rules a(n: int) -> text frist {\n  else "x"\n}',
+    'rules a(n: int) -> text frist {\n  else -> "x"\n}',
     '1:25: expected `{` here, and there is `frist`: it goes `rules name(…) -> result [all] [sum] {…}`',
   ],
-  ['rules a(n: int) -> int {\n  let n = 1\n  else n\n}', '2:7: `n` is already something here'],
-  ['rules a(n: int) -> int {\n  else 1\n  let m = 1\n}', '3:3: nothing is reached after `else`'],
+  ['rules a(n: int) -> int {\n  let n = 1\n  else -> n\n}', '2:7: `n` is already something here'],
+  ['rules a(n: int) -> int {\n  else -> 1\n  let m = 1\n}', '3:3: nothing is reached after `else`'],
   ['rules a(n: int, c: text) -> int {\n  | < 5 | _ | 1\n  | _ | "IN" | 2\n  | _ | _ | 3\n}', ''],
   [
     'rules a(n: int, c: text) -> int {\n  | < 5 | _ | 1\n  | 1..3 | "IN" | 2\n  | _ | _ | 3\n}',
@@ -59,7 +59,7 @@ const RULES = [
     'rules a(c: text) -> int {\n  | len(c) |\n  | > 0 | 2\n}',
     '1:7: `a` may have no answer when `len(c)` is 0: say what it is for all the rest, `| _ | …` last',
   ],
-  ['rules a(n: int) -> int {\n}', '1:7: `a` says nothing yet: `when … then …` and `else …` last, or rows, `| > 100 | "IN" | 5`'],
+  ['rules a(n: int) -> int {\n}', '1:7: `a` says nothing yet: `when … -> …` and `else -> …` last, or rows, `| > 100 | "IN" | 5`'],
   ['rules a(n: int, c: text) -> int {\n  | _ | 1\n}', '2:3: this row has 1 cell, and `a` looks at 2: n, c'],
   [
     'rules a(n: int) -> int {\n  | 1 | 2 |\n  | _ | 3\n}',
@@ -231,15 +231,15 @@ test('models', () => {
 const HEAD = 'import "ok.model.bs"\n';
 // What is done with a request that asks for an id, and the same where people sign in.
 const from = (body, by = 'post "/" (id: int)') => `${HEAD}${by} {\n  ${body}\n}`;
-const IN = `${HEAD}signin me from order at "/in"\nform "/in" "In" (id: int) for anyone -> In { redirect "/" }\n`.replace(
+const IN = `${HEAD}auth me = order { login "/in" }\nform "/in" "In" (id: int) public -> In { redirect "/" }\n`.replace(
   '\n',
   '\nimport "in.page.bs"\n',
 );
-const by = (body, from = 'post "/" (id: int) for me') => `${IN}${from} {\n  ${body}\n}`;
+const by = (body, from = 'post "/" (id: int) auth') => `${IN}${from} {\n  ${body}\n}`;
 const api = (call) => `${HEAD}api "/a" {\n  ${call}\n}`;
 // One where there is something with a secret in it, and one that knows a password.
 const kept = (body, from) =>
-  by(body, from).replace('signin me', 'type Kept { id: int  key: secret }\nuse kept(id: int) -> Kept from "x.kept"\nsignin me');
+  by(body, from).replace('auth me', 'type Kept { id: int  key: secret }\nuse kept(id: int) -> Kept from "x.kept"\nauth me');
 const ROUTE = [
   [api('kue "/q" -> 1'), '3:3: there is no `kue`: it is one of get post put patch delete'],
   [api('put "/{id: int}" -> id'), ''],
@@ -314,28 +314,28 @@ const ROUTE = [
   ],
   [
     by('redirect "/"', 'post "/" (id: int)'),
-    '5:1: nothing says who this is for: `for anyone`, `for me`, or `for` whoever something holds of, as `for me.…`',
+    '5:1: nothing says who this is for: `public`, `auth` for whoever has signed in, or `allow me.…` for those of them that something holds of',
   ],
   [by('reply me.totl'), '6:12: Order has no `totl`; did you mean total?'],
-  [by('reply me.total', 'post "/" (id: int) for anyone'), '6:9: `me` may be missing: read it inside `if`, or as `?.total`'],
-  [by('reply 1', 'post "/" (id: int) for id > 0'), '5:24: there is no `id` here'],
-  [by('reply 1', 'post "/" (id: int) for me.total'), '5:24: `for` takes `anyone`, `me`, or what has to hold, and this is int'],
-  [`${IN}page "/x" "X" for me { signin 1 } -> In`, '5:24: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
+  [by('reply me.total', 'post "/" (id: int) public'), '6:9: `me` may be missing: read it inside `if`, or as `?.total`'],
+  [by('reply 1', 'post "/" (id: int) allow idd > 0'), '5:26: there is no `idd` here; did you mean id?'],
+  [by('reply 1', 'post "/" (id: int) allow me.total'), '5:26: `allow` takes what has to hold, and this is int'],
+  [`${IN}page "/x" "X" auth { login 1 } -> In`, '5:22: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
   [
-    by('signout now  reply 1'),
-    '6:11: `now` is not a word here (check, limit, let, require, if, each, do, to, log, signin, signout, reply, created, not_found, redirect)',
+    by('logout now  reply 1'),
+    '6:10: `now` is not a word here (check, limit, let, require, allow, if, each, do, to, log, login, logout, reply, created, not_found, redirect)',
   ],
-  [by('redirect "/"').replace('for anyone', 'for me'), '4:31: whoever is not signed in is sent here, so it is for `anyone`'],
-  [by('redirect "/"').replace('at "/in"', 'at "/inn"'), '3:26: no page here is at "/inn", to sign in on'],
-  [by('redirect "/"').replace('from order', 'from all_orders'), '3:16: there is no query `all_orders`'],
-  [by('redirect "/"').replace('from order', 'from pay'), '3:16: `pay` has to answer who has an id, as `query pay(id: int) -> Person?`'],
+  [by('redirect "/"').replace('public', 'auth'), '4:27: whoever is not signed in is sent here, so it is `public`'],
+  [by('redirect "/"').replace('login "/in"', 'login "/inn"'), '3:26: no page here is at "/inn", to sign in on'],
+  [by('redirect "/"').replace('= order', '= all_orders'), '3:11: there is no query `all_orders`'],
+  [by('redirect "/"').replace('= order', '= pay'), '3:11: `pay` has to answer who has an id, as `query pay(id: int) -> Person?`'],
   [
-    from('signin 1  redirect "/"'),
-    '3:3: nothing says who signs in here: `signin me from person find by_email at "/sign-in" out "/sign-out" then "/"`, once in an app',
+    from('login 1  redirect "/"'),
+    '3:3: nothing says who signs in here: `auth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/" }`, once in an app',
   ],
   [
-    from('redirect "/"', 'post "/" for me'),
-    '2:1: nothing says who signs in here: `signin me from person find by_email at "/sign-in" out "/sign-out" then "/"`, once in an app',
+    from('redirect "/"', 'post "/" auth'),
+    '2:10: nothing says who signs in here: `auth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/" }`, once in an app',
   ],
   [kept('reply kept(1)'), '8:9: `Kept.key` is a secret, and would be sent with this: send a type that has the rest'],
   [kept('reply kept(1).key'), '8:9: a secret is not for sending'],
@@ -344,7 +344,7 @@ const ROUTE = [
   [kept('reply kept(1).key == hash("x")'), '8:9: only texts, numbers and bools are compared, and this is secret'],
   [kept('reply len(kept(1).key)'), '8:9: `len` is how many characters a text has, and this is secret'],
   [
-    kept('reply 1', 'post "/x" (it: Kept) for me'),
+    kept('reply 1', 'post "/x" (it: Kept) auth'),
     '7:1: a secret does not come from outside, and `Kept.key` is one: ask for a text, and keep `hash(…)` of it',
   ],
   [
@@ -365,19 +365,19 @@ const ROUTE = [
   [by('limit 3 per "soon" by id  reply 1'), '6:16: how long is written with no quotes: 30s, 10m, 1h or 1d'],
   [
     by('let x = 1  limit 3 per 1h by id  reply 1'),
-    '6:14: `limit` is said first, before what it is about: only `for` and `require` stand before it',
+    '6:14: `limit` is said first, before what it is about: only who may and `require` stand before it',
   ],
-  [`${IN}api "/a" for me { get "/x" (id: int) { limit 3 per 1h by id  reply 1 } }`, ''],
+  [`${IN}api "/a" auth { get "/x" (id: int) { limit 3 per 1h by id  reply 1 } }`, ''],
   // A page may be elsewhere, needs what it is given, and has the one style of the app.
-  [`${IN}page "/x" "X" (id: int) for anyone require it = order(id) { if it.total == 0 { redirect "/" } } -> In`, ''],
+  [`${IN}page "/x" "X" (id: int) public require it = order(id) { if it.total == 0 { redirect "/" } } -> In`, ''],
   [
-    `${IN}page "/x" "X" for anyone require 1 + 1 -> In`,
-    '5:34: a condition is a bool or a value that may be missing, and this is int, which is never missing here',
+    `${IN}page "/x" "X" public require 1 + 1 -> In`,
+    '5:30: a condition is a bool or a value that may be missing, and this is int, which is never missing here',
   ],
-  [`${IN}page "/x" "X" for anyone -> Inn`, '5:29: there is no page view `Inn`; did you mean In?'],
+  [`${IN}page "/x" "X" public -> Inn`, '5:25: there is no page view `Inn`; did you mean In?'],
   [
-    `${IN}form "/x" "X" (id: int) for anyone -> Bare { redirect "/" }`,
-    '5:39: when something is wrong `Bare` is shown again, with what was typed and what is wrong with it: have it take `typed: fields, wrong: fields`, and draw `typed.id` and `wrong.id`',
+    `${IN}form "/x" "X" (id: int) public -> Bare { redirect "/" }`,
+    '5:35: when something is wrong `Bare` is shown again, with what was typed and what is wrong with it: have it take `typed: fields, wrong: fields`, and draw `typed.id` and `wrong.id`',
   ],
   [`${IN}style "/a.css"\nstyle "/b.css"`, '5:1: every page of an app has the same `style`, and these files say two: /a.css and /b.css'],
 ];

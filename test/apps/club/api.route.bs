@@ -3,9 +3,9 @@ import "club.model.bs"
 import "play.rules.bs"
 import "after.flow.bs"
 
-keys "/api/keys" for me.runs
+keys "/api/keys" allow me.runs
 
-api "/api" for me.runs {
+api "/api" allow me.runs {
   get  "/seasons" -> seasons()
   post "/seasons" (name: text, starts: date, ends: date) {
     check ends: ends > starts else "It ends before it starts."

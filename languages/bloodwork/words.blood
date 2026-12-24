@@ -9,15 +9,22 @@ pub const ROUTE_WORDS: str = """
 
     // Who is signed in: a query that has them by their id, and the address where they sign in, which whoever has not is
     // sent to. With `find`, a query that has them by their e-mail address, the page there is written too; without it that is
-    // a `form` of the app's own. A `post` to `out` signs them out, and `then` is where they are once in.
-    top signin = me:name from by:name [find mail:name] at at:expr [out out:expr] [then home:expr] [for long:expr]
+    // a `form` of the app's own. A `post` to the address of `logout` signs them out, `home` is where they are once in, and it
+    // `lasts` 30 days if nothing is said.
+    top auth = me:name "=" by:name "\\{" login at:expr [find mail:name] [logout out:expr] [home home:expr] [lasts long:expr] "}"
 
     // Keys for programs, which act as whoever made them: `Authorization: Bearer key_…`. A post of a `name` makes one and tells
     // it once, a get lists them, and a delete of `/ID` ends one.
-    top keys = at:expr for who:expr
+    top keys = at:expr held:*{need}
 
-    // What a line needs, as many of them as there are: `require job = card(id) require job.open`. What is not there, or does not hold,
-    // is not found.
+    // Who may, once people sign in: anybody, whoever has signed in, or of those the ones something holds of, `allow me.staff`.
+    // Whoever has not signed in is sent to where they can, or told what stands after `else`, and whoever may not is told
+    // so. An address in another goes by what is said there as well, unless it is `public`.
+    need public =
+    need auth = ["else" no:expr]
+    need allow = [field:name ":"] test:expr ["else" say:expr]
+    // What a line needs, as many of them as there are: `require job = card(id) allow job.owner.id == me.id`. What is not there, or
+    // does not hold, is not found.
     need require = [name:name "="] value:expr
 
     // The files of a folder, served as they are.
@@ -32,44 +39,42 @@ pub const ROUTE_WORDS: str = """
     // A page at an address, who may see it, and what it needs, by `require`: when that is not there, neither is the page. What changes
     // in an address stands there with what it is, `"/orders/{id: int}"`, and with nothing said it is a text. Steps
     // before the arrow may `redirect` elsewhere instead, and one that always does has no arrow.
-    top page = at:expr title:expr [asks:params] [for who:expr] held:*{need} [before:{step}] ["->" show:name props:attrs]
+    top page = at:expr title:expr [asks:params] held:*{need} [before:{step}] ["->" show:name props:attrs]
 
     // A page that asks, and what is done with what was typed. Until all of it is right the page comes back as it was typed.
     // What is in the address, `form "/events/{id: int}"`, is there for the page as well: `require event = event(id)`. So is what the
     // steps before the arrow find, `{ let cost = price(id) }`, for the page and for what is checked.
-    top form = at:expr title:expr asks:params [for who:expr] held:*{need} [before:{step}] "->" show:name props:attrs body:{step}
+    top form = at:expr title:expr asks:params held:*{need} [before:{step}] "->" show:name props:attrs body:{step}
 
     // What a button does.
-    top post = at:expr [asks:params] [for who:expr] held:*{need} body:{step}
+    top post = at:expr [asks:params] held:*{need} body:{step}
 
-    // What several APIs have in common, said once: `base open = "/api" cors for me`, and then `api "/shops" extends open { … }`, in
+    // What several APIs have in common, said once: `base open = "/api" cors auth`, and then `api "/shops" extends open { … }`, in
     // this file or in one that imports it.
-    top base = name:name "=" at:expr [cors:flag] [for who:expr] ["else" no:expr] held:*{need}
+    top base = name:name "=" at:expr [cors:flag] held:*{need}
 
     // An API may stand in another. Its address goes on from there, and so does what is required; what else it does not say is as
     // it is there.
     nest api = at held [base]
 
-    // Data, for other programs: every call under one address, who may make them, and what all of them require. `else` is
-    // what whoever has not signed in is told. With `cors` a page of any other site may ask it, by a key or a token and never
+    // Data, for other programs: every call under one address, who may make them, and what all of them require. With `cors` a page of any other site may ask it, by a key or a token and never
     // by a cookie.
-    top api = at:expr [extends base:name] [cors:flag] [for who:expr] ["else" no:expr] held:*{need} calls:{call}
+    top api = at:expr [extends base:name] [cors:flag] held:*{need} calls:{call}
 
     // `get`, `post`, `put`, `patch` or `delete`: what it takes, who may when that is not everybody the API is for, and
     // what is answered. What it needs is asked by `require`, as for a page. Nothing found is 404, and a change with nothing to say is 204. What is wrong is told as JSON.
     // With `in article`, what is asked stands under that name in the body: `{"article": {"title": "…"}}`. And `sent.title`
     // tells whether it was there at all, which a `null` is too.
-    call _ = at:expr [asks:params] [in under:name] [for who:expr] held:*{need} ["->" gives:expr] [status code:expr] [body:{step}]
+    call _ = at:expr [asks:params] [in under:name] held:*{need} ["->" gives:expr] [status code:expr] [body:{step}]
 
     // All of a resource: a list, one by its id, and what is done with one. What is given here is not asked for, so
     // `who=me.id` keeps each to their own. A call written out for the same address stands in place of this.
-    call serve = of:name at at:expr [for who:expr] given:attrs
+    call serve = of:name at at:expr held:*{need} given:attrs
 
     // What was asked has to hold, or the words are told beside it. Checks that stand together are all tried. One may be a
     // change, `check code: do admit(code) else …`, and when one fails whatever was done before it is undone. One that asks a
     // set of `rules`, `check on: may_book(on)`, tells their `because` when it says nothing itself.
-    // `status 409` is for one that says more than that something was not right. In an `api` it may then be about
-    // anything: `check article: article.author.id == me.id else "It is not yours." status 403`.
+    // `status 409` is for one that says more than that something was not right. In an `api` it may then be about anything.
     step check = field:name ":" test:expr ["else" say:expr] [status code:expr]
     // How often one may ask, `by` what they say or who they are, or all of them together. It is told beside what it goes `by`,
     // or the field it is `on`.
@@ -77,6 +82,8 @@ pub const ROUTE_WORDS: str = """
     step let = name:name "=" value:expr
     // What the rest needs, `require job = card(id)` or `require job.open`: when it is not there, or does not hold, it is not found.
     step require = [name:name "="] value:expr
+    // The same as on the line, for what is known only here.
+    step allow = [field:name ":"] test:expr ["else" say:expr]
     step if = test:expr body:{step} [else other:{step}]
 
     // For each of a list.
@@ -89,24 +96,26 @@ pub const ROUTE_WORDS: str = """
     step log = what:expr
 
     // Signs in whoever has this id, or whoever is there out: in this browser, or `everywhere`. A program has no browser, and is
-    // given what to send from then on, `Authorization: Bearer …`: `signin found.id as token`. `token()` is what it sent.
-    step signin = id:expr ["as" token:name]
-    step signout = [everywhere:flag]
+    // given what to send from then on, `Authorization: Bearer …`: `login found.id as token`. `token()` is what it sent.
+    step login = id:expr ["as" token:name]
+    step logout = [everywhere:flag]
 
-    step reply = value:expr [status code:expr]
-    // The same with 201, for something there was not before.
-    step created = value:expr
+    step reply = value:expr [status code:expr] [also [as by:name] then:{step}]
+    // The same with 201, for something there was not before. `also { … }` is done with what is told, which is `it` there, before
+    // that is sent: `created do write(title) also { to topic "published" with it }`, or `also as id { … }`.
+    step created = value:expr [also [as by:name] then:{step}]
     step not_found =
     step redirect = at:expr
 
     // What is written here for words that other ways to make a site have.
     instead get, put, patch, delete: "data for other programs goes in an `api`: `api \\"/v1\\" \\{ get \\"/orders\\" -> orders() }`"
     instead route, router, endpoint, app, controller: "each address has a line: `page`, `form` or `post`, and calls for other programs in an `api`"
-    instead login, auth, authenticate: "write `signin me from person find by_email at \\"/sign-in\\" out \\"/sign-out\\" then \\"/\\"`"
-    once signin: "one table of people signs everybody in, with a column for what each is, `role: \\"guest\\" | \\"staff\\"`, and `for me.role == \\"staff\\"` says who may"
-    instead session: "write `signin me from person at \\"/sign-in\\"`, where your own form is, or with `find by_email` to have the page written"
-    instead logout: "write `signout`"
-    instead guard, authorize, only: "who may stands in the line: `page \\"/bench\\" \\"Bench\\" for me.staff -> Bench`"
+    instead authenticate, session: "write `auth me = person \\{ login \\"/sign-in\\" find by_email  logout \\"/sign-out\\"  home \\"/\\" }`"
+    once auth: "one table of people signs everybody in, with a column for what each is, `role: \\"guest\\" | \\"staff\\"`, and `allow me.role == \\"staff\\"` says who may"
+    instead signin: "who signs in is said once, `auth me = person \\{ login \\"/sign-in\\" find by_email }`, and a step of your own does it by `login found.id`"
+    instead for: "who may is `public`, `auth` or `allow me.staff`, and each of a list is gone through by `each job in jobs \\{ … }`"
+    instead signout: "write `logout`"
+    instead guard, authorize, only, permit: "who may stands in the line: `page \\"/bench\\" \\"Bench\\" allow me.staff -> Bench`"
     instead validate, assert, ensure: "write `check name: len(name) > 0 else \\"Say who you are.\\"`"
     instead filter, where: "write `require total > 0`: when it does not hold it is not found"
     instead go, navigate: "write `redirect \\"/orders\\"`"
@@ -117,12 +126,12 @@ pub const ROUTE_WORDS: str = """
     instead call, run, set: "what changes something is called with `do`: `do pay(id)`"
     instead retry, once, gather: "that is for a flow: send it `to` a `queue`, and have a `flow` take it from there"
     instead serve, static, assets: "write `files \\"public\\" at \\"/assets\\"`"
-    instead allow, throttle, ratelimit: "write `limit 10 per 15m by email`"
+    instead throttle, ratelimit: "write `limit 10 per 15m by email`"
     instead css, stylesheet: "write `style \\"/assets/site.css\\"`"
-    instead switch, match, case, when, choose: "write `if a \\{ … } else if b \\{ … } else \\{ … }`"
-    instead group, prefix, resource, mount, scope: "what several calls have in common stands on their `api`, and one may stand in another: `api \\"/shops/\\{id: int}\\" for me require shop = shop(id) \\{ … }`"
+    instead choose: "write `when it.state \\{ \\"paid\\" -> …  else -> … }`, or `if a \\{ … } else \\{ … }`"
+    instead group, prefix, resource, mount, scope: "what several calls have in common stands on their `api`, and one may stand in another: `api \\"/shops/\\{id: int}\\" require shop = shop(id) \\{ … }`"
 
-    write signin as page {
+    write auth as page {
       $$if mail {
         view SignIn(wrong: text?) {
           form class="card" method="post" action=$$at {
@@ -136,39 +145,39 @@ pub const ROUTE_WORDS: str = """
       }
     }
 
-    write signin as web {
+    write auth as web {
       session $$me from $$by at $$at $$if long { for $$long } $$else { for 30d }
 
       $$if mail {
-        route sign_in { from get $$at  for anyone  answer SignIn titled "Sign in" }
+        route sign_in { from get $$at  public  answer SignIn titled "Sign in" }
 
         route signed_in {
           from post $$at (email: text, password: text)
-          for anyone
+          public
           limit 10 per 15m by email on password
           let found = $$mail(email)
           check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
           check password: found else "That is not the address and password of anybody here."
           wrong { answer SignIn wrong=wrong.password titled "Sign in" }
-          signin found.id
+          login found.id
           $$if home { redirect $$home } $$else { redirect "/" }
         }
       }
 
-      $$if out { route sign_out { from post $$out  for anyone  signout  redirect $$at } }
+      $$if out { route sign_out { from post $$out  public  logout  redirect $$at } }
     }
 
 
     write keys as web {
       type KeyMade { key: text  name: text }
-      route keys$${at} { from get $$at  for $$who  reply keys_of(who_.id) }
+      route keys$${at} { from get $$at  auth  $$held  reply keys_of(who_.id) }
       route key_made$${at} {
         from post $$at (name: text)
-        for $$who
+        auth  $$held
         check name: len(trim(name)) > 0 else "Say what it is for."
         reply KeyMade { key = do new_key(who_.id, name)  name } status 201
       }
-      route key_dropped$${at} { from delete "$$at/{id: int}"  for $$who  require do drop_key(who_.id, id)  reply keys_of(who_.id) }
+      route key_dropped$${at} { from delete "$$at/{id: int}"  auth  $$held  require do drop_key(who_.id, id)  reply keys_of(who_.id) }
     }
 
     write files as web { files $$folder at $$at }
@@ -178,7 +187,6 @@ pub const ROUTE_WORDS: str = """
     write page as web {
       route page$${at} {
         from get $$at $$if asks { ($$asks) }
-        $$if who { for $$who }
         $$held
         $$if before { $$before }
         $$if show { answer $$show $$if props { $$props } titled $$title }
@@ -188,14 +196,12 @@ pub const ROUTE_WORDS: str = """
     write form as web {
       route form$${at} {
         from get $$at
-        $$if who { for $$who }
         $$held
         $$if before { $$before }
         answer $$show $$props titled $$title
       }
       route sent$${at} {
         from post $$at ($$asks)
-        $$if who { for $$who }
         $$held
         $$if before { $$before }
         wrong {
@@ -208,7 +214,7 @@ pub const ROUTE_WORDS: str = """
     }
 
     write post as web {
-      route post$${at} { from post $$at $$if asks { ($$asks) } $$if who { for $$who } $$held $$body }
+      route post$${at} { from post $$at $$if asks { ($$asks) } $$held $$body }
     }
 
     write api as web {
@@ -216,7 +222,6 @@ pub const ROUTE_WORDS: str = """
       $$each _ in calls {
         route $${word}$${api.at}$${at} {
           from $$word "$${api.at}$$at" $$if asks { ($$asks) } $$if under { in $$under }
-          $$if who { for $$who $$if api.no { else $$api.no } } $$else { $$if api.who { for $$api.who $$if api.no { else $$api.no } } }
           $$api.held
           $$held
           $$if body { $$body }
@@ -224,7 +229,7 @@ pub const ROUTE_WORDS: str = """
         }
       }
       $$each serve in calls {
-        serve $$of at "$${api.at}$$at" $$if who { for $$who } $$else { $$if api.who { for $$api.who } } $$api.held $$given
+        serve $$of at "$${api.at}$$at" $$api.held $$held $$given
       }
     }
 
@@ -232,16 +237,20 @@ pub const ROUTE_WORDS: str = """
     write limit as web { limit $$times per $$span $$if whose { by $$whose } $$if field { on $$field } $$if say { else $$say } }
     write let as web { let $$name = $$value }
     write step require as web { require $$if name { $$name = } $$value }
+    write need public as web { public }
+    write need auth as web { auth $$if no { else $$no } }
+    write need allow as web { allow $$if field { $$field: } $$test $$if say { else $$say } }
+    write step allow as web { allow $$if field { $$field: } $$test $$if say { else $$say } }
     write need require as web { require $$if name { $$name = } $$value }
     write if as web { if $$test { $$body } $$if other { else { $$other } } }
     write each as web { each $$item in $$list $$if test { where $$test } { $$body } }
     write do as web { do $$what }
     write to as web { to $$by $$at $$if value { with $$value } $$if wait { after $$wait } $$headers }
     write log as web { log $$what }
-    write step signin as web { signin $$id $$if token { as $$token } }
-    write signout as web { signout $$if everywhere { everywhere } }
-    write reply as web { reply $$value $$if code { status $$code } }
-    write created as web { reply $$value status 201 }
+    write step login as web { login $$id $$if token { as $$token } }
+    write logout as web { logout $$if everywhere { everywhere } }
+    write reply as web { $$if then { let $$if by { $$by } $$else { it } = $$value $$then reply $$if by { $$by } $$else { it } } $$else { reply $$value } $$if code { status $$code } }
+    write created as web { $$if then { let $$if by { $$by } $$else { it } = $$value $$then reply $$if by { $$by } $$else { it } } $$else { reply $$value } status 201 }
     write not_found as web { not_found }
     write redirect as web { redirect $$at }
     """

@@ -22,11 +22,11 @@ query person(who: int) -> Person? { from Person  where id == $who }
 query by_email(address: text) -> Person? { from Person  where email == $address }
 change add_one(address: text) -> int { add Person { email = address  name = ""  secret = "" } }
 `;
-const HEAD = 'import "people.model.bs"\nsignin me from person find by_email at "/sign-in" out "/sign-out" then "/"\n';
+const HEAD = 'import "people.model.bs"\nauth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/" }\n';
 
 test('its words are there for any app, and an app may have others', () => {
   put('people.model.bs', PEOPLE.replace('  secret = ""', '').replace('secret: secret', 'secret: secret?'));
-  const made = blood('front.route.bs', `${HEAD}api "/api" for me { get "/one" -> 1 }`);
+  const made = blood('front.route.bs', `${HEAD}api "/api" auth { get "/one" -> 1 }`);
   assert.match(made, /pub fn get_api_one_/);
   const words = bs('language', 'route').stdout;
   assert.match(words, /^top api = /m);
@@ -40,10 +40,10 @@ test('its words are there for any app, and an app may have others', () => {
       .replaceAll('api.', 'data.'),
   );
   assert.match(
-    blood('front.route.bs', `${HEAD}api "/api" for me { get "/one" -> 1 }`),
+    blood('front.route.bs', `${HEAD}api "/api" auth { get "/one" -> 1 }`),
     /^front\.route\.bs:3:1: `api` is not a word here.*data/,
   );
-  assert.equal(blood('front.route.bs', `${HEAD}data "/api" for me { get "/one" -> 1 }`), made);
+  assert.equal(blood('front.route.bs', `${HEAD}data "/api" auth { get "/one" -> 1 }`), made);
   rmSync(join(dir, 'route.lang.bs'));
   assert.match(bs('language', 'wbe').stderr, /there is no language `wbe` here; there are .* resource config ui route /);
   assert.match(blood('a.wbe.bs', 'x'), /there is no wbe\.lang\.bs beside it or above to say what `wbe` is/);
@@ -64,11 +64,11 @@ api "/api" {
 });
 
 test('keys are for whoever is signed in', () => {
-  assert.match(blood('keys.route.bs', `${HEAD}keys "/keys" for me`), /bs\.web\.new_key\(me_v_\.id, name\)\?/);
-  assert.match(blood('keys.route.bs', 'import "people.model.bs"\nkeys "/keys" for me'), /^keys\.route\.bs:2:\d+: /);
+  assert.match(blood('keys.route.bs', `${HEAD}keys "/keys" auth`), /bs\.web\.new_key\(me_v_\.id, name\)\?/);
+  assert.match(blood('keys.route.bs', 'import "people.model.bs"\nkeys "/keys" auth'), /^keys\.route\.bs:2:\d+: /);
   // What makes one changes something, so nobody gets one by being sent to an address.
   assert.match(
-    blood('mint.route.bs', `${HEAD}api "/api" for me { get "/mint" -> do new_key(me.id, "x") }`),
+    blood('mint.route.bs', `${HEAD}api "/api" auth { get "/mint" -> do new_key(me.id, "x") }`),
     /^mint\.route\.bs:3:\d+: a `get` changes nothing/,
   );
 });

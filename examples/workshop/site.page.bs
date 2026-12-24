@@ -68,24 +68,27 @@ view Work(me: Person, job: Card, parts: [Part]) {
     p { "For {job.bike.customer.name}, {job.bike.customer.phone}: {job.fault}" }
     ul { each line in job.lines by line.id { li { "{line.count} × {line.part.name}: {show(line.cost)}" } } }
     if job.taken_off > 0 { p { "{show(job.taken_off)} off: {job.reason}." } }
-    if job.state == "new" {
-      form method="post" class="row" action="/jobs/{job.id}/parts" {
-        label { "Part" select name="sku" { each part in parts by part.id { option value=part.sku { "{part.name} ({part.left} left)" } } } }
-        label { "How many" input name="count" type="number" min="1" value="1" }
-        button { "Add the part" }
+    when job.state {
+      "new" -> {
+        form method="post" class="row" action="/jobs/{job.id}/parts" {
+          label { "Part" select name="sku" { each part in parts by part.id { option value=part.sku { "{part.name} ({part.left} left)" } } } }
+          label { "How many" input name="count" type="number" min="1" value="1" }
+          button { "Add the part" }
+        }
+        form method="post" class="row" action="/jobs/{job.id}/quote" {
+          label { "Labour, in cents" input name="labour" type="number" min="0" required=true }
+          button { "Send the price" }
+        }
       }
-      form method="post" class="row" action="/jobs/{job.id}/quote" {
-        label { "Labour, in cents" input name="labour" type="number" min="0" required=true }
-        button { "Send the price" }
+      "quoted" -> {
+        form method="post" class="row" action="/jobs/{job.id}/answer" {
+          button name="says" value="agreed" { "They agreed" }
+          button name="says" value="declined" { "They declined" }
+        }
       }
+      "agreed" -> form method="post" action="/jobs/{job.id}/done" { button { "It is done" } }
+      "declined", "done" -> small { "Nothing is left to do here." }
     }
-    if job.state == "quoted" {
-      form method="post" class="row" action="/jobs/{job.id}/answer" {
-        button name="says" value="agreed" { "They agreed" }
-        button name="says" value="declined" { "They declined" }
-      }
-    }
-    if job.state == "agreed" { form method="post" action="/jobs/{job.id}/done" { button { "It is done" } } }
   }
 }
 

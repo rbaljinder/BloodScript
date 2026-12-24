@@ -68,9 +68,9 @@ change order_paid(who: int, on: date, wants: [Want]) -> bool {
 ```
 // price.rules.bs : a decision, the first line that holds.
 rules off(total: int, orders: int) -> int {
-  when total >= 10000 then round(total * 10 / 100) because "a tenth off a large order"
-  when orders > 9     then 200                     because "you come here often"
-  else 0
+  when total >= 10000 -> round(total * 10 / 100) because "a tenth off a large order"
+  when orders > 9     -> 200                     because "you come here often"
+  else -> 0
 }
 // The same as a table: a column each, `_` for whatever it is, and the answer after the last bar.
 rules days_ahead(cakes: int, kind: text) -> int {
@@ -83,22 +83,26 @@ rules days_ahead(cakes: int, kind: text) -> int {
 rules delivery(kilos: number, on: date) -> int sum {
   let boxes = ceil(kilos / 10)
   always 400 because "We drive in town for 4 euros."
-  when boxes > 1        then (boxes - 1) * 200 because "{boxes} boxes, and each after the first is 2 more."
-  when weekday(on) == 6 then 150               because "Saturdays are 1.50 more."
+  when boxes > 1        -> (boxes - 1) * 200 because "{boxes} boxes, and each after the first is 2 more."
+  when weekday(on) == 6 -> 150               because "Saturdays are 1.50 more."
   never over 1500 because "It is never more than 15."
 }
 rules may_order(on: date, today: date, staff: bool) -> bool {
-  when staff            then true
-  when on < today       then false because "That day is over."
-  when weekday(on) == 7 then false because "We are closed on Sundays."
-  else true
+  when staff            -> true
+  when on < today       -> false because "That day is over."
+  when weekday(on) == 7 -> false because "We are closed on Sundays."
+  else -> true
 }
 ```
 
 ```
 // who.route.bs : one table of people signs everybody in, once in an app, in a file that the others import.
 import "bakery.model.bs"
-signin me from person find by_email at "/sign-in" out "/sign-out" then "/mine"
+auth me = person {
+  login "/sign-in" find by_email
+  logout "/sign-out"
+  home "/mine"
+}
 ```
 
 ```
@@ -109,19 +113,19 @@ import "price.rules.bs"
 import "after.flow.bs"
 import "shop.page.bs"
 
-page "/" "Cakes" (kind: Cake.kind?) for anyone -> Shop cakes=cakes(kind) kind=kind
-page "/mine" "My orders" for me -> Mine me=me orders=orders(me.id)
-page "/orders/{code}" "Order {it.id}" for anyone require it = order(code) require it.state != "fetched" -> One order=it
-page "/today" "Today" for me.staff -> Day orders=on_day(today()) months=months(year(today()))
+page "/" "Cakes" (kind: Cake.kind?) public -> Shop cakes=cakes(kind) kind=kind
+page "/mine" "My orders" auth -> Mine me=me orders=orders(me.id)
+page "/orders/{code}" "Order {it.id}" public require it = order(code) require it.state != "fetched" -> One order=it
+page "/today" "Today" allow me.staff -> Day orders=on_day(today()) months=months(year(today()))
 
-form "/join" "Join us" (email: text, name: text, password: text) for anyone -> Join {
+form "/join" "Join us" (email: text, name: text, password: text) public -> Join {
   limit 5 per 1h by email else "Too many tries. Wait an hour."
   check email: contains(email, "@") && !by_email(email) else "That address will not do, or somebody has it."
   check password: len(password) > 7 else "At least eight characters."
-  signin do join(email, name, hash(password))
+  login do join(email, name, hash(password))
   redirect "/mine"
 }
-form "/order/{id: int}" "Order" (on: date, count: int) for me require cake = cake(id) -> Ask cake=cake today=today() {
+form "/order/{id: int}" "Order" (on: date, count: int) auth require cake = cake(id) -> Ask cake=cake today=today() {
   let ahead = days_ahead(count, cake.kind)
   check on: may_order(on, today(), me.staff)
   check on: on >= today() + ahead * 1d else "We need {ahead} days for that."
@@ -131,16 +135,16 @@ form "/order/{id: int}" "Order" (on: date, count: int) for me require cake = cak
   to queue "ordered" with made
   redirect "/mine"
 }
-post "/orders/{id: int}/pay" for me.staff {
+post "/orders/{id: int}/pay" allow me.staff {
   if do pay(id) { to topic "paid" with id }
   redirect "/today"
 }
 
-page "/cakes" "Cakes" for anyone { redirect "/" }
+page "/cakes" "Cakes" public { redirect "/" }
 
-keys "/api/keys" for me
-api "/api" for me {
-  get  "/cakes" (kind: Cake.kind?) for anyone -> cakes(kind)
+keys "/api/keys" auth
+api "/api" auth {
+  get  "/cakes" (kind: Cake.kind?) public -> cakes(kind)
   get  "/off" (total: int) -> why(off(total, how_many(me.id)))
   post "/orders" (on: date, wants: [Want]) {
     limit 30 per 1h by me.id on wants
@@ -149,7 +153,7 @@ api "/api" for me {
     created id
   }
   // One inside another has its address, who it is for, and what it requires.
-  api "/desk" for me.staff {
+  api "/desk" allow me.staff {
     post "/orders" (on: date, wants: [Want]) {
       check wants: do order_paid(me.id, on, wants) else "We have not got all of that."
       reply true
@@ -356,7 +360,7 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 Blood has those, and a `source` is not called `get`, `post` or `delete`. What a view takes is not called `children`, which is what stands in its block.
 
 **Values.** `text int number bool date time`, `[T]` a list, which no column of a table holds: what has several has a table for them, whose rows point back, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. What is missing is `none`: `update Bike { rider = none }`,
-`where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, `x?.by.name` as far as you like, and it is there after `if x`, which holds for a 0 and an empty text too, `require x`, `check a: x else …` or, in rules, the line `when !x then …`.
+`where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, `x?.by.name` as far as you like, and it is there after `if x`, which holds for a 0 and an empty text too, `require x`, `check a: x else …` or, in rules, the line `when !x -> …`.
 
 | | |
 |---|---|
@@ -388,27 +392,30 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | `why(off(…))` | what `off(…)` answers, with its reason: `.answer` and `.because`, a text, and `check on: may_order(on)` with no `else` tells the `because` by itself |
 | what a call of an `api` answers | `-> cakes(kind)` on its line; with a block, `created id` for something new, which is a 201, or `reply total`, and `reply total status 202` for another. Each ends in one of these: `reply true` when there is nothing else to tell, or on the line `-> do forget(id)`, where the change answers with nothing, which is a 204 |
 | a `check` that fails | undoes whatever was done before it in the same route, and says why beside the field it names |
-| one after another | `if x { … } else if y { … } else { … }`, and `x ? "a" : y ? "b" : "c"` |
-| a price of several parts | `rules price(…) -> int sum { always 500  when late then 100 }` adds up all that holds, and may end with `never under 3000` or `never over 9000`; without the `sum` the first that holds is all there is |
+| one thing or another | `if x { … } else if y { … } else { … }`, and as a value `x ? "a" : "b"` |
+| for each of several cases | `when kind { "sweet" -> "Cake"  "savoury" -> "Pie" }`: a value anywhere, in a query as well, and steps where steps go, `"paid" -> do ship(id)` or `"new" -> { … }`. A case is `"a", "b"`, `1..10`, `< 5` or `none`, and `else -> …` is whatever is left: with none, and a few texts, each has to have its case. What is not about one thing asks by itself: `when { n > 9 -> "many"  n > 0 -> "some"  else -> "none" }` |
+| the same with something changed | `it.apply { state = "paid"  n = it.n + 1 }`, of the type it was; `Line { ...it  kept = true }` of another, where all that has the same name is taken over |
+| something done with what is told | `created do write(title) also { to topic "written" with it }`: `it` is what is answered, or whatever `also as id { … }` calls it |
+| a price of several parts | `rules price(…) -> int sum { always 500  when late -> 100 }` adds up all that holds, and may end with `never under 3000` or `never over 9000`; without the `sum` the first that holds is all there is |
 | a rule that is never reached | is refused, `else` as well: rules that hold for everything between them need none. `5..20` is up to 20 and not 20 itself, `5..=20` has it |
 | an address | what changes in it is `{id}`, a text, or `{id: int}`; never `:id` |
 | a flow that fails | is tried again from its start, with all it changed undone: `retry 5 after 1m` says how often, after a queue or a clock. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own is done again |
 | a function of your own Blood | `use rate(of: text) -> int from "money.rate" fails`, where `rate` is in `money.blood` beside these files; `fails` when it may. `bs check` says how that begins while it is not there. A letter needs none: it goes by a `resource`, over the API of whoever sends them for you |
 | `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in. A screen has `today()` anywhere, and no `now()` |
-| who asks | `me` is the row of who signed in; on a line `for anyone` it may be missing, `me?.id` |
+| who asks | `me` is the row of who signed in; where it is `public` it may be missing, `me?.id` |
 | what a form sends | a field left empty is `none` where it may be, `phone: text?`, and `option value="" { "Any" }` is that too. A box, `input type="checkbox" name="mends"`, is `true` when ticked and `false` when not |
-| the first of those who work there | whoever joins first: `do join(email, name, how_many() == 0, hash(password))`, with `query how_many() -> int { from Person  count() }`; or a form of its own, `for anyone require how_many() == 0` |
-| only for whose it is | one `require` after another, up to three on the line of a `page`, a `form`, a `post` or a call of an `api`: `page "/pets/{id: int}" "{it.name}" for me require it = pet(id) require it.owner.id == me.id -> Pet it=it` |
+| the first of those who work there | whoever joins first: `do join(email, name, how_many() == 0, hash(password))`, with `query how_many() -> int { from Person  count() }`; or a form of its own, `public require how_many() == 0` |
+| only for whose it is | `allow it.owner.id == me.id` tells others 403, and `require it.owner.id == me.id` that there is none; both stand on the line of a `page`, a `form`, a `post` or a call of an `api`: `page "/pets/{id: int}" "{it.name}" auth require it = pet(id) require it.owner.id == me.id -> Pet it=it` |
 | a `check` that fails | in a `form` the page comes back with it said beside the field; in a `post` of its own, or an `api`, whoever asked is told, with a 422 |
 | several `.ui.bs` files | one has the `app`, and imports the others: their `state`, `load`s and views are there as its own |
-| a value a page needs twice | `page "/year" "A year" (of: int?) for me.staff { let y = of ?? year(today()) } -> Year y=y months=months(y)`. A `form` has that too, and what it finds is there for the page and for the checks: `form … { let cost = price(size) } -> Ask cost=cost { check … }` |
+| a value a page needs twice | `page "/year" "A year" (of: int?) allow me.staff { let y = of ?? year(today()) } -> Year y=y months=months(y)`. A `form` has that too, and what it finds is there for the page and for the checks: `form … { let cost = price(size) } -> Ask cost=cost { check … }` |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
-| an API as others wrote it down | `api "/api" cors for me else "is missing" { post "/users" (email: text = "", tags: [text] = []) in user for anyone { … } }`: `in user` when it all stands in `{"user": {…}}`, `cors` when pages of other sites ask, and what whoever has not signed in is told. `signin id as token` answers with one instead of a cookie, `token()` is the one that was sent, and `sent.email` whether that was sent at all |
+| an API as others wrote it down | `api "/api" cors auth else "is missing" { post "/users" (email: text = "", tags: [text] = []) in user public { … } }`: `in user` when it all stands in `{"user": {…}}`, `cors` when pages of other sites ask, and what whoever has not signed in is told. `login id as token` answers with one instead of a cookie, `token()` is the one that was sent, and `sent.email` whether that was sent at all |
 | a status of its own | `check email: !by_email(email) else "is taken" status 409`, from 400 to 499; with one, a `check` may be about any name |
 | what goes with something | `table Comment { article: Article cascade }`: deleting the article deletes it. Without that word the article cannot be deleted |
 | the names of its tags | `let tags = tags.name`, a `[text]`; and `let author.following = …` for a column of what `author` is answered with |
 | how many in all, beside a page of them | a query with a `limit`, `articles(tag, limit)`, has `total(articles(tag))` by itself |
-| what several have in common | an `api` stands in another; or `base ours = "/api" for me` says it once, and any file that imports that has `api "/bikes" extends ours { … }`. `type Full { ...Card  note: text }`. `columns Stamps { made: time = now() }` and then `table Order { ...Stamps  … }`. `query late() -> [Card] { from orders()  where due < $on }`: a base has `where`, `let` and `sort`, and no `limit`. `flow tell(who: int) -> …` is a step, `-> do tell(it.by)`, and `require` in it ends only that step |
+| what several have in common | an `api` stands in another; or `base ours = "/api" auth` says it once, and any file that imports that has `api "/bikes" extends ours { … }`. `type Full { ...Card  note: text }`. `columns Stamps { made: time = now() }` and then `table Order { ...Stamps  … }`. `query late() -> [Card] { from orders()  where due < $on }`: a base has `where`, `let` and `sort`, and no `limit`. `flow tell(who: int) -> …` is a step, `-> do tell(it.by)`, and `require` in it ends only that step |
 | in larger apps | in a flow `-> batch 20 or 1d as ids`, many messages as one list, and `-> once by it.id for 90d`, for what may arrive twice; `resource orders of Full { … }` answers with rows of the type `Full`, and `serve orders at "/orders"` in an `api` is each of its calls as a route; `use … needs "post.Mailer"`, Blood that `main.blood` provides |
 | several `.config.bs` files | one for each app that stands in the folder, as the server and its screens; each imports its own |
 | `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |
@@ -417,6 +424,6 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | a `fn` | at the top of any file, and whoever imports that has it: `fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"` |
 | one line, two things | what takes `name=value`, as a `toast` or a `button`, ends its line: `n = 1` after it goes on the next |
 | a limit | `limit 5 per 1h by email`: by whom it is counted, for this route alone. It is said beside that field, or the one after `on`. Without its `by` it counts everybody together: where a request comes from is not known. First in the route, in a `get` as well |
-| for some alone | `for me.role == "baker"`, on a line or a whole `api` |
+| who may | `public`, `auth` for whoever has signed in, or `allow me.role == "baker"`, on a line or a whole `api`. One in another adds to it, and `public` ends it |
 | by the clock | `every 5m`, `every day at 7:30`, `every monday at 8:30`, `every month at 6:00`, on the first, all in UTC |
 | `option` | says what it sends: `option value="a" selected=(x == "a") { "A" }` |

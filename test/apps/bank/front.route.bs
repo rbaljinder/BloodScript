@@ -14,9 +14,7 @@ api "/api" {
     let found = card(card_id)
     check card_id: found else "The bank knows no such card."
     check cents: cents <= (found?.limit ?? cents) else "That is more than the card has."
-    let id = do sell(card_id, cents)
-    to queue "due" with Due { sale = id  card = card_id  cents }
-    created id
+    created do sell(card_id, cents) also { to queue "due" with Due { sale = it  card = card_id  cents } }
   }
   post "/drop" (id: text) { to queue "drop" with id  reply true }
 }

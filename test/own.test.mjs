@@ -86,7 +86,7 @@ test('a file whose language is nowhere, and one in a folder below it', () => {
 test('a source may have types, functions and imports beside its own words', () => {
   const dir = work('own-more');
   const put = (name, text) => writeFileSync(join(dir, name), text);
-  put('tax.rules.bs', 'rules tax(sum: int) -> int {\n  when sum > 100 then sum - 100\n  else 0\n}\n');
+  put('tax.rules.bs', 'rules tax(sum: int) -> int {\n  when sum > 100 -> sum - 100\n  else -> 0\n}\n');
   put(
     'price.lang.bs',
     `language price
@@ -176,14 +176,14 @@ price total Basket = it.sum + tax(it.sum) named "a \\"$5\\"" {
   note "{it.name} at {it.sum / 4}, {it.sum > 5 ? "dear" : "cheap"}"
 }
 `;
-  put('tax.rules.bs', 'rules tax(sum: int) -> int {\n  when sum > 100 then sum - 100\n  else 0\n}\n');
+  put('tax.rules.bs', 'rules tax(sum: int) -> int {\n  when sum > 100 -> sum - 100\n  else -> 0\n}\n');
   put('price.lang.bs', lang);
   put('shop.price.bs', source);
   put('package.blood', 'Package { name: "shoptill", entry: "shoptill.main" }\n');
   // What a template wrote is Blood, so a file that imports the source reaches it as it reaches any Blood.
   put(
     'till.rules.bs',
-    'import "shop.price.bs"\nuse total(it: Basket) -> int from "shop.price.total"\nrules size(b: Basket) -> text {\n  when total(b) > 100 then "big"\n  else "small"\n}\n',
+    'import "shop.price.bs"\nuse total(it: Basket) -> int from "shop.price.total"\nrules size(b: Basket) -> text {\n  when total(b) > 100 -> "big"\n  else -> "small"\n}\n',
   );
   put(
     'main.blood',

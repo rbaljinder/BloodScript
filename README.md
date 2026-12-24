@@ -41,9 +41,9 @@ change pay(id: int) -> bool { update Order { paid = true } where id == $id && !p
 
 ```
 rules carrier(parcel: Parcel) -> text {
-  when parcel.total > 100000 then "courier" because "worth more than 1,000"
-  when parcel.country == "IN" then "post"
-  else "freight" because "nothing nearer fits"
+  when parcel.total > 100000 -> "courier" because "worth more than 1,000"
+  when parcel.country == "IN" -> "post"
+  else -> "freight" because "nothing nearer fits"
 }
 ```
 
@@ -140,6 +140,42 @@ bs test
 some twenty lines. The same tests hold both to the same programs. It is a compiler of your own to keep until Blood has such a
 door, so `bs` is the way to start.
 
+## The same in every language
+
+`when` and `apply`, from Kotlin, and `...`, from TypeScript, stand in every language there is, your own as well; `also` stands where a call answers.
+
+**`when`** is a value for each of several cases:
+
+```
+type State = "new" | "paid" | "sent"
+
+fn told(state: State) -> text = when state {
+  "new" -> "We have your order"
+  "paid", "sent" -> "It is on its way"
+}
+fn size(n: int) -> text = when n { < 1 -> "none"  1..10 -> "a few"  else -> "many" }
+```
+
+- **A case** is a value or several, a span, `< 5` or `none`, and `else` is what is left. Of a few texts, a `bool` or what may be missing,
+  one with no `else` has to have a case for each: a new state added to `State` is told of wherever a `when` knows nothing of it.
+- **After `none -> …`** it is there in the cases that follow, `when note { none -> "-"  else -> upper(note) }`.
+- **About nothing in particular**, each case asks for itself: `when { left == 0 -> "Sold out"  left < 5 -> "The last few"  else -> "" }`.
+- **In a query** it is a `CASE` of the database.
+- **Where something is done or drawn** and not worked out, so are its cases, one thing each or several in braces:
+
+```
+when order.state {
+  "new" -> do pay(order.id)
+  "paid" -> { do ship(order.id)  to topic "shipped" with order.id }
+  "sent" -> not_found
+}
+```
+
+**`apply`** is the same with something changed, `job.apply { state = "done"  tries = job.tries + 1 }`. `job` stays as it was. One of another type
+takes what it has in common, `Line { ...job  kept = true }`, and what it needs and `job` has not is told.
+
+**`also`** does something with what a call answers, before that is sent: `created do write(title) also { to topic "written" with it }`.
+
 ## Rules
 
 `rules` are read from the top, and the first that holds answers. Where every rule asks about the same things,
@@ -163,10 +199,10 @@ rules risk(total: int, owed: int?) -> text {
 }
 
 rules approve(total: int, owed: int?) -> text {
-  when total == 0 then "nothing to pay"
+  when total == 0 -> "nothing to pay"
   let risk = risk(total, owed)
-  when risk == "high" then "ask for a deposit"
-  else "yes"
+  when risk == "high" -> "ask for a deposit"
+  else -> "yes"
 }
 ```
 
@@ -185,15 +221,15 @@ rules approve(total: int, owed: int?) -> text {
   A cell may be held to another value, as `< limit`: that one is less, the same or more, and all three have to have an answer.
 - **Every case is gone through**, so of a `state: "new" | "paid"` a table needs no last row once it has both, and is told of the one it forgot.
 - **Rules that hold for everything between them** need no `else`, and one that is never reached is a mistake. What a rule asks to be missing,
-  `when !due then …`, is there in all that follow it.
+  `when !due -> …`, is there in all that follow it.
 - **`all`** after `-> [text]` answers with what every rule or row that holds says.
 - **`sum`** after `-> int` or `-> number` adds up what every one that holds says, and its `because` is all of theirs, one after another:
 
 ```
 rules delivery(kilos: number, on: date) -> int sum {
   always 400 because "We drive in town for 4 euros."
-  when kilos > 10       then 200 because "Over ten kilos is 2 more."
-  when weekday(on) == 6 then 150 because "Saturdays are 1.50 more."
+  when kilos > 10       -> 200 because "Over ten kilos is 2 more."
+  when weekday(on) == 6 -> 150 because "Saturdays are 1.50 more."
   never over 700 because "It is never more than 7."
 }
 ```
@@ -387,7 +423,7 @@ flow paid from files "payments" as it: Payment
 
 Between them: `let`, `require` for what the rest cannot do without, `if`, `each`, `do` for a change or a Blood function that
 reaches outside, and `log`. A flow sends as often as it likes, and goes on after. What it sends is what arrived, unless it says
-`with` something else, and what follows it by name are headers. `each`, `if` and `else` have their steps in braces, or an arrow and one line of them. `bs language flow` prints all of it.
+`with` something else, and what follows it by name are headers. `each`, `if`, `else` and `when` have their steps in braces, or an arrow and one line of them. `bs language flow` prints all of it.
 
 **Steps that several flows take** are a flow that starts nowhere and takes something by name. It is called as anything else that changes something is, from a flow or a route
 of any file that imports it, and is part of the same transaction:
@@ -477,7 +513,7 @@ resource orders of Full {
 **In an API it is one line**, in place of three routes and their checks:
 
 ```
-api "/v1" for me {
+api "/v1" auth {
   serve orders at "/orders" who=me.id
 }
 ```
@@ -532,7 +568,7 @@ and what it has besides is left. A 404, or no row, is what may be missing, being
 | `do` | `POST /orders/{id}/send-off` | |
 
 Everything about one asks for the one first. What is given on the line, `who=me.id`, is not asked of anybody, and holds each to their own: a call
-that neither takes it nor is about one that does would open what is somebody else's, so it stops the build, and so does one that takes a `who: int` that is not given. `for me.staff` says who may, as on any
+that neither takes it nor is about one that does would open what is somebody else's, so it stops the build, and so does one that takes a `who: int` that is not given. `allow me.staff` says who may, as on any
 route. A route written out for the same address stands in place of the one served, and `bs expand api.route.bs` shows them all.
 
 ### Asking somebody else
@@ -614,34 +650,38 @@ The framework: what an app on the web is mostly made of, in a line each, in file
 [`examples/store`](examples/store), which is an API and nothing else:
 
 ```
-signin me from person find by_email at "/sign-in" out "/sign-out" then "/v1/orders"
-keys "/v1/keys" for me
+auth me = person {
+  login "/sign-in" find by_email
+  logout "/sign-out"
+  home "/v1/orders"
+}
+keys "/v1/keys" auth
 
-api "/v1" for me {
-  get  "/products"    (like: text?, under: int?, page: int?) for anyone -> products(like ?? "", under, page ?? 1)
+api "/v1" auth {
+  get  "/products"    (like: text?, under: int?, page: int?) public -> products(like ?? "", under, page ?? 1)
   get  "/orders/{id: int}" -> order(id, me.id)
-  post "/products"    (sku: text, name: text, price: int) for me.staff {
+  post "/products"    (sku: text, name: text, price: int) allow me.staff {
     check sku: !product(sku) else "There is a product with that number."
     check price: price > 0 else "A price is in cents, from 1."
     created do list(sku, name, price)
   }
-  post "/deliveries"  (crates: [Crate]) for me.staff -> do unpack(crates)
+  post "/deliveries"  (crates: [Crate]) allow me.staff -> do unpack(crates)
 }
 ```
 
 | | |
 |---|---|
-| `page "/bench" "The bench" for me -> Bench jobs=board("")` | a view at an address |
-| `form "/" "Book a repair" (name: text, …) for anyone -> Book { … }` | a page that asks, and what is done with what was typed |
-| `post "/jobs/{id: int}/done" for me { … }` | what a button does |
-| `api "/v1" for me { get … post … }` | data for other programs, as JSON |
+| `page "/bench" "The bench" auth -> Bench jobs=board("")` | a view at an address |
+| `form "/" "Book a repair" (name: text, …) public -> Book { … }` | a page that asks, and what is done with what was typed |
+| `post "/jobs/{id: int}/done" auth { … }` | what a button does |
+| `api "/v1" auth { get … post … }` | data for other programs, as JSON |
 | `serve orders at "/orders" who=me.id` | in an `api`, all that a [resource](#resources) has |
-| `signin me from person find by_email at "/sign-in" out "/sign-out" then "/"` | a session, the page that asks for it, and signing out |
-| `signin me from person at "/sign-in"` | the same, where the form for signing in is your own |
-| `keys "/v1/keys" for me` | keys for programs, which act as whoever made them |
+| `auth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/" }` | a session, the page that asks for it, and signing out |
+| `auth me = person { login "/sign-in" }` | the same, where the form for signing in is your own |
+| `keys "/v1/keys" auth` | keys for programs, which act as whoever made them |
 | `files "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
 
-`page "/old" "Old" for anyone { redirect "/new" }` shows nothing, and only sends whoever comes on. In braces go `check`, `limit`, `let`, `require`, `if`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `redirect` or
+`page "/old" "Old" public { redirect "/new" }` shows nothing, and only sends whoever comes on. In braces go `check`, `limit`, `let`, `require`, `if`, `when`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `redirect` or
 `not_found`; one that might end without an answer is an error, and so is a `get` or a `page` that changes something. `require found = order(id)`,
 in the braces or, up to three of them, on the line itself, is not found when there is no such order, and a `reply` of something that is missing is a 404. A `require` may name what is always there as well, `require total = count(orders)`. Checks that stand together are all tried, and
 all that is wrong is told at once; one that goes by what another found, `check code: bill.open` after `check bill: bill else …`, waits for it.
@@ -678,13 +718,13 @@ Whatever says it takes `text/html`, as a browser does, is told in words instead.
 **An API that screens and other programs use.** All of this is one call of [Conduit](examples/conduit)'s, whose API somebody else wrote down first:
 
 ```
-api "/api" cors for me else "is missing" {
-  post "/users/login" (email: text = "", password: text = "") in user for anyone {
+api "/api" cors auth else "is missing" {
+  post "/users/login" (email: text = "", password: text = "") in user public {
     limit 20 per 10m by email
     let it = by_email(email)
     check credentials: matches(password, it?.secret) else "invalid" status 401
     require it
-    signin it.id as token
+    login it.id as token
     reply user(it, token)
   }
   put "/user" (bio: text?, tags: [text] = []) in user { … sent.bio ? bio : me.bio … }
@@ -693,23 +733,23 @@ api "/api" cors for me else "is missing" {
 
 - `in user` is where in the JSON it all stands: `{"user": {"email": …}}`.
 - `cors` lets a page of another site ask, with a token and never with a cookie.
-- `else "is missing"` after `for me` is what whoever has not signed in is told, at `token`.
-- `signin it.id as token` starts a session with no cookie: `Authorization: Bearer …`, or `Token …`, is then whoever it was given to, for as long as a session lasts. `token()` is the one
-  that came with the request, and `signout` ends it.
+- `else "is missing"` after `auth` is what whoever has not signed in is told, at `token`.
+- `login it.id as token` starts a session with no cookie: `Authorization: Bearer …`, or `Token …`, is then whoever it was given to, for as long as a session lasts. `token()` is the one
+  that came with the request, and `logout` ends it.
 - `sent.bio` is whether it was sent at all: what is left out stays as it was, and what is sent as `null` is taken away.
 
 **What calls have in common is said once.** An `api` may stand in another: its address goes on from there, and it is for whom that one is, needs what that one needs, and has its
 `cors`, unless it says another. What an address holds is typed where it stands, and is there for all that is inside:
 
 ```
-base ours = "/v1" cors for me                             // in who.route.bs, for every file that imports it
+base ours = "/v1" cors auth                             // in who.route.bs, for every file that imports it
 
 api "/shops" extends ours {
   get "" -> shops(me.id)
   api "/{id: int}" require shop = shop(id, me.id) {       // not found, for all of these, when it is not theirs
     get "" -> shop
     get "/orders" (page: int = 1) -> orders(shop.id, page)
-    api "/desk" for me.staff { post "/close" -> do close(shop.id) }
+    api "/desk" allow me.staff { post "/close" -> do close(shop.id) }
   }
 }
 ```
@@ -767,7 +807,7 @@ waits for it by its file and its name, so let that be handled before you move th
 **A form that is not right** comes back as it was typed. A `check` names what was asked and says what is wrong when it does not hold:
 
 ```
-form "/" "Write to us" (name: text, order: int, message: text, phone: text?) for anyone -> ContactForm action="/" {
+form "/" "Write to us" (name: text, order: int, message: text, phone: text?) public -> ContactForm action="/" {
   check name: len(trim(name)) > 0 else "Say who you are."
   check order: order > 0 else "Order numbers start at 1."
   to queue "sent" with do contact_save(name, order, message, phone)
@@ -783,7 +823,7 @@ One that asks a set of `rules` may leave the words to them: `check on: may_book(
 A change that says whether it did anything is a check too, and one that fails after something was done undoes that:
 
 ```
-form "/events/{id: int}" "{event.title}" (name: text, many: int) for anyone
+form "/events/{id: int}" "{event.title}" (name: text, many: int) public
   require event = event(id) -> Buy event=event {
   check name: len(trim(name)) > 0 else "Who is it?"
   do join(id, name)
@@ -794,37 +834,55 @@ form "/events/{id: int}" "{event.title}" (name: text, many: int) for anyone
 
 What the address names is there for the page, for what is typed again and for what is wrong with it. [`examples/desk`](examples/desk) has several such forms.
 
-**Who may use what** is part of the line. Once a file has a `signin`, or imports one, everything in it says who may use it, or it does not
+**Who may use what** is part of the line. Once a file has an `auth`, or imports one, everything in it says who may use it, or it does not
 compile:
 
 ```
-signin me from person at "/sign-in"               // person(id: int) -> Person? is a query of the app's own
+auth me = person { login "/sign-in" }               // person(id: int) -> Person? is a query of the app's own
 
-page "/inbox" "Inbox" for me -> Inbox me=me rows=contact_all()
+page "/inbox" "Inbox" auth -> Inbox me=me rows=contact_all()
 
-form "/people" "People" (email: text, name: text, password: text) for me.lead -> People me=me rows=people() {
+form "/people" "People" (email: text, name: text, password: text) allow me.lead -> People me=me rows=people() {
   check email: !by_email(email) else "Somebody here has that address."
   check password: len(password) > 7 else "At least eight characters."
   do hire(email, name, false, hash(password))
   redirect "/people"
 }
 
-form "/sign-in" "Sign in" (email: text, password: text) for anyone -> SignIn {
+form "/sign-in" "Sign in" (email: text, password: text) public -> SignIn {
   limit 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
   let found = by_email(email)
   check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
   check password: found else "That is not the address and password of anybody here."
-  signin found.id
+  login found.id
   redirect "/inbox"
 }
 
-post "/sign-out" for anyone { signout  redirect "/sign-in" }     // or `signout everywhere`
+post "/sign-out" public { logout  redirect "/sign-in" }     // or `logout everywhere`
 ```
 
-`for` is asked before anything of the request is read, and `for anyone` is whoever comes, signed in or not. What hangs on what was found is a `require`,
-`require mine = order(id, me.id)`: somebody else's is then not there, which tells nobody that it is.
-Whoever is not signed in is sent to sign in, or told so with a 401 when it is no person asking for a page; whoever may not gets a 403. `for me.firm`, of what may be missing, is for whoever has one, and from there on it is there.
-There is one `signin` in an app. Two kinds of people are one table, with a column for what each is, `role: "guest" | "staff"`, and `for me.role == "staff"`.
+| | |
+|---|---|
+| `public` | whoever comes, signed in or not |
+| `auth` | whoever has signed in. Others are sent to sign in, or told so with a 401 when it is no person asking for a page |
+| `allow me.staff` | of those, the ones it holds of. Others get a 403 |
+
+`allow` and `require` stand together and are asked in turn, so one may ask about what the other found:
+
+```
+api "/articles/{id: int}" auth require article = article(id) {
+  get "" public -> article
+  api "" allow article.author.id == me.id else "Only its author may." {
+    put "" (title: text) -> do rename(article.id, title)
+    delete "" -> do drop(article.id)
+  }
+}
+```
+
+An `api` in another adds to what is asked there, and `public` ends it. What asks about `me` alone is asked before anything of the
+request is read. Where even that there is one is nobody's business, ask by `require mine = order(id, me.id)`: somebody else's is then not
+there. `allow me.firm`, of what may be missing, lets in whoever has one, and from there on it is there.
+There is one `auth` in an app. Two kinds of people are one table, with a column for what each is, `role: "guest" | "staff"`, and `allow me.role == "staff"`.
 
 A column of the type `secret` holds what is kept of a password: `hash(password)` makes one (Argon2id, as other programs write it), and
 `matches` holds a password to it, taking as long when there is none. Both are slow on purpose, and are worked out with no
@@ -837,7 +895,7 @@ anew. Whatever uses `matches` has to have one. The count is by address and not b
 keep its owner from signing in while they go on; whoever is in already stays in.
 
 The browser has a random token and the database only its hash. Behind a proxy that says `X-Forwarded-Proto: https` the cookie is
-`__Host-` and `Secure`. Files under `serve` are for anyone. [`examples/desk`](examples/desk) does all of this.
+`__Host-` and `Secure`. Files under `serve` are public. [`examples/desk`](examples/desk) does all of this.
 
 ## Pages
 
@@ -857,7 +915,7 @@ view Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 ```
 
 `note?.text` reads on from what may be missing, and may then be missing itself.
-`= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list where item.paid by key`, with an `else { … }` for when there is none, `each n in 1..rows + 1` for so many times,
+`= value` draws a value and `"text {value}"` a text. `if`/`else`, `when`, `each item, i in list where item.paid by key`, with an `else { … }` for when there is none, `each n in 1..rows + 1` for so many times,
 `let first = rows.name` for what stands after it in the same block, `slot` (the block a view was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `date`, `time`, `action`,
 `[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a text), `count` (of a list), `trim`, `lower` and `upper` (in a query, of the letters A to Z), `contains(text, part)`
@@ -1017,7 +1075,7 @@ The last one uses the app by the names of what is on it, and says what is there 
 **It asks an API**, as [`examples/bikes`](examples/bikes) does, whose other end is a Bloodwork app in `examples/bikes/api`. The routes there are
 
 ```
-api "/v1" for anyone {
+api "/v1" public {
   get  "/bikes"  (like: text?)          -> bikes(like ?? "")
   post "/orders" (id: int, name: text) { … created wanted }
 }
@@ -1068,8 +1126,8 @@ query late(at: date) -> [Loan] { from Loan  where !back && due < $at  sort due }
 
 // fines.rules.bs
 rules fine(due: date, today: date) -> int {
-  when today <= due then 0 because "It is not late."
-  else days(due, today) * 50 because "It was due on {due}, {days(due, today)} days ago."
+  when today <= due -> 0 because "It is not late."
+  else -> days(due, today) * 50 because "It was due on {due}, {days(due, today)} days ago."
 }
 
 // front.route.bs
@@ -1175,7 +1233,7 @@ instead input, textbox: "a field is its name and its type: `email: text \"Your e
 ```
 
 `and`, `null`, `string`, `for` and the like are answered so in every language. A word that stands once in a file says what to do when a second
-seems wanted: `once signin: "one table of people signs everybody in"`.
+seems wanted: `once auth: "one table of people signs everybody in"`.
 
 **What they are written as.** `write WORD as page`, `model`, `rules`, `flow`, `resource`, `config` or `ui`, in the order they need each other, or
 `write WORD as blood`, which is for what none of them says. Inside:

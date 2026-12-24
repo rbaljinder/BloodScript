@@ -54,9 +54,8 @@ pub fn missing(ask: Ask, name: str) -> http.Response {
 }
 
 /// For whoever is signed in, and may not.
-pub fn refused(ask: Ask) -> http.Response {
-    let say = "This is not yours to use."
-    if ask.reads { plain(403, say) } else { reply(403, errors([Wrong { name: "token", say }])) }
+pub fn refused(ask: Ask, name: str = "token", say: str = "This is not yours to use.") -> http.Response {
+    if ask.reads { plain(403, say) } else { reply(403, errors([Wrong { name: name.clone(), say: say.clone() }])) }
 }
 
 /// Whether what asks can show a page, as a browser does. `curl` and `fetch` do not say that they can.

@@ -69,7 +69,7 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
         const more = await change('right');
         assert.deepEqual([more.status, JSON.parse(more.text)], [429, { errors: { old: ['Later.'] } }]);
 
-        // `for me.nick` is for whoever has one.
+        // `allow me.nick` lets in whoever has one.
         assert.deepEqual([(await ask('/nicked', {}, cookie)).status, (await ask('/nicked', {})).status], [403, 401]);
         assert.equal((await ask('/nick', { nick: 'Al' }, cookie)).text, 'true');
         assert.equal((await ask('/nicked', {}, cookie)).text, '2');

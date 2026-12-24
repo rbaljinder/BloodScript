@@ -72,7 +72,7 @@ fn Served.serve(mut s: Served) fails { bs.Problem } {
         let .Some(f) = s.p.func(m[gap + 1..m.len()].clone()) else { continue }
         calls.push((m[0..gap].clone(), f))
     }
-    if s.p.slot(s.node, 4) is .Attrs { first, count } {
+    if s.p.slot(s.node, 3) is .Attrs { first, count } {
         for i in 0..count {
             let a = s.p.tree.attrs[first + i]
             let word = s.p.tree.text(a.name)
@@ -183,12 +183,7 @@ fn Served.route(mut s: Served, name: str, word: str, f: u64, by: str, at: str, a
     let asks: Vec<str> = ["${x.name}: ${s.p.ty_name(x.ty)}${started(x)}" for x in s.p.funcs[f].params if !s.gives(x.name) && !(about && x.name == s.key)]
     s.say("route served_${name}_${s.p.funcs[f].name}${s.node} { from $by \"$at\" ")
     if !asks.is_empty() { s.say("(${std.text.join(asks, ", ")}) ") }
-    if s.p.slot(s.node, 2) is .Exp(w) {
-        s.say("for ")
-        s.p.tree.write_exp(w, 0, mut s.out)
-        s.say(" ")
-    }
-    if s.p.slot(s.node, 3) is .Nodes { first, count } {
+    if s.p.slot(s.node, 2) is .Nodes { first, count } {
         for i in 0..count {
             let n = s.p.tree.ids[first + i]
             s.out.keep(s.p.tree, s.p.tree.nodes[n].word.a, s.p.tree.nodes[n].end)

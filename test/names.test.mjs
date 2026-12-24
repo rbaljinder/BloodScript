@@ -30,8 +30,8 @@ change add_book(title: text, price: int) -> int { add Book { title = title, pric
 `,
     'books.rules.bs': `import "books.model.bs"
 rules shelf(book: Book) -> text {
-  when book.price > 1000 then "glass"
-  else "open"
+  when book.price > 1000 -> "glass"
+  else -> "open"
 }
 `,
     'books.page.bs': `import "books.model.bs"
@@ -72,7 +72,7 @@ fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
   for (const kind of ['model', 'rules', 'page', 'flow'])
     assert.match(readFileSync(join(dir, `gen/books.${kind}.blood`), 'utf8'), new RegExp(`^namespace books\\.${kind};?`, 'm'));
   // What goes wrong in one of them is said of that one.
-  writeFileSync(join(dir, 'books.rules.bs'), 'import "books.model.bs"\nrules shelf(book: Book) -> text { else book.titel }\n');
+  writeFileSync(join(dir, 'books.rules.bs'), 'import "books.model.bs"\nrules shelf(book: Book) -> text { else -> book.titel }\n');
   assert.match(said(dir, 'check').all, /^books\.rules\.bs:2:\d+: Book has no `titel`; did you mean title\?/m);
 });
 
@@ -95,7 +95,7 @@ change add_copy(show: int, cost: int?) -> int { add Copy { show  cost } }
 type Tape { n: int  of: [Out] }
 fn map(name: text, outs: [Out]) -> Map = Map { name, outs, first = first(outs), mean = avg(outs.cost) }
 fn tape(m: Map) -> Tape = Tape { n = count(m.outs), of = m.outs }
-rules dear(o: Out) -> bool { when o.cost && o.cost > 10 then true  else false }
+rules dear(o: Out) -> bool { when o.cost && o.cost > 10 -> true  else -> false }
 `,
     'lib.page.bs': `import "lib.model.bs"
 import "say.rules.bs"
@@ -168,10 +168,9 @@ test('a few texts with a name are the same few in every file that has it', () =>
   put(dir, {
     'base.model.bs':
       'type Role = "owner" | "vet"\ntable Person { name: text  role: Role = "vet" }\nquery staff(role: Role) -> [Person] { from Person  where role == $role }\n',
-    'pay.rules.bs':
-      'import "base.model.bs"\nrules rate(role: Role) -> int {\n  when role == "owner" then 3\n  when role == "vet" then 1\n}\n',
+    'pay.rules.bs': 'import "base.model.bs"\nrules rate(role: Role) -> int {\n  when role == "owner" -> 3\n  when role == "vet" -> 1\n}\n',
     'staff.page.bs': 'import "base.model.bs"\nimport "pay.rules.bs"\nview Staff(all: [Person], only: Role?) { p { = rate("owner") } }\n',
-    'who.route.bs': 'import "base.model.bs"\napi "/v1" for anyone { get "/staff" (role: Role) -> staff(role) }\n',
+    'who.route.bs': 'import "base.model.bs"\napi "/v1" public { get "/staff" (role: Role) -> staff(role) }\n',
   });
   const files = ['base.model.bs', 'pay.rules.bs', 'staff.page.bs', 'who.route.bs'];
   assert.deepEqual(said(dir, 'check', ...files), { status: 0, all: '' });

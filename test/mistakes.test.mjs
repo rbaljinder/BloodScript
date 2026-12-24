@@ -53,7 +53,7 @@ view List(cars: [Car]) {
     said(
       dir,
       'post.rules.bs',
-      'type Parcel { country: text  total: int }\n\nrules carrier(p: Parcel) -> text {\n  when p.contry == "NO" then "post"\n  else "dhl"\n}\n\nrules fee(sum: int) -> int {\n  when sume > 100 then 0\n  else 1\n}\n\nrules tip(cents: int) -> int {\n  else "ten"\n}\n',
+      'type Parcel { country: text  total: int }\n\nrules carrier(p: Parcel) -> text {\n  when p.contry == "NO" -> "post"\n  else -> "dhl"\n}\n\nrules fee(sum: int) -> int {\n  when sume > 100 -> 0\n  else -> 1\n}\n\nrules tip(cents: int) -> int {\n  else -> "ten"\n}\n',
     ),
     [
       '4: Parcel has no `contry`; did you mean country?',
@@ -121,7 +121,7 @@ test('an app says what is wrong with each of its files, and nothing of a file th
   put('package.blood', 'Package { name: "app"\n entry: "app.main" }\n');
   put('main.blood', 'namespace app\n\npub fn main() -> u8 { 0 }\n');
   put('car.page.bs', 'type Car { make: text }\nview Card(car: Car) { p { = car.mkae } }\nview Two(car: Car) { p { = caar.make } }\n');
-  put('fee.rules.bs', 'rules fee(sum: int) -> int {\n  when sume > 100 then 0\n  else 1\n}\n');
+  put('fee.rules.bs', 'rules fee(sum: int) -> int {\n  when sume > 100 -> 0\n  else -> 1\n}\n');
   put('list.page.bs', 'import "car.page.bs"\nview List(cars: [Car]) { each car in cars { Card car=car } }\n');
   const { status, stderr } = spawnSync(compiler(), ['check'], { cwd: dir, encoding: 'utf8' });
   assert.equal(status, 1);
@@ -158,7 +158,7 @@ query slow(at: time) -> [Car] { from Car  where minutes(sold, $at) > 5 }
       '6: expected time here, and this is time?: say what stands in with `??`',
     ],
   );
-  writeFileSync(join(dir, 'fee.rules.bs'), 'rules fee(n: int) -> int { when n > 3 then 0 because "Many."  else 1 because "Few." }\n');
+  writeFileSync(join(dir, 'fee.rules.bs'), 'rules fee(n: int) -> int { when n > 3 -> 0 because "Many."  else -> 1 because "Few." }\n');
   assert.deepEqual(said(dir, 'pay.route.bs', 'api "" { get "/{n: int}" { reply why(fee(n)).because } }\n'), [
     '1: there is no function `fee` here, and fee.rules.bs has it: `import "fee.rules.bs"`',
   ]);
@@ -249,19 +249,19 @@ query person(id: int) -> Person? { from Person  where id == $id }
   assert.deepEqual(said(dir, 'a.model.bs', model('', 'text')), []);
 
   const route = (calls) => `import "a.model.bs"
-signin me from person at "/in"
-page "/in" "In" for anyone { redirect "/" }
-page "/" "Front" for anyone { redirect "/in" }
-api "/api" cors for me else "is missing" {
+auth me = person { login "/in" }
+page "/in" "In" public { redirect "/" }
+page "/" "Front" public { redirect "/in" }
+api "/api" cors auth else "is missing" {
   ${calls.join('\n  ')}
 }
 `;
-  const right = 'get "/posts" (like: text?) for anyone -> total(posts(like))';
+  const right = 'get "/posts" (like: text?) public -> total(posts(like))';
   assert.deepEqual(
     said(
       dir,
       'a.route.bs',
-      route(['get "/posts" (like: text?) for anyone -> total(posts(like, 5, 6))', 'put "/a" (name: text?) in person { reply sent.nme }']),
+      route(['get "/posts" (like: text?) public -> total(posts(like, 5, 6))', 'put "/a" (name: text?) in person { reply sent.nme }']),
     ),
     ['6: `posts` takes 2, and this gives 3', '7: this has no `nme`; did you mean name?'],
   );

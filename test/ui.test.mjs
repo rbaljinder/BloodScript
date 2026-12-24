@@ -115,7 +115,7 @@ test('what an API of ours takes and answers is said by its routes', () => {
   );
   put(
     'api/api.route.bs',
-    'import "shop.model.bs"\napi "/v1" for anyone {\n  get "/bikes" (like: text = "") -> bikes(like)\n  get "/bikes/{id: int}" -> bike(id)\n  post "/bikes/{id: int}/drop" { check id: do drop_it(id) else "Gone."  reply bikes("") }\n}\n',
+    'import "shop.model.bs"\napi "/v1" public {\n  get "/bikes" (like: text = "") -> bikes(like)\n  get "/bikes/{id: int}" -> bike(id)\n  post "/bikes/{id: int}/drop" { check id: do drop_it(id) else "Gone."  reply bikes("") }\n}\n',
   );
   const app = (calls, body = '', url = 'http://localhost/v1') => {
     put(
@@ -149,9 +149,9 @@ test('what an API of ours takes and answers is said by its routes', () => {
   // A type that the routes answer with is the one it is where it is written.
   put(
     'api/lend.rules.bs',
-    'type Size = "s" | "m"\nrules lend(days: int) -> bool {\n  when days > 9 then false because "That is long."\n  else true\n}\nfn long(d: int) -> bool = d > 9\n',
+    'type Size = "s" | "m"\nrules lend(days: int) -> bool {\n  when days > 9 -> false because "That is long."\n  else -> true\n}\nfn long(d: int) -> bool = d > 9\n',
   );
-  put('api/lend.route.bs', 'import "lend.rules.bs"\napi "/v1" for anyone { get "/lend" (days: int, size: Size) -> why(lend(days)) }\n');
+  put('api/lend.route.bs', 'import "lend.rules.bs"\napi "/v1" public { get "/lend" (days: int, size: Size) -> why(lend(days)) }\n');
   put(
     'b.ui.bs',
     'import "api/lend.rules.bs"\nsource shop at "http://localhost/v1" of "api/lend.route.bs" { read may from get "/lend" }\nstate { size: Size = "s" }\nload one = may(3, size)\napp "A" { loaded one { text one.because  if long(3) { text one.answer ? "yes" : "no" } } }\n',
@@ -171,13 +171,13 @@ test('what an API of ours takes and answers is said by its routes', () => {
   // So is one whose few texts have no name of their own.
   put('api/more.model.bs', 'table Extra { name: text  charged: "night" | "once" = "once" }\nquery extras() -> [Extra] { from Extra }\n');
   put('api/more.rules.bs', 'import "more.model.bs"\nfn costs(charged: Extra.charged) -> int = charged == "night" ? 2 : 1\n');
-  put('api/more.route.bs', 'import "more.model.bs"\napi "/v1" for anyone { get "/extras" -> extras() }\n');
+  put('api/more.route.bs', 'import "more.model.bs"\napi "/v1" public { get "/extras" -> extras() }\n');
   put(
     'b.ui.bs',
     'import "api/more.rules.bs"\nsource shop at "http://localhost/v1" of "api/more.route.bs" { read extras from get "/extras" }\nload all = extras()\napp "A" { each e in all by e.id { text "{e.name} {costs(e.charged)}" } }\n',
   );
   assert.equal(two().stdout + two().stderr, '');
-  put('api/api.route.bs', 'import "shop.model.bs"\napi "/v1" for anyone { get "/bikes" (like: int) -> bikes("{lik}") }\n');
+  put('api/api.route.bs', 'import "shop.model.bs"\napi "/v1" public { get "/bikes" (like: int) -> bikes("{lik}") }\n');
   // What is wrong with the routes is said of them.
   assert.match(app(find), /api\.route\.bs:2:\d+: there is no `lik` here/);
 });
@@ -273,7 +273,7 @@ test('what is wrong in several files of one screen is told of each', () => {
   assert.match(told.join('\n'), /whole\.ui\.bs:5:\d+: `stat_card` takes no `colour`/);
   // The routes a screen asks may have a mistake of their own, and the screen is held to what is right in them.
   writeFileSync(join(at, 'desk.config.bs'), 'config { url: url = "http://localhost:1/api" }\n');
-  writeFileSync(join(at, 'desk.route.bs'), 'api "/api" for anyone {\n  get "/n" -> 1\n  get "/m" -> nn\n}\n');
+  writeFileSync(join(at, 'desk.route.bs'), 'api "/api" public {\n  get "/n" -> 1\n  get "/m" -> nn\n}\n');
   writeFileSync(
     join(at, 'desk.ui.bs'),
     'import "desk.config.bs"\nsource desk at config.url of "desk.route.bs" { read n from get "/n" }\nload n = n()\napp "A" { stat_card "Sold" 6 colour="red" }\n',

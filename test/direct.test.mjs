@@ -52,7 +52,7 @@ pub fn main() -> u8 {
 
     // The page stands as it was, and what it imports has changed.
     const rules = readFileSync(join(app, 'carrier.rules.bs'), 'utf8');
-    put('carrier.rules.bs', rules.replace('50000 then "courier"', '70000 then "courier"'));
+    put('carrier.rules.bs', rules.replace('50000 -> "courier"', '70000 -> "courier"'));
     assert.match(await program(), /Order 7 by freight/);
 
     put('carrier.rules.bs', rules.replace('order.country == "IN"', 'order.contry == "IN"'));
@@ -60,7 +60,7 @@ pub fn main() -> u8 {
 
     put(
       'carrier.rules.bs',
-      `use worth(order: Order) -> text from "ship.worth"\n${rules.replace('"IN" then "post"', '"IN" then worth(order)')}`,
+      `use worth(order: Order) -> text from "ship.worth"\n${rules.replace('"IN" -> "post"', '"IN" -> worth(order)')}`,
     );
     assert.match((await run(app, blood, ['check'])).all, /expected `str`, found `i64`.* at carrier\.rules\.bs:7:/);
   });
@@ -140,7 +140,7 @@ pub fn main() -> u8 {
 
     writeFileSync(
       join(app, 'two.rules.bs'),
-      'rules fee(sum: int) -> int {\n  when sume > 100 then 0\n  else 1\n}\n\nrules tip(cents: int) -> int {\n  else censt\n}\n',
+      'rules fee(sum: int) -> int {\n  when sume > 100 -> 0\n  else -> 1\n}\n\nrules tip(cents: int) -> int {\n  else -> censt\n}\n',
     );
     const said = (await run(app, blood, ['check'])).all;
     assert.match(said, /two\.rules\.bs:2:8: there is no `sume` here; did you mean sum\?/);

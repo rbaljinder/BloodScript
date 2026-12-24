@@ -49,7 +49,13 @@ view Me {
   } }
 }
 
-fn said_of(kind: Happened) -> text = kind == "follow" ? "follows you" : kind == "favorite" ? "likes" : kind == "comment" ? "said something about" : kind == "reply" ? "answered you at" : "wrote"
+fn said_of(kind: Happened) -> text = when kind {
+  "follow" -> "follows you"
+  "favorite" -> "likes"
+  "comment" -> "said something about"
+  "reply" -> "answered you at"
+  "published" -> "wrote"
+}
 
 view Lately {
   loaded news {

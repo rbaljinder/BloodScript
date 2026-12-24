@@ -925,6 +925,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
         p.place[e] = x.1.place.clone()
         return
     }
+    if !p.tree.whens.is_empty() && p.tree.whens.find({ w => w.pick == e }) is .Some(w) { p.covers(w, scope)? }
     // What a cell tests has an empty name, and a language that has rows puts it in scope under that.
     if !path.is_empty() || p.tree.exps[e].ex is .Name {
         if find(scope, path) is .Some(i) {
@@ -1081,6 +1082,11 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
         .Pick { when, yes, no } => {
             p.check(when, scope)?
             p.condition(when)?
+            // `x == none ? a : b` is `x ? b : a`, where `x` is there for `b`.
+            if p.tree.exps[when].ex is .Not(of) && p.is_maybe(p.ty[of]) && !p.path(of).is_empty() {
+                p.tree.exps[e].ex = .Pick { when: of, yes: no, no: yes }
+                return p.check(e, scope)?
+            }
             p.check(yes, p.known(when, scope))?
             p.check(no, scope)?
             // `paid ? on : none` may be missing.
@@ -1197,7 +1203,18 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
 priv fn Code.check_make(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<Local>) -> u64 fails { bs.Problem } {
     let at = p.tree.exps[e].at.a
     let name = p.tree.text(p.tree.exps[e].at)
+    let rest = if count > 0 && p.tree.attrs[first].name.a == p.tree.attrs[first].name.b { Option<u64>.Some(p.tree.attrs[first].value) } else { Option<u64>.None }
     let found = p.records.find_index({ r => r.name == name && !r.hidden })
+    if rest is .Some(of) {
+        p.check(of, scope)?
+        let start = p.tree.exps[of].at.a
+        if p.is_maybe(p.ty[of]) { fail wrong(start, "this may be missing, and there is then nothing to take the rest from: ask for it first, `if ${if p.path(of).is_empty() { "it" } else { p.path(of) }} { … }`") }
+        let .Record(h) = p.tys[p.ty[of]] else { fail wrong(start, "the rest is taken from what has fields, and this is ${p.ty_name(p.ty[of])}") }
+        if p.path(of).is_empty() { fail wrong(start, "give what the rest is taken from a name first: `let it = …`") }
+        if name == "apply" { found = .Some(h) }
+        if found is .Some(r) { return p.check_rest(e, r, h, of, scope)? }
+    }
+    if name == "apply" && p.tys[p.ty[e]] is .Record(h) { found = .Some(h) }
     let .Some(r) = found else { fail wrong(at, "there is no type `$name`${bs.other_type(name, [x.name.clone() for x in p.records])}") }
     let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
     let given: Vec<str> = []
@@ -1215,6 +1232,33 @@ priv fn Code.check_make(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
         if !given.contains(f.name) && !p.is_maybe(f.ty) { fail wrong(at, "$name needs `${f.name}`: ${p.ty_name(f.ty)}") }
     }
     p.intern(.Record(r))
+}
+
+/// `Line { ...it  kept = true }`, and `it.apply { … }`: all the fields of `r`, of which those that are not said are those of `of`.
+priv fn Code.check_rest(mut p: Code, e: u64, r: u64, h: u64, of: u64, scope: Vec<Local>) -> u64 fails { bs.Problem } {
+    let .Make { first, count } = p.tree.exps[e].ex else { return p.ty[e] }
+    let all = [p.tree.attrs[first + 1 + i] for i in 0..count - 1]
+    let at = p.tree.exps[e].at
+    let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
+    for a in all { if !known.contains(p.tree.text(a.name)) { fail wrong(a.name.a, "${p.records[r].name} has no `${p.tree.text(a.name)}`${bs.near(p.tree.text(a.name), known)}") } }
+    for f in p.records[r].fields.clone() {
+        if all.any({ a => p.tree.text(a.name) == f.name }) { continue }
+        let .Some(had) = p.records[h].fields.find({ x => x.name == f.name }) else {
+            if p.is_maybe(f.ty) { continue }
+            fail wrong(at.a, "${p.records[r].name} needs `${f.name}`: ${p.ty_name(f.ty)}, which `${p.path(of)}` has not")
+        }
+        if !p.fits_ty(had.ty, f.ty) { fail wrong(at.a, "the `${f.name}` of ${p.records[r].name} is ${p.ty_name(f.ty)}, and that of `${p.path(of)}` is ${p.ty_name(had.ty)}: say what it is, `${f.name} = …`") }
+        let a = p.tree.src.len() + 1
+        p.tree.src.push(" ${f.name}")
+        let name = bs.Span { a, b: p.tree.src.len() }
+        let from = p.again(of, [])
+        all.push(bs.Attr { name, value: p.made(.Field { of: from, name }, at) })
+    }
+    let start = p.tree.attrs.len()
+    for a in all { p.tree.attrs.push(a) }
+    p.tree.exps[e].ex = .Make { first: start, count: all.len() }
+    p.ty[e] = p.intern(.Record(r))
+    p.check_make(e, start, all.len(), scope)?
 }
 
 /// An expression a language makes itself, not yet typed, that is said to stand at `at`.
@@ -2068,6 +2112,34 @@ pub fn Code.within(p: Code, have: u64, want: u64) -> bool {
         .Nothing => true,
         _ => false,
     }
+}
+
+/// Whether the cases of a `when` that has no `else` are all there are, and none is there twice.
+fn Code.covers(mut p: Code, w: bs.When, scope: Vec<Local>) fails { bs.Problem } {
+    let had: Vec<str> = []
+    for e in w.said {
+        let x = p.tree.exps[e].ex
+        if !(x is .Lit || x is .Yes || x is .No || p.path(e) == "none") { continue }
+        let said = if x is .Lit { bs.quoted(p.literal(e)) } else { p.tree.text(p.tree.exps[e].at).clone() }
+        if had.contains(said) { fail wrong(p.tree.exps[e].at.a, "there is a case for $said already") }
+        had.push(said)
+    }
+    if w.value && w.last is .Some(last) { p.check(last, scope)? }
+    let .Some(of) = w.of else { return }
+    if !w.all { return }
+    p.check(of, scope)?
+    let t = p.ty[of]
+    let all: Vec<str> = if p.few_of(p.base(t)) is .Some(few) { [bs.quoted(x) for x in few] } else if p.tys[p.base(t)] is .Bool { ["true", "false"] } else { [] }
+    if all.is_empty() {
+        if w.value { fail wrong(w.at.a, "this may be something else as well: end the `when` with `else -> …`") }
+        return
+    }
+    if p.is_maybe(t) { all.push("none") }
+    // One that is misspelled is told by itself.
+    if had.any({ x => !all.contains(x) }) { return }
+    let left = [x.clone() for x in all if !had.contains(x)]
+    if left.is_empty() && !w.value && w.last is .Some(last) { p.tree.whole(last) }
+    if !left.is_empty() { fail wrong(w.at.a, "this `when` has no case for ${std.text.join(left, ", ")}: say what it is then, or end with `else -> …`") }
 }
 
 /// What is wrong with the text `e` where one of a few is wanted: that it is none of them, or may be any.

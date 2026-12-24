@@ -15,7 +15,7 @@ action show(g: Match) {
 }
 
 type Tone = "good" | "neutral" | "critical"
-fn tone(state: GameState) -> Tone = state == "played" ? "good" : state == "to play" ? "neutral" : "critical"
+fn tone(state: GameState) -> Tone = when state { "to play" -> "neutral"  "played" -> "good"  "not come" -> "critical" }
 
 view GameCard(g: Match, open: action) {
   card "{g.white.who.name} - {g.black.who.name}" {

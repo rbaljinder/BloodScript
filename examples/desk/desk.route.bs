@@ -9,15 +9,15 @@ style "/assets/site.css"
 
 // ── What anybody may do ──
 
-form "/" "Write to us" (name: text, order: int, message: text, phone: text?) for anyone -> ContactForm action="/" {
+form "/" "Write to us" (name: text, order: int, message: text, phone: text?) public -> ContactForm action="/" {
   check name: len(trim(name)) > 0 else "Say who you are."
   check order: order > 0 else "Order numbers start at 1."
   to queue "sent" with do contact_save(name, order, message, phone)
   redirect "/thanks"
 }
-page "/thanks" "Thank you" for anyone -> Thanks
+page "/thanks" "Thank you" public -> Thanks
 
-form "/call" "Ask for a call" (phone: text) for anyone -> CallbackForm action="/call" {
+form "/call" "Ask for a call" (phone: text) public -> CallbackForm action="/call" {
   check phone: len(trim(phone)) > 5 else "A number we can call has at least six digits."
   do callback_save(phone)
   redirect "/"
@@ -26,32 +26,32 @@ form "/call" "Ask for a call" (phone: text) for anyone -> CallbackForm action="/
 // ── Who works here ──
 
 // Every address says who may use it, or does not compile. The pages for signing in are this app's own.
-signin me from person at "/sign-in"
+auth me = person { login "/sign-in" }
 
-form "/sign-in" "Sign in" (email: text, password: text) for anyone -> SignIn {
+form "/sign-in" "Sign in" (email: text, password: text) public -> SignIn {
   limit 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
   let found = by_email(email)
   // The same words whether it is the address or the password, so neither says who works here.
   check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
   check password: found else "That is not the address and password of anybody here."
-  signin found.id
+  login found.id
   redirect "/inbox"
 }
-post "/sign-out" for anyone {
-  signout
+post "/sign-out" public {
+  logout
   redirect "/sign-in"
 }
 
-page "/inbox" "Inbox" for me -> Inbox me=me rows=contact_all()
+page "/inbox" "Inbox" auth -> Inbox me=me rows=contact_all()
 
 // The first to come leads, and once there is somebody this is no longer here.
-form "/start" "Start" (email: text, name: text, password: text) for anyone require how_many() == 0 -> Hire title="Who leads this desk?" to="/start" {
+form "/start" "Start" (email: text, name: text, password: text) public require how_many() == 0 -> Hire title="Who leads this desk?" to="/start" {
   check password: len(password) > 7 else "At least eight characters."
-  signin do hire(email, name, true, hash(password))
+  login do hire(email, name, true, hash(password))
   redirect "/inbox"
 }
 
-form "/people" "People" (email: text, name: text, password: text) for me.lead -> People me=me rows=people() {
+form "/people" "People" (email: text, name: text, password: text) allow me.lead -> People me=me rows=people() {
   check email: !by_email(email) else "Somebody here has that address."
   check password: len(password) > 7 else "At least eight characters."
   do hire(email, name, false, hash(password))

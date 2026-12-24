@@ -1,6 +1,6 @@
 import "shop.model.bs"
 
-api "/v1" for anyone {
+api "/v1" public {
   get  "/bikes"      (like: text?) -> bikes(like ?? "")
   get  "/bikes/{id: int}"     -> bike(id)
   post "/orders"     (id: int, name: text) {
