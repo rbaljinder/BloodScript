@@ -316,7 +316,7 @@ fn Whole.node(mut w: Whole, x: bs.code.Brought, v: View, n: u64) {
                 if w.answers(x, s) is .Some(r) { w.along(x, r, s, f, f.sure) }
             }
         }
-        if v.attr(n, "formAction") is .Some(e) { for s in v.addresses("post", e) { let _ = w.answers(x, s) } }
+        if v.attr(n, "formaction") is .Some(e) { for s in v.addresses("post", e) { let _ = w.answers(x, s) } }
     }
     for k in v.under(n) { w.node(x, v, k) }
 }
@@ -337,7 +337,7 @@ fn Form.look(mut f: Form, w: Whole, v: View, n: u64) {
     if v.c.word(n) == "_" {
         let tag = v.c.tree.text(v.c.tree.nodes[n].word)
         if bs.code.big(tag) { if w.inside(v, n) is .Some(inner) { for k in inner.body(tag) { f.look(w, inner, k) } } else { f.sure = false } }
-        if v.attr(n, "formAction").is_some() { f.sure = false }
+        if v.attr(n, "formaction").is_some() { f.sure = false }
         if bs.code.listed(" input select textarea button ", tag) && v.attr(n, "name") is .Some(e) {
             let name = v.said(e) ?? HOLE.clone()
             if name.contains(HOLE) { f.sure = false } else {

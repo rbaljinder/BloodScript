@@ -425,7 +425,7 @@ fn Page.draw_preload(p: Page, mut d: Draw, n: u64) {
         let said = ".None"
         for i in 0..count {
             let a = p.c.tree.attrs[first + i]
-            if p.c.tree.text(a.name) != name { continue }
+            if react_attr(p.c.tree.text(a.name)) != name { continue }
             if name == "loading" && (p.c.tree.exps[a.value].ex is .Lit) && p.c.literal(a.value) == "lazy" { return }
             said = if p.c.is_maybe(p.c.ty[a.value]) { p.c.value(a.value, .Kept) } else { ".Some(${if p.c.is_text(p.c.ty[a.value]) { p.c.value(a.value, .Kept) } else { p.c.as_text(a.value) }})" }
         }

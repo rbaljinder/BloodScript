@@ -207,7 +207,8 @@ pub fn Out.image(mut o: Out, loading: Option<str>, src: Option<str>, set: Option
     }
     let b = std.bytes.Bytes.new()
     b.push_str("<link rel=\"preload\" as=\"image\"")
-    if many.is_empty() { url_attr(mut b, " href=\"", from) } else { attr(mut b, " imageSrcSet=\"", .Some(many.clone())) }
+    if many.is_empty() { url_attr(mut b, " href=\"", from) }
+    attr(mut b, " imageSrcSet=\"", set)
     attr(mut b, " imageSizes=\"", sizes)
     if origin is .Some(c) { attr(mut b, " crossorigin=\"", .Some(if c == "use-credentials" { c.clone() } else { "" })) }
     attr(mut b, " fetchPriority=\"", priority)

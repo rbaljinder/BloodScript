@@ -80,6 +80,13 @@ for (const [file, from, to, ...want] of [
   ['site.page.bs', 'name="phone"', 'name="fone"', 'site.page.bs:14:17: `/ask` asks for no `fone`; did you mean phone?'],
   ['site.page.bs', /\n.*name="phone".*/, '', 'site.page.bs:12:30: `/ask` asks for `phone` too, and nothing here sends it'],
   ['site.page.bs', 'action="/ask"', 'action="/jobs/7"', 'site.page.bs:12:30: nothing takes a `post` at `/jobs/7`, only a `get`'],
+  // A button may send the form to an address of its own.
+  [
+    'site.page.bs',
+    'button { "Send" }',
+    'button { "Send" }  button formaction="/askk" { "Ask twice" }',
+    'site.page.bs:16:43: nothing answers at `/askk`; did you mean /ask?',
+  ],
   // What is written out is held to what is asked for, and to what it may be.
   ['site.page.bs', '/jobs/{len(kind ?? "")}', '/jobs/seven', 'site.page.bs:3:11: `id` of `/jobs/{id}` is int, and this is `seven`'],
   [

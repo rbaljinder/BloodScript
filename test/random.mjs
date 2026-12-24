@@ -46,8 +46,8 @@ export const props = (r) => ({
 
 const quote = (s) => `"${s.replace(/[\\"{]/g, '\\$&').replace(/\n/g, '\\n')}"`;
 
-/** A page of `count` components, each drawing something else from the same props. */
-export function page(seed, count) {
+/** A page of `count` components, each drawing something else from the same props; `without` says which are left out. */
+export function page(seed, count, without = new Set()) {
   const r = random(seed);
   const text = (d, item) =>
     r.pick([
@@ -312,7 +312,7 @@ export function page(seed, count) {
       () => `textarea${attributes('textarea', item)}`,
       () => `textarea rows=2 { = ${r.pick(['t', 'n', 'mt', 'd', 'mat', '"\\n{t}"'])} }`,
       () =>
-        `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', 'd', '""'])}${r.chance(3) ? ` selected=${bool(0, item)}` : ''}${attributes('option', item)} { ${drawn()} }`).join('\n')}\n${r.pick(['each one, at in list', 'each one, at in list where it.size > n', 'each one, at in list where it.note && one.size != n', 'each one, at in (list where it.size > 0) where it.name != t'])} { option value=one.name { = one.name = at } }\n}`,
+        `select${attributes('select', item)} {\n${Array.from({ length: r.upTo(4) }, () => `option value=${r.pick(['t', 'n', 'f', 'd', '""'])}${r.chance(3) ? ` selected=${bool(0, item)}` : ''}${attributes('option', item)} { ${drawn()} }`).join('\n')}\n${r.pick(['each one, at in list', 'each one, at in list where IT.size > n', 'each one, at in list where IT.note && one.size != n', 'each one, at in (list where it.size > 0) where IT.name != t']).replace('IT', item ? 'one' : 'it')} { option value=one.name { = one.name = at } }\n}`,
       () => `if mi?.${r.pick(['name', 'note', 'size'])} { ${node(d - 1, item)} } else { ${node(0, item)} }`,
       () => `if mi?.note { = mi.note\n= mi.name\n${node(d - 1, item)} } else { ${node(0, item)} }`,
       () => `if mi?.size && ${r.pick(['mi.size > 1', 'b', 'mi?.note'])} { = mi.name }`,
@@ -366,7 +366,11 @@ view Frame(label: text, tone: text?) { = label
   = tone
   i { slot } }
 view Show { i { slot } }
+view Picture(u: text, mt: text?, t: text) { img src=u srcset=mt sizes="50vw" fetchpriority="high" crossorigin="anonymous" referrerpolicy="origin" alt=t }
 view Map(n: number) { "n is " = n }
-${Array.from({ length: count }, (_, i) => `view C${i}(${TAKES}) {\n${nodes(3, false)}\n}`).join('\n')}
+${Array.from({ length: count }, (_, i) => {
+  const drawn = nodes(3, false);
+  return `view C${i}(${TAKES}) {\n${without.has(i) ? '= t' : drawn}\n}`;
+}).join('\n')}
 `;
 }
