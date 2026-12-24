@@ -109,7 +109,7 @@ query settled() -> [Paid] { from Bill  where paid }
 type Paid { id: int  paid: day }
 
 // How long a client takes to pay, as the average of those who have.
-type Pays { name: text  took: number?  each: number?  worked: number?  all: int }
+type Pays { name: text  took: number?  each: number  worked: number?  all: int }
 query pays() -> [Pays] {
   from Bill
   group name = client.name

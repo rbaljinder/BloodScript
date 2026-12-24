@@ -224,6 +224,7 @@ pub fn Flows.blocks(mut p: Flows, n: u64, scope: Vec<bs.code.Local>) -> Blocks f
             }
         }
         "if" => {
+            if p.c.slot(n, 1) is .Missing { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "an `if` has what is done then in a block, `if … { … }`: to go on only when something holds, write `-> given …`") }
             p.block(mut out, n, 1, p.holds(p.c.exp_slot(n, 0), scope)?)
             if p.c.slot(n, 2) is .Nodes {
                 out.whole = true

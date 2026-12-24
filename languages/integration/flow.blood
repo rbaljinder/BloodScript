@@ -36,7 +36,7 @@ pub const FLOW: str = """
     // What the rest needs, `given job = card(id)` or `given job.open`: when it is not there, or does not hold, it goes no further.
     step given = [name:name "="] value:expr
 
-    step if = test:expr body:{step} [else other:{step}]
+    step if = test:expr [body:{step}] [else other:{step}]
     step choose = cases:{case}
     case when = test:expr body:->{step}
     case otherwise = body:->{step}
@@ -54,7 +54,7 @@ pub const FLOW: str = """
     step to = by:name at:expr [with value:expr] [after wait:expr] headers:attrs
 
     // What is written here for words that other ways to pass messages on have.
-    instead filter, where, check: "write `given total > 0`: nothing more is done when it does not hold"
+    instead filter, where, check, only: "write `given total > 0`: nothing more is done when it does not hold"
     instead split, foreach: "write `each line in order.lines { … }`"
     instead aggregate, batch, collect: "write `gather until 100 or 1d as all`, as the first step"
     instead dedupe, idempotent, unique: "write `once by payment.reference for 90d`"

@@ -458,7 +458,7 @@ fn Ui.each(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
         inner = u.c.which(w, of, name, item, inner)?
         test_ = u.c.when(w)
     }
-    let none = u.c.slot(n, 5) is .Nodes { .. }
+    let none = u.c.slot(n, 5) is .Nodes { first, count } && (u.mode != .Items || count == 0 || bs.code.listed(" item part tab each if ", u.c.word(u.c.tree.ids[first])))
     out.push("${pad}let count${n}_: u64 = 0\n")
     if none { out.push("${pad}let any${n}_ = false\n") }
     out.push("${pad}for $item in $from {\n$pad    let at${n}_ = count${n}_\n$pad    count${n}_ += 1\n$pad    let k_ = \"$${k_}e$n.$tells.\"\n")
@@ -473,7 +473,7 @@ fn Ui.each(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     if kept.is_some() { let _ = (try u.loops.pop()).ok() }
     if !test_.is_empty() { out.push("$pad    }\n") }
     out.push("$pad}\n")
-    if u.c.slot(n, 5) is .Nodes { first, count } {
+    if none && u.c.slot(n, 5) is .Nodes { first, count } {
         out.push("${pad}if !any${n}_ {\n")
         u.draw_all(mut out, first, count, scope, "$pad    ", false)?
         out.push("$pad}\n")

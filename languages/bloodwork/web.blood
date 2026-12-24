@@ -175,7 +175,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         if p.limits(r).is_empty() && p.guessed(r) is .Some(e) {
             fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`matches` tells whether a password is right, so say first how often one may try: `allow 10 per 15m by email on password`")
         }
-        if !sure { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "this may end without an answer: it shows a page, `-> Orders orders=orders()`, or ends with `reply`, `go` or `missing`") }
+        if !sure { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "this may end without an answer: a page shows one, `-> Orders orders=orders()`, or ends with `go` or `missing`, and a call of an `api` ends with `reply total` or `created id`") }
     }
 }
 

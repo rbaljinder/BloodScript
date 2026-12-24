@@ -351,6 +351,47 @@ say(late.rules.kind("week", .None))
   ]);
 });
 
+test('rules that are added up count every line that holds, with each reason', async () => {
+  const dir = work('sums');
+  writeFileSync(
+    join(dir, 'fee.rules.bs'),
+    `rules base(kilos: number) -> int { | > 40 | 5000 because "A large one."
+  | _ | 4000 }
+rules fee(kilos: number, saturday: bool, extra: int?) -> int sum {
+  always base(kilos) because "The visit."
+  let heavy = kilos > 40
+  when heavy then 1500 because "Over forty kilos."
+  when saturday && !heavy then 1000 because "On a Saturday."
+  when saturday then 1
+  when extra then extra because "{extra} more."
+}
+rules share(n: int) -> number sum {
+  | 1..=3 | 0.5 because "Few."
+  | >= 3  | 0.25
+  | _     | n / 2 because "Always."
+}
+rules owed(n: int) -> text { when fee(n, true, none) > 6000 then "much" otherwise "little" }
+`,
+  );
+  writeFileSync(
+    join(dir, 'a.bs'),
+    `import "fee.rules.bs"
+for x in [fee.rules.fee_why(41.0, true, .Some(7)), fee.rules.fee_why(2.0, true, .None), fee.rules.fee_why(2.0, false, .None)] { say(std.json.encode(x)) }
+say("$\{fee.rules.fee(41.0, true, .Some(7))} $\{fee.rules.share(1)} $\{fee.rules.share(3)} $\{fee.rules.share(4)} $\{fee.rules.owed(50)}")
+say(std.json.encode(fee.rules.share_why(3)))
+say(std.json.encode(fee.rules.owed_why(50)))
+`,
+  );
+  assert.deepEqual((await run(['a.bs'], dir)).trim().split('\n'), [
+    '{"answer":6508,"rule":4,"because":"The visit. Over forty kilos. 7 more.","path":["base: A large one."]}',
+    '{"answer":5001,"rule":3,"because":"The visit. On a Saturday.","path":["base: rule 2"]}',
+    '{"answer":4000,"rule":1,"because":"The visit.","path":["base: rule 2"]}',
+    '6508 1.0 2.25 2.25 much',
+    '{"answer":2.25,"rule":3,"because":"Few. Always.","path":[]}',
+    '{"answer":"much","rule":1,"because":"","path":[]}',
+  ]);
+});
+
 test('what cannot be known is let be', async () => {
   const dir = work('rules');
   const said = async (body) => {

@@ -88,11 +88,14 @@ fn Ui.block(mut u: Ui, mut out: str, n: u64, b: Block, key: str, scope: Vec<bs.c
     let list = b.pars.find({ p => p.kind.starts_with("list:") || p.kind.starts_with("labels:") })
     let about: Option<Cell> = .None
     if cell is .Some(c) && given[c.at - 1] is .Some(e) { about = .Some(u.cell_of(e, scope, u.may_do(n, b))?) }
+    // What is drawn in place of it when there is nothing in its list: the `else` of an `each`, when that has no items.
+    let spare: Option<u64> = .None
     let does = list.is_some() && (cell.is_none() && b.has("pick") || b.word == "dropdown_menu" || b.word == "checklist")
     if list is .Some(l) {
         let chosen: Option<Cell> = if cell is .Some(c) && c.kind != "nth" && c.kind != "count" { about } else { .None }
         let body = u.slot_of(n, "body")
         if chosen.is_some() && !b.has("parts") && !b.has("body") { body = u.halves(body)?.0 }
+        spare = u.spared(body)
         u.items(mut out, n, body, Listing { n, of: after(l.kind), part: b.has("parts") || b.has("body"), chooses: chosen, does }, scope, pad)?
         if l.kind.starts_with("labels:") {
             out.push("${pad}let labels${n}_: Vec<str> = [x_.title.clone() for x_ in items${n}_]\n")
@@ -136,6 +139,12 @@ fn Ui.block(mut u: Ui, mut out: str, n: u64, b: Block, key: str, scope: Vec<bs.c
     let call = "$as_(mut v, t_, ${std.text.join(args, ", ")})"
     // Its own Enter chooses, while what there is to choose from is open.
     if about.is_some() && list.is_some() && b.has("state:rakt.ListState") { call = "bs.ui.choosing(mut v, kept${n}_.open, Msg.Nothing_) { v => $call }" }
+    if spare is .Some(x) && u.c.slot(x, 5) is .Nodes { first, count } {
+        out.push("${pad}if items${n}_.is_empty() {\n")
+        u.draw_all(mut out, first, count, scope, "$pad    ", false)?
+        out.push("${pad}} else {\n$pad    ${if sent.is_empty() { call } else { "bs.ui.form(mut v, $sent) { v => $call }" }}\n$pad}\n")
+        return
+    }
     // The count of a grid is known only by now, and it stands before what draws its cells.
     if sent.is_empty() { out.push("$pad$call\n") } else { out.push("${pad}bs.ui.form(mut v, $sent) { v => $call }\n") }
 }
@@ -412,6 +421,18 @@ fn Ui.items(mut u: Ui, mut out: str, n: u64, body: bs.Value, l: Listing, scope: 
     u.draw_all(mut out, first, count, scope, pad, false)?
     u.mode = mode
     u.listing = was
+}
+
+/// The `each` of a block's items whose `else` has something else than items in it.
+fn Ui.spared(u: Ui, body: bs.Value) -> Option<u64> {
+    let .Nodes { first, count } = body else { return Option<u64>.None }
+    for i in 0..count {
+        let x = u.c.tree.ids[first + i]
+        if u.c.word(x) != "each" { continue }
+        let .Nodes { first: a, count: b } = u.c.slot(x, 5) else { continue }
+        if b > 0 && !bs.code.listed(" item part tab each if ", u.c.word(u.c.tree.ids[a])) { return .Some(x) }
+    }
+    .None
 }
 
 /// Whether that one is chosen.

@@ -206,6 +206,9 @@ test('a bare name in a where', () => {
   assert.equal(of('stat_card "Sold" 66 said="of 100"\n person "Ada" said="Baker"\n item_list { item "Heron" said="City" }'), '');
   assert.match(of('stat_card "Sold" 66 sayd="of 100"'), /`stat_card` takes no `sayd`; did you mean said\?/);
   assert.match(of('text_area "Kind" kind { whom = 1 }'), /./);
+  // Where there are none, whatever is written is drawn, and what it reads by one `?.` is there after `if`.
+  assert.equal(of('item_list { each r in rows { item r.kind } else { text "None yet." } }'), '');
+  assert.equal(of('text "{first(rows)?.tour.crowd ?? 0}"\n if tour?.crowd { text "{tour.crowd}" }'), '');
 });
 
 test('what is wrong in several files of one screen is told of each', () => {

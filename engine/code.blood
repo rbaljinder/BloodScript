@@ -189,7 +189,7 @@ pub struct Code {
 
 /// Those about days and times.
 const DATED: str = " now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
-pub const BUILTINS: str = " .. len count first join fixed round floor ceil min max avg sum group has starts trim lower upper uuid now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
+pub const BUILTINS: str = " .. ..= len count first join fixed round floor ceil min max avg sum group has starts trim lower upper uuid now today day days hours minutes seconds format hour minute year month weekday years months add_months month_start month_end "
 const STD: str = "std"
 pub fn is_builtin(name: str) -> bool { listed(BUILTINS, name) }
 
@@ -970,6 +970,12 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                     p.check(e, scope)?
                     return
                 }
+                // One `?.` is enough for all that follows it, up to the next that may be missing by itself.
+                .Maybe(_) if p.only_reached(of) => {
+                    p.tree.exps[e].ex = .Reach { of, name }
+                    p.check(e, scope)?
+                    return
+                }
                 .Maybe(_) => fail wrong(at, "`${p.tree.text(p.tree.exps[of].at)}` may be missing: read it inside `if`, or as `?.$word`"),
                 // What each in a list has is a list as well, but for the rows of a query, which the database goes through.
                 .List(item) if p.each_has(item, word) && !p.place[of].starts_with("#") => {
@@ -1229,8 +1235,8 @@ priv fn Code.of_group(mut p: Code, name: str, first: u64, count: u64) -> Option<
     let t = p.ty[p.tree.ids[first]]
     if p.tys[p.base(t)] is .List(_) { return .None }
     if name == "sum" { return if p.base(t) == INT || p.base(t) == NUM { .Some(p.base(t)) } else { .None } }
-    // Of no numbers there is no average.
-    if name == "avg" { return if p.base(t) == INT || p.base(t) == NUM { .Some(p.intern(.Maybe(NUM))) } else { .None } }
+    // Of no numbers there is no average, and a group has a row.
+    if name == "avg" { return if p.base(t) == INT || p.base(t) == NUM { .Some(if p.is_maybe(t) || p.tree.exps[p.tree.ids[first]].ex is .Where { .. } { p.intern(.Maybe(NUM)) } else { NUM }) } else { .None } }
     if !p.simple(p.base(t)) { return .None }
     // Of those for which something holds there may be none.
     .Some(if p.tree.exps[p.tree.ids[first]].ex is .Where { .. } { p.intern(.Maybe(p.base(t))) } else { t })
@@ -1329,7 +1335,7 @@ pub fn takes(name: str) -> u64 { if name == "now" || name == "today" || name == 
 
 fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
     let known: Vec<str> = [x.name.clone() for x in p.funcs]
-    for b in BUILTINS.trim().split(" ") { if b != ".." { known.push(b.clone()) } }
+    for b in BUILTINS.trim().split(" ") { if !b.starts_with("..") { known.push(b.clone()) } }
     let ours = match name {
         "length" | "size" | "strlen" => "write `len(x)`",
         "contains" | "includes" | "any" | "in_list" | "one_of" => "write `has(whole, part)`, for what is in a text or in a list",
@@ -1337,7 +1343,7 @@ fn Code.no_function(p: Code, at: u64, name: str) -> bs.Problem {
         "month_last" | "last_of_month" | "end_of_month" | "endOfMonth" => "write `month_end(day)`",
         "startsWith" | "starts_with" | "startswith" => "write `starts(whole, part)`",
         "toFixed" => "write `fixed(n, 2)`, which gives a text, or `round(n)`, which gives an int",
-        "range" | "numbers" | "seq" | "sequence" => "write `1..n`, for 1 up to `n` and not `n` itself, as in `each i in 1..n + 1 { … }`",
+        "range" | "numbers" | "seq" | "sequence" => "write `1..=n`, for 1 up to `n` and with it, as in `each i in 1..=n { … }`: `1..n` ends before `n`",
         "head" | "at" | "nth" | "one" => "write `first(list)`, which may be missing",
         "int" | "trunc" | "parseInt" | "toInt" | "percent" => "write `round(n)`, as in `round(sum * 10 / 100)`",
         "abs" => "write `max(n, -n)`",
@@ -1443,6 +1449,17 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
             return if p.is_maybe(of) { of } else { p.intern(.Maybe(of)) }
         }
         let b = p.tree.ids[first + 1]
+        if name == "..=" {
+            // Up to the last and with it: up to one more.
+            let from = p.tree.src.len() + 1
+            p.tree.src.push(if p.ty[a] == DAY || p.ty[a] == TIME { " 1d" } else { " 1" })
+            let one = p.made(if p.ty[a] == DAY || p.ty[a] == TIME { .Lit } else { .Int }, bs.Span { a: from, b: p.tree.src.len() })
+            let last = p.made(p.tree.exps[b].ex, p.tree.exps[b].at)
+            p.tree.exps[b].ex = .Two { op: .Add, a: last, b: one }
+            p.tree.exps[e].at.b = p.tree.exps[e].at.a + 2
+            p.check(b, scope)?
+            name = ".."
+        }
         if name == ".." {
             if p.ty[a] == DAY || p.ty[a] == TIME {
                 p.on_day(a)
@@ -1573,6 +1590,7 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
                 p.around.push((holds, f.name.clone()))
                 continue
             }
+            if !p.marks.contains(f.name) { p.of_two(holds, f.name)? }
             inner.push(Local { name: f.name.clone(), ty: f.ty, place: if away { "#${f.name}" } else { "one${rows}_.${blood_name(f.name)}" } })
         }
         p.check(holds, inner)?
@@ -1686,6 +1704,11 @@ priv fn Code.pairs(p: Code, e: u64, name: str) -> bool {
     p.made_of(e).any({ x => p.pairs(x, name) })
 }
 
+/// `on == on` where only one thing goes by that name holds for every one there is.
+priv fn Code.of_two(p: Code, w: u64, name: str) fails { bs.Problem } {
+    if p.pairs(w, name) { fail wrong(p.tree.exps[w].at.a, "this holds `$name` to itself, which every one does: there is no other `$name` here to hold it to") }
+}
+
 /// `count(pots where state == state)`: what each has is held to what stands around it under the same name, whichever is
 /// which, and `maker.id == id` to an `id` from there. Said anywhere else it could be either.
 priv fn Code.held_to(mut p: Code, e: u64, own: Local, each: str, marks: bool, lone: bool, others: Vec<str>) fails { bs.Problem } {
@@ -1753,6 +1776,7 @@ pub fn Code.bare_of(mut p: Code, w: u64, of: u64, name: str, item: str, scope: V
     let all = [Local { name: f.name.clone(), ty: f.ty, place: "$item.${blood_name(f.name)}" } for f in p.records[r].fields]
     let free: Vec<str> = [l.name.clone() for l in all if find(scope, l.name).is_none()]
     let both = [l.clone() for l in all if l.name != name && !free.contains(l.name) && p.says(w, l.name)]
+    for l in all { if free.contains(l.name) { p.of_two(w, l.name)? } }
     let settled: Vec<str> = []
     let named = p.says(w, name)
     let some = free.any({ x => p.says(w, x) })
@@ -1903,8 +1927,59 @@ pub fn Code.number(p: Code, e: u64) fails { bs.Problem } {
     if p.ty[e] != INT && p.ty[e] != NUM { fail wrong(p.tree.exps[e].at.a, "expected a number here, and this is ${p.ty_name(p.ty[e])}${if p.is_maybe(p.ty[e]) { ": say what stands in with `??`" } else { "" }}") }
 }
 
+/// Whether `next?.who` is missing only where `next` is.
+priv fn Code.only_reached(p: Code, e: u64) -> bool {
+    let .Reach { of, name } = p.tree.exps[e].ex else { return false }
+    let .Record(r) = p.tys[p.base(p.ty[of])] else { return false }
+    p.records[r].fields.any({ f => f.name == p.tree.text(name) && !p.is_maybe(f.ty) })
+}
+
+/// `if m?.long { … }` asks whether `m` is there and then for `m.long`, and is written as those two: both are known after it.
+priv fn Code.asked_apart(mut p: Code, e: u64) -> bool fails { bs.Problem } {
+    let steps: Vec<u64> = []
+    let root = e
+    while p.path(root).is_empty() {
+        let (.Reach { of, .. } | .Field { of, .. }) = p.tree.exps[root].ex else { return false }
+        steps.push(root)
+        root = of
+    }
+    // A column is asked by the database, which has nothing in each column of a row that is not there.
+    if !p.marks.is_empty() || p.place[root].starts_with("#") { return false }
+    let scope: Vec<Local> = [Local { name: p.path(root), ty: p.ty[root], place: p.place[root].clone() }]
+    let one = p.made(p.tree.exps[root].ex, p.tree.exps[root].at)
+    p.check(one, scope)?
+    let asked: Vec<u64> = []
+    for back in 1..=steps.len() {
+        let step = steps[steps.len() - back]
+        let (.Reach { name, .. } | .Field { name, .. }) = p.tree.exps[step].ex else { return false }
+        if p.is_maybe(p.ty[one]) {
+            asked.push(one)
+            scope = p.known(one, scope)
+        }
+        one = p.made(.Field { of: p.again(one, []), name }, p.tree.exps[step].at)
+        p.check(one, scope)?
+    }
+    if p.is_maybe(p.ty[one]) || p.ty[one] == BOOL {
+        p.condition(one)?
+        asked.push(one)
+    }
+    if asked.is_empty() { return false }
+    let all = asked[0]
+    for i in 1..asked.len() {
+        all = p.made(.Two { op: .And, a: all, b: asked[i] }, p.tree.exps[e].at)
+        p.ty[all] = BOOL
+    }
+    p.tree.exps[e].ex = p.tree.exps[all].ex
+    p.tree.exps[e].at = p.tree.exps[all].at
+    p.ty[e] = p.ty[all]
+    p.place[e] = p.place[all].clone()
+    p.bound[e] = ""
+    true
+}
+
 /// A condition is a bool, or an optional value asked whether it is there.
 pub fn Code.condition(mut p: Code, e: u64) fails { bs.Problem } {
+    if p.tree.exps[e].ex is .Reach { .. } && p.is_maybe(p.ty[e]) && p.asked_apart(e)? { return }
     if p.is_none(p.ty[e]) { fail wrong(p.tree.exps[e].at.a, "`none` is never there, so this never holds: `!x` asks whether `x` is missing") }
     // One that is not there does not hold: `lift ? 0 : floor` of a `bool?` is `(lift ?? false) ? 0 : floor`.
     if p.is_maybe(p.ty[e]) && p.base(p.ty[e]) == BOOL {

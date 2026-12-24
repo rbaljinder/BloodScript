@@ -180,6 +180,16 @@ rules approve(total: int, owed: int?) -> text {
 - **Rules that hold for everything between them** need no `otherwise`, and one that is never reached is a mistake. What a rule asks to be missing,
   `when !due then …`, is there in all that follow it.
 - **`all`** after `-> [text]` answers with what every rule or row that holds says.
+- **`sum`** after `-> int` or `-> number` adds up what every one that holds says, and its `because` is all of theirs, one after another:
+
+```
+rules delivery(kilos: number, on: day) -> int sum {
+  always 400 because "We drive in town for 4 euros."
+  when kilos > 10       then 200 because "Over ten kilos is 2 more."
+  when weekday(on) == 6 then 150 because "Saturdays are 1.50 more."
+}
+```
+
 - **`let`** works something out once, for the rules after it. That is how one decision goes on from another.
 - **Why** is what `fee_why` and `approve_why` answer: the `answer`, the `rule` or row that gave it, counted from 1, its `because`, and the
   `path`, what each decision said that it went by:

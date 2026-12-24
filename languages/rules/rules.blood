@@ -18,14 +18,18 @@ fn made(move p: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made,
 }
 
 const WORDS: str = """
-    // Rules over the facts they are given. The first that holds answers; with `all`, every one does, as a list.
-    top rules = name:name params:params "->" result:type [all:flag] body:{rule}
+    // Rules over the facts they are given. The first that holds answers; with `all`, every one does, as a list, and with `sum`
+    // what each of them says is added up, and the reasons are told one after another.
+    top rules = name:name params:params "->" result:type [all:flag] [sum:flag] body:{rule}
 
     // Holds when its test does. `because` is kept for whoever asks why.
     rule when = test:expr then answer:expr [because why:expr]
 
     // What is answered when nothing above holds.
     rule otherwise = answer:expr [because why:expr]
+
+    // In rules that are added up, what counts whatever is asked.
+    rule always = answer:expr [because why:expr]
 
     // A value the rules after it may ask of and answer with, worked out once.
     rule let = name:name "=" value:expr
@@ -50,7 +54,7 @@ fn rows(p: bs.code.Code, n: u64) -> bool {
 }
 
 /// Where the rows or rules are.
-fn body(p: bs.code.Code, n: u64) -> (u64, u64) { if p.slot(n, 4) is .Nodes { first, count } { (first, count) } else { (0, 0) } }
+fn body(p: bs.code.Code, n: u64) -> (u64, u64) { if p.slot(n, 5) is .Nodes { first, count } { (first, count) } else { (0, 0) } }
 
 /// Takes and types what is written. What each table looks at, by its statement.
 fn read(mut p: bs.code.Code) -> Vec<(u64, Vec<Column>)> fails { bs.Problem } {
@@ -69,6 +73,10 @@ fn read(mut p: bs.code.Code) -> Vec<(u64, Vec<Column>)> fails { bs.Problem } {
             let .List(x) = p.tys[result] else { fail bs.code.wrong(s.a, "`all` answers with a list: write `-> [${p.ty_name(result)}] all`") }
             of = x
         }
+        if p.slot(n, 4) is .Set {
+            if all { fail bs.code.wrong(s.a, "`all` gives what each rule says as a list, and `sum` adds them up: say one of the two") }
+            if result != bs.code.INT && result != bs.code.NUM { fail bs.code.wrong(s.a, "`sum` adds up numbers, and these answer with ${p.ty_name(result)}") }
+        }
         p.add_func(s, bs.code.Func { name: name.clone(), params: params.clone(), result, written: true })?
         for r in p.records { if r.name == why_type(name) { fail bs.code.wrong(s.a, "`${r.name}` is what says why `$name` decided, and is already a type") } }
         let texts = p.intern(.List(bs.code.TEXT))
@@ -82,9 +90,10 @@ fn read(mut p: bs.code.Code) -> Vec<(u64, Vec<Column>)> fails { bs.Problem } {
     for n in sets {
         let .Name(s) = p.slot(n, 0) else { continue }
         let .Some(f) = p.func(p.tree.text(s)) else { continue }
-        let all = p.slot(n, 3) is .Set
+        // Of those that are added up, too, each is asked whatever the others said.
+        let all = p.slot(n, 3) is .Set || p.slot(n, 4) is .Set
         let of = p.funcs[f].result
-        if all && p.tys[of] is .List(x) { of = x }
+        if p.slot(n, 3) is .Set && p.tys[of] is .List(x) { of = x }
         let scope = p.scope_of(p.funcs[f].params.clone(), s.a)?
         if rows(p, n) { looked.push((n, table(mut p, n, s, scope, of, all)?)) } else { rules(mut p, n, s, scope, of, all)? }
     }
@@ -123,7 +132,10 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
             // What it asks again is still there for what it answers.
             inner = p.known(test_, scope)
             from = 1
+        } else if p.word(r) == "always" {
+            if p.slot(n, 4) is .Missing { fail bs.code.wrong(at, "`always` is for rules that are added up, `rules price(…) -> int sum { … }`: what is left when no rule holds is `otherwise`") }
         } else {
+            if p.slot(n, 4) is .Set { fail bs.code.wrong(at, "rules that are added up come to 0 when none holds, so they take no `otherwise`: what counts whatever is asked is `always 500 because \"…\"`") }
             if all { fail bs.code.wrong(at, "`all` answers with an empty list when nothing holds, so it takes no `otherwise`") }
             last = .Some(at)
         }
@@ -197,6 +209,7 @@ fn Writer.set(mut w: Writer, n: u64, f: u64, columns: Vec<Column>) {
     let table = rows(w.p, n)
     let of = w.p.funcs[f].result
     let all = false
+    let sum = w.p.slot(n, 4) is .Set
     if w.p.slot(n, 3) is .Set && w.p.tys[of] is .List(x) {
         all = true
         of = x
@@ -204,6 +217,7 @@ fn Writer.set(mut w: Writer, n: u64, f: u64, columns: Vec<Column>) {
     let name = w.p.funcs[f].name.clone()
     w.out.push("\n${w.p.mark(fun.at)}pub fn ${bs.code.blood_name(fun.name)}(${w.p.blood_params(fun.params)}) -> ${w.p.blood_ty(fun.result)} {\n")
     if all { w.out.push("    let all_: ${w.p.blood_ty(fun.result)} = []\n") }
+    if sum { w.out.push("    let sum_: ${w.p.blood_ty(of)} = ${if of == bs.code.INT { "0" } else { "0.0" }}\n${if w.why { "    let held_: i64 = 0\n    let whys_: Vec<str> = []\n    let paths_: Vec<str> = []\n" } else { "" }}") }
     for j in 0..columns.len() {
         if columns[j].of is .Some(e) && !columns[j].given {
             w.trace(e, "    ", "path_")
@@ -225,7 +239,7 @@ fn Writer.set(mut w: Writer, n: u64, f: u64, columns: Vec<Column>) {
         }
         nth += 1
         // Every case has a row, so what is left when the last is come to is that one's.
-        let test_ = if !table { if from == 1 && (all || i + 1 < count) { w.p.when(w.p.exp_slot(r, 0)) } else { "" } } else if !all && i + 1 == count { "" } else { row_test(w.p, r, columns) }
+        let test_ = if !table { if from == 1 && (all || sum || i + 1 < count) { w.p.when(w.p.exp_slot(r, 0)) } else { "" } } else if !all && !sum && i + 1 == count { "" } else { row_test(w.p, r, columns) }
         let pad = if test_.is_empty() { "    " } else { "        " }
         if !test_.is_empty() { w.out.push("    if $test_ {\n") }
         let body_ = w.out.len()
@@ -241,14 +255,18 @@ fn Writer.set(mut w: Writer, n: u64, f: u64, columns: Vec<Column>) {
             let because = if w.p.slot(r, from + 1) is .Exp(x) { w.p.value(x, .Kept) } else { "\"\"" }
             said = "${why_type(name)} { answer: $said, rule: ${nth}i64, because: $because, path: ${if path.is_empty() { "[]" } else { "$path.clone()" }} }"
         }
-        w.out.push("$pad${if all { "all_.push($said)" } else if test_.is_empty() { said } else { "return $said" }}\n")
+        if sum && w.why {
+            let because = if w.p.slot(r, from + 1) is .Exp(x) { "${pad}whys_.push(${w.p.value(x, .Kept)})\n" } else { "" }
+            w.out.push("${pad}held_ += 1\n${pad}sum_ += ${w.p.give(e, of, .Kept)}\n$because${if path.is_empty() { "" } else { "${pad}for on_ in $path { paths_.push(on_.clone()) }\n" }}")
+        } else { w.out.push("$pad${if sum { "sum_ += $said" } else if all { "all_.push($said)" } else if test_.is_empty() { said } else { "return $said" }}\n") }
         if !test_.is_empty() {
             // What a rule that did not hold asked to be missing is there for those after it.
-            let after = if all || table { "" } else { w.p.bindings_not(w.p.exp_slot(r, 0), "\n${w.out[body_..w.out.len()]}    ", "    ") }
+            let after = if all || sum || table { "" } else { w.p.bindings_not(w.p.exp_slot(r, 0), "\n${w.out[body_..w.out.len()]}    ", "    ") }
             w.out.push("    }\n$after")
         }
     }
     if all { w.out.push("    all_\n") }
+    if sum { w.out.push(if w.why { "    ${why_type(name)} { answer: sum_, rule: held_, because: std.text.join(whys_, \" \"), path: paths_ }\n" } else { "    sum_\n" }) }
     w.out.push("}\n")
 }
 

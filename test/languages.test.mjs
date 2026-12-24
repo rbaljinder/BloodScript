@@ -31,7 +31,7 @@ const RULES = [
   ],
   [
     'rules a(n: int) -> text frist {\n  otherwise "x"\n}',
-    '1:25: expected `{` here, and there is `frist`: it goes `rules name(…) -> result [all] {…}`',
+    '1:25: expected `{` here, and there is `frist`: it goes `rules name(…) -> result [all] [sum] {…}`',
   ],
   ['rules a(n: int) -> int {\n  let n = 1\n  otherwise n\n}', '2:7: `n` is already something here'],
   ['rules a(n: int) -> int {\n  otherwise 1\n  let m = 1\n}', '3:3: nothing is reached after `otherwise`'],
@@ -288,11 +288,11 @@ const ROUTE = [
   [from('filter id > 0  reply 1'), '3:3: there is no `filter` here: write `given total > 0`: when it does not hold it is not found'],
   [
     from('let x = 1'),
-    '2:1: this may end without an answer: it shows a page, `-> Orders orders=orders()`, or ends with `reply`, `go` or `missing`',
+    '2:1: this may end without an answer: a page shows one, `-> Orders orders=orders()`, or ends with `go` or `missing`, and a call of an `api` ends with `reply total` or `created id`',
   ],
   [
     from('if id > 1 { reply 1 }'),
-    '2:1: this may end without an answer: it shows a page, `-> Orders orders=orders()`, or ends with `reply`, `go` or `missing`',
+    '2:1: this may end without an answer: a page shows one, `-> Orders orders=orders()`, or ends with `go` or `missing`, and a call of an `api` ends with `reply total` or `created id`',
   ],
   [from('each x in id { }  go "/"'), '3:13: `each` goes through a list, and this is int'],
   [from('to queue "z" with id after "soon"  go "/"'), '3:31: how long is written with no quotes: 30s, 10m, 1h or 1d'],

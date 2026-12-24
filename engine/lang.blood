@@ -991,11 +991,11 @@ priv fn Parser.cell(mut p: Parser, lang: Language) -> u64 fails { Problem } {
         p.celling = false
         if p.tree.exps[from].ex is .Two { op: .Or | .And, .. } || p.is("or") || p.is("and") { fail Problem { at: at.a, say: "one of several is written `\"IN\", \"FR\"`, and all of a row's cells have to hold" } }
         let one = if p.take("..") {
-            if p.is("=") { fail Problem { at: p.peek().at.a, say: "a range ends before its last, and has no `=`: 0 to 7 is `0..8`" } }
+            let whole = p.take("=")
             let to = p.expr(lang)?
             let b = p.tree.exps[to].at.b
             let low = p.add(.Two { op: .Ge, a: it, b: from }, at.a, b)
-            let high = p.add(.Two { op: .Lt, a: it, b: to }, at.a, b)
+            let high = p.add(.Two { op: if whole { .Le } else { .Lt }, a: it, b: to }, at.a, b)
             p.add(.Two { op: .And, a: low, b: high }, at.a, b)
         } else { p.add(.Two { op: .Eq, a: it, b: from }, at.a, p.tree.exps[from].at.b) }
         out = .Some(if out is .Some(x) { p.add(.Two { op: .Or, a: x, b: one }, at.a, p.tree.exps[one].at.b) } else { one })
@@ -1183,7 +1183,10 @@ priv fn Parser.expr_from(mut p: Parser, lang: Language, least: u64) -> u64 fails
     if least == 0 && !p.celling && p.is("..") {
         let at = p.peek().at
         p.pos += 1
-        if p.is("=") { fail Problem { at: p.peek().at.a, say: "a range ends before its last, and has no `=`: 0 to 7 is `0..8`" } }
+        if p.is("=") {
+            at.b = p.peek().at.b
+            p.pos += 1
+        }
         let to = p.expr_from(lang, 1)?
         let first = p.tree.ids.len()
         p.tree.ids.push(left)
