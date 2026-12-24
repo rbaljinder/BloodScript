@@ -486,6 +486,8 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
                 let .Name(s) = p.f.c.slot(n, 3) else { continue }
                 let _ = p.asked(route, p.f.c.tree.text(s), s.a)?
                 if p.f.c.slot(n, 2) is .Exp(e) {
+                    let whose = p.f.c.tree.text(p.f.c.tree.exps[e].at)
+                    if bs.code.listed(" address ip caller client ", whose) && !scope.any({ l => l.name == whose }) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "where a request comes from is not known here, as in front of most apps it is a proxy's address: `by` what they say, such as an `email` or a `code`, or by nothing, which holds all of them together") }
                     p.f.c.check(e, scope)?
                     p.f.key(e)?
                 }

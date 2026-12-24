@@ -466,7 +466,7 @@ fn Model.touches(p: Model, e: u64) -> bool {
     match p.c.tree.exps[e].ex {
         .Name => p.c.place[e].starts_with("#"),
         .Field { of, name } => p.c.place[e].starts_with("#") || (p.c.place[e].is_empty() && p.touches(of)),
-        .Not(of) | .Minus(of) | .Do(of) | .Reach { of, .. } | .Where { of, .. } => p.touches(of),
+        .Not(of) | .Minus(of) | .Do(of) | .Reach { of, .. } | .Where { of, .. } | .Each { of, .. } => p.touches(of),
         .Two { op, a, b } => p.touches(a) || p.touches(b),
         .Pick { when, yes, no } => p.touches(when) || p.touches(yes) || p.touches(no),
         .Make { first, count } => {
@@ -630,7 +630,7 @@ fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             }
             if count == 1 && (name == "min" || name == "max") {
                 let of = if p.c.tree.exps[a].ex is .Where { of, .. } { of } else { a }
-                if p.c.spread(of) is .None || p.c.deep(of) { fail bs.code.wrong(x.at.a, "in a query, `$name` is of a column of the rows that point here, as in `$name(lines.cost)`") }
+                if !(p.c.tree.exps[of].ex is .Each { .. }) && (p.c.spread(of) is .None || p.c.deep(of)) { fail bs.code.wrong(x.at.a, "in a query, `$name` is of a column of the rows that point here, as in `$name(lines.cost)`") }
                 return p.among(mut q, a, name)?
             }
             if name == "min" || name == "max" {
@@ -646,7 +646,7 @@ fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             if name == "len" || name == "count" { return p.among(mut q, a, "count(*)")? }
             if name == "sum" {
                 let of = if p.c.tree.exps[a].ex is .Where { of, .. } { of } else { a }
-                if p.c.spread(of) is .None || p.c.deep(of) { fail bs.code.wrong(x.at.a, "in a query, `sum` is of a column of the rows that point here, as in `sum(lines.cost)`") }
+                if !(p.c.tree.exps[of].ex is .Each { .. }) && (p.c.spread(of) is .None || p.c.deep(of)) { fail bs.code.wrong(x.at.a, "in a query, `sum` is of a column of the rows that point here, as in `sum(lines.cost)`") }
                 return p.among(mut q, a, "")?
             }
             if name == "hour" || name == "minute" {
@@ -680,6 +680,7 @@ fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             }
             if name == "format" { return p.spelled(mut q, a, p.c.literal(p.c.tree.ids[first + 1]))? }
             if name == "first" { fail bs.code.wrong(x.at.a, "in a query, one of the rows that point here is asked for by itself: a query of their table, with `sort` and `limit 1`") }
+            if name == "day" && count == 3 { fail bs.code.wrong(x.at.a, "in a query, a day is put together of what is passed in, and this goes by a column: hold `year(…)`, `month(…)` or the day itself to it") }
             if name == "day" {
                 let of = p.sql(mut q, a)?
                 return on_day(of)
@@ -781,7 +782,8 @@ const WEEKDAYS: str = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday"
 fn Model.among(p: Model, mut q: Sql, e: u64, what: str) -> str fails { bs.Problem } {
     let (of, held_by) = if p.c.tree.exps[e].ex is .Where { of, holds } { (of, Option<u64>.Some(holds)) } else { (e, Option<u64>.None) }
     let steps: Vec<str> = []
-    let at = of
+    let at = p.c.rows_of(of)
+    if !(p.c.tree.exps[of].ex is .Each { .. }) { at = of }
     while p.c.spread(at) is .Some(x) {
         let before: Vec<str> = [x.1]
         for s in steps { before.push(s.clone()) }
@@ -810,7 +812,13 @@ fn Model.among(p: Model, mut q: Sql, e: u64, what: str) -> str fails { bs.Proble
         left = []
     }
     let most = what == "min" || what == "max"
-    let out = if what.is_empty() || most { "${if most { what.clone() } else { "sum" }}(${p.of_row(t, here, left)})" } else { what.clone() }
+    let each = p.of_row(t, here, left)
+    if p.c.tree.exps[of].ex is .Each { value, .. } && (what.is_empty() || most) {
+        let inner = Sql { table: t, alias: here.clone(), apart: true }
+        each = p.sql(mut inner, value)?
+        for a in inner.args { q.args.push(a.clone()) }
+    }
+    let out = if what.is_empty() || most { "${if most { what.clone() } else { "sum" }}($each)" } else { what.clone() }
     let when = ""
     if held_by is .Some(w) {
         let inner = Sql { table: t, alias: here, apart: true }
@@ -1305,6 +1313,9 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let having: Vec<u64> = []
     let grouped = false
     for i in 0..count { if p.c.word(p.c.tree.ids[first + i]) == "group" { grouped = true } }
+    // What a `let` before `group` says is of each row: its name stands for it in all that follows.
+    let rows: Vec<(str, u64, bool)> = []
+    let said: Vec<str> = []
     for i in 0..count {
         let s = p.c.tree.ids[first + i]
         let word = p.c.word(s)
@@ -1326,6 +1337,8 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
                     continue
                 }
                 let e = if p.c.slot(s, k * 2 + 1) is .Exp(e) { e } else { p.c.made(.Name, x) }
+                for r in rows { if p.c.says(e, r.0) { said.push(r.0.clone()) } }
+                if !rows.is_empty() { e = p.c.again(e, rows) }
                 p.check(e, row)?
                 if p.c.tys[p.c.base(p.c.ty[e])] is .Record(_) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "rows are grouped by a value, and this is a row: `group ${p.c.path(e)}_id`, or `group name = ${p.c.path(e)}.name`") }
                 if !p.c.simple(p.c.base(p.c.ty[e])) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "rows are grouped by a text, a number, a bool, a day or a time, and this is ${p.c.ty_name(p.c.ty[e])}") }
@@ -1340,15 +1353,32 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         }
         let e = p.c.exp_slot(s, if word == "let" { 1 } else { 0 })
         // What a `let` worked out is sorted by under its name.
-        if word == "sort" && plan.takes.find({ x => x.0 == p.c.path(e) }) is .Some(x) { e = x.1 }
+        if word == "sort" && plan.takes.find({ x => x.0 == p.c.path(e) }) is .Some(x) {
+            e = x.1
+            plan.used.push(x.0.clone())
+        }
         if word == "where" && p.c.slot(s, 1) is .Exp(given) {
             // What it is asked for is what is passed in, though a column goes by the name.
             let name = p.c.path(given)
             if row.shared.contains(name) && row.scope.find({ l => l.name == name }) is .Some(l) { p.c.meant.push((given, l.clone())) }
             e = p.only(e, given)
         }
+        if !rows.is_empty() {
+            for r in rows { if p.c.says(e, r.0) { said.push(r.0.clone()) } }
+            e = p.c.again(e, rows)
+        }
         for x in plan.takes { if x.1 != e && p.names(e, x.0) { plan.used.push(x.0.clone()) } }
         p.by_row = !grouped
+        if grouped && word == "let" && plan.keys.is_empty() {
+            let .Name(x) = p.c.slot(s, 0) else { continue }
+            let name = p.c.tree.text(x)
+            if rows.any({ r => r.0 == name }) { fail bs.code.wrong(x.a, "there is a `$name` already") }
+            // A mistake in it is told here, and not where its name is used.
+            let once = p.c.again(e, [])
+            p.check(once, row)?
+            rows.push((name, e, false))
+            continue
+        }
         if grouped && (word == "let" || word == "sort" || word == "where") {
             if word != "where" && plan.keys.is_empty() { fail bs.code.wrong(here, "`$word` is of each group, so it stands after `group`") }
             let mine: Vec<u64> = []
@@ -1418,6 +1448,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
             if word == "limit" { limit = .Some(e) } else { skip = .Some(e) }
         }
     }
+    for r in rows { if !said.contains(r.0) { fail bs.code.wrong(p.c.tree.exps[r.1].at.a, "nothing goes by `${r.0}`, which is of each row, as it stands before `group`: use it below, `max(${r.0})`, or leave it out") } }
     let q = Sql { table: t }
     let name = p.tables[t].sql.clone()
     let number = counted || total.is_some() || most.is_some()

@@ -50,6 +50,9 @@ pub enum Ex {
     Named { name: Span, of: u64 }
     /// `orders.total where sent`, in a call: those of a list for which something `holds`.
     Where { of: u64, holds: u64 }
+    /// `days(stays.arrive, stays.leave)` where a list is wanted: the `value` it has for each of the list `of`. `said` is how
+    /// it was written. No source is read as this: it is made of what is, once the types are known.
+    Each { of: u64, value: u64, said: u64 }
     /// What a call leaves out, which may be missing.
     Gone
     /// `do pay(id)`: a call that is made for what it changes, wherever its answer is wanted.
@@ -1390,6 +1393,7 @@ priv fn Tree.exp_json(t: Tree, id: u64, mut out: str) {
             t.exp_json(holds, mut out)
             out.push("}")
         }
+        .Each { said, .. } => t.exp_json(said, mut out),
         .Gone => out.push("{\"is\":\"value\",\"value\":null}"),
         .Make { first, count } => {
             out.push("{\"is\":\"make\",\"name\":${quoted(t.text(e.at))},\"fields\":{")

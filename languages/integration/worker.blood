@@ -48,6 +48,7 @@ pub fn Flows.write_step(p: Flows, n: u64, r: Flow, stop: str, pad: str) -> str {
         "let" => if p.c.slot(n, 0) is .Name(s) { "${pad}let ${p.c.local(p.c.tree.text(s))} = ${p.c.value(p.c.exp_slot(n, 1), .Kept)}\n" } else { "" },
         "given" => {
             let e = p.c.exp_slot(n, 1)
+            if p.c.slot(n, 0) is .Name(s) && !p.c.is_maybe(p.c.ty[e]) { return "${pad}let ${p.c.local(p.c.tree.text(s))} = ${p.c.value(e, .Kept)}\n" }
             if p.c.slot(n, 0) is .Name(s) { return "${pad}let .Some(${p.c.local(p.c.tree.text(s))}) = ${p.c.value(e, .Kept)} else { $stop }\n" }
             "${if p.c.bound[e].is_empty() { "${pad}if !(${p.c.condition_of(e)}) { $stop }\n" } else { "" }}${p.c.bindings(e, stop, pad)}"
         }

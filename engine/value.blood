@@ -88,6 +88,7 @@ priv fn Code.written(p: Code, e: u64, hold: Hold) -> str {
         .Two { op, a, b } => p.two(e, op, a, b),
         .Named { of, .. } => p.value(of, hold),
         .Where { of, .. } => p.value(of, hold),
+        .Each { value, .. } => p.value(value, hold),
         .List { .. } => p.listed_out(e, p.ty[e]),
         // What a function says it is then, or that it is missing.
         .Gone => if p.place[e].is_empty() { "${p.blood_ty(p.ty[e])}.None" } else { p.place[e].clone() },
@@ -215,6 +216,7 @@ pub fn Code.bindings_not(p: Code, e: u64, stop: str, pad: str) -> str {
 /// Goes through a list as `Code.check_each` typed it, doing `inner` for each.
 fn Code.through(p: Code, e: u64, inner: str) -> str {
     if p.tree.exps[e].ex is .Where { of, holds } { return p.through(of, "if ${p.condition_of(holds)} { $inner }") }
+    if p.tree.exps[e].ex is .Each { of, .. } { return p.through(of, inner) }
     if p.spread(e) is .Some(x) { return if p.deep(e) { p.through(x.0, "for one${e}_ in ${p.each_one(x.0)}.${blood_name(x.1)} { $inner }") } else { p.through(x.0, inner) } }
     "for one${e}_ in ${p.value(e, .Lent)} { $inner }"
 }
@@ -222,6 +224,7 @@ fn Code.through(p: Code, e: u64, inner: str) -> str {
 /// What each is called in there.
 fn Code.each_one(p: Code, e: u64) -> str {
     if p.tree.exps[e].ex is .Where { of, .. } { return p.each_one(of) }
+    if p.tree.exps[e].ex is .Each { value, .. } { return "(${p.value(value, .Kept)})" }
     if p.spread(e) is .Some(x) && !p.deep(e) { "${p.each_one(x.0)}.${blood_name(x.1)}" } else { "one${e}_" }
 }
 
@@ -238,7 +241,7 @@ fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str
         let some = p.tys[p.ty[a]] is .List(of) && p.is_maybe(of)
         return "{ let $all: ${p.blood_ty(p.ty[e])} = .None; ${p.through(a, if some { "if ${p.each_one(a)} is .Some($one) { $held }" } else { "let $one = ${p.each_one(a)}; $held" })}; $all }"
     }
-    if (name == "len" || name == "count") && !p.is_text(p.ty[a]) && (p.tree.exps[a].ex is .Where { .. } || p.spread(a).is_some()) {
+    if (name == "len" || name == "count") && !p.is_text(p.ty[a]) && (p.tree.exps[a].ex is .Where { .. } | .Each { .. } || p.spread(a).is_some()) {
         return "{ let sum${e}_: i64 = 0; ${p.through(a, "sum${e}_ += 1")}; sum${e}_ }"
     }
     if name == "first" {
@@ -247,7 +250,7 @@ fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str
         let one = "first${e}_"
         return "{ let $one: Option<${p.blood_ty(of)}> = .None; ${p.through(a, "if $one.is_none() { $one = .Some(${p.each_one(a)}.clone()) }")}; $one${if p.is_maybe(of) { " ?? .None" } else { "" }} }"
     }
-    if name == "join" && (p.tree.exps[a].ex is .Where { .. } || p.spread(a).is_some()) {
+    if name == "join" && (p.tree.exps[a].ex is .Where { .. } | .Each { .. } || p.spread(a).is_some()) {
         return "{ let all${e}_: Vec<str> = []; ${p.through(a, "all${e}_.push(${p.each_one(a)}.clone())")}; std.text.join(all${e}_, ${p.value(p.tree.ids[first + 1], .Lent)}) }"
     }
     let args: Vec<str> = [p.value(p.tree.ids[first + i], .Lent) for i in 0..count]
@@ -255,6 +258,7 @@ fn Code.builtin_value(p: Code, e: u64, name: str, first: u64, count: u64) -> str
     match name {
         "count" => "${args[0]}.len().to_i64()",
         "len" => if p.is_text(p.ty[a]) { "bs.text.length(${args[0]})" } else { "${args[0]}.len().to_i64()" },
+        "day" if count == 3 => "bs.time.of(${std.text.join(args, ", ")})",
         "day" if p.tree.exps[a].ex is .Lit => blood_day(p.literal(a)),
         "fixed" => "bs.text.fixed(${p.give(a, NUM, .Lent)}, ${p.tree.text(p.tree.exps[p.tree.ids[first + 1]].at)}u64)",
         "round" | "floor" | "ceil" => if p.ty[a] == INT { args[0].clone() } else { "bs.text.$name(${args[0]})" },
@@ -363,6 +367,7 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
             let args: Vec<str> = []
             for i in 0..count { args.push(p.unchecked(p.tree.ids[first + i], false)?) }
             if p.builtin(name) {
+                if name == "day" && count == 3 { return "bs.time.of(${std.text.join(args, ", ")})" }
                 if count != takes(name) { fail wrong(x.at.a, "`$name` takes ${takes(name)}, and this gives $count") }
                 if name == "day" && p.tree.exps[p.tree.ids[first]].ex is .Lit && written_day(p.literal(p.tree.ids[first])) is .None { fail p.no_day(p.tree.ids[first]) }
                 return match name {
@@ -383,6 +388,6 @@ pub fn Code.unchecked(p: Code, e: u64, quoted: bool) -> str fails { bs.Problem }
             if count != p.funcs[f].params.len() { fail wrong(x.at.a, "`$name` takes ${p.funcs[f].params.len()}, and this gives $count") }
             "${if p.funcs[f].path.is_empty() { blood_name(name) } else { p.funcs[f].path.clone() }}(${std.text.join(args, ", ")})${if p.funcs[f].acts() && !p.funcs[f].sure { "?" } else { "" }}"
         }
-        .Reach { .. } | .Make { .. } | .Named { .. } | .Where { .. } | .List { .. } | .Gone => fail wrong(x.at.a, "this is not written as Blood from here: put it in a `fn` of this file, and call that"),
+        .Reach { .. } | .Make { .. } | .Named { .. } | .Where { .. } | .Each { .. } | .List { .. } | .Gone => fail wrong(x.at.a, "this is not written as Blood from here: put it in a `fn` of this file, and call that"),
     }
 }

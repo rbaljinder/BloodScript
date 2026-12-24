@@ -260,9 +260,10 @@ const ROUTE = [
   [from('given found = order(id)  reply found.total'), ''],
   [from('given order(id)  reply 1'), ''],
   [from('given id > 0  reply 1'), ''],
+  [from('given found = id  reply found'), ''],
   [
-    from('given found = id  reply 1'),
-    '3:17: `given` is for what may be missing, and this is int, which is always there: say it as `let found = …`, or what has to hold of it',
+    from('given found = id > 0  reply 1'),
+    '3:17: with a name, `given` asks whether this is there, and a bool always is: `given …` with no name asks whether it holds',
   ],
   [from('given id  reply 1'), '3:9: a condition is a bool or a value that may be missing, and this is int'],
   [from('filter id > 0  reply 1'), '3:3: there is no `filter` here: write `given total > 0`: when it does not hold it is not found'],

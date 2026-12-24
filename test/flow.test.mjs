@@ -51,9 +51,10 @@ const CASES = [
     'flow a from queue "x" as it: int -> if it > 0 { once by it for 1h }',
     '1:49: `once` is a step of the flow itself, not of one inside another',
   ],
+  ['flow a from queue "x" as it: int -> given n = it -> log "{n}"', ''],
   [
-    'flow a from queue "x" as it: int -> given n = it -> log "x"',
-    '1:47: `given` is for what may be missing, and this is int, which is always there: say it as `let n = …`, or what has to hold of it',
+    'flow a from queue "x" as it: int -> given n = it > 3 -> log "x"',
+    '1:47: with a name, `given` asks whether this is there, and a bool always is: `given …` with no name asks whether it holds',
   ],
   ['flow a from queue "x" as it: int -> each n in it { log "x" }', '1:47: `each` goes through a list, and this is int'],
   [
