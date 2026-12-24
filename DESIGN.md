@@ -78,7 +78,11 @@ and so is a `do` of something that only asks. A function in Blood that may reach
 same step does both: `require job = card(id)`, `require order.total > 0`. In a flow nothing more is done with the message; on the web it is not found; in a change nothing is changed.
 
 **The word is the one people know.** Where a word of ours and a common one meant the same, the common one stands: `if … else`, `require`, `limit … per`, `redirect`, `reply`, `catch`, `sort … desc`, `count(list)`, `date`,
-`view`. A `$` marks what is passed in wherever a name alone is of a row, always and not only where the two would be confused, so what a line means does not hang on which columns a table has.
+`view`. A `$` marks what is passed in where a name alone is a column, which is in what goes to the database, always and not only where the two would be confused, so what a line means does not hang on which columns a table has.
+Of a list that is here each is `it`, as in Kotlin; one of several is `state in ["new", "paid"]`, as in SQL and Python; and an attribute has HTML's name for it.
+
+**What may not be done is asked whether it was.** A change that answers `bool` says so for a reason, and a route that went on without looking told people that a seat was theirs when nothing was kept. As in Rust and Swift an answer
+that matters is not dropped in silence: it is checked, required, or given a name. Our own samples had several places that did not look.
 
 **What several have in common is taken from one of them.** An `api` in an `api` is what Ktor's nested `route` is, and a `base` others extend what tRPC and Tapir have. `...Card` in a type and `...Stamps` in a table are TypeScript's
 spread, a query `from` another is what Drizzle and Rails build queries of, and a flow that takes something is a step of others. All of it is written out before anything is typed, by the languages'

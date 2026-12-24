@@ -13,7 +13,7 @@ type Speed { what: text  ours: text  within: text  node: text  node_within: text
 type Answer { asked: text  sent: text  status: text  said: text }
 
 view Code(lines: [Line], label: text) {
-  div class="code" role="group" aria-label=label tabIndex=0 {
+  div class="code" role="group" aria-label=label tabindex=0 {
     each line in lines by line.n {
       div class="line" data-n=line.n {
         span class="n" aria-hidden=true { = line.n }
@@ -28,7 +28,7 @@ view Slips(slips: [Slip]) {
     each slip in slips by slip.did {
       li { h3 { = slip.did } div class="said" {
         p { b { = slip.file } " " = slip.said }
-        div class="shown" tabIndex=0 { = slip.code }
+        div class="shown" tabindex=0 { = slip.code }
       } }
     }
   }
@@ -46,7 +46,7 @@ view Answers(answers: [Answer]) {
 }
 
 view Speeds(speeds: [Speed]) {
-  div class="wide" role="group" aria-label="Requests a second" tabIndex=0 {
+  div class="wide" role="group" aria-label="Requests a second" tabindex=0 {
     table {
       thead {
         tr { th scope="col" { "What is asked" }  th scope="col" { "BloodScript" }  th scope="col" { "99 of 100 within" }  th scope="col" { "Node" }  th scope="col" { "99 of 100 within" } }

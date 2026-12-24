@@ -20,7 +20,7 @@ theme look="lumen" palette="violet"
 fn pounds(n: number) -> text = "£{n}"
 
 action take(wanted: Bike) {
-  if count(basket where bike == $wanted.id) > 0 {
+  if count(basket where it.bike == wanted.id) > 0 {
     update basket { count = count + 1  cost = cost + price } where bike == $wanted.id
   } else {
     add basket { bike = wanted.id  name = wanted.name  price = wanted.price  count = 1  cost = wanted.price }
@@ -46,7 +46,7 @@ app "Spoke & Co" width=860 height=720 {
     grid columns=3 {
       each bike in bikes where bike.price <= most by bike.id { BikeCard bike=bike take=do take(bike) }
     }
-    if count(bikes where price <= $most) == 0 { empty_state "Nothing at that price" icon=bicycle }
+    if count(bikes where it.price <= most) == 0 { empty_state "Nothing at that price" icon=bicycle }
   } else if count(basket) == 0 {
     empty_state "The basket is empty" icon=basket { button "See the bikes" { tab = "bikes" } }
   } else {

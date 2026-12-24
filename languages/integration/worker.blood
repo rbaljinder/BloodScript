@@ -151,7 +151,7 @@ pub fn Flows.write(p: Flows, r: Flow, body: str, lost: str) -> str {
     }
     if r.lost is .Some(x) {
         let at = p.c.mark(x.2)
-        out.push("\n${at}pub fn ${r.name}_failed_(message_: bs.route.Message) $needs $FAILS {\n    let out_ = bs.route.Sending { id: \"$${message_.id}.failed\", correlation: message_.correlation.clone() }\n$read$lost}\n")
+        out.push("\n${at}pub fn ${r.name}_failed_(message_: bs.route.Message, why_: str) $needs $FAILS {\n    let out_ = bs.route.Sending { id: \"$${message_.id}.failed\", correlation: message_.correlation.clone() }\n$read$lost}\n")
     }
     out
 }
@@ -191,13 +191,13 @@ pub fn Flows.worker(p: Flows, prepares: str, sweeps: str) -> str {
             policy.push("        $q => (${r.tries}, ${r.wait}),\n")
         }
         runs.push("        $q => ${call}_(message_)?,\n")
-        if r.fails { fails_.push("        $q => ${call}_failed_(message_)?,\n") }
+        if r.fails { fails_.push("        $q => ${call}_failed_(message_, why_)?,\n") }
     }
     let out = "\npriv fn queues_() -> Vec<str> { [${std.text.join(queues, ", ")}] }\n\npriv fn outs_() -> Vec<str> { [${std.text.join(["\"out:$x\"" for x in outs], ", ")}] }\n"
     out.push("\n/// Makes the tables a route needs, and says which routes read which topics.\npub fn prepare() needs { sql.Db } fails { sql.Error, bs.data.Unfit } {\n    bs.route.prepare()?\n$prepares${if p.far() { "    bs.http.prepare()?\n" } else { "" }}${if p.uses("kafka") { "    bs.kafka.prepare()?\n" } else { "" }}    bs.route.readers(\"${p.space}\", [${std.text.join(topics, ", ")}])?\n}\n")
     out.push("\npriv fn take_in_() $needs fails { sql.Error } {\n$takes}\n")
     out.push("\npriv fn handle_(message_: bs.route.Message) $needs $FAILS {\n    match message_.queue {\n$runs        _ => {}\n    }\n}\n")
-    out.push("\npriv fn handle_failed_(message_: bs.route.Message) $needs $FAILS {\n    match message_.queue {\n$fails_        _ => {}\n    }\n}\n")
+    out.push("\npriv fn handle_failed_(message_: bs.route.Message, why_: str) $needs $FAILS {\n    match message_.queue {\n$fails_        _ => {}\n    }\n}\n")
     let sends = ""
     for x in outs { sends.push("        \"out:$x\" => ${if x == "files" { "bs.route.to_files" } else { "bs.$x.send" }}(message_)?,\n") }
     out.push("\npriv fn deliver_(message_: bs.route.Message) $needs fails { bs.route.Failed } {\n    match message_.queue {\n$sends        _ => {}\n    }\n}\n")
@@ -273,7 +273,7 @@ priv fn kept_(message_: bs.route.Message) NEEDS fails { sql.Error, bs.route.Fail
 /// nothing done of it, it would be lost.
 priv fn lost_(message_: bs.route.Message, why_: bs.route.Failed) NEEDS fails { sql.Error, bs.route.Failed } {
     let (most_, wait_) = policy_(message_.queue)
-    if bs.route.back(message_, why_, most_, wait_)? { handle_failed_(message_)? }
+    if bs.route.back(message_, why_, most_, wait_)? { handle_failed_(message_, why_.say)? }
 }
 
 /// Handles all that is waiting now, and what comes of it, then returns.

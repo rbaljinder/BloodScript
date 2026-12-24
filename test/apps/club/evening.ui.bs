@@ -45,7 +45,7 @@ app "Club evening" about="Chess" width=1200 height=800 {
   }
   drawer "{opened.white.who.name} - {opened.black.who.name}" opened {
     select "Result" result clearable framed
-    number_input "Moves" moves min="0" framed
+    number_input "Moves" moves min=0 framed
     date_picker "Day" moved framed
   } footer {
     button "Move it" outline disabled=(!moved || sending) {

@@ -8,7 +8,7 @@ state {
 }
 
 action take(bike: Bike) {
-  if count(basket where id == $bike.id) == 0 {
+  if count(basket where it.id == bike.id) == 0 {
     add basket { id = bike.id  name = bike.name  price = bike.price  left = bike.left  about = bike.about }
   }
 }

@@ -200,7 +200,11 @@ pub fn Flows.step(mut p: Flows, n: u64, mut scope: Vec<bs.code.Local>, r: Flow) 
             if p.c.ty[e] == bs.code.BOOL { fail bs.code.wrong(p.c.tree.exps[e].at.a, "with a name, `require` asks whether this is there, and a bool always is: `require …` with no name asks whether it holds") }
             scope.push(bs.code.Local { name: name.clone(), ty: p.c.base(p.c.ty[e]), place: p.c.local(name) })
         }
-        "do" => p.c.done(p.c.exp_slot(n, 0), scope)?,
+        "do" => {
+            let e = p.c.exp_slot(n, 0)
+            p.c.done(e, scope)?
+            p.c.heeded(e, if p.noun == "flow" { "`require DO`, or `if DO { … }`" } else { "`check name: DO else \"…\"` says so where `name` was asked for, and `require DO` answers that there is no such thing" })?
+        }
         "log" => {
             let e = p.c.exp_slot(n, 0)
             p.c.check(e, scope)?

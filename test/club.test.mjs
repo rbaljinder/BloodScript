@@ -73,7 +73,7 @@ test('a club that somebody wrote from the sheet alone', async () => {
       cookie = answer.headers.get('set-cookie')?.split(';')[0] ?? cookie;
       const text = await answer.text();
       const said = api
-        ? JSON.parse(text)
+        ? text && JSON.parse(text)
         : text
             .replaceAll('<!-- -->', '')
             .replace(/<[^>]+>/g, ' ')
@@ -102,7 +102,7 @@ test('a club that somebody wrote from the sheet alone', async () => {
     assert.match((await Bo('POST', '/seasons/1/join', { pool: 'C' }))[1], /You are in Spring already\./);
 
     // Each with each other, in rounds a week apart.
-    assert.deepEqual(await Ada('POST', '/api/seasons/1/start', {}), [200, true]);
+    assert.deepEqual(await Ada('POST', '/api/seasons/1/start', {}), [204, '']);
     assert.deepEqual((await Ada('POST', '/api/seasons/1/start', {}))[1].errors, { id: ['Spring is playing already.'] });
     const games = (await Ada('GET', '/api/seasons/1/games'))[1];
     assert.deepEqual(

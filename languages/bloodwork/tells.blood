@@ -75,7 +75,7 @@ fn replied(c: bs.code.Code, route: u64) -> Option<u64> {
         if x.word.a <= a || x.end > b || c.word(n) != "reply" { continue }
         if c.slot(n, 1) is .Exp(s) && (std.num.parse_u64(c.tree.text(c.tree.exps[s].at)) ?? 200) >= 400 { continue }
         let e = c.exp_slot(n, 0)
-        if c.tree.exps[e].ex is .Do(_) || c.quiet(e) { continue }
+        if c.settles(e) || c.quiet(if c.tree.exps[e].ex is .Do(x) { x } else { e }) { continue }
         return .Some(e)
     }
     .None

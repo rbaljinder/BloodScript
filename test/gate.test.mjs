@@ -71,7 +71,7 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
 
         // `allow me.nick` lets in whoever has one.
         assert.deepEqual([(await ask('/nicked', {}, cookie)).status, (await ask('/nicked', {})).status], [403, 401]);
-        assert.equal((await ask('/nick', { nick: 'Al' }, cookie)).text, 'true');
+        assert.equal((await ask('/nick', { nick: 'Al' }, cookie)).status, 204);
         assert.equal((await ask('/nicked', {}, cookie)).text, '2');
 
         // A password that takes long is worked out with nothing held, so a change that comes after it is not kept waiting.
@@ -88,6 +88,13 @@ test('one who guesses is stopped, whichever process they ask', async (t) => {
           ['note', 200],
           ['sign-in', 422],
         ]);
+
+        // What a change asked still holds when it writes: of many who want a room for nights that overlap, one has it.
+        for (const room of [1, 2, 3]) {
+          const night = (i) => ask('/stay', { room, arrives: `2030-01-0${1 + (i % 5)}`, nights: 6 });
+          const had = (await Promise.all(Array.from({ length: 24 }, (_, i) => night(i)))).map((x) => x.status).sort();
+          assert.deepEqual(had, [200, ...Array(23).fill(422)], `${words} ${had}`);
+        }
 
         // All of them together, and only for as long as was said.
         const notes = async (many) =>

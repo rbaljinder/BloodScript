@@ -226,7 +226,7 @@ pub const ROUTE_WORDS: str = """
           $$api.held
           $$held
           $$if body { $$body }
-          $$if gives { reply $$gives $$if code { status $$code } }
+          $$if gives { reply $$gives $$if code { status $$code } } $$else { nothing }
         }
       }
       $$each serve in calls {

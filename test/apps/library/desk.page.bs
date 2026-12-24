@@ -3,7 +3,7 @@ import "fines.rules.bs"
 
 view Desk(loans: [Loan], today: date, now: time) {
   h1 { "Loans on " = today }
-  p { "As of {format(now, "HH:mm")}, " time dateTime=now { = now } }
+  p { "As of {format(now, "HH:mm")}, " time datetime=now { = now } }
   ul {
     each l in loans by l.id {
       li class=(l.due < today ? "late" : "") {

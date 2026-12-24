@@ -111,11 +111,11 @@ test('what makes no sense of a day or a time is refused where it is written', ()
     ['now(1) == t', '`now` takes nothing, and this gives 1'],
     [
       'today() > d',
-      '`today()` answers something else each time, and what is written here is to answer the same for the same: take it in, as `today: date`',
+      '`today()` is not asked in here, which is to answer the same for the same: have it passed in, `today: date`, by the route or the flow that uses this',
     ],
     [
       'now() > t',
-      '`now()` answers something else each time, and what is written here is to answer the same for the same: take it in, as `now: time`',
+      '`now()` is not asked in here, which is to answer the same for the same: have it passed in, `now: time`, by the route or the flow that uses this',
     ],
   ])
     if (want instanceof RegExp) assert.match(said(body), want, body);
@@ -125,7 +125,7 @@ test('what makes no sense of a day or a time is refused where it is written', ()
     /pub fn now\(\) -> i64/,
     'a name of its own goes before what every file has',
   );
-  assert.match(blood('two.page.bs', 'view A() { = today() }\n'), /`today\(\)` answers something else each time/);
+  assert.match(blood('two.page.bs', 'view A() { = today() }\n'), /`today\(\)` is not asked in here/);
   assert.match(
     blood('two.page.bs', 'view A(due: date) { a href="/on/{due}" { "x" } }\n'),
     /said_\.push\(bs\.time\.iso\(due\)\)/,
@@ -283,8 +283,11 @@ async function library(app, port, db) {
       (await keep('POST', '/loans/since', { book: 1, who: 'Di', out: '1969-12-31T23:59', until: '1970-01-01' }))[1].until,
       '1970-01-02T11:59:00.000Z',
     );
-    assert.deepEqual(await keep('POST', '/loans/2/renew', { most: '2024-03-06' }), [200, false]);
-    assert.deepEqual(await keep('POST', '/loans/2/renew', { most: '2024-03-07' }), [200, true]);
+    assert.deepEqual(await keep('POST', '/loans/2/renew', { most: '2024-03-06' }), [
+      404,
+      { errors: { request: ['There is nothing here.'] } },
+    ]);
+    assert.deepEqual(await keep('POST', '/loans/2/renew', { most: '2024-03-07' }), [204, '']);
     assert.equal((await keep('GET', '/loans/2'))[1].due, '2024-03-07');
 
     const who = ([, rows]) => rows.map((x) => x.who).join(' ');

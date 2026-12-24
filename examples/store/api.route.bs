@@ -43,7 +43,7 @@ api "/v1" auth {
     check id: mine.state == "open" else "This order is {mine.state}."
     check sku: found else "There is no such product."
     check count: count > 0 && count <= left else "There are {left} left."
-    do put(id, found.id, count, found.price * count)
+    check count: do put(id, found.id, count, found.price * count) else "Somebody was before you: there are too few left."
     reply order(id, me.id)
   }
 
@@ -61,7 +61,7 @@ api "/v1" auth {
   get    "/wishes"       -> wishes(me.id)
   post   "/wishes"       (sku: text) {
     require it = product(sku)
-    do wish(me.id, it.id)
+    let wished = do wish(me.id, it.id)
     reply wishes(me.id)
   }
   delete "/wishes/{sku}" { require do unwish(me.id, sku)  reply wishes(me.id) }

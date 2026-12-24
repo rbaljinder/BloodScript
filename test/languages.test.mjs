@@ -181,7 +181,7 @@ const MODEL = [
   ],
   [
     'change b(id: int) { delete Order where id == $id }\nchange a(id: int) { b(id) }',
-    '4:21: what is called for what it does is called with `do`: `do b(…)`, and what one answers that does nothing has a name, `let x = b(…)`, or is held to in a test',
+    '4:21: what is called for what it does is called with `do`: `do b(…)`, and what one answers that does nothing is asked for where it is used, or given a name, `let x = b(…)`',
   ],
   ['query a(n: int) -> [Order] { where id == id }', /this holds `id` to itself/],
   [
@@ -252,7 +252,12 @@ const ROUTE = [
   [from('let n = pay(id)  redirect "/"'), '3:11: `pay` changes something: `do pay(…)`'],
   [from('if pay(id) { redirect "/x" }  redirect "/"'), '3:6: `pay` changes something: `do pay(…)`'],
   [from('do pay(pay(id) ? 1 : 2)  redirect "/"'), '3:10: `pay` changes something: `do pay(…)`'],
-  [from('do pay(do pay(id) ? 1 : 2)  redirect "/"'), ''],
+  [
+    from('do pay(do pay(id) ? 1 : 2)  redirect "/"'),
+    '3:6: `pay` may not be done, and nothing here asks whether it was: `check name: do pay(…) else "…"` says so where `name` was asked for, and `require do pay(…)` answers that there is no such thing. Where that is all the same, `let done = do pay(…)`',
+  ],
+  [from('let done = do pay(do pay(id) ? 1 : 2)  redirect "/"'), ''],
+  [from('require do pay(id)  redirect "/"'), ''],
   [from('do order(id)  redirect "/"'), '3:6: `do` is for what changes something, and `order` changes nothing'],
   [from('let n = do order(id)  redirect "/"'), '3:14: `do` is for what changes something, and `order` changes nothing'],
   [from('do len("x")  redirect "/"'), '3:6: `do` is for what changes something, and `len` changes nothing'],
@@ -293,11 +298,11 @@ const ROUTE = [
   [from('filter id > 0  reply 1'), '3:3: there is no `filter` here: write `require total > 0`: when it does not hold it is not found'],
   [
     from('let x = 1'),
-    '2:1: this may end without an answer: a page shows one, `-> Orders orders=orders()`, or ends with `redirect` or `not_found`, and a call of an `api` ends with `reply total` or `created id`',
+    '2:1: this may end without an answer: a page shows one, `-> Orders orders=orders()`, or ends with `redirect` or `not_found`, and a call of an `api` that replies in one case does so in each, `reply total` or `created id`',
   ],
   [
     from('if id > 1 { reply 1 }'),
-    '2:1: this may end without an answer: a page shows one, `-> Orders orders=orders()`, or ends with `redirect` or `not_found`, and a call of an `api` ends with `reply total` or `created id`',
+    '2:1: this may end without an answer: a page shows one, `-> Orders orders=orders()`, or ends with `redirect` or `not_found`, and a call of an `api` that replies in one case does so in each, `reply total` or `created id`',
   ],
   [from('each x in id { }  redirect "/"'), '3:13: `each` goes through a list, and this is int'],
   [from('to queue "z" with id after "soon"  redirect "/"'), '3:31: how long is written with no quotes: 30s, 10m, 1h or 1d'],

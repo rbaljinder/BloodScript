@@ -262,7 +262,9 @@ why(discount(…))` they use `off.answer` and `off.because`.
   ```
   `else stop` may stand further on, and in an `each`, too: what was done before it is undone, so a list is sold whole or not at all.
 - **A change may do another**, of its own file or of one it imports: `do take(id, count) else stop`, or `let it = do open(name)`. That one is then a
-  part of it, and is undone with it. What is asked of somebody outside cannot be undone, so that is for a flow, once the change is kept.
+  part of it, and is undone with it. One that answers `bool` or `T?` may not be done, and **what may not be done has to be asked whether it was**:
+  `else stop` here, `check id: do pay(id) else "It is paid already."` or `require do pay(id)` in a route, `if do pay(id) { … }` anywhere, and where it is
+  all the same, `let done = do pay(id)`. Left alone it does not compile: nobody is told "It is yours" when it is not. What is asked of somebody outside cannot be undone, so that is for a flow, once the change is kept.
 - **A query goes in one order**: `from`, then `let` and `where`, `group`, `sort`, and `limit` and `skip` last, or a `count()`, `sum(…)`, `max(…)`, `min(…)` or `avg(…)` in their
   place. What a `let` works out goes by its name in the lines after it, and one that is only for them needs no place in the answer.
 - **A change asks and decides** as it goes. It may call the queries of its file, which see what it has done so far, name what they answer with
@@ -277,13 +279,17 @@ why(discount(…))` they use `off.answer` and `off.because`.
     if it.price > 100 { add Note { booking = id  says = "{who} pays before the day" } }
   }
   ```
+
+  What it asked still holds when it writes: of changes that ask how many there are, or which, one is done after another, so of two who want a room for
+  nights that overlap one finds it taken. On Postgres that is a turn the second waits for; SQLite has one that writes at a time anyway. A change that asks for one row
+  waits for nobody, so what that row has to say is asked where it is changed: `update Room { left = left - 1 } where id == $id && left > 0 else stop`.
 - **`cascade`** says that a row goes when what it points at does: `table Comment { article: Article cascade  body: text }`. Without it, what something
   points at cannot be deleted. The database does it, so it holds for a table that is already there as well, on Postgres; on SQLite, where that would take
   making the table anew, the start stops and says so.
 - **`unique room, day`**, of two columns or three, is kept by the database, so of two people who book at once one has it. `else stop` after
   an `add` is for that one that cannot be. Without it a row that is there already is an error, as it is for a single `unique` column.
 - **A `where` with an `if`** is asked only when that holds: `where price < $under if $under` leaves out nothing when `under` is not given.
-  `where contains($states, state)` is for one of a list, and a `fn` of the file may be asked: `fn late(due: date, on: date) -> bool = due < on`,
+  `where state in $states` is for one of a list, `!in` for none of it, and a `fn` of the file may be asked: `fn late(due: date, on: date) -> bool = due < on`,
   `where late(due, $today)`.
 - **One of a few texts** is written so, and anything else is a mistake, wherever it is given or asked about. `Job.state` is the type
   that column has, for whatever else holds one, and a request that asks for one is held to it:
@@ -298,9 +304,8 @@ why(discount(…))` they use `off.answer` and `off.because`.
   `type Role = "owner" | "nurse" | "vet"`, then `role: Role = "vet"` and `query staff(role: Role?) -> …`.
 - A column may be a [`date` or a `time`](#days-and-times), and start from what the clock says: `added: date = today()`.
 - In a query, and in what a change does to a row, **a name is a column, and `$name` is what was passed in**: `where state == $state if $state`,
-  `{ left = left - $by }`. It is so always, so nobody has to know what columns there are, and what is passed in and never asked for is a mistake. It is the same
-  wherever rows go by their fields: `count(orders where state == $state)`, on a page or a screen too. Where each has a name, that says it, and no `$` is
-  needed: `each o in orders where o.state == state`.
+  `{ left = left - $by }`. It is so always, so nobody has to know what columns there are, and what is passed in and never asked for is a mistake. Of a list
+  that is here already, on a page, in a rule or in a flow, each is **`it`**, as in Kotlin, and every other name is what stands around: `count(orders where it.state == state)`.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
   then has nothing in any column: `where pen.id == $which` leaves it out.
@@ -462,7 +467,7 @@ imports them, and they run beside its pages.
 the changes it makes *and the messages it sends*: the outbox pattern, with no way to send around it. So:
 
 - a crash or an error half way leaves nothing behind, and the message is tried again, waiting twice as long each time, until
-  `retry` gives it up to `catch`;
+  `retry` gives it up to `catch`, which knows what the flow began with, and why: `catch why -> log "{id}: {why}"`;
 - what leaves the app is sent **at least once**, under an id that stays the same (`Idempotency-Key` over HTTP,
   `bs-message-id` in Kafka and SQS). A BloodScript app that reads it from Kafka or SQS drops the second by itself;
   over HTTP, and for any other receiver, that is the receiver's to do;
@@ -701,8 +706,8 @@ front.route.bs:26:7: nothing answers at `/thank`; did you mean /thanks?
 Addresses that something else answers, a proxy or Blood of your own, are said once: `elsewhere "/blog"`. `bs check a.page.bs a.route.bs` does this for some files
 alone. The [compiler that reads `.bs` itself](#direct) goes a file at a time, and does not.
 
-**What an API answers.** 200, or 201 for `created`, or what `status` says; 204 for a change with nothing to tell, 404 for something that
-is not there. What is wrong comes as JSON, each `check` by the name that was asked with:
+**What an API answers.** 200, or 201 for `created`, or what `status` says; 204 for a call that does something and has nothing to tell, with no `reply`, and 404 for something that
+is not there, or that a change on the line itself did not do, `-> do pay(id)`. What is wrong comes as JSON, each `check` by the name that was asked with:
 
 ```
 422 {"errors":{"sku":["There is a product with that number."],"price":["A price is in cents, from 1."]}}
@@ -922,11 +927,11 @@ view Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 `= value` draws a value and `"text {value}"` a text. `if`/`else`, `when`, `each item, i in list where item.paid by key`, with an `else { … }` for when there is none, `each n in 1..rows + 1` for so many times,
 `let first = rows.name` for what stands after it in the same block, `slot` (the block a view was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `date`, `time`, `action`,
-`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a text), `count` (of a list), `trim`, `lower` and `upper` (in a query, of the letters A to Z), `contains(text, part)`
-and `contains(list, one)`, `starts_with`, `join`, `split`, `fixed`, `group`, `round`, `floor`, `ceil`, `min`, `max`, `avg` and `sum`, and
-those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int` again, a half going away from nothing. `sum(lines.cost)` and `count(jobs where paid)` are
-of any list, as are `first(jobs where paid)`, which may be missing, `max(jobs.cost)` and `min(jobs.cost where paid)`, which may be as well, and `join(jobs.title, ", ")`; `[a, b]` is one that is written out.
-After `if x && x > 3`, or on the other side of `!x ||`, a value that may be missing is there. What a `select` or a `textarea` holds is its
+`[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a text), `count` (of a list), `trim`, `lower` and `upper` (in a query, of the letters A to Z), `contains(text, part)`,
+`starts_with`, `join`, `split`, `fixed`, `group`, `round`, `floor`, `ceil`, `min`, `max`, `avg` and `sum`, and
+those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int` again, a half going away from nothing. `sum(lines.cost)` and `count(jobs where it.paid)` are
+of any list, as are `first(jobs where it.paid)`, which may be missing, `max(jobs.cost)` and `min(jobs.cost where it.paid)`, which may be as well, and `join(jobs.title, ", ")`; `[a, b]` is one that is written out.
+After `if x && x > 3`, or on the other side of `!x ||`, a value that may be missing is there. An attribute goes by HTML's own name, `for`, `colspan`, `tabindex`, `datetime`. What a `select` or a `textarea` holds is its
 `value`, as in React, or say `option value="2" selected=(many == 2)` and `textarea { = about }`.
 Lines and spaces stay as they are in `pre { code { = text } }`, and there alone.
 What a browser would let be is a mistake here: an attribute the element has not got, `img scr=…`, a style there is none of, and an element where it cannot
@@ -1058,7 +1063,7 @@ An app with a `page` in it has RaktUI's shell around them, with the way between 
 - **A view may remember.** Its `state` is its own, one for each place it is drawn, and an item keeps it by its `by` when the list changes.
 - **A control is about something in the `state`**, and changes it: `check_field it.said it.done`, `select "Stage" only`. What it keeps for itself, whether a list is open or which month a calendar shows, is kept for it. Of anything else, a block says what it does.
 - **An `action`** is something to do that a view is given: `drop=do forget(it.id)`, and `do drop` does it.
-- **A `form`** does on Enter what its `primary` button does; one with none says it after itself, `form { … } send { … }`.
+- **A `form`** does on Enter what its button does, the `primary` one where there are more; one with none says it after itself, `form { … } send { … }`.
 - **`today()`** is the day the window was opened on, in a `state` as well: `on: date = today()`.
 - **What is done** is written as it is: `require name` ends it there, and after that `name` is there; `n = n + 1`, `it.done = true`, `add todos { … }`, `update todos { … } where …`, `delete todos where …`, `do keep(draft)`, `after 3s { … }`, `toast "Saved" good`. An item is not touched once its list was taken from: `bs check` says so.
 - **`theme`** is one of RaktUI's looks and palettes, and may change while the app runs: `theme look=look palette="teal" dark=night`. A palette may be a color of one's own, `palette="#2d4fd6"`.
@@ -1160,7 +1165,7 @@ form "/lend" "Lend" (who: text, until: date, since: time?) -> Lend today=today()
 | `format(due, "dddd D MMMM YYYY")` | spelled your way, from `YYYY` `MMMM` `MMM` `MM` `M` `DD` `D` `dddd` `ddd` `HH` `H` `mm` `ss` |
 
 - **For a reader** they are `23 Dec 2026` and `23 Dec 2026, 16:48`, in a text or drawn on a page. **For a program** they are `2026-12-23` and
-  `2026-12-23T16:48:05.000Z`: in JSON, in a queue, and as an attribute, so `input type="date" value=due` and `time dateTime=at` work, and so does an address, `href="/plan/{due}"`.
+  `2026-12-23T16:48:05.000Z`: in JSON, in a queue, and as an attribute, so `input type="date" value=due` and `time datetime=at` work, and so does an address, `href="/plan/{due}"`.
 - **Coming in**, by a path, a query, a form or JSON, they are read from the same, and what cannot be read is a 400 of an address, and of a form or JSON is said beside its field.
   What `<input type="date">` and `datetime-local` send is read as it comes. A time may say its zone, `+09:00`; one that says none is in UTC.
 - **`now()` and `today()` are not for rules, pages or a `fn`**: those answer the same for the same, which is what makes a rule one you can test and a

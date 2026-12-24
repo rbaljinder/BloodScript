@@ -286,6 +286,9 @@ fn Ui.send(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     let f = u.c.funcs[one.func].clone()
     if f.effect != .Changes { fail bs.code.wrong(at.a, "`${f.name}` is a `read`: it is asked for by a `load`, `load found = ${f.name}(…)`, which stands by itself in the file") }
     u.may_ask(what, scope, true)?
+    if one.gives && u.c.slot(n, 1) is .Missing && (f.result == bs.code.BOOL || u.c.is_maybe(f.result)) {
+        fail bs.code.wrong(at.a, "`${f.name}` answers whether it was done, and nothing here asks: `do ${f.name}(…) as done { if !done { toast \"That is gone\" } }`")
+    }
     let body = ""
     let ty = u.c.blood_ty(f.result)
     body.push(if one.gives { "            match bs.far.read<$ty>(\"${u.apis[one.api].name}\", s.got_.clone()) {\n" } else { "            match bs.far.done(s.got_.clone()) {\n" })

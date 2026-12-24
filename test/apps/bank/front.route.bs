@@ -16,5 +16,5 @@ api "/api" {
     check cents: cents <= (found?.limit ?? cents) else "That is more than the card has."
     created do sell(card_id, cents) also { to queue "due" with Due { sale = it  card = card_id  cents } }
   }
-  post "/drop" (id: text) { to queue "drop" with id  reply true }
+  post "/drop" (id: text) { to queue "drop" with id }
 }

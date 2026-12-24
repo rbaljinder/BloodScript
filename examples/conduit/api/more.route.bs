@@ -56,7 +56,6 @@ api "" extends ours {
     post "/{id: int}" (hide: bool) require case = case(id) -> do settle(case.article.id, hide)
     post "/people/{username}" (barred: bool) {
       check username: do bar(username, barred) else "is staff, or nobody" status 409
-      reply true
     }
   }
 }
@@ -90,7 +89,8 @@ api "/articles/{slug}" extends ours require article = article(slug, me.id) {
   }
 
   post "/bookmark" {
-    reply do keep(article.id, me.id)
+    // Kept twice is kept.
+    let kept = do keep(article.id, me.id)
   }
   delete "/bookmark" -> do let_go(article.id, me.id)
 

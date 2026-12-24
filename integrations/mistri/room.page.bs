@@ -19,8 +19,8 @@ fn lead() -> text = "(min-width: 1100px) 60vw, 100vw"
 
 view Picture(image: Image, sizes: text) {
   picture {
-    each one in sources(image.src) by one.kind { source type=one.kind srcSet=one.set sizes=sizes }
-    img src=image.src srcSet=fallback(image.src) sizes=sizes_of(image.src, sizes) width=image.width height=image.height
+    each one in sources(image.src) by one.kind { source type=one.kind srcset=one.set sizes=sizes }
+    img src=image.src srcset=fallback(image.src) sizes=sizes_of(image.src, sizes) width=image.width height=image.height
       style.background-color=image.color alt=image.alt decoding="async" loading="lazy"
   }
 }

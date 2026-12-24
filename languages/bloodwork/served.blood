@@ -198,6 +198,8 @@ fn Served.route(mut s: Served, name: str, word: str, f: u64, by: str, at: str, a
         s.say(" ")
     }
     if word == "change" || word == "do" && quiet && about {
+        // One that may not be done is not found then.
+        if !quiet && (s.p.funcs[f].result == bs.code.BOOL || s.p.is_maybe(s.p.funcs[f].result)) { s.say("require ") }
         s.call(f)
         s.say(" reply ")
         s.call(one)

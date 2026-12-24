@@ -4,38 +4,38 @@ view Bag() {
   svg class="bag" viewBox="0 0 460 640" role="img" aria-label="A blood bag labelled Bs, for page, rules, model and route" {
     defs {
       linearGradient id="fill" x1="0" y1="0" x2="1" y2="1" {
-        stop offset="0" stopColor="#e4243a" {}
-        stop offset="1" stopColor="#8c0519" {}
+        stop offset="0" stop-color="#e4243a" {}
+        stop offset="1" stop-color="#8c0519" {}
       }
       linearGradient id="skin" x1="0" y1="0" x2="1" y2="0" {
-        stop offset="0" stopColor="#ffd9d6" stopOpacity="0.55" {}
-        stop offset="1" stopColor="#ff9d9d" stopOpacity="0.22" {}
+        stop offset="0" stop-color="#ffd9d6" stop-opacity="0.55" {}
+        stop offset="1" stop-color="#ff9d9d" stop-opacity="0.22" {}
       }
       clipPath id="inside" { path d="M58 92 Q58 66 86 66 L374 66 Q402 66 402 92 L402 446 Q402 508 340 508 L120 508 Q58 508 58 446 Z" {} }
     }
     // The hook it hangs from.
     path class="hook" d="M230 -22 L230 14 Q230 30 246 30 Q262 30 262 16" {}
     // The skin, with a hole at the top and a welded edge.
-    path d="M40 78 Q40 26 92 26 L206 26 Q212 44 230 44 Q248 44 254 26 L368 26 Q420 26 420 78 L420 452 Q420 526 346 526 L114 526 Q40 526 40 452 Z" fill="url(#skin)" stroke="#ffc9c6" strokeWidth="2.5" {}
-    path d="M58 92 Q58 66 86 66 L374 66 Q402 66 402 92 L402 446 Q402 508 340 508 L120 508 Q58 508 58 446 Z" fill="#ffb3b0" fillOpacity="0.16" stroke="#ffd3d0" strokeOpacity="0.55" strokeWidth="1.5" {}
-    g clipPath="url(#inside)" {
+    path d="M40 78 Q40 26 92 26 L206 26 Q212 44 230 44 Q248 44 254 26 L368 26 Q420 26 420 78 L420 452 Q420 526 346 526 L114 526 Q40 526 40 452 Z" fill="url(#skin)" stroke="#ffc9c6" stroke-width="2.5" {}
+    path d="M58 92 Q58 66 86 66 L374 66 Q402 66 402 92 L402 446 Q402 508 340 508 L120 508 Q58 508 58 446 Z" fill="#ffb3b0" fill-opacity="0.16" stroke="#ffd3d0" stroke-opacity="0.55" stroke-width="1.5" {}
+    g clip-path="url(#inside)" {
       path class="level" d="M20 122 Q90 108 160 122 T300 122 T440 122 L440 540 L20 540 Z" fill="url(#fill)" {}
-      path d="M333 121 Q370 112 402 116 L402 520 L300 520 Q352 420 346 300 Q343 196 333 121 Z" fill="#4e0010" fillOpacity="0.34" {}
-      ellipse cx="86" cy="250" rx="9" ry="120" fill="#ffffff" fillOpacity="0.28" {}
+      path d="M333 121 Q370 112 402 116 L402 520 L300 520 Q352 420 346 300 Q343 196 333 121 Z" fill="#4e0010" fill-opacity="0.34" {}
+      ellipse cx="86" cy="250" rx="9" ry="120" fill="#ffffff" fill-opacity="0.28" {}
     }
     // The label: a quarter for each language.
     g {
-      rect x="98" y="150" width="264" height="300" rx="7" fill="#3c000c" fillOpacity="0.35" transform="translate(7 9)" {}
+      rect x="98" y="150" width="264" height="300" rx="7" fill="#3c000c" fill-opacity="0.35" transform="translate(7 9)" {}
       rect x="98" y="150" width="264" height="300" rx="7" fill="#fffdfb" {}
-      path d="M98 300 L362 300 M230 150 L230 300 M98 372 L362 372" stroke="#1b0508" strokeWidth="1.6" {}
-      path class="group" fillRule="evenodd" transform="translate(111 190.1) scale(0.0987)" d="M1 688V0H371Q424 0 467 21Q509 41 533 79Q557 116 557 168Q557 214 543 246Q528 278 503 298Q479 318 449 329V333Q483 342 511 361Q539 381 555 414Q572 448 572 499Q572 558 545 600Q518 643 472 665Q426 688 367 688ZM191 271H311Q329 271 340 263Q352 255 359 240Q365 224 365 202Q365 177 350 160Q335 143 312 143H191ZM281 336C310 393 379 411 379 472C379 526 335 570 281 570C227 570 183 526 183 472C183 411 251 393 281 336ZM840 700Q790 700 748 689Q706 679 676 658Q645 638 629 607Q612 577 612 537Q612 533 612 528Q612 523 613 517H771Q770 522 770 526Q770 530 770 533Q771 550 780 562Q789 574 804 580Q820 586 841 586Q855 586 870 583Q886 580 897 571Q907 562 907 545Q907 524 891 514Q875 503 848 496Q822 488 791 481Q761 473 731 463Q701 453 676 435Q651 417 636 389Q620 361 620 318Q620 271 639 238Q657 206 688 186Q720 166 760 157Q801 148 846 148Q888 148 926 157Q964 165 995 183Q1025 201 1043 229Q1060 257 1060 294Q1060 300 1060 307Q1060 313 1059 317H902V306Q902 291 894 281Q886 271 872 267Q859 262 843 262Q834 262 824 263Q813 265 804 269Q795 273 789 280Q783 287 783 299Q783 314 796 323Q808 333 829 339Q850 345 875 352Q906 360 941 369Q976 377 1006 393Q1036 409 1055 439Q1074 468 1074 516Q1074 567 1056 603Q1038 638 1006 660Q974 681 931 690Q889 700 840 700Z" {}
-      text class="small" x="164" y="284" textAnchor="middle" { "typed" }
+      path d="M98 300 L362 300 M230 150 L230 300 M98 372 L362 372" stroke="#1b0508" stroke-width="1.6" {}
+      path class="group" fill-rule="evenodd" transform="translate(111 190.1) scale(0.0987)" d="M1 688V0H371Q424 0 467 21Q509 41 533 79Q557 116 557 168Q557 214 543 246Q528 278 503 298Q479 318 449 329V333Q483 342 511 361Q539 381 555 414Q572 448 572 499Q572 558 545 600Q518 643 472 665Q426 688 367 688ZM191 271H311Q329 271 340 263Q352 255 359 240Q365 224 365 202Q365 177 350 160Q335 143 312 143H191ZM281 336C310 393 379 411 379 472C379 526 335 570 281 570C227 570 183 526 183 472C183 411 251 393 281 336ZM840 700Q790 700 748 689Q706 679 676 658Q645 638 629 607Q612 577 612 537Q612 533 612 528Q612 523 613 517H771Q770 522 770 526Q770 530 770 533Q771 550 780 562Q789 574 804 580Q820 586 841 586Q855 586 870 583Q886 580 897 571Q907 562 907 545Q907 524 891 514Q875 503 848 496Q822 488 791 481Q761 473 731 463Q701 453 676 435Q651 417 636 389Q620 361 620 318Q620 271 639 238Q657 206 688 186Q720 166 760 157Q801 148 846 148Q888 148 926 157Q964 165 995 183Q1025 201 1043 229Q1060 257 1060 294Q1060 300 1060 307Q1060 313 1059 317H902V306Q902 291 894 281Q886 271 872 267Q859 262 843 262Q834 262 824 263Q813 265 804 269Q795 273 789 280Q783 287 783 299Q783 314 796 323Q808 333 829 339Q850 345 875 352Q906 360 941 369Q976 377 1006 393Q1036 409 1055 439Q1074 468 1074 516Q1074 567 1056 603Q1038 638 1006 660Q974 681 931 690Q889 700 840 700Z" {}
+      text class="small" x="164" y="284" text-anchor="middle" { "typed" }
       g class="bars" {
-        path d="M246 172 v64 M252 172 v64 M264 172 v64 M282 172 v64 M291 172 v64 M306 172 v64 M318 172 v64 M345 172 v64" strokeWidth="2.6" {}
-        path d="M258 172 v64 M274 172 v64 M299 172 v64 M312 172 v64 M327 172 v64 M337 172 v64" strokeWidth="5.4" {}
+        path d="M246 172 v64 M252 172 v64 M264 172 v64 M282 172 v64 M291 172 v64 M306 172 v64 M318 172 v64 M345 172 v64" stroke-width="2.6" {}
+        path d="M258 172 v64 M274 172 v64 M299 172 v64 M312 172 v64 M327 172 v64 M337 172 v64" stroke-width="5.4" {}
       }
-      text class="small" x="296" y="262" textAnchor="middle" { "one native" }
-      text class="small" x="296" y="282" textAnchor="middle" { "program" }
+      text class="small" x="296" y="262" text-anchor="middle" { "one native" }
+      text class="small" x="296" y="282" text-anchor="middle" { "program" }
       text class="kind" x="113" y="345" { "page" }
       text class="kind" x="174" y="345" { "rules" }
       text class="kind" x="235" y="345" { "model" }
@@ -44,7 +44,7 @@ view Bag() {
       text class="small" x="114" y="428" { "Keep types on both sides" }
     }
     // Three ports, and the tube that runs down the page.
-    path d="M136 526 L136 566 L160 566 L160 526 M300 526 L300 566 L324 566 L324 526" fill="#ffd9d6" fillOpacity="0.5" stroke="#ffc9c6" strokeWidth="2" {}
+    path d="M136 526 L136 566 L160 566 L160 526 M300 526 L300 566 L324 566 L324 526" fill="#ffd9d6" fill-opacity="0.5" stroke="#ffc9c6" stroke-width="2" {}
     path class="tube" d="M230 526 L230 566 C230 612 230 600 230 660" {}
     path class="inner" d="M230 526 L230 566 C230 612 230 600 230 660" {}
   }

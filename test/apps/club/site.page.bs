@@ -88,14 +88,14 @@ view Year(y: int, rows: [MonthSum], winners: [Winner]) {
     thead { tr { th { "Month" }  each p in Pool { th { "Group {p}" } }  th { "Draws" }  th { "Moves" }  th { "Won the most" } } }
     tbody { each n in 1..13 {
       let first_day = date(y, n, 1)
-      let all = sum(rows.played where month == $first_day)
-      let counted = sum(rows.counted where month == $first_day)
-      let top = max(winners.won where month == $first_day) ?? 0
+      let all = sum(rows.played where it.month == first_day)
+      let counted = sum(rows.counted where it.month == first_day)
+      let top = max(winners.won where it.month == first_day) ?? 0
       tr {
         td { = format(first_day, "MMMM") }
-        each p in Pool { td { = sum(rows.played where month == $first_day && pool == $p) } }
-        td { "{sum(rows.draws where month == $first_day)} of {all}" }
-        td { = counted > 0 ? fixed(sum(rows.moves where month == $first_day) / counted, 1) : "" }
+        each p in Pool { td { = sum(rows.played where it.month == first_day && it.pool == p) } }
+        td { "{sum(rows.draws where it.month == first_day)} of {all}" }
+        td { = counted > 0 ? fixed(sum(rows.moves where it.month == first_day) / counted, 1) : "" }
         td { each w in winners where w.month == first_day && w.won == top { "{w.name} ({w.won}) " } }
       }
     } }

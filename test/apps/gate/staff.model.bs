@@ -6,3 +6,15 @@ query by_email(email: text) -> Person? { from Person  where email == $email }
 query shown() -> [Shown] { from Person  sort id }
 change hire(email: text, secret: secret) -> int { add Person { email  secret } }
 change known_as(id: int, nick: text) -> bool { update Person { nick } where id == $id }
+
+// Nothing in the tables says that two may not have a room on one night, so whoever takes it asks first.
+table Stay { room: int  arrives: date  leaves: date }
+query clash(room: int, arrives: date, leaves: date) -> int {
+  from Stay
+  where room == $room && arrives < $leaves && leaves > $arrives
+  count()
+}
+change stay(room: int, arrives: date, leaves: date) -> bool {
+  require clash(room, arrives, leaves) == 0
+  add Stay { room  arrives  leaves }
+}

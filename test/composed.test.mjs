@@ -46,7 +46,7 @@ api "/shops" extends ours {
   api "/{id: int}" require shop = shop(id, me.id) {
     get "" -> shop
     api "/desk" allow staff {
-      post "/shut" { check id: do shut(shop.id) else "It is shut."  do tell(me.id, "Shut.")  reply true }
+      post "/shut" { check id: do shut(shop.id) else "It is shut."  do tell(me.id, "Shut.") }
     }
   }
 }

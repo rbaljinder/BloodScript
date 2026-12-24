@@ -21,18 +21,18 @@ fn long(name: text?) -> bool = name ? len(name) > 3 : false
 query rooms(under: int?, floors: [int], part: text?) -> [Room] {
   from Room
   where price < $under if $under
-  where contains($floors, floor) if count($floors) > 0
+  where floor in $floors if count($floors) > 0
   where contains(name, $part) if $part
   sort name
 }
-query small(under: int) -> [Room] { from Room  where cheap(price, $under) && !contains(["cellar", "a\"b"], name)  sort id }
+query small(under: int) -> [Room] { from Room  where cheap(price, $under) && name !in ["cellar", "a\"b"]  sort id }
 query room(id: int) -> Room? { from Room  where id == $id }
 query on(room: int, day: date) -> int { from Booking  where room.id == $room && day == $day && state != "off"  count() }
 query month(on: date) -> [Booking] { from Booking  where day >= month_start($on) && day <= month_end($on)  sort day }
 query ends() -> [End] { from Booking  let first = month_start(day)  let last = month_end(day)  let said = format(day, "ddd dddd, D MMM (MMMM) YYYY / DD.MM.")  sort id }
 query spelled(at: time) -> [Clock] { from Room  let said = format($at, "D MMM YYYYTHH:mm:ss, dddd")  sort id  limit 1 }
 type Clock { said: text }
-query some(days: [date], states: [Booking.state]) -> int { from Booking  where contains($days, day) && contains($states, state)  count() }
+query some(days: [date], states: [Booking.state]) -> int { from Booking  where day in $days && state in $states  count() }
 query soon(from: date) -> int { from Booking  where near(day, $from) && long(room.name)  count() }
 query notes(id: int) -> [Note] { from Note  where booking.id == $id  sort id }
 query about(room: int) -> [Told] { from Note  where about.id == $room  let name = about.name ?? "?"  let says = says  sort id }
@@ -42,7 +42,7 @@ type Told { says: text  name: text }
 query plan(from: date, states: [Booking.state]) -> [Plan] {
   from Room
   where count(bookings) > 0
-  let next = (bookings where day >= $from && contains($states, state))
+  let next = (bookings where day >= $from && state in $states)
   let every = bookings
   sort name desc
 }
@@ -77,7 +77,7 @@ change tidy(room: int, on: date) -> bool {
 
 change move(ids: [int], to: date) -> bool {
   each id in ids {
-    require !contains([7, 8], id)
+    require id !in [7, 8]
     update Booking { day = $to + 1d } where id == $id else stop
   }
 }

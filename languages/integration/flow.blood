@@ -23,10 +23,10 @@ fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Ma
 pub const FLOW: str = """
     // What happens by itself: where it starts, then a step for each arrow. It starts `from` something that arrives, a
     // `queue`, a `topic`, `files` where they are put, a `kafka` topic or an `sqs` queue; or `every` so often. One that
-    // fails is tried again, five times where nothing is said, and when that does not help it goes where `catch` says.
+    // fails is tried again, five times where nothing is said, and when that does not help it goes where `catch` says, `catch why -> …` with the reason as a text.
     // One that takes something, `flow receipt(order: Order) -> …`, starts nowhere by itself: it is a step of others, here or
     // in a file that imports this one, `-> do receipt(it)`, and all of it is kept with what they do, or none.
-    top flow = name:name [takes:params] [from by:name at:expr as it:name ":" of:type] [every span:expr] [at hour:expr ":" minute:expr] [retry times:expr after wait:expr] steps:->{step} [catch lost:->{step}]
+    top flow = name:name [takes:params] [from by:name at:expr as it:name ":" of:type] [every span:expr] [at hour:expr ":" minute:expr] [retry times:expr after wait:expr] steps:->{step} [catch [why:name] lost:->{step}]
 
     // Of those that say the same, only the first goes on, for as long as is said: Kafka and SQS may bring one twice.
     step once = by key:expr for long:expr
@@ -80,7 +80,19 @@ fn Flows.read(mut p: Flows) fails { bs.Problem } {
         let scope = p.start(r)?
         if r.takes is .Some(all) { for x in p.c.scope_of(all.clone(), p.c.tree.nodes[r.node].word.a)? { scope.push(x.clone()) } }
         p.steps(r.first, r.count, scope, r, .Flow)?
-        if r.lost is .Some(x) { p.steps(x.0, x.1, scope, r, .Failed)? }
+        if r.lost is .Some(x) {
+            if p.c.slot(r.node, 12) is .Name(s) { scope.push(bs.code.Local { name: p.fresh(s, scope)?, ty: bs.code.TEXT, place: "why_" }) }
+            let went = try p.steps(x.0, x.1, scope, r, .Failed)
+            if went is .Err(why) {
+                for j in 0..r.count {
+                    let y = p.c.tree.ids[r.first + j]
+                    if p.c.slot(y, 0) is .Name(s) && (p.c.word(y) == "let" || p.c.word(y) == "require") && why.say.starts_with("there is no `${p.c.tree.text(s)}` here") {
+                        fail bs.code.wrong(why.at, "`${p.c.tree.text(s)}` is of a step that may be what failed: a `catch` knows what the flow began with, so ask for it again, `catch -> let ${p.c.tree.text(s)} = …`")
+                    }
+                }
+                fail why
+            }
+        }
     }
 }
 
@@ -89,7 +101,7 @@ fn Flows.flow(mut p: Flows, n: u64) fails { bs.Problem } {
     let .Nodes { first, count } = p.c.slot(n, 11) else { return }
     let r = Flow { name: p.named(s)?, node: n, first, count }
     if p.c.slot(n, 1) is .Params { first: a, count: many } {
-        for x in [(p.c.slot(n, 2) is .Name(_), "`from`"), (p.c.slot(n, 6) is .Exp(_), "`every`"), (p.c.slot(n, 9) is .Exp(_), "`retry`"), (p.c.slot(n, 12) is .Nodes { .. }, "`catch`")] {
+        for x in [(p.c.slot(n, 2) is .Name(_), "`from`"), (p.c.slot(n, 6) is .Exp(_), "`every`"), (p.c.slot(n, 9) is .Exp(_), "`retry`"), (p.c.slot(n, 13) is .Nodes { .. }, "`catch`")] {
             if x.0 { fail bs.code.wrong(s.a, "`${r.name}(…)` is a step of other flows, which say where it starts and what is done when it fails: ${x.1} is for one of those") }
         }
         if count > 0 && p.c.word(p.c.tree.ids[first]) == "batch" { fail bs.code.wrong(p.c.tree.nodes[p.c.tree.ids[first]].word.a, "a `batch` is made where messages arrive, in a flow that says `from`") }
@@ -117,7 +129,7 @@ fn Flows.flow(mut p: Flows, n: u64) fails { bs.Problem } {
         r.wait = p.span(wait)?
     }
     if count > 0 && p.c.word(p.c.tree.ids[first]) == "batch" { p.gathering(mut r, p.c.tree.ids[first])? }
-    if p.c.slot(n, 12) is .Nodes { first: a, count: c } { r.lost = .Some((a, c, p.c.tree.nodes[if c > 0 { p.c.tree.ids[a] } else { n }].word.a)) }
+    if p.c.slot(n, 13) is .Nodes { first: a, count: c } { r.lost = .Some((a, c, p.c.tree.nodes[if c > 0 { p.c.tree.ids[a] } else { n }].word.a)) }
     p.flows.push(r)
 }
 

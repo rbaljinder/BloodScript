@@ -396,7 +396,7 @@ fn Ui.card_of(mut u: Ui, mut out: str, n: u64, key: str, got: Vec<(str, str)>, s
     out.push("${pad}rakt.card_frame(mut v, t_, $key, $spec) ${u.closed("in$n", body, u.has_slot(first, count), scope)}\n")
 }
 
-/// What Enter does in a form that has no `send`: what its one `primary` button does.
+/// What Enter does in a form that has no `send`: what its one `primary` button does, or the only button there is.
 fn Ui.primary(u: Ui, form: u64) -> bs.Value fails { bs.Problem } {
     let (a, b) = (u.c.tree.nodes[form].word.a, u.c.tree.nodes[form].end)
     let hit: Option<u64> = .None
@@ -416,6 +416,10 @@ fn Ui.primary(u: Ui, form: u64) -> bs.Value fails { bs.Problem } {
                 if y.word.a > x.word.a && y.end <= x.end && u.c.word(m) == "button" && u.marks(m, 1).any({ k => k.alone && k.name == "primary" }) { hit = .Some(m) }
             }
         }
+    }
+    if hit.is_none() {
+        let all = [n for n in 0..u.c.tree.nodes.len() if u.c.tree.nodes[n].word.a > a && u.c.tree.nodes[n].end <= b && u.c.word(n) == "button"]
+        if all.len() == 1 { hit = .Some(all[0]) }
     }
     let .Some(n) = hit else { fail bs.code.wrong(a, "say what Enter does in here: a `button \"Send\" primary { … }` in the form is that, or `send { … }` after it") }
     u.c.slot(n, 2)

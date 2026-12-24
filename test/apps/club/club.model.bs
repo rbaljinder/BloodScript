@@ -104,11 +104,11 @@ change start(season: int) -> bool {
   update Season { state = "playing" } where id == $season && state == "open" else stop
   let all = standings(season, none)
   each a in all {
-    let size = count(all where pool == $a.pool)
+    let size = count(all where it.pool == a.pool)
     let turn = size % 2 == 0 ? size - 1 : size
-    let i = count(all where pool == $a.pool && id < $a.id)
+    let i = count(all where it.pool == a.pool && it.id < a.id)
     each b in all where b.pool == a.pool && b.id > a.id {
-      let j = count(all where pool == $a.pool && id < $b.id)
+      let j = count(all where it.pool == a.pool && it.id < b.id)
       let round = round_of(i, j, turn)
       let turned = (i + j) % 2 == 0
       add Game { season  pool = a.pool  white = turned ? b.id : a.id  black = turned ? a.id : b.id  round  on = it.starts + (round - 1) * 7d }

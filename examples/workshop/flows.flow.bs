@@ -41,7 +41,7 @@ flow morning every day at 7:30
   -> to files "today" with board()
 
 flow delivery from files "deliveries" as box: [Wanted]
-  -> each it in box { do stock(it.sku, it.count) }
+  -> each it in box { if !do stock(it.sku, it.count) { to files "look-at-these" with it } }
 
 type Payment { reference: text  job: int }
 type Wanted { sku: text  count: int }

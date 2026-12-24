@@ -25,14 +25,13 @@ test('what the sheet says is an app that runs', async () => {
   // Its screens are an app of their own, which test/ui.test.mjs builds with RaktUI.
   for (const x of ['orders.ui.bs', 'counter.ui.bs']) rmSync(join(app, x));
   // What stands around it is the same for any app.
-  for (const x of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'test/apps/bills', x), join(app, x));
+  for (const x of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'test/apps/club', x), join(app, x));
   writeFileSync(
     join(app, 'main.blood'),
-    readFileSync(join(ROOT, 'test/apps/bills/main.blood'), 'utf8')
-      .replace('bills.model', 'bakery.model')
-      // It asks others over HTTP, which this one does not.
-      .replace('std.tasks.PoolTasks }', 'std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig {}) }')
-      .replace('std.tasks.Tasks, sql.Db }', 'std.tasks.Tasks, sql.Db, http.Client }'),
+    readFileSync(join(ROOT, 'test/apps/club/main.blood'), 'utf8')
+      .replaceAll('club.', 'bakery.')
+      .replaceAll('site.route', 'front.route')
+      .replace('config.database', '"app.db"'),
   );
   bs('build', '--dev', '-o', 'gen/app');
 
@@ -42,7 +41,7 @@ test('what the sheet says is an app that runs', async () => {
       free.close(() => go(found));
     });
   });
-  const server = spawn(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: String(port), DATABASE: 'app.db' } });
+  const server = spawn(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: String(port), ORDERS_KEY: 'k' } });
   let heard = '';
   server.stderr.on('data', (d) => (heard += d));
   const until = async (what) => {
@@ -64,7 +63,7 @@ test('what the sheet says is an app that runs', async () => {
     const set = answer.headers.get('set-cookie');
     if (set) cookie = /Max-Age=0;/.test(set) ? '' : set.split(';')[0];
     const text = await answer.text();
-    return [answer.status, json ? JSON.parse(text) : (answer.headers.get('location') ?? text.replaceAll('<!-- -->', ''))];
+    return [answer.status, json ? text && JSON.parse(text) : (answer.headers.get('location') ?? text.replaceAll('<!-- -->', ''))];
   };
   const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   try {
@@ -112,7 +111,7 @@ test('what the sheet says is an app that runs', async () => {
     const rows = () => Object.values(db.prepare('SELECT count(*), sum("state" = \'paid\') FROM "order"').get());
     assert.equal((await ask('POST', '/api/desk/orders', wants(50), true))[0], 422);
     assert.deepEqual(rows(), [2, 1]);
-    assert.deepEqual(await ask('POST', '/api/desk/orders', { on: day(0), wants: [{ cake: 1, count: 1 }] }, true), [200, true]);
+    assert.deepEqual(await ask('POST', '/api/desk/orders', { on: day(0), wants: [{ cake: 1, count: 1 }] }, true), [204, '']);
     assert.deepEqual(rows(), [3, 2]);
     assert.match((await ask('GET', '/today'))[1], /3 cakes for .*, paid/s);
     const { code } = db.prepare('SELECT "code" FROM "order" WHERE "id" = 1').get();

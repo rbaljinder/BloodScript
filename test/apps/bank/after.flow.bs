@@ -7,7 +7,7 @@ use stumble(sale: int) from "bank_app.stumble" fails
 // What comes after the money is taken fails the first time, and it is all tried again.
 flow collect from queue "due" as it: Due retry 4 after 1s
   -> let got = do take(it.card, it.cents, "sale {it.sale}")
-  -> do paid_by(it.sale, got.id)
+  -> require do paid_by(it.sale, got.id)
   -> do stumble(it.sale)
   catch -> let had = card(it.card)
          -> do jot("sale {it.sale} was not paid by {had?.owner ?? "nobody"}")

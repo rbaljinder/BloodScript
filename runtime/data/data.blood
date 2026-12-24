@@ -384,6 +384,11 @@ pub fn fit(tables: Vec<Table>, gone: Vec<str>) needs { sql.Db } fails { sql.Erro
 /// Of two that start together the second waits here, until the first is done.
 priv fn alone() needs { sql.Db } fails { sql.Error } { if sql.Db.dialect() is .Postgres { let _ = rows("SELECT pg_advisory_xact_lock(7236828)::text", [])? } }
 
+/// What a change does first that asks how many there are, or which, before it writes: of two such the second waits here until the
+/// first is kept, so what was asked still holds. SQLite has one that writes at a time by itself; on Postgres both would find a
+/// room free that both then take. Whatever asks for one row, or nothing, waits for nobody.
+pub fn turn() needs { sql.Db } fails { sql.Error } { if sql.Db.dialect() is .Postgres { let _ = rows("SELECT pg_advisory_xact_lock(7236829)::text", [])? } }
+
 priv fn each_(tables: Vec<Table>, gone: Vec<str>) needs { sql.Db } fails { sql.Error, Unfit } {
     alone()?
     for s in plan(tables, gone)? {

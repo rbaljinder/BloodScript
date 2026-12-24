@@ -111,7 +111,7 @@ view Fields {
     text_field "Name" name hint="As it is on the invoice" required
     money_field "Price" price
     field "Search" { input "Search" name leading=magnifying_glass clearable framed }
-    field "How many" { number_input "How many" amount min="0" max="10" framed }
+    field "How many" { number_input "How many" amount min=0 max=10 framed }
     field "Whole ones" { number_input "Whole ones" few framed }
     field "The code we sent" { otp_input "The code we sent" code length=6 gap_after=3 }
     field "Password" { password_input "Password" secret framed strength }

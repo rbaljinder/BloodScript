@@ -37,3 +37,8 @@ post "/note" (says: text) public {
 // For whoever has one, and there it is a text.
 post "/nick" (nick: text) auth { reply do known_as(me.id, nick) }
 post "/nicked" allow me.nick { reply len(me.nick) }
+
+post "/stay" (room: int, arrives: date, nights: int) public {
+  check arrives: do stay(room, arrives, arrives + nights * 1d) else "Taken."
+  reply "yours"
+}

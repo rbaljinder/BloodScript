@@ -19,7 +19,7 @@ fn Page.js_of(p: Page, e: u64) -> str {
         .Int | .Num => p.c.tree.text(x.at),
         .Lit => js_text(p.c.literal(e)),
         .Name if p.c.place[e] == ".None" => "null",
-        .Name => if p.c.tree.text(x.at).starts_with("$") { "${js_name(p.c.tree.text(x.at)[1..x.at.b - x.at.a].clone())}$$ours" } else if p.c.meant.any({ m => m.0 == e }) { "${js_name(p.c.tree.text(x.at))}$$one" } else { js_name(p.c.tree.text(x.at)) },
+        .Name => if p.c.meant.any({ m => m.0 == e }) { "${js_name(p.c.tree.text(x.at))}$$one" } else { js_name(p.c.tree.text(x.at)) },
         .Field { .. } if p.c.spread(e).is_some() => p.js_each(e),
         .Field { of, name } => "${p.js(of)}.${p.c.tree.text(name)}",
         .Reach { of, name } => "${p.js(of)}?.${p.c.tree.text(name)}",
@@ -104,14 +104,7 @@ fn Page.js_each(p: Page, e: u64) -> str {
     if p.c.tree.exps[e].ex is .Each { of, value, .. } { return "${p.js_each(of)}${p.js_out(of, value)}" }
     let .Where { of, holds } = p.c.tree.exps[e].ex else { return p.js(e) }
     let rows = p.c.rows_of(of)
-    let .List(item) = p.c.tys[p.c.ty[rows]] else { return p.js(of) }
-    let .Record(r) = p.c.tys[item] else { return p.js(of) }
-    let names = [if js_name(f.name) == f.name { f.name.clone() } else { "${f.name}: ${js_name(f.name)}" } for f in p.c.records[r].fields]
-    let out = "${p.js_each(rows)}.filter(({ ${std.text.join(names, ", ")} }) => ${p.js_when(holds)})"
-    // What stands around has a name of its own in there, as each may have one like it.
-    let ours: Vec<str> = []
-    p.ours(holds, mut ours)
-    if !ours.is_empty() { out = "((${std.text.join(["${js_name(x)}$$ours" for x in ours], ", ")}) => $out)(${std.text.join([js_name(x) for x in ours], ", ")})" }
+    let out = "${p.js_each(rows)}.filter((it) => ${p.js_when(holds)})"
     // What is asked of each comes after, since by then its row is no longer there.
     if p.c.tree.exps[of].ex is .Each { value, .. } { return "$out${p.js_out(rows, value)}" }
     let more = ""
@@ -121,24 +114,6 @@ fn Page.js_each(p: Page, e: u64) -> str {
         at = x.0
     }
     "$out$more"
-}
-
-/// The names said with a `$` in a `where`, but for those in the `where` of another list in it, which has its own.
-fn Page.ours(p: Page, e: u64, mut out: Vec<str>) {
-    if p.c.tree.exps[e].ex is .Name {
-        let said = p.c.tree.text(p.c.tree.exps[e].at)
-        if said.starts_with("$") && !out.contains(said[1..said.len()]) { out.push(said[1..said.len()].clone()) }
-        return
-    }
-    let inside: Vec<u64> = match p.c.tree.exps[e].ex {
-        .Not(of) | .Minus(of) | .Do(of) | .Field { of, .. } | .Reach { of, .. } | .Named { of, .. } | .Where { of, .. } => [of],
-        .Each { value, .. } => [value],
-        .Two { a, b, .. } => [a, b],
-        .Pick { when, yes, no } => [when, yes, no],
-        .Say { first, count } | .Call { first, count } | .List { first, count } => [p.c.tree.ids[first + i] for i in 0..count],
-        _ => [],
-    }
-    for x in inside { p.ours(x, mut out) }
 }
 
 /// `value`, worked out for each row of a list.
@@ -158,7 +133,7 @@ fn Page.js_fn(p: Page, name: str) -> str { if p.hides(name) { "${name}$$fn" } el
 /// Whether something in this file is called what a function is.
 fn Page.hides(p: Page, name: str) -> bool {
     if p.c.funcs.any({ f => f.params.any({ x => x.name == name }) }) || p.c.pieces.any({ c => c.params.any({ x => x.name == name }) }) { return true }
-    if p.c.tree.exps.any({ x => x.ex is .Where { .. } }) && p.c.records.any({ r => r.fields.any({ x => x.name == name }) }) { return true }
+    if name == "it" && p.c.tree.exps.any({ x => x.ex is .Where { .. } }) { return true }
     p.c.tree.nodes.any({ n => bs.code.listed(" each ", p.c.tree.text(n.word)) && [0u64, 1].any({ i => p.c.tree.slots[n.first + i] is .Name(s) && p.c.tree.text(s) == name }) })
 }
 

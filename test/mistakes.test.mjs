@@ -265,13 +265,12 @@ api "/api" cors auth else "is missing" {
     ),
     ['6: `posts` takes 2, and this gives 3', '7: this has no `nme`; did you mean name?'],
   );
-  assert.deepEqual(said(dir, 'a.route.bs', route([right, 'put "/b" (name: text?) { check nobody: name else "no"  reply true }'])), [
+  assert.deepEqual(said(dir, 'a.route.bs', route([right, 'put "/b" (name: text?) { check nobody: name else "no" }'])), [
     '7: what is asked has no `nobody`',
   ]);
-  assert.deepEqual(
-    said(dir, 'a.route.bs', route([right, 'put "/b" (name: text?) { check name: name else "no" status 200  reply true }'])),
-    ['7: what is not right has a status from 400 to 499, written out: `status 409`'],
-  );
+  assert.deepEqual(said(dir, 'a.route.bs', route([right, 'put "/b" (name: text?) { check name: name else "no" status 200 }'])), [
+    '7: what is not right has a status from 400 to 499, written out: `status 409`',
+  ]);
   assert.deepEqual(
     said(
       dir,

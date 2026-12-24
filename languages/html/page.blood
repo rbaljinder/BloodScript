@@ -104,7 +104,6 @@ pub enum AttrRule {
 }
 
 const FLAGS: str = " inert allowFullScreen async autoPlay controls credentialless default defer disabled disablePictureInPicture disableRemotePlayback formNoValidate hidden loop noModule noValidate open playsInline readOnly required reversed scoped seamless itemScope "
-const CAMEL: str = " accentHeight acceptCharset accessKey allowFullScreen autoCapitalize autoComplete autoCorrect autoFocus autoPlay autoSave cellPadding cellSpacing charSet className clipPath clipRule colSpan colorInterpolation contentEditable contextMenu controlsList crossOrigin dateTime disablePictureInPicture disableRemotePlayback dominantBaseline encType enterKeyHint fetchPriority fillOpacity fillRule floodColor floodOpacity fontFamily fontSize fontStyle fontWeight formAction formEncType formMethod formNoValidate formTarget frameBorder hrefLang htmlFor httpEquiv imageRendering inputMode itemID itemProp itemRef itemScope itemType keyParams keyType letterSpacing markerEnd markerMid markerStart marginHeight marginWidth maxLength mediaGroup minLength noModule noValidate paintOrder playsInline pointerEvents popoverTarget popoverTargetAction preserveAspectRatio radioGroup readOnly referrerPolicy rowSpan shapeRendering spellCheck srcDoc srcLang srcSet stopColor stopOpacity strokeDasharray strokeDashoffset strokeLinecap strokeLinejoin strokeMiterlimit strokeOpacity strokeWidth tabIndex textAnchor textDecoration textRendering transformOrigin useMap vectorEffect viewBox wordSpacing writingMode xlinkHref "
 
 /// SVG names React writes with a dash where the script has a capital.
 const DASHED: str = " accentHeight acceptCharset alignmentBaseline baselineShift clipPath clipRule colorInterpolation colorInterpolationFilters colorRendering dominantBaseline fillOpacity fillRule floodColor floodOpacity fontFamily fontSize fontSizeAdjust fontStretch fontStyle fontVariant fontWeight glyphOrientationHorizontal glyphOrientationVertical httpEquiv imageRendering letterSpacing lightingColor markerEnd markerMid markerStart maskType paintOrder pointerEvents shapeRendering stopColor stopOpacity strokeDasharray strokeDashoffset strokeLinecap strokeLinejoin strokeMiterlimit strokeOpacity strokeWidth textAnchor textDecoration textRendering transformOrigin unicodeBidi vectorEffect wordSpacing writingMode "
@@ -132,8 +131,20 @@ fn dashed(s: str) -> str {
     out.to_str() ?? ""
 }
 
-/// The name React knows an attribute by: a page writes HTML's `class` and `for`.
-pub fn react_attr(name: str) -> str { if name == "class" { "className" } else if name == "for" { "htmlFor" } else { name.clone() } }
+/// The name React knows an attribute by: a page writes HTML's, `class` and `colspan`.
+pub fn react_attr(name: str) -> str {
+    let .Ok(at) = try REACT.find(" $name=") else { return name.clone() }
+    let from = at + name.len() + 2
+    REACT[from..REACT.find_from(" ", from) ?? REACT.len()].clone()
+}
+
+/// The name HTML, or SVG, has for what React calls `name`.
+fn html_attr(name: str) -> str {
+    let .Ok(at) = try REACT.find("=$name ") else { return name.clone() }
+    let from = at
+    while REACT.byte(from - 1) != ' ' { from -= 1 }
+    REACT[from..at].clone()
+}
 
 pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
     let n = react_attr(written)
@@ -154,9 +165,8 @@ pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
         if n.byte(2) >= 'A' && n.byte(2) <= 'Z' { return .Handler }
         fail Refused { say: "a handler is written with a capital, such as `onClick`" }
     }
-    for known in CAMEL.trim().split(" ") {
-        if known != n && lower(known) == lower(n) { fail Refused { say: "write this attribute `$known`, as React does" } }
-    }
+    if html_attr(written) != written { fail Refused { say: "write this attribute `${html_attr(written)}`, as HTML does" } }
+    if written != lower(written) && react_attr(lower(written)) != lower(written) { fail Refused { say: "write this attribute `${lower(written)}`, as HTML does" } }
     if n.starts_with("xlink") && n != "xlinkHref" || n.starts_with("xml") { fail Refused { say: "`$n` is not an attribute a page writes" } }
     if unknown(tag, written, n) is .Some(say) { fail Refused { say } }
     if n == "className" { return .Text("class") }

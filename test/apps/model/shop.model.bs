@@ -114,7 +114,7 @@ query bests() -> [Best] {
 type Slow { name: text  most: int? }
 query slow(least: int) -> [Slow] { from Customer  let most = max(orders.total)  where !most || most < $least  sort id }
 query small(least: int) -> [Slow] { from Customer  let most = max(orders.total)  where most < $least  sort id }
-fn top(all: [Order]) -> int = max(all.total where paid) ?? 0
+fn top(all: [Order]) -> int = max(all.total where it.paid) ?? 0
 
 // A column and what is passed in may go by one name, where only one reading says something.
 query mine(customer: int?, total: int) -> [Order] {

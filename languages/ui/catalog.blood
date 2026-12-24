@@ -213,6 +213,7 @@ fn Ui.of_kind(mut u: Ui, r: Room, e: u64, scope: Vec<bs.code.Local>) -> str fail
     if kind == "fn" {
         let name = u.c.tree.text(u.c.tree.exps[e].at)
         if u.c.tree.exps[e].ex is .Name && u.c.func(name) is .Some(f) && u.c.funcs[f].params.len() == 1 && u.c.funcs[f].params[0].ty == bs.code.NUM && u.c.is_text(u.c.funcs[f].result) { return may_be(r.kind, if u.c.funcs[f].path.is_empty() { bs.code.blood_name(name) } else { u.c.funcs[f].path.clone() }) }
+        if u.c.tree.exps[e].ex is .Name && u.c.func(name).is_none() { fail u.c.no_function(at, name) }
         fail bs.code.wrong(at, "`${r.name()}` is a function of yours that says a number: `fn pounds(n: number) -> text = \"£{n}\"`, and `${r.name()}=pounds`")
     }
     if kind == "str" { return may_be(r.kind, u.owned(e, scope)?) }

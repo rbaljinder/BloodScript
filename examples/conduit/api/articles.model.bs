@@ -135,7 +135,7 @@ query trending(since: time, now: time) -> [Line] {
 // Others with a tag of this one.
 query alike(article: int, tags: [text]) -> [Line] {
   from published()
-  where id != $article && count(tags where contains($tags, name)) > 0
+  where id != $article && count(tags where name in $tags) > 0
   limit 5
 }
 // What whom I follow wrote.

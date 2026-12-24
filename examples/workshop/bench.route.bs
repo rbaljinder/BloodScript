@@ -30,7 +30,7 @@ post "/jobs/{id: int}/quote" (labour: int) auth require job = card(id) {
 }
 
 post "/jobs/{id: int}/answer" (says: "agreed" | "declined") auth {
-  do answered(id, says)
+  check says: do answered(id, says) else "This is answered already."
   redirect "/jobs/{id}"
 }
 

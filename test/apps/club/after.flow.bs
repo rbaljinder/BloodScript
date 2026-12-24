@@ -32,9 +32,10 @@ flow tomorrow every day at 9:00
 flow overdue every day at 3:00
   -> do close(today())
   -> each g in late(today() - config.days_late * 1d) {
-    do not_come(g.id)
-    each p in [g.white.who, g.black.who] {
-      to queue "letters" with Letter { to = p.email  say = "{g.white.who.name} - {g.black.who.name} was not played in time, and is set to not come." }
+    if do not_come(g.id) {
+      each p in [g.white.who, g.black.who] {
+        to queue "letters" with Letter { to = p.email  say = "{g.white.who.name} - {g.black.who.name} was not played in time, and is set to not come." }
+      }
     }
   }
 

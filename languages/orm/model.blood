@@ -732,8 +732,8 @@ fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             }
             // Put this way because the two databases have no common name for it.
             if name == "contains" && p.c.tys[p.c.ty[a]] is .List(of) {
-                if p.touches(a) { fail bs.code.wrong(x.at.a, "in a query, `contains` looks in a list that is passed in; of rows that point here it is `count(rows where …) > 0`") }
-                if of != bs.code.INT && of != bs.code.DAY && !p.c.is_text(of) { fail bs.code.wrong(x.at.a, "in a query, `contains` looks for a text, an int or a day, and these are ${p.c.ty_name(of)}") }
+                if p.touches(a) { fail bs.code.wrong(p.c.tree.exps[a].at.a, "in a query, `in` looks in a list that is passed in; of rows that point here it is `count(rows where …) > 0`") }
+                if of != bs.code.INT && of != bs.code.DAY && !p.c.is_text(of) { fail bs.code.wrong(p.c.tree.exps[a].at.a, "in a query, `in` looks for a text, an int or a day, and these are ${p.c.ty_name(of)}") }
                 // Neither database takes a list, so it is handed over as one text, each between two marks no text has.
                 let list = "sql.text(bs.data.between(${if of == bs.code.INT { "[\"$${n_}\" for n_ in ${p.c.value(a, .Lent)}]" } else if of == bs.code.DAY { "[bs.time.iso(d_) for d_ in ${p.c.value(a, .Lent)}]" } else { p.c.value(a, .Lent) }}))"
                 q.args.push(list.clone())
@@ -1759,6 +1759,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             let says = if p.c.quiet(e) { bs.code.TEXT } else { p.c.ty[e] }
             let went = if says == bs.code.BOOL { "did${n}_" } else if p.c.is_maybe(says) { "did${n}_.is_some()" } else { "true" }
             out.push("${pad}let ${if went == "true" { "_" } else { "did${n}_" }} = ${p.c.value(e, .Kept)}\n")
+            if !p.stopping(n) { p.c.heeded(e, "`DO else stop`, or `if DO { … }`")? }
             if p.stopping(n) {
                 if stop.is_empty() { fail p.untold(at) }
                 if went == "true" { fail bs.code.wrong(at, "`${p.c.tree.text(p.c.tree.exps[e].at)}` ${if says == bs.code.INT { "always adds its row" } else { "does not say whether it changed anything, as `-> bool` would" }}: `else stop` has nothing to stop for") }
@@ -1911,6 +1912,12 @@ fn spoken(src: str, calls: bool = false) -> Vec<str> {
     out
 }
 
+/// Whether a change asks how many there are, or which: whatever it goes by is to hold still until it is done.
+fn Model.weighs(p: Model, n: u64) -> bool {
+    let words = p.words(n)
+    p.c.funcs.any({ f => f.effect is .Reaches && !(p.c.tys[f.result] is .Maybe(of) && p.c.tys[of] is .Record(_)) && words.any({ w => w == "${f.name}(" }) })
+}
+
 /// What those it calls ask of the machine: `(the time, a code)`. It does so itself then, and has to say it.
 fn Model.brings(p: Model, words: Vec<str>) -> (bool, bool) {
     let out = (false, false)
@@ -2040,7 +2047,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let last = if !gives { "" } else if result_ == bs.code.INT { "    done_\n" } else if result_ != bs.code.BOOL { "    Option<i64>.Some(done_)\n" } else if !p.counting { "    true\n" } else { "    count_ > 0\n" }
         let brings = p.brings(p.words(n))
         body.push("$head($params)$result${db(acts, brings)} {\n    sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${p.c.funcs[f].name}_in_(${std.text.join(names, ", ")})? } })?\n}\n")
-        body.push("\npriv fn ${p.c.funcs[f].name}_in_($params)$result${db(acts, brings)} {\n    let done_: i64 = 0\n    let count_: i64 = 0\n${if undoes { "    let _ = bs.data.run(\"SAVEPOINT stop_\", [])?\n" } else { "" }}$acts${if undoes { "    let _ = bs.data.run(\"RELEASE SAVEPOINT stop_\", [])?\n" } else { "" }}$last}\n")
+        body.push("\npriv fn ${p.c.funcs[f].name}_in_($params)$result${db(acts, brings)} {\n    let done_: i64 = 0\n    let count_: i64 = 0\n${if p.weighs(n) { "    bs.data.turn()?\n" } else { "" }}${if undoes { "    let _ = bs.data.run(\"SAVEPOINT stop_\", [])?\n" } else { "" }}$acts${if undoes { "    let _ = bs.data.run(\"RELEASE SAVEPOINT stop_\", [])?\n" } else { "" }}$last}\n")
     }
     // Last, as a name that is misspelled leaves one over as well, and that is then what is wrong.
     for n in p.c.tree.top {

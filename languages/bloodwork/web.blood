@@ -28,7 +28,7 @@ fn route_made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.c
 
 /// A file of routes being read, and who is signed in there. Of a route, `more` has the names in its path.
 /// `early` are those that say who may of whoever asks alone, which is asked before anything is read. `parted` are the checks that go by what one before them found, and so are asked once that has held.
-struct Routes { f: bs.integration.Flows, who: Option<Who> = .None, parted: Vec<u64> = [], early: Vec<u64> = [] }
+struct Routes { f: bs.integration.Flows, who: Option<Who> = .None, parted: Vec<u64> = [], silent: Vec<u64> = [], early: Vec<u64> = [] }
 
 /// What a file of routes gives another beside its routes: its session, as a piece.
 const SESSION: str = "session"
@@ -107,6 +107,8 @@ const WORDS: str = """
     step answer = page:name props:attrs [titled title:expr] [status code:expr]
     step reply = value:expr [status code:expr]
     step not_found =
+    // A call that has said nothing, and is done: 204.
+    step nothing =
     step redirect = at:expr
     """
 
@@ -208,7 +210,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         if p.limits(r).is_empty() && p.guessed(r) is .Some(e) {
             fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`matches` tells whether a password is right, so say first how often one may try: `limit 10 per 15m by email`")
         }
-        if !sure { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "this may end without an answer: a page shows one, `-> Orders orders=orders()`, or ends with `redirect` or `not_found`, and a call of an `api` ends with `reply total` or `created id`") }
+        if !sure { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "this may end without an answer: a page shows one, `-> Orders orders=orders()`, or ends with `redirect` or `not_found`, and a call of an `api` that replies in one case does so in each, `reply total` or `created id`") }
     }
 }
 
@@ -576,6 +578,14 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
             for e in checks { scope = p.f.c.known(e, scope) }
             checks.clear()
         }
+        if word == "nothing" {
+            // One that answers somewhere has to everywhere, or whoever asked is left to guess which it was.
+            if !answered && route.by != "get" && !p.replies(route.node) {
+                p.silent.push(n)
+                answered = true
+            }
+            continue
+        }
         if answered && !bs.code.listed(APART, word) { fail bs.code.wrong(at, "nothing is done after the answer") }
         if bs.code.listed(APART, word) {
             if within != .Route { fail bs.code.wrong(at, "`$word` stands in the route itself") }
@@ -794,6 +804,13 @@ fn Routes.shown_again(p: Routes, name: str, at: u64, given: bs.Value, scope: Vec
     }
 }
 
+/// Whether a route replies anywhere in it.
+fn Routes.replies(p: Routes, route: u64) -> bool {
+    let (a, b) = (p.f.c.tree.nodes[route].word.a, p.f.c.tree.nodes[route].end)
+    for n in 0..p.f.c.tree.nodes.len() { if p.f.c.tree.nodes[n].word.a > a && p.f.c.tree.nodes[n].end <= b && p.f.c.word(n) == "reply" { return true } }
+    false
+}
+
 /// What is called, after `do` or without it, when that answers with nothing.
 fn Routes.quiet(p: Routes, e: u64) -> Option<u64> {
     let of = if p.f.c.tree.exps[e].ex is .Do(x) { x } else { e }
@@ -823,6 +840,8 @@ fn Routes.answers(mut p: Routes, n: u64, scope: Vec<bs.code.Local>) fails { bs.P
             if p.f.c.slot(n, 1) is .Exp(c) { fail bs.code.wrong(p.f.c.tree.exps[c].at.a, "this answers with nothing, which is always 204") }
             if of == e { p.f.c.check(e, scope)? } else { p.f.c.done(of, scope)? }
         } else { p.f.c.check(e, scope)? }
+        if p.f.c.tree.exps[e].ex is .Yes && !(p.f.c.slot(n, 1) is .Exp(_)) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`reply true` says that it is done, which a call that replies nothing says by itself") }
+        if p.f.c.settles(e) && p.f.c.slot(n, 1) is .Exp(c) { fail bs.code.wrong(p.f.c.tree.exps[c].at.a, "this answers that it is done, which is always 204, or 404 when it was not") }
         p.f.sendable(e)?
         return
     }
@@ -891,6 +910,7 @@ fn Routes.write_steps(p: Routes, mut w: Steps, first: u64, count: u64, pad: str)
                     w.out.push(o.after)
                 }
             }
+            "nothing" => if p.silent.contains(n) { w.out.push("$pad${w.back("bs.web.nothing()")}\n") }
             "not_found" => w.out.push("$pad${w.back("bs.web.missing(ask_, \"\")")}\n"),
             "redirect" => w.out.push("$pad${w.back("bs.web.go(${p.f.c.value(p.f.c.exp_slot(n, 0), .Lent)})")}\n"),
             "reply" => {
@@ -898,6 +918,9 @@ fn Routes.write_steps(p: Routes, mut w: Steps, first: u64, count: u64, pad: str)
                 let e = p.f.c.exp_slot(n, 0)
                 if p.quiet(e) is .Some(of) {
                     w.out.push("${pad}let _ = ${p.f.c.value(of, .Lent)}\n$pad${w.back("bs.web.nothing()")}\n")
+                } else if p.f.c.settles(e) {
+                    // What was not done is told as what is not there is, so that nobody takes it for done.
+                    w.out.push("${pad}if !(${p.f.c.value(e, .Kept)}) { ${w.back("bs.web.missing(ask_, \"\")")} }\n$pad${w.back("bs.web.nothing()")}\n")
                 } else if p.f.c.is_maybe(p.f.c.ty[e]) {
                     // What is asked for and is not there is not found.
                     w.out.push("${pad}let .Some(found_) = ${p.f.c.value(e, .Kept)} else { ${w.back("bs.web.missing(ask_, \"\")")} }\n$pad${w.back("bs.web.reply($code, std.json.encode(found_))")}\n")

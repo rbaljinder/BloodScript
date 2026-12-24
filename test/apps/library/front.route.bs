@@ -19,7 +19,7 @@ api "/api" {
   get "/loans" (since: time?, on: date?) -> lent(since, on)
   get "/loans/{id: int}" -> card(id)
   post "/loans/{id: int}/renew" (most: date) -> do renew(id, most)
-  post "/loans/{id: int}/back" (at: time?) { do give_back(id, at)  reply card(id) }
+  post "/loans/{id: int}/back" (at: time?) { require do give_back(id, at)  reply card(id) }
   get "/late/{at: date}" -> late(at)
   get "/recent" -> recent()
   get "/short" (most: int) -> short(most)

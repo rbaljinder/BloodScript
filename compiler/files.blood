@@ -444,7 +444,7 @@ fn Files.mistakes(mut f: Files, all: Vec<Dsl>, one: Source, first: Problem, lost
     let said: Vec<Problem> = []
     let imports: Vec<str> = []
     // With a file that is not there, what no file has may well be in that one.
-    let astray = hunt.all().any({ p => p.say.starts_with("there is no ") && p.say.contains(".bs") && !p.say.starts_with("there is no `") })
+    let astray = hunt.all().any({ p => p.say.starts_with("import a file ") || p.say.starts_with("there is no ") && p.say.contains(".bs") && !p.say.starts_with("there is no `") })
     for p in hunt.all() {
         if astray && p.say.contains(" here or in a file this one imports") { continue }
         let m = f.missed(one, p)

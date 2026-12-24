@@ -28,13 +28,13 @@ type Whole { name: text  orders: [Sent] }
 query wholes() -> [Whole] { from Cafe  sort name }
 fn added(c: Whole, since: time, least: int) -> Spent = Spent {
   name = c.name
-  spent = sum(c.orders.total where sent && sent >= $since)
-  waiting = count(c.orders where !sent || state != "sent")
+  spent = sum(c.orders.total where it.sent && it.sent >= since)
+  waiting = count(c.orders where !it.sent || it.state != "sent")
   lines = count(c.orders.lines)
-  goods = sum(c.orders.lines.count where count >= $least)
+  goods = sum(c.orders.lines.count where it.count >= least)
   worth = sum(c.orders.lines.goods.price)
-  many = count(c.orders.lines where goods.name == "tea" || order.state == "sent")
-  cheap = sum(c.orders.lines.goods.price where goods.price < $least && order.total > 0)
+  many = count(c.orders.lines where it.goods.name == "tea" || it.order.state == "sent")
+  cheap = sum(c.orders.lines.goods.price where it.goods.price < least && it.order.total > 0)
 }
 
 type When { hour: int  minute: int  opens: time  shuts: time  early: time  next: date  back: date  years: int  months: int  low: int  high: int }

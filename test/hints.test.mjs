@@ -184,12 +184,12 @@ const CASES = [
   ],
   [
     'model',
-    'table A { s: "new" | "old" }\nquery q() -> [A] { from A  where contains(["nwe"], s) }',
-    '2:45',
+    'table A { s: "new" | "old" }\nquery q() -> [A] { from A  where s in ["nwe"] }',
+    '2:41',
     '"nwe" is none of "new" | "old"; did you mean new?',
   ],
-  ['rules', 'fn a(s: "new" | "old") -> bool = contains(["old", "gone"], s)', '1:52', '"gone" is none of "new" | "old"'],
-  ['page', 'view A(s: "new" | "old") { if contains(["gone"], s) { p { "x" } } }', '1:42', '"gone" is none of "new" | "old"'],
+  ['rules', 'fn a(s: "new" | "old") -> bool = s in ["old", "gone"]', '1:48', '"gone" is none of "new" | "old"'],
+  ['page', 'view A(s: "new" | "old") { if s in ["gone"] { p { "x" } } }', '1:38', '"gone" is none of "new" | "old"'],
   [
     'rules',
     'rules r(n: int, m: int) -> int {\n  when n > m -> 1\n  when m < n -> 2\n  else -> 3\n}',
@@ -218,7 +218,7 @@ const CASES = [
     'flow',
     'flow f every day at 7:30 -> tell(3)',
     '1:29',
-    'what is called for what it does is called with `do`: `do tell(…)`, and what one answers that does nothing has a name, `let x = tell(…)`, or is held to in a test',
+    'what is called for what it does is called with `do`: `do tell(…)`, and what one answers that does nothing is asked for where it is used, or given a name, `let x = tell(…)`',
   ],
   [
     'flow',
@@ -239,7 +239,7 @@ const CASES = [
     'rules',
     'fn r(s: text) -> bool = includes(s, "x")',
     '1:25',
-    'there is no function `includes`: write `contains(whole, part)`, for what is in a text or in a list',
+    'there is no function `includes`: write `contains(whole, part)` of a text, and `one in list` of a list',
   ],
   [
     'rules',
@@ -322,6 +322,32 @@ const CASES = [
   ],
   // Flows and routes.
   ['flow', 'flow a from queue "x" as n: int -> filter n > 1 -> log "x"', '1:36', /^there is no `filter` here: write `require total > 0`/],
+  // What may not be done is asked whether it was.
+  [
+    'model',
+    'table P { n: int }\nchange pay(id: int) -> bool { update P { n = 1 } where id == $id }\nchange two(id: int) -> bool { do pay(id)  add P { n = 2 } }',
+    '3:34',
+    /^`pay` may not be done, and nothing here asks whether it was: `do pay/,
+  ],
+  [
+    'rules',
+    'fn a(n: int, all: [int]) -> bool = contains(all, n)',
+    '1:36',
+    'whether something is in a list is `one in list`: `contains` is of a text',
+  ],
+  ['rules', 'fn a(n: int?) -> bool = n', '1:25', 'expected bool here, and this is int?: whether it is there is `n != none`'],
+  [
+    'flow',
+    'flow a from queue "x" as n: int -> let m = n + 1 -> log "{m}" catch why -> log "{why} {m}"',
+    '1:88',
+    /^`m` is of a step that may be what failed: a `catch` knows what the flow began with/,
+  ],
+  [
+    'ui',
+    'state { a: text = "" }\napp "A" { form { text_field "A" a  button "B" { a = "" }  button "C" { a = "c" } } }',
+    '2:11',
+    /^say what Enter does in here/,
+  ],
   ['flow', 'flow a from queue "x" as n: int -> queue "b"', '1:36', no('queue', 'what goes somewhere goes `to` it: `to queue "stock"`')],
   ['route', 'post "/a" { go "/" }', '1:13', no('go', 'write `redirect "/orders"`')],
   ['route', 'post "/a" (n: int) { validate n > 1  redirect "/" }', '1:22', /^there is no `validate` here: write `check name: /],
@@ -456,9 +482,9 @@ const CASES = [
   ],
   [
     'rules',
-    'type V { on: int }\nfn d(vs: [V]) -> int = count(vs where on == on)',
-    '2:45',
-    'this holds `on` to itself, which always is the same',
+    'type V { on: int }\nfn d(vs: [V]) -> int = count(vs where it.on == it.on)',
+    '2:48',
+    'this holds `it.on` to itself, which always is the same',
   ],
   [
     'flow',

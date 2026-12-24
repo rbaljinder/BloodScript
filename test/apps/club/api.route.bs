@@ -18,27 +18,23 @@ api "/api" allow runs {
     check who: it.state == "open" else "{it.name} is {it.state}."
     check pool: may_play(p.rating, pool)
     check who: do enter(id, who, pool) else "{p.name} is in it already."
-    reply true
   }
   post "/seasons/{id: int}/start" {
     require it = season(id)
     check id: count(entrants(id)) > 1 else "It takes two to play."
     check id: do start(id) else "{it.name} is {it.state} already."
     to topic "started" with id
-    reply true
   }
   get  "/seasons/{id: int}/games" (pool: Pool?) -> games(id, pool)
   post "/games/{id: int}/result" (result: Result, moves: int?) {
     require match(id)
     check result: do finish(id, result, moves) else "That game has a result already."
     to topic "result" with id
-    reply true
   }
   post "/games/{id: int}/day" (on: date) {
     require match(id)
     check on: on >= today() else "That day is over."
     check on: do move(id, on) else "That game was played."
-    reply true
   }
   get  "/people" (like: text?) -> people(like ?? "")
 }

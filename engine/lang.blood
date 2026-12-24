@@ -22,7 +22,7 @@ pub enum TokKind { End, Word, Int, Num, Text, Long, Mark }
 pub struct Tok { kind: TokKind, at: Span }
 
 @derive(Copy, Eq)
-pub enum Op { Add, Sub, Mul, Div, Rem, Eq, Ne, Lt, Le, Gt, Ge, And, Or, Else }
+pub enum Op { Add, Sub, Mul, Div, Rem, Eq, Ne, Lt, Le, Gt, Ge, In, And, Or, Else }
 
 /// An expression. Children are indices into `Tree.exps`, so the tree is flat and every part is a copy.
 @derive(Copy)
@@ -469,7 +469,9 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
             let next = said[i + 1].clone()
             // An optional run is taken by looking at one token, so it opens with a word, a ( or a block.
             let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params" || said[i + 3] == "text" || said[i + 3] == "expr" || said[i + 3] == "->" || said[i + 3] == "name" && toks[i + 4].kind == .Text)
-            if toks[i + 1].kind == .Word && said[i + 2] == ":" && !block || next == "[" {
+            // A name alone is told by the arrow after it, `[why:name] lost:->{step}`.
+            let arrowed = i + 7 < n && said[i + 3] == "name" && said[i + 4] == "]" && said[i + 6] == ":" && said[i + 7] == "->"
+            if toks[i + 1].kind == .Word && said[i + 2] == ":" && !block && !arrowed || next == "[" {
                 fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark, a text, an expr, params, a {block}, or a name and a mark" }
             }
             open.push(rule.parts.len())
@@ -662,11 +664,11 @@ priv fn Parser.off(p: Parser, lang: Language, say: str) -> Problem {
         let word = p.tree.text(last.at)
         if last.kind == .Word && (word == "not" || word == "NOT" || word == "return" || word == "await") { return Problem { at: last.at.a, say: "there is no `$word` here: ${lang.elsewhere(word)}" } }
         if p.is("(") && last.kind == .Word && p.pos > 1 && p.tree.text(p.toks[p.pos - 2].at) == "." {
-            if " has includes any some ".contains(" $word ") { return Problem { at: last.at.a, say: "a function stands before what it is given: whether something is in a text or a list is `contains(whole, part)`" } }
+            if " has includes any some ".contains(" $word ") { return Problem { at: last.at.a, say: "a function stands before what it is given: whether a text has another in it is `contains(text, part)`, and whether something is in a list `one in list`" } }
             if " copy with apply ".contains(" $word ") { return Problem { at: last.at.a, say: "the same with something changed is `it.apply { n = 1 }`" } }
             return Problem { at: last.at.a, say: "a function stands before what it is given: `$word(…)`" }
         }
-        if t.kind == .Word && p.said() == "in" && !(p.toks[p.pos + 1].kind is .Long | .Int) { return Problem { at, say: if p.toks[p.pos + 1].kind == .Text && p.toks[p.pos - 1].kind == .Int { "nothing here goes by the clock of a place: days and times are in UTC" } else { "whether something is in a list is `contains(list, it)`" } } }
+        if t.kind == .Word && p.said() == "in" && !(p.toks[p.pos + 1].kind is .Long | .Int) { return Problem { at, say: if p.toks[p.pos + 1].kind == .Text && p.toks[p.pos - 1].kind == .Int { "nothing here goes by the clock of a place: days and times are in UTC" } else { "whether a text has another in it is `contains(text, part)`, and whether something is in a list `one in [a, b]`" } } }
     }
     if p.is("[") && p.pos > 0 && p.toks[p.pos - 1].kind == .Word && p.touching(p.pos, "[") && p.tree.text(p.toks[p.pos + 1].at) == "]" { return Problem { at, say: "a list is written `[${p.tree.text(p.toks[p.pos - 1].at)}]`" } }
     if t.kind == .Mark && !lang.elsewhere(p.said()).is_empty() { return Problem { at, say: lang.elsewhere(p.said()) } }
@@ -760,7 +762,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             if x.group == group && x.word != "_" { words.push(if x.word == "=" { "a text" } else { x.word.clone() }) }
         }
         if t.kind == .Word && p.tree.text(p.toks[p.pos + 1].at) == "(" && p.toks[p.pos + 1].at.a == t.at.b && lang.rule(group, "do").is_some() && lang.elsewhere(p.said()).is_empty() && !words.contains(p.said()) {
-            fail Problem { at: t.at.a, say: "what is called for what it does is called with `do`: `do ${p.said()}(…)`, and what one answers that does nothing has a name, `let x = ${p.said()}(…)`, or is held to in a test" }
+            fail Problem { at: t.at.a, say: "what is called for what it does is called with `do`: `do ${p.said()}(…)`, and what one answers that does nothing is asked for where it is used, or given a name, `let x = ${p.said()}(…)`" }
         }
         if p.is(",") { fail Problem { at: t.at.a, say: "what stands in { } is told apart by itself: there is no `,` between, and one or the other of two is `a || b`" } }
         if p.is("}") { fail Problem { at: t.at.a, say: "there is one `}` too many: nothing is open here for it to close" } }
@@ -891,10 +893,14 @@ priv fn Parser.left_out(p: Parser, lang: Language, r: u64, slots: Vec<Value>, gr
     let rule = lang.rules[r]
     let i = rule.parts.len()
     while i > 0 {
-        // Back over one that may be left out. There are none inside another.
+        // Back over one that may be left out, with those inside it.
         if !(rule.parts[i - 1] is .Close) { return .None }
         let at = i - 1
-        while at > 0 && !(rule.parts[at] is .Open(_)) { at -= 1 }
+        let deep: u64 = 1
+        while at > 0 && deep > 0 {
+            at -= 1
+            if rule.parts[at] is .Close { deep += 1 } else if rule.parts[at] is .Open(_) { deep -= 1 }
+        }
         let taken = false
         for k in at..i { if rule.parts[k] is .Slot(s) && !(slots[s] is .Missing) { taken = true } }
         let own = rule.parts[at + 1] is .Literal(_) || rule.parts[at + 1] is .Slot(s) && rule.slots[s].kind is .Flag
@@ -948,9 +954,10 @@ priv fn Parser.starts(p: Parser, lang: Language, rule: Rule, i: u64) -> bool {
             .Exp => p.beside() && !p.is("{") && !p.speaks(lang, rule.group) && !(p.peek().kind == .Word && p.tree.text(p.toks[p.pos + 1].at) == "="),
             .Text => p.peek().kind == .Text,
             // A name alone could be the start of anything, so it is taken with the mark after it: `[it:name "="]`.
-            .Name => p.peek().kind == .Word && i + 1 < rule.parts.len() && rule.parts[i + 1] is .Literal(w) && {
+            .Name => p.peek().kind == .Word && i + 1 < rule.parts.len() && {
                 let t = p.toks[std.num.min(p.pos + 1, p.toks.len() - 1)]
-                t.kind == .Mark && p.tree.text(t.at) == w
+                let after = match rule.parts[i + 1] { .Literal(w) => w.clone(), .Close => "->", _ => "" }
+                t.kind == .Mark && p.tree.text(t.at) == after
             },
             _ => p.is("{") || rule.slots[s].chain && p.is("->"),
         },
@@ -1419,6 +1426,9 @@ priv fn Parser.add(mut p: Parser, ex: Ex, a: u64, b: u64) -> u64 {
 
 /// The operator here and how tightly it holds, loosest first.
 priv fn Parser.op(p: Parser) -> Option<(Op, u64)> {
+    // A text after it is a place's clock, `at 7:00 in "Europe/Vienna"`, which there is none of.
+    let here = p.pos + if p.is("!") && p.pos + 1 < p.toks.len() && p.tree.text(p.toks[p.pos + 1].at) == "in" { 1 } else { 0 }
+    if here + 1 < p.toks.len() && p.toks[here].kind == .Word && p.tree.text(p.toks[here].at) == "in" && !(p.toks[here + 1].kind is .Text | .Long | .Int) { return .Some((.In, 5)) }
     if p.peek().kind != .Mark { return .None }
     let s = p.said()
     if s == "??" { return .Some((.Else, 1)) }
@@ -1450,9 +1460,11 @@ priv fn Parser.expr_from(mut p: Parser, lang: Language, least: u64) -> u64 fails
     let a = p.tree.exps[left].at.a
     while p.op() is .Some(found) {
         if found.1 <= least || p.next_case() { break }
+        let not_ = p.take("!")
         p.pos += 1
         let right = p.expr_from(lang, found.1)?
         left = p.add(.Two { op: found.0, a: left, b: right }, a, p.tree.exps[right].at.b)
+        if not_ { left = p.add(.Not(left), a, p.tree.exps[right].at.b) }
     }
     // `1..n` is a list of what lies between. In a cell of a table it is asked of what stands above it.
     if least == 0 && !p.celling && p.is("..") {
@@ -1664,7 +1676,7 @@ pub fn Op.turned(op: Op) -> Op {
 pub fn Op.sign(op: Op) -> str {
     match op {
         .Add => "+", .Sub => "-", .Mul => "*", .Div => "/", .Rem => "%", .Eq => "==", .Ne => "!=",
-        .Lt => "<", .Le => "<=", .Gt => ">", .Ge => ">=", .And => "&&", .Or => "||", .Else => "??",
+        .Lt => "<", .Le => "<=", .Gt => ">", .Ge => ">=", .In => "in", .And => "&&", .Or => "||", .Else => "??",
     }
 }
 
