@@ -151,6 +151,17 @@ pub fn Told.flag(mut t: Told, name: str, start: Option<bool>, must: bool) -> Opt
     .None
 }
 
+/// As `2026-12-23`: how many days after 1970-01-01 that is.
+pub fn Told.day(mut t: Told, name: str, start: Option<i64>, must: bool) -> Option<i64> {
+    let .Some(x) = t.said(name) else {
+        if start.is_none() { t.lacks(name, must, "a day, as `2026-12-23`") }
+        return start
+    }
+    if x.len() == 10 && (try std.time.parse_date(x)) is .Ok(d) { return .Some(std.time.days_from_civil(d)) }
+    t.odd(name, x, "a day, as `2026-12-23`")
+    .None
+}
+
 /// Texts with commas between them.
 pub fn Told.list(mut t: Told, name: str, start: Option<Vec<str>>, must: bool) -> Option<Vec<str>> {
     let .Some(x) = t.said(name) else {

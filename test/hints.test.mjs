@@ -349,6 +349,11 @@ const CASES = [
   ['model', 'table P { c: int? }\nchange f(id: int, n: int) -> bool { update P { c = c - $n } where id == $id }', '2:52', 'expected a number here, and this is int?: say what stands in with `??`'],
   ['model', 'table P { c: int }\nchange f(c: int) -> bool { add P as it { c }  answer it }', '2:47', 'this change does not answer with an id: write `-> int` after what it is given, or `-> int?` when it may stop'],
   ['model', 'table P { c: int }\nchange f(c: int) -> int { add P as it { c }  answer it  add P { c } }', '2:46', '`answer` stands last in the change, and not in a block of it: it says which id the change answers with'],
+  ['rules', 'fn a(n: int) -> int = n }', '1:25', 'there is one `}` too many: nothing is open here for it to close'],
+  ['page', 'component A(at: text) { h1 { at.x } }', '1:30', 'there is no element `at.x`: a value is drawn with `= at.x`'],
+  // What is passed in under the name of a column, and used by nothing.
+  ['model', 'table C { km: int }\nchange drove(id: int, km: int) -> bool { update C { km = km + km } where id == $id }', '2:58', '`km` is a column of C and what is passed in as well: say `$km` for what is passed in, and `km` is the column'],
+  ['model', 'table C { km: int  name: text }\nquery q(km: int, name: text) -> [C] { from C  where km > 3 && name == $name }', '2:53', '`km` is a column of C and what is passed in as well: say `$km` for what is passed in, and `km` is the column'],
   ['rules', 'fn a() -> [int] = [1 2]', '1:22', 'a `,` stands between two of a list, `[a, b]`, or each has a line of its own'],
   ['rules', 'rules a(n: int) -> int { when n > 1 then 1\n  never under 3 }', '2:3', '`never` is for rules that are added up, `rules price(…) -> int sum { … }`: where the first that holds answers, a rule above the others says it'],
   ['rules', 'rules a(n: int) -> int sum { never under 3\n  always n }', '1:30', '`never` is held to what all the rules come to, so it stands after them'],

@@ -388,6 +388,8 @@ fn Ui.board(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
     // What came from a server is that server's: with nothing to send there, a card stays in the lane it has it in.
     let list = u.c.tree.text(u.c.tree.exps[u.c.exp_slot(n, 2)].at)
     let stays = moved.is_empty() && u.loads.any({ l => l.name == list })
+    // So it has no handle either, and a press on it can only mean to open it.
+    if stays && said_of(got, "spec.read_only").is_none() { got.push(("spec.read_only", "true")) }
     if card.is_empty() { fail bs.code.wrong(at, "say what is on a card: `card ${r.item}.title`") }
     if !open.is_empty() { got.push(("spec.pressable", "true")) }
     u.fns.push("\nfn lanes${n}_(s: State) -> Vec<rakt.BoardLane> { [${std.text.join([made_of("rakt.BoardLane", "it", x) for x in lanes], ", ")}] }\n")

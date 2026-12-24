@@ -40,9 +40,13 @@ const run = (program, args, cwd, env = {}, stdout = 'ignore') => {
   if (status !== 0) process.exit(status ?? 1);
 };
 
-// RaktUI's own packages stand beside the app, as Blood takes what is in the same workspace.
+// RaktUI's own packages stand beside the app, as Blood takes what is in the same workspace. They are taken anew each time:
+// whoever has a newer checkout is built with that one.
 mkdirSync(work, { recursive: true });
-for (const one of ['rakt', 'pkg', 'web/page']) if (!existsSync(join(work, one))) cpSync(join(rakt, one), join(work, one), { recursive: true });
+for (const one of ['rakt', 'pkg', 'web/page']) {
+  rmSync(join(work, one), { recursive: true, force: true });
+  cpSync(join(rakt, one), join(work, one), { recursive: true, preserveTimestamps: true });
+}
 /** What the page calls of the app. One that asks an API has a worker beside it, which does the asking. */
 function exported() {
   const page = readFileSync(join(ROOT, 'runtime/ui/page.blood.in'), 'utf8');

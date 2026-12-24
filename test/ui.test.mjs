@@ -124,6 +124,16 @@ test('what an API of ours takes and answers is said by its routes', () => {
   assert.match(app('read find from get "/bikes"', '', 'http://localhost/v2'), /under `\/v2`: it has \/v1\/bikes/);
   assert.match(app(`${find}  do drop from put "/bikes/{id}/drop"`), /to `post`, not to `put`/);
   assert.match(app('read find(like: text) -> [Bike] from get "/bikes"'), /says what this is asked and what it answers/);
+  // What a server has stays in its lane, and has no handle: a card that could be dragged is not pressed.
+  const board = (moved) => {
+    put('c.ui.bs', `api shop at "http://localhost/v1" of "api/api.route.bs" { ${find}  do drop from post "/bikes/{id}/drop" }\nstate { on: int? }\nload all = find("x")\napp "A" { board "B" each b in all by b.id lane b.kind { card b.name  open { on = b.id } ${moved} } }\n`);
+    const { status, stdout, stderr } = spawnSync(bs, ['blood', join(at, 'c.ui.bs')], { encoding: 'utf8' });
+    assert.equal(status, 0, stderr);
+    return stdout.match(/BoardSpec \{[^}]*\}/)[0];
+  };
+  assert.match(board(''), /pressable: true/);
+  assert.match(board(''), /read_only: true/);
+  assert.doesNotMatch(board('moved { send drop(b.id) }'), /read_only/);
   // A type that the routes answer with is the one it is where it is written.
   put('api/lend.rules.bs', 'type Size = "s" | "m"\nrules lend(days: int) -> bool {\n  when days > 9 then false because "That is long."\n  otherwise true\n}\nfn long(d: int) -> bool = d > 9\n');
   put('api/lend.route.bs', 'import "lend.rules.bs"\napi "/v1" for anyone { get "/lend" (days: int, size: Size) -> lend_why(days) }\n');

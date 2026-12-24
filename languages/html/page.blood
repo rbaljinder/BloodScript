@@ -278,6 +278,7 @@ fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) 
     if bs.code.listed(NOT_YET, tag) && bs.code.find(scope, tag).is_some() { fail bs.code.wrong(at, "`$tag` is a value: write `= $tag` to draw it") }
     if bs.code.listed(NOT_YET, tag) || tag.contains("-") || tag.contains("_") { fail bs.code.wrong(at, "a page does not draw `$tag` yet") }
     if !bs.code.listed(TAGS, tag) && bs.code.find(scope, tag).is_some() { fail bs.code.wrong(at, "`$tag` is a value: write `= $tag` to draw it") }
+    if tag.contains(".") { fail bs.code.wrong(at, "there is no element `$tag`: a value is drawn with `= $tag`") }
     if !bs.code.listed(TAGS, tag) { fail bs.code.wrong(at, "there is no element `$tag`${if !p.c.lang.elsewhere(tag).is_empty() { ": ${p.c.lang.elsewhere(tag)}" } else { bs.near(tag, "if each slot $TAGS".split(" ")) }}") }
     if is_void(tag) && !(p.c.slot(n, 1) is .Missing) { fail bs.code.wrong(at, "`$tag` holds nothing") }
     let .Attrs { first, count } = p.c.slot(n, 0) else { return }

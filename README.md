@@ -554,7 +554,7 @@ provide { store.config.With(config.clone()), sql.sqlite.Open(config.database, â€
 - **A `secret` is never in the file**: `bs check` refuses one that has a value there. Nor does it leave the app, in an answer, a page, a message or a log. What
   a variable had in it is told when it cannot be read, but never a secret's. An address with a password in it, as a database's often has, is a `secret` too.
 - **What is on your desk stays there.** A `url` that is `http://localhost` when nobody says otherwise is refused anywhere but in `dev`, unless the file says it for that place.
-- **The types** are `text`, `url`, `int`, `number`, `bool`, `secret`, one of a few texts, `"quiet" | "loud"`, and a list of texts or whole numbers, `[text]` `[int]`, told with commas. One that may be missing
+- **The types** are `text`, `url`, `int`, `number`, `bool`, `day`, `secret`, one of a few texts, `"quiet" | "loud"`, and a list of texts or whole numbers, `[text]` `[int]`, told with commas. One that may be missing
   is `url?`.
 - **`bs config store.config.bs .`** writes `.env.example`, with a line for each.
 - **A test** says what it needs: `provide { store.config.With(store.config.of([("PAYMENTS_KEY", "k")])?) }`.
@@ -891,6 +891,9 @@ board "Jobs by stage" each j in jobs by j.id lane j.stage {
   open { opened = j }
 }
 ```
+
+A press on a card opens it where the cards stay in their lanes, as those of a `load` do. Where they are dragged, RaktUI takes every press for a drag that went nowhere, and
+only Enter opens one, until [its issue 9](https://github.com/rbaljinder/RaktUI/issues/9) is mended.
 
 An app with a `page` in it has RaktUI's shell around them, with the way between them at its side: `page jobs "Jobs" icon=wrench count="{count(jobs)}" { â€¦ }`, in a
 `group` or not, and `go jobs` leads there.

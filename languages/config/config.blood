@@ -26,7 +26,7 @@ const HERE: str = "dev"
 const USUAL: Vec<str> = ["production", "staging", "development", "preview", "test", "web"]
 
 const WORDS: str = """
-    // What the app is told from outside. Each has a type, `text`, `url`, `int`, `number`, `bool`, `secret`, one of a few texts or a
+    // What the app is told from outside. Each has a type, `text`, `url`, `int`, `number`, `bool`, `day`, `secret`, one of a few texts or a
     // list of texts, and what it is when nobody says: `port: int = 8080`. One with no value has to be set where the app
     // runs, `bank_key` in `BANK_KEY`, and any may be. One that may be missing says so: `proxy: url?`.
     top config = body:{setting}
@@ -113,8 +113,8 @@ fn Read.setting(mut r: Read, n: u64) fails { bs.Problem } {
     let (ty, url) = r.type_of(t)?
     let bare = r.c.base(ty)
     let texts = r.c.tys[bare] is .List(of) && (of == bs.code.TEXT || of == bs.code.INT)
-    if !(r.c.is_text(bare) || bare == bs.code.INT || bare == bs.code.NUM || bare == bs.code.BOOL || r.c.own(bare) == SECRET || texts) || texts && r.c.is_maybe(ty) {
-        fail bs.code.wrong(s.a, "a setting is a `text`, a `url`, an `int`, a `number`, a `bool`, a `secret`, one of a few texts or a list, `[text]` or `[int]`, and this is ${r.c.ty_name(ty)}")
+    if !(r.c.is_text(bare) || bare == bs.code.INT || bare == bs.code.NUM || bare == bs.code.BOOL || bare == bs.code.DAY || r.c.own(bare) == SECRET || texts) || texts && r.c.is_maybe(ty) {
+        fail bs.code.wrong(s.a, "a setting is a `text`, a `url`, an `int`, a `number`, a `bool`, a `day`, a `secret`, one of a few texts or a list, `[text]` or `[int]`, and this is ${r.c.ty_name(ty)}")
     }
     r.all.push(Setting { name, ty, url, start: .None, at: s.a })
     if r.c.slot(n, 1) is .Exp(e) {
@@ -149,6 +149,11 @@ fn Read.written_out(r: Read, e: u64) -> bool {
     match r.c.tree.exps[e].ex {
         .Lit | .Int | .Num | .Yes | .No => true,
         .Minus(of) => r.written_out(of),
+        // `day("2026-12-23")`, or by its numbers.
+        .Call { first, count } if r.c.tree.text(r.c.tree.exps[e].at) == "day" => {
+            for i in 0..count { if !r.written_out(r.c.tree.ids[first + i]) { return false } }
+            true
+        }
         .List { first, count } => {
             for i in 0..count { if !r.written_out(r.c.tree.ids[first + i]) { return false } }
             true
@@ -230,9 +235,18 @@ fn made_(mut v_: bs.outside.Told) -> Config {
             else if bare == bs.code.INT { ("int", "", "0") }
             else if bare == bs.code.NUM { ("number", "", "0.0") }
             else if bare == bs.code.BOOL { ("flag", "", "false") }
+            else if bare == bs.code.DAY { ("day", "", "bs.time.Day { n: 0 }") }
             else if bare == bs.code.TEXT { ("words", "", "\"\"") }
             else if r.c.tys[bare] is .List(of) && of == bs.code.INT { ("ints", "", "[]") }
             else { ("list", "", "[]") }
+        // It is told as how many days it is, as `bs.outside` knows of no `bs.time`.
+        if by == "day" {
+            let days: Vec<str> = ["\"${r.envs[y.env]}\" => .Some((${y.value}).n)" for y in own]
+            let first = if x.start is .Some(v) { ".Some(($v).n)" } else { ".None" }
+            let asked = "v_.day(\"${x.name}\", ${if days.is_empty() { first } else { "match v_.env { ${std.text.join(days, ", ")}, _ => $first }" }}, $must)"
+            out.push("        ${bs.code.blood_name(x.name)}: match $asked { .Some(n_) => ${if must { "bs.time.Day { n: n_ }, _ => $none" } else { "Option<bs.time.Day>.Some(bs.time.Day { n: n_ }), _ => Option<bs.time.Day>.None" }} },\n")
+            continue
+        }
         out.push("        ${bs.code.blood_name(x.name)}: v_.$by(\"${x.name}\", ${if by == "secret" { "" } else { "$start, " }}$must$more)${if must { " ?? $none" } else { "" }},\n")
     }
     out.push("    }\n}\n")
@@ -284,6 +298,7 @@ fn example(c: bs.code.Code, _name: str, file: str, asked: bool) -> Vec<(str, str
 fn shown(c: bs.code.Code, e: u64) -> str {
     match c.tree.exps[e].ex {
         .Lit => c.literal(e),
+        .Call { first, count } => std.text.join([shown(c, c.tree.ids[first + i]) for i in 0..count], "-"),
         .List { first, count } => std.text.join([shown(c, c.tree.ids[first + i]) for i in 0..count], ","),
         _ => c.tree.text(c.tree.exps[e].at),
     }

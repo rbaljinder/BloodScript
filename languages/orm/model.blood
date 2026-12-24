@@ -37,7 +37,11 @@ const SECRET: str = "secret"
 
 /// A model being read.
 /// `by_row` while what is worked out is of each row, and not of a group of them.
-struct Model { c: bs.code.Code, tables: Vec<Table> = [], counting: bool = false, by_row: bool = false }
+struct Model {
+    c: bs.code.Code, tables: Vec<Table> = [], counting: bool = false, by_row: bool = false
+    /// Where a name that is passed in as well was taken for the column's, in the statement that is read.
+    columns: Vec<(u64, str, bs.Problem)> = []
+}
 
 pub const MODEL: str = """
     // A table. Every row has an `id`, an int the database gives it. `was` is the name it had before.
@@ -1121,11 +1125,29 @@ fn marked(given: Vec<bs.code.Local>) -> Vec<bs.code.Local> {
     out
 }
 
-/// Which names are said with a `$` between here and the next statement.
-fn Model.marks_from(p: Model, n: u64) -> Vec<str> {
+/// `km = km + km` where `km` is passed in as well: if each `km` is the column, it is passed in for nothing, and one of them was
+/// to be what is passed in. `update Car { state } where … state == "free"` has a use for it.
+fn Model.unused(mut p: Model, n: u64) fails { bs.Problem } {
+    let columns = std.mem.replace(mut p.columns, [])
+    if columns.is_empty() { return }
+    let (from, to) = p.span(n)
+    for c in columns {
+        let used = p.c.tree.exps.any({ x => x.ex is .Name && x.at.a >= from && x.at.a < to && p.c.tree.text(x.at) == c.1 && !columns.any({ y => y.0 == x.at.a }) })
+        if !used { fail c.2.clone() }
+    }
+}
+
+/// From here to the next statement.
+fn Model.span(p: Model, n: u64) -> (u64, u64) {
     let from = p.c.tree.nodes[n].word.a
     let to = p.c.tree.src.len()
     for x in p.c.tree.top { let a = p.c.tree.nodes[x].word.a; if a > from && a < to { to = a } }
+    (from, to)
+}
+
+/// Which names are said with a `$` between here and the next statement.
+fn Model.marks_from(p: Model, n: u64) -> Vec<str> {
+    let (from, to) = p.span(n)
     let out: Vec<str> = []
     for x in p.c.tree.exps {
         if !(x.ex is .Name) || x.at.a < from || x.at.a >= to { continue }
@@ -1231,6 +1253,7 @@ fn Model.clear(mut p: Model, e: u64, row: Row) fails { bs.Problem } {
             // Whoever marks what is passed in means the column by a name with no mark.
             if p.c.marks.is_empty() || root != path || both.say.starts_with("there is no") { fail both }
             if row.scope.find({ l => l.name == "${p.tables[row.table].name}.$root" }) is .Some(l) { p.c.meant.push((e, l.clone())) }
+            p.columns.push((p.c.tree.exps[e].at.a, root.clone(), both))
             return
         }
         if p.table(root) is .Some(t) && t != row.table { fail bs.code.wrong(p.c.tree.exps[e].at.a, "the rows here are of ${p.tables[row.table].name}: `$path` is reached by the column that points there") }
@@ -1970,6 +1993,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         p.c.marks = p.marks_from(n)
         if word == "query" {
             let said = p.query(mut w, n, f)?
+            p.unused(n)?
             body.push("$head($params) -> ${p.c.blood_ty(p.c.funcs[f].result)}${db(said, p.brings(p.words(n)))} {\n$said}\n")
             continue
         }
@@ -1986,6 +2010,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         p.c.apart = "asks somebody outside, which nothing here could undo: have a flow do it once this is kept"
         p.counting = gives && result_ == bs.code.BOOL && !p.sure(first, count)
         p.acts(mut acts, first, count, if gives && result_ != bs.code.BOOL { row } else { Option<u64>.None }, stop, scope, "    ", gives && result_ != bs.code.BOOL)?
+        p.unused(n)?
         p.c.may = .None
         let result = if gives { " -> ${p.c.blood_ty(result_)}" } else { "" }
         let names: Vec<str> = [p.c.local(x.name) for x in p.c.funcs[f].params]

@@ -16,6 +16,8 @@ const SHOP = `config {
   log: "quiet" | "loud" = "loud"
   admins: [text] = ["ada", "bo"]
   sizes: [int] = [50, 100]
+  opens: day = day("2026-05-01")
+  closes: day?
   slow: number = -0.5
   signups: bool = true
 }
@@ -26,6 +28,7 @@ for production {
   bank_url = "https://bank.example/v1"
   from = "shop@shop.example"
   log = "quiet"
+  opens = day(2026, 5, 2)
 }
 `;
 
@@ -52,7 +55,9 @@ test('what is wrong is said by what to write', () => {
     ['config { port: int = 80 + 1 }', 'stands here written out'],
     ['config { bankKey: secret }', 'a setting is in small letters'],
     ['config { env: text }', '`env` is there already'],
-    ['config { on: day }', 'a setting is a `text`, a `url`'],
+    ['config { on: time }', 'a setting is a `text`, a `url`'],
+    ['config { on: day = "2026-12-23" }', 'a day that is written out is `day("2026-12-23")`'],
+    ['config { on: day = day("2026-02-30") }', '2026-02-30'],
     ['config { a: int } config { b: int }', 'there is one `config`'],
     ['config { port: int = 80 } for prodution { port = 1 }', 'nothing is run as `prodution`; did you mean production?'],
     ['for production { }', 'say what the app is told from outside'],
@@ -74,6 +79,8 @@ test('others have it as a value, and none of them a secret but where it lets us 
     ['cards.resource.bs', bank('at config.bank_url')],
     ['a.route.bs', 'import "shop.config.bs"\napi "/v1" { get "/from" -> config.from  get "/at" given config.proxy -> config.proxy }\n'],
     ['a.flow.bs', 'import "shop.config.bs"\nflow tell from topic "paid" as id: int -> to http "{config.bank_url}/hook" with id\nflow keep from topic "paid" as id: int -> to files config.from with id -> if config.log == "loud" { log "kept {id}" }\n'],
+    // A setting that is a day is one, and a range up to it is a list, in a route as anywhere.
+    ['a.route.bs', 'import "shop.config.bs"\napi "/v1" { get "/days" { let all = today()..=config.opens }  -> all  get "/n" -> 1..3 }\n'],
     ['a.ui.bs', page('api shop at "{config.bank_url}/v1" { read many() -> int from get "/n" }\nload n = many()')],
     ['a.ui.bs', page('api shop at config.bank_url key config.bank_key { read many() -> int from get "/n" }\nload n = many()')],
     ['a.ui.bs', page('', 'if config.env == "production" { text config.from } else { text config.log }')],
@@ -138,7 +145,7 @@ pub fn main() -> u8 {
     'FROM is not set: `from` is a text, and has no value in shop.config.bs',
   ]);
   // So is all that cannot be read, and what a secret had in it is not.
-  assert.deepEqual(run({ APP_ENV: 'staging', PORT: 'http', LOG: 'lod', SIGNUPS: 'perhaps', PROXY: 'proxy:80', SLOW: 'very', SIZES: '1, two', BANK_KEY: 'k-1' }), [
+  assert.deepEqual(run({ APP_ENV: 'staging', PORT: 'http', LOG: 'lod', SIGNUPS: 'perhaps', PROXY: 'proxy:80', SLOW: 'very', OPENS: '2026-02-30', SIZES: '1, two', BANK_KEY: 'k-1' }), [
     'this cannot start as `staging`:',
     'PORT is `http`, and `port` is an int',
     // What stands on the desk of whoever writes it is not there anywhere else.
@@ -146,6 +153,7 @@ pub fn main() -> u8 {
     'PROXY is `proxy:80`, and `proxy` is a url, which starts with `https://` or `http://`',
     'LOG is `lod`, and `log` is one of `quiet`, `loud`',
     'SIZES is `1, two`, and `sizes` is a list of ints, with commas between them',
+    'OPENS is `2026-02-30`, and `opens` is a day, as `2026-12-23`',
     'SLOW is `very`, and `slow` is a number',
     'SIGNUPS is `perhaps`, and `signups` is a bool, `true` or `false`',
   ]);
@@ -154,8 +162,8 @@ pub fn main() -> u8 {
     'PROXY does not start with `https://` or `http://`, and `proxy` is a url. One with a password in it is a `secret`',
   );
   assert.deepEqual(run({ APP_ENV: 'prod', BANK_KEY: 'k', FROM: 'x' })[1], 'APP_ENV is `prod`, and shop.config.bs has `dev`, `staging`, `production`');
-  assert.deepEqual(run({ APP_ENV: 'production', BANK_KEY: 'k-1', PORT: '9000', ADMINS: 'cy, di', SIZES: '7, 9' }), {
-    env: 'production', port: 9000, bank_url: 'https://bank.example/v1', bank_key: 'k-1', from: 'shop@shop.example', proxy: null, log: 'quiet', admins: ['cy', 'di'], sizes: [7, 9], slow: -0.5, signups: true,
+  assert.deepEqual(run({ APP_ENV: 'production', BANK_KEY: 'k-1', PORT: '9000', ADMINS: 'cy, di', SIZES: '7, 9', CLOSES: '2026-10-31' }), {
+    env: 'production', port: 9000, bank_url: 'https://bank.example/v1', bank_key: 'k-1', from: 'shop@shop.example', proxy: null, log: 'quiet', admins: ['cy', 'di'], sizes: [7, 9], opens: '2026-05-02', closes: '2026-10-31', slow: -0.5, signups: true,
   });
   // At a desk there may be a file of them, and what the environment has goes before it.
   writeFileSync(join(at, '.env'), '# mine\nexport BANK_KEY="k 2"\nFROM = me@home\nPORT=1\nSIGNUPS=no\n');

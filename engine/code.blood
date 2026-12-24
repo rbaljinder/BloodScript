@@ -1866,7 +1866,7 @@ priv fn Code.check_dated(mut p: Code, at: u64, name: str, first: u64) -> u64 fai
     if name == "day" {
         if p.ty[a] == TIME { return DAY }
         if p.ty[a] == DAY { fail wrong(here, "this is a day already") }
-        if !(p.tree.exps[a].ex is .Lit) || p.tree.long(a) { fail wrong(here, "`day` is the day a time is on, or one that is written out, `day(\"2026-12-23\")`, and this is ${p.ty_name(p.ty[a])}${if p.tree.exps[a].ex is .Say { .. } { ": one by its numbers is `day(year, month, day)`" } else { missing }}") }
+        if !(p.tree.exps[a].ex is .Lit) || p.tree.long(a) { fail wrong(here, "`day` is the day a time is on, or one that is written out, `day(\"2026-12-23\")`, and this is ${p.ty_name(p.ty[a])}${if p.path(a).starts_with("config.") { ": a setting that is a day says so, `${p.path(a)[7..p.path(a).len()]}: day`" } else if p.tree.exps[a].ex is .Say { .. } { ": one by its numbers is `day(year, month, day)`" } else { missing }}") }
         if written_day(p.literal(a)) is .None { fail p.no_day(a) }
         return DAY
     }

@@ -687,6 +687,14 @@ pub fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
             w.add(" : ", a, by)
             t.write_exp(no, by, mut w)
         }
+        // A range is a call by how it is worked out, and not by how it is written.
+        .Call { first, count } if count == 2 && t.src.byte(x.at.a) == '.' => {
+            w.add("(", a, by)
+            t.write_exp(t.ids[first], by, mut w)
+            w.keep(t, x.at.a, x.at.b)
+            t.write_exp(t.ids[first + 1], by, mut w)
+            w.add(")", a, by)
+        }
         .Call { first, count } => {
             w.keep(t, x.at.a, x.at.b)
             w.add("(", a, by)

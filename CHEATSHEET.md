@@ -309,7 +309,7 @@ resource letters {
 **To run it**: `bs new bakery` makes an app, `bs run` in it builds and starts it; `bs check *.bs` holds these files to each other.
 
 **Told from outside.** `config` is a value to whoever imports a `.config.bs`: `config.port`, `config.env == "production"`. What has no value there has to be set, or the app does not start. A `secret` has none, ever, and is
-only for what lets the app in somewhere. A setting is a `text`, `url`, `int`, `number`, `bool`, `secret`, one of a few texts, `[text]` or `[int]`. A page, a component and a rule are handed what they need of it, `-> Front sizes=config.sizes`.
+only for what lets the app in somewhere. A setting is a `text`, `url`, `int`, `number`, `bool`, `day` (`opens: day = day("2026-05-01")`), `secret`, one of a few texts, `[text]` or `[int]`. A page, a component and a rule are handed what they need of it, `-> Front sizes=config.sizes`.
 
 **An API** that is somebody else's says itself what it takes: `api wire at "https://api.wire.example" { read rate(from: text) -> Rate? from get "/rates/{from}" }`. A `load` stands at the top, with a condition if it
 has one, `load one = find(id) where opened`, and is asked for again when what it is asked by changes, and after a `send`. `loaded one { … } else { … }` draws it, and is where it is there: anywhere else one thing is still `T?`, and a list is empty.
@@ -331,7 +331,7 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 | marks | `heading "A"` `text "b" muted sm` `eyebrow "C"` `badge "Late" critical` `avatar "Amina"` `person "Amina" said="Baker"` `callout "Saved" good said="…"` `empty_state "None" said="Add one." icon=package` |
 | figures | `stat_card "Sold" 66 said="of 100" delta="8%" trend=up` `meter 30 max=45 shown="30 of 45"` `progress_bar 3 5 label="Three of five"` `radial_gauge 72 max=100` `kpi_strip { item "Sold" "66" }` |
 | lists | `facts { item "Due" "Friday" }` `item_list { item "Heron" said="City" meta="£5" { … } }`, whose block is what a press on it does, as an `item`'s is anywhere: nothing is drawn in it `activity_feed "Lately" { item "Amina" "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
-| a board | `board "Jobs" each j in jobs by j.id lane j.state { card j.name said=j.note  lane new "To do"  lane done tone=good  open { who = j.id } }`, about a list in the `state`: dragging one into a lane gives it that state. What a `load` brought stays where it is, unless the board says what to send: `moved { send move(j.id, j.state) }` |
+| a board | `board "Jobs" each j in jobs by j.id lane j.state { card j.name said=j.note  lane new "To do"  lane done tone=good  open { who = j.id } }`, about a list in the `state`: dragging one into a lane gives it that state. `open` is a press on a card; on one that can be dragged it is Enter alone, for now. What a `load` brought stays where it is, unless the board says what to send: `moved { send move(j.id, j.state) }` |
 | charts | `bar_chart "Sold" each m in months at m.name height=160 { series "Cakes" = m.sold  series "Aim" = m.aim }`, `line_chart` `area_chart` `stacked_bar_chart` alike, and `donut_chart "By kind" { each s in sums { item s.name s.sold } }` |
 | does something | `button "Save" primary icon=check { … }`, or `secondary` `outline` `ghost` `danger`; `icon_button "Edit" pencil_simple ghost { … }` `dropdown_menu "More" { item "Remove" danger { … } }` |
 | over the rest | `dialog "New" asking { … } foot { … }` `drawer "Order" opened { … }` `confirm "Really? It cannot be had back." leaving danger ok="Take it off" { … }`, whose block is what is done after a yes, when it closes by itself, and `toast "Saved" good`, or `info` `warning` `error` |
@@ -368,7 +368,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | `change … -> int` | the id of the first row it adds; of another where it says so last: `add Job as job { … }` and then `answer job`, as what comes after `as` is the id of the new row. With an `else stop` in it `-> int?`, or `-> bool` for whether anything was changed |
 | `add … else stop` | stops where there is one already of what is `unique`, by itself, `unique code`, or together, `unique order, cake` |
 | an `update` that finds no row | changes nothing, and the change goes on: `else stop` where that is not what is meant |
-| so many times | `each n in 1..=seats { … }`: from 1 up to `seats`. Without the `=` what stands last is not in it: `today()..today() + 7d` is a week of days, and `len(1..5)` is 4 |
+| so many times | `each n in 1..=seats { … }`: from 1 up to `seats`. Without the `=` what stands last is not in it: `today()..today() + 7d` is a week of days, and `len(1..5)` is 4. It is a list like any other: `-> Front days=today()..=config.last_day` |
 | each of a few | `type Kind = "sweet" | "savoury"` goes by its name as a list too: `each k in Kind { … }`, `len(Kind)` |
 | A `type` cannot hold a table's rows | say which columns: `type Buyer { name: text }`, and `by: Buyer`. A query, or a component, may take the table itself, whose rows know of what they point at only which it is: `order.by.id`, and never `order.by.name` |
 | `do` | before every change, in a route, a flow or another change, and every `use` that does something; a query or a rule has none |
