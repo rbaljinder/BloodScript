@@ -68,6 +68,9 @@ pub const PAGE: str = """
     node _ = attrs:attrs [body:{node}]
     node = value:expr
 
+    // What HTML has as there or not: `input name="email" required`, or `disabled=(left == 0)`.
+    bare: "allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate inert itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected"
+
     // What is written here for marks that other ways to write a page have.
     instead component, function, template, partial: "write `view Card(title: text) \\{ … }`"
     instead "<": "an element is its name and a block: `li \\{ = plan.name }`"
@@ -363,6 +366,7 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
     for n in p.c.tree.top.clone() {
         if p.c.word(n) != "view" { continue }
         let .Name(s) = p.c.slot(n, 0) else { continue }
+        p.c.no_brackets(n, 1, "view")?
         let (first, count) = if p.c.slot(n, 1) is .Params { first, count } { (first, count) } else { (0u64, 0u64) }
         // `typed: fields` is a text for each name that is asked of it here.
         p.c.open = true

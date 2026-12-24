@@ -5,7 +5,10 @@ import "past.resource.bs"
 
 page "/" "Loans" (since: time?, on: date?) -> Desk loans=lent(since, on) today=today() now=now()
 
-form "/lend" "Lend" (who: text, until: date, since: time?) { let from = today()  let last = from + 60d } -> Lend today=from {
+form "/lend" "Lend" (who: text, until: date, since: time?)
+  let from = today()
+  let last = from + 60d
+  -> Lend today=from {
   check until: until > from else "A day after {from}."
   check until: until <= last else "By {format(last, "D MMMM")} at the latest."
   do lend_since(1, who, since ?? now(), until)

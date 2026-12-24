@@ -6,12 +6,12 @@ import "contact.form.bs"
 view Ask(label: text, name: text, type: text, value: text?, wrong: text?) {
   label {
     = label
-    input name=name type=type value=value required=true
+    input name=name type=type value=value required
     if wrong { strong class="wrong" { = wrong } }
   }
 }
 
-view Thanks() { p { "Thank you. We answer within a day." } }
+view Thanks { p { "Thank you. We answer within a day." } }
 
 view SignIn(typed: fields, wrong: fields) {
   form method="post" action="/sign-in" {

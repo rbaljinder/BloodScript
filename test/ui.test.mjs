@@ -30,7 +30,7 @@ test('what is wrong is said by what to write', () => {
     ['button "x" onclick=1 { n = 1 }', '`button` takes no `onclick`: it takes variant, size'],
     ['check_field "x" n', 'a `check_field` is on or not, and this is int'],
     ['slider "x" words', 'a `slider` is about a number, and this is [text]'],
-    ['segmented_control "x" on', 'say what there is to choose: `{ item "Paid" "paid" … }`'],
+    ['segmented_control "x" on', 'say what there is to choose: `{ item "Paid" = "paid" … }`'],
     ['badge "a" tone=grey', 'there is no tone `grey`: one is neutral, info, good, warning, critical, accent'],
     ['badge "a" grey', '`grey` is nothing that `badge` takes: it takes neutral, info, good, warning, critical, accent, pill'],
     ['button "x" { toast "a" waring }', '`waring` is nothing that `toast` takes; did you mean warning?'],
@@ -46,7 +46,15 @@ test('what is wrong is said by what to write', () => {
     ['form { input "x" name }', 'say what Enter does in here'],
     ['form { button "a" primary { n = 1 }  button "b" primary { n = 2 } }', 'this form has two `primary` buttons'],
     ['button "x" { stop  n = 1 }', 'this is never done'],
-    ['select "x" n { each r in rows { item "{r.id}" r.id value=r.id } }', 'is said once'],
+    ['select "x" n { each r in rows { item "{r.id}" value=r.id } }', 'stands after its `=`: `item "{r.id}" = r.id`'],
+    ['facts { item "Left" count(rows) }', 'what it is goes after a `=`: `item … = count(…)`'],
+    ['facts { item "Left" n }', 'what is read stands first, and what it is after a `=`: `item "Left" = n`'],
+    ['badge "x" tone=good', '`good` says by itself what it is: write it alone, with no `tone=`'],
+    ['badge "x" tone=(n > 1 ? "good" : critical)', '`good` is a word of RaktUI, and has no quotes'],
+    ['button "x" icon="check" { n = 1 }', '`check` is a word of RaktUI, and has no quotes'],
+    ['input "x" name clearable=true', '`clearable` is there or not, so it stands by itself, with no `=true`'],
+    ['button "x" { if !on { stop }  n = 1 }', 'what has to hold to go on is required: `require on`'],
+    ['table "x" each r in rows by r.id { column "Id" = r.id } else { text "None" }', 'a table with no rows says so in one `empty_state'],
     ['text format(now(), "HH:mm")', 'knows the day, `today()`, and not the time'],
     ['stat "Sold" 6', 'write `stat_card "Sold" 66`'],
     ['timeline "x" { }', 'write `activity_feed'],
@@ -100,7 +108,7 @@ app "A" {
     const { stdout, stderr } = spawnSync(bs, ['check', join(at, 'x.ui.bs')], { encoding: 'utf8' });
     return stdout + stderr;
   };
-  assert.equal(app('if !name { stop }'), '');
+  assert.equal(app('require name'), '');
   assert.match(app('if !name { code = "?" }'), /x\.ui\.bs:4:17: a text holds a text or a number, and this is text\?/);
 });
 
@@ -217,7 +225,7 @@ test('the name of a few texts is all of them', () => {
   assert.match(
     say(
       'a.ui.bs',
-      `${kind}state { kind: Kind = "sweet" }\napp "A" { select "Kind" kind { each k in Kind { item "One {k}" k } }  row { each k in Kind by k { badge k } } }`,
+      `${kind}state { kind: Kind = "sweet" }\napp "A" { select "Kind" kind { each k in Kind { item "One {k}" = k } }  row { each k in Kind by k { badge k } } }`,
     ),
     /for k in \["sweet", "savoury"\]/,
   );
@@ -248,9 +256,9 @@ test('a bare name in a where', () => {
   assert.equal(of('if tour { if tour && kind == "a" { text "x" } }'), '');
   assert.match(of('if tour { if !tour { text "x" } }'), /`tour` is there, as was asked further out, so `!tour` never holds here/);
   // What there is to choose, and then what is done once it is.
-  assert.equal(of('select "Kind" kind { item "A" "a"\n if kind == "a" { item "B" "b" }\n whom = 1 }'), '');
+  assert.equal(of('select "Kind" kind { item "A" = "a"\n if kind == "a" { item "B" = "b" }\n whom = 1 }'), '');
   assert.match(
-    of('select "Kind" kind { whom = 1\n item "A" "a" }'),
+    of('select "Kind" kind { whom = 1\n item "A" = "a" }'),
     /what there is to choose stands first, and what is done once it is chosen after it/,
   );
   // The smaller words are `said` wherever there are any.
@@ -665,7 +673,7 @@ app "Z" {
   page all "All" {
     select "Kind" kind placeholder="Any" clearable
     row { switch_row "Loud" on { said = on ? "loud" : "quiet" }  segmented_control "Way" way clearable  each i in 1..n + 2 where i != 2 by i { text "row {i} {way ?? "-"}" } }
-    select "Who" who { each p in all { item p.name value=p.id } }
+    select "Who" who { each p in all { item p.name = p.id } }
     text "kind {kind ?? "none"} n {n} {said} who {who ?? 0} of {join(all.name, "/")}"
     table "People" each p in all where p.id < 9 && p.name != "Cy" by p.id { column "Name" = p.name  column "Due" = p.due sortable  column "Left" = p.left sortable }
     Two kept=do more(2)
@@ -684,11 +692,11 @@ view Two(kept: action) { button "Both" { said = "both"  do kept } }
     for (const x of ['kind none n 2 loud who 1 of Ann/Bo/Cy', '24 Dec 2026', '3', 'row 1 -', 'row 3 -'])
       assert.ok(all.includes(x), `${x} is not in\n${all.join('\n')}`);
     // What is chosen stands second, and one the other way round is told so.
-    const turned = readFileSync(join(at, 'z.ui.bs'), 'utf8').replace('item p.name value=p.id', 'item p.id p.name');
+    const turned = readFileSync(join(at, 'z.ui.bs'), 'utf8').replace('item p.name = p.id', 'item p.id = p.name');
     writeFileSync(join(at, 'turned.ui.bs'), turned);
     assert.match(
       spawnSync(bs, ['check', join(at, 'turned.ui.bs')], { encoding: 'utf8' }).stderr,
-      /what is read stands first, and what is chosen by it second: `item p\.name p\.id`/,
+      /what is read stands first, and what is chosen by it after the `=`: `item p\.name = p\.id`/,
     );
     writeFileSync(join(at, 'back.ui.bs'), 'view Back { button "Back" { go al } }\n');
     assert.match(spawnSync(bs, ['check', join(at, 'z.ui.bs')], { encoding: 'utf8' }).stderr, /there is no page `al`; did you mean all\?/);

@@ -7,7 +7,7 @@ use show(cents: int) -> text from "money.show"
 view Ask(label: text, name: text, type: text?, value: text?, wrong: text?) {
   label {
     = label
-    input name=name type=(type ?? "text") value=value required=true
+    input name=name type=(type ?? "text") value=value required
     if wrong { strong class="wrong" { = wrong } }
   }
 }
@@ -23,7 +23,7 @@ view Book(typed: fields, wrong: fields) {
   }
 }
 
-view Thanks() { section class="card" { h1 { "It is booked" }  p { "We text you a price before we start." } } }
+view Thanks { section class="card" { h1 { "It is booked" }  p { "We text you a price before we start." } } }
 
 // ── For whoever works here ──
 
@@ -76,7 +76,7 @@ view Work(me: Person, job: Card, parts: [Part]) {
           button { "Add the part" }
         }
         form method="post" class="row" action="/jobs/{job.id}/quote" {
-          label { "Labour, in cents" input name="labour" type="number" min="0" required=true }
+          label { "Labour, in cents" input name="labour" type="number" min="0" required }
           button { "Send the price" }
         }
       }

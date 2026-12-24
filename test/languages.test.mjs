@@ -325,7 +325,11 @@ const ROUTE = [
   [by('reply me.total', 'post "/" (id: int) public'), '6:9: `me` may be missing: read it inside `if`, or as `?.total`'],
   [by('reply 1', 'post "/" (id: int) allow idd > 0'), '5:26: there is no `idd` here; did you mean id?'],
   [by('reply 1', 'post "/" (id: int) allow me.total'), '5:26: `allow` takes what has to hold, and this is int'],
-  [`${IN}page "/x" "X" auth { login 1 } -> In`, '5:22: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
+  [
+    `${IN}page "/x" "X" auth { let id = 1 } -> In`,
+    '5:20: a page has no block: what it needs stands on its line, `page "/year" "A year" auth let y = year(today()) -> Year y=y`, `redirect "/" if me != none` as well',
+  ],
+  [`${IN}api "/x" auth { get "" { login 1 } }`, '5:26: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
   [
     by('logout now  reply 1'),
     '6:10: `now` is not a word here (check, limit, let, require, allow, if, each, do, to, log, login, logout, reply, created, not_found, redirect)',
@@ -374,7 +378,8 @@ const ROUTE = [
   ],
   [`${IN}api "/a" auth { get "/x" (id: int) { limit 3 per 1h by id  reply 1 } }`, ''],
   // A page may be elsewhere, needs what it is given, and has the one style of the app.
-  [`${IN}page "/x" "X" (id: int) public require it = order(id) { if it.total == 0 { redirect "/" } } -> In`, ''],
+  [`${IN}page "/x" "X" (id: int) public require it = order(id) redirect "/" if it.total == 0 -> In`, ''],
+  [`${IN}page "/x" "X" public let id = 1 redirect "/y" if me != none -> In`, ''],
   [
     `${IN}page "/x" "X" public require 1 + 1 -> In`,
     '5:30: a condition is a bool or a value that may be missing, and this is int, which is never missing here',
@@ -392,10 +397,7 @@ test('routes', () => {
     join(dir, 'ok.model.bs'),
     `${SHOP}change pay(which: int) -> bool { update Order { total = 0 } where id == $which }\nchange forget(which: int) { delete Order where id == $which }\nquery order(which: int) -> Order? { from Order  where id == $which }`,
   );
-  writeFileSync(
-    join(dir, 'in.page.bs'),
-    'view In(typed: fields, wrong: fields) { p { = wrong.id ?? "in" } }\nview Bare() { p { "in" } }\n',
-  );
+  writeFileSync(join(dir, 'in.page.bs'), 'view In(typed: fields, wrong: fields) { p { = wrong.id ?? "in" } }\nview Bare { p { "in" } }\n');
   assert.deepEqual(
     ROUTE.map(([source]) => say('bad.route.bs', source)),
     ROUTE.map(([, wants]) => wants),

@@ -21,7 +21,7 @@ load games = games_in(season, pool) if season
 
 view Chooser {
   row {
-    select "Season" season framed { each s in seasons { item "{s.name}, {s.state}" s.id } }
+    select "Season" season framed { each s in seasons { item "{s.name}, {s.state}" = s.id } }
     segmented_control "Group" pool
     space
     slot

@@ -679,6 +679,23 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
                 out.push("${pad}let ${u.c.local(name)}: ${u.c.blood_ty(u.c.ty[e])} = ${u.c.value(e, .Kept)}\n")
                 scope.push(bs.code.Local { name: name.clone(), ty: u.c.ty[e], place: u.c.local(name) })
             }
+            "require" => {
+                let e = u.c.exp_slot(n, 1)
+                u.c.check(e, scope)?
+                if u.c.slot(n, 0) is .Name(s) {
+                    let name = u.c.tree.text(s)
+                    if bs.code.find(scope, name).is_some() { fail bs.code.wrong(u.c.tree.src.find_from("=", s.b) ?? s.a, "`=` gives a name its value: two are compared with `==`") }
+                    u.free(name, s.a, scope)?
+                    if !u.c.is_maybe(u.c.ty[e]) { fail bs.code.wrong(u.c.tree.exps[e].at.a, "with a name, `require` asks whether this is there, and it always is: write `let $name = …`") }
+                    out.push("${pad}let .Some(${u.c.local(name)}) = ${u.c.value(e, .Kept)} else { return }\n")
+                    scope.push(bs.code.Local { name: name.clone(), ty: u.c.base(u.c.ty[e]), place: u.c.local(name) })
+                    continue
+                }
+                u.c.condition(e)?
+                scope = u.c.known(e, scope)
+                if u.c.bound[e].is_empty() { out.push("${pad}if !(${u.c.condition_of(e)}) { return }\n") }
+                out.push(u.c.bindings(e, "return", pad))
+            }
             "stop" => {
                 if i + 1 < count { fail bs.code.wrong(u.c.tree.nodes[u.c.tree.ids[first + i + 1]].word.a, "this is never done, as `stop` before it ends what is done here") }
                 out.push("${pad}return\n")
@@ -687,6 +704,9 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
                 let when = u.c.exp_slot(n, 0)
                 u.c.check(when, scope)?
                 u.c.condition(when)?
+                if u.c.tree.exps[when].ex is .Not(of) && u.c.slot(n, 1) is .Nodes { first: a, count: 1u64 } && u.c.word(u.c.tree.ids[a]) == "stop" && !(u.c.slot(n, 2) is .Nodes { .. }) {
+                    fail bs.code.wrong(at_, "what has to hold to go on is required: `require ${u.c.tree.text(u.c.tree.exps[of].at)}`")
+                }
                 let inner = u.c.known(when, scope)
                 out.push("${pad}if ${u.c.when(when)} {\n")
                 if u.c.slot(n, 1) is .Nodes { first: a, count: many } && many > 0 && u.c.word(u.c.tree.ids[a + many - 1]) == "stop" && !(u.c.slot(n, 2) is .Nodes { .. }) {

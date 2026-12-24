@@ -103,7 +103,7 @@ const CASES = [
   ['rules', 'rules r(n: int) -> int {\n  | > 1 | 2\n  else -> 3\n}', '3:3', 'for all the rest a table has a row too: `| _ | …`'],
   ['rules', 'decision r(n: int) -> int {\n}', '1:1', /^there is no `decision` here: a decision table is `rules` with rows in it/],
   ['rules', rule('when n > 1 | b -> 2'), '2:14', 'either of two holds with `||`'],
-  ['page', 'view A() { <b>"x"</b> }', '1:12', 'an element is its name and a block: `li { = plan.name }`'],
+  ['page', 'view A { <b>"x"</b> }', '1:10', 'an element is its name and a block: `li { = plan.name }`'],
   [
     'page',
     'view A(typed: fields?) { p }',
@@ -143,22 +143,17 @@ const CASES = [
     '1:7',
     '`r` has no answer when `n` is 5: end it with `else`',
   ],
-  ['page', 'view A() { img scr="/a.png" }', '1:16', '`img` has no `scr`; did you mean src?'],
-  ['page', 'view A() { p width=3 { "x" } }', '1:14', /^`p` takes no `width`: that is of canvas, col, /],
+  ['page', 'view A { img scr="/a.png" }', '1:14', '`img` has no `scr`; did you mean src?'],
+  ['page', 'view A { p width=3 { "x" } }', '1:12', /^`p` takes no `width`: that is of canvas, col, /],
   [
     'page',
-    'view A() { div style.backgroud-color="red" { "x" } }',
-    '1:16',
+    'view A { div style.backgroud-color="red" { "x" } }',
+    '1:14',
     '`style` has no `backgroud-color`; did you mean background-color?',
   ],
-  ['page', 'view A() { a href="/" { b { a href="/x" { "x" } } } }', '1:29', 'a browser draws no `a` inside a `a`'],
-  [
-    'page',
-    'view A() { p { ul { li { "x" } } } }',
-    '1:16',
-    'a `p` ends where a `ul` begins, so a browser draws it after: have it in a `div`',
-  ],
-  ['page', 'view A() { div { td { "x" } } }', '1:18', '`td` stands in a `tr`, and this is in a `div`'],
+  ['page', 'view A { a href="/" { b { a href="/x" { "x" } } } }', '1:27', 'a browser draws no `a` inside a `a`'],
+  ['page', 'view A { p { ul { li { "x" } } } }', '1:14', 'a `p` ends where a `ul` begins, so a browser draws it after: have it in a `div`'],
+  ['page', 'view A { div { td { "x" } } }', '1:16', '`td` stands in a `tr`, and this is in a `div`'],
   ['model', 'table A { n: int }\nquery q() -> [A] { from A  limit 5  limit 6 }', '2:37', 'there is a `limit` already'],
   [
     'model',
@@ -213,7 +208,7 @@ const CASES = [
   ],
   ['model', 'table A { n: text | null }', '1:19', 'what may be missing has a `?`: `text?`'],
   ['model', 'table A { n: int\nquery q() -> [A] { from A }', '2:1', 'a `}` is missing before this: the `{` on line 1 is not closed'],
-  ['page', 'view A() { p { "x" }\nview B() { p { "x" } }', '2:1', 'a `}` is missing before this: the `{` on line 1 is not closed'],
+  ['page', 'view A { p { "x" }\nview B { p { "x" } }', '2:1', 'a `}` is missing before this: the `{` on line 1 is not closed'],
   [
     'flow',
     'flow f every day at 7:30 -> tell(3)',
@@ -648,7 +643,7 @@ start top
 top list = name:name body:{item}
 item one = says:expr
 ${more}
-write list as page { view $Name() { ul { $body } } }
+write list as page { view $Name { ul { $body } } }
 write one as page { li { = $says } }
 `;
   put('list.lang.bs', lang('instead item, entry: "write `one \\"milk\\"`"'));

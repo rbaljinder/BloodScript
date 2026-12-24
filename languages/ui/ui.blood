@@ -55,7 +55,7 @@ const WORDS: str = """
     top state = body:{cell}
     cell _ = ":" of:type ["=" start:expr]
 
-    // RaktUI's look and palette, and how close things stand: `theme lumen teal dark=night compact`.
+    // RaktUI's look and palette, and how close things stand: `theme lumen teal compact dark=night`.
     top theme = attrs:marks
 
     // A piece of what is drawn, and what it is given. One written inside another sees what stands before it there.
@@ -96,15 +96,15 @@ const WORDS: str = """
     // Enter in any of its fields does what its `primary` button does, or what stands after `send`.
     node form = body:{node} [send done:{step}]
 
-    // One of what a block is made of, and what choosing or pressing it does: `item "Paid" "paid"`.
-    node item = says:expr [of:expr] attrs:marks [body:{step}]
+    // One of what a block is made of, and what choosing or pressing it does: `item "Paid" = "paid"`, `item "Due" = "Friday"`.
+    node item = says:expr ["=" of:expr] attrs:marks [body:{step}]
     // One of the things of a block that has a view for each: `part "History" { … }`.
     node part = says:expr [of:expr] attrs:marks body:{node}
     // The same, in a `tabs`.
     node tab = says:expr [of:expr] attrs:marks body:{node}
 
-    // A row for each of a list in the state: `table "Jobs" each j in jobs by j.id { column "Ref" = j.ref } else "No jobs"`.
-    node table = says:expr each item:name in list:expr [where test:expr] by key:expr attrs:marks body:{column} [else none:expr more:marks]
+    // A row for each of a list in the state: `table "Jobs" each j in jobs by j.id { column "Ref" = j.ref } else \\{ empty_state "No jobs" }`.
+    node table = says:expr each item:name in list:expr [where test:expr] by key:expr attrs:marks body:{column} [else none:{node}]
     column column = says:expr "=" value:expr attrs:marks [body:{node}]
     // What pressing a row does, what its menu has, and what may be done with all that are ticked: that is done to each.
     column open = body:{step}
@@ -145,7 +145,9 @@ const WORDS: str = """
     // An action of the app, or what a `source` is asked: that goes on once it is answered, `do order(bike.id) as made { … } failed
     // why { … }`. With no `failed`, why not is said in the corner of the window.
     step do = what:expr [as got:name] [then:{step}] [catch why:name other:{step}]
-    // Ends what is done here: `if !name { stop }`. What it was missing is there from then on.
+    // Goes on only when this holds, or is there, as it then is for what follows: `require name != ""`, `require who = opened?.id`.
+    step require = [name:name "="] value:expr
+    // Ends what is done here: `if full { toast "Full"  stop }`.
     step stop =
     // Opens a page of the app.
     step go = name:name
@@ -161,13 +163,14 @@ const WORDS: str = """
     step delete = list:expr where test:expr
     set _ = ["=" value:expr]
 
-    // What a control has to choose from, `item "All" "all"`, or, where its type says that, what is done once one is chosen.
-    choice item = says:expr [of:expr] attrs:marks [body:{step}]
+    // What a control has to choose from, `item "All" = "all"`, or, where its type says that, what is done once one is chosen.
+    choice item = says:expr ["=" of:expr] attrs:marks [body:{step}]
     choice if = when:expr then:{choice} [else other:{choice}]
     choice each = item:name in list:expr [where test:expr] [by key:expr] body:{choice} [else none:{choice}]
     choice _ = "=" value:expr
     choice let = name:name "=" value:expr
     choice do = what:expr [as got:name] [then:{step}] [catch why:name other:{step}]
+    choice require = [name:name "="] value:expr
     choice stop =
     choice go = name:name
     choice toast = says:expr attrs:marks
@@ -209,22 +212,22 @@ const HINTS: str = """
     instead notify: "write `toast \\"Saved\\" good`"
     instead fetch, request, call: "what a source is asked is said once: `source shop at \\"http://…\\" \\{ read find(like: text) -> [Bike] from get \\"/bikes\\" }`, and then `load bikes = find(search)` at the top, or `do order(…)` where something is pressed"
     instead send, submit_to: "write `do order(…)`, which goes on once it is answered: `do order(…) as made \\{ … } catch why \\{ … }`"
-    instead on, handler: "what is done under a name is an `action`: `action pay() \\{ … }`"
-    instead none, empty: "what is said where there are no rows stands after the table: `table … \\{ … } else \\"No orders\\"`"
+    instead on, handler: "what is done under a name is an `action`: `action pay \\{ … }`"
+    instead none, empty: "what is said where there are no rows stands after the table: `table … \\{ … } else \\{ empty_state \\"No orders\\" }`"
     instead api, server: "what is asked over HTTP is a `source`: `source shop at \\"http://…\\" \\{ … }`"
     instead reload, refresh: "write `load bikes`, by the name of what is loaded"
     instead wait, timeout, delay: "write `after 3s \\{ … }`"
     instead onclick, click, press: "what a `button` does stands in the block after it, and what a `row` or a `col` does after `tap`"
     instead stat, metric, kpi: "write `stat_card \\"Sold\\" 66`, or several beside each other as a `kpi_strip`"
-    instead timeline, feed, history: "write `activity_feed \\"What happened\\" \\{ item \\"Amina\\" \\"2 min ago\\" did=\\"closed\\" }`"
+    instead timeline, feed, history: "write `activity_feed \\"What happened\\" \\{ item \\"Amina\\" = \\"2 min ago\\" did=\\"closed\\" }`"
     instead date_input, datepicker, date, calendar_field: "write `date_picker \\"Day\\" when`, where `when` is a `day?` in the `state`"
     instead number_field, spinner, quantity: "write `number_input \\"How many\\" amount min=0 max=10`"
-    instead dropdown, picker: "write `select \\"Size\\" size`, where `size` is one of a few texts, or `select \\"Who\\" who \\{ each p in staff \\{ item p.name p.id } }`"
+    instead dropdown, picker: "write `select \\"Size\\" size`, where `size` is one of a few texts, or `select \\"Who\\" who \\{ each p in staff \\{ item p.name = p.id } }`"
     instead submit: "write `button \\"Send\\" primary \\{ … }` in the `form`"
     instead return, exit: "write `stop`, which ends what is done here"
     instead image, img, picture: "write `artwork \\"Otter\\" height=90`"
     instead link, a: "write `button \\"Open\\" ghost \\{ go jobs }`"
-    instead option: "write `item \\"Paid\\" \\"paid\\"`"
+    instead option: "write `item \\"Paid\\" = \\"paid\\"`"
     """
 /// A view that may be drawn here. `held` is what one written inside another is handed of what stood there, by its place in
 /// Blood and its type there.
@@ -295,6 +298,7 @@ fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Ma
 }
 
 fn Ui.params(mut u: Ui, n: u64, i: u64) -> Vec<bs.code.Field> fails { bs.Problem } {
+    if u.c.word(n) == "view" || u.c.word(n) == "action" { u.c.no_brackets(n, i, u.c.word(n))? }
     if u.c.slot(n, i) is .Params { first, count } { u.c.fields_of(first, count)? } else { [] }
 }
 

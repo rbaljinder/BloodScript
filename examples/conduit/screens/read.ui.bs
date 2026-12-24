@@ -75,7 +75,7 @@ view Entry(a: Card) {
       Likes slug=a.slug liked=a.favorited count=a.favoritesCount
     }
     heading a.title sm
-    text a.description muted fit=wrap
+    text a.description muted wrap
     row { each t in a.tagList by t { badge t }  space  button "Read on" outline sm { do read(a.slug) } }
   }
 }
@@ -111,7 +111,7 @@ view Article { loaded open_now lines=12 {
       Likes slug=open_now.article.slug liked=open_now.article.favorited count=open_now.article.favoritesCount
     }
     heading open_now.article.title lg
-    text open_now.article.description muted fit=wrap
+    text open_now.article.description muted wrap
     row {
       person open_now.article.author.username said="{format(open_now.article.createdAt, "D MMMM YYYY")}, {open_now.extra.minutes} min"
       space
@@ -145,9 +145,9 @@ view Part(b: Block) {
     "heading" -> heading b.text sm
     "quote" -> callout b.text
     "code" -> code_block b.text
-    "item" -> text "•  {b.text}" fit=wrap
-    "text" -> text b.text fit=wrap
+    "item" -> text "•  {b.text}" wrap
+    "text" -> text b.text wrap
   }
 }
 
-view Spoken(who: text, at: time, body: text) { col { person who said=format(at, "D MMMM, HH:mm") sm  text body fit=wrap } }
+view Spoken(who: text, at: time, body: text) { col { person who said=format(at, "D MMMM, HH:mm") sm  text body wrap } }

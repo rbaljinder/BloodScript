@@ -15,7 +15,7 @@ state {
   name: text = ""
 }
 
-theme look="lumen" palette="violet"
+theme lumen violet
 
 fn pounds(n: number) -> text = "£{n}"
 
@@ -42,7 +42,7 @@ app "Spoke & Co" width=860 height=720 {
   }
 
   if tab == "bikes" {
-    slider "Up to" most min=0 max=2000 step=10 amount=money
+    slider "Up to" most min=0 max=2000 step=10 money
     grid columns=3 {
       each bike in bikes where bike.price <= most by bike.id { BikeCard bike=bike take=do take(bike) }
     }

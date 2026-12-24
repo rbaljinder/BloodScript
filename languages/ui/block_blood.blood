@@ -323,7 +323,7 @@ fn Ui.sends(mut u: Ui, mut out: str, n: u64, b: Block, cell: Option<Par>, about:
 
 fn read_chart(n: u64) -> str { "            let kept_ = bs.ui.kept(s.k${n}_, is_, rakt.ChartState {})\n            kept_.take(ev_)\n            bs.ui.keep(mut s.k${n}_, is_, kept_)\n" }
 
-/// What there is to choose, `item "All" "all"`, and what is done once one is, `tour = none`, which stands after it.
+/// What there is to choose, `item "All" = "all"`, and what is done once one is, `tour = none`, which stands after it.
 fn Ui.halves(u: Ui, body: bs.Value) -> (bs.Value, bs.Value) fails { bs.Problem } {
     let .Nodes { first, count } = body else { return (bs.Value.Missing, bs.Value.Missing) }
     let items: u64 = 0
@@ -409,7 +409,7 @@ fn Ui.items(mut u: Ui, mut out: str, n: u64, body: bs.Value, l: Listing, scope: 
     if l.chooses is .Some(x) {
         out.push("${pad}let to${n}_: Vec<${u.c.blood_ty(of)}> = []\n${pad}let on${n}_: Vec<bool> = []\n")
         if !(body is .Nodes { .. }) {
-            let .Some(few) = u.c.few_of(of) else { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "say what there is to choose: `{ item \"Paid\" \"paid\" … }`. What is one of a few texts, `type Stage = \"new\" | \"paid\"`, needs none said") }
+            let .Some(few) = u.c.few_of(of) else { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "say what there is to choose: `{ item \"Paid\" = \"paid\" … }`. What is one of a few texts, `type Stage = \"new\" | \"paid\"`, needs none said") }
             for y in few { out.push("${pad}items${n}_.push(rakt.${l.of} { label: bs.ui.spoken(${bs.code.text_literal(y)}) })\n${pad}on${n}_.push(${chosen(u, x, bs.code.text_literal(y))})\n${pad}to${n}_.push(${bs.code.text_literal(y)})\n") }
             return
         }
@@ -438,22 +438,28 @@ fn Ui.spared(u: Ui, body: bs.Value) -> Option<u64> {
 /// Whether that one is chosen.
 fn chosen(u: Ui, x: Cell, one: str) -> str { if u.c.tys[x.ty] is .List(_) { "${x.value}.contains($one)" } else if u.c.is_maybe(x.ty) { "(if ${x.value} is .Some(x_) { x_ == $one } else { false })" } else { "${x.value} == $one" } }
 
+/// What an `item` says first, as it is written.
+fn Ui.first(u: Ui, n: u64) -> str {
+    let e = u.c.exp_slot(n, 0)
+    let said = u.c.tree.text(u.c.tree.exps[e].at)
+    if u.c.tree.exps[e].ex is .Lit && !said.starts_with("\"") { "\"$said\"" } else { said }
+}
+
 fn Ui.item(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
     let l = u.listing.clone()
     let at = u.c.tree.nodes[n].word.a
     let want = if l.part { "part" } else { "item" }
-    if u.c.word(n) != want && !(l.part && u.c.word(n) == "tab") { fail bs.code.wrong(at, "here stands an `$want` for each: `$want \"…\"${if l.part { " { … }" } else { "" }}`") }
+    if u.c.word(n) != want && !(l.part && u.c.word(n) == "tab") { fail bs.code.wrong(at, "here stands an `$want` for each${if l.part { "" } else { ", with what it is after a `=`" }}: `$want \"…\"${if l.part { " { … }" } else { "" }}`") }
     let firsts = [f.name.clone() for f in fields(l.of) if f.or.is_none() && f.kind != "icon" && !f.kind.starts_with("@") && f.name != "id"]
     if firsts.is_empty() { firsts.push(if l.of == "Entity" || l.of == "ListOption" || l.of == "MenuItem" { "label" } else { "title" }) }
     let all = rooms(l.of, "it")
     let may = [r.clone() for r in all if !firsts.contains(r.name()) || r.path.contains("spec.")]
     let (second, marks) = u.second(n, "of", u.marks(n, 2), may, scope)
-    // What choosing one makes of it may be said by its name as well.
+    // In HTML it goes by its name.
     if l.chooses.is_some() && !may.any({ r => r.name() == "value" }) && marks.find({ m => m.name == "value" && !m.alone }) is .Some(m) {
-        if second.is_some() { fail bs.code.wrong(m.at, "what choosing an `$want` makes of it is said once: `$want p.name p.id`") }
-        second = .Some(m.e)
-        marks = [x.clone() for x in marks if x.name != "value"]
+        fail bs.code.wrong(m.at, "what choosing an `$want` makes of it stands after its `=`: `$want ${u.first(n)} = ${u.c.tree.text(u.c.tree.exps[m.e].at)}`")
     }
+    if second.is_none() && marks.find({ m => m.alone && (m.name.contains(".") || bs.code.find(scope, m.name).is_some()) }) is .Some(m) { fail bs.code.wrong(m.at, "what is read stands first, and what it is after a `=`: `$want ${u.first(n)} = ${m.name}`") }
     let got = u.taken(want, marks, may, scope)?
     let says = u.c.exp_slot(n, 0)
     let first = if l.of == "IconLine" { "said" } else { firsts[0].clone() }
@@ -464,15 +470,15 @@ fn Ui.item(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
         u.c.check(e, scope)?
         if second.is_some() && (try u.c.fits(e, of)) is .Err(_) {
             u.c.check(says, scope)?
-            if (try u.c.fits(says, of)) is .Ok(_) { fail bs.code.wrong(u.c.tree.exps[says].at.a, "what is read stands first, and what is chosen by it second: `$want ${u.c.tree.text(u.c.tree.exps[e].at)} ${u.c.tree.text(u.c.tree.exps[says].at)}`") }
+            if (try u.c.fits(says, of)) is .Ok(_) { fail bs.code.wrong(u.c.tree.exps[says].at.a, "what is read stands first, and what is chosen by it after the `=`: `$want ${u.c.tree.text(u.c.tree.exps[e].at)} = ${u.c.tree.text(u.c.tree.exps[says].at)}`") }
         }
         u.c.fits(e, of)?
         out.push("${pad}on${l.n}_.push(${chosen(u, x, u.c.give(e, of, .Lent))})\n${pad}to${l.n}_.push(${u.c.give(e, of, .Kept)})\n")
     } else if second is .Some(e) {
-        if firsts.len() < 2 { fail bs.code.wrong(u.c.tree.exps[e].at.a, "`$want` takes one thing after it here, and the rest by name${u.near_mark(u.c.tree.text(u.c.tree.exps[e].at), may)}") }
+        if firsts.len() < 2 { fail bs.code.wrong(u.c.tree.exps[e].at.a, "`$want` has nothing after an `=` here, and the rest by name${u.near_mark(u.c.tree.text(u.c.tree.exps[e].at), may)}") }
         got.push(("it.${firsts[1]}", u.of_kind(all.find({ r => r.path == "it.${firsts[1]}" }) ?? Room { path: "it.${firsts[1]}", kind: "str" }, e, scope)?))
     }
-    if lacking(l.of, "it", got) is .Some(x) && x != "id" { fail bs.code.wrong(at, "this `$want` needs `$x`${if firsts.len() > 1 && x == firsts[1] { " after it: `$want \"…\" …`" } else { ": `$x=…`" }}") }
+    if lacking(l.of, "it", got) is .Some(x) && x != "id" { fail bs.code.wrong(at, "this `$want` needs `$x`${if firsts.len() > 1 && x == firsts[1] { " after it: `$want \"…\" = …`" } else { ": `$x=…`" }}") }
     if l.of == "MenuItem" { got.push(("it.id", "\"$${items${l.n}_.len()}\"")) }
     if !l.part && u.c.slot(n, 3) is .Nodes { first, count } {
         if !l.does { fail bs.code.wrong(at, "an `item` here does nothing by itself${if l.chooses.is_some() { ": choosing it changes what the block is about" } else { "" }}") }

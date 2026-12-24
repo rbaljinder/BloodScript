@@ -28,7 +28,7 @@ app "Pick" width=500 {
   if mode { if mode && times > 0 { text "Both" } }
   button "Ask" { asking = true }
   form {
-    combobox "Which" ride framed { each b in bikes { item b.name b.id } }
+    combobox "Which" ride framed { each b in bikes { item b.name = b.id } }
     button "Send" primary { toast "Sent {ride ?? 0}" }
   }
   if insured("much") { text "Insured" }

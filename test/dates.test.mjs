@@ -125,7 +125,7 @@ test('what makes no sense of a day or a time is refused where it is written', ()
     /pub fn now\(\) -> i64/,
     'a name of its own goes before what every file has',
   );
-  assert.match(blood('two.page.bs', 'view A() { = today() }\n'), /`today\(\)` is not asked in here/);
+  assert.match(blood('two.page.bs', 'view A { = today() }\n'), /`today\(\)` is not asked in here/);
   assert.match(
     blood('two.page.bs', 'view A(due: date) { a href="/on/{due}" { "x" } }\n'),
     /said_\.push\(bs\.time\.iso\(due\)\)/,

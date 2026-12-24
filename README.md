@@ -692,9 +692,10 @@ api "/v1" auth {
 | `keys "/v1/keys" auth` | keys for programs, which act as whoever made them |
 | `files "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
 
-`page "/old" "Old" public { redirect "/new" }` shows nothing, and only sends whoever comes on. In braces go `check`, `limit`, `let`, `require`, `if`, `when`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `redirect` or
+`page "/old" "Old" public redirect "/new"` shows nothing, and only sends whoever comes on, and so may one that shows something else, `page "/in" "Sign in" public redirect "/" if me != none -> SignIn`.
+A `page` has no braces: what it needs stands on its line before the arrow, `let y = of ?? year(today()) -> Year y=y`. In the braces of the others go `check`, `limit`, `let`, `require`, `if`, `when`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `redirect` or
 `not_found`; one that might end without an answer is an error, and so is a `get` or a `page` that changes something. `require found = order(id)`,
-in the braces or, up to three of them, on the line itself, is not found when there is no such order, and a `reply` of something that is missing is a 404. A `require` may name what is always there as well, `require total = count(orders)`. Checks that stand together are all tried, and
+in the braces or on the line itself, is not found when there is no such order, and a `reply` of something that is missing is a 404. A `require` may name what is always there as well, `require total = count(orders)`. Checks that stand together are all tried, and
 all that is wrong is told at once; one that goes by what another found, `check code: bill.open` after `check bill: bill else …`, waits for it.
 
 `bs language route` prints all of it, with what each word is written as, which `bs expand` shows for a file of yours. For words of your own, save
@@ -983,7 +984,7 @@ state {
   night: bool = false
 }
 
-theme look="lumen" palette="teal" dark=night
+theme lumen teal dark=night
 
 fn belongs(it: Todo, shown: Shown) -> bool = shown == "all" || it.done == (shown == "done")
 
@@ -1027,7 +1028,7 @@ view Row(drop: action) {
 ```
 
 **RaktUI's components are the words.** 112 of them, each by the name RaktUI has for it, with what it takes by the names it has there: `badge "Late" critical`,
-`stat_card "Ready" 3 icon=check_circle tone=good`, `date_picker "Ready by" due monday_first`. What a word takes, `bs check` says when it is given something else.
+`stat_card "Ready" 3 icon=check_circle good`, `date_picker "Ready by" due monday_first`. What a word takes, `bs check` says when it is given something else.
 [`examples/ui/gallery.ui.bs`](examples/ui/gallery.ui.bs) has every one.
 
 | | |
@@ -1050,11 +1051,11 @@ table "Jobs" each j in jobs where found(j, looking) by j.id page_size=10 choose 
   open { opened = j }
   menu { item "Take off the books" icon=trash danger { leaving = j } }
   bulk "Mark ready" icon=check { j.stage = "ready" }
-} else "No such job" said="Try another word."
+} else { empty_state "No such job" said="Try another word." }
 
 board "Jobs by stage" each j in jobs by j.id lane j.stage {
   card j.bike code=j.ref said=j.note who=j.owner
-  lane in_repair "On the stand" tone=info limit=4
+  lane in_repair "On the stand" info limit=4
   open { opened = j }
 }
 ```
@@ -1075,7 +1076,7 @@ An app with a `page` in it has RaktUI's shell around them, with the way between 
 - **A `form`** does on Enter what its button does, the `primary` one where there are more; one with none says it after itself, `form { … } send { … }`.
 - **`today()`** is the day the window was opened on, in a `state` as well: `on: date = today()`.
 - **What is done** is written as it is: `require name` ends it there, and after that `name` is there; `n = n + 1`, `it.done = true`, `add todos { … }`, `update todos { … } where …`, `delete todos where …`, `do keep(draft)`, `after 3s { … }`, `toast "Saved" good`. An item is not touched once its list was taken from: `bs check` says so.
-- **`theme`** is one of RaktUI's looks and palettes, and may change while the app runs: `theme look=look palette="teal" dark=night`. A palette may be a color of one's own, `palette="#2d4fd6"`.
+- **`theme`** is one of RaktUI's looks and palettes, and may change while the app runs: `theme look=look teal dark=night`. A palette may be a color of one's own, `palette="#2d4fd6"`.
 
 ```sh
 export RAKTUI=~/RaktUI                    # git clone https://github.com/rbaljinder/RaktUI
@@ -1229,8 +1230,8 @@ write form as page {
 write field as page {
   label {
     $label
-    $if of == int { input type="number" name="$name" required=true }
-    $else { input name="$name" required=true }
+    $if of == int { input type="number" name="$name" required }
+    $else { input name="$name" required }
   }
 }
 ```
@@ -1251,7 +1252,8 @@ instead input, textbox: "a field is its name and its type: `email: text \"Your e
 ```
 
 `and`, `null`, `string`, `for` and the like are answered so in every language. A word that stands once in a file says what to do when a second
-seems wanted: `once auth: "one table of people signs everybody in"`.
+seems wanted: `once auth: "one table of people signs everybody in"`. Among the `attrs` of a line, `bare: "checked required"` are those that
+stand by themselves, with no `=true`.
 
 **What they are written as.** `write WORD as page`, `model`, `rules`, `flow`, `resource`, `config` or `ui`, in the order they need each other, or
 `write WORD as blood`, which is for what none of them says. Inside:

@@ -8,7 +8,7 @@ state {
   night: bool = false
 }
 
-theme look="lumen" palette="teal" dark=night
+theme lumen teal dark=night
 
 fn belongs(it: Todo, shown: Shown) -> bool = shown == "all" || it.done == (shown == "done")
 

@@ -68,7 +68,7 @@ view Words {
     }
     card "Marks" {
       row { badge "Paid" good  badge "Late" critical pill  hero_badge "New" icon=sparkle  ai_badge "Summary" }
-      row { status_dot "Online" tone=good  tone_mark "Careful" tone=warning  counted_label "Unread" 7 tone=accent }
+      row { status_dot "Online" good  tone_mark "Careful" warning  counted_label "Unread" 7 accent }
       row { avatar "Amina Yusuf"  avatar_group staff.name max=2  person "Devon Park" second="Front desk" }
       person_card "Mia Larsen" role="Buyer" email="mia@example.com"
       person_link "Karl Weiss" { said = "Karl" }
@@ -91,9 +91,9 @@ view Words {
       artwork "Otter" width=260 height=90
     }
     card "Measures" {
-      stat_card "Sold" 66 delta="8%" trend=up
+      stat_card "Sold" 66 delta="8%" up
       stat_action "Waiting" 3 { said = "waiting" }
-      meter 30 max=45 tone=good shown="30 of 45"
+      meter 30 max=45 good shown="30 of 45"
       progress_bar 3 5 label="Three of five"
       radial_gauge 72 max=100 label="72%" half
       strength_meter 3
@@ -137,48 +137,48 @@ view Choosing {
       select "Size" size framed
       select "Perhaps" maybe placeholder="Any size" framed
       radio_group "Size" size horizontal
-      choice_cards "Size" size { item "Small" "small" hint="Fits a drawer"  item "Medium" "medium"  item "Large" "large" }
+      choice_cards "Size" size { item "Small" = "small" hint="Fits a drawer"  item "Medium" = "medium"  item "Large" = "large" }
       listbox "Size" size
     }
     card "One of a list" {
-      combobox "Who" who placeholder="Who does it" framed { each p in staff { item p.name p.id detail=p.role } }
-      entity_picker "Who" who placeholder="Who does it" framed { each p in staff { item p.name p.id subtitle=p.role } }
-      select "Who" who framed { each p in staff { item p.name p.id } }
+      combobox "Who" who placeholder="Who does it" framed { each p in staff { item p.name = p.id detail=p.role } }
+      entity_picker "Who" who placeholder="Who does it" framed { each p in staff { item p.name = p.id subtitle=p.role } }
+      select "Who" who framed { each p in staff { item p.name = p.id } }
     }
     card "Several" {
       multi_select "Sizes" sizes framed
-      combobox_multi "Crew" crew framed { each p in staff { item p.name p.id } }
-      listbox_multi "Crew" crew { each p in staff { item p.name p.id } }
+      combobox_multi "Crew" crew framed { each p in staff { item p.name = p.id } }
+      listbox_multi "Crew" crew { each p in staff { item p.name = p.id } }
       checkbox_group "Sizes" sizes
       toggle_group "Sizes" sizes
-      check_cards sizes { item "Small" "small"  item "Medium" "medium"  item "Large" "large" }
+      check_cards sizes { item "Small" = "small"  item "Medium" = "medium"  item "Large" = "large" }
     }
   }
 }
 
 view Lists {
   breadcrumbs { item "Home" { said = "home" }  item "Shop" { said = "shop" }  item "Heron 3" }
-  kpi_strip { item "Sold" "66"  item "Late" "2" tone=critical  item "Ready" "5" { said = "ready" } }
+  kpi_strip { item "Sold" = "66"  item "Late" = "2" critical  item "Ready" = "5" { said = "ready" } }
   grid columns=2 {
-    facts columns=2 { item "Reference" "J-118"  item "Due" "Friday" }
+    facts columns=2 { item "Reference" = "J-118"  item "Due" = "Friday" }
     stepper "Order" stage { item "Basket"  item "Address"  item "Pay" }
-    activity_feed "What happened" { item "Amina" "2 min ago" did="closed" target="J-118" tone=good  item "Devon" "1 h ago" did="opened" target="J-124" }
+    activity_feed "What happened" { item "Amina" = "2 min ago" did="closed" target="J-118" good  item "Devon" = "1 h ago" did="opened" target="J-124" }
     item_list divided { item "Heron 3" note="City bike" meta="£540" { said = "heron" }  item "Swift GT" note="Racer" }
     icon_rows { item "Free collection" icon=truck  item "Two years' warranty" icon=check_circle }
     checklist "Getting started" lead="Three things" { item "Add a bike" done  item "Ask someone in" action="Invite" { said = "invite" } }
-    breakdown_list "Takings" percent { item "Repairs" 5200  item "Sales" 8100 }
+    breakdown_list "Takings" percent { item "Repairs" = 5200  item "Sales" = 8100 }
     pagination "Pages" at pages=9
   }
 }
 
 view Holding {
-  tab_list "Which" which { item "All" "all"  item "Mine" "mine" }
+  tab_list "Which" which { item "All" = "all"  item "Mine" = "mine" }
   tabs "About" { part "History" { text "Since 1998." }  part "People" icon=user { text "Three of us." } }
   accordion { part "How long does it take?" { text "A week." }  part "What does it cost?" said="Roughly" { text "Ask us." } }
   collapsible "More" { text "What is more." }
   carousel "Pictures" slide { part "One" { artwork "One" width=300 height=80 }  part "Two" { artwork "Two" width=300 height=80 } }
-  plate ground=raised pad=md { text "On a plate" }
-  container width=md {
+  plate raised pad=md { text "On a plate" }
+  container md {
     form_section "Who you are" said="We only need a name." {
       text_field "Name" name
       form_actions { button "Save" primary { said = "saved" } }
@@ -187,7 +187,7 @@ view Holding {
   toolbar "Tools" { toolbar_group { icon_button "Bold" pencil_simple ghost sm { said = "b" } }  toolbar_group { why_not "Nothing is chosen" { button "Send" sm disabled { said = "" } } } }
   bulk_action_bar "Chosen" count=2 { button "Archive" sm { said = "archived" } } clear { said = "" }
   navigation_group "Shelves" { button "Bikes" ghost { said = "bikes" } }
-  flow gap=sm { each s in sales { badge s.name } }
+  flow sm { each s in sales { badge s.name } }
   scroll height=60 { each s in sales { text s.name } }
   stack { text "under" }
 }
@@ -198,11 +198,11 @@ view Charts {
     card "Bars" { bar_chart "Sold" each s in sales at s.name height=160 format=whole { series "Sold" = s.sold  series "Aim" = s.aim } }
     card "On top" { stacked_bar_chart "Sold" each s in sales at s.name height=160 { series "Sold" = s.sold  series "Aim" = s.aim } }
     card "Areas" { area_chart "Sold" each s in sales where s.sold > 10 at s.name height=160 { series "Sold" = s.sold } }
-    card "Round" { donut_chart "By day" size=120 { each s in sales { item s.name s.sold } } }
+    card "Round" { donut_chart "By day" size=120 { each s in sales { item s.name = s.sold } } }
     card "Small" {
       row { mini_bars "Week" { each s in sales { item s.sold } }  sparkline "Week" sales.sold width=120 height=32 end_dot }
-      funnel_chart "Visits" { item "Came" 400  item "Asked" 120  item "Bought" 60 }
+      funnel_chart "Visits" { item "Came" = 400  item "Asked" = 120  item "Bought" = 60 }
     }
-    card "Points" { scatter_chart "Sold by aim" height=160 { each s in sales { item s.aim s.sold label=s.name } } }
+    card "Points" { scatter_chart "Sold by aim" height=160 { each s in sales { item s.aim = s.sold label=s.name } } }
   }
 }

@@ -12,10 +12,10 @@ style "/assets/site.css"
 
 page "/" "Spoke" public -> Front me=me
 page "/mine" "My bikes" (page: int = 1) auth -> Mine me=me jobs=of_rider(me.id, page)
-page "/jobs/{code}" "{it.bike}" public require it = by_code(code) {
+page "/jobs/{code}" "{it.bike}" public require it = by_code(code)
   let told = why(price(it.cost, count(of_rider(it.rider.id)), it.due))
-} -> One job=it cost=told.answer because=told.because
-page "/year" "The year" (of: int?) allow owner { let year = of ?? year(today()) } -> Year year=year months=months(year)
+  -> One job=it cost=told.answer because=told.because
+page "/year" "The year" (of: int?) allow owner let year = of ?? year(today()) -> Year year=year months=months(year)
 
 form "/join" "Join" (email: text, name: text, password: text) public -> Join {
   limit 5 per 1h by email else "Too many tries. Wait an hour."

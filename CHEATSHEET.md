@@ -140,7 +140,7 @@ post "/orders/{id: int}/pay" allow staff {
   redirect "/today"
 }
 
-page "/cakes" "Cakes" public { redirect "/" }
+page "/cakes" "Cakes" public redirect "/"
 
 keys "/api/keys" auth
 api "/api" auth {
@@ -198,7 +198,7 @@ view Ask(cake: Cake, today: date, typed: fields, wrong: fields) { form method="p
   button { "Order {cake.name}" }
 } }
 view Field(name: text, label: text, type: text = "text", value: text?, wrong: text?) {
-  label { = label  input name=name type=type value=value required=true  if wrong { strong { = wrong } } }
+  label { = label  input name=name type=type value=value required  if wrong { strong { = wrong } } }
 }
 fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"
 ```
@@ -234,7 +234,7 @@ state {
   cakes: int = 1
   night: bool = false
 }
-theme look="lumen" palette="teal" dark=night
+theme lumen teal dark=night
 
 action take(who: text) {
   add orders { by = who  cakes  state = "new"  on = today() }
@@ -250,7 +250,7 @@ app "Bakery" about="Orders" width=1200 height=800 {
       column "State" = o.state badge tone=(o.state == "baked" ? good : neutral)
       open { opened = o }
       bulk "Baked" icon=check { o.state = "baked" }
-    } else "No orders" said="Take one first."
+    } else { empty_state "No orders" said="Take one first." }
   }
   page new "New order" icon=plus {
     card { form {
@@ -332,8 +332,8 @@ only for what lets the app in somewhere. A setting is a `text`, `url`, `int`, `n
 has one, `load one = find(id) if opened`, and is asked for again when what it is asked by changes, and after a `do` that sends something. `loaded one { … } else { … }` draws it, and is where it is there: anywhere else one thing is still `T?`, and a list is empty.
 What stands after the `else` is said when there is none, or none in the list, and an `each` has one too, on a page as on a screen. The types come with the routes: a screen may import a `.rules.bs` of the server for its `fn`s, and a type that both know is one.
 
-**In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. One of a few is given bare or by name, `badge "Late" critical` or
-`tone=critical`. The smaller words under the first are `said=`, wherever there are any. A control changes what it is about in the `state`; a `button` says what it does. A view may have a `state` of its own, one for each place it is drawn in (with a `table` or a `board` about it, it is drawn in one place), draws its block at `slot`,
+**In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. A word of RaktUI's stands by itself, with no quotes, `badge "Late" critical` `theme lumen teal`, and
+has its name before it where that tells what it is for, `icon=check`, or where it is worked out, `tone=(late ? critical : neutral)`. The smaller words under the first are `said=`, wherever there are any. A control changes what it is about in the `state`; a `button` says what it does. A view may have a `state` of its own, one for each place it is drawn in (with a `table` or a `board` about it, it is drawn in one place), draws its block at `slot`,
 and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. `on fill { … }`, given nothing, is `do fill`. `dialog` `drawer` and `confirm` stand in the `app` or a `page`, never in a view, and are open while what they are about
 is there, or `true`: in their title and their block it is there, with no `if` and no `?.` to ask it. Enter in a `form` does what its button does, the `primary` one where there are more, or that of the `dialog` it is in. In a button's `disabled=sending`, `sending` is true from a `do` that asks an API until it has answered.
 
@@ -344,16 +344,16 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 | a day, a time | `date_picker "Day" when clearable framed`, about a `date?`, and `time_input "Time" clock framed`, about a text |
 | yes or no | `check_field "Keep me in" on` `switch_row "News" on description="Once a month."`. With a block, `switch_row "News" on { n = on ? 1 : 0 }`, that is done once it has changed, as after any of these: `select "Size" size { n = 1 }`, and after what is typed when Enter is pressed |
 | one of a few texts | `segmented_control "Size" size` `select "Size" size framed`, either with `clearable` where it may be `none` `radio_group "Size" size`, with nothing more when `size` is of a `type` of a few texts |
-| one of a list | `select "Who" who framed { each p in staff { item p.name p.id } }`, and `combobox` for a long one. What is read stands first, and second what `who` becomes, or `value=p.id`. Several: `multi_select` `checkbox_group` about a list. What is done once it is chosen stands after the items, in the same block |
+| one of a list | `select "Who" who framed { each p in staff { item p.name = p.id } }`, and `combobox` for a long one. What is read stands first, and after the `=` what `who` becomes. Several: `multi_select` `checkbox_group` about a list. What is done once it is chosen stands after the items, in the same block |
 | marks | `heading "A"` `text "b" muted sm` `eyebrow "C"` `badge "Late" critical` `avatar "Amina"` `person "Amina" said="Baker"` `callout "Saved" good said="…"` `empty_state "None" said="Add one." icon=package` |
-| figures | `stat_card "Sold" 66 said="of 100" delta="8%" trend=up` `meter 30 max=45 shown="30 of 45"` `progress_bar 3 5 label="Three of five"` `radial_gauge 72 max=100` `kpi_strip { item "Sold" "66" }` |
-| lists | `facts { item "Due" "Friday" }` `item_list { item "Heron" said="City" meta="£5" { … } }`, whose block is what a press on it does, as an `item`'s is anywhere: nothing is drawn in it `activity_feed "Lately" { item "Amina" "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
-| a board | `board "Jobs" each j in jobs by j.id lane j.state { card j.name said=j.note  lane new "To do"  lane done tone=good  open { who = j.id } }`, about a list in the `state` or a `load`: dragging one into a lane gives it that state. `open` is a press on a card; on one that can be dragged it is Enter alone, for now. What a `load` brought stays where it is, unless the board says what to send: `moved { do move(j.id, j.state) }` |
-| a table | `table "Parts" each p in opened.parts where it.left > 0 by p.id { column "Name" = p.name  open { part = p.id } } else "None"`, of any list that the `state` or a `load` leads to, or a `let` before it. Only what is in the `state` itself can be `editable`, or changed by its steps. `choose` ticks rows for the `bulk` steps, which are done for each. In an `each` stands an `item_list`, and no table |
-| charts | `bar_chart "Sold" each m in months at m.name height=160 { series "Cakes" = m.sold  series "Aim" = m.aim }`, `line_chart` `area_chart` `stacked_bar_chart` alike, and `donut_chart "By kind" { each s in sums { item s.name s.sold } }` |
+| figures | `stat_card "Sold" 66 said="of 100" delta="8%" up` `meter 30 max=45 shown="30 of 45"` `progress_bar 3 5 label="Three of five"` `radial_gauge 72 max=100` `kpi_strip { item "Sold" = "66" }` |
+| lists | `facts { item "Due" = "Friday" }` `item_list { item "Heron" said="City" meta="£5" { … } }`, whose block is what a press on it does, as an `item`'s is anywhere: nothing is drawn in it `activity_feed "Lately" { item "Amina" = "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
+| a board | `board "Jobs" each j in jobs by j.id lane j.state { card j.name said=j.note  lane new "To do"  lane done good  open { who = j.id } }`, about a list in the `state` or a `load`: dragging one into a lane gives it that state. `open` is a press on a card; on one that can be dragged it is Enter alone, for now. What a `load` brought stays where it is, unless the board says what to send: `moved { do move(j.id, j.state) }` |
+| a table | `table "Parts" each p in opened.parts where it.left > 0 by p.id { column "Name" = p.name  open { part = p.id } } else { empty_state "None" }`, of any list that the `state` or a `load` leads to, or a `let` before it. Only what is in the `state` itself can be `editable`, or changed by its steps. `choose` ticks rows for the `bulk` steps, which are done for each. In an `each` stands an `item_list`, and no table |
+| charts | `bar_chart "Sold" each m in months at m.name height=160 { series "Cakes" = m.sold  series "Aim" = m.aim }`, `line_chart` `area_chart` `stacked_bar_chart` alike, and `donut_chart "By kind" { each s in sums { item s.name = s.sold } }` |
 | does something | `button "Save" primary icon=check { … }`, or `secondary` `outline` `ghost` `danger`; `icon_button "Edit" pencil_simple ghost { … }` `dropdown_menu "More" { item "Remove" danger { … } }` |
 | over the rest | `dialog "New" asking { … } footer { … }` `drawer "Order" opened { … }` `confirm "Really? It cannot be had back." leaving danger ok="Take it off" { … }`, whose block is what is done after a yes, when it closes by itself, and `toast "Saved" good`, or `info` `warning` `error` |
-| what is done | `n = n + 1` `it.done = true` `add todos { said = draft }` `update todos { done = true } where late` `delete todos where done` `do save(it.id)` `go orders` `load cakes` `do order(…) as id { … } catch why { … }`, by a name of your own for what it answered; without that last part a toast says why it was refused, `after 3s { … }` `toast "Saved" good` `if x { … } else { … }` `let y = …` `if !when { stop }` |
+| what is done | `n = n + 1` `it.done = true` `add todos { said = draft }` `update todos { done = true } where late` `delete todos where done` `do save(it.id)` `go orders` `load cakes` `do order(…) as id { … } catch why { … }`, by a name of your own for what it answered; without that last part a toast says why it was refused, `after 3s { … }` `toast "Saved" good` `if x { … } else { … }` `let y = …` `require when` |
 | tones | `neutral` `info` `good` `warning` `critical` `accent`. One that is worked out is of a type: `type Tone = "good" | "critical"`, `fn tone(left: int) -> Tone = left > 3 ? "good" : "critical"` |
 | palettes | `crimson` `safety` `amber` `moss` `fern` `emerald` `teal` `sky` `cobalt` `violet` `plum` `rose` `slate` `ink` `blood`, or a color, `palette="#2d4fd6"` |
 | icons | these and no others: `address_book` `airplane` `ambulance` `archive` `arrow_circle_down` `arrow_circle_up` `arrow_clockwise` `arrow_counter_clockwise` `arrow_down` `arrow_down_right` `arrow_left` `arrow_right` `arrow_up` `arrow_up_right` `arrows_down_up` `arrows_in_line_vertical` `arrows_left_right` `arrows_out_line_vertical` `arrows_out_simple` `at` `baby` `bandaids` `bank` `barcode` `basket` `bed` `bell` `bicycle` `boat` `book_open` `bookmark_simple` `brackets_curly` `brain` `briefcase` `bug` `buildings` `bus` `calendar` `calendar_blank` `calendar_check` `camera` `car` `caret_down` `caret_left` `caret_right` `caret_up` `caret_up_down` `cell_signal_full` `cell_signal_high` `cell_signal_low` `cell_signal_medium` `certificate` `chalkboard_teacher` `chart_bar` `chart_line` `chart_pie` `chat_circle` `check` `check_circle` `circle_dashed` `clipboard_text` `clock` `cloud` `code` `coffee` `columns` `compass` `copy` `credit_card` `cube` `currency_dollar` `database` `device_mobile` `diamond` `dna` `dots_six_vertical` `dots_three` `download_simple` `drop` `envelope` `equals` `eye` `eye_slash` `eyedropper` `eyeglasses` `factory` `file` `file_code` `file_csv` `file_pdf` `file_sql` `file_text` `fingerprint` `fire` `first_aid_kit` `flag` `flask` `flip_horizontal` `folder` `fork_knife` `funnel_simple` `gauge` `gavel` `gear` `gift` `git_commit` `git_diff` `globe` `graduation_cap` `hammer` `hand_heart` `handshake` `hash` `headset` `heart` `heartbeat` `hospital` `hourglass` `house` `house_line` `identification_card` `image` `info` `kanban` `key` `keyboard` `laptop` `leaf` `lightbulb` `lightning` `link` `list` `list_checks` `lock` `lock_simple_open` `magnifying_glass` `magnifying_glass_plus` `map_pin` `megaphone` `microscope` `minus` `monitor` `note` `package` `palette` `paper_plane_tilt` `paperclip` `pencil_simple` `phone` `pill` `plant` `plug` `plus` `plus_circle` `printer` `prohibit` `push_pin` `qr_code` `question` `receipt` `scales` `scissors` `shield_check` `shopping_bag` `shopping_cart` `sidebar_simple` `skip_forward` `sliders` `smiley` `sparkle` `squares_four` `stack` `star` `stethoscope` `stop` `storefront` `student` `sun` `syringe` `table` `tag` `target` `terminal` `test_tube` `thermometer` `ticket` `toolbox` `tooth` `train` `trash` `tray` `trophy` `truck` `upload_simple` `user` `user_circle` `user_plus` `users` `users_three` `wallet` `warehouse` `warning` `wheelchair` `wrench` `x` `x_circle` |
@@ -411,7 +411,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | only for whose it is | `allow it.owner.id == me.id` tells others 403, and `require it.owner.id == me.id` that there is none; both stand on the line of a `page`, a `form`, a `post` or a call of an `api`: `page "/pets/{id: int}" "{it.name}" auth require it = pet(id) require it.owner.id == me.id -> Pet it=it` |
 | a `check` that fails | undoes whatever was done before it in the same route. In a `form` the page comes back with it said beside the field; in a `post` of its own, or an `api`, whoever asked is told, with a 422 |
 | several `.ui.bs` files | one has the `app`, and imports the others: their `state`, `load`s and views are there as its own |
-| a value a page needs twice | `page "/year" "A year" (of: int?) allow staff { let y = of ?? year(today()) } -> Year y=y months=months(y)`. A `form` has that too, and what it finds is there for the page and for the checks: `form … { let cost = price(size) } -> Ask cost=cost { check … }` |
+| a value a page needs twice | `page "/year" "A year" (of: int?) allow staff let y = of ?? year(today()) -> Year y=y months=months(y)`. A `form` has that too, and what it finds is there for the page and for the checks: `form … let cost = price(size) -> Ask cost=cost { check … }` |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | an API as others wrote it down | `api "/api" cors auth else "is missing" { post "/users" (email: text = "", tags: [text] = []) in user public { … } }`: `in user` when it all stands in `{"user": {…}}`, `cors` when pages of other sites ask, and what whoever has not signed in is told. `login id as token` answers with one instead of a cookie, `token()` is the one that was sent, and `sent.email` whether that was sent at all |
 | a status of its own | `check email: !by_email(email) else "is taken" status 409`, from 400 to 499; with one, a `check` may be about any name |
@@ -429,6 +429,6 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | a limit | `limit 5 per 1h by email`: by whom it is counted, for this route alone. It is said beside that field, or the one after `on`. Without its `by` it counts everybody together: where a request comes from is not known. First in the route, in a `get` as well |
 | who may | `public`, `auth` for whoever has signed in, or `allow staff \|\| baker`, on a line or a whole `api`: a name by itself is a `bool` column of theirs, or one of the texts their `role` may be, and anything else is written out, `allow it.by.id == me.id`. One in another adds to it, and `public` ends it |
 | by the clock | `every 5m`, `every day at 7:30`, `every monday at 8:30`, `every month at 6:00`, on the first. All of it is in UTC, as are `today()`, `hour(at)` and a `time` |
-| what a line may leave out | of a `page`, a `form` and a `post` whatever it has no need of, in this order: `"/at" "Title" (fields) who require … { let … } -> View a=b`. The block before the arrow finds what the view shows, and that after a `form`'s is what is done when it is sent |
+| what a line may leave out | of a `page`, a `form` and a `post` whatever it has no need of, in this order: `"/at" "Title" (fields) who require … let … -> View a=b`, which may go on over several lines. A `form` ends in a block, which is done when it is sent. One that only sends elsewhere is `page "/cakes" "Cakes" public redirect "/"`, or `redirect "/mine" if me != none -> Front` |
 | the names of attributes | HTML's own: `colspan` `datetime` `tabindex` `maxlength` `for`, and `onClick` for something done where the page is |
 | `option` | says what it sends: `option value="a" selected=(x == "a") { "A" }` |

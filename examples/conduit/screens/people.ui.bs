@@ -60,7 +60,7 @@ fn said_of(kind: Happened) -> text = when kind {
 view Lately {
   loaded news {
     row { space  button "I have seen them" outline sm disabled=(news.unseen == 0 || sending) { do seen() } }
-    activity_feed "News" { each n in news.notices by n.id { item n.from.username format(n.at, "D MMMM, HH:mm") did=said_of(n.kind) target=(n.article?.title ?? "") } }
+    activity_feed "News" { each n in news.notices by n.id { item n.from.username = format(n.at, "D MMMM, HH:mm") did=said_of(n.kind) target=(n.article?.title ?? "") } }
     if count(news.notices) == 0 { empty_state "Nothing yet" icon=bell }
   }
 }
@@ -69,7 +69,7 @@ view Cases {
   loaded reported {
     each c in reported by c.id {
       card c.article.title said="{c.article.author.username} wrote it, and it is {c.article.state}" {
-        text c.why fit=wrap
+        text c.why wrap
         row {
           text "{c.by.username}, {format(c.at, "D MMMM")}" muted sm
           space

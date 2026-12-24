@@ -18,7 +18,7 @@ const says = (files, at = 'app.route.bs') => {
   const dir = work('parts');
   for (const [name, text] of Object.entries({
     'shop.model.bs': MODEL,
-    'in.page.bs': 'view In() { p { "in" } }\n',
+    'in.page.bs': 'view In { p { "in" } }\n',
     'who.route.bs': WHO,
     ...files,
   })) {

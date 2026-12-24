@@ -27,6 +27,10 @@ pub const ROUTE_WORDS: str = """
     // What a line needs, as many of them as there are: `require job = card(id) allow job.owner.id == me.id`. What is not there, or
     // does not hold, is not found.
     need require = [name:name "="] value:expr
+    // What the page needs under a name of its own, and what is checked as well: `let cost = price(id)`.
+    need let = name:name "=" value:expr
+    // Goes to another address instead, always or `if` something holds: `redirect "/mine" if me != none`.
+    need redirect = at:expr ["if" test:expr]
 
     // The files of a folder, served as they are.
     top files = folder:expr at at:expr
@@ -38,14 +42,14 @@ pub const ROUTE_WORDS: str = """
     top style = sheet:expr
 
     // A page at an address, who may see it, and what it needs, by `require`: when that is not there, neither is the page. What changes
-    // in an address stands there with what it is, `"/orders/{id: int}"`, and with nothing said it is a text. Steps
-    // before the arrow may `redirect` elsewhere instead, and one that always does has no arrow.
-    top page = at:expr title:expr [asks:params] held:*{need} [before:{step}] ["->" show:name props:attrs]
+    // in an address stands there with what it is, `"/orders/{id: int}"`, and with nothing said it is a text. One
+    // that only sends elsewhere has no arrow: `page "/cakes" "Cakes" public redirect "/"`.
+    top page = at:expr title:expr [asks:params] held:*{need} ["->" show:name props:attrs]
 
     // A page that asks, and what is done with what was typed. Until all of it is right the page comes back as it was typed.
-    // What is in the address, `form "/events/{id: int}"`, is there for the page as well: `require event = event(id)`. So is what the
-    // steps before the arrow find, `{ let cost = price(id) }`, for the page and for what is checked.
-    top form = at:expr title:expr [asks:params] held:*{need} [before:{step}] "->" show:name props:attrs body:{step}
+    // What is in the address, `form "/events/{id: int}"`, is there for the page as well: `require event = event(id)`. So is what a
+    // `let` on the line finds, `let cost = price(id)`, for the page and for what is checked.
+    top form = at:expr title:expr [asks:params] held:*{need} "->" show:name props:attrs body:{step}
 
     // What a button does.
     top post = at:expr [asks:params] held:*{need} body:{step}
@@ -109,6 +113,7 @@ pub const ROUTE_WORDS: str = """
     step redirect = at:expr
 
     // What is written here for words that other ways to make a site have.
+    instead "\\{": "a page has no block: what it needs stands on its line, `page \\"/year\\" \\"A year\\" auth let y = year(today()) -> Year y=y`, `redirect \\"/\\" if me != none` as well"
     instead get, put, patch, delete: "data for other programs goes in an `api`: `api \\"/v1\\" \\{ get \\"/orders\\" -> orders() }`"
     instead route, router, endpoint, app, controller: "each address has a line: `page`, `form` or `post`, and calls for other programs in an `api`"
     instead authenticate, session: "write `auth me = person \\{ login \\"/sign-in\\" find by_email  logout \\"/sign-out\\"  home \\"/\\" }`"
@@ -137,8 +142,8 @@ pub const ROUTE_WORDS: str = """
         view SignIn(wrong: text?) {
           form class="card" method="post" action=$$at {
             h1 { "Sign in" }
-            label { "E-mail" input name="email" type="email" required=true }
-            label { "Password" input name="password" type="password" required=true }
+            label { "E-mail" input name="email" type="email" required }
+            label { "Password" input name="password" type="password" required }
             if wrong { p class="wrong" { = wrong } }
             button { "Sign in" }
           }
@@ -189,7 +194,6 @@ pub const ROUTE_WORDS: str = """
       route page$${at} {
         from get $$at $$if asks { ($$asks) }
         $$held
-        $$if before { $$before }
         $$if show { answer $$show $$if props { $$props } titled $$title }
       }
     }
@@ -198,16 +202,13 @@ pub const ROUTE_WORDS: str = """
       route form$${at} {
         from get $$at
         $$held
-        $$if before { $$before }
         answer $$show $$props titled $$title
       }
       route sent$${at} {
         from post $$at $$if asks { ($$asks) }
         $$held
-        $$if before { $$before }
         wrong {
           $$held
-          $$if before { $$before }
           answer $$show $$props typed=typed wrong=wrong titled $$title
         }
         $$body
@@ -236,13 +237,14 @@ pub const ROUTE_WORDS: str = """
 
     write check as web { check $$field: $$test $$if say { else $$say } $$if code { status $$code } }
     write limit as web { limit $$times per $$span $$if whose { by $$whose } $$if field { on $$field } $$if say { else $$say } }
-    write let as web { let $$name = $$value }
+    write step let as web { let $$name = $$value }
     write step require as web { require $$if name { $$name = } $$value }
     write need public as web { public }
     write need auth as web { auth $$if no { else $$no } }
     write need allow as web { allow $$if field { $$field: } $$test $$if say { else $$say } }
     write step allow as web { allow $$if field { $$field: } $$test $$if say { else $$say } }
     write need require as web { require $$if name { $$name = } $$value }
+    write need let as web { let $$name = $$value }
     write if as web { if $$test { $$body } $$if other { else { $$other } } }
     write each as web { each $$item in $$list $$if test { where $$test } { $$body } }
     write do as web { do $$what }
@@ -253,5 +255,6 @@ pub const ROUTE_WORDS: str = """
     write reply as web { $$if then { let $$if by { $$by } $$else { it } = $$value $$then reply $$if by { $$by } $$else { it } } $$else { reply $$value } $$if code { status $$code } }
     write created as web { $$if then { let $$if by { $$by } $$else { it } = $$value $$then reply $$if by { $$by } $$else { it } } $$else { reply $$value } status 201 }
     write not_found as web { not_found }
-    write redirect as web { redirect $$at }
+    write need redirect as web { $$if test { if $$test { redirect $$at } } $$else { redirect $$at } }
+    write step redirect as web { redirect $$at }
     """

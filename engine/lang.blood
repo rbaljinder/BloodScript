@@ -148,8 +148,8 @@ pub struct Rule { group: str, word: str, doc: str, parts: Vec<Part>, slots: Vec<
 
 /// `own` is how many of the rules are the language's, before those every typed language shares. `instead` has words that
 /// people know from elsewhere, each with what is written here. `once` has those that stand once in a file, and what to do
-/// where a second one seems wanted. `nests` are the words that may stand in one of their own.
-pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writing> = [], own: u64 = 0, instead: Vec<(str, str)> = [], once: Vec<(str, str)> = [], nests: Vec<Nest> = [] }
+/// where a second one seems wanted. `nests` are the words that may stand in one of their own, and `bare` the attributes that are there or not.
+pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writing> = [], own: u64 = 0, instead: Vec<(str, str)> = [], once: Vec<(str, str)> = [], nests: Vec<Nest> = [], bare: Vec<str> = [] }
 
 // ── Reading text ────────────────────────────────────────────────────────────
 
@@ -434,11 +434,17 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
         while k + 1 < n && (toks[k].kind is .Word | .Text) && said[k + 1] == "," { k += 2 }
         if k + 3 != n || !(toks[k].kind is .Word | .Text) || said[k + 1] != ":" || toks[k + 2].kind != .Text { fail Problem { at: from, say: "words from elsewhere are told as `instead desc, asc: \"what is written here\"`" } }
         let what = said[k + 2].clone()
-        for j in 1..k + 1 { if toks[j].kind is .Word | .Text { lang.instead.push((if toks[j].kind == .Text { said[j][1..said[j].len() - 1].clone() } else { said[j].clone() }, unescape(what[1..what.len() - 1].clone()))) } }
+        for j in 1..k + 1 { if toks[j].kind is .Word | .Text { lang.instead.push((if toks[j].kind == .Text { unescape(said[j][1..said[j].len() - 1].clone()) } else { said[j].clone() }, unescape(what[1..what.len() - 1].clone()))) } }
         return
     }
     if said[0] == "once" && n == 4 && said[2] == ":" && toks[3].kind == .Text {
         lang.once.push((said[1].clone(), unescape(said[3][1..said[3].len() - 1].clone())))
+        return
+    }
+    if said[0] == "bare" && n == 3 && said[1] == ":" && toks[2].kind == .Text {
+        // `bare: "required disabled"`: attributes that stand alone, as they are there or not.
+        let all = said[2][1..said[2].len() - 1].clone()
+        for x in all.split(" ") { lang.bare.push(x.clone()) }
         return
     }
     if toks[0].kind != .Word { fail Problem { at: from, say: "a line is `GROUP WORD = what follows`" } }
@@ -768,6 +774,14 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
         if p.is("}") { fail Problem { at: t.at.a, say: "there is one `}` too many: nothing is open here for it to close" } }
         // `stat "Sold" 6`: it is the word the line begins with that is none, and what stands after it only shows that.
         let k = p.tree.nodes.len()
+        // `item "Total" count(all)`, where that goes after a `=`.
+        if p.is("(") && k > 0 && p.pos > 0 && p.toks[p.pos - 1].kind == .Word {
+            let last = p.tree.nodes[if k > 1 && p.tree.nodes[k - 1].word.a == p.toks[p.pos - 1].at.a { k - 2 } else { k - 1 }]
+            let rule = lang.rules[last.rule]
+            let gives = false
+            for j in 1..rule.parts.len() { if rule.parts[j] is .Literal(w) && w == "=" && rule.parts[j - 1] is .Open(_) { gives = true } }
+            if gives && rule.word != "_" && !p.tree.src[last.word.a..t.at.a].contains("\n") { fail Problem { at: p.toks[p.pos - 1].at.a, say: "what it is goes after a `=`: `${rule.word} … = ${p.tree.text(p.toks[p.pos - 1].at)}(…)`" } }
+        }
         while k > 0 && !p.tree.src[p.tree.nodes[k - 1].word.a..t.at.a].contains("\n") {
             k -= 1
             let x = p.tree.nodes[k]
@@ -790,7 +804,9 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             .Open(past) => {
                 // `{ email: email }`, where a value goes after a `=` and may be left out.
                 if i == 0 && p.is(":") && lang.rules[r].word == "_" && lang.rules[r].parts[i + 1] is .Literal(w) && w == "=" { p.want(lang, w)? }
-                if !p.starts(lang, lang.rules[r], i + 1) || p.marked(lang, group) { i = past - 1 }
+                // `require who = opened` names what it asks for, where `n = 1` would be the next step.
+                let named = i == 0 && p.beside() && lang.rules[r].parts[i + 1] is .Slot(s) && lang.rules[r].slots[s].kind is .Name
+                if !p.starts(lang, lang.rules[r], i + 1) || !named && p.marked(lang, group) { i = past - 1 }
                 after_word = false
             }
             .Close => {}
@@ -1332,8 +1348,15 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
                 if !here && lang.rule(lang.rules[r].group, "_") is .Some(x) && lang.rules[x].parts[0] is .Literal(w) && w == "=" { break }
                 let name = p.dashed()?
                 // Of an element with a value under it, `button` and then `= says`, that is no attribute of the line before.
+                let bare = kind is .Attrs && lang.bare.contains(p.tree.text(name))
                 if p.beside() && p.take("=") {
+                    if bare && p.is("true") { fail Problem { at: name.a, say: "`${p.tree.text(name)}` is there or not, so it stands by itself, with no `=true`" } }
                     mine.push(Attr { name, value: p.listed(lang, r)? })
+                    p.between()
+                    continue
+                }
+                if bare && here && !p.is("(") && !p.is(".") {
+                    mine.push(Attr { name, value: p.add(.Yes, name.a, name.b) })
                     p.between()
                     continue
                 }

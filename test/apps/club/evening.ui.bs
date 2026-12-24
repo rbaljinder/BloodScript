@@ -10,7 +10,7 @@ state {
 }
 load people = find(part)
 
-theme look="lumen" palette="moss"
+theme lumen moss
 
 app "Club evening" about="Chess" width=1200 height=800 {
   page board "Games" icon=list count="{count(games)}" {
@@ -26,14 +26,14 @@ app "Club evening" about="Chess" width=1200 height=800 {
       column "Played" = p.played sortable
       column "Points" = p.points sortable
       open { picked = p }
-    } else "Nobody here" said="Choose a season, or add somebody."
+    } else { empty_state "Nobody here" said="Choose a season, or add somebody." }
     bar_chart "Points" each p in players at p.who.name height=200 { series "Points" = p.points }
   }
   page add_page "Add" icon=plus {
     Chooser
     card "Add somebody to the season" { form {
       input "A part of the name" part clearable framed
-      combobox "Who" who framed { each p in people { item "{p.name}, {p.rating}" p.id } }
+      combobox "Who" who framed { each p in people { item "{p.name}, {p.rating}" = p.id } }
       form_actions {
         button "Add to group {pool}" primary disabled=(!who || !season || sending) {
           if season && who {

@@ -1,6 +1,6 @@
 // A bag of it, hung up, with the four languages on its label.
 
-view Bag() {
+view Bag {
   svg class="bag" viewBox="0 0 460 640" role="img" aria-label="A blood bag labelled Bs, for page, rules, model and route" {
     defs {
       linearGradient id="fill" x1="0" y1="0" x2="1" y2="1" {

@@ -60,7 +60,7 @@ view Speeds(speeds: [Speed]) {
   }
 }
 
-view Foot() {
+view Foot {
   footer {
     p { slot }
     p { "BloodScript is built on " a href="https://blood-lang.org" { "Blood" } ", and is a separate project." }

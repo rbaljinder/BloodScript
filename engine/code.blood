@@ -2325,6 +2325,11 @@ priv fn Code.same(p: Code, a: u64, b: u64) -> u64 fails { bs.Problem } {
 /// The type of any text, or of one that may be missing.
 fn Code.widest(p: Code, t: u64) -> u64 { if p.is_maybe(t) { p.tys.find_index({ x => x == Ty.Maybe(TEXT) }) ?? t } else { TEXT } }
 
+/// What is given nothing is written with no brackets, so that there is one way to.
+pub fn Code.no_brackets(p: Code, n: u64, slot: u64, word: str) fails { bs.Problem } {
+    if p.slot(n, slot) is .Params { count: 0u64, .. } && p.slot(n, 0) is .Name(s) { fail wrong(s.b, "`${p.tree.text(s)}` is given nothing, so it has no brackets: `$word ${p.tree.text(s)} {`") }
+}
+
 /// The scope where `when` does not hold: after `!x`, and after each of `!x || !y`, that is there.
 pub fn Code.known_not(mut p: Code, when: u64, scope: Vec<Local>) -> Vec<Local> {
     match p.tree.exps[p.asked(when)].ex {

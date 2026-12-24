@@ -61,7 +61,7 @@ test('what is wrong with one is placed in the package, and what is wrong with a 
   change('app/till.notice.bs', '{sents} cents', '{cents} cents');
   change('notices/notice.lang.bs', 'notices.cut($says', 'notices.cut($say');
   assert.equal(bs(['check']).first, 'notices/notice.lang.bs:9:57: there is no slot `say` here; did you mean says?');
-  put('notices/tag.lang.bs', 'language tag\nstart top\ntop tag = name:name\nwrite tag as page { view $Name() { h22 { "$name" } } }\n');
+  put('notices/tag.lang.bs', 'language tag\nstart top\ntop tag = name:name\nwrite tag as page { view $Name { h22 { "$name" } } }\n');
   put('app/one.tag.bs', 'tag sale\n');
   assert.equal(
     bs(['check', 'one.tag.bs']).first,
@@ -78,9 +78,9 @@ test("an app's own goes before a package's, a package's before those that come w
   rmSync(join(at, 'app/notice.lang.bs'));
 
   assert.match(bs(['language', 'route']).stdout, /^\/\/ The web in a line each/);
-  put('notices/route.lang.bs', 'language route\nstart top\ntop route = name:name\nwrite route as page { view $Name() { p { "web" } } }\n');
+  put('notices/route.lang.bs', 'language route\nstart top\ntop route = name:name\nwrite route as page { view $Name { p { "web" } } }\n');
   put('app/all.route.bs', 'route sale\n');
-  assert.match(bs(['expand', 'all.route.bs']).stdout, /view Sale\(\)/);
+  assert.match(bs(['expand', 'all.route.bs']).stdout, /view Sale \{/);
 
   mkdirSync(join(at, 'signs'));
   put('signs/package.blood', 'Package { name: "signs" }\n');

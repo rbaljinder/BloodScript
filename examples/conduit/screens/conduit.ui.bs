@@ -3,7 +3,7 @@ import "read.ui.bs"
 import "write.ui.bs"
 import "people.ui.bs"
 
-theme look="lumen" palette="fern"
+theme lumen fern
 
 app "Conduit" about="A place to share your knowledge" width=1240 height=860 {
   page reading "Read" icon=book_open { Library }

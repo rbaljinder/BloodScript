@@ -11,7 +11,7 @@ state {
 }
 app "Parts" {
   let busy = jobs where count(it.parts) > 1
-  table "Jobs" each j in busy by j.id { column "Bike" = j.bike  open { opened = j } } else "None"
+  table "Jobs" each j in busy by j.id { column "Bike" = j.bike  open { opened = j } } else { empty_state "None" }
   if opened {
     let low = opened.parts where it.left < 9
     table "Its parts" each p in low where it.left > opened.rate || opened.id != 9 by p.id choose {

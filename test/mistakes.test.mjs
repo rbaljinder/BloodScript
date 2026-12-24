@@ -250,8 +250,8 @@ query person(id: int) -> Person? { from Person  where id == $id }
 
   const route = (calls) => `import "a.model.bs"
 auth me = person { login "/in" }
-page "/in" "In" public { redirect "/" }
-page "/" "Front" public { redirect "/in" }
+page "/in" "In" public redirect "/"
+page "/" "Front" public redirect "/in"
 api "/api" cors auth else "is missing" {
   ${calls.join('\n  ')}
 }

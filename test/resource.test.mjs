@@ -323,6 +323,6 @@ test('and what cannot be is refused where it is written', () => {
     wrong('w.route.bs', `${over}api "/x" { get "/y" -> do pay(1) }`),
     /`pay` changes what is somebody else's|a `get` changes nothing/,
   );
-  assert.match(wrong('p.page.bs', `${over}view A() { b { who(1) ?? "" } }`), /^p\.page\.bs:2:\d+:/);
+  assert.match(wrong('p.page.bs', `${over}view A { b { who(1) ?? "" } }`), /^p\.page\.bs:2:\d+:/);
   assert.match(wrong('m.model.bs', `${over}table T { a: text }\nquery q() -> [T] { from T  where a == who(1) }`), /`who` reaches outside/);
 });

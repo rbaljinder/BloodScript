@@ -6,15 +6,15 @@ import "play.rules.bs"
 import "after.flow.bs"
 import "site.page.bs"
 
-page "/" "The table" (season: int?) public {
+page "/" "The table" (season: int?) public
   let all = seasons()
   let shown = season ?? first(all)?.id ?? 0
-} -> Tables seasons=all rows=standings(shown, none)
+  -> Tables seasons=all rows=standings(shown, none)
 
-page "/players/{id: int}" "{it.name}" (season: int?) public require it = person(id) {
+page "/players/{id: int}" "{it.name}" (season: int?) public require it = person(id)
   let all = seasons()
   let shown = season ?? first(all)?.id ?? 0
-} -> Player name=it.name rating=it.rating seasons=all games=games_of(id, shown)
+  -> Player name=it.name rating=it.rating seasons=all games=games_of(id, shown)
 
 form "/welcome" "Become a member" (email: text, name: text, born: date?, password: text) public -> Welcome {
   check email: contains(email, "@") && !by_email(email) else "That address will not do, or somebody has it."
@@ -53,6 +53,6 @@ form "/games/{code}" "How it went" (result: Result?, moves: int?, say: text?) au
   redirect "/games/{code}"
 }
 
-page "/year" "A year" (of: int?) allow runs {
+page "/year" "A year" (of: int?) allow runs
   let y = of ?? year(today())
-} -> Year y=y rows=months(y) winners=winners(y)
+  -> Year y=y rows=months(y) winners=winners(y)

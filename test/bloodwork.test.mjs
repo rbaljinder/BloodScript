@@ -101,8 +101,8 @@ test('and what cannot be is refused where it is written', () => {
     ['a.flow.bs', `${USE}"post.Mailer"\nfn f() -> bool = tell("a")\n`, /^a\.flow\.bs:2:18: `tell` reaches outside, and only a flow calls/],
     [
       'a.page.bs',
-      `${USE}"post.Mailer"\nview A() { if tell("x") { b { "y" } } }`,
-      /^a\.page\.bs:2:15: `tell` reaches outside, and nothing here calls/,
+      `${USE}"post.Mailer"\nview A { if tell("x") { b { "y" } } }`,
+      /^a\.page\.bs:2:13: `tell` reaches outside, and nothing here calls/,
     ],
     [
       'a.model.bs',

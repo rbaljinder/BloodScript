@@ -140,6 +140,11 @@ fn Ui.taken(mut u: Ui, word: str, marks: Vec<Mark>, may: Vec<Room>, scope: Vec<b
                 if scope.any({ x => x.name == m.name }) { fail bs.code.wrong(m.at, "`${m.name} = …` is a step of its own, and here it is read as something `$word` is given: put it on the next line, or before the `$word`") }
                 fail bs.code.wrong(m.at, "`$word` takes no `${m.name}`${u.near_mark(m.name, may)}")
             }
+            // A word RaktUI knows is written one way: by itself where that says which it is.
+            let word = if u.c.tree.exps[m.e].ex is .Lit && !u.c.tree.long(m.e) { u.c.literal(m.e) } else { u.c.tree.text(u.c.tree.exps[m.e].at) }
+            let plain = u.c.tree.exps[m.e].ex is .Name && bs.code.find(scope, word).is_none() || u.c.tree.exps[m.e].ex is .Lit
+            if r.kind == "bool" && u.c.tree.exps[m.e].ex is .Yes { fail bs.code.wrong(m.at, "`${m.name}` is there or not, so it stands by itself, with no `=true`") }
+            if plain && knows(r, word) && r.name() != "icon_weight" && !may.any({ x => x.path != r.path && (x.name() == word || x.name() != "icon_weight" && knows(x, word)) }) { fail bs.code.wrong(m.at, "`$word` says by itself what it is: write it alone, with no `${m.name}=`") }
             room = .Some(r.clone())
             said = u.of_kind(r, m.e, scope)?
         }
@@ -162,6 +167,9 @@ fn Ui.meant(u: Ui, m: Mark, may: Vec<Room>) -> Mark {
     let other = if m.name == "icon" && !m.alone { "leading" } else if m.name == "critical" && m.alone { "danger" } else if m.name == "danger" && m.alone { "critical" } else { return m.clone() }
     Mark { name: if !takes(may, m.name) && takes(may, other) { other } else { m.name.clone() }, at: m.at, e: m.e, alone: m.alone }
 }
+
+/// Whether it is one of a few that RaktUI has a word for, and this is one.
+fn knows(r: Room, word: str) -> bool { r.kind.starts_with(":") && variant(few_name(r.kind), word).is_some() || r.kind.starts_with("%") && variants(few_name(r.kind)).contains(word) }
 
 /// Whether one of these is of that name, or may be that.
 fn takes(may: Vec<Room>, name: str) -> bool { may.any({ r => r.name() == name || r.kind.starts_with(":") && variant(few_name(r.kind), name).is_some() }) }
@@ -206,7 +214,8 @@ fn Ui.of_kind(mut u: Ui, r: Room, e: u64, scope: Vec<bs.code.Local>) -> str fail
         u.c.check(e, scope)?
         if u.c.tree.exps[e].ex is .Lit {
             let named = u.c.literal(e)
-            if all.contains(named) || kind == "%PALETTES" && named.starts_with("#") && named.len() == 7 { return u.c.value(e, .Kept) }
+            if all.contains(named) { fail bs.code.wrong(at, "`$named` is a word of RaktUI, and has no quotes") }
+            if kind == "%PALETTES" && named.starts_with("#") && named.len() == 7 { return u.c.value(e, .Kept) }
             fail bs.code.wrong(at, "there is no ${r.name()} \"$named\"${bs.near(named, all)}: one is ${std.text.join(all, ", ")}${if kind == "%PALETTES" { ", or a colour of your own, `\"#0f766e\"`" } else { "" }}")
         }
         let .Some(few) = u.c.few_of(u.c.ty[e]) else { fail bs.code.wrong(at, "this could be any text, and `${r.name()}` is one of ${std.text.join(all, ", ")}: say which ones it may be, `type Look = \"${all[0]}\" | \"${all[1]}\"`") }
@@ -287,6 +296,7 @@ fn Ui.one_of(mut u: Ui, name: str, of: str, e: u64, scope: Vec<bs.code.Local>) -
             return "(if ${u.c.condition_of(when)} { ${u.one_of(name, of, yes, scope)?} } else { ${u.one_of(name, of, no, scope)?} })"
         }
         .Name | .Lit => {
+            if variant(of, word).is_some() && u.c.tree.exps[e].ex is .Lit { fail bs.code.wrong(at.a, "`$word` is a word of RaktUI, and has no quotes") }
             if variant(of, word) is .Some(x) { return "${module_of(of)}$of.$x" }
             if u.c.tree.exps[e].ex is .Lit || bs.code.find(scope, word).is_none() { fail bs.code.wrong(at.a, "there is no $name `$word`${bs.near(word, all)}: one is ${std.text.join(all, ", ")}") }
         }
@@ -316,6 +326,7 @@ fn Ui.icon(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Probl
     if word.is_empty() { return "\"\"" }
     let all = if BLOCKS.split("\n").find({ x => x.trim().starts_with("icons ") }) is .Some(x) { x.trim().split(" ") } else { let none: Vec<str> = []; none }
     if !(u.c.tree.exps[e].ex is .Name | .Lit) || !all.contains(word) || word == "icons" { fail bs.code.wrong(at.a, "an icon is named as RaktUI names it, `icon=plus`, and there is none called `$word`${icon_near(word, all)}") }
+    if u.c.tree.exps[e].ex is .Lit { fail bs.code.wrong(at.a, "`$word` is a word of RaktUI, and has no quotes") }
     "rakt.icons.${std.text.upper(word)}.clone()"
 }
 

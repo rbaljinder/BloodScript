@@ -48,7 +48,7 @@ view Book(today: date, typed: fields, wrong: fields) {
   }
 }
 view Field(name: text, label: text, type: text = "text", value: text?, wrong: text?) {
-  label { = label  input name=name type=type value=value required=true  if wrong { strong { = wrong } } }
+  label { = label  input name=name type=type value=value required  if wrong { strong { = wrong } } }
 }
 fn say(state: State) -> text = when state {
   "waiting"      -> "Waiting for a stand"

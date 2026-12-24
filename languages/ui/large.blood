@@ -322,8 +322,11 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
         }
     }
     u.left(r)
-    if u.c.slot(n, 7) is .Exp(e) {
-        let said = u.taken("else", u.marks(n, 8), [x.clone() for x in rooms("EmptyStateSpec", "it") if x.name() != "title"], around)?
+    if u.c.slot(n, 7) is .Nodes { first: a, count: b } {
+        let m = u.c.tree.ids[a]
+        if b != 1 || u.c.word(m) != "empty_state" || u.c.slot(m, 2) is .Nodes { .. } { fail bs.code.wrong(u.c.tree.nodes[m].word.a, "a table with no rows says so in one `empty_state \"No jobs\" said=\"…\" icon=…`, and draws nothing else there") }
+        let e = u.c.exp_slot(m, 0)
+        let said = u.taken("empty_state", u.marks(m, 1), [x.clone() for x in rooms("EmptyStateSpec", "it") if x.name() != "title"], around)?
         said.push(("it.title", u.owned(e, around)?))
         none = made_of("rakt.EmptyStateSpec", "it", said)
     }
