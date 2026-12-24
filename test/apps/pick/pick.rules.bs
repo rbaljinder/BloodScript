@@ -1,0 +1,3 @@
+import "pick.model.bs"
+fn insured(worth: Bike.worth) -> bool = worth == "much"
+fn named(it: Bike) -> text = "{it.name}, {it.worth}"

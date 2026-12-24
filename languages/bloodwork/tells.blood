@@ -66,8 +66,9 @@ fn replied(c: bs.code.Code, route: u64) -> Option<u64> {
 fn Told.name(mut t: Told, c: bs.code.Code, ty: u64) -> str {
     if c.few_of(ty) is .Some(all) {
         let name = c.few_name(ty)
-        if name.is_empty() { return "text" }
-        t.tell(name, "type $name = ${std.text.join([bs.quoted(x) for x in all], " | ")}\n")
+        let each = std.text.join([bs.quoted(x) for x in all], " | ")
+        if name.is_empty() { return each }
+        t.tell(name, "type $name = $each\n")
         return name
     }
     match c.tys[ty] {

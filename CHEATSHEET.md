@@ -310,22 +310,23 @@ What stands after the `else` is said when there is none, or none in the list, an
 **In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. One of a few is given bare or by name, `badge "Late" critical` or
 `tone=critical`. A control changes what it is about in the `state`; a `button` says what it does. A view may have a `state` of its own, one for each place it is drawn in (with a `table` or a `board` about it, it is drawn in one place), draws its block at `slot`,
 and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. `on fill { … }`, given nothing, is `do fill`. `dialog` `drawer` and `confirm` stand in the `app` or a `page`, never in a view, and are open while what they are about
-is there, or `true`: in their title and their block it is there, with no `if` and no `?.` to ask it. Enter in a `form` does what its `primary` button does, or that of the `dialog` it is in. In `each it in all where …` a bare name is of each, as in a query: in a `table` or a chart, a page, a flow, a route and a change.
+is there, or `true`: in their title and their block it is there, with no `if` and no `?.` to ask it. Enter in a `form` does what its `primary` button does, or that of the `dialog` it is in. In `each it in all where …` a bare name is of each, as in a query: in a `table` or a chart, a page, a flow, a route and a change. Where something else goes by that name as well, `it.kind == kind` tells them apart.
 
 | | |
 |---|---|
 | holds others | `row` `col` `card "Title"` `grid columns=3` `scroll height=200` `form` `form_columns columns=2`, each with its `{ … }`, `field "Label" { … }`, and `tabs "About" { tab "History" { … }  tab "People" { … } }` `accordion { part "Why?" { … } }` |
-| typed | `text_field "Name" name required` `text_area "Notes" words rows=3` `number_input "How many" n min="0" max="10" framed` `money_field "Price" price` `password_input "Password" secret framed` `slider "Loud" n min=0 max=100` `rating "Stars" stars max=5` |
+| typed | `text_field "Name" name required` `text_area "Notes" words rows=3` `number_input "How many" n min="0" max="10" framed` `money_field "Price" price`, the number as it stands, `password_input "Password" secret framed` `slider "Loud" n min=0 max=100` `rating "Stars" stars max=5` |
 | a day, a time | `date_picker "Day" when clearable framed`, about a `day?`, and `time_input "Time" clock framed`, about a text |
-| yes or no | `check_field "Keep me in" on` `switch_row "News" on description="Once a month."`. With a block, `switch_row "News" on { n = on ? 1 : 0 }`, that is done once it has changed |
+| yes or no | `check_field "Keep me in" on` `switch_row "News" on description="Once a month."`. With a block, `switch_row "News" on { n = on ? 1 : 0 }`, that is done once it has changed, as after any of these: `select "Size" size { n = 1 }`, and after what is typed when Enter is pressed |
 | one of a few texts | `segmented_control "Size" size` `select "Size" size framed`, either with `clearable` where it may be `none` `radio_group "Size" size`, with nothing more when `size` is of a `type` of a few texts |
 | one of a list | `select "Who" who framed { each p in staff { item p.name p.id } }`, and `combobox` for a long one. What is read stands first, and second what `who` becomes, or `value=p.id`. Several: `multi_select` `checkbox_group` about a list |
 | marks | `heading "A"` `text "b" muted sm` `eyebrow "C"` `badge "Late" critical` `avatar "Amina"` `person "Amina" second="Baker"` `callout "Saved" good said="…"` `empty_state "None" said="Add one." icon=package` |
 | figures | `stat_card "Sold" 66 delta="8%" trend=up` `meter 30 max=45 shown="30 of 45"` `progress_bar 3 5 label="Three of five"` `radial_gauge 72 max=100` `kpi_strip { item "Sold" "66" }` |
 | lists | `facts { item "Due" "Friday" }` `item_list { item "Heron" note="City" meta="£5" { … } }`, whose block is what a press on it does, as an `item`'s is anywhere: nothing is drawn in it `activity_feed "Lately" { item "Amina" "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
+| a board | `board "Jobs" each j in jobs by j.id lane j.state { card j.name said=j.note  lane new "To do"  lane done tone=good  open { who = j.id } }`, about a list in the `state`: dragging one into a lane gives it that state |
 | charts | `bar_chart "Sold" each m in months at m.name height=160 { series "Cakes" = m.sold  series "Aim" = m.aim }`, `line_chart` `area_chart` `stacked_bar_chart` alike, and `donut_chart "By kind" { each s in sums { item s.name s.sold } }` |
 | does something | `button "Save" primary icon=check { … }`, or `secondary` `outline` `ghost` `danger`; `icon_button "Edit" pencil_simple ghost { … }` `dropdown_menu "More" { item "Remove" danger { … } }` |
-| over the rest | `dialog "New" asking { … } foot { … }` `drawer "Order" opened { … }` `confirm "Really?" leaving { … }`, whose block is what is done after a yes, when it closes by itself, and `toast "Saved" good`, or `info` `warning` `error` |
+| over the rest | `dialog "New" asking { … } foot { … }` `drawer "Order" opened { … }` `confirm "Really? It cannot be had back." leaving danger ok="Take it off" { … }`, whose block is what is done after a yes, when it closes by itself, and `toast "Saved" good`, or `info` `warning` `error` |
 | what is done | `n = n + 1` `it.done = true` `add todos { said = draft }` `update todos { done = true } where late` `delete todos where done` `do save(it.id)` `go orders` `load cakes` `send order(…) as id { … } failed why { … }`, by a name of your own for what it answered; without that last part a toast says why it was refused, `after 3s { … }` `toast "Saved" good` `if x { … } else { … }` `let y = …` `if !when { stop }` |
 | tones | `neutral` `info` `good` `warning` `critical` `accent`. One that is worked out is of a type: `type Tone = "good" | "critical"`, `fn tone(left: int) -> Tone = left > 3 ? "good" : "critical"` |
 | palettes | `crimson` `safety` `amber` `moss` `fern` `emerald` `teal` `sky` `cobalt` `violet` `plum` `rose` `slate` `ink` `blood`, or a color, `palette="#2d4fd6"` |
@@ -343,7 +344,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | numbers | `7 / 2` is 3.5, and `7 % 2` is 1. `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
 | of a table | a query may end in `count`, `sum cost`, `max cost` or `min cost`; the last two are `-> int?`, as there may be no row. What is missing adds nothing to a `sum`, wherever it stands |
 | of a list | `count(all where paid)` `sum(all.cost where paid)`, and `max(all.cost)` and `min(all.cost)`, which may be missing: `max(all.cost) ?? 0`. The names after `where` are those of each. A query asks the same of the rows that point at its own: `let best = max(games.left where won)` |
-| of a group | after `group month = month_start(on)  who = by.name  kind`, as many as there are, which need not all be in the answer; and with every `let` after it: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
+| of a group | after `group month = month_start(on)  who = by.name  kind`, as many as there are, which need not all be in the answer; and with every `let` after it: `count()` `count(where paid)` `sum(cost)` `sum(cost where paid)` `min(cost)` `max(cost)` |
 | days and times | `today()` `now()` `day(at)` `day(year, month, 1)` `due + 7d` `at - 30m` `days(from, to)` `minutes(from, to)` `hours(from, to)` `years(born, on)` `add_months(on, 1)` `month_start(on)` `month_end(on)` |
 | parts of them, of a day or a time | `year(on)` `month(on)` `weekday(on)`, 1 for a Monday to 7, `hour(at)` `minute(at)` `format(on, "dddd D MMMM YYYY")`, of `YYYY` `MMMM` `MMM` `MM` `M` `DD` `D` `dddd` `ddd` `HH` `H` `mm` `ss` |
 | only once each | `uuid()` for a code nobody can guess, `secret(password)` and `matches(password, person?.secret)` |
@@ -357,7 +358,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | one of a few states | `where has(["new", "paid"], state)` |
 | no two at the same time | ask first, in the same change: `if clash(room, from, to) > 0 { stop }` |
 | `change … -> int` | the id of the first row it adds. With an `else stop` in it `-> int?`, or `-> bool` for whether anything was changed |
-| `add … else stop` | stops where there is one already of what is `unique` |
+| `add … else stop` | stops where there is one already of what is `unique`, by itself, `unique code`, or together, `unique order, cake` |
 | an `update` that finds no row | changes nothing, and the change goes on: `else stop` where that is not what is meant |
 | so many times | `each n in 1..seats + 1 { … }`: from 1 up to `seats`, as what stands last is not in it. `today()..today() + 7d` is a week of days, and `len(1..5)` is 4 |
 | each of a few | `type Kind = "sweet" | "savoury"` goes by its name as a list too: `each k in Kind { … }`, `len(Kind)` |
@@ -365,9 +366,10 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | `do` | before every change, in a route, a flow or another change, and every `use` that does something; a query or a rule has none |
 | `given x = order(id)` | not found when there is none; in a flow, nothing more is done. `given do take(id)` the same, where nothing was changed |
 | `off_why(…)` | what `off(…)` answers, with its reason: `.answer` and `.because`, a text, and `check on: may_order(on)` with no `else` tells the `because` by itself |
+| one after another | `if x { … } else if y { … } else { … }`, and `x ? "a" : y ? "b" : "c"` |
 | a rule that is never reached | is refused, `otherwise` as well: rules that hold for everything between them need none. `5..20` is up to 20 and not 20 itself |
 | an address | what changes in it is `{id}`, never `:id` |
-| a flow that fails | is tried again from its start, with all it changed undone. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own is done again |
+| a flow that fails | is tried again from its start, with all it changed undone: `retry 5 after 1m` says how often, after a queue or a clock. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own is done again |
 | a function of your own Blood | `use rate(of: text) -> int from "money.rate" fails`, where `rate` is in `money.blood` beside these files; `fails` when it may. `bs check` says how that begins while it is not there. A letter needs none: it goes by a `resource`, over the API of whoever sends them for you |
 | `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in. A screen has `today()` anywhere, and no `now()` |
 | who asks | `me` is the row of who signed in; on a line `for anyone` it may be missing, `me?.id` |

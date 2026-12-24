@@ -994,6 +994,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
         }
         .Not(of) => {
             p.check(of, scope)?
+            if p.ty[of] != BOOL && !p.is_maybe(p.ty[of]) && p.place[of].starts_with("known") { fail wrong(p.tree.exps[of].at.a, "`${p.path(of)}` is there, as was asked further out, so `!${p.path(of)}` never holds here") }
             p.condition(of)?
             BOOL
         }
@@ -1548,7 +1549,7 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
             if !p.marks.contains(f.name) && inner.any({ l => l.name == f.name }) && p.says(holds, f.name) {
                 // What is not of each keeps the bare name, or has a `$`, and what is of each is told where it stands.
                 let own = Local { name: f.name.clone(), ty: f.ty, place: if away { "#${f.name}" } else { "one${rows}_.${blood_name(f.name)}" } }
-                if p.says(holds, "$$${f.name}") { p.told_apart(holds, own) } else { p.held_to(holds, own, p.records[r].name.clone(), find(scope, "$$${f.name}").is_some(), !p.pairs(holds, f.name))? }
+                if p.says(holds, "$$${f.name}") { p.told_apart(holds, own) } else { p.held_to(holds, own, p.records[r].name.clone(), find(scope, "$$${f.name}").is_some(), !p.pairs(holds, f.name), [y.name.clone() for y in p.records[r].fields if find(scope, y.name).is_none()])? }
                 p.around.push((holds, f.name.clone()))
                 continue
             }
@@ -1667,7 +1668,7 @@ priv fn Code.pairs(p: Code, e: u64, name: str) -> bool {
 
 /// `count(pots where state == state)`: what each has is held to what stands around it under the same name, whichever is
 /// which, and `maker.id == id` to an `id` from there. Said anywhere else it could be either.
-priv fn Code.held_to(mut p: Code, e: u64, own: Local, each: str, marks: bool, lone: bool) fails { bs.Problem } {
+priv fn Code.held_to(mut p: Code, e: u64, own: Local, each: str, marks: bool, lone: bool, others: Vec<str>) fails { bs.Problem } {
     match p.tree.exps[e].ex {
         .Two { op, a, b } => {
             if op == .Eq || op == .Ne {
@@ -1680,14 +1681,15 @@ priv fn Code.held_to(mut p: Code, e: u64, own: Local, each: str, marks: bool, lo
             // `kind == k`, with no other `kind` to hold it to: of what stands around it this would say nothing of each.
             if lone && (op == .Eq || op == .Ne || op == .Lt || op == .Le || op == .Gt || op == .Ge) {
                 for (x, y) in [(a, b), (b, a)] {
-                    if p.path(x) != own.name || p.says(y, own.name) { continue }
-                    p.meant.push((x, own.clone()))
+                    if p.path(x) != own.name && !p.path(x).starts_with("${own.name}.") || p.says(y, own.name) { continue }
+                    // Held to another that each has, it is what stands around.
+                    if !others.any({ o => p.says(y, o) }) { p.told_apart(x, own) }
                     return
                 }
             }
-            for x in [a, b] { if p.says(x, own.name) { p.held_to(x, own, each, marks, lone)? } }
+            for x in [a, b] { if p.says(x, own.name) { p.held_to(x, own, each, marks, lone, others)? } }
         }
-        .Not(of) => p.held_to(of, own, each, marks, lone)?,
+        .Not(of) => p.held_to(of, own, each, marks, lone, others)?,
         _ if marks => fail wrong(p.tree.exps[e].at.a, "`${own.name}` is of each $each here, and passed in as well: say `$$${own.name}` for what is passed in, and `${own.name}` is of each")
         _ => fail wrong(p.tree.exps[e].at.a, "`${own.name}` is of each $each here, and stands around it as well: they are held to each other as `${own.name} == ${own.name}`, and for anything else one of them needs another name"),
     }
@@ -1723,23 +1725,35 @@ fn Code.only_id(mut p: Code, e: u64, scope: Vec<Local>) -> Option<(u64, str)> {
     .Some((of, "${word}_id"))
 }
 
-/// What each in a list has, by its bare name, as the `where` of it, `w`, says it, `state == "free"`: but for what goes by that
-/// name in `scope`, unless that has a `$` there.
-pub fn Code.bare_of(mut p: Code, w: u64, of: u64, item: str, scope: Vec<Local>) -> Vec<Local> {
+/// What each in a list has, by its bare name, as the `where` of it, `w`, says it, `state == "free"`. One that something in
+/// `scope` goes by as well is that, where another name in `w` says it is about each, `s.kind == kind`; where nothing else
+/// does, it is of each, as the condition would be the same for all of them. Said so that it could be either, it is refused.
+pub fn Code.bare_of(mut p: Code, w: u64, of: u64, name: str, item: str, scope: Vec<Local>) -> Vec<Local> fails { bs.Problem } {
     let .Record(r) = p.tys[of] else { return [] }
-    let apart = [Local { name: f.name.clone(), ty: f.ty, place: "$item.${blood_name(f.name)}" } for f in p.records[r].fields if find(scope, f.name).is_some() && p.says(w, "$$${f.name}") && p.says(w, f.name)]
-    for l in apart {
-        p.told_apart(w, l)
+    let all = [Local { name: f.name.clone(), ty: f.ty, place: "$item.${blood_name(f.name)}" } for f in p.records[r].fields]
+    let free: Vec<str> = [l.name.clone() for l in all if find(scope, l.name).is_none()]
+    let both = [l.clone() for l in all if l.name != name && !free.contains(l.name) && p.says(w, l.name)]
+    let settled: Vec<str> = []
+    let named = p.says(w, name)
+    let some = free.any({ x => p.says(w, x) })
+    for l in both {
+        let had = p.meant.len()
+        let pairs = p.pairs(w, l.name)
+        if p.says(w, "$$${l.name}") || !named && !some && both.len() == 1 && !pairs { p.told_apart(w, l) }
+        else if named { continue }
+        else { p.held_to(w, l, p.records[r].name.clone(), find(scope, "$$${l.name}").is_some(), !pairs, free)? }
+        if p.meant.len() == had { continue }
         p.around.push((w, l.name.clone()))
+        settled.push(l.name.clone())
     }
-    [Local { name: f.name.clone(), ty: f.ty, place: "$item.${blood_name(f.name)}" } for f in p.records[r].fields if find(scope, f.name).is_none() || apart.any({ x => x.name == f.name })]
+    [l.clone() for l in all if free.contains(l.name) || settled.contains(l.name)]
 }
 
 /// Types the `where w` of an `each`, whose item goes by `name` and stands at `place`. What is known in its block, `inner` and
 /// what was asked for there: a condition of an item that is there is one of `name` too.
 pub fn Code.which(mut p: Code, w: u64, of: u64, name: str, place: str, inner: Vec<Local>) -> Vec<Local> fails { bs.Problem } {
     // What each has goes by its bare name too, `where state == "free"`, unless something else here has that name.
-    let bare = p.bare_of(w, of, place, inner)
+    let bare = p.bare_of(w, of, name, place, inner)?
     if !p.says(w, name) && !bare.any({ x => p.says(w, x.name) }) { fail wrong(p.tree.exps[w].at.a, "this is the same for every one of them, as nothing in it is of `$name`: write `$name.…`") }
     for x in inner { bare.push(x.clone()) }
     p.check(w, bare)?
@@ -1881,6 +1895,14 @@ pub fn Code.condition(mut p: Code, e: u64) fails { bs.Problem } {
         let b = p.made(.No, at)
         p.ty[b] = BOOL
         p.tree.exps[e].ex = .Two { op: .Else, a, b }
+        p.place[e] = ""
+        p.bound[e] = ""
+        p.ty[e] = BOOL
+        return
+    }
+    if p.ty[e] != BOOL && !p.is_maybe(p.ty[e]) && p.place[e].starts_with("known") {
+        // It was asked already whether that is there, further out: `if tour { if tour && open { … } }`.
+        p.tree.exps[e].ex = .Yes
         p.place[e] = ""
         p.bound[e] = ""
         p.ty[e] = BOOL

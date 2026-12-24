@@ -60,7 +60,7 @@ function exported() {
 /** The app as WebAssembly on a page of RaktUI's own, which draws it on a canvas. */
 async function onPage() {
   writeFileSync(join(app, 'page.blood'), exported().replace(/\bUI\./g, `${name}.ui.`));
-  run(compiler(), ['gen'], app);
+  generated();
   mkdirSync(out, { recursive: true });
   run('python3', [join(rakt, 'web/build.py'), '--no-wasm', '--out', out], work, { PYTHONDONTWRITEBYTECODE: '1' });
   for (const x of readdirSync(out)) if (x.endsWith('.html')) rmSync(join(out, x));
@@ -75,6 +75,17 @@ async function onPage() {
   run('blood', ['build', 'app', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '--opt', 's', '-o', join(out, 'app.wasm')], work);
   console.log(out);
   process.exit(0);
+}
+
+/** Writes the Blood of the app. A screen may import a rule of the server, which may be about its tables: what those are comes along, and what asks a database stays behind. */
+function generated() {
+  run(compiler(), ['gen'], app);
+  const models = files.filter((x) => x.endsWith('.model.bs')).map((x) => join(app, 'gen', x.replace(/\.bs$/, '.blood')));
+  for (const x of models) {
+    const all = readFileSync(x, 'utf8');
+    writeFileSync(x, [all.match(/^namespace .*$/m)[0], ...(all.match(/(?:@derive\([^)]*\) )?pub struct \w+ \{[^{}]*\}/g) ?? [])].join('\n') + '\n');
+  }
+  if (models.length) rmSync(join(app, 'gen/bs_data.blood'), { force: true });
 }
 
 rmSync(app, { recursive: true, force: true });
@@ -126,7 +137,7 @@ const needs = asks ? 'std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.s
 // An API on this machine or in this house is asked over plain HTTP.
 const given = `provide { std.tasks.PoolTasks, ui.WindowHost, http.DnsLookup } { provide { http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } { ${name}.ui.run() } }`;
 writeFileSync(join(app, 'main.blood'), `namespace app\npub fn main() -> u8 needs { ${needs} } { ${asks ? given : `provide { ui.WindowHost } { ${name}.ui.run() }`} }\n`);
-run(compiler(), ['gen'], app);
+generated();
 mkdirSync(out, { recursive: true });
 run('blood', ['build', 'app.main', '-o', join(out, name)], work);
 console.log(out);

@@ -180,6 +180,50 @@ pub fn number(said: str) -> Option<f64> { (try std.num.parse_f64(said.trim())).o
 /// What stands in a box about a number: what was typed there, while that is what the number is.
 pub fn figure(typed_: str, now: Option<f64>) -> str { if number(typed_) == now && !(typed_.is_empty() && now.is_some()) { typed_.clone() } else if now is .Some(n) { typed(n) } else { "" } }
 
+/// `Start it? All get a letter.`: what is asked, and what is said with it.
+pub fn question(all: str) -> (str, str) {
+    let at = all.find("? ") ?? all.len()
+    if at == all.len() { return (all.clone(), "") }
+    (all[0..at + 1].clone(), all[at + 2..all.len()].trim().clone())
+}
+
+/// Every mark there is on Enter, which nobody presses: it says of a field that Enter is its own by now.
+const ITS_OWN: ui.Mods = ui.Mods { shift: true, ctrl: true, opt: true, cmd: true }
+
+/// Draws what is chosen from. While that is open Enter chooses, and does not send the form it is in.
+pub fn choosing<Msg: std.Clone>(mut v: ui.View<Msg>, open: bool, nothing: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let from = v.fields.len()
+    body(mut v)
+    if open { for i in from..v.fields.len() { bind(mut v, v.fields[i].id, ITS_OWN, nothing.clone()) } }
+}
+
+/// `rakt.form`, less Enter where it chooses.
+pub fn form<Msg: std.Clone>(mut v: ui.View<Msg>, submit: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let from = v.fields.len()
+    let marked = v.decl.marks.len()
+    body(mut v)
+    for i in from..v.fields.len() {
+        let id = v.fields[i].id
+        let own = false
+        for k in v.decl.keys { if k.owner == id && k.mods == ITS_OWN { own = true } }
+        if !own { bind(mut v, id, ui.Mods {}, submit.clone()) }
+        bind(mut v, id, ui.Mods { cmd: true }, submit.clone())
+    }
+    for i in marked..v.decl.marks.len() {
+        let m = v.decl.marks[i]
+        if m.input_handler { bind(mut v, v.decl.id[m.node.to_u64()], ui.Mods { cmd: true }, submit.clone()) }
+    }
+}
+
+/// Binds Enter with `mods` to the control `owner`, as the toolkit's own `on_key` binds it to the one declared last.
+fn bind<Msg>(mut v: ui.View<Msg>, owner: ui.Id, mods: ui.Mods, move msg: Msg) {
+    let at = v.msgs.len().to_u32()
+    v.msgs.push(move msg)
+    v.decl.has_routes = true
+    let id = owner.child("on_key").index(ui.KeyIn.Enter.hash()).index(mods.hash())
+    v.decl.keys.push(ui.engine.KeyBind { key: .Enter, mods, msg: at, id, scope: owner, owner })
+}
+
 /// What a cell of a table says, with a tone where there is something to it.
 pub fn told(said: str, tone: rakt.Tone) -> rakt.TableCell { if tone == .Neutral { .Text(said.clone()) } else { .Status { said: said.clone(), tone } } }
 
@@ -247,7 +291,7 @@ pub fn asked() -> Asked needs { std.sys.Env } {
                 let by = next.split("x")
                 if by.len() == 2 { a.size = .Some(((by[0].parse_u64() ?? 1240).to_f32(), (by[1].parse_u64() ?? 820).to_f32())) }
             }
-            "--do" => { for x in next.split(",") { a.moves.push(x.trim().clone()) } }
+            "--do" => { for x in next.replace("\\,", "\u{1}").split(",") { a.moves.push(x.trim().replace("\u{1}", ",")) } }
             _ => ()
         }
     }
@@ -356,11 +400,12 @@ fn called<Msg>(w: ui.Scene<Msg>, name: str) -> Option<(f32, f32)> {
     let says = parts[0].clone()
     let nth: u64 = if parts.len() == 2 { parts[1].parse_u64() ?? 1 } else { 1 }
     let tree = w.a11y.curr
-    for texts in [false, true] {
+    // A text of several lines is a group to a screen reader, and its label a text before it.
+    for turn in 0..3u64 {
         let seen: u64 = 0
         for n in tree.nodes {
-            let text = match n.role { .Label | .Heading | .Group | .Grid | .List | .ScrollView | .Embed => true, _ => false }
-            if text != texts || words_at(tree.bytes, n.label_at, n.label_len) != says && words_at(tree.bytes, n.value_at, n.value_len) != says { continue }
+            let kind: u64 = match n.role { .Group => 1, .Label | .Heading | .Grid | .List | .ScrollView | .Embed => 2, _ => 0 }
+            if kind != turn || words_at(tree.bytes, n.label_at, n.label_len) != says && words_at(tree.bytes, n.value_at, n.value_len) != says { continue }
             seen += 1
             if seen < nth { continue }
             // Each lies within the one around it.
@@ -381,7 +426,14 @@ fn inputs(step: str) -> Vec<ui.Input> {
     let words = step.trim().split(" ")
     if step.trim().starts_with("type ") {
         let said = step.trim()
-        return [ui.Input.Key { key: .Char { ch } } for ch in said[5..said.len()].chars()]
+        // As a window says it. A text of several lines takes no letter as a key.
+        let each: Vec<ui.Input> = []
+        for ch in said[5..said.len()].chars() {
+            let one = std.text.Builder.new()
+            one.push_char(std.text.Char(ch))
+            each.push(.Commit { text: one.finish() })
+        }
+        return each
     }
     if words.len() != 2 { return [] }
     if words[0] == "key" {

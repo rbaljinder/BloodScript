@@ -235,17 +235,18 @@ fn Ui.loading(mut u: Ui, state: Vec<bs.code.Local>) -> str fails { bs.Problem } 
     for l in u.loads.clone() {
         let field = bs.code.blood_name(l.name)
         let scope = state.clone()
-        let pad = "    "
+        let other = ""
         if l.when is .Some(e) {
             u.c.check(e, scope)?
             u.c.condition(e)?
             scope = u.c.known(e, scope)
-            out.push("    if !(${u.c.when(e)}) {\n        s.$field = ${l.empty}\n        s.${field}_for_ = \"\"\n        s.${field}_at_ = rakt.Remote<bool> {}\n    }\n    if ${u.c.when(e)} {\n")
+            other = " else {\n        s.$field = ${l.empty}\n        s.${field}_for_ = \"\"\n        s.${field}_at_ = rakt.Remote<bool> {}\n    }"
+            out.push("    if ${u.c.when(e)} {\n")
         } else { out.push("    {\n") }
-        pad = "        "
+        let pad = "        "
         u.may_ask(l.what, scope, false)?
         u.ask(mut out, l.what, l.ask, scope, pad)?
-        out.push("${pad}ask_.key = \"${l.name}\"\n${pad}if ask_.same() != s.${field}_for_ {\n$pad    ask_.wait_ms = if s.${field}_for_.is_empty() { 0 } else { 250 }\n$pad    s.${field}_for_ = ask_.same()\n$pad    s.${field}_at_.ask()\n$pad    s.asks_.push(move ask_)\n$pad}\n    }\n")
+        out.push("${pad}ask_.key = \"${l.name}\"\n${pad}if ask_.same() != s.${field}_for_ {\n$pad    ask_.wait_ms = if s.${field}_for_.is_empty() { 0 } else { 250 }\n$pad    s.${field}_for_ = ask_.same()\n$pad    s.${field}_at_.ask()\n$pad    s.asks_.push(move ask_)\n$pad}\n    }$other\n")
     }
     out.push("}\n")
     out
@@ -264,7 +265,7 @@ fn Ui.came(u: Ui) -> str {
     out.push("        _ => {\n")
     for i in 0..u.apis.len() {
         let again = ""
-        for l in u.loads { if u.asks[l.ask].api == i { again.push(" s.${bs.code.blood_name(l.name)}_for_ = \"\"") } }
+        for l in u.loads { if u.asks[l.ask].api == i { again.push(" s.${bs.code.blood_name(l.name)}_for_ = \"\";") } }
         // Whatever of it is on the screen may be another now: after a change, and after one that was refused, which was of something old.
         if !again.is_empty() { out.push("            if bs.far.heard(ask_, got_) && ask_.of == \"${u.apis[i].name}\" {$again }\n") }
     }

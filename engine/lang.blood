@@ -898,7 +898,7 @@ priv fn Parser.starts(p: Parser, lang: Language, rule: Rule, i: u64) -> bool {
         // A flag stands on the line it is about, so a statement of the same name may start the next.
         .Slot(s) => match rule.slots[s].kind {
             // `unique who, day` is a statement of its own wherever it stands.
-            .Flag => p.is(rule.slots[s].name) && p.beside() && !(lang.rule(rule.group, rule.slots[s].name).is_some() && p.pos + 2 < p.toks.len() && p.toks[p.pos + 1].kind == .Word && p.tree.text(p.toks[p.pos + 2].at) == ","),
+            .Flag => p.is(rule.slots[s].name) && p.beside() && !(lang.rule(rule.group, rule.slots[s].name).is_some() && p.line_of_its_own(rule)),
             .Attrs | .Marks => true,
             .Params => p.is("("),
             // A value could be the start of the next statement as well, so it stands on the line it is about.
@@ -928,6 +928,16 @@ priv fn Parser.alone(p: Parser, lang: Language, r: u64, word: str) -> bool {
     let starts = match lang.rule(lang.rules[r].group, word) { .Some(k) => p.beside() || !lang.rules[k].says_first(), .None => false }
     if starts || lang.rules[r].parts.any({ x => x is .Literal(w) && w == word }) || p.is(".") || p.is("(") { return false }
     !p.beside() || p.peek().kind == .Word || p.is("{") || p.is("}") || p.is(",") || p.peek().kind == .End
+}
+
+/// Whether the word here begins a line, `unique place`, where it could be the end of the one before as well,
+/// `at: time unique`: a name comes after it that is no word of `rule` itself, and nothing after that but more of them.
+priv fn Parser.line_of_its_own(p: Parser, rule: Rule) -> bool {
+    if p.pos + 2 >= p.toks.len() || p.toks[p.pos + 1].kind != .Word { return false }
+    let word = p.tree.text(p.toks[p.pos + 1].at)
+    let next = p.tree.text(p.toks[p.pos + 2].at)
+    if next == "," { return true }
+    !rule.slots.any({ x => x.name == word }) && (next == "}" || p.tree.src[p.toks[p.pos + 1].at.b..p.toks[p.pos + 2].at.a].contains("\n"))
 }
 
 /// Whether what comes next stands on the line of what was just read.

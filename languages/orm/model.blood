@@ -52,7 +52,7 @@ pub const MODEL: str = """
     column _ = ":" of:type ["=" start:expr] [by back:name] [unique:flag] [indexed:flag] [was old:name] [from how:expr]
 
     // No two rows have the same in all of these: `unique room, day`.
-    column unique = a:name "," b:name ["," c:name]
+    column unique = a:name ["," b:name ["," c:name]]
 
     // A column there was. What is in it is lost, once whatever is worked out `from` it has been.
     column drop = name:name ":" of:type

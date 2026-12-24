@@ -329,7 +329,7 @@ fn Ui.draw(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str,
         "form" => {
             let .Nodes { first, count } = u.c.slot(n, 0) else { return }
             let .Nodes { first: sends, count: many } = if u.c.slot(n, 1) is .Nodes { .. } { u.c.slot(n, 1) } else { u.primary(n)? } else { return }
-            out.push("${pad}rakt.form(mut v, ${u.does(sends, many, scope)?}) ${u.apart(n, first, count, scope)?}\n")
+            out.push("${pad}bs.ui.form(mut v, ${u.does(sends, many, scope)?}) ${u.apart(n, first, count, scope)?}\n")
         }
         "item" | "part" | "tab" => fail bs.code.wrong(at_, "`$w` is one of what a block is made of, a `select` or a `tabs`, and stands in the block of one")
         "page" | "group" => fail bs.code.wrong(at_, "a `$w` stands in the `app` itself")
@@ -745,6 +745,7 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
                 for i in 0..sets.len() { out.push("$pad        $row.${bs.code.blood_name(sets[i].0)} = to${i}_\n") }
                 out.push("$pad    }\n$pad}\n")
             }
+            "item" | "each" => fail bs.code.wrong(at_, "what there is to choose stands by itself, or what is done once one is chosen does: what is done with both is an `on`, or stands with a `button`")
             _ => {
                 let word = u.c.tree.nodes[n].word
                 let name = u.c.tree.text(word)

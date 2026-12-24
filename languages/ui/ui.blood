@@ -161,6 +161,23 @@ const WORDS: str = """
     step update = list:expr body:{set} where test:expr
     step delete = list:expr where test:expr
     set _ = ["=" value:expr]
+
+    // What a control has to choose from, `item "All" "all"`, or, where its type says that, what is done once one is chosen.
+    choice item = says:expr [of:expr] attrs:marks [body:{step}]
+    choice if = when:expr then:{choice} [else other:{choice}]
+    choice each = item:name in list:expr [where test:expr] [by key:expr] body:{choice} [else none:{choice}]
+    choice _ = "=" value:expr
+    choice let = name:name "=" value:expr
+    choice do = what:expr
+    choice stop =
+    choice go = name:name
+    choice toast = says:expr attrs:marks
+    choice send = what:expr [as got:name] [then:{step}] [failed why:name other:{step}]
+    choice load = name:name
+    choice after = wait:expr body:{step}
+    choice add = list:expr body:{set}
+    choice update = list:expr body:{set} where test:expr
+    choice delete = list:expr where test:expr
 """
 
 const HINTS: str = """

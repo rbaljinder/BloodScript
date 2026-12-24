@@ -114,7 +114,10 @@ fn Ui.marks(u: Ui, n: u64, i: u64) -> Vec<Mark> {
 /// What was given by name, each as Blood and by where it goes.
 fn Ui.taken(mut u: Ui, word: str, marks: Vec<Mark>, may: Vec<Room>, scope: Vec<bs.code.Local>) -> Vec<(str, str)> fails { bs.Problem } {
     let out: Vec<(str, str)> = []
+    // One that has its label and its frame anyway may be said to be `framed`, as others are.
+    let has = may.any({ r => r.name() == "problem" }) && !may.any({ r => r.name() == "framed" })
     for m in [u.meant(x, may) for x in marks] {
+        if has && m.alone && m.name == "framed" { continue }
         let room: Option<Room> = .None
         let said = ""
         if m.alone {

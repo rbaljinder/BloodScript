@@ -229,6 +229,10 @@ for (const [word, how] of Object.entries(WORDS)) {
   blocks.push(`${word} ${fn} ${out.join(' ')}`);
   const slots = at.map((_, i) => (how.optional ? '[says:expr]' : how.free && i ? '[of:expr]' : `${['says', 'of'][i]}:expr`));
   if (how.enter) body = 'step';
+  // What is done once it has changed. Where it is given what there is to choose, that is either.
+  const about = at.length === 2 && !how.free;
+  if (about && !body && out.some((x) => /=(send:rakt\.(Date|Time|Color)Pick|send:(str|f64|bool)|pick)$/.test(x))) body = 'step';
+  if (about && body === 'node' && out.some((x) => /=(is:(Option|Vec)<u64>|among)$/.test(x))) body = 'choice';
   const own = body ? [out.some((x) => /=press$/.test(x)) && !at.includes('on') && !at.includes('check') ? `body:{${body}}` : body === 'node' && !how.without && !/list:/.test(out.join()) ? `body:{${body}}` : `[body:{${body}}]`] : [];
   rules.push(`    node ${word} = ${[...slots, 'attrs:marks', ...own, ...(how.more ?? []).map((m) => `[${m} ${m}:{step}]`)].join(' ')}`);
 }

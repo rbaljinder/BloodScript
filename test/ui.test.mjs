@@ -134,6 +134,12 @@ test('what an API of ours takes and answers is said by its routes', () => {
   assert.equal(two().stdout + two().stderr, '');
   put('b.ui.bs', readFileSync(join(at, 'b.ui.bs'), 'utf8').replace('import "api/lend.rules.bs"', 'type LendWhy { answer: int }\nfn long(d: int) -> bool = d > 9'));
   assert.match(two().stdout + two().stderr, /there is already a type `LendWhy`/);
+  // So is one whose few texts have no name of their own.
+  put('api/more.model.bs', 'table Extra { name: text  charged: "night" | "once" = "once" }\nquery extras() -> [Extra] { from Extra }\n');
+  put('api/more.rules.bs', 'import "more.model.bs"\nfn costs(charged: Extra.charged) -> int = charged == "night" ? 2 : 1\n');
+  put('api/more.route.bs', 'import "more.model.bs"\napi "/v1" for anyone { get "/extras" -> extras() }\n');
+  put('b.ui.bs', 'import "api/more.rules.bs"\napi shop at "http://localhost/v1" of "api/more.route.bs" { read extras from get "/extras" }\nload all = extras()\napp "A" { each e in all by e.id { text "{e.name} {costs(e.charged)}" } }\n');
+  assert.equal(two().stdout + two().stderr, '');
   put('api/api.route.bs', 'import "shop.model.bs"\napi "/v1" for anyone { get "/bikes" (like: int) -> bikes("{lik}") }\n');
   // What is wrong with the routes is said of them.
   assert.match(app(find), /api\.route\.bs:2:\d+: there is no `lik` here/);
@@ -178,13 +184,32 @@ test('the name of a few texts is all of them', () => {
   );
 });
 
+test('a bare name in a where', () => {
+  const of = (rest) => {
+    const at = work('ui');
+    writeFileSync(join(at, 'x.ui.bs'), `type Kind = "a" | "b"\ntype Tour { id: int  crowd: int }\ntype Row { id: int  free: bool  kind: Kind  tour: Tour }\nstate { rows: [Row] = []  kind: Kind = "a"  tour: Tour?  whom: int? }\napp "A" { ${rest} }\n`);
+    const { stdout, stderr } = spawnSync(bs, ['check', join(at, 'x.ui.bs')], { encoding: 'utf8' });
+    return (stdout + stderr).split('\n')[0].replace(/^.*?: /, '');
+  };
+  const each = (where) => of(`each r in rows where ${where} by r.id { text "x" }`);
+  // Nothing else in it is of each, so that is: anything else would be the same for all of them.
+  for (const x of ['!whom || tour.crowd == whom', 'kind == "a"', 'kind == kind', 'free && kind == "a"', 'r.kind == kind']) assert.equal(each(x), '', x);
+  assert.match(each('free && has(["a"], kind)'), /`kind` is of each Row here, and stands around it as well/);
+  assert.match(each('whom == 1'), /this is the same for every one of them, as nothing in it is of `r`/);
+  // Asked again where it is there already.
+  assert.equal(of('if tour { if tour && kind == "a" { text "x" } }'), '');
+  assert.match(of('if tour { if !tour { text "x" } }'), /`tour` is there, as was asked further out, so `!tour` never holds here/);
+  assert.match(of('select "Kind" kind { item "A" "a"\n whom = 1 }'), /here stands an `item` for each/);
+  assert.match(of('text_area "Kind" kind { whom = 1 }'), /./);
+});
+
 test('every component as the cheat sheet writes it', () => {
   const sheet = readFileSync(join(ROOT, 'CHEATSHEET.md'), 'utf8');
   const rows = [...sheet.slice(sheet.indexOf('| holds others')).matchAll(/^\| ([\w ,]+) \| (.*) \|$/gm)].map((x) => [x[1], [...x[2].matchAll(/`([^`]+)`/g)].map((y) => y[1])]);
   const of = (name) => rows.find((x) => x[0] === name)[1];
   const filled = (x) => x.replaceAll('{ … }', '{ }').replaceAll('"…"', '"-"').replaceAll('= …', '= 1').replaceAll('(…)', '(1)').replace('if x', 'if on');
   const whole = (x) => /^\w+ /.test(x);
-  const drawn = ['holds others', 'typed', 'a day, a time', 'yes or no', 'one of a few texts', 'one of a list', 'marks', 'figures', 'lists', 'charts', 'does something'].flatMap(of).filter(whole);
+  const drawn = ['holds others', 'typed', 'a day, a time', 'yes or no', 'one of a few texts', 'one of a list', 'marks', 'figures', 'lists', 'a board', 'charts', 'does something'].flatMap(of).filter(whole);
   const over = of('over the rest').filter((x) => whole(x) && !x.startsWith('toast'));
   const steps = of('what is done');
   assert.ok(drawn.length > 40 && steps.length > 12, `${drawn.length} ${steps.length}`);
@@ -193,7 +218,9 @@ test('every component as the cheat sheet writes it', () => {
     join(at, 'x.ui.bs'),
     `type Size = "s" | "l"
 type Row { id: int  name: text  sold: number  aim: number  said: text  done: bool  late: bool }
+type Job { id: int  name: text  note: text  state: "new" | "done" }
 state {
+  jobs: [Job] = []
   name: text = ""  words: text = ""  secret: text = ""  price: text = ""  clock: text = ""  draft: text = ""
   n: number = 1  step: int = 1  stars: number?  when: day?  who: int?  on: bool = false  size: Size = "s"
   staff: [Row] = []  months: [Row] = []  sums: [Row] = []  todos: [Row] = []
@@ -251,6 +278,39 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
     assert.deepEqual(only(asks, 'Remove', 'Really?'), ['Remove', 'Really?']);
     assert.deepEqual(only(thought, 'Remove', 'Really?'), ['Remove', 'Remove']);
     assert.deepEqual(only(gone, 'Milk', 'Bread'), ['Milk']);
+  });
+
+  test('what is done once a control has changed, and what a bare name is of', async () => {
+    const says = await app('test/apps/pick/pick.ui.bs');
+    const [first, road, mode, asks, yes, chosen, sent, noted] = await Promise.all([
+      says('wait 50'),
+      says('press Road'),
+      says('press Mode,wait 200,key down,key enter,wait 200'),
+      says('press Road,press Ask'),
+      says('press Road,press Ask,press Yes'),
+      says('press Which,wait 200,type Bl,wait 200,key down,key enter,wait 200'),
+      says('press Which,wait 200,type Bl,wait 200,key down,key enter,wait 200,key enter,wait 200'),
+      says('press Notes\\, if any,type é b,wait 50'),
+    ]);
+    assert.ok(noted.includes('Noted é b'), noted.join('\n'));
+    // In a form Enter chooses from an open list, and sends the form once that is closed.
+    assert.ok(chosen.includes('Which = Blue') && !chosen.some((x) => x.startsWith('Sent')), chosen.join('\n'));
+    assert.ok(sent.includes('Sent 2'), sent.join('\n'));
+    // Nothing is done before it changes, and opening a list changes nothing.
+    assert.ok(first.includes('Changed 0') && first.includes('Insured') && first.includes('Road Blue') && first.includes('Same Red') && !first.includes('Both'));
+    assert.ok(road.includes('Changed 1') && road.includes('Same Blue') && !road.includes('Same Red'));
+    assert.ok(mode.includes('Changed 10') && mode.includes('Both') && mode.includes('Chosen'));
+    // The question, and under it what is said with it.
+    assert.ok(asks.includes('Start it?') && asks.includes('All of them get a letter.') && asks.includes('Yes') && !asks.includes('Delete'));
+    assert.ok(yes.includes('Changed 0') && !yes.includes('Start it?'));
+  });
+
+  test("the screens of the club, with several loads of one API and none there to answer", async () => {
+    process.env.CLUB_KEY = 'none';
+    process.env.CLUB_URL = 'http://127.0.0.1:9/api';
+    const says = await app('test/apps/club/evening.ui.bs');
+    const all = await says('wait 300');
+    assert.ok(all.includes('Season') && all.includes('Start the season') && all.includes('To play'), all.join('\n'));
   });
 
   test('views in views, a list that is changed, and a dialog', async () => {

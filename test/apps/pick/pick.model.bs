@@ -1,0 +1,3 @@
+// A table of the server's, which a rule of its is about.
+table Bike { name: text unique  worth: "little" | "much" = "little" }
+query bikes() -> [Bike] { from Bike  sort name }

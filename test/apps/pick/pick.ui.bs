@@ -1,0 +1,37 @@
+import "pick.rules.bs"
+
+// What is done once a control has changed, and what a bare name is of.
+type Kind = "all" | "city" | "road"
+type Mode = "on" | "off"
+type Ride { id: int  name: text  kind: Kind }
+
+state {
+  bikes: [Ride] = [Ride { id = 1  name = "Red"  kind = "city" }, Ride { id = 2  name = "Blue"  kind = "road" }]
+  kind: Kind = "city"
+  mode: Mode?
+  times: int = 0
+  asking: bool = false
+  due: day?
+  ride: int?
+  note: text = ""
+}
+
+app "Pick" width=500 {
+  segmented_control "Kind" kind { times = times + 1 }
+  select "Mode" mode { times = times + 10  toast "Chosen" }
+  date_picker "Day" due { times = times + 100 }
+  text "Changed {times}"
+  text_area "Notes, if any" note rows=2
+  if note != "" { text "Noted {note}" }
+  each b in bikes where kind == "road" by b.id { text "Road {b.name}" }
+  each b in bikes where kind == kind by b.id { text "Same {b.name}" }
+  if mode { if mode && times > 0 { text "Both" } }
+  button "Ask" { asking = true }
+  form {
+    combobox "Which" ride framed { each b in bikes { item b.name b.id } }
+    button "Send" primary { toast "Sent {ride ?? 0}" }
+  }
+  if insured("much") { text "Insured" }
+
+  confirm "Start it? All of them get a letter." asking { times = 0 }
+}

@@ -173,6 +173,12 @@ test('what makes no sense of a group is said', () => {
   assert.match(query('  let total = avg(amount)'), /write `sum\(jobs\.cost\) \/ len\(jobs\)`, or `sum\(cost\) \/ count\(\)` where rows are in groups/);
 });
 
+test('what no two rows have the same is said beside a column or by itself, on one line or several', () => {
+  const dir = work('unique');
+  for (const cols of ['name: text  at: time = now()  unique name', 'name: text unique indexed', 'name: text  at: time unique\n  unique name', 'name: text unique  at: time  unique name, at'])
+    assert.equal(wrong(dir, { 'a.model.bs': `table Spot { ${cols} }\nquery spots() -> [Spot] { sort name }\n` }, 'a.model.bs'), '', cols);
+});
+
 test('a file that lacks an import is told which has it', () => {
   const dir = work('missing');
   const model = 'table Spot { name: text }\nquery spots() -> [Spot] { sort name }\n';

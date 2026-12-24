@@ -112,12 +112,22 @@ fn Ui.over(mut u: Ui, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let may = [r.clone() for r in rooms(spec, "spec") if r.name() != "footed"]
     if w != "drawer" { may.push(Room { path: "said", kind: "str" }) }
     let got = u.taken(w, u.marks(n, 2), may, inner)?
+    if w == "confirm" {
+        // The library takes it for the question before a delete, unless it is told otherwise.
+        if !got.any({ x => x.0 == "spec.ok" }) { got.push(("spec.ok", "\"Yes\"")) }
+        if !got.any({ x => x.0 == "spec.danger" }) { got.push(("spec.danger", "false")) }
+    }
     let said = said_of(got, "said") ?? "\"\""
     let .Nodes { first, count } = u.c.slot(n, 3) else { return }
     let call = ""
     if w == "confirm" {
         let body = ""
         u.steps(mut body, first, count, u.in_step(inner), "            ")?
+        // What comes after the question goes under it, where there is room for more than a line.
+        if said == "\"\"" {
+            said = "bs.ui.question($title).1"
+            title = "bs.ui.question($title).0"
+        }
         call = "rakt.confirm(mut v, t_, \"over$n\", $title, $said, ${made_of("rakt.ConfirmSpec", "spec", got)}, $close, ${u.message("$body$shut", inner, [])})"
     } else {
         let foot = "{ _v => }"
@@ -154,7 +164,7 @@ fn Ui.rows(mut u: Ui, n: u64, i: u64, scope: Vec<bs.code.Local>, by: bool) -> Ro
     inner.push(bs.code.Local { name: name.clone(), ty: of, place: place.clone() })
     let test_ = ""
     if u.c.slot(n, i + 2) is .Exp(e) {
-        let bare = u.c.bare_of(e, of, place, inner)
+        let bare = u.c.bare_of(e, of, name, place, inner)?
         for x in inner { bare.push(x.clone()) }
         u.c.check(e, bare)?
         u.c.condition(e)?
