@@ -24,8 +24,14 @@ test('what the sheet says is an app that runs', async () => {
   bs('check', ...files);
   // What stands around it is the same for any app.
   for (const x of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'test/apps/bills', x), join(app, x));
-  writeFileSync(join(app, 'main.blood'), readFileSync(join(ROOT, 'test/apps/bills/main.blood'), 'utf8').replace('bills.model', 'bakery.model'));
-  writeFileSync(join(app, 'post.blood'), 'namespace post\n\npub fn mail(to: str, say: str) fails { bs.route.Failed } {\n    if to.is_empty() { fail bs.route.Failed { say: "nobody to tell: $say" } }\n}\n');
+  writeFileSync(
+    join(app, 'main.blood'),
+    readFileSync(join(ROOT, 'test/apps/bills/main.blood'), 'utf8').replace('bills.model', 'bakery.model'),
+  );
+  writeFileSync(
+    join(app, 'post.blood'),
+    'namespace post\n\npub fn mail(to: str, say: str) fails { bs.route.Failed } {\n    if to.is_empty() { fail bs.route.Failed { say: "nobody to tell: $say" } }\n}\n',
+  );
   bs('build', '--dev', '-o', 'gen/app');
 
   const port = await new Promise((go) => {
@@ -64,24 +70,46 @@ test('what the sheet says is an app that runs', async () => {
     const db = new DatabaseSync(join(app, 'app.db'));
     db.exec(`INSERT INTO "cake" ("name", "price", "kind", "left") VALUES ('Tart', 1250, 'sweet', 30), ('Quiche', 900, 'savoury', 4)`);
     assert.match((await ask('GET', '/?kind=savoury'))[1], /Cakes, only savoury.*Quiche<\/a> 9\.00 €/s);
-    assert.match((await ask('POST', '/join', { email: 'ada', name: 'Ada', password: 'correct horse' }))[1], /value="ada".*That address will not do/s);
+    assert.match(
+      (await ask('POST', '/join', { email: 'ada', name: 'Ada', password: 'correct horse' }))[1],
+      /value="ada".*That address will not do/s,
+    );
     assert.deepEqual(await ask('POST', '/join', { email: 'ada@x', name: 'Ada', password: 'correct horse' }), [303, '/mine']);
 
     assert.match((await ask('POST', '/order/1', { on: day(1), count: 6 }))[1], /We need 3 days for that\./);
     assert.match((await ask('POST', '/order/2', { on: day(2), count: 5 }))[1], /There are 4 left\./);
-    assert.deepEqual(await ask('POST', '/order/1', { on: day(3), count: 6 }), [303, '/mine']);
+    // A rule tells its own reason, where the check says none.
+    const sunday = [3, 4, 5, 6, 7, 8, 9].find((n) => new Date(day(n)).getUTCDay() === 0);
+    assert.match((await ask('POST', '/order/1', { on: day(sunday), count: 6 }))[1], /We are closed on Sundays\./);
+    assert.deepEqual(await ask('GET', '/cakes'), [303, '/']);
+    assert.deepEqual(await ask('POST', '/order/1', { on: day(sunday === 3 ? 4 : 3), count: 6 }), [303, '/mine']);
     assert.match((await ask('GET', '/mine'))[1], /Hello Ada.*6 cakes for .*, new.*6 × Tart/s);
     // One of them is not to be had, so none is taken.
-    const wants = (n) => ({ on: day(0), wants: [{ cake: 1, count: 2 }, { cake: 2, count: n }] });
+    const wants = (n) => ({
+      on: day(0),
+      wants: [
+        { cake: 1, count: 2 },
+        { cake: 2, count: n },
+      ],
+    });
     assert.deepEqual((await ask('POST', '/api/orders', wants(5), true))[1].wrong, { wants: 'We have not got all of that.' });
     assert.deepEqual(await ask('POST', '/api/orders', wants(1), true), [201, 2]);
-    assert.deepEqual((await ask('GET', '/api/cakes', undefined, true))[1].map((x) => x.left), [3, 22]);
+    assert.deepEqual(
+      (await ask('GET', '/api/cakes', undefined, true))[1].map((x) => x.left),
+      [3, 22],
+    );
     const off = (await ask('GET', '/api/off?total=20000', undefined, true))[1];
     assert.deepEqual([off.answer, off.because], [2000, 'a tenth off a large order']);
 
     assert.equal((await ask('POST', '/orders/2/pay'))[0], 403);
     db.exec(`UPDATE "person" SET "staff" = 1`);
     assert.deepEqual(await ask('POST', '/orders/2/pay'), [303, '/today']);
+    // One change in another: of what cannot be had whole, nothing is kept, and what can is paid for at once.
+    const rows = () => Object.values(db.prepare('SELECT count(*), sum("state" = \'paid\') FROM "order"').get());
+    assert.equal((await ask('POST', '/api/orders/paid', wants(50), true))[0], 422);
+    assert.deepEqual(rows(), [2, 1]);
+    assert.deepEqual(await ask('POST', '/api/orders/paid', { on: day(0), wants: [{ cake: 1, count: 1 }] }, true), [200, true]);
+    assert.deepEqual(rows(), [3, 2]);
     assert.match((await ask('GET', '/today'))[1], /3 cakes for .*, paid/s);
     const { code } = db.prepare('SELECT "code" FROM "order" WHERE "id" = 1').get();
     assert.match((await ask('GET', `/orders/${code}`))[1], /<title>Order 1<\/title>/);

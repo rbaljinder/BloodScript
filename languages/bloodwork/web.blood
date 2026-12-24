@@ -71,8 +71,8 @@ const WORDS: str = """
     // What each thing asked has to be, and the words when it is not. Checks that stand together
     // are all tried, those of one field until one fails. `wrong` answers when any does, or when what came
     // cannot be read: `typed.name` is what was typed, and `wrong.name` what is wrong with it, if anything. One that is a
-    // change, `check code: do admit(code)`, is tried by itself. Whatever was done before one that fails is undone.
-    step check = field:name ":" test:expr "else" say:expr
+    // change, `check code: do admit(code)`, is tried by itself. One that asks a set of `rules` need not say why: they do. Whatever was done before one that fails is undone.
+    step check = field:name ":" test:expr ["else" say:expr]
     step wrong = body:{step}
 
     // How often one may ask, `by` what they say or are, or all of them together, and the words when it is more, which are
@@ -175,7 +175,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         if p.limits(r).is_empty() && p.guessed(r) is .Some(e) {
             fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`matches` tells whether a password is right, so say first how often one may try: `allow 10 per 15m by email on password`")
         }
-        if !sure { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "this may end without an answer: end it with `reply`, `go` or `missing`") }
+        if !sure { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "this may end without an answer: it shows a page, `-> Orders orders=orders()`, or ends with `reply`, `go` or `missing`") }
     }
 }
 
@@ -393,6 +393,7 @@ fn Routes.web_parts(p: Routes, r: bs.integration.Flow, at: u64) -> Vec<str> fail
     let out: Vec<str> = []
     if !r.at.starts_with("/") { fail bs.code.wrong(at, "a path starts with /") }
     for part in r.at.split("/") {
+        if part.starts_with(":") && part.len() > 1 { fail bs.code.wrong(at, "what changes in an address is written `{${part[1..part.len()]}}`, as in \"/orders/{id}\"") }
         if !part.contains("{") { continue }
         if !part.starts_with("{") || !part.ends_with("}") { fail bs.code.wrong(at, "a name in a path is a whole part of it, as in \"/orders/{id}\"") }
         out.push(part[1..part.len() - 1].clone())
@@ -475,7 +476,7 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
                 let e = test_
                 p.told(n, inner)?
                 p.f.c.condition(e)?
-                p.f.c.fits(p.f.c.exp_slot(n, 2), bs.code.TEXT)?
+                if p.f.c.slot(n, 2) is .Exp(say) { p.f.c.fits(say, bs.code.TEXT)? }
                 if alone { done = true }
                 checks.push(e)
             }
@@ -646,6 +647,8 @@ fn Routes.answers(mut p: Routes, n: u64, scope: Vec<bs.code.Local>) fails { bs.P
     if p.f.c.slot(n, code) is .Exp(e) {
         p.f.c.check(e, scope)?
         p.f.c.fits(e, bs.code.INT)?
+        let said = std.num.parse_u64(p.f.c.tree.text(p.f.c.tree.exps[e].at)) ?? 200
+        if p.f.c.tree.exps[e].ex is .Int && (said < 200 || said > 599) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "an answer has a status from 200 to 599") }
     }
     if word == "reply" {
         let e = p.f.c.exp_slot(n, 0)
@@ -756,7 +759,7 @@ fn Routes.write_checks(p: Routes, mut w: Steps, all: Vec<u64>, pad: str) {
             let .Name(s) = p.f.c.slot(n, 0) else { continue }
             if p.f.c.tree.text(s) != name { continue }
             w.out.push("${p.f.c.mark(s.a)}${deep}if ${p.f.c.when(p.f.c.exp_slot(n, 1))} {\n")
-            after = "${p.f.c.mark(s.a)}${deep}} else { bad_.push(bs.web.Wrong { name: ${bs.code.text_literal(name)}, say: ${p.f.c.value(p.f.c.exp_slot(n, 2), .Kept)} }) }\n$after"
+            after = "${p.f.c.mark(s.a)}${deep}} else { bad_.push(bs.web.Wrong { name: ${bs.code.text_literal(name)}, say: ${p.says(n)} }) }\n$after"
             deep.push("    ")
         }
         w.out.push(after)
@@ -769,10 +772,26 @@ fn Routes.write_checks(p: Routes, mut w: Steps, all: Vec<u64>, pad: str) {
     }
 }
 
+/// What a check says when it does not hold: its words, or why the rules it asks have decided so.
+fn Routes.says(p: Routes, n: u64) -> str {
+    if p.f.c.slot(n, 2) is .Exp(e) { return p.f.c.value(e, .Kept) }
+    let e = p.f.c.exp_slot(n, 1)
+    let .Call { first, count } = p.f.c.tree.exps[e].ex else { return "\"\"" }
+    let .Some(f) = p.f.c.func("${p.f.c.tree.text(p.f.c.tree.exps[e].at)}_why") else { return "\"\"" }
+    let why = p.f.c.funcs[f]
+    let args: Vec<str> = [p.f.c.give(p.f.c.tree.ids[first + i], why.params[i].ty, .Lent) for i in 0..count]
+    "bs.web.because(${if why.path.is_empty() { bs.code.blood_name(why.name) } else { why.path.clone() }}(${std.text.join(args, ", ")}).because)"
+}
+
 /// Types what a check asks and says.
 fn Routes.told(mut p: Routes, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     try { p.f.c.check(p.f.c.exp_slot(n, 1), scope)? } catch { x => fail if x.say.ends_with("has no `secret`") { bs.code.wrong(x.at, "${x.say}: what is kept of a password is a column of that name, `secret: secret?`") } else { x } }
-    p.f.c.check(p.f.c.exp_slot(n, 2), scope)?
+    if p.f.c.slot(n, 2) is .Exp(e) { return p.f.c.check(e, scope)? }
+    let e = p.f.c.exp_slot(n, 1)
+    let name = if p.f.c.tree.exps[e].ex is .Call { .. } { p.f.c.tree.text(p.f.c.tree.exps[e].at) } else { "" }
+    let why = if name.is_empty() { Option<u64>.None } else { p.f.c.func("${name}_why") }
+    let of = if why is .Some(f) && p.f.c.tys[p.f.c.funcs[f].result] is .Record(r) { [x.name.clone() for x in p.f.c.records[r].fields] } else { [] }
+    if !of.contains("because") || !of.contains("rule") { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "say what is told when this does not hold: `else \"…\"`. Only what asks a set of `rules`, `check on: may_book(on)`, may leave it to their `because`") }
 }
 
 /// Who is signed in, as one more thing to pass on.

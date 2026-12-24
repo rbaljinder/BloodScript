@@ -108,10 +108,11 @@ priv fn take_writings(src: str) -> (str, Vec<(u64, u64, u64)>) fails { Problem }
 /// Where a template stands: the words around it, innermost last, and the optional slots known to be there.
 priv struct Around { rules: Vec<u64>, sure: Vec<(u64, u64)> = [] }
 
-priv struct Reader { src: str, at: u64, end: u64, kind: str, needs: Vec<(str, str, u64)> = [] }
+priv struct Reader { src: str, at: u64, end: u64, kind: str, needs: Vec<(str, str, u64)> = [], used: Vec<(u64, u64)> = [] }
 
 priv fn read_writings(mut lang: Language, src: str, found: Vec<(u64, u64, u64)>, all: Vec<Dsl>) fails { Problem } {
     let needs: Vec<(str, str, u64)> = []
+    let used: Vec<(u64, u64)> = []
     for f in found {
         let toks = lex(src, f.0, f.1)?
         let said: Vec<str> = [src[t.at.a..t.at.b].clone() for t in toks]
@@ -129,6 +130,7 @@ priv fn read_writings(mut lang: Language, src: str, found: Vec<(u64, u64, u64)>,
         let around = Around { rules: [rule] }
         let bits = r.bits(lang, mut around)?
         for n in r.needs { needs.push(n.clone()) }
+        for x in r.used { used.push(x) }
         lang.writes.push(Writing { word, rule, kind, at: f.0, bits })
     }
     for n in needs {
@@ -146,6 +148,14 @@ priv fn read_writings(mut lang: Language, src: str, found: Vec<(u64, u64, u64)>,
                 if !kinds.contains(all[i].name) || !kinds.contains(all[j].name) { continue }
                 for x in all[i].always { if all[j].always.contains(x) { fail Problem { at: found[0].0, say: "a language writes a ${all[j].name} or ${all[i].name}, not both: each has a `$x` of its own" } } }
             }
+        }
+    }
+    // What is asked for and goes nowhere would be written by people and mean nothing.
+    for r in 0..lang.own {
+        let .Some(w) = lang.writes.find({ x => x.rule == r }) else { continue }
+        for s in 0..lang.rules[r].slots.len() {
+            if used.contains((r, s)) { continue }
+            fail Problem { at: w.at, say: "`${w.word}` takes `${lang.rules[r].slots[s].name}`, and nothing it writes has it: write it, as `$$${lang.rules[r].slots[s].name}`, or leave it out of the word" }
         }
     }
 }
@@ -186,6 +196,7 @@ priv fn Reader.block(mut r: Reader, lang: Language, around: Around) -> Vec<Bit> 
     let mine = Around { rules: around.rules.clone(), sure: around.sure.clone() }
     let out = inner.bits(lang, mut mine)?
     for n in inner.needs { r.needs.push(n.clone()) }
+    for x in inner.used { r.used.push(x) }
     r.at = past
     // The space just inside the braces is for whoever reads them, so `{ _too }` can follow a name.
     if !out.is_empty() && out[0] is .Plain { text, at } {
@@ -282,6 +293,7 @@ priv fn Reader.named(mut r: Reader, lang: Language, around: Around, at: u64) -> 
         fail Problem { at, say: "there is no slot `$name` here${near(name, known)}" }
     }
     if wrapped && !r.lit("}") { fail Problem { at, say: "this $${ has no closing }" } }
+    if hit is .Some(x) { r.used.push((around.rule_of(x), x.slot)) }
     (hit, big, up)
 }
 

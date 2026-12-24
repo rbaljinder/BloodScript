@@ -335,6 +335,7 @@ fn base(mut p: bs.code.Code, of: str, path: u64, f: bs.code.Func, s: bs.Span, re
         p.check(x, scope)?
         if !is_plain(p, p.ty[x]) { fail bs.code.wrong(p.tree.exps[x].at.a, "a database is given a text, a number or a bool, and this is ${p.ty_name(p.ty[x])}") }
     }
+    for i in 0..parts.len() - 1 { if parts[i].ends_with("'") && parts[i + 1].starts_with("'") { fail bs.code.wrong(p.tree.exps[given[i]].at.a, "what is given is handed over by itself and needs no quotes: `… WHERE id = {id}`") } }
     for x in parts { if x.contains("?") { fail bs.code.wrong(at, "what is given is written in its place, as \"… WHERE id = {id}\", and not as a `?`") } }
     let row = match p.tys[p.base(f.result)] {
         .List(of_) => of_,
@@ -364,6 +365,7 @@ fn asked(p: bs.code.Code, far: Source, by: str, path: u64, f: bs.code.Func, s: b
         if !p.is_text(f.params[i].ty) && f.params[i].ty != bs.code.INT && !p.dated(f.params[i].ty) { fail bs.code.wrong(from, "a path has a text or an int in it, and `$name` is ${p.ty_name(f.params[i].ty)}") }
         names.push(i)
     }
+    for x in parts { if x.contains("/:") { fail bs.code.wrong(here, "what changes in a path is written `{id}`, as in \"/orders/{id}\"") } }
     if !parts[0].starts_with("/") || parts.any({ x => x.contains("?") }) { fail bs.code.wrong(here, "a path starts with `/` and has no `?`: what the path has no place for goes after one by itself") }
     for i in 0..f.params.len() {
         let x = f.params[i]

@@ -72,13 +72,16 @@ test('what is wrong with one is placed in the package, and what is wrong with a 
 test("an app's own goes before a package's, a package's before those that come with a language, and two packages do not both", () => {
   const { at, bs, put, change } = space();
   const said = (word) =>
-    `language notice\nstart top\ntop notice = name:name params:params "=" says:expr [most long:expr]\nwrite notice as blood { pub fn $name($params) -> str { "${word}" } }\n`;
+    `language notice\nstart top\ntop notice = name:name params:params "=" says:expr [most long:expr]\nwrite notice as blood { pub fn $name($params) -> str { let _ = $says  $if long { let _ = $long }  "${word}" } }\n`;
   put('app/notice.lang.bs', said('its own'));
   assert.match(bs(['blood', 'till.notice.bs']).stdout, /"its own"/);
   rmSync(join(at, 'app/notice.lang.bs'));
 
   assert.match(bs(['language', 'route']).stdout, /^\/\/ The web in a line each/);
-  put('notices/route.lang.bs', 'language route\nstart top\ntop route = name:name\nwrite route as page { component $Name() { p { "web" } } }\n');
+  put(
+    'notices/route.lang.bs',
+    'language route\nstart top\ntop route = name:name\nwrite route as page { component $Name() { p { "web" } } }\n',
+  );
   put('app/all.route.bs', 'route sale\n');
   assert.match(bs(['expand', 'all.route.bs']).stdout, /component Sale\(\)/);
 

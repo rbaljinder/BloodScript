@@ -77,6 +77,25 @@ query labels(after: int) -> [Label] {
   limit 5
 }
 
+// Another change inside one: all that both do, or none of it.
+change take(id: int, many: int) -> bool { update Order { total = total - many } where Order.id == id && total >= many else stop }
+change hand_over(who: int, one: int, other: int, many: int) -> bool {
+  let made = do place(who, [], 0)
+  update Order { total = total + many  note = "moved" } where Order.id == other && Order.id != made
+  do take(one, many) else stop
+}
+
+type Half { id: int  half: number  says: text }
+query halves(of: int) -> [Half] {
+  from Order
+  let twice = total * 2
+  let half = twice / 4
+  let says = note ?? (paid ? note : note) ?? "nothing"
+  where twice > of
+  sort twice down
+}
+query theirs(id: int) -> int { from Order  where customer.id == id  count }
+
 change broken(who: int) -> int {
   add Order { customer = who }
   add Order { customer = 999 }

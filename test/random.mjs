@@ -55,6 +55,8 @@ export function page(seed, count) {
       () => '(mt ?? t)',
       () => `(mi?.${r.pick(['name', 'note'])} ?? t)`,
       () => `(mt ?? ${quote(r.pick(WORDS))})`,
+      () => '(mt ?? mi?.note ?? typed.c ?? t)',
+      () => '"{year(ts)} {month(ts)} {weekday(ts)} {days(ts, d)} {years(d, ts)} {add_months(ts, n)} {month_start(ts)} {month_end(ts)}"',
       () => 'group(n * 1234567)',
       () => `fixed(f, ${r.upTo(4)})`,
       () => 'join(words, ", ")',

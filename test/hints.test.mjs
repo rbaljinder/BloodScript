@@ -30,7 +30,8 @@ const FN = 'write `fn`: `fn twice(n: int) -> int = n * 2`';
 const EQUALS = '`=` gives a name its value: two are compared with `==`';
 const SAME = 'two are the same with `==`, and are not with `!=`';
 const COMMENT = 'a comment starts with `//`';
-const MISSING = '`!x` asks whether `x` is missing, and what is missing is left out: `Order { id = 7 }`, `add(name)`, or `add(name, note = said)` for one after it';
+const MISSING =
+  '`!x` asks whether `x` is missing, and what is missing is left out: `Order { id = 7 }`, `add(name)`, or `add(name, note = said)` for one after it';
 const WHEN = 'write `when total > 100 then 5`, and `otherwise` last';
 const no = (word, instead) => `there is no \`${word}\` here: ${instead}`;
 
@@ -68,7 +69,12 @@ const CASES = [
   ['model', asked('where title like "x"'), '2:44', no('like', 'write `where has(title, part)`')],
   ['model', done('remove Book where price == cost'), '2:31', no('remove', 'write `delete Book where Book.id == id`')],
   ['model', done('insert Book { title = "x" }'), '2:31', no('insert', 'write `add Book { title  sold = false }`')],
-  ['model', done('update Book set price = 1 where sold'), '2:43', no('set', 'write `update Book { title  sold = true } where Book.id == id`')],
+  [
+    'model',
+    done('update Book set price = 1 where sold'),
+    '2:43',
+    no('set', 'write `update Book { title  sold = true } where Book.id == id`'),
+  ],
   // Types.
   ['model', 'table A { x: string }', '1:14', 'there is no type `string`: it is `text` here'],
   ['rules', 'fn r(n: str) -> int = 1', '1:9', 'there is no type `str`: it is `text` here'],
@@ -102,29 +108,168 @@ const CASES = [
   ['rules', 'decision r(n: int) -> int {\n}', '1:1', /^there is no `decision` here: a decision table is `rules` with rows in it/],
   ['rules', rule('when n > 1 | b then 2'), '2:14', 'either of two holds with `||`'],
   ['page', 'component A() { <b>"x"</b> }', '1:17', 'an element is its name and a block: `li { = plan.name }`'],
-  ['page', 'component A(typed: fields?) { p }', '1:20', '`fields` is never missing: each text in it may be, so write `fields`, and `typed.name`'],
+  [
+    'page',
+    'component A(typed: fields?) { p }',
+    '1:20',
+    '`fields` is never missing: each text in it may be, so write `fields`, and `typed.name`',
+  ],
   ['model', 'table A { x: int = uuid() }', '1:20', 'expected int here, and this is text'],
-  ['rules', 'fn code() -> text = uuid()', '1:21', '`uuid()` answers something else each time, and is for a change, a column, a route or a flow: make it there, and pass it in'],
+  [
+    'rules',
+    'fn code() -> text = uuid()',
+    '1:21',
+    '`uuid()` answers something else each time, and is for a change, a column, a route or a flow: make it there, and pass it in',
+  ],
   ['rules', 'fn code() -> text = random()', '1:21', 'there is no function `random`: write `uuid()`, a code that nobody else has'],
-  ['rules', 'fn r(t: time) -> int = year(t)', '1:29', '`year` goes by a day, and this is a time: the day it is on is `day(…)`'],
-  ['route', 'post "/a" (n: int) { allow 3 in 1h by n on n  go "/" }', '1:30', 'expected `per` here, and there is `in`: it goes `allow times per span by whose on field [else say]`'],
+  // What was let through once, and is not what was meant.
+  [
+    'rules',
+    'rules r(n: int) -> int {\n  | 1-5 | 1\n  | _ | 3\n}',
+    '2:5',
+    'this takes 5 from 1: from 1 up to 5, and not 5 itself, is `1..5`',
+  ],
+  [
+    'rules',
+    'fn r(a: "x" | "y", c: "p" | "q") -> bool = a == c',
+    '1:44',
+    'these are never the same: one is "x" | "y", and the other "p" | "q"',
+  ],
+  [
+    'rules',
+    'rules r(n: int) -> int {\n  when n > 5 then 1\n  when n <= 5 then 3\n  otherwise 7\n}',
+    '4:3',
+    'this is never reached: one of the rules above it holds for everything',
+  ],
+  [
+    'rules',
+    'rules r(n: int) -> int {\n  when n > 5 then 1\n  when n < 5 then 3\n}',
+    '1:7',
+    '`r` has no answer when `n` is 5: end it with `otherwise`',
+  ],
+  ['page', 'component A() { img scr="/a.png" }', '1:21', '`img` has no `scr`; did you mean src?'],
+  ['page', 'component A() { p width=3 { "x" } }', '1:19', /^`p` takes no `width`: that is of canvas, col, /],
+  [
+    'page',
+    'component A() { div style.backgroud-color="red" { "x" } }',
+    '1:21',
+    '`style` has no `backgroud-color`; did you mean background-color?',
+  ],
+  ['page', 'component A() { a href="/" { b { a href="/x" { "x" } } } }', '1:34', 'a browser draws no `a` inside a `a`'],
+  [
+    'page',
+    'component A() { p { ul { li { "x" } } } }',
+    '1:21',
+    'a `p` ends where a `ul` begins, so a browser draws it after: have it in a `div`',
+  ],
+  ['page', 'component A() { div { td { "x" } } }', '1:23', '`td` stands in a `tr`, and this is in a `div`'],
+  ['model', 'table A { n: int }\nquery q() -> [A] { from A  limit 5  limit 6 }', '2:37', 'there is a `limit` already'],
+  [
+    'model',
+    'table A { n: int }\nquery q() -> [A] { from A  limit 5  where n > 1 }',
+    '2:37',
+    '`where` stands before `limit` and `skip`, which cut off what is left when all else is done',
+  ],
+  [
+    'model',
+    'table A { n: int }\nquery q() -> int { from A  count  where n > 1 }',
+    '2:35',
+    '`where` stands before what is told of its rows: `from Order  where paid  count`',
+  ],
+  ['model', 'table A { n: int }\nquery q() -> [A] { from A  limit -1 }', '2:34', '`limit` is a number of rows, which is never less than 0'],
+  ['model', 'table A { n: int }\ntable B { n: int }\nquery q() -> [B] { from A from B }', '3:27', /^a query is of one table/],
+  ['route', 'api "" { get "/x/:id" (id: int) -> id }', '1:15', 'what changes in an address is written `{id}`, as in "/orders/{id}"'],
+  ['route', 'api "" { post "/n" (n: int) { reply n status 999 } }', '1:46', 'an answer has a status from 200 to 599'],
+  [
+    'route',
+    'fn low(n: int) -> bool = n < 3\npost "/n" (n: int) { check n: low(n)  go "/" }',
+    '2:31',
+    /^say what is told when this does not hold/,
+  ],
+  // What was said of the wrong thing.
+  ['model', 'table A { n: text | null }', '1:19', 'what may be missing has a `?`: `text?`'],
+  ['model', 'table A { n: int\nquery q() -> [A] { from A }', '2:1', 'a `}` is missing before this: the `{` on line 1 is not closed'],
+  [
+    'page',
+    'component A() { p { "x" }\ncomponent B() { p { "x" } }',
+    '2:1',
+    'a `}` is missing before this: the `{` on line 1 is not closed',
+  ],
+  ['flow', 'flow f every day at 7:30 -> tell(3)', '1:29', 'what is called for what it does is called with `do`: `do tell(…)`'],
+  [
+    'flow',
+    'flow f every day at 7:30 in "Europe/London" -> log "x"',
+    '1:26',
+    'nothing here goes by the clock of a place: days and times are in UTC',
+  ],
+  [
+    'route',
+    'post "/a" (n: int) { allow 3 in 1h by n on n  go "/" }',
+    '1:30',
+    'expected `per` here, and there is `in`: it goes `allow times per span by whose on field [else say]`',
+  ],
   // Functions.
   ['rules', 'fn r(s: text) -> int = s.length', '1:26', 'text has no fields: how many there are is `len(s)`'],
   ['rules', 'fn r(s: text) -> text = s.trim()', '1:27', 'a function stands before what it is given: `trim(…)`'],
-  ['rules', 'fn r(s: text) -> bool = contains(s, "x")', '1:25', 'there is no function `contains`: write `has(whole, part)`, for what is in a text or in a list'],
-  ['rules', 'fn r(n: int) -> int = percent(n, 10)', '1:23', 'there is no function `percent`: write `round(n)`, as in `round(sum * 10 / 100)`'],
-  ['rules', 'fn r(at: time, n: int) -> time = at + minutes(n)', '1:39', '`minutes(from, to)` is how long it is from one time to another, and how long is a number of them: `at + n * 1m`'],
+  [
+    'rules',
+    'fn r(s: text) -> bool = contains(s, "x")',
+    '1:25',
+    'there is no function `contains`: write `has(whole, part)`, for what is in a text or in a list',
+  ],
+  [
+    'rules',
+    'fn r(n: int) -> int = percent(n, 10)',
+    '1:23',
+    'there is no function `percent`: write `round(n)`, as in `round(sum * 10 / 100)`',
+  ],
+  [
+    'rules',
+    'fn r(at: time, n: int) -> time = at + minutes(n)',
+    '1:39',
+    '`minutes(from, to)` is how long it is from one time to another, and how long is a number of them: `at + n * 1m`',
+  ],
   ['rules', 'fn r(n: int) -> text = n * 1m', '1:24', 'how long is added to a day or a time: `at + minutes * 1m`'],
   ['route', 'post "/a" (n: int) { limit 3 per 1h by n on n  go "/" }', '1:22', no('limit', 'write `allow 10 per 15m by email on email`')],
   ['route', 'serve "public" at "/a"', '1:1', no('serve', 'write `files "public" at "/assets"`')],
-  ['rules', 'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = f()', '2:23', '`f` takes 3, and this gives 0: there is no `a`'],
+  [
+    'rules',
+    'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = f()',
+    '2:23',
+    '`f` takes 3, and this gives 0: there is no `a`',
+  ],
   ['rules', 'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = f(n, d=1)', '2:28', '`f` takes no `d`; did you mean a?'],
   ['rules', 'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = f(n, a=1)', '2:28', '`a` is given twice'],
-  ['rules', 'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = f(a=n, 2)', '2:30', 'what is given with no name comes first, in the order `f` takes it'],
-  ['rules', 'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = f(n, null, 2)', '2:28', 'there is no `null` here: `!x` asks whether `x` is missing, and what is missing is left out: `Order { id = 7 }`, `add(name)`, or `add(name, note = said)` for one after it'],
-  ['rules', 'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = sum(n)', '2:27', '`sum` adds up a list of numbers, or a field of each in a list, `sum(lines.cost)`, and this is int'],
-  ['rules', 'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = len(x=n)', '2:27', 'a value is given by name to a function: `f(x = …)`'],
-  ['model', 'table A { b: text }\ntype C { a: A }', '2:13', '`A` is a table, which no type holds: hold what is wanted of it, as in `type ARow { id: int }`'],
+  [
+    'rules',
+    'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = f(a=n, 2)',
+    '2:30',
+    'what is given with no name comes first, in the order `f` takes it',
+  ],
+  [
+    'rules',
+    'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = f(n, null, 2)',
+    '2:28',
+    'there is no `null` here: `!x` asks whether `x` is missing, and what is missing is left out: `Order { id = 7 }`, `add(name)`, or `add(name, note = said)` for one after it',
+  ],
+  [
+    'rules',
+    'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = sum(n)',
+    '2:27',
+    '`sum` adds up a list of numbers, or a field of each in a list, `sum(lines.cost)`, and this is int',
+  ],
+  [
+    'rules',
+    'fn f(a: int, b: text?, c: int?) -> int = a\nfn r(n: int) -> int = len(x=n)',
+    '2:27',
+    'a value is given by name to a function: `f(x = …)`',
+  ],
+  [
+    'model',
+    'table A { b: text }\ntype C { a: A }',
+    '2:13',
+    '`A` is a table, which no type holds: hold what is wanted of it, as in `type ARow { id: int }`',
+  ],
   ['flow', 'flow a daily -> log "x"', '1:8', /every day at 7:00/],
   // Marks.
   ['model', asked("where title == 'x'"), '2:47', 'a text stands in "double quotes"'],

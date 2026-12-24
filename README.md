@@ -174,6 +174,8 @@ rules approve(total: int, owed: int?) -> text {
   `` `fee` has no answer when `weight` is 1000 and `country` is none of "IN", "NP": add a row for that, or `| _ | _ | _ | …` last ``.
   What a cell holds to another value, as `< limit`, cannot be told apart so, and a last row of `_` is then asked for.
 - **Every case is gone through**, so of a `state: "new" | "paid"` a table needs no last row once it has both, and is told of the one it forgot.
+- **Rules that hold for everything between them** need no `otherwise`, and one that is never reached is a mistake. What a rule asks to be missing,
+  `when !due then …`, is there in all that follow it.
 - **`all`** after `-> [text]` answers with what every rule or row that holds says.
 - **`let`** works something out once, for the rules after it. That is how one decision goes on from another.
 - **Why** is what `fee_why` and `approve_why` answer: the `answer`, the `rule` or row that gave it, counted from 1, its `because`, and the
@@ -191,7 +193,7 @@ discount_why(…)` they use `off.answer` and `off.because`.
 - `table`, `query` and `change` over SQLite or Postgres 16. A `[Line]` in what a query answers is fetched for all rows at
   once, not once for each.
 - `prepare()` brings the database to the model when the app starts: all of it, or none of it and why.
-- A change is all or nothing, and one inside another is part of it. It answers with the id of the row it adds, `-> int`, or with whether it
+- A change is all or nothing. It answers with the id of the row it adds, `-> int`, or with whether it
   changed anything, `-> bool`. Where the rest must not be done unless the first of it was, that one says so:
 
   ```
@@ -201,6 +203,10 @@ discount_why(…)` they use `off.answer` and `off.because`.
   }
   ```
   `else stop` may stand further on, and in an `each`, too: what was done before it is undone, so a list is sold whole or not at all.
+- **A change may do another**, of its own file or of one it imports: `do take(id, count) else stop`, or `let it = do open(name)`. That one is then a
+  part of it, and is undone with it. What is asked of somebody outside cannot be undone, so that is for a flow, once the change is kept.
+- **A query goes in one order**: `from`, then `let` and `where`, `group`, `sort`, and `limit` and `skip` last, or a `count`, `sum`, `max` or `min` in their
+  place. What a `let` works out goes by its name in the lines after it, and one that is only for them needs no place in the answer.
 - **A change asks and decides** as it goes. It may call the queries of its file, which see what it has done so far, name what they answer with
   `let`, and go one way or the other with `if`. `stop` is `else stop` by itself, and what a change stops for the lack of is there after it:
 
@@ -325,7 +331,7 @@ flow paid from files "payments" as it: Payment
 
 Between them: `let`, `given` for what the rest cannot do without, `if`, `choose`, `each`, `do` for a change or a Blood function that
 reaches outside, and `log`. A flow sends as often as it likes, and goes on after. What it sends is what arrived, unless it says
-`with` something else, and what follows it by name are headers. `bs language flow` prints all of it.
+`with` something else, and what follows it by name are headers. `each`, `when` and `otherwise` have their steps in braces, or an arrow and one line of them. `bs language flow` prints all of it.
 
 **What Camel and Spring Integration have names for**, as steps of a flow:
 
@@ -520,7 +526,7 @@ api "/v1" for me {
 | `keys "/v1/keys" for me` | keys for programs, which act as whoever made them |
 | `files "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
 
-In braces go `check`, `allow`, `let`, `given`, `if`, `choose`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `go` or
+`page "/old" "Old" for anyone { go "/new" }` shows nothing, and only sends whoever comes on. In braces go `check`, `allow`, `let`, `given`, `if`, `choose`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `go` or
 `missing`; one that might end without an answer is an error, and so is a `get` or a `page` that changes something. `given found = order(id)`
 is not found when there is no such order, and a `reply` of something that is missing is a 404. Checks that stand together are all tried, and
 all that is wrong is told at once; one that goes by what another found, `check code: bill.open` after `check bill: bill else …`, waits for it.
@@ -613,6 +619,7 @@ The page is given `typed` and `wrong` beside what the line gives it: `typed.name
 anything. It takes them as `fields`, `component ContactForm(action: text, typed: fields, wrong: fields)`: whatever name is asked of one is there, as a
 `text?`, and one that no form of the page asks for is a mistake. All checks that stand
 together are tried, those of one field until one fails, and after `check phone: phone else "…"` the phone is there.
+One that asks a set of `rules` may leave the words to them: `check on: may_book(on, me.staff)` tells the `because` of the rule that said no.
 A change that says whether it did anything is a check too, and one that fails after something was done undoes that:
 
 ```
@@ -699,6 +706,8 @@ those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int
 of any list, as are `first(jobs where paid)`, which may be missing, and `join(jobs.title, ", ")`; `[a, b]` is one that is written out.
 After `if x && x > 3`, or on the other side of `!x ||`, a value that may be missing is there. What a `select` or a `textarea` holds is its
 `value`, as in React, or say `option value="2" selected=(many == 2)` and `textarea { = about }`.
+What a browser would let be is a mistake here: an attribute the element has not got, `img scr=…`, a style there is none of, and an element where it cannot
+stand, as a `ul` in a `p` or a link in a link. Attributes go by the names React has for them, and `data-…` and `aria-…` are yours.
 
 ```sh
 node bs.mjs build examples/listing.page.bs --with examples/shop.blood --native
@@ -763,6 +772,7 @@ form "/lend" "Lend" (who: text, until: day, since: time?) -> Lend today=today() 
 | `month_start(day)`, `month_end(day)` | the first day of its month, and the last |
 | `year(day)`, `month(day)`, `weekday(day)` | as an `int`. A Monday is 1 and a Sunday 7 |
 | `hour(at)`, `minute(at)` | what a clock shows then |
+| a time where a day is asked for | the day it is on, so `year(made)` and `days(made, today())` need no `day(…)` |
 | `<`, `==`, `sort` | a day with a day, and a time with a time |
 | `format(due, "dddd D MMMM YYYY")` | spelled your way, from `YYYY` `MMMM` `MMM` `MM` `M` `DD` `D` `dddd` `ddd` `HH` `H` `mm` `ss` |
 
@@ -1060,7 +1070,7 @@ Every sample and message on it is read from this repository when it is built, an
   `who=me.id`. In each that compiles, every address hands on who is asking, or has asked for the one as theirs first. A call that takes `who` and
   does nothing with it is refused; that a query keeps to it is yours to see to.
 - **Rules always answer, and none is dead.** `test/rules.test.mjs` writes 6,200 sets of rules and 4,000 decision tables and holds each to every kind of thing it may be asked. The ones
-  refused were those with a rule that is never the answer, and no others.
+  refused were those with a rule that is never the answer or a line no rule is left for, and no others. Without an `otherwise`, those that hold for everything between them pass, and the rest are told of a case with no answer.
 - **Taken at their word**: Blood's compiler, the database, and a bank that does the same for a key it has seen.
 
 `npm run proofs` runs the first, and `npm test` the others. Writing them found a payment that could be charged twice, when its price changed between

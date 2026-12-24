@@ -9,7 +9,9 @@ fn js_name(s: str) -> str { if bs.code.listed(JS_WORDS, s) { "${s}$$" } else { s
 
 fn js_text(s: str) -> str { bs.quoted(s).replace("\u{2028}", "\\u2028").replace("\u{2029}", "\\u2029") }
 
-fn Page.js(p: Page, e: u64) -> str {
+fn Page.js(p: Page, e: u64) -> str { if p.c.dayed[e] { "${p.js_of(e)}.slice(0, 10)" } else { p.js_of(e) } }
+
+fn Page.js_of(p: Page, e: u64) -> str {
     let x = p.c.tree.exps[e]
     match x.ex {
         .Yes => "true",

@@ -14,13 +14,14 @@ priv const PLAIN: str = " text int number bool true false "
 /// A piece that was blanked. `gave` is what it made, `used` every name in it, and `words` those of the language it was in.
 /// `text` is all of it, and `part` has the names of the statement of the file it was in. `lost` when it may have made more than can be told: it was
 /// a statement of the file itself, which its language knows best, or what was wrong with it was its own name, or it
-/// could not be read.
-priv struct Gone { at: Span, gave: Vec<str> = [], used: Vec<str> = [], words: Vec<str> = [], part: Vec<str> = [], text: str = "", lost: bool = false }
+/// could not be read. `whole` when it was a statement of the file, which others know by its own name alone.
+priv struct Gone { at: Span, gave: Vec<str> = [], used: Vec<str> = [], words: Vec<str> = [], part: Vec<str> = [], text: str = "", lost: bool = false, whole: bool = false }
 
 /// `src` is the source as it is to be read next, as long as it ever was, so a place in it is a place in the source.
 /// `told` are the words of the language whose statements bring what they name and no more, beside those of every language.
+/// `missed` are the names that a file it imports has lost to mistakes of its own: what is about one of them may be right.
 /// `inside` has, for each mistake said, the names of the statement of the file that it is in.
-pub struct Hunt { lang: Language, src: str, said: Vec<Problem> = [], inside: Vec<Vec<str>> = [], gone: Vec<Gone> = [], tries: u64 = 0, told: str = "" }
+pub struct Hunt { lang: Language, src: str, said: Vec<Problem> = [], inside: Vec<Vec<str>> = [], gone: Vec<Gone> = [], tries: u64 = 0, told: str = "", missed: Vec<str> = [] }
 
 /// What there is to say, in the order of the source.
 pub fn Hunt.all(h: Hunt) -> Vec<Problem> {
@@ -33,6 +34,28 @@ pub fn Hunt.all(h: Hunt) -> Vec<Problem> {
         }
     }
     out
+}
+
+/// The names that are gone with what was wrong, for whoever imports this.
+pub fn Hunt.lost(h: Hunt) -> Vec<str> {
+    let out: Vec<str> = [x.clone() for x in h.missed]
+    for g in h.gone {
+        for all in [if g.whole { [] } else { g.gave.clone() }, g.part.clone()] {
+            for x in all { if !bs.code.listed(PLAIN, x) && !h.lang.has_word(x) { out.push(x.clone()) } }
+        }
+    }
+    out
+}
+
+/// Whether a mistake is about something that a file it imports has lost.
+priv fn Hunt.about(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
+    if h.missed.is_empty() { return false }
+    let names = names_in(p.say)
+    if hit is .Some(n) {
+        let s = t.span(n)
+        for x in names_in(t.src[s.a..s.b]) { names.push(x.clone()) }
+    }
+    names.any({ x => h.missed.contains(x) || x.ends_with("_why") && h.missed.contains(x[0..x.len() - 4].clone()) })
 }
 
 priv fn Hunt.say(mut h: Hunt, p: Problem, inside: Vec<str>) {
@@ -120,9 +143,9 @@ priv fn Tree.around(t: Tree, s: Span, more: bool) -> Option<u64> {
 }
 
 priv fn Hunt.past(mut h: Hunt, t: Tree, p: Problem) -> bool {
-    let first = h.said.is_empty()
+    let first = h.tries == 1
     let hit = if p.at < h.src.len() { t.around(Span { a: p.at, b: p.at + 1 }, false) } else { Option<u64>.None }
-    if first || h.stands(t, hit, p) { h.say(p, t.top_names(p.at)) }
+    if !h.about(t, hit, p) && (first || h.stands(t, hit, p)) { h.say(p, t.top_names(p.at)) }
     // What has no place, or is said of the whole file, cannot be blanked.
     if h.said.len() >= MOST_SAID || p.at == 0 { return false }
     let at = hit
@@ -328,6 +351,7 @@ priv fn Tree.gone(t: Tree, lang: Language, s: Span, told: str) -> Gone {
         let x = t.span(n)
         if x.a < s.a || x.b > s.b { continue }
         let rule = lang.rules[t.nodes[n].rule].clone()
+        if t.top.contains(n) { out.whole = true }
         if t.top.contains(n) && !bs.code.listed("$TOLD$told", rule.word) { out.lost = true }
         if rule.word != "_" && rule.word != "=" && !out.words.contains(rule.word) { out.words.push(rule.word.clone()) }
         // `price: int` makes a name, and `div class="x"` uses one.

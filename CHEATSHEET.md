@@ -51,6 +51,12 @@ change order_cakes(who: int, on: day, wants: [Want]) -> int? {
   add Order as it { by = who  on }
   each w in wants { add Line { order = it  cake = w.cake  count = w.count } else stop }
 }
+// A change may do another, which is then part of it: this pays for the order at once, or does neither.
+change order_paid(who: int, on: day, wants: [Want]) -> bool {
+  let it = do order_cakes(who, on, wants)
+  if !it { stop }
+  do pay(it) else stop
+}
 ```
 
 ```
@@ -66,6 +72,12 @@ rules days_ahead(cakes: int, kind: text) -> int {
   | > 20   | _       | 5
   | 5..20  | "sweet" | 3
   | _      | _       | 1
+}
+rules may_order(on: day, today: day, staff: bool) -> bool {
+  when staff            then true
+  when on < today       then false because "That day is over."
+  when weekday(on) == 7 then false because "We are closed on Sundays."
+  otherwise true
 }
 ```
 
@@ -97,6 +109,7 @@ form "/join" "Join us" (email: text, name: text, password: text) for anyone -> J
 }
 form "/order/{id}" "Order" (id: int, on: day, count: int) for me given cake = cake(id) -> Ask cake=cake today=today() {
   let ahead = days_ahead(count, cake.kind)
+  check on: may_order(on, today(), me.staff)
   check on: on >= today() + ahead * 1d else "We need {ahead} days for that."
   check count: count > 0 else "One, or more."
   let made = do order_cakes(me.id, on, [Want { cake = id  count }])
@@ -109,6 +122,8 @@ post "/orders/{id}/pay" (id: int) for me.staff {
   go "/today"
 }
 
+page "/cakes" "Cakes" for anyone { go "/" }
+
 keys "/api/keys" for me
 api "/api" for me {
   get  "/cakes" (kind: Cake.kind?) for anyone -> cakes(kind)
@@ -118,6 +133,10 @@ api "/api" for me {
     let id = do order_cakes(me.id, on, wants)
     check wants: id else "We have not got all of that."
     created id
+  }
+  post "/orders/paid" (on: day, wants: [Want]) for me.staff {
+    check wants: do order_paid(me.id, on, wants) else "We have not got all of that."
+    reply true
   }
 }
 ```
@@ -174,8 +193,10 @@ flow remind every day at 7:30
 flow report every month at 6:00 -> let last = add_months(month_start(today()), -1) -> to files "months" with months(year(last))
 ```
 
+**Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`.
+
 **Values.** `text int number bool day time`, `[T]` a list, `T?` one that may be missing, `"a" | "b"` one of a few. There is no `null`: `!x` asks whether
-`x` is missing, `x ?? 0` stands in for it, `x?.name` reads on, and it is there after `if x`, `given x` or `check a: x else …`.
+`x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, and it is there after `if x`, `given x` or `check a: x else …`.
 
 | | |
 |---|---|
@@ -185,20 +206,27 @@ flow report every month at 6:00 -> let last = add_months(month_start(today()), -
 | of a list | `count(all where paid)` `sum(all.cost where paid)`; the names after `where` are those of each |
 | of a group | after `group`: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
 | days and times | `today()` `now()` `day(at)` `due + 7d` `at - 30m` `days(from, to)` `minutes(from, to)` `hours(from, to)` `years(born, on)` `add_months(on, 1)` `month_start(on)` `month_end(on)` |
-| parts of them | `year(on)` `month(on)` `weekday(on)`, 1 for a Monday to 7, `hour(at)` `minute(at)` `format(on, "dddd D MMMM YYYY")` |
+| parts of them, of a day or a time | `year(on)` `month(on)` `weekday(on)`, 1 for a Monday to 7, `hour(at)` `minute(at)` `format(on, "dddd D MMMM YYYY")` |
 | only once each | `uuid()` for a code nobody can guess, `secret(password)` and `matches(password, person?.secret)` |
 
 **Easily got wrong**
 
 | | |
 |---|---|
-| A column and what is passed in have one name | the column is `Order.id`: `where Order.id == id` |
+| A column and what is passed in have one name | the column is `Order.id`: `where Order.id == id`. Held to a row it points at, `where cake.id == id`, a bare `id` is what is passed in |
+| the order of a query | `from`, `let` and `where`, `group`, `sort`, then `limit` and `skip`, or `count`, `sum x`, `max x`, `min x`. A `let` is there by its name for the lines after it |
+| one of a few states | `where has(["new", "paid"], state)` |
+| no two at the same time | ask first, in the same change: `if clash(room, from, to) > 0 { stop }` |
 | `change … -> int` | the id of the first row it adds. With an `else stop` in it `-> int?`, or `-> bool` for whether anything was changed |
 | `add … else stop` | stops where there is one already of what is `unique` |
 | A `type` cannot hold a table's rows | say which columns: `type Buyer { name: text }`, and `by: Buyer`. A query, or a component, may take the table itself |
-| `do` | before every change, and every `use` that does something; a query or a rule has none |
+| `do` | before every change, in a route, a flow or another change, and every `use` that does something; a query or a rule has none |
 | `given x = order(id)` | not found when there is none; in a flow, nothing more is done. `given do take(id)` the same, where nothing was changed |
-| `off_why(…)` | what `off(…)` answers, with its reason: `.answer` and `.because`, so a route says `let off = off_why(n)  check n: off.answer else off.because` |
+| `off_why(…)` | what `off(…)` answers, with its reason: `.answer` and `.because`, and `check on: may_order(on)` with no `else` tells the `because` by itself |
+| a rule that is never reached | is refused, `otherwise` as well: rules that hold for everything between them need none. `5..20` is up to 20 and not 20 itself |
+| an address | what changes in it is `{id}`, never `:id` |
+| a flow that fails | is tried again from its start, with all it changed undone. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own, as a mail, is done again |
+| `use mail(…) from "post.mail"` | `mail` in `post.blood`, written in Blood beside these files; `fails` when it may |
 | `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |

@@ -22,6 +22,8 @@ const blood = (name, text) => {
 };
 
 const DAY = 86400000;
+/** The library is shut then, says one of its rules, and nobody pays: which holds on those days here as well. */
+const shut = (on) => on >= '2026-12-24' && on <= '2027-01-01';
 const iso = (ms) => new Date(ms).toISOString();
 const say = (locale) => (ms) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...locale })
@@ -97,11 +99,13 @@ test('what makes no sense of a day or a time is refused where it is written', ()
     ['day("0000-01-01") == d', 'there is no day `0000-01-01`: one is written as 2026-12-23'],
     ['day(s) == d', '`day` is the day a time is on, or one that is written out, `day("2026-12-23")`, and this is text'],
     ['day(d) == d', 'this is a day already'],
-    ['days(t, d) == 1', '`days` goes from one day to another, and this is a time: the day it is on is `day(…)`'],
     ['days(m, d) == 1', 'expected day here, and this is day?: say what stands in with `??`'],
     ['format(d, s) == s', 'how a day is spelled is written out, as in "D MMMM YYYY"'],
     ['format(d, "HH:mm") == s', 'a day has no `HH`: that is a part of a time'],
-    ['format(t, "dd.MM.yyyy") == s', '`dd` is no part of a day or a time: there are YYYY, MMMM, MMM, MM, M, DD, D, dddd, ddd, HH, H, mm, ss'],
+    [
+      'format(t, "dd.MM.yyyy") == s',
+      '`dd` is no part of a day or a time: there are YYYY, MMMM, MMM, MM, M, DD, D, dddd, ddd, HH, H, mm, ss',
+    ],
     ['format(n, "D") == s', '`format` spells a day or a time, and this is int'],
     ['format(m, "D") == s', '`format` spells a day or a time, and this is day?: say what stands in with `??`'],
     ['now(1) == t', '`now` takes nothing, and this gives 1'],
@@ -116,7 +120,11 @@ test('what makes no sense of a day or a time is refused where it is written', ()
   ])
     if (want instanceof RegExp) assert.match(said(body), want, body);
     else assert.equal(said(body), want, body);
-  assert.match(blood('two.rules.bs', 'fn now() -> int = 1\n'), /pub fn now\(\) -> i64/, 'a name of its own goes before what every file has');
+  assert.match(
+    blood('two.rules.bs', 'fn now() -> int = 1\n'),
+    /pub fn now\(\) -> i64/,
+    'a name of its own goes before what every file has',
+  );
   assert.match(blood('two.page.bs', 'component A() { = today() }\n'), /`today\(\)` answers something else each time/);
   assert.match(
     blood('two.page.bs', 'component A(due: day) { a href="/on/{due}" { "x" } }\n'),
@@ -173,6 +181,26 @@ test('a rule is reached as far as is known, and days are not', () => {
     ),
     /pub fn r\(/,
   );
+});
+
+test('a change that does another asks for what that one asks', () => {
+  writeFileSync(
+    join(dir, 'made.model.bs'),
+    'table Made { code: text = uuid()  due: day = today() + 7d  n: int }\nchange make(n: int) -> int { add Made { n } }\nchange drop_all() { delete Made where n > 0 }\n',
+  );
+  const text = blood(
+    'both.model.bs',
+    `import "made.model.bs"
+table Both { made: Made }
+change twice(n: int) -> int { let made = do make(n)  add Both { made } }
+change thrice(n: int) -> bool { do twice(n)  do drop_all() }
+change none() -> bool { do drop_all() }
+`,
+  );
+  const needs = (name) => new RegExp(`pub fn ${name}\\(.*?needs \\{ (.*?) \\}`).exec(text)[1];
+  assert.equal(needs('twice'), 'sql.Db, std.sys.Clock, std.sys.Random');
+  assert.equal(needs('thrice'), 'sql.Db, std.sys.Clock, std.sys.Random');
+  assert.equal(needs('none'), 'sql.Db');
 });
 
 test('a language of ones own writes them too', () => {
@@ -270,9 +298,15 @@ async function library(app, port, db) {
     assert.equal(who(await ask('GET', '/short?most=21')), 'Di Ada Bo');
     // Whole ones that went by, worked out by either database and here alike.
     const [, gone] = await ask('GET', `/gone?until=${encodeURIComponent('2024-02-16T00:30:00.249Z')}`);
-    assert.deepEqual(gone.find((x) => x.id === 2), { id: 2, h: 0, m: 59, s: 3599, back: -59 });
+    assert.deepEqual(
+      gone.find((x) => x.id === 2),
+      { id: 2, h: 0, m: 59, s: 3599, back: -59 },
+    );
     assert.deepEqual(await ask('GET', '/last'), [200, (await ask('GET', '/loans'))[1][0].out]);
-    assert.deepEqual([await ask('GET', '/due?after=2024-03-01'), (await ask('GET', '/due?after=2999-01-01'))[0]], [[200, '2024-03-07'], 404]);
+    assert.deepEqual(
+      [await ask('GET', '/due?after=2024-03-01'), (await ask('GET', '/due?after=2999-01-01'))[0]],
+      [[200, '2024-03-07'], 404],
+    );
 
     assert.equal((await keep('POST', '/loans/2/back', { at: '2024-03-01T10:00:00Z' }))[1].back, '2024-03-01T10:00:00.000Z');
     assert.equal(who(await keep('GET', '/late/2024-04-01')), 'Di Cy');
@@ -328,12 +362,14 @@ async function library(app, port, db) {
     const [, loans] = await ask('GET', '/loans');
     const { Desk, connect } = await import(pathToFileURL(join(app, 'react/desk.js')).href);
     // The rules are Blood, which the browser asks the page's own module for. Here they are said again.
-    connect({ call: (_, { a0, a1 }) => (a1 <= a0 ? 0 : Date.parse(a1) - Date.parse(a0) > 30 * DAY ? 1500 : 'not here') });
+    connect({ call: (_, { a0, a1 }) => (a1 <= a0 || shut(a1) ? 0 : Date.parse(a1) - Date.parse(a0) > 30 * DAY ? 1500 : 'not here') });
     const drawn = renderToStaticMarkup(createElement(Desk, { loans, today, now: at }));
     assert.ok(page.replaceAll('<!-- -->', '').includes(drawn), `${page}\n${drawn}`);
     assert.match(
       page.replaceAll('<!-- -->', ''),
-      /<li class="late">Cy, since 15 Feb 2024, 23:30, due Sunday 31 March 2024, costs 1500<\/li>/,
+      new RegExp(
+        `<li class="late">Cy, since 15 Feb 2024, 23:30, due Sunday 31 March 2024, costs ${shut(iso(Date.now()).slice(0, 10)) ? 0 : 1500}</li>`,
+      ),
     );
     assert.match(
       page.replaceAll('<!-- -->', ''),

@@ -289,13 +289,20 @@ pub fn near(word: str, known: Vec<str>) -> str {
     let best = ""
     let least: u64 = if word.len() < 4 { 2 } else { 3 }
     for k in known {
-        let d = distance(word, k)
+        let d = if swapped(word, k) { 1 } else { distance(word, k) }
         if d < least {
             least = d
             best = k.clone()
         }
     }
     if best.is_empty() { "" } else { "; did you mean $best?" }
+}
+
+/// Whether these are the same but for two letters next to each other, which is one slip and not two: `scr` for `src`.
+priv fn swapped(a: str, b: str) -> bool {
+    if a.len() != b.len() { return false }
+    let at: Vec<u64> = [i for i in 0..a.len() if a.byte(i) != b.byte(i)]
+    at.len() == 2 && at[1] == at[0] + 1 && a.byte(at[0]) == b.byte(at[1]) && a.byte(at[1]) == b.byte(at[0])
 }
 
 /// The line `at` is on, from 1.
@@ -620,7 +627,7 @@ priv fn Parser.off(p: Parser, lang: Language, say: str) -> Problem {
             if " contains includes any has some ".contains(" $word ") { return Problem { at: last.at.a, say: "a function stands before what it is given: whether something is in a text or a list is `has(whole, part)`" } }
             return Problem { at: last.at.a, say: "a function stands before what it is given: `$word(…)`" }
         }
-        if t.kind == .Word && p.said() == "in" && !(p.toks[p.pos + 1].kind is .Long | .Int) { return Problem { at, say: "whether something is in a list is `has(list, it)`" } }
+        if t.kind == .Word && p.said() == "in" && !(p.toks[p.pos + 1].kind is .Long | .Int) { return Problem { at, say: if p.toks[p.pos + 1].kind == .Text && p.toks[p.pos - 1].kind == .Int { "nothing here goes by the clock of a place: days and times are in UTC" } else { "whether something is in a list is `has(list, it)`" } } }
     }
     if p.is("[") && p.pos > 0 && p.toks[p.pos - 1].kind == .Word && p.touching(p.pos, "[") && p.tree.text(p.toks[p.pos + 1].at) == "]" { return Problem { at, say: "a list is written `[${p.tree.text(p.toks[p.pos - 1].at)}]`" } }
     if t.kind == .Mark && !lang.elsewhere(p.said()).is_empty() { return Problem { at, say: lang.elsewhere(p.said()) } }
@@ -675,6 +682,9 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
     let t = p.peek()
     let word = t.at
     let found: Option<u64> = .None
+    if group != lang.start && p.begins(lang, group) {
+        fail Problem { at: t.at.a, say: "a `}` is missing before this: ${p.open()} is not closed" }
+    }
     if t.kind == .Text || p.is("=") {
         found = lang.rule(group, "=")
         if found.is_some() && t.kind != .Text { p.pos += 1 }
@@ -695,6 +705,9 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
         let words: Vec<str> = []
         for x in lang.rules {
             if x.group == group && x.word != "_" { words.push(if x.word == "=" { "a text" } else { x.word.clone() }) }
+        }
+        if t.kind == .Word && p.tree.text(p.toks[p.pos + 1].at) == "(" && p.toks[p.pos + 1].at.a == t.at.b && lang.rule(group, "do").is_some() && lang.elsewhere(p.said()).is_empty() && !words.contains(p.said()) {
+            fail Problem { at: t.at.a, say: "what is called for what it does is called with `do`: `do ${p.said()}(…)`" }
         }
         if p.is(",") { fail Problem { at: t.at.a, say: "what stands in { } is told apart by itself: there is no `,` between" } }
         fail p.off(lang, "`${p.said()}` is not a word here${near(p.said(), words)} (${std.text.join(words, ", ")})")
@@ -741,6 +754,26 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
     p.tree.nodes.push(Node { word, rule: r, first, end: p.toks[p.pos - 1].at.b })
     p.depth -= 1
     p.tree.nodes.len() - 1
+}
+
+/// Whether a statement of the file itself starts here, at the margin and with a name, though this is a block of another.
+priv fn Parser.begins(p: Parser, lang: Language, group: str) -> bool {
+    let t = p.peek()
+    if t.kind != .Word || t.at.a == 0 || p.tree.src.byte(t.at.a - 1) != '\n' { return false }
+    let word = p.said()
+    if word == "_" || lang.rule(lang.start, word).is_none() || lang.rule(group, word).is_some() { return false }
+    let (next, then) = (p.toks[p.pos + 1], p.toks[std.num.min(p.pos + 2, p.toks.len() - 1)])
+    next.kind == .Text || next.kind == .Word && (then.kind == .Word || then.kind == .Mark && " ( { | -> ".contains(" ${p.tree.text(then.at)} "))
+}
+
+/// The innermost block that is open here, as it is said.
+priv fn Parser.open(p: Parser) -> str {
+    let all: Vec<u64> = []
+    for i in 0..p.pos {
+        if p.toks[i].kind != .Mark { continue }
+        if p.tree.text(p.toks[i].at) == "{" { all.push(p.toks[i].at.a) } else if p.tree.text(p.toks[i].at) == "}" { let _ = (try all.pop()).ok() }
+    }
+    if all.is_empty() { "what stands above" } else { "the `{` on line ${line_of(p.tree.src, all[all.len() - 1])}" }
 }
 
 /// Of what may be left out at the end of a rule, the part that was and is here after all, on the same line. A part that begins
@@ -990,6 +1023,7 @@ priv fn Parser.type_ex(mut p: Parser, lang: Language) -> u64 fails { Problem } {
     }
     p.tree.types.push(made)
     if p.take("?") { p.tree.types.push(.Maybe(p.tree.types.len() - 1)) }
+    if p.is("|") { fail Problem { at: p.peek().at.a, say: if " null none undefined missing nil None ".contains(" ${p.tree.text(p.toks[p.pos + 1].at)} ") { "what may be missing has a `?`: `text?`" } else { "one of a few is of texts written out: `\"new\" | \"paid\"`" } } }
     p.depth -= 1
     p.tree.types.len() - 1
 }

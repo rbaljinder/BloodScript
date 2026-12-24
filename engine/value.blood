@@ -49,7 +49,10 @@ pub fn Code.plain(p: Code, t: u64) -> bool { p.tys[t] is .Int | .Num | .Bool | .
 pub fn Code.literal(p: Code, e: u64) -> str { bs.unescape(p.tree.text(p.tree.exps[e].at)) }
 
 /// An expression as a Blood value.
-pub fn Code.value(p: Code, e: u64, hold: Hold) -> str {
+pub fn Code.value(p: Code, e: u64, hold: Hold) -> str { if p.dayed[e] { "bs.time.day(${p.written(e, .Lent)})" } else { p.written(e, hold) } }
+
+/// The same, a time as a time where the day it is on is wanted.
+priv fn Code.written(p: Code, e: u64, hold: Hold) -> str {
     let x = p.tree.exps[e]
     match x.ex {
         .Yes => "true",
@@ -126,6 +129,7 @@ priv fn Code.two(p: Code, e: u64, op: bs.Op, a: u64, b: u64) -> str {
             let held = p.binding(p.binds(a, true))
             "(${p.condition_of(a)} || ${if held.is_empty() { p.condition_of(b) } else { "($held && ${p.condition_of(b)})" }})"
         }
+        .Else if p.is_maybe(p.ty[e]) => "(if ${p.value(a, .Lent)} is .Some(some${a}_) { ${p.blood_ty(p.ty[e])}.Some(some${a}_${if p.plain(p.base(p.ty[e])) { "" } else { ".clone()" }}) } else { ${p.give(b, p.ty[e], .Kept)} })",
         .Else => "(if ${p.value(a, .Lent)} is .Some(some${a}_) { some${a}_${if p.plain(p.ty[e]) { "" } else { ".clone()" }} } else { ${p.give(b, p.ty[e], .Kept)} })",
         .Add | .Sub if p.dated(p.ty[a]) => "bs.time.moved(${if p.ty[e] == TIME && p.ty[a] == DAY { "bs.time.timed(${p.value(a, .Lent)})" } else { p.value(a, .Lent) }}, ${p.later(op, b)})",
         _ => {

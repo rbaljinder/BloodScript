@@ -84,6 +84,10 @@ fn cell(mut p: bs.code.Code, e: u64, of: Column, scope: Vec<bs.code.Local>) fail
     if !p.simple(of.ty) {
         fail bs.code.wrong(at, "a cell is held to a text, a number, a bool, a day or a time, and `${of.say}` is ${p.ty_name(of.ty)}${if p.tys[of.ty] is .Record(r) && !p.records[r].fields.is_empty() { ": have a first row that says what of it is looked at, as `| ${of.say}.${p.records[r].fields[0].name} |`" } else { "" }}")
     }
+    if p.tree.exps[e].ex is .Two { op, b, .. } && op == .Eq && p.tree.exps[b].ex is .Two { op: less, a: from, b: to } && less == .Sub && p.tree.exps[from].ex is .Int | .Num && p.tree.exps[to].ex is .Int | .Num {
+        let (one, two) = (p.tree.text(p.tree.exps[from].at), p.tree.text(p.tree.exps[to].at))
+        fail bs.code.wrong(at, "this takes $two from $one: from $one up to $two, and not $two itself, is `$one..$two`")
+    }
     let inner = scope.clone()
     inner.push(bs.code.Local { name: "", ty: of.ty, place: if of.maybe { "is_" } else { of.place.clone() } })
     p.check(e, inner)?

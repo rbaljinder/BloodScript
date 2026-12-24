@@ -94,12 +94,13 @@ fn read(mut p: bs.code.Code) -> Vec<(u64, Vec<Column>)> fails { bs.Problem } {
 fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of: u64, all: bool) fails { bs.Problem } {
     let (first, count) = body(p, n)
     let scope = given.clone()
-    let closed = false
+    let wide = given.clone()
+    let last: Option<u64> = .None
     for i in 0..count {
         let r = p.tree.ids[first + i]
         let at = p.tree.nodes[r].word.a
         if p.word(r) == "|" { fail bs.code.wrong(at, "these are rules, and this is a row of a table: write all as `when … then …`, or all as rows") }
-        if closed { fail bs.code.wrong(at, "nothing is reached after `otherwise`") }
+        if last.is_some() { fail bs.code.wrong(at, "nothing is reached after `otherwise`") }
         let inner = scope.clone()
         let from: u64 = 0
         if p.word(r) == "let" {
@@ -110,19 +111,26 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
             let e = p.exp_slot(r, 1)
             p.check(e, scope)?
             scope.push(bs.code.Local { name: name.clone(), ty: p.ty[e], place: let_place(name) })
+            wide.push(scope[scope.len() - 1].clone())
             continue
         }
         if p.word(r) == "when" {
             let test_ = p.exp_slot(r, 0)
-            p.check(test_, scope)?
-            p.condition(test_)?
-            inner = p.known(test_, scope)
+            // After `when !x` it is there, and one that asks whether it is says no wrong.
+            let before = scope.clone()
+            if (try tested(mut p, test_, scope)) is .Err(x) {
+                if (try tested(mut p, test_, wide)) is .Err(_) { fail x }
+                before = wide.clone()
+            }
+            inner = p.known(test_, before)
             from = 1
         } else {
             if all { fail bs.code.wrong(at, "`all` answers with an empty list when nothing holds, so it takes no `otherwise`") }
-            closed = true
+            last = .Some(at)
         }
         answer(mut p, r, from, inner, of)?
+        // Where one of `all` holds, the next is asked all the same.
+        if from == 1 && !all { scope = p.known_not(p.exp_slot(r, 0), scope) }
     }
     let tests: Vec<u64> = [p.exp_slot(p.tree.ids[first + i], 0) for i in 0..count if p.word(p.tree.ids[first + i]) == "when"]
     if dead(p, tests, all) is .Some(i) {
@@ -130,7 +138,25 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
         fail bs.code.wrong(p.tree.exps[tests[i]].at.a, if never { "this rule is never reached: whatever it holds for, one above it has answered" } else { "this never holds, whatever is asked" })
     }
     if count == 0 { fail bs.code.wrong(s.a, "`${p.tree.text(s)}` says nothing yet: `when … then …` and `otherwise …` last, or rows, `| > 100 | \"IN\" | 5`") }
-    if !all && !closed { fail bs.code.wrong(s.a, "`${p.tree.text(s)}` has no answer when no rule holds: end it with `otherwise`") }
+    if all { return }
+    // When the rules hold for everything between them, the last is what is left: `otherwise` would be one that is never reached.
+    let name = p.tree.text(s)
+    let c = Cases { p: p.clone() }
+    let tops: Vec<u64> = [c.read(e) for e in tests]
+    match c.gap(tops, [l.name.clone() for l in scope]) {
+        .None => {
+            let held = p.tree.ids[first + count - (if last.is_some() { 2 } else { 1 })]
+            if p.binds(tests[tests.len() - 1]).is_empty() && p.word(held) == "when" { if last is .Some(at) { fail bs.code.wrong(at, "this is never reached: one of the rules above it holds for everything") } }
+            else if last.is_none() { fail bs.code.wrong(p.tree.nodes[held].word.a, "this holds for all the rest: say `otherwise` for it") }
+        }
+        .Sure(when) => if last.is_none() { fail bs.code.wrong(s.a, "`$name` has no answer when $when: end it with `otherwise`") },
+        .Maybe(when) => if last.is_none() { fail bs.code.wrong(s.a, "`$name` may have no answer${if when.is_empty() { "" } else { " when $when" }}: end it with `otherwise`") },
+    }
+}
+
+fn tested(mut p: bs.code.Code, e: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
+    p.check(e, scope)?
+    p.condition(e)?
 }
 
 /// Types what a rule or a row answers, and why.
@@ -200,9 +226,10 @@ fn Writer.set(mut w: Writer, n: u64, f: u64, columns: Vec<Column>) {
         }
         nth += 1
         // Every case has a row, so what is left when the last is come to is that one's.
-        let test_ = if !table { if from == 1 { w.p.when(w.p.exp_slot(r, 0)) } else { "" } } else if !all && i + 1 == count { "" } else { row_test(w.p, r, columns) }
+        let test_ = if !table { if from == 1 && (all || i + 1 < count) { w.p.when(w.p.exp_slot(r, 0)) } else { "" } } else if !all && i + 1 == count { "" } else { row_test(w.p, r, columns) }
         let pad = if test_.is_empty() { "    " } else { "        " }
         if !test_.is_empty() { w.out.push("    if $test_ {\n") }
+        let body_ = w.out.len()
         let e = w.p.exp_slot(r, from)
         let path = "path_"
         if w.why && !decided_in(w.p, e).is_empty() {
@@ -216,7 +243,11 @@ fn Writer.set(mut w: Writer, n: u64, f: u64, columns: Vec<Column>) {
             said = "${why_type(name)} { answer: $said, rule: ${nth}i64, because: $because, path: ${if path.is_empty() { "[]" } else { "$path.clone()" }} }"
         }
         w.out.push("$pad${if all { "all_.push($said)" } else if test_.is_empty() { said } else { "return $said" }}\n")
-        if !test_.is_empty() { w.out.push("    }\n") }
+        if !test_.is_empty() {
+            // What a rule that did not hold asked to be missing is there for those after it.
+            let after = if all || table { "" } else { w.p.bindings_not(w.p.exp_slot(r, 0), "\n${w.out[body_..w.out.len()]}    ", "    ") }
+            w.out.push("    }\n$after")
+        }
     }
     if all { w.out.push("    all_\n") }
     w.out.push("}\n")

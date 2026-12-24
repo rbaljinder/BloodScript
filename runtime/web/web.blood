@@ -20,6 +20,9 @@ pub fn why(all: Vec<Wrong>, name: str) -> Option<str> {
     Option<str>.None
 }
 
+/// Why a set of rules decided so, for one that says nothing of it.
+pub fn because(why: str) -> str { if why.is_empty() { "This is not allowed." } else { why.clone() } }
+
 /// What is wrong, for whoever has no page to be told on. A program is given each by the name it asked with.
 pub fn told(ask: Ask, all: Vec<Wrong>, status: i64 = 422) -> http.Response {
     if ask.reads { return plain(status.to_u16(), std.text.join(["${x.name}: ${x.say}" for x in all], "\n")) }

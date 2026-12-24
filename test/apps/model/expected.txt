@@ -19,5 +19,7 @@ mean: [{"total":900.0},{"total":1500.0}]
 labels: [{"id":2,"says":"noted ring twice","big":true,"customer":{"id":2,"name":"Bob's \"shop\""}},{"id":3,"says":"order 3 of Ada","big":false,"customer":{"id":1,"name":"Ada"}}]
 twice: -1
 all or none: -1 true
+moved: false true true 3
+halves: [{"id":1,"half":700.0,"says":"moved"},{"id":2,"half":500.0,"says":"ring twice"}]
 forget: true
 left: 1 1 0

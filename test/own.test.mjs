@@ -30,11 +30,7 @@ const wrong = (file, from, to, check = 'contact.form.bs') => {
 test('a mistake in a file is placed in it', () => {
   for (const [from, to, says] of [
     ['field order', 'feild order', '4:3: `feild` is not a word here; did you mean field? (field, note)'],
-    [
-      'order: int',
-      'order: itn',
-      '4:16: there is no type `itn`: there are text, int, number, bool, day, time, and those a file or its imports have',
-    ],
+    ['order: int', 'order: itn', '4:16: there is no type `itn`; did you mean int?'],
     ['field order', 'field name', '4:9: `name` is already a field of ContactSent'],
     ['field order', 'field id', '4:9: `id` is already a field of Contact'],
     ['"We answer within a day."', 'wen(1)', '2:8: there is no function `wen`; did you mean len?'],

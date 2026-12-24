@@ -36,7 +36,8 @@ fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Ma
 const SECRET: str = "secret"
 
 /// A model being read.
-struct Model { c: bs.code.Code, tables: Vec<Table> = [], counting: bool = false }
+/// `by_row` while what is worked out is of each row, and not of a group of them.
+struct Model { c: bs.code.Code, tables: Vec<Table> = [], counting: bool = false, by_row: bool = false }
 
 pub const MODEL: str = """
     // A table. Every row has an `id`, an int the database gives it. `was` is the name it had before.
@@ -89,6 +90,10 @@ pub const MODEL: str = """
     // there already, stops the change.
     act add = table:name [as id:name] body:{set} [else stop:flag]
 
+    // Another change, as part of this one: what it did is undone when this one stops. With `else stop` this one stops when
+    // that one did, or changed nothing.
+    act do = what:expr [else stop:flag]
+
     // With `else stop` nothing is changed at all when there is no such row, whatever was done before it and for however many
     // of a list. The answer is then `false`, or missing where that is an `int?`.
     act update = table:name body:{set} where test:expr [else stop:flag]
@@ -114,11 +119,12 @@ pub const MODEL: str = """
     instead asc, ascending: "`sort title` puts the least first"
     instead order, orderby: "write `sort title`, or `sort title down` for the greatest first"
     instead select: "what is read is the fields of what the query answers with: `query books() -> [Book] { from Book }`"
-    instead fail, abort, rollback, return, throw: "write `stop`: then nothing is changed at all, and the change answers `false`"
+    instead fail, abort, rollback, return, throw: "in a change write `stop`: then nothing is changed at all, and it answers `false`. A query has none: what it answers with is the rows its `where` leaves"
     instead insert, create, into: "write `add Book { title  sold = false }`"
     instead remove, destroy: "write `delete Book where Book.id == id`"
     instead set: "write `update Book { title  sold = true } where Book.id == id`"
     instead filter, having: "write `where`"
+    instead call, run, perform: "another change is done with `do`: `do pay(id)`"
     instead offset: "write `skip`"
     instead take, top, first: "write `limit 5`; a query that answers with `Book?` gives the first"
     instead like, contains: "write `where has(title, part)`"
@@ -284,8 +290,9 @@ fn Model.read(mut p: Model) fails { bs.Problem } {
             if result == bs.code.INT && stops { fail bs.code.wrong(s.a, "`$name` may stop, and then there is no id: `-> int?`") }
             if wide && !stops { fail bs.code.wrong(s.a, "`$name` always adds its row, so the id is never missing: `-> int`") }
         }
-        p.c.add_func(s, bs.code.Func { name: p.c.tree.text(s), params, result, effect: if w == "query" { .Reaches } else { .Changes }, caller: if w == "query" { "a route, a flow or a change" } else { "a route or a flow" }, written: true, quiet: !(p.c.slot(n, 2) is .Type(_)) })?
+        p.c.add_func(s, bs.code.Func { name: p.c.tree.text(s), params, result, effect: if w == "query" { .Reaches } else { .Changes }, caller: if w == "query" { "a route, a flow or a change" } else { CHANGE }, written: true, quiet: !(p.c.slot(n, 2) is .Type(_)) })?
     }
+    p.leans(tops)
     p.c.bodies()?
 }
 
@@ -518,6 +525,14 @@ fn Model.column_sql(p: Model, mut q: Sql, path: str) -> str {
 
 /// An expression as SQL.
 fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
+    let of = p.sql_of(mut q, e)?
+    // A time of the row where a day is wanted. One that was given has been made a day already.
+    if p.c.dayed[e] && p.touches(e) { on_day(of) } else { of }
+}
+
+fn on_day(of: str) -> str { either("substr($of, 1, 10)", "CAST($of AT TIME ZONE 'UTC' AS DATE)") }
+
+fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
     let x = p.c.tree.exps[e]
     if !p.touches(e) {
         q.args.push(p.bind(p.c.value(e, .Lent), p.c.ty[e]))
@@ -661,7 +676,7 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             if name == "first" { fail bs.code.wrong(x.at.a, "in a query, one of the rows that point here is asked for by itself: a query of their table, with `sort` and `limit 1`") }
             if name == "day" {
                 let of = p.sql(mut q, a)?
-                return either("substr($of, 1, 10)", "CAST($of AT TIME ZONE 'UTC' AS DATE)")
+                return on_day(of)
             }
             if name == "days" {
                 let from = p.sql(mut q, a)?
@@ -928,7 +943,8 @@ fn told(s: str) -> str { if s.contains("\u{1}") { "bs.data.by(${bs.code.text_lit
 /// The columns a shape needs, and the Blood that reads a row into it. Of a list: its name, which function reads it, and what
 /// that is given besides whose.
 /// `keys` are what rows are grouped by, by their names; `there`, the columns a `where` has asked for.
-struct Plan { keys: Vec<str> = [], there: Vec<str> = [], cols: Vec<str> = [], takes: Vec<(str, u64)> = [], lists: Vec<(str, u64, str)> = [], at: u64 }
+/// `used` are the names of a `let` that something after it goes by.
+struct Plan { used: Vec<str> = [], keys: Vec<str> = [], there: Vec<str> = [], cols: Vec<str> = [], takes: Vec<(str, u64)> = [], lists: Vec<(str, u64, str)> = [], at: u64 }
 
 fn Model.plan(p: Model, mut w: Lists, mut q: Sql, mut n: Plan, table: u64, prefix: str, r: u64) -> str fails { bs.Problem } {
     let t = p.tables[table]
@@ -1139,7 +1155,9 @@ fn Model.clear(p: Model, e: u64, row: Row) fails { bs.Problem } {
             let compares = op == .Eq || op == .Ne || op == .Lt || op == .Le || op == .Gt || op == .Ge
             for (x, y) in [(a, b), (b, a)] {
                 let given = row.shared.contains(root_of(p.c.path(x)))
-                let named = p.c.path(y).contains(".") && bs.code.big(p.c.path(y))
+                // `course.id == id`: every table has an `id`, and what points at another is not held to that of its own row.
+                let points = p.c.path(x) == "id" && (p.c.path(y).ends_with(".id") || p.c.path(y).ends_with("_id"))
+                let named = points || p.c.path(y).contains(".") && bs.code.big(p.c.path(y))
                 if !(compares && given && named) { p.clear(x, row)? }
             }
             let (one, other) = (p.own(row.table, p.c.path(a)), p.own(row.table, p.c.path(b)))
@@ -1182,7 +1200,7 @@ fn Model.named(mut p: Model, e: u64, takes: Vec<(str, u64)>, mut mine: Vec<u64>)
         .Say { first, count } | .List { first, count } => for i in 0..count { p.named(p.c.tree.ids[first + i], takes, mut mine)? },
         .Call { first, count } => {
             let name = p.c.tree.text(p.c.tree.exps[e].at)
-            if count == 1 && (name == "sum" || name == "min" || name == "max" || p.c.tree.exps[p.c.tree.ids[first]].ex is .Where { of, .. } && p.c.tree.exps[of].ex is .Gone) { return }
+            if !p.by_row && count == 1 && (name == "sum" || name == "min" || name == "max" || p.c.tree.exps[p.c.tree.ids[first]].ex is .Where { of, .. } && p.c.tree.exps[of].ex is .Gone) { return }
             for i in 0..count { p.named(p.c.tree.ids[first + i], takes, mut mine)? }
         }
         _ => {}
@@ -1254,6 +1272,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let total: Option<u64> = .None
     let most: Option<(str, u64)> = .None
     let counted = false
+    let cut_ = false
     let having: Vec<u64> = []
     let grouped = false
     for i in 0..count { if p.c.word(p.c.tree.ids[first + i]) == "group" { grouped = true } }
@@ -1261,7 +1280,14 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         let s = p.c.tree.ids[first + i]
         let word = p.c.word(s)
         let here = p.c.tree.nodes[s].word.a
-        if word == "from" { continue }
+        if word == "from" {
+            if i > 0 { fail bs.code.wrong(here, if p.c.word(p.c.tree.ids[first]) == "from" { "a query is of one table: what another has of it is reached by a column that points there, as `Order.customer.name`" } else { "`from` stands first: what follows is of its rows" }) }
+            continue
+        }
+        if cut_ && word != "limit" && word != "skip" { fail bs.code.wrong(here, "`$word` stands before `limit` and `skip`, which cut off what is left when all else is done") }
+        if (counted || total.is_some() || most.is_some()) && word == "where" { fail bs.code.wrong(here, "`where` stands before what is told of its rows: `from Order  where paid  count`") }
+        if word == "limit" && limit.is_some() || word == "skip" && skip.is_some() || word == "count" && counted || word == "sum" && total.is_some() { fail bs.code.wrong(here, "there is a `$word` already") }
+        if word == "limit" || word == "skip" { cut_ = true }
         if word == "group" {
             if plan.takes.len() > plan.keys.len() || !sorts.is_empty() { fail bs.code.wrong(here, "what rows are grouped by stands before what is worked out of each group") }
             // One, or a few with a `,` between.
@@ -1287,6 +1313,8 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         // What a `let` worked out is sorted by under its name.
         if word == "sort" && plan.takes.find({ x => x.0 == p.c.path(e) }) is .Some(x) { e = x.1 }
         if word == "where" && p.c.slot(s, 1) is .Exp(given) { e = p.only(e, given) }
+        for x in plan.takes { if x.1 != e && p.names(e, x.0) { plan.used.push(x.0.clone()) } }
+        p.by_row = !grouped
         if grouped && (word == "let" || word == "sort" || word == "where") {
             if word != "where" && plan.keys.is_empty() { fail bs.code.wrong(here, "`$word` is of each group, so it stands after `group`") }
             let mine: Vec<u64> = []
@@ -1323,7 +1351,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
             let mine: Vec<u64> = []
             p.named(e, plan.takes, mut mine)?
             try { p.check(e, row)? } catch { x => fail bs.code.wrong(x.at, "${x.say}. Some of a list are had with parentheses: `let some = (rows where …)`") }
-        } else if word == "where" && !plan.takes.is_empty() {
+        } else if !plan.takes.is_empty() && !(p.c.tree.exps[e].ex is .Where { .. }) && !plan.takes.any({ x => x.1 == e }) {
             // What a `let` before it worked out goes by its name.
             let mine: Vec<u64> = []
             p.named(e, plan.takes, mut mine)?
@@ -1352,6 +1380,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         } else {
             p.c.fits(e, bs.code.INT)?
             if p.touches(e) { fail bs.code.wrong(here, "`$word` is the same for every row, so it reads no column") }
+            if p.c.tree.exps[e].ex is .Minus(_) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "`$word` is a number of rows, which is never less than 0") }
             if word == "limit" { limit = .Some(e) } else { skip = .Some(e) }
         }
     }
@@ -1360,7 +1389,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let number = counted || total.is_some() || most.is_some()
     if number && grouped { fail bs.code.wrong(at, "of a group it goes `let n = count()` or `let total = sum(cost)`") }
     if number {
-        if !sorts.is_empty() || limit.is_some() || skip.is_some() || !plan.takes.is_empty() || (counted && total.is_some()) || most.is_some() && (counted || total.is_some()) { fail bs.code.wrong(at, "a count, a sum, a max or a min is one value: it goes with `from` and `where` alone") }
+        if !sorts.is_empty() || limit.is_some() || skip.is_some() || plan.takes.any({ x => !plan.used.contains(x.0) }) || (counted && total.is_some()) || most.is_some() && (counted || total.is_some()) { fail bs.code.wrong(at, "a count, a sum, a max or a min is one value: it goes with `from` and `where` alone") }
         if most is .Some(m) {
             // Of no rows there is none.
             let of = p.c.intern(.Maybe(p.c.base(p.c.ty[m.1])))
@@ -1381,7 +1410,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let lists = p.c.records[r].fields.any({ x => p.c.tys[x.ty] is .List(_) })
     if lists { plan.cols.push(id.clone()) }
     let read = p.plan(mut w, mut q, mut plan, t, "", r)?
-    for x in plan.takes { if !p.c.records[r].fields.any({ y => y.name == x.0 }) { fail bs.code.wrong(p.c.tree.exps[x.1].at.a, "${p.c.records[r].name} has no `${x.0}`") } }
+    for x in plan.takes { if !p.c.records[r].fields.any({ y => y.name == x.0 }) && (plan.keys.contains(x.0) || !plan.used.contains(x.0)) { fail bs.code.wrong(p.c.tree.exps[x.1].at.a, "${p.c.records[r].name} has no `${x.0}`: add it there${if plan.keys.contains(x.0) { "" } else { ", or go by it in a line below" }}") } }
     let test_ = p.where_sql(mut q, tests)?
     let by: Vec<str> = []
     if grouped {
@@ -1389,7 +1418,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         let keys: Vec<str> = [p.place_of(r, k) for k in plan.keys]
         test_.push(" GROUP BY ${std.text.join(keys, ", ")}")
         for i in 0..having.len() { test_.push("${if i == 0 { " HAVING " } else { " AND " }}${p.sql_when(mut q, having[i])?}") }
-        for s in sorts { by.push("${if plan.takes.find({ x => x.1 == s.0 }) is .Some(x) { p.place_of(r, x.0) } else { p.sql(mut q, s.0)? }}${if s.1 { " DESC" } else { "" }}") }
+        for s in sorts { by.push("${if plan.takes.find({ x => x.1 == s.0 && p.c.records[r].fields.any({ y => y.name == x.0 }) }) is .Some(x) { p.place_of(r, x.0) } else { p.sql(mut q, s.0)? }}${if s.1 { " DESC" } else { "" }}") }
         for k in keys { by.push(k.clone()) }
     } else {
         for s in sorts { by.push("${p.sql(mut q, s.0)?}${if s.1 { " DESC" } else { "" }}") }
@@ -1462,6 +1491,7 @@ fn Model.stopping(p: Model, n: u64) -> bool {
         "update" => p.c.slot(n, 3) is .Set,
         "delete" => p.c.slot(n, 2) is .Set,
         "add" => p.c.slot(n, 3) is .Set,
+        "do" => p.c.slot(n, 1) is .Set,
         "each" => p.c.slot(n, 2) is .Nodes { first: a, count: c } && p.stops(a, c),
         "if" => p.c.slot(n, 1) is .Nodes { first: a, count: c } && p.stops(a, c) || p.c.slot(n, 2) is .Nodes { first: a, count: c } && p.stops(a, c),
         "stop" => true,
@@ -1479,6 +1509,16 @@ fn Model.undoes(p: Model, first: u64, count: u64) -> bool {
     for i in 0..count { if (i > 0 || bs.code.listed(" each if ", p.c.word(p.c.tree.ids[first]))) && p.stopping(p.c.tree.ids[first + i]) { return true } }
     false
 }
+
+/// Holds what is done here to being another change: whatever else does something is not undone with this one.
+fn Model.is_change(p: Model, e: u64) fails { bs.Problem } {
+    let name = p.c.tree.text(p.c.tree.exps[e].at)
+    let .Some(f) = p.c.func(name) else { return }
+    if p.c.funcs[f].caller != CHANGE { fail bs.code.wrong(p.c.tree.exps[e].at.a, "a change does what other changes do, and `$name` is none: have a route or a flow do it once this is kept") }
+}
+
+/// Who calls a change.
+const CHANGE: str = "a route, a flow or another change"
 
 /// `stop` is what a change answers when it stops, with what undoes it: one that answers with nothing cannot say so.
 fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option<u64>, stop: str, given: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
@@ -1501,8 +1541,27 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             p.c.plain_name(name, s.a)?
             if scope.any({ l => l.name == name }) { fail bs.code.wrong(s.a, "`$name` is already here") }
             p.c.check(e, scope)?
+            if p.c.tree.exps[e].ex is .Do(of) {
+                p.is_change(of)?
+            }
             scope.push(bs.code.Local { name: name.clone(), ty: p.c.ty[e], place: p.c.local(name) })
             out.push("${pad}let ${p.c.local(name)}: ${p.c.blood_ty(p.c.ty[e])} = ${p.c.value(e, .Kept)}\n")
+            if p.counting && p.c.tree.exps[e].ex is .Do(_) { out.push("${pad}${if p.c.ty[e] == bs.code.BOOL { "if ${p.c.local(name)} " } else if p.c.is_maybe(p.c.ty[e]) { "if ${p.c.local(name)}.is_some() " } else { "" }}{ count_ += 1 }\n") }
+            continue
+        }
+        if word == "do" {
+            let e = p.c.exp_slot(n, 0)
+            p.c.done(e, scope)?
+            p.is_change(e)?
+            let says = if p.c.quiet(e) { bs.code.TEXT } else { p.c.ty[e] }
+            let went = if says == bs.code.BOOL { "did${n}_" } else if p.c.is_maybe(says) { "did${n}_.is_some()" } else { "true" }
+            out.push("${pad}let ${if went == "true" { "_" } else { "did${n}_" }} = ${p.c.value(e, .Kept)}\n")
+            if p.stopping(n) {
+                if stop.is_empty() { fail p.untold(at) }
+                if went == "true" { fail bs.code.wrong(at, "`${p.c.tree.text(p.c.tree.exps[e].at)}` ${if says == bs.code.INT { "always adds its row" } else { "does not say whether it changed anything, as `-> bool` would" }}: `else stop` has nothing to stop for") }
+                out.push("${pad}if !$went { $stop }\n")
+            }
+            if p.counting { out.push(if went == "true" || p.stopping(n) { "${pad}count_ += 1\n" } else { "${pad}if $went { count_ += 1 }\n" }) }
             continue
         }
         if word == "if" {
@@ -1621,9 +1680,69 @@ fn Model.first_add(p: Model, first: u64, count: u64) -> Option<u64> {
     .None
 }
 
+/// The words of a query or a change, of a call with its `(`: what it asks for is found in these before any of it is written.
+fn Model.words(p: Model, n: u64) -> Vec<str> {
+    let a = p.c.tree.nodes[n].word.a
+    let end = p.c.tree.src.len()
+    for t in p.c.tree.top { if p.c.tree.nodes[t].word.a > a && p.c.tree.nodes[t].word.a < end { end = p.c.tree.nodes[t].word.a } }
+    let out: Vec<str> = []
+    let from = a
+    for i in a..end + 1 {
+        let c = if i < end { p.c.tree.src.byte(i) } else { ' ' }
+        if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' { continue }
+        if i > from { out.push("${p.c.tree.src[from..i]}${if c == '(' { "(" } else { "" }}") }
+        from = i + 1
+    }
+    out
+}
+
+/// What those it calls ask of the machine: `(the time, a code)`. It does so itself then, and has to say it.
+fn Model.brings(p: Model, words: Vec<str>) -> (bool, bool) {
+    let out = (false, false)
+    for f in p.c.funcs {
+        if f.asks.is_empty() || !words.any({ w => w == "${f.name}(" }) { continue }
+        out = (out.0 || f.asks.contains("time"), out.1 || f.asks.contains("code"))
+    }
+    out
+}
+
+/// Says of each query and change what it asks of the machine, itself, by a row it adds, or by another it calls.
+fn Model.leans(mut p: Model, tops: Vec<u64>) {
+    let all: Vec<(u64, Vec<str>)> = []
+    for n in tops {
+        if p.c.word(n) != "query" && p.c.word(n) != "change" { continue }
+        if p.c.slot(n, 0) is .Name(s) && p.c.func(p.c.tree.text(s)) is .Some(f) { all.push((f, p.words(n))) }
+    }
+    let more = true
+    while more {
+        more = false
+        for (f, words) in all {
+            let (time, code) = p.brings(words)
+            for i in 0..words.len() {
+                let w = words[i]
+                if w == "now(" || w == "today(" { time = true }
+                if w == "uuid(" { code = true }
+                if w != "add" || i + 1 == words.len() { continue }
+                for t in p.tables {
+                    if t.name != words[i + 1] { continue }
+                    // One of this file by how it is written, and one of another by what came with it.
+                    let begins: Vec<str> = if t.away.is_empty() { p.words(t.node) } else { [] }
+                    if begins.any({ b => b == "now(" || b == "today(" }) || t.cols.any({ c => asks_clock(c.with_) }) { time = true }
+                    if begins.contains("uuid(") || t.cols.any({ c => asks_chance(c.with_) }) { code = true }
+                }
+            }
+            let says = "${if time { "time" } else { "" }}${if code { " code" } else { "" }}"
+            if says != p.c.funcs[f].asks {
+                p.c.funcs[f].asks = says
+                more = true
+            }
+        }
+    }
+}
+
 /// What a function with this body needs and may fail with: the clock too, once it asks what time it is.
-fn db(body: str) -> str { " needs { ${needs(body)} } fails { sql.Error }" }
-fn needs(body: str) -> str { "sql.Db${if asks_clock(body) { ", std.sys.Clock" } else { "" }}${if asks_chance(body) { ", std.sys.Random" } else { "" }}" }
+fn db(body: str, brings: (bool, bool)) -> str { " needs { ${needs(body, brings)} } fails { sql.Error }" }
+fn needs(body: str, brings: (bool, bool)) -> str { "sql.Db${if brings.0 || asks_clock(body) { ", std.sys.Clock" } else { "" }}${if brings.1 || asks_chance(body) { ", std.sys.Random" } else { "" }}" }
 fn asks_chance(blood: str) -> bool { blood.contains("bs.data.uuid()") }
 fn asks_clock(blood: str) -> bool { blood.contains("bs.time.now()") || blood.contains("bs.time.today()") }
 const DB: str = " needs { sql.Db } fails { sql.Error }"
@@ -1640,7 +1759,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let params = p.c.blood_params(p.c.funcs[f].params)
         if word == "query" {
             let said = p.query(mut w, n, f)?
-            body.push("$head($params) -> ${p.c.blood_ty(p.c.funcs[f].result)}${db(said)} {\n$said}\n")
+            body.push("$head($params) -> ${p.c.blood_ty(p.c.funcs[f].result)}${db(said, p.brings(p.words(n)))} {\n$said}\n")
             continue
         }
         let .Nodes { first, count } = p.c.slot(n, 3) else { continue }
@@ -1652,8 +1771,8 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let undoes = p.undoes(first, count)
         let stop = if !gives { "" } else { "${if undoes { "let _ = bs.data.run(\"ROLLBACK TO SAVEPOINT stop_\", [])?; let _ = bs.data.run(\"RELEASE SAVEPOINT stop_\", [])?; " } else { "" }}return ${if result_ == bs.code.BOOL { "false" } else { ".None" }}" }
         // Its queries read what it has changed so far.
-        p.c.may = .Reaches
-        p.c.still = "a change calls no other: write what that one does here as well"
+        p.c.may = .Changes
+        p.c.apart = "asks somebody outside, which nothing here could undo: have a flow do it once this is kept"
         p.counting = gives && result_ == bs.code.BOOL && !p.sure(first, count)
         p.acts(mut acts, first, count, if gives && result_ != bs.code.BOOL { row } else { Option<u64>.None }, stop, scope, "    ")?
         p.c.may = .None
@@ -1661,8 +1780,9 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let names: Vec<str> = [p.c.local(x.name) for x in p.c.funcs[f].params]
         // One that got past its `else stop`, or that adds a row, has changed something.
         let last = if !gives { "" } else if result_ == bs.code.INT { "    done_\n" } else if result_ != bs.code.BOOL { "    Option<i64>.Some(done_)\n" } else if !p.counting { "    true\n" } else { "    count_ > 0\n" }
-        body.push("$head($params)$result${db(acts)} {\n    sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${p.c.funcs[f].name}_in_(${std.text.join(names, ", ")})? } })?\n}\n")
-        body.push("\npriv fn ${p.c.funcs[f].name}_in_($params)$result${db(acts)} {\n    let done_: i64 = 0\n    let count_: i64 = 0\n${if undoes { "    let _ = bs.data.run(\"SAVEPOINT stop_\", [])?\n" } else { "" }}$acts${if undoes { "    let _ = bs.data.run(\"RELEASE SAVEPOINT stop_\", [])?\n" } else { "" }}$last}\n")
+        let brings = p.brings(p.words(n))
+        body.push("$head($params)$result${db(acts, brings)} {\n    sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${p.c.funcs[f].name}_in_(${std.text.join(names, ", ")})? } })?\n}\n")
+        body.push("\npriv fn ${p.c.funcs[f].name}_in_($params)$result${db(acts, brings)} {\n    let done_: i64 = 0\n    let count_: i64 = 0\n${if undoes { "    let _ = bs.data.run(\"SAVEPOINT stop_\", [])?\n" } else { "" }}$acts${if undoes { "    let _ = bs.data.run(\"RELEASE SAVEPOINT stop_\", [])?\n" } else { "" }}$last}\n")
     }
     let out = p.c.opening(space, file)
     for t in p.mine() { p.table_blood(mut out, t) }
@@ -1704,10 +1824,10 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
     // Whether those ask what day it is, as what a column of theirs starts from may.
     let clocked: Vec<str> = []
     for t in p.tables { if t.cols.any({ c => asks_clock(c.with_) }) && !clocked.contains(t.away) { clocked.push(t.away.clone()) } }
-    let asks = if all.contains("bs.data.by(") { "needs { ${needs(all)} } " } else if asks_clock(all) { "needs { std.sys.Clock } " } else { "" }
+    let asks = if all.contains("bs.data.by(") { "needs { ${needs(all, (false, false))} } " } else if asks_clock(all) { "needs { std.sys.Clock } " } else { "" }
     out.push("\npriv fn tables_() -> Vec<bs.data.Table> $asks{\n    [\n$all\n    ]\n}\n")
-    out.push("\n/// Makes what the model has and the database lacks, and drops and renames what the model says to.\npub fn prepare() needs { ${if before.any({ x => clocked.contains(x) }) { "sql.Db, std.sys.Clock" } else { needs(all) }} } fails { sql.Error, bs.data.Unfit } { ${first}bs.data.fit(tables_(), [${std.text.join(gone, ", ")}])? }\n")
-    out.push("\n/// What `prepare` would do to the database as it is, as SQL.\npub fn unprepared() -> Vec<str> needs { ${needs(all)} } fails { sql.Error, bs.data.Unfit } { bs.data.steps(tables_(), [${std.text.join(gone, ", ")}])? }\n")
+    out.push("\n/// Makes what the model has and the database lacks, and drops and renames what the model says to.\npub fn prepare() needs { ${if before.any({ x => clocked.contains(x) }) { "sql.Db, std.sys.Clock" } else { needs(all, (false, false)) }} } fails { sql.Error, bs.data.Unfit } { ${first}bs.data.fit(tables_(), [${std.text.join(gone, ", ")}])? }\n")
+    out.push("\n/// What `prepare` would do to the database as it is, as SQL.\npub fn unprepared() -> Vec<str> needs { ${needs(all, (false, false))} } fails { sql.Error, bs.data.Unfit } { bs.data.steps(tables_(), [${std.text.join(gone, ", ")}])? }\n")
     for s in w.said { out.push(s) }
     out.push(body)
     out
@@ -1760,7 +1880,7 @@ fn Model.table_blood(p: Model, mut out: str, t: u64) {
     out.push("\npub fn $name.get(id: i64) -> Option<$name>$DB {\n    for r_ in bs.data.rows(${told("$all WHERE \"id\" = ?")}, [sql.int(id)])? { return .Some(read_${x.sql}_(r_)?) }\n    Option<$name>.None\n}\n")
     out.push("\npub fn $name.all() -> Vec<$name>$DB {\n    let out_: Vec<$name> = []\n    for r_ in bs.data.rows(${told("$all ORDER BY \"id\"")}, [])? { out_.push(read_${x.sql}_(r_)?) }\n    out_\n}\n")
     let says = if into.is_empty() { "INSERT INTO $from DEFAULT VALUES RETURNING \"id\"" } else { "INSERT INTO $from (${std.text.join(into, ", ")}) VALUES (${std.text.join(["?" for _ in into], ", ")}) RETURNING \"id\"" }
-    out.push("\npub fn $name.add(new_: New$name) -> i64${db(std.text.join(added, ""))} { bs.data.added(${told(says)}, [${std.text.join(added, ", ")}])? }\n")
+    out.push("\npub fn $name.add(new_: New$name) -> i64${db(std.text.join(added, ""), (false, false))} { bs.data.added(${told(says)}, [${std.text.join(added, ", ")}])? }\n")
     if !set_.is_empty() { out.push("\n/// Writes a row back; whether there still was one.\npub fn $name.save(row_: $name) -> bool$DB { bs.data.run(${told("UPDATE $from SET ${std.text.join(set_, ", ")} WHERE \"id\" = ?")}, [${std.text.join(saved, ", ")}])? > 0 }\n") }
     out.push("\npub fn $name.remove(id: i64) -> bool$DB { bs.data.run(${told("DELETE FROM $from WHERE \"id\" = ?")}, [sql.int(id)])? > 0 }\n")
 }

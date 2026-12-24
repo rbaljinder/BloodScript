@@ -26,8 +26,8 @@ pub const ROUTE_WORDS: str = """
     top style = sheet:expr
 
     // A page at an address, who may see it, and what it needs `given`: when that is not there, neither is the page. Steps
-    // before the arrow may `go` elsewhere instead.
-    top page = at:expr title:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] [before:{step}] "->" show:name props:attrs
+    // before the arrow may `go` elsewhere instead, and one that always does has no arrow.
+    top page = at:expr title:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] [before:{step}] ["->" show:name props:attrs]
 
     // A page that asks, and what is done with what was typed. Until all of it is right the page comes back as it was typed.
     // What is in the address, `form "/events/{id}"`, is there for the page as well: `given event = event(id)`.
@@ -48,8 +48,9 @@ pub const ROUTE_WORDS: str = """
     call serve = of:name at at:expr [for who:expr] given:attrs
 
     // What was asked has to hold, or the words are told beside it. Checks that stand together are all tried. One may be a
-    // change, `check code: do admit(code) else …`, and when one fails whatever was done before it is undone.
-    step check = field:name ":" test:expr "else" say:expr
+    // change, `check code: do admit(code) else …`, and when one fails whatever was done before it is undone. One that asks a
+    // set of `rules`, `check on: may_book(on)`, tells their `because` when it says nothing itself.
+    step check = field:name ":" test:expr ["else" say:expr]
     // How often one may ask, by what they say or who they are.
     step allow = times:expr per span:expr by whose:expr on field:name ["else" say:expr]
     step let = name:name "=" value:expr
@@ -160,7 +161,7 @@ pub const ROUTE_WORDS: str = """
         $$if who { for $$who }
         $$if value { given $$if it { $$it = } $$value }
         $$if before { $$before }
-        answer $$show $$props titled $$title
+        $$if show { answer $$show $$if props { $$props } titled $$title }
       }
     }
 
@@ -201,7 +202,7 @@ pub const ROUTE_WORDS: str = """
       }
     }
 
-    write check as web { check $$field: $$test else $$say }
+    write check as web { check $$field: $$test $$if say { else $$say } }
     write allow as web { allow $$times per $$span by $$whose on $$field $$if say { else $$say } }
     write let as web { let $$name = $$value }
     write given as web { given $$if name { $$name = } $$value }

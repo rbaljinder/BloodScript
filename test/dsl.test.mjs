@@ -151,7 +151,7 @@ pub fn main() -> u8 {
     file('parcels.rules.bs', rule(test, more));
     assert.match(bs('check').stderr, wants);
   }
-  file('parcels.rules.bs', rule('true'));
+  file('parcels.rules.bs', rule('n > 0'));
   // It said that this one stays in the app, and a route holds to that without knowing what it is.
   const route = (what) => `import "parcel.scale.bs"\npost "/" (of: int) {\n  reply ${what}\n}\n`;
   file('parcel.scale.bs', typed('type Kept { of: int  by: weight }\nuse kept(of: int) -> Kept from "app.kept"\n'));

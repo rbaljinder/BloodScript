@@ -69,9 +69,13 @@ priv fn some() -> Vec<Dsl> {
 priv fn nothing(move code: bs.code.Code, _space: str, _file: str) -> std.Result<bs.code.Made, Problem> { .Ok(bs.code.Made { code, blood: "" }) }
 
 /// What `src` is written as, the runs of space in it as one.
-priv fn wrote(writing: str, src: str) -> str {
+priv fn wrote(writing: str, src: str) -> str { wrote_in(NOTE, writing, src) }
+
+/// The same words with fewer slots: a slot that nothing writes is refused.
+priv fn less(top: str, line: str) -> str { "language note\nstart top\ntop note = $top\nline _ = $line\nline gap =\n\n" }
+priv fn wrote_in(form: str, writing: str, src: str) -> str {
     try {
-        let lang = Language.read_with("$NOTE$writing", some())?
+        let lang = Language.read_with("$form$writing", some())?
         let out = ""
         for w in lang.written(lang.parse(src)?) { out.push("${w.kind}: ${w.text} ") }
         std.text.join([x.clone() for x in out.replace("\n", " ").split(" ") if !x.is_empty()], " ")
@@ -81,17 +85,17 @@ priv fn wrote(writing: str, src: str) -> str {
 test "a word is written out with what its slots hold" {
     assert wrote("write note as page { component $$Name($$given) { $$each _ in body { $$word \"$$note.name $$word\" } } }", "note a_b(x: [int?], y: text) { one 1 two 2 }")
         == "page: component AB(x: [int?], y: text) { one \"a_b one\" two \"a_b two\" }"
-    assert wrote("write note as page { $$body }\nwrite _ as page { $${Word}_ = $$value * 2 $$attrs }\nwrite gap as page { hr }", "note a() { one b + 1 two !c x=1 y=\"{d}\" gap }")
+    assert wrote_in(less("body:{line}", "value:expr attrs:attrs"), "write note as page { $$body }\nwrite _ as page { $${Word}_ = $$value * 2 $$attrs }\nwrite gap as page { hr }", "note { one b + 1 two !c x=1 y=\"{d}\" gap }")
         == "page: One_ = (b + 1) * 2 Two_ = (!c) * 2 x=1 y=\"{d}\" hr"
 }
 
 test "a value in a text is a hole, and a text there is its own words" {
-    assert wrote("write note as rules { $$each _ in body { \"so: $$value.\" } }", "note a() { one b.c two \"x {y} \\\"z\\\"\" }") == "rules: \"so: {b.c}.\" \"so: x {y} \\\"z\\\".\""
+    assert wrote_in(less("body:{line}", "value:expr"), "write note as rules { $$each _ in body { \"so: $$value.\" } }", "note { one b.c two \"x {y} \\\"z\\\"\" }") == "rules: \"so: {b.c}.\" \"so: x {y} \\\"z\\\".\""
 }
 
 test "a language says what is there and what is not" {
     let loud = "write note as rules { $$each _ in body with \";\" { $$if loud { A } $$else $$if value == 1 { B } $$else { C } } }"
-    assert wrote(loud, "note a() { one loud 1 two 1 gap three 2 }") == "rules: A;B;C"
+    assert wrote_in(less("body:{line}", "[loud:flag] value:expr"), loud, "note { one loud 1 two 1 gap three 2 }") == "rules: A;B;C"
 }
 
 test "what a language writes is held to its words" {
@@ -103,17 +107,20 @@ test "what a language writes is held to its words" {
     assert wrote("write note as page { \"$$body\" }", "") == "${NOTE.len() + 22}: `body` is a block, which does not go in a text"
     assert wrote("write note as page { $$if name { } }", "") == "${NOTE.len() + 25}: `name` is always there: ask what it is, as `$$if name == …`"
     assert wrote("write note as model { }\nwrite note as route { }", "") == "${at}a language writes a model or route, not both: each has a `prepare` of its own"
+    let unused = "write note as page { p $$name $$body }\nwrite _ as page { p $$value $$attrs }\nwrite gap as page { hr }"
+    assert wrote(unused, "") == "${at}`note` takes `given`, and nothing it writes has it: write it, as `$$given`, or leave it out of the word"
     assert wrote("write note as modl { }", "") == "${NOTE.len() + 14}: a language writes one of page rules model route blood, not `modl`"
 }
 
 test "what was written says where it came from" {
     let made = try {
-        let lang = Language.read("${NOTE}write note as page { p $$name }")?
-        let src = "\n note who() { }"
+        let form = "language note\nstart top\ntop note = name:name\n\n"
+        let lang = Language.read("${form}write note as page { p $$name }")?
+        let src = "\n note who"
         let w = lang.written(lang.parse(src)?)
         let here = origin(w[0].from, (w[0].text.find("who") ?? 0) + 1)
         let p = origin(w[0].from, w[0].text.find("p") ?? 0)
-        if here is .Some(a) && p is .Some(b) { "${a.src} ${a.exact} ${b.src} ${b.exact} ${b.by - NOTE.len()}" } else { "nothing" }
+        if here is .Some(a) && p is .Some(b) { "${a.src} ${a.exact} ${b.src} ${b.exact} ${b.by - form.len()}" } else { "nothing" }
     } catch { Problem { say, .. } => say.clone() }
     assert made == "8 true 2 false 21"
 }

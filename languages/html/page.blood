@@ -45,7 +45,8 @@ const COMPONENT: str = "component"
 const ACTION: str = "action"
 
 /// A page being typed, or typed.
-pub struct Page { c: bs.code.Code }
+/// `inside` is the elements round the one that is checked, a component as nothing.
+pub struct Page { c: bs.code.Code, inside: Vec<str> = [] }
 
 pub const PAGE: str = """
     // A piece of page and the props it takes.
@@ -139,6 +140,7 @@ pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
     if n.starts_with("style.") {
         let css = n[6..n.len()].clone()
         if css != lower(css) || css.contains(".") || css.contains("_") { fail Refused { say: "write this property as CSS does, such as `style.background-color`" } }
+        if !css.starts_with("-") && !css.starts_with("ms-") && !css.starts_with("webkit-") && !css.starts_with("moz-") && !bs.code.listed(PROPERTIES, css) { fail Refused { say: "`style` has no `$css`${bs.near(css, PROPERTIES.trim().split(" "))}" } }
         if css.starts_with("ms-") || css.starts_with("webkit-") || css.starts_with("moz-") { fail Refused { say: "a page does not write a browser's own `$css`" } }
         return .Style(css)
     }
@@ -154,6 +156,8 @@ pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
     for known in CAMEL.trim().split(" ") {
         if known != n && lower(known) == lower(n) { fail Refused { say: "write this attribute `$known`, as React does" } }
     }
+    if n.starts_with("xlink") && n != "xlinkHref" || n.starts_with("xml") { fail Refused { say: "`$n` is not an attribute a page writes" } }
+    if unknown(tag, written, n) is .Some(say) { fail Refused { say } }
     if n == "className" { return .Text("class") }
     if n == "htmlFor" { return .Text("for") }
     if n == "tabIndex" { return .Text("tabindex") }
@@ -171,7 +175,6 @@ pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
     if tag == "select" && n == "multiple" { fail Refused { say: "a page does not draw a `select` that takes several yet" } }
     if tag == "img" && (n == "integrity" || n == "type") { fail Refused { say: "an image has no `$n`" } }
     if bs.code.listed(DASHED, n) { return .Text(dashed(n)) }
-    if n.starts_with("xlink") || n.starts_with("xml") { fail Refused { say: "`$n` is not an attribute a page writes" } }
     .Text(n)
 }
 
@@ -227,8 +230,13 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         if p.c.slot(n, 4) is .Nodes { first, count } { p.check_nodes(first, count, inner)? }
     } else if w == "_" {
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
-        if bs.code.big(tag) { p.check_component(n, tag, scope)? } else { p.check_element(n, tag, scope)? }
+        if bs.code.big(tag) { p.check_component(n, tag, scope)? } else {
+            p.check_element(n, tag, scope)?
+            if misplaced(tag, p.inside) is .Some(say) { fail bs.code.wrong(p.c.tree.nodes[n].word.a, say) }
+        }
+        p.inside.push(if bs.code.big(tag) { "" } else { tag.clone() })
         if p.c.slot(n, 1) is .Nodes { first, count } { p.check_nodes(first, count, scope)? }
+        let _ = (try p.inside.pop()).ok()
     }
 }
 

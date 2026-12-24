@@ -44,6 +44,8 @@ fn steps() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     let before = shop.model.Order.all()?.len()
     let half = try { shop.model.broken(ada)? } catch { _ => -1i64 }
     show("all or none", "$half ${shop.model.Order.all()?.len() == before}")
+    show("moved", "${shop.model.hand_over(ada, 2, 1, 5000)?} ${shop.model.Order.all()?.len() == before} ${shop.model.hand_over(ada, 2, 1, 500)?} ${shop.model.theirs(ada)?}")
+    show("halves", json(shop.model.halves(300)?))
     show("forget", "${shop.model.forget("ada@x")?}")
     show("left", "${shop.model.Customer.all()?.len()} ${shop.model.Order.all()?.len()} ${shop.model.Line.all()?.len()}")
 }

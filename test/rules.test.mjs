@@ -37,15 +37,25 @@ test('a rule is refused if nothing there is could reach it, and only then', asyn
     while (next < sets.length) {
       const [a, b] = sets[next++];
       const never = (x) => !x.holds.some(Boolean);
-      const line = never(a) ? 2 : never(b) || !b.holds.some((is, i) => is && !a.holds[i]) ? 3 : 0;
+      const whole = b.holds.every((is, i) => is || a.holds[i]);
+      const line = never(a) ? 2 : never(b) || !b.holds.some((is, i) => is && !a.holds[i]) ? 3 : whole ? 4 : 0;
       if (line) dead++;
       writeFileSync(
         join(dir, `r${k}.rules.bs`),
         `rules r(n: int, b: bool, t: text) -> int {\n  when ${a.said} then 1\n  when ${b.said} then 2\n  otherwise 3\n}\n`,
       );
       const said = await run(['check', `r${k}.rules.bs`], dir);
-      const at = Number(/:(\d+):\d+: this (?:rule is never reached|never holds)/.exec(said)?.[1] ?? (said ? -1 : 0));
+      const at = Number(/:(\d+):\d+: this (?:rule is never reached|never holds|is never reached)/.exec(said)?.[1] ?? (said ? -1 : 0));
       if (at !== line) bad.push([a.said, b.said, line, said]);
+      // Without its last line it is right when the rules hold for everything, and of the others every fifth is tried.
+      if (!whole && next % 5) continue;
+      if (line === 2 || line === 3) continue;
+      writeFileSync(
+        join(dir, `r${k}.rules.bs`),
+        `rules r(n: int, b: bool, t: text) -> int {\n  when ${a.said} then 1\n  when ${b.said} then 2\n}\n`,
+      );
+      const bare = await run(['check', `r${k}.rules.bs`], dir);
+      if (whole ? bare : !/^\S+:1:7: `r` has no answer when /.test(bare)) bad.push([a.said, b.said, 'without', bare]);
     }
   };
   await Promise.all(Array.from({ length: availableParallelism() }, (_, k) => go(k)));
@@ -249,6 +259,51 @@ say(approve.rules.last(7, on))
     writeFileSync(join(dir, name), `import "risk.rules.bs"\nimport "approve.rules.bs"\n${source}\n`);
     assert.match(await run(['blood', name], dir), /(risk\.rules\.notes|approve\.rules\.approve_why)\(/);
   }
+});
+
+test('what a rule asked to be missing is there for those after it', async () => {
+  const dir = work('rules-there');
+  writeFileSync(
+    join(dir, 'late.rules.bs'),
+    `rules late(due: day?, today: day, most: int?) -> text {
+  when !due then "no day"
+  when due > today then "not yet, {days(today, due)}"
+  let by = days(due, today)
+  when !most || by <= most then "{by} late"
+  otherwise "too late by {by - most}"
+}
+rules kind(due: "day" | "week", note: text?) -> text {
+  when due == "day" && note then "{note}!"
+  when !note then "no note"
+  otherwise note
+}
+`,
+  );
+  writeFileSync(
+    join(dir, 'a.bs'),
+    `import "late.rules.bs"
+fn d(s: str) -> bs.time.Day { bs.time.parse_day(s) ?? bs.time.Day { n: 0 } }
+let on = d("2026-12-24")
+say(late.rules.late(.None, on, .None))
+say(late.rules.late(.Some(d("2026-12-30")), on, .None))
+say(late.rules.late(.Some(d("2026-12-20")), on, .None))
+say(late.rules.late(.Some(d("2026-12-20")), on, .Some(1)))
+say(late.rules.late_why(.Some(d("2026-12-20")), on, .Some(1)).answer)
+say(late.rules.kind("day", .Some("ring")))
+say(late.rules.kind("week", .Some("ring")))
+say(late.rules.kind("week", .None))
+`,
+  );
+  assert.deepEqual((await run(['a.bs'], dir)).trim().split('\n'), [
+    'no day',
+    'not yet, 6',
+    '4 late',
+    'too late by 3',
+    'too late by 3',
+    'ring!',
+    'ring',
+    'no note',
+  ]);
 });
 
 test('what cannot be known is let be', async () => {
