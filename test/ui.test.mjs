@@ -32,7 +32,8 @@ test('what is wrong is said by what to write', () => {
     ['slider "x" words', 'a `slider` is about a number, and this is [text]'],
     ['segmented_control "x" on', 'say what there is to choose: `{ item "Paid" "paid" … }`'],
     ['badge "a" tone=grey', 'there is no tone `grey`: one is neutral, info, good, warning, critical, accent'],
-    ['badge "a" grey', '`grey` is nothing that `badge` takes: it takes tone, pill'],
+    ['badge "a" grey', '`grey` is nothing that `badge` takes: it takes neutral, info, good, warning, critical, accent, pill'],
+    ['button "x" { toast "a" waring }', '`waring` is nothing that `toast` takes; did you mean warning?'],
     ['Foo a=1', 'there is no view `Foo`'],
     ['Button "x"', 'there is no view `Button`: RaktUI\'s is `button`'],
     ['Row', 'Row needs `title`: text'],
@@ -188,7 +189,7 @@ state {
   staff: [Row] = []  months: [Row] = []  sums: [Row] = []  todos: [Row] = []
   asking: bool = false  opened: Row?  leaving: Row?
 }
-api shop at "/v1" { read find() -> [Row] from get "/a"  do order(id: int) from post "/a" }
+api shop at "/v1" { read find() -> [Row] from get "/a"  do order(id: int) -> int from post "/a" }
 load cakes = find()
 on save(id: int) { n = 2 }
 app "A" { page orders "Orders" {

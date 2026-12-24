@@ -126,7 +126,7 @@ fn Ui.taken(mut u: Ui, word: str, marks: Vec<Mark>, may: Vec<Room>, scope: Vec<b
                 let can = [r.clone() for r in may if (r.kind.starts_with(":") && variant(few_name(r.kind), m.name).is_some()) || (r.kind.starts_with("%") && variants(few_name(r.kind)).contains(m.name))]
                 // How heavy an icon is drawn is hardly ever what is meant.
                 let first = can.find({ r => r.name() != "icon_weight" }) ?? (if can.is_empty() { Room { path: "", kind: "" } } else { can[0].clone() })
-                if can.is_empty() { fail bs.code.wrong(m.at, "`${m.name}` is nothing that `$word` takes${u.near_mark(m.name, may)}") }
+                if can.is_empty() { fail bs.code.wrong(m.at, "`${m.name}` is nothing that `$word` takes${u.near_mark(m.name, may, true)}") }
                 let rest = [r.name() for r in can if r.path != first.path && r.name() != "icon_weight"]
                 if !rest.is_empty() { fail bs.code.wrong(m.at, "say which is `${m.name}`: `${first.name()}=${m.name}` or `${rest[0]}=${m.name}`") }
                 room = .Some(first.clone())
@@ -155,9 +155,14 @@ fn Ui.meant(u: Ui, m: Mark, may: Vec<Room>) -> Mark {
 fn takes(may: Vec<Room>, name: str) -> bool { may.any({ r => r.name() == name || r.kind.starts_with(":") && variant(few_name(r.kind), name).is_some() }) }
 
 /// What is likely meant, or all there is to give.
-fn Ui.near_mark(u: Ui, name: str, may: Vec<Room>) -> str {
+fn Ui.near_mark(u: Ui, name: str, may: Vec<Room>, alone: bool = false) -> str {
     let names: Vec<str> = []
-    for r in may { if !names.contains(r.name()) { names.push(r.name()) } }
+    // One of a few is said by itself, so it is told as those and not by what it is of.
+    for r in may {
+        let few: Vec<str> = if alone && r.kind.starts_with(":") && variants(few_name(r.kind)).len() < 9 { [snake(x) for x in variants(few_name(r.kind))] } else { [] }
+        if few.is_empty() { few.push(r.name()) }
+        for x in few { if !names.contains(x) { names.push(x.clone()) } }
+    }
     let near = bs.near(name, names)
     if !near.is_empty() || names.is_empty() { return if names.is_empty() { ": it takes nothing by name" } else { near } }
     ": it takes ${std.text.join(names, ", ")}"

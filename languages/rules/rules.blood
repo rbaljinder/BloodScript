@@ -117,12 +117,11 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
         if p.word(r) == "when" {
             let test_ = p.exp_slot(r, 0)
             // After `when !x` it is there, and one that asks whether it is says no wrong.
-            let before = scope.clone()
             if (try tested(mut p, test_, scope)) is .Err(x) {
                 if (try tested(mut p, test_, wide)) is .Err(_) { fail x }
-                before = wide.clone()
             }
-            inner = p.known(test_, before)
+            // What it asks again is still there for what it answers.
+            inner = p.known(test_, scope)
             from = 1
         } else {
             if all { fail bs.code.wrong(at, "`all` answers with an empty list when nothing holds, so it takes no `otherwise`") }

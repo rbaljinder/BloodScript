@@ -70,6 +70,8 @@ test('what the sheet says is an app that runs', async () => {
   try {
     await until(() => heard.includes('http:'));
     const db = new DatabaseSync(join(app, 'app.db'));
+    // The app may be writing: this waits for it.
+    db.exec('pragma busy_timeout = 5000');
     db.exec(`INSERT INTO "cake" ("name", "price", "kind", "left") VALUES ('Tart', 1250, 'sweet', 30), ('Quiche', 900, 'savoury', 4)`);
     assert.match((await ask('GET', '/?kind=savoury'))[1], /Cakes, only savoury.*Quiche<\/a> 9\.00 €/s);
     assert.match(

@@ -138,6 +138,8 @@ pub struct Code {
     sets: Vec<Few> = []
     /// Expressions already known to mean one thing and no other, whatever else goes by the name.
     meant: Vec<(u64, Local)> = []
+    /// The names said with a `$` in the query or change being read: there the bare name is the column alone.
+    marks: Vec<str> = []
     /// Of a list's `where`, the names that are not of each, though each has one by that name.
     around: Vec<(u64, str)> = []
     /// The types languages added that are known here. This file's own language has the first `mine` of them, and a source
@@ -871,6 +873,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                 p.check(e, scope)?
                 return
             }
+            if path.starts_with("$") { fail wrong(at, "a `$` marks what is passed in to a query or a change, and here it goes by its name alone: `${path[1..path.len()]}`") }
             if path == "none" {
                 p.place[e] = ".None"
                 p.ty[e] = p.intern(.Maybe(p.intern(.Nothing)))
@@ -1012,6 +1015,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                         return p.is(e, BOOL)
                     }
                     p.there(op, a, b)?
+                    if p.is_text(p.base(p.ty[a])) && p.is_text(p.base(p.ty[b])) { fail wrong(p.tree.exps[a].at.a, "of two texts none is more than the other. An hour is held to another as a number, `hour(at) >= 19`") }
                     for x in [a, b] { if p.base(p.ty[x]) != INT && p.base(p.ty[x]) != NUM { p.number(x)? } }
                     BOOL
                 }
@@ -1469,10 +1473,10 @@ pub fn Code.check_each(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Proble
         let away = p.place[rows].starts_with("#") || p.place[root].starts_with("#")
         let inner = [l.clone() for l in scope if !l.place.starts_with("#")]
         for f in p.records[r].fields {
-            if inner.any({ l => l.name == f.name }) && p.says(holds, f.name) {
+            if !p.marks.contains(f.name) && inner.any({ l => l.name == f.name }) && p.says(holds, f.name) {
                 // What is not of each keeps the bare name, and what is of each is told where it stands.
                 let own = Local { name: f.name.clone(), ty: f.ty, place: if away { "#${f.name}" } else { "one${rows}_.${blood_name(f.name)}" } }
-                p.held_to(holds, own, p.records[r].name.clone())?
+                p.held_to(holds, own, p.records[r].name.clone(), find(scope, "$$${f.name}").is_some())?
                 p.around.push((holds, f.name.clone()))
                 continue
             }
@@ -1576,7 +1580,7 @@ priv fn Code.of_each(mut p: Code, e: u64, list: str, of: u64, r: u64, away: bool
 
 /// `count(pots where state == state)`: what each has is held to what stands around it under the same name, whichever is
 /// which, and `maker.id == id` to an `id` from there. Said anywhere else it could be either.
-priv fn Code.held_to(mut p: Code, e: u64, own: Local, each: str) fails { bs.Problem } {
+priv fn Code.held_to(mut p: Code, e: u64, own: Local, each: str, marks: bool) fails { bs.Problem } {
     match p.tree.exps[e].ex {
         .Two { op, a, b } => {
             if op == .Eq || op == .Ne {
@@ -1586,9 +1590,10 @@ priv fn Code.held_to(mut p: Code, e: u64, own: Local, each: str) fails { bs.Prob
                 }
                 for (x, y) in [(a, b), (b, a)] { if own.name == "id" && p.path(x) == "id" && (p.path(y).ends_with(".id") || p.path(y).ends_with("_id")) && !p.path(y).starts_with("id.") { return } }
             }
-            for x in [a, b] { if p.says(x, own.name) { p.held_to(x, own, each)? } }
+            for x in [a, b] { if p.says(x, own.name) { p.held_to(x, own, each, marks)? } }
         }
-        .Not(of) => p.held_to(of, own, each)?,
+        .Not(of) => p.held_to(of, own, each, marks)?,
+        _ if marks => fail wrong(p.tree.exps[e].at.a, "`${own.name}` is of each $each here, and passed in as well: say `$$${own.name}` for what is passed in, and `${own.name}` is of each")
         _ => fail wrong(p.tree.exps[e].at.a, "`${own.name}` is of each $each here, and stands around it as well: they are held to each other as `${own.name} == ${own.name}`, and for anything else one of them needs another name"),
     }
 }

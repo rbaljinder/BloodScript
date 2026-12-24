@@ -1079,11 +1079,42 @@ fn fill(lists: Vec<(str, u64, str)>, of: str) -> str {
 /// what is held to it by the name alone only what is given.
 struct Row { table: u64, scope: Vec<bs.code.Local>, shared: Vec<str>, told: Vec<str> = [], apart: Vec<str> = [] }
 
-fn Model.row(p: Model, table: u64, given: Vec<bs.code.Local>) -> Row {
+/// What is here, each by its name with a `$` as well: what is known of either is known of both.
+fn marked(given: Vec<bs.code.Local>) -> Vec<bs.code.Local> {
+    let out = given.clone()
+    let done: Vec<str> = []
+    let i = given.len()
+    while i > 0 {
+        i -= 1
+        let l = given[i].clone()
+        let bare = if l.name.starts_with("$") { l.name[1..l.name.len()].clone() } else { l.name.clone() }
+        if done.contains(bare) || bs.code.big(bare) { continue }
+        done.push(bare.clone())
+        out.push(bs.code.Local { name: "$$${bare}", ty: l.ty, place: l.place.clone() })
+    }
+    out
+}
+
+/// Which names are said with a `$` between here and the next statement.
+fn Model.marks_from(p: Model, n: u64) -> Vec<str> {
+    let from = p.c.tree.nodes[n].word.a
+    let to = p.c.tree.src.len()
+    for x in p.c.tree.top { let a = p.c.tree.nodes[x].word.a; if a > from && a < to { to = a } }
+    let out: Vec<str> = []
+    for x in p.c.tree.exps {
+        if !(x.ex is .Name) || x.at.a < from || x.at.a >= to { continue }
+        let said = p.c.tree.text(x.at)
+        if said.starts_with("$") { out.push(said[1..said.len()].clone()) }
+    }
+    out
+}
+
+fn Model.row(p: Model, table: u64, given_: Vec<bs.code.Local>) -> Row {
+    let given = marked(given_)
     let out = Row { table, scope: given.clone(), shared: [] }
     for x in p.c.records[p.tables[table].row].fields {
         let place = "#${x.name}"
-        if given.find({ l => l.name == x.name }) is .Some(l) {
+        if !p.c.marks.contains(x.name) && given.find({ l => l.name == x.name }) is .Some(l) {
             out.shared.push(x.name.clone())
             if p.c.tys[p.c.base(x.ty)] is .Record(r) && !(p.c.tys[p.c.base(l.ty)] is .Record(_)) {
                 out.apart.push(x.name.clone())
@@ -1218,7 +1249,13 @@ fn Model.clear(mut p: Model, e: u64, row: Row) fails { bs.Problem } {
 
 fn Model.both(p: Model, e: u64, name: str, row: Row) -> bs.Problem {
     let table = p.tables[row.table].name.clone()
-    bs.code.wrong(p.c.tree.exps[e].at.a, "`$name` is a column of $table and what is passed in as well: the column is `$table.$name`, as in `$table.$name == $name`, or give what is passed in another name")
+    // One that is misspelt left the bare name meaning either.
+    for x in p.c.tree.exps {
+        let said = p.c.tree.text(x.at)
+        if !(x.ex is .Name) || !said.starts_with("$") || !p.c.marks.contains(said[1..said.len()]) || bs.code.find(row.scope, said).is_some() { continue }
+        return bs.code.wrong(x.at.a, "there is no `$said` here${bs.near(said, [l.name.clone() for l in row.scope if l.name.starts_with("$")])}")
+    }
+    bs.code.wrong(p.c.tree.exps[e].at.a, "`$name` is a column of $table and what is passed in as well: say `$$$name` for what is passed in, and `$name` is the column")
 }
 
 /// The columns that `back >= d` holds to something that is there: a row without one is none of those it holds for.
@@ -1388,6 +1425,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
         if word == "where" && p.c.slot(s, 1) is .Exp(given) {
             // What it is asked for is what is passed in, though a column goes by the name.
             let name = p.c.path(given)
+            if p.c.marks.contains(name) { fail bs.code.wrong(p.c.tree.exps[given].at.a, "`if` asks whether something was passed in: `if $$$name`") }
             if row.shared.contains(name) && row.scope.find({ l => l.name == name }) is .Some(l) { p.c.meant.push((given, l.clone())) }
             e = p.only(e, given)
         }
@@ -1565,12 +1603,16 @@ fn Model.sets(mut p: Model, t: u64, n: u64, slot: u64, row: Row) -> Vec<(u64, u6
         if out.any({ x => x.0 == c }) { fail bs.code.wrong(at, "`$name` is given twice") }
         let e: u64 = 0
         // `add Person { name  email }`: each is what goes by that name here.
-        if p.c.tree.slots[p.c.tree.nodes[s].first] is .Missing { p.c.tree.slots[p.c.tree.nodes[s].first] = .Exp(p.c.made(.Name, p.c.tree.nodes[s].word)) }
+        if p.c.tree.slots[p.c.tree.nodes[s].first] is .Missing {
+            let same = p.c.made(.Name, p.c.tree.nodes[s].word)
+            p.c.tree.slots[p.c.tree.nodes[s].first] = .Exp(same)
+            if bs.code.find(row.scope, "$$$name") is .Some(i) { if p.c.marks.contains(name) { p.c.meant.push((same, row.scope[i].clone())) } }
+        }
         e = p.c.exp_slot(s, 0)
         // Here a name alone is what is given: a column that becomes itself is none.
         if !row.shared.contains(p.c.path(e)) { p.clear(e, row)? }
         p.c.check(e, row.scope)?
-        if p.c.place[e] == "#$name" { fail bs.code.wrong(p.c.tree.exps[e].at.a, "`$name` becomes what it is already: nothing passed in here is called `$name`") }
+        if p.c.place[e] == "#$name" { fail bs.code.wrong(p.c.tree.exps[e].at.a, "`$name` becomes what it is already: ${if p.c.marks.contains(name) { "what is passed in is `$$$name`" } else { "nothing passed in here is called `$name`" }}") }
         if p.tables[t].cols[c].to is .Some(to) && p.c.tys[p.c.base(p.c.ty[e])] is .Record(_) {
             fail bs.code.wrong(p.c.tree.exps[e].at.a, "`$name` points at a ${p.tables[to].name} by its id, an int")
         }
@@ -1706,7 +1748,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
         let t = p.table_at(s)?
         let sql_ = p.tables[t].sql.clone()
         if word == "add" {
-            let sets = p.sets(t, n, 2, Row { table: t, scope: scope.clone(), shared: [] })?
+            let sets = p.sets(t, n, 2, Row { table: t, scope: marked(scope), shared: [] })?
             for i in 0..p.tables[t].cols.len() {
                 let c = p.tables[t].cols[i]
                 if c.start.is_none() && c.begins.is_empty() && !p.c.is_maybe(c.ty) && !sets.any({ x => x.0 == i }) { fail bs.code.wrong(at, "a new ${p.tables[t].name} needs `${c.name}`") }
@@ -1864,6 +1906,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let .Some(f) = p.c.func(p.c.tree.text(s)) else { continue }
         let head = "\n${p.c.mark(s.a)}pub fn ${bs.code.blood_name(p.c.funcs[f].name)}"
         let params = p.c.blood_params(p.c.funcs[f].params)
+        p.c.marks = p.marks_from(n)
         if word == "query" {
             let said = p.query(mut w, n, f)?
             body.push("$head($params) -> ${p.c.blood_ty(p.c.funcs[f].result)}${db(said, p.brings(p.words(n)))} {\n$said}\n")
@@ -1872,7 +1915,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         let .Nodes { first, count } = p.c.slot(n, 3) else { continue }
         let gives = p.c.slot(n, 2) is .Type(_)
         let acts = ""
-        let scope = p.c.scope_of(p.c.funcs[f].params.clone(), s.a)?
+        let scope = marked(p.c.scope_of(p.c.funcs[f].params.clone(), s.a)?)
         let result_ = p.c.funcs[f].result
         let row = p.first_add(first, count)
         let undoes = p.undoes(first, count)

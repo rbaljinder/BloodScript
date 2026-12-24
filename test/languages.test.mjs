@@ -114,6 +114,13 @@ const MODEL = [
   ['table L { back: day?  n: int }\nchange a(id: int) { update L { back = none } where L.id == id && back != none }\nquery b() -> [L] { where back == none }', ''],
   ['table L { back: day?  n: int }\nchange a(id: int, d: day) { update L { back = L.n > 1 ? none : d } where L.id == id }', ''],
   ['change a(id: int) { update Order { total = none } where Order.id == id }', /this is int, which is never missing/],
+  // Which is which is said with a `$`, and one that is misspelt is told as itself.
+  ['query a(total: int) -> [Order] { where total >= $total  sort total }', ''],
+  ['query a(total: int) -> [Order] { where total >= $totle }', /there is no `\$totle` here; did you mean \$total\?/],
+  ['query a(total: int) -> [Order] { where Order.total >= total  sort total }', /say `\$total` for what is passed in, and `total` is the column/],
+  ['query a(total: int?) -> [Order] { where total == $total if total }', /asks whether something was passed in: `if \$total`/],
+  ['query a($total: int) -> [Order] { from Order }', /a name has no `\$`/],
+  ['change a(id: int, total: int) { update Order { total = total } where id == $id && total < $total }', /what is passed in is `\$total`/],
   // What was worked out of each row is asked of those a group counts.
   ['type S { of: text  many: int }\nquery a() -> [S] { from Customer  let bought = count(orders)  group of = name  let many = count(where bought > 0) }', ''],
   // What is held to something is there from then on, and what is held to be another may still be missing.
@@ -186,7 +193,7 @@ const MODEL = [
   ['query a() -> [Order] { where (payer?.name ?? "") == "x" }', ''],
   [
     'query a(total: int) -> [Order] { where total < total }',
-    '3:40: `total` is a column of Order and what is passed in as well: the column is `Order.total`, as in `Order.total == total`, or give what is passed in another name',
+    '3:40: `total` is a column of Order and what is passed in as well: say `$total` for what is passed in, and `total` is the column',
   ],
   ['query a() -> int { count }', '3:7: `a` does not say what it asks: add `from` and a table'],
   [

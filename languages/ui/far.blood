@@ -77,6 +77,8 @@ fn Ui.asked(mut u: Ui, n: u64) fails { bs.Problem } {
     let params = u.params(says, one)?
     let gives = u.c.slot(says, one + 1) is .Type(_)
     let result = if u.c.slot(says, one + 1) is .Type(t) { u.c.type_of(t)? } else { bs.code.BOOL }
+    // A route with nothing to answer says 404, which of a `send` is one that failed: where it is done there is an answer.
+    if !reads && says != n { result = u.c.base(result) }
     if !u.c.stays_in(result).is_empty() { fail bs.code.wrong(s.a, "a secret does not come from outside") }
     let .Name(b) = u.c.slot(n, 3) else { return }
     let by = u.c.tree.text(b)

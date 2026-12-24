@@ -29,9 +29,9 @@ table Order {
 
 type Card { id: int  country: text  total: int  paid: bool  carrier: text?  customer: Buyer  lines: [Item] }
 
-query order(id: int) -> Card? { from Order  where Order.id == id }
+query order(id: int) -> Card? { from Order  where id == $id }
 
-change pay(id: int) -> bool { update Order { paid = true } where Order.id == id && !paid }
+change pay(id: int) -> bool { update Order { paid = true } where id == $id && !paid }
 ```
 
 **`carrier.rules.bs`**: a decision, read from top to bottom.
@@ -198,7 +198,7 @@ discount_why(…)` they use `off.answer` and `off.because`.
 
   ```
   change put(id: int, what: int, count: int, cost: int) -> bool {
-    update Product { left = left - count } where Product.id == what && left >= count else stop
+    update Product { left = left - $count } where Product.id == $what && left >= $count else stop
     add Line { order = id  product = what  count  cost }
   }
   ```
@@ -230,20 +230,20 @@ discount_why(…)` they use `off.answer` and `off.because`.
 
   ```
   table Job { fault: text  state: "new" | "agreed" | "done" = "new" }
-  query board(only: Job.state?) -> [Job] { from Job  where only ? state == only : state != "done" }
-  change finish(id: int) -> bool { update Job { state = "done" } where Job.id == id && state == "agreed" }
+  query board(only: Job.state?) -> [Job] { from Job  where $only ? state == $only : state != "done" }
+  change finish(id: int) -> bool { update Job { state = "done" } where id == $id && state == "agreed" }
   ```
 
   A few that more than one place holds have a name, in any language here, and whoever imports the file has it too:
   `type Role = "owner" | "nurse" | "vet"`, then `role: Role = "vet"` and `query staff(role: Role?) -> …`.
 - A column may be a [`day` or a `time`](#days-and-times), and start from what the clock says: `added: day = today()`.
-- What is passed in may be called what a column is. `where state == state` holds the column to what is passed in, `!=` the same, as nothing else
-  would say anything; so does `where vet.id == vet`, and in `{ email = email }`, or `{ email }`, the column becomes what is passed in. Anywhere
-  else a bare `left` could be either it is refused: the column is `Game.left`, and a bare `left` beside that is what is passed in.
+- In a query, and in what a change does to a row, **a name is a column, and `$name` is what was passed in**: `where state == $state if $state`,
+  `{ left = left - $by }`. Where no column goes by the name the `$` may be left out, and so it may where nothing else would say anything, as in
+  `where state == state`. Anywhere else a name that could be either is refused. The column may be said with its table too, `Game.left`.
   `sort Order.total` and the like may always be written out.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
-  then has nothing in any column: `where pen.id == which` leaves it out.
+  then has nothing in any column: `where pen.id == $which` leaves it out.
 - One value of all the rows is the query's last word: `query owed() -> int { from Order  where !paid  sum total }`, or `count`, or `max total` and
   `min placed`, which are `-> int?` and `-> time?`, as there may be no row.
 - `len(lines)` and `sum(lines.cost)` are of the rows that point here:
@@ -259,7 +259,7 @@ discount_why(…)` they use `off.answer` and `off.because`.
   query takings(year: int) -> [Month] {
     from Job
     where paid
-    where year(paid) == year
+    where year(paid) == $year
     group month = format(paid, "YYYY-MM")
     let jobs = count()
     let total = sum(cost)
@@ -950,8 +950,8 @@ is the day it is in UTC, whatever zone the machine is in. This is from the libra
 // library.model.bs
 table Loan { book: Book  who: text  out: time = now()  due: day = today() + 21d  back: time? }
 
-change renew(loan: int, most: day) -> bool { update Loan { due = due + 7d } where id == loan && !back && due + 7d <= most }
-query late(at: day) -> [Loan] { from Loan  where !back && due < at  sort due }
+change renew(loan: int, most: day) -> bool { update Loan { due = due + 7d } where id == $loan && !back && due + 7d <= $most }
+query late(at: day) -> [Loan] { from Loan  where !back && due < $at  sort due }
 
 // fines.rules.bs
 rules fine(due: day, today: day) -> int {

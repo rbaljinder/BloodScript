@@ -189,8 +189,9 @@ pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } {
             fail Problem { at: i, say: "a comment starts with `//` and ends with its line" }
         } else if c == '/' && next == '/' {
             while i < to && src.byte(i) != '\n' { i += 1 }
-        } else if letter(c) {
+        } else if letter(c) || c == '$' && letter(next) {
             let a = i
+            if c == '$' { i += 1 }
             while i < to && (letter(src.byte(i)) || digit(src.byte(i))) { i += 1 }
             out.push(Tok { kind: .Word, at: Span { a, b: i } })
         } else if digit(c) {
@@ -668,6 +669,7 @@ priv fn Parser.want(mut p: Parser, lang: Language, mark: str) fails { Problem } 
 priv fn Parser.name(mut p: Parser) -> Span fails { Problem } {
     let t = p.peek()
     if t.kind != .Word { fail Problem { at: t.at.a, say: "expected a name here, and ${p.found()}" } }
+    if p.tree.text(t.at).starts_with("$") { fail Problem { at: t.at.a, say: "a name has no `$`: that marks what is passed in, where a column goes by the same name" } }
     p.pos += 1
     t.at
 }
@@ -1014,6 +1016,7 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
             let mine: Vec<Param> = []
             while !p.is(")") {
                 let name = p.name()?
+                if p.is(")") || p.is(",") { fail Problem { at: p.peek().at.a, say: "say what `${p.tree.text(p.toks[p.pos - 1].at)}` is, as `${p.tree.text(p.toks[p.pos - 1].at)}: int`" } }
                 p.want(lang, ":")?
                 let of = p.type_ex(lang)?
                 mine.push(Param { name, of, start: if p.take("=") { .Some(p.expr(lang)?) } else { .None } })

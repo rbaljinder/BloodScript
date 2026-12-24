@@ -51,6 +51,7 @@ component List(cars: [Car]) {
     ),
     ['2: expected a value here, and there is `}`', '9: expected `:` here, and there is `text`'],
   );
+  assert.deepEqual(said(dir, 'bare.page.bs', 'component A(a, b: text) { p { = b } }\n'), ['1: say what `a` is, as `a: int`']);
 
   assert.deepEqual(
     said(

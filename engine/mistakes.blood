@@ -255,6 +255,7 @@ priv fn Hunt.free(h: Hunt, p: Problem, own: Vec<str>) -> bool {
     let line = line_span(h.src, p.at)
     for g in h.gone {
         if g.at.a <= line.b && g.at.a >= line.a || g.at.b <= line.b && g.at.b >= line.a { return false }
+        if p.say.contains(" is a column of ") { continue }
         // An address that nothing has may be of what is gone.
         if quoted_in(p.say) is .Some(x) && g.text.contains(x) { return false }
         for x in g.gave { if place.any({ y => akin(x, y) }) || marked.any({ y => akin(x, y) }) || own.any({ y => akin(x, y) }) { return false } }
@@ -269,6 +270,8 @@ priv fn Hunt.free(h: Hunt, p: Problem, own: Vec<str>) -> bool {
 /// Whether two mistakes may be one: `book` is a column, and `book_id` the number in it. A name that both speak of may be missing or misspelt where it is made, and two
 /// names that are not there, and like none that is, may both be of a file that is not imported.
 priv fn follows(lang: Language, src: str, p: Problem, q: Problem) -> bool {
+    // Which of two that go by one name is meant is asked of each place by itself.
+    if p.say.contains(" is a column of ") && q.say.contains(" is a column of ") { return false }
     // What was given the name of something else is missing under its own.
     if renames(p.say) && lacks(q.say) || renames(q.say) && lacks(p.say) { return true }
     if shape_of(p.say) == shape_of(q.say) && (meant_by(p.say).is_empty() || meant_by(q.say).is_empty()) { return true }
@@ -323,7 +326,7 @@ priv fn one_off(a: str, b: str) -> bool {
     x <= 1 && y <= 1 || x == 2 && y == 2 && a.byte(i) == b.byte(i + 1) && a.byte(i + 1) == b.byte(i)
 }
 
-priv fn renames(say: str) -> bool { say.contains(" already ") || say.contains(" starts with ") || say.contains(" is a column of ") }
+priv fn renames(say: str) -> bool { say.contains(" already ") || say.contains(" starts with ") }
 priv fn lacks(say: str) -> bool { (say.contains(" no ") || say.contains(" nothing of that name")) && !slip(say) }
 priv fn of_types(say: str) -> bool { ["this is ", " wants ", " has no fields", " points at ", " of its own"].any({ x => say.contains(x) }) }
 

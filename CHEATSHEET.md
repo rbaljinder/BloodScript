@@ -13,6 +13,7 @@ table Order  { by: Person  on: day  made: time = now()  state: State = "new"  no
 table Line   { order: Order  cake: Cake  count: int  unique order, cake }
 
 // A query answers with a type of your own, and reads what that has: columns, rows it points at, lists of rows, or a `let`.
+// In a query, and in what a change does to a row, a name is a column, and `$name` what was passed in.
 type Card  { id: int  on: day  state: State  code: text  by: Buyer  lines: [Part]  cakes: int }
 type Buyer { name: text  email: text }
 type Part  { count: int  cake: Kind }
@@ -20,25 +21,25 @@ type Kind  { name: text  kind: Cake.kind }
 type Month { month: day  orders: int  paid: int }
 type Want  { cake: int  count: int }
 
-query cakes(kind: Cake.kind?) -> [Cake] { from Cake  where Cake.kind == kind if kind  sort name }
-query cake(id: int) -> Cake? { from Cake  where Cake.id == id }
-query person(id: int) -> Person? { from Person  where Person.id == id }
-query by_email(email: text) -> Person? { from Person  where Person.email == email }
+query cakes(kind: Cake.kind?) -> [Cake] { from Cake  where kind == $kind if $kind  sort name }
+query cake(id: int) -> Cake? { from Cake  where id == $id }
+query person(id: int) -> Person? { from Person  where id == $id }
+query by_email(email: text) -> Person? { from Person  where email == $email }
 query orders(who: int, page: int = 1) -> [Card] {
   from Order
-  where by.id == who && state != "fetched"
+  where by.id == $who && state != "fetched"
   let cakes = sum(lines.count where cake.kind == "sweet")
   where cakes > 0
   sort on down
-  skip (page - 1) * 20
+  skip ($page - 1) * 20
   limit 20
 }
-query on_day(on: day) -> [Card] { from Order  where Order.on == on  let cakes = sum(lines.count)  sort made }
-query order(code: text) -> Card? { from Order  where Order.code == code  let cakes = sum(lines.count) }
-query how_many(who: int) -> int { from Order  where by.id == who  count }
+query on_day(on: day) -> [Card] { from Order  where on == $on  let cakes = sum(lines.count)  sort made }
+query order(code: text) -> Card? { from Order  where code == $code  let cakes = sum(lines.count) }
+query how_many(who: int) -> int { from Order  where by.id == $who  count }
 query months(year: int) -> [Month] {
   from Order
-  where year(on) == year
+  where year(on) == $year
   group month = month_start(on)
   let orders = count()
   let paid = count(where state != "new")
@@ -46,7 +47,7 @@ query months(year: int) -> [Month] {
 }
 
 change join(email: text, name: text, secret: secret) -> int { add Person { email  name  secret } }
-change pay(id: int) -> bool { update Order { state = "paid" } where Order.id == id && state == "new" }
+change pay(id: int) -> bool { update Order { state = "paid" } where id == $id && state == "new" }
 // All of it or nothing: `else stop` undoes what came before, so the answer may be missing.
 change order_cakes(who: int, on: day, wants: [Want]) -> int? {
   each w in wants { update Cake { left = left - w.count } where id == w.cake && left >= w.count else stop }
@@ -99,7 +100,7 @@ import "shop.page.bs"
 
 page "/" "Cakes" (kind: Cake.kind?) for anyone -> Shop cakes=cakes(kind) kind=kind
 page "/mine" "My orders" for me -> Mine me=me orders=orders(me.id)
-page "/orders/{code}" "Order {it.id}" (code: text) for anyone given it = order(code) -> One order=it
+page "/orders/{code}" "Order {it.id}" (code: text) for anyone given it = order(code) given it.state != "fetched" -> One order=it
 page "/today" "Today" for me.staff -> Day orders=on_day(today()) months=months(year(today()))
 
 form "/join" "Join us" (email: text, name: text, password: text) for anyone -> Join {
@@ -273,7 +274,7 @@ app "Counter" {
         text c.name
         space
         button "One for today" disabled=sending {
-          send order(today(), [Want { cake = c.id  count = 1 }]) { toast "Ordered" good } failed why { toast "Not ordered" error said=why }
+          send order(today(), [Want { cake = c.id  count = 1 }]) { toast "Ordered" good }
         }
       }
     } else { text "No such cake" }
@@ -320,8 +321,8 @@ is there, or `true`. Enter in a `form` does what its `primary` button does, or t
 | lists | `facts { item "Due" "Friday" }` `item_list { item "Heron" note="City" meta="£5" { … } }`, whose block is what a press on it does, as an `item`'s is anywhere: nothing is drawn in it `activity_feed "Lately" { item "Amina" "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
 | charts | `bar_chart "Sold" each m in months at m.name height=160 { series "Cakes" = m.sold  series "Aim" = m.aim }`, `line_chart` `area_chart` `stacked_bar_chart` alike, and `donut_chart "By kind" { each s in sums { item s.name s.sold } }` |
 | does something | `button "Save" primary icon=check { … }`, or `secondary` `outline` `ghost` `danger`; `icon_button "Edit" pencil_simple ghost { … }` `dropdown_menu "More" { item "Remove" danger { … } }` |
-| over the rest | `dialog "New" asking { … } foot { … }` `drawer "Order" opened { … }` `confirm "Really?" leaving { … }`, whose block is what is done after a yes, and `toast "Saved" good`, or `info` `warning` `error` |
-| what is done | `n = n + 1` `it.done = true` `add todos { said = draft }` `update todos { done = true } where late` `delete todos where done` `do save(it.id)` `go orders` `load cakes` `send order(…) { … }` `after 3s { … }` `toast "Saved" good` `if x { … } else { … }` `let y = …` `if !when { stop }` |
+| over the rest | `dialog "New" asking { … } foot { … }` `drawer "Order" opened { … }` `confirm "Really?" leaving { … }`, whose block is what is done after a yes, when it closes by itself, and `toast "Saved" good`, or `info` `warning` `error` |
+| what is done | `n = n + 1` `it.done = true` `add todos { said = draft }` `update todos { done = true } where late` `delete todos where done` `do save(it.id)` `go orders` `load cakes` `send order(…) as id { … } failed why { … }`, by a name of your own for what it answered; without that last part a toast says why it was refused, `after 3s { … }` `toast "Saved" good` `if x { … } else { … }` `let y = …` `if !when { stop }` |
 | tones | `neutral` `info` `good` `warning` `critical` `accent`. One that is worked out is of a type: `type Tone = "good" | "critical"`, `fn tone(left: int) -> Tone = left > 3 ? "good" : "critical"` |
 | palettes | `crimson` `safety` `amber` `moss` `fern` `emerald` `teal` `sky` `cobalt` `violet` `plum` `rose` `slate` `ink` `blood`, or a color, `palette="#2d4fd6"` |
 | icons | `plus` `minus` `x` `check` `trash` `pencil_simple` `magnifying_glass` `gear` `user` `users` `house` `calendar` `clock` `package` `truck` `shopping_cart` `credit_card` `chart_bar` `list` `folder` `file` `envelope` `phone` `bell` `star` `heart` `warning` `info` `lock` `key` `ticket` `wrench` `bicycle` `car` `leaf` `coffee` `fork_knife` `book_open`, and some 150 more of Phosphor's |
@@ -329,7 +330,7 @@ is there, or `true`. Enter in a `form` does what its `primary` button does, or t
 **Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`.
 
 **Values.** `text int number bool day time`, `[T]` a list, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. What is missing is `none`: `update Bike { rider = none }`,
-`where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, and it is there after `if x`, `given x` or `check a: x else …`.
+`where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, and it is there after `if x`, `given x`, `check a: x else …` or, in rules, the line `when !x then …`.
 
 | | |
 |---|---|
@@ -346,7 +347,7 @@ is there, or `true`. Enter in a `form` does what its `primary` button does, or t
 
 | | |
 |---|---|
-| A column and what is passed in have one name | held to each other by `==` or `!=` the bare names do, `where state == state if state`, `where cake.id == cake`. Anywhere else the column is `Order.left`, in an `update` as well: `{ left = Order.left - left }` |
+| a column, and what is passed in | `where kind == $kind if $kind`, `{ left = left - $by }`: the `$` marks what is passed in. `add Order { on  note }` takes what goes by those names here, as `on = $on` |
 | the order of a query | `from`, `let` and `where`, `group`, `sort`, then `limit` and `skip`, or `count`, `sum x`, `max x`, `min x`. A `let` is there by its name for the lines after it |
 | one of a few states | `where has(["new", "paid"], state)` |
 | no two at the same time | ask first, in the same change: `if clash(room, from, to) > 0 { stop }` |
@@ -363,6 +364,9 @@ is there, or `true`. Enter in a `form` does what its `primary` button does, or t
 | a flow that fails | is tried again from its start, with all it changed undone. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own, as a mail, is done again |
 | `use mail(…) from "post.mail"` | `mail` in `post.blood`, written in Blood beside these files; `fails` when it may. `bs check` says how it begins while it is not there |
 | `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in. A screen has `today()` anywhere, and no `now()` |
+| only for whose it is | one `given` after another, up to three on a line: `page "/pets/{id}" "{it.name}" (id: int) for me given it = pet(id) given it.owner.id == me.id -> Pet it=it` |
+| a `check` that fails | in a `form` the page comes back with it said beside the field; in a `post` of its own, or an `api`, whoever asked is told, with a 422 |
+| several `.ui.bs` files | one has the `app`, and imports the others: their `state`, `load`s and views are there as its own |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |
 | `by`, `where`, `sort` | a row is reached by its column: `by.name`, `lines.cake.name`; there is no `join` |

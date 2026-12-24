@@ -27,11 +27,11 @@ pub const ROUTE_WORDS: str = """
 
     // A page at an address, who may see it, and what it needs `given`: when that is not there, neither is the page. Steps
     // before the arrow may `go` elsewhere instead, and one that always does has no arrow.
-    top page = at:expr title:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] [before:{step}] ["->" show:name props:attrs]
+    top page = at:expr title:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] [before:{step}] ["->" show:name props:attrs]
 
     // A page that asks, and what is done with what was typed. Until all of it is right the page comes back as it was typed.
     // What is in the address, `form "/events/{id}"`, is there for the page as well: `given event = event(id)`.
-    top form = at:expr title:expr asks:params [for who:expr] [given [it:name "="] value:expr] "->" show:name props:attrs body:{step}
+    top form = at:expr title:expr asks:params [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] "->" show:name props:attrs body:{step}
 
     // What a button does.
     top post = at:expr [asks:params] [for who:expr] body:{step}
@@ -41,7 +41,7 @@ pub const ROUTE_WORDS: str = """
 
     // `get`, `post`, `put`, `patch` or `delete`: what it takes, who may when that is not everybody the API is for, and
     // what is answered. What it needs may be `given`, as for a page. Nothing found is 404, and a change with nothing to say is 204. What is wrong is told as JSON.
-    call _ = at:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] ["->" gives:expr] [status code:expr] [body:{step}]
+    call _ = at:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] ["->" gives:expr] [status code:expr] [body:{step}]
 
     // All of a resource: a list, one by its id, and what is done with one. What is given here is not asked for, so
     // `who=me.id` keeps each to their own. A call written out for the same address stands in place of this.
@@ -159,7 +159,7 @@ pub const ROUTE_WORDS: str = """
       route page$${at} {
         from get $$at $$if asks { ($$asks) }
         $$if who { for $$who }
-        $$if value { given $$if it { $$it = } $$value }
+        $$if value { given $$if it { $$it = } $$value } $$if value2 { given $$if it2 { $$it2 = } $$value2 } $$if value3 { given $$if it3 { $$it3 = } $$value3 }
         $$if before { $$before }
         $$if show { answer $$show $$if props { $$props } titled $$title }
       }
@@ -169,15 +169,15 @@ pub const ROUTE_WORDS: str = """
       route form$${at} {
         from get $$at ($$asks) shown
         $$if who { for $$who }
-        $$if value { given $$if it { $$it = } $$value }
+        $$if value { given $$if it { $$it = } $$value } $$if value2 { given $$if it2 { $$it2 = } $$value2 } $$if value3 { given $$if it3 { $$it3 = } $$value3 }
         answer $$show $$props titled $$title
       }
       route sent$${at} {
         from post $$at ($$asks)
         $$if who { for $$who }
-        $$if value { given $$if it { $$it = } $$value }
+        $$if value { given $$if it { $$it = } $$value } $$if value2 { given $$if it2 { $$it2 = } $$value2 } $$if value3 { given $$if it3 { $$it3 = } $$value3 }
         wrong {
-          $$if value { given $$if it { $$it = } $$value }
+          $$if value { given $$if it { $$it = } $$value } $$if value2 { given $$if it2 { $$it2 = } $$value2 } $$if value3 { given $$if it3 { $$it3 = } $$value3 }
           answer $$show $$props typed=typed wrong=wrong titled $$title
         }
         $$body
@@ -193,7 +193,7 @@ pub const ROUTE_WORDS: str = """
         route $${word}$${api.at}$${at} {
           from $$word "$${api.at}$$at" $$if asks { ($$asks) }
           $$if who { for $$who } $$else { $$if api.who { for $$api.who } }
-          $$if value { given $$if it { $$it = } $$value }
+          $$if value { given $$if it { $$it = } $$value } $$if value2 { given $$if it2 { $$it2 = } $$value2 } $$if value3 { given $$if it3 { $$it3 = } $$value3 }
           $$if body { $$body }
           $$if gives { reply $$gives $$if code { status $$code } }
         }

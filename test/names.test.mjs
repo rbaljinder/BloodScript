@@ -127,3 +127,62 @@ test('a column may have a name that is a word in another language, and is given 
     assert.equal(status, 0, `${n}\n${all}`);
   }
 });
+
+test('a name in a query is a column, and with a `$` what was passed in', () => {
+  const dir = work('passed');
+  for (const f of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'starter', f), join(dir, f));
+  put(dir, {
+    'bills.model.bs': `type Kind = "saw" | "lathe"
+table Bill { year: int  who: Person  paid: day?  cents: int  kind: Kind = "saw" }
+table Person { name: text  left: int = 10  came: bool = false  bills: [Bill] }
+type Owing { id: int  year: int  mine: int }
+type Year { year: int  n: int  cents: int }
+query late(year: int, kind: Kind?) -> [Owing] {
+  from Bill
+  let mine = count(who.bills where year == $year)
+  where year <= $year && paid == none
+  where kind == $kind if $kind
+  sort year down
+}
+query before(year: int) -> int { from Bill  where year < $year  sum cents }
+query years(year: int, cents: int) -> [Year] { from Bill  where year > $year  group year  let n = count(where cents > $cents)  let cents = sum(cents)  sort year }
+query person(name: text) -> Person? { from Person  where name == $name }
+change join(name: text) -> int { add Person { name = "{$name}!" } }
+change bill(who: int, year: int, cents: int, kind: Kind) -> int { add Bill { year  who = $who  cents = $cents + 0  kind } }
+change came(id: int, left: int?) -> bool { if $left { update Person { left = left - $left  came = $left > 2 } where id == $id && left >= $left else stop } }
+`,
+    'main.blood': `namespace app
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            provide { sql.sqlite.Open("bills.db", sql.sqlite.OpenOptions { trusted: true }) } { shown()? }
+            0
+        } catch { _ => 1 }
+    }
+}
+
+fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
+    bills.model.prepare()?
+    let ann = bills.model.join("Ann")?
+    for (year, cents, kind) in [(2020i64, 5i64, "saw"), (2024, 7, "lathe"), (2024, 1, "saw"), (2026, 9, "saw")] { let _ = bills.model.bill(ann, year, cents, kind)? }
+    std.sys.Stdio.eprintln(std.json.encode(bills.model.late(2024, .None)?))
+    std.sys.Stdio.eprintln(std.json.encode(bills.model.late(2024, .Some("lathe"))?))
+    std.sys.Stdio.eprintln("\${bills.model.before(2024)?}")
+    std.sys.Stdio.eprintln(std.json.encode(bills.model.years(2020, 6)?))
+    std.sys.Stdio.eprintln("\${bills.model.came(ann, .Some(3))?} \${bills.model.came(ann, .Some(8))?}")
+    if bills.model.person("Ann!")? is .Some(p) { std.sys.Stdio.eprintln("\${p.left} \${p.came}") }
+}
+`,
+  });
+  const ran = said(dir, 'run');
+  assert.equal(ran.status, 0, ran.all);
+  for (const x of [
+    '[{"id":2,"year":2024,"mine":2},{"id":3,"year":2024,"mine":2},{"id":1,"year":2020,"mine":2}]',
+    '[{"id":2,"year":2024,"mine":2}]',
+    '\n5\n',
+    '[{"year":2024,"n":1,"cents":8},{"year":2026,"n":1,"cents":9}]',
+    '\ntrue false\n7 true',
+  ])
+    assert.ok(ran.all.includes(x), `${x}\n${ran.all}`);
+});

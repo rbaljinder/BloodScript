@@ -13,7 +13,9 @@ const dir = work('hints');
 const said = (kind, source) => {
   const file = `one.${kind}.bs`;
   writeFileSync(join(dir, file), source);
-  const { stderr } = spawnSync(bs, ['check', file], { cwd: dir, encoding: 'utf8' });
+  const { status, stderr } = spawnSync(bs, ['check', file], { cwd: dir, encoding: 'utf8' });
+  // What is only not written yet is no mistake.
+  if (status === 0) return [];
   return stderr
     .split('\n')
     .filter((l) => l.startsWith(file))
@@ -341,7 +343,7 @@ const CASES = [
   ['rules', 'type A = "a" | "b"\ntype A = "a" | "c"', '2:6', 'there is already a type `A`, on line 1'],
   ['model', 'type Role = "a" | "b"\ntable P { role: Role = "c" }', '2:25', '"c" is none of "a" | "b"; did you mean a?'],
   ['model', 'type Role = "a" | "b"\ntable P { role: Rol }', '2:17', 'there is no type `Rol`; did you mean Role?'],
-  ['model', asked('where cost < cost').replace('price: int', 'cost: int'), '2:38', '`cost` is a column of Book and what is passed in as well: the column is `Book.cost`, as in `Book.cost == cost`, or give what is passed in another name'],
+  ['model', asked('where cost < cost').replace('price: int', 'cost: int'), '2:38', '`cost` is a column of Book and what is passed in as well: say `$cost` for what is passed in, and `cost` is the column'],
   ['model', 'table P { c: int }\nquery q(c: text) -> [P] { from P  where c == c }', '2:46', 'this is text, and what it is set against is int'],
   ['rules', 'fn f(a: [text]) -> int = max(a) ?? 1', '1:30', '`max` is of two values, `max(a, b)`, or of a list of numbers, days or times, `max(jobs.cost)`, and this is [text]'],
   ['rules', 'fn f(a: [int]) -> int = max(a)', '1:25', 'expected int here, and this is int?: say what stands in with `??`'],
