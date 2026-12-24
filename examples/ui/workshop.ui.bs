@@ -1,0 +1,217 @@
+// A bike workshop in one window: what is going on, the jobs as a table and as a board, booking one in, and the stock.
+type Stage = "waiting" | "in_repair" | "ready" | "collected"
+type Urgency = "low" | "normal" | "high"
+type Look = "lumen" | "workshop" | "mono" | "parlor" | "storefront"
+
+type Job {
+  id: int  ref: text  bike: text  owner: text  stage: Stage  urgency: Urgency
+  quoted: number  spent: number  due: day  note: text
+}
+type Month { name: text  repairs: number  sales: number  last_year: number }
+type Part { id: int  name: text  maker: text  price: number  left: int  low: int }
+
+state {
+  jobs: [Job] = [
+    Job { id = 1  ref = "J-118"  bike = "Heron 3"        owner = "Amina Yusuf"   stage = "in_repair"  urgency = "high"    quoted = 180   spent = 120  due = day("2026-12-24")  note = "Rear wheel is out of true. Two spokes gone." },
+    Job { id = 2  ref = "J-119"  bike = "Swift GT"       owner = "Devon Park"    stage = "waiting"    urgency = "normal"  quoted = 95    spent = 0    due = day("2026-12-28")  note = "Full service before a race." },
+    Job { id = 3  ref = "J-120"  bike = "Otter 20"       owner = "Priya Shah"    stage = "ready"      urgency = "low"     quoted = 40    spent = 35   due = day("2026-12-23")  note = "Child seat fitted." },
+    Job { id = 4  ref = "J-121"  bike = "Cargo Mule"     owner = "Tomas Lind"    stage = "in_repair"  urgency = "high"    quoted = 420   spent = 510  due = day("2026-12-22")  note = "New motor bearing. Over the quote: ring them." },
+    Job { id = 5  ref = "J-122"  bike = "Heron 3"        owner = "Ines Okoro"    stage = "waiting"    urgency = "normal"  quoted = 60    spent = 0    due = day("2026-12-30")  note = "Brakes squeal in the wet." },
+    Job { id = 6  ref = "J-123"  bike = "Tern Folder"    owner = "Karl Weiss"    stage = "ready"      urgency = "normal"  quoted = 75    spent = 70   due = day("2026-12-24")  note = "Hinge greased, new grips." },
+    Job { id = 7  ref = "J-124"  bike = "Gravel King"    owner = "Mia Larsen"    stage = "waiting"    urgency = "high"    quoted = 240   spent = 0    due = day("2026-12-27")  note = "Bent hanger, gears skip." },
+    Job { id = 8  ref = "J-117"  bike = "City Sparrow"   owner = "Noah Brandt"   stage = "collected"  urgency = "low"     quoted = 55    spent = 50   due = day("2026-12-18")  note = "Lights and a bell." },
+  ]
+  months: [Month] = [
+    Month { name = "Jul"  repairs = 5200  sales = 8100  last_year = 11800 },
+    Month { name = "Aug"  repairs = 5900  sales = 7400  last_year = 12100 },
+    Month { name = "Sep"  repairs = 6100  sales = 6900  last_year = 11200 },
+    Month { name = "Oct"  repairs = 4800  sales = 5200  last_year = 9800 },
+    Month { name = "Nov"  repairs = 4300  sales = 6100  last_year = 9100 },
+    Month { name = "Dec"  repairs = 3900  sales = 9400  last_year = 10400 },
+  ]
+  parts: [Part] = [
+    Part { id = 1  name = "Chain, 11 speed"   maker = "Kordel"     price = 32  left = 14  low = 5 },
+    Part { id = 2  name = "Brake pads"        maker = "Halt"       price = 14  left = 3   low = 8 },
+    Part { id = 3  name = "Tyre 700x28"       maker = "Roundel"    price = 38  left = 22  low = 6 },
+    Part { id = 4  name = "Bottom bracket"    maker = "Kordel"     price = 27  left = 0   low = 3 },
+    Part { id = 5  name = "Bar tape"          maker = "Grip & Co"  price = 18  left = 9   low = 4 },
+    Part { id = 6  name = "Inner tube 700"    maker = "Roundel"    price = 7   left = 41  low = 15 },
+  ]
+
+  looking: text = ""
+  only: Stage?
+  opened: Job?
+  leaving: Job?
+
+  bike: text = ""
+  owner: text = ""
+  urgency: Urgency = "normal"
+  quote: number = 60
+  due: day? 
+  note: text = ""
+  told: bool = true
+
+  look: Look = "lumen"
+  night: bool = false
+}
+
+theme look=look palette="teal" dark=night
+
+fn pounds(n: number) -> text = "£{n}"
+fn tone_of(j: Job) -> text = j.stage
+fn late(j: Job) -> bool = j.spent > j.quoted
+
+on book(whose: text) {
+  add jobs { ref = "J-{124 + count(jobs) - 7}"  bike  owner = whose  stage = "waiting"  urgency  quoted = quote  spent = 0  due = (due ?? day("2026-12-31"))  note }
+  bike = ""  owner = ""  note = ""  due = none
+  toast "Booked in" good said="{whose} is on the board."
+  go board
+}
+
+app "Spoke & Co" about="Bike workshop, Harbour Street" user="Rosa Medina" user_line="Workshop manager" width=1360 height=880 {
+  page today "Today" icon=chart_bar about="What the workshop is doing, and what it is owed." {
+    grid columns=4 {
+      stat_card "In the workshop" count(jobs where stage == "in_repair") icon=wrench hint="on the stands now"
+      stat_card "Ready to collect" count(jobs where stage == "ready") icon=check_circle tone=good hint="waiting for their owners"
+      stat_card "Quoted" pounds(sum(jobs.quoted)) delta="12%" trend=up against="last month"
+      stat_card "Over the quote" count(jobs where spent > quoted) tone=critical icon=warning hint="ring before going on"
+    }
+    row align=start gap=lg {
+      card "Takings" said="Repairs and sales, against last year" {
+        area_chart "Takings by month" each m in months at m.name height=260 format=pounds {
+          series "Repairs" = m.repairs
+          series "Sales" = m.sales
+          series "Last year" = m.last_year
+        }
+      }
+      card "By stage" width=360 {
+        donut_chart "Jobs by stage" value="{count(jobs where stage != "collected")}" label="here now" {
+          item "Waiting" count(jobs where stage == "waiting") tone=neutral
+          item "In repair" count(jobs where stage == "in_repair") tone=info
+          item "Ready" count(jobs where stage == "ready") tone=good
+        }
+      }
+    }
+  } actions {
+    button "Book a bike in" primary leading=plus { go booking }
+  }
+
+  group "Work" {
+    page jobs "Jobs" icon=wrench count="{count(jobs)}" about="Every bike that is here or was." {
+      Jobs
+    }
+    page board "Board" icon=kanban about="Drag a bike on as it moves through the workshop." {
+      board "Jobs by stage" each j in jobs by j.id lane j.stage {
+        card j.bike code=j.ref said=j.note who=j.owner due="{j.due}" overdue=(j.spent > j.quoted) priority=(j.urgency == "high" ? high : j.urgency == "low" ? low : medium)
+        lane in_repair "On the stand" tone=info limit=4
+        lane ready tone=good
+        open { opened = j }
+      }
+    }
+    page booking "Book in" icon=calendar_check about="A bike comes in: whose it is, what is wrong with it, and by when." { Booking }
+  }
+
+  group "Shop" {
+    page stock "Stock" icon=package count=(count(parts where left < low) > 0 ? "{count(parts where left < low)} low" : "") tone=warning { Stock }
+    page settings "Look" icon=palette {
+      card "How it is dressed" {
+        segmented_control "Look" look
+        switch_row "Dark" night description="Easier on the eyes in the evening."
+      }
+    }
+  }
+
+  drawer "Job" opened {
+    person opened.owner second="Brought in {opened.bike}"
+    facts columns=2 {
+      item "Reference" opened.ref copyable
+      item "Due" "{opened.due}"
+      item "Quoted" pounds(opened.quoted)
+      item "Spent so far" pounds(opened.spent) tone=(opened.spent > opened.quoted ? critical : good)
+    }
+    if opened.spent > opened.quoted { callout "Over the quote" warning said="By {pounds(opened.spent - opened.quoted)}. Ring {opened.owner} before going on." }
+    progress_bar opened.spent opened.quoted label="Spent of the quote"
+    text opened.note muted fit=wrap
+  } foot {
+    button "Close" outline { opened = none }
+    button "Ready to collect" primary { update jobs { stage = "ready" } where id == opened.id  opened = none  toast "Marked ready" good }
+  }
+
+  confirm "Take this job off the books?" leaving danger ok="Take it off" said="{leaving.ref}, {leaving.bike}. This cannot be taken back." {
+    delete jobs where id == leaving.id
+    toast "Taken off" info
+  }
+}
+
+view Jobs {
+  row {
+    input "Search jobs" looking leading=magnifying_glass placeholder="Bike, owner or reference" clearable framed
+    select "Stage" only placeholder="Every stage" framed
+    space
+    text "{count(jobs where !only || stage == only)} shown" muted
+  }
+  table "Jobs" each j in jobs where (!only || j.stage == only) && has("{j.ref} {j.bike} {j.owner}", looking) by j.id page_size=10 choose {
+    column "Ref" = j.ref mono sortable width=90
+    column "Bike" = j.bike sortable editable
+    column "Owner" = j.owner sortable { person j.owner sm }
+    column "Stage" = j.stage sortable badge tone=(j.stage == "ready" ? good : j.stage == "in_repair" ? info : neutral)
+    column "Quoted" = j.quoted sortable format=pounds
+    column "Spent" = j.spent sortable format=pounds tone=(j.spent > j.quoted ? critical : neutral)
+    column "Due" = j.due sortable
+    open { opened = j }
+    menu {
+      item "Open" icon=arrow_right { opened = j }
+      item "Ready to collect" icon=check { j.stage = "ready" }
+      item "Take off the books" icon=trash danger { leaving = j }
+    }
+    bulk "Mark ready" icon=check { j.stage = "ready" }
+    none "No such job" said="Try another word, or every stage." icon=magnifying_glass
+  }
+}
+
+view Booking {
+  container width=md {
+    card {
+      form {
+        form_columns columns=2 {
+          text_field "Bike" bike placeholder="Heron 3" required
+          text_field "Whose it is" owner placeholder="Amina Yusuf" required
+        }
+        radio_group "How urgent" urgency horizontal {
+          item "Can wait" "low" hint="Within two weeks"
+          item "Normal" "normal" hint="Within the week"
+          item "Urgent" "high" hint="Today or tomorrow"
+        }
+        form_columns columns=2 {
+          field "Quote" { number_input "Quote" quote prefix="£" min="0" step="5" framed }
+          field "Ready by" { date_picker "Ready by" due clearable framed monday_first }
+        }
+        text_area "What is wrong with it" note rows=3
+        check_field "Text them when it is ready" told
+        form_actions {
+          button "Clear" ghost { bike = ""  owner = ""  note = "" }
+          button "Book in" primary disabled=(bike == "" || owner == "") { do book(owner) }
+        }
+      } send { if bike != "" && owner != "" { do book(owner) } }
+    }
+  }
+}
+
+view Stock {
+  grid columns=3 {
+    each p in parts by p.id {
+      card p.name said=p.maker {
+        row {
+          value pounds(p.price)
+          space
+          if p.left == 0 { badge "None left" critical }
+          else if p.left < p.low { badge "Only {p.left}" warning }
+          else { badge "{p.left} in stock" good }
+        }
+        meter p.left max=45 tone=(p.left < p.low ? warning : good)
+      } foot {
+        button "Order ten" outline sm leading=truck { p.left = p.left + 10  toast "Ordered ten" good said=p.name }
+      }
+    }
+  }
+}

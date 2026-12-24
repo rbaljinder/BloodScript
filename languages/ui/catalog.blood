@@ -1,0 +1,290 @@
+/// What blocks.blood says of RaktUI, looked up, and what is given to a block by name, typed by it.
+namespace bs.raktui
+
+/// What a component takes, in its order. `at` is its place after the word, from 1, or 0 for what is given by name. `or` is what it
+/// is where that is not said.
+struct Par { name: str, at: u64, kind: str, or: Option<str> }
+struct Block { word: str, call: str, pars: Vec<Par> }
+
+/// Something that may be given by name: where it goes, `spec.frame.hint`, and what it is.
+struct Room { path: str, kind: str }
+fn Room.name(r: Room) -> str { last_of(r.path) }
+
+/// One given: `tone=good`, or `good` alone.
+struct Mark { name: str, at: u64, e: u64, alone: bool }
+
+fn last_of(path: str) -> str {
+    let from: u64 = 0
+    for i in 0..path.len() { if path.byte(i) == '.' { from = i + 1 } }
+    path[from..path.len()].clone()
+}
+
+/// `a=b=c` as `a` and `b=c`.
+fn halves(s: str, at: u8) -> (str, str) {
+    for i in 0..s.len() { if s.byte(i) == at { return (s[0..i].clone(), s[i + 1..s.len()].clone()) } }
+    (s.clone(), "")
+}
+
+fn line_of(what: str) -> Option<str> {
+    for line in BLOCKS.split("\n") { if line.trim().starts_with("$what ") { return .Some(line.trim()[what.len() + 1..line.trim().len()].clone()) } }
+    .None
+}
+
+fn block(word: str) -> Option<Block> {
+    let .Some(line) = line_of("block $word") else { return .None }
+    let said = line.split(" ")
+    let pars: Vec<Par> = []
+    for i in 1..said.len() {
+        let (name, rest) = halves(said[i], '=')
+        let (kind, or) = halves(rest, '=')
+        let n = name.len()
+        let digit = name.byte(n - 1) >= '1' && name.byte(n - 1) <= '9'
+        pars.push(Par { name: if digit { name[0..n - 1].clone() } else { name.clone() }, at: if digit { (name.byte(n - 1) - '0').to_u64() } else { 0 }, kind, or: if or.is_empty() { .None } else { .Some(or) } })
+    }
+    .Some(Block { word: word.clone(), call: said[0].clone(), pars })
+}
+
+/// What a spec or an item of RaktUI's has: `or` is `.None` for what it does not do without.
+fn fields(of: str) -> Vec<Par> {
+    let .Some(line) = line_of("struct ${last_of(of)}") else { return [] }
+    let out: Vec<Par> = []
+    for one in line.split(" ") {
+        if one.is_empty() { continue }
+        let (name, kind) = halves(one, '=')
+        let needed = name.ends_with("!")
+        out.push(Par { name: if needed { name[0..name.len() - 1].clone() } else { name.clone() }, at: 0, kind, or: if needed { .None } else { .Some("") } })
+    }
+    out
+}
+
+fn variants(of: str) -> Vec<str> { if line_of("enum $of") is .Some(x) { x.split(" ") } else { [] } }
+
+/// `SpaceBetween` as it is written here, `space_between`.
+fn snake(s: str) -> str {
+    let out = ""
+    for i in 0..s.len() {
+        let big = s.byte(i) >= 'A' && s.byte(i) <= 'Z'
+        if big && i > 0 { out.push("_") }
+        out.push(if big { std.text.lower(s[i..i + 1]) } else { s[i..i + 1].clone() })
+    }
+    out
+}
+
+/// The variant that is written `said`.
+fn variant(of: str, said: str) -> Option<str> { variants(of).find({ x => snake(x) == said }) }
+
+/// All that may be given by name of a spec, and of what that holds in turn.
+fn rooms(of: str, path: str) -> Vec<Room> {
+    let out: Vec<Room> = []
+    for f in fields(of) {
+        if f.kind.starts_with("@") { for r in rooms(f.kind[1..f.kind.len()].clone(), "$path.${f.name}") { out.push(r.clone()) } } else { out.push(Room { path: "$path.${f.name}", kind: f.kind.clone() }) }
+    }
+    out
+}
+
+/// A spec as Blood, of what was given.
+fn made_of(of: str, path: str, got: Vec<(str, str)>) -> str {
+    let said: Vec<str> = []
+    for f in fields(of) {
+        let at = "$path.${f.name}"
+        if f.kind.starts_with("@") {
+            let inner = f.kind[1..f.kind.len()].clone()
+            if got.any({ x => x.0.starts_with("$at.") }) || f.or.is_none() { said.push("${f.name}: ${made_of("rakt.$inner", at, got)}") }
+        } else if got.find({ x => x.0 == at }) is .Some(x) { said.push("${f.name}: ${x.1}") }
+    }
+    "$of { ${std.text.join(said, ", ")} }"
+}
+
+/// The first of what a spec needs and was not given.
+fn lacking(of: str, path: str, got: Vec<(str, str)>) -> Option<str> {
+    for f in fields(of) { if f.or.is_none() && !f.kind.starts_with("@") && !got.any({ x => x.0 == "$path.${f.name}" }) { return .Some(f.name.clone()) } }
+    .None
+}
+
+fn Ui.marks(u: Ui, n: u64, i: u64) -> Vec<Mark> {
+    let out: Vec<Mark> = []
+    let .Attrs { first, count } = u.c.slot(n, i) else { return out }
+    for j in 0..count {
+        let a = u.c.tree.attrs[first + j]
+        out.push(Mark { name: u.c.tree.text(a.name), at: a.name.a, e: a.value, alone: u.c.tree.exps[a.value].at.a == a.name.a })
+    }
+    out
+}
+
+/// What was given by name, each as Blood and by where it goes.
+fn Ui.taken(mut u: Ui, word: str, marks: Vec<Mark>, may: Vec<Room>, scope: Vec<bs.code.Local>) -> Vec<(str, str)> fails { bs.Problem } {
+    let out: Vec<(str, str)> = []
+    for m in marks {
+        let room: Option<Room> = .None
+        let said = ""
+        if m.alone {
+            if may.find({ r => r.name() == m.name }) is .Some(r) {
+                if r.kind != "bool" { fail bs.code.wrong(m.at, "say what `${m.name}` is: `${m.name}=…`") }
+                room = .Some(r.clone())
+                said = "true"
+            } else {
+                let can = [r.clone() for r in may if (r.kind.starts_with(":") && variant(few_name(r.kind), m.name).is_some()) || (r.kind.starts_with("%") && variants(few_name(r.kind)).contains(m.name))]
+                // How heavy an icon is drawn is hardly ever what is meant.
+                let first = can.find({ r => r.name() != "icon_weight" }) ?? (if can.is_empty() { Room { path: "", kind: "" } } else { can[0].clone() })
+                if can.is_empty() { fail bs.code.wrong(m.at, "`${m.name}` is nothing that `$word` takes${u.near_mark(m.name, may)}") }
+                let rest = [r.name() for r in can if r.path != first.path && r.name() != "icon_weight"]
+                if !rest.is_empty() { fail bs.code.wrong(m.at, "say which is `${m.name}`: `${first.name()}=${m.name}` or `${rest[0]}=${m.name}`") }
+                room = .Some(first.clone())
+                said = if first.kind.starts_with("%") { bs.code.text_literal(m.name) } else { may_be(first.kind, "${module_of(few_name(first.kind))}${few_name(first.kind)}.${variant(few_name(first.kind), m.name) ?? ""}") }
+            }
+        } else {
+            let .Some(r) = may.find({ r => r.name() == m.name }) else { fail bs.code.wrong(m.at, "`$word` takes no `${m.name}`${u.near_mark(m.name, may)}") }
+            room = .Some(r.clone())
+            said = u.of_kind(r, m.e, scope)?
+        }
+        let .Some(r) = room else { continue }
+        if out.any({ x => x.0 == r.path }) { fail bs.code.wrong(m.at, "`${r.name()}` is given twice") }
+        out.push((r.path.clone(), said))
+    }
+    out
+}
+
+/// What is likely meant, or all there is to give.
+fn Ui.near_mark(u: Ui, name: str, may: Vec<Room>) -> str {
+    let names: Vec<str> = []
+    for r in may { if !names.contains(r.name()) { names.push(r.name()) } }
+    let near = bs.near(name, names)
+    if !near.is_empty() || names.is_empty() { return if names.is_empty() { ": it takes nothing by name" } else { near } }
+    ": it takes ${std.text.join(names, ", ")}"
+}
+
+/// `:Tone?` is of `Tone`.
+fn few_name(kind: str) -> str { kind[1..if kind.ends_with("?") { kind.len() - 1 } else { kind.len() }].clone() }
+fn may_be(kind: str, said: str) -> str { if kind.ends_with("?") { ".Some($said)" } else { said.clone() } }
+
+/// A value where RaktUI wants one of that kind.
+fn Ui.of_kind(mut u: Ui, r: Room, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    let kind = if r.kind.ends_with("?") { r.kind[0..r.kind.len() - 1].clone() } else { r.kind.clone() }
+    let at = u.c.tree.exps[e].at.a
+    if kind.starts_with(":") { return may_be(r.kind, u.one_of(r.name(), few_name(kind), e, scope)?) }
+    if kind == "icon" { return may_be(r.kind, u.icon(e, scope)?) }
+    if kind.starts_with("%") {
+        let all = variants(few_name(kind))
+        let word = u.c.tree.text(u.c.tree.exps[e].at)
+        if u.c.tree.exps[e].ex is .Name && bs.code.find(scope, word).is_none() {
+            if !all.contains(word) { fail bs.code.wrong(at, "there is no ${r.name()} `$word`${bs.near(word, all)}: one is ${std.text.join(all, ", ")}") }
+            return bs.code.text_literal(word)
+        }
+        if u.c.tree.exps[e].ex is .Pick { when, yes, no } {
+            u.c.check(when, scope)?
+            u.c.condition(when)?
+            return "(if ${u.c.condition_of(when)} { ${u.of_kind(r, yes, scope)?} } else { ${u.of_kind(r, no, scope)?} })"
+        }
+        u.c.check(e, scope)?
+        if u.c.tree.exps[e].ex is .Lit {
+            let named = u.c.literal(e)
+            if all.contains(named) || kind == "%PALETTES" && named.starts_with("#") && named.len() == 7 { return u.c.value(e, .Kept) }
+            fail bs.code.wrong(at, "there is no ${r.name()} \"$named\"${bs.near(named, all)}: one is ${std.text.join(all, ", ")}${if kind == "%PALETTES" { ", or a colour of your own, `\"#0f766e\"`" } else { "" }}")
+        }
+        let .Some(few) = u.c.few_of(u.c.ty[e]) else { fail bs.code.wrong(at, "this could be any text, and `${r.name()}` is one of ${std.text.join(all, ", ")}: say which ones it may be, `type Look = \"${all[0]}\" | \"${all[1]}\"`") }
+        for x in few { if !all.contains(x) { fail bs.code.wrong(at, "this may be `$x`, and there is no such ${r.name()}${bs.near(x, all)}: one is ${std.text.join(all, ", ")}") } }
+        return u.c.value(e, .Kept)
+    }
+    if kind == "fn" {
+        let name = u.c.tree.text(u.c.tree.exps[e].at)
+        if u.c.tree.exps[e].ex is .Name && u.c.func(name) is .Some(f) && u.c.funcs[f].params.len() == 1 && u.c.funcs[f].params[0].ty == bs.code.NUM && u.c.is_text(u.c.funcs[f].result) { return may_be(r.kind, if u.c.funcs[f].path.is_empty() { bs.code.blood_name(name) } else { u.c.funcs[f].path.clone() }) }
+        fail bs.code.wrong(at, "`${r.name()}` is a function of yours that says a number: `fn pounds(n: number) -> text = \"£\\{n}\"`, and `${r.name()}=pounds`")
+    }
+    if kind == "str" { return may_be(r.kind, u.owned(e, scope)?) }
+    u.c.check(e, scope)?
+    let ty = u.c.ty[e]
+    match kind {
+        "bool" => {
+            u.c.condition(e)?
+            may_be(r.kind, u.c.condition_of(e))
+        }
+        "strs" => {
+            let .List(of) = u.c.tys[ty] else { fail bs.code.wrong(at, "`${r.name()}` is a list of texts, and this is ${u.c.ty_name(ty)}") }
+            if !u.c.is_text(of) { fail bs.code.wrong(at, "`${r.name()}` is a list of texts, and this is ${u.c.ty_name(ty)}") }
+            u.c.value(e, .Kept)
+        }
+        "f64s" => {
+            let .List(of) = u.c.tys[ty] else { fail bs.code.wrong(at, "`${r.name()}` is a list of numbers, and this is ${u.c.ty_name(ty)}") }
+            if of == bs.code.NUM { u.c.value(e, .Kept) } else if of == bs.code.INT { "[x_.to_f64() for x_ in ${u.c.value(e, .Lent)}]" } else { fail bs.code.wrong(at, "`${r.name()}` is a list of numbers, and this is ${u.c.ty_name(ty)}") }
+        }
+        "color" => {
+            if !u.c.is_text(ty) { fail bs.code.wrong(at, "a color is a text, `#0f766e`, and this is ${u.c.ty_name(ty)}") }
+            if u.c.tree.exps[e].ex is .Lit && !is_hex(u.c.literal(e)) { fail bs.code.wrong(at, "a color is written as `#0f766e`") }
+            "bs.ui.color(${u.c.value(e, .Lent)})"
+        }
+        _ => {
+            if ty != bs.code.INT && ty != bs.code.NUM { fail bs.code.wrong(at, "`${r.name()}` is a number, and this is ${u.c.ty_name(ty)}") }
+            may_be(r.kind, u.number(kind, e))
+        }
+    }
+}
+
+/// A number as the kind of number RaktUI wants.
+fn Ui.number(u: Ui, kind: str, e: u64) -> str {
+    let int = u.c.ty[e] == bs.code.INT
+    let v = u.c.value(e, .Lent)
+    match kind {
+        "f64" => u.c.give(e, bs.code.NUM, .Lent),
+        "f32" => "($v).to_f32()",
+        "sizing" => "ui.Sizing.Fixed { pt: ($v).to_f32() }",
+        "u64" => if int { "bs.ui.count($v)" } else { "bs.ui.count(bs.ui.whole($v))" },
+        _ => if int { v } else { "bs.ui.whole($v)" },
+    }
+}
+
+/// A text, or what a number or a day is said as, that whoever is given it may keep.
+fn Ui.owned(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    u.c.check(e, scope)?
+    if u.spoken(e) { return "bs.ui.spoken(${u.c.value(e, .Lent)})" }
+    if u.c.is_text(u.c.ty[e]) { return u.c.value(e, .Kept) }
+    if !u.c.shown(u.c.ty[e]) { fail bs.code.wrong(u.c.tree.exps[e].at.a, "what is drawn is a text or a number, and this is ${u.c.ty_name(u.c.ty[e])}") }
+    u.c.as_text(e)
+}
+
+/// Whether that is one of a few texts that the app has a name for each of, `"in_repair"`, and is read as words: "In repair". A
+/// text that is written out, or chosen between, is as it is written.
+fn Ui.spoken(u: Ui, e: u64) -> bool { u.c.few_of(u.c.ty[e]).is_some() && u.c.tree.exps[e].ex is .Name | .Field { .. } }
+
+/// One of the few RaktUI has: by its name, by one or the other, or by a value that is one of them.
+fn Ui.one_of(mut u: Ui, name: str, of: str, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    let all = [snake(x) for x in variants(of)]
+    let at = u.c.tree.exps[e].at
+    let word = if u.c.tree.exps[e].ex is .Lit && !u.c.tree.long(e) { u.c.literal(e) } else { u.c.tree.text(at) }
+    match u.c.tree.exps[e].ex {
+        .Pick { when, yes, no } => {
+            u.c.check(when, scope)?
+            u.c.condition(when)?
+            return "(if ${u.c.condition_of(when)} { ${u.one_of(name, of, yes, scope)?} } else { ${u.one_of(name, of, no, scope)?} })"
+        }
+        .Name | .Lit => {
+            if variant(of, word) is .Some(x) { return "${module_of(of)}$of.$x" }
+            if u.c.tree.exps[e].ex is .Lit || bs.code.find(scope, word).is_none() { fail bs.code.wrong(at.a, "there is no $name `$word`${bs.near(word, all)}: one is ${std.text.join(all, ", ")}") }
+        }
+        _ => {}
+    }
+    u.c.check(e, scope)?
+    let .Some(few) = u.c.few_of(u.c.ty[e]) else { fail bs.code.wrong(at.a, "`$name` is one of ${std.text.join(all, ", ")}, and this may be anything else: `type Mood = \"${all[0]}\" | \"${all[all.len() - 1]}\"` says which it is one of") }
+    let arms = ""
+    for i in 0..few.len() {
+        let .Some(x) = variant(of, few[i]) else { fail bs.code.wrong(at.a, "this may be `${few[i]}`, and `$name` is one of ${std.text.join(all, ", ")}") }
+        arms.push(if i + 1 < few.len() { "${bs.code.text_literal(few[i])} => ${module_of(of)}$of.$x, " } else { "_ => ${module_of(of)}$of.$x" })
+    }
+    "(match ${u.c.value(e, .Lent)} { $arms })"
+}
+
+fn module_of(of: str) -> str { match of { "Align" | "Justify" | "Keys" => "ui.", "Shade" => "bs.ui.", _ => "rakt." } }
+
+/// An icon by its name in RaktUI, one or the other.
+fn Ui.icon(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    let at = u.c.tree.exps[e].at
+    if u.c.tree.exps[e].ex is .Pick { when, yes, no } {
+        u.c.check(when, scope)?
+        u.c.condition(when)?
+        return "(if ${u.c.condition_of(when)} { ${u.icon(yes, scope)?} } else { ${u.icon(no, scope)?} })"
+    }
+    let word = if u.c.tree.exps[e].ex is .Lit && !u.c.tree.long(e) { u.c.literal(e) } else { u.c.tree.text(at) }
+    if word.is_empty() { return "\"\"" }
+    let all = if BLOCKS.split("\n").find({ x => x.trim().starts_with("icons ") }) is .Some(x) { x.trim().split(" ") } else { let none: Vec<str> = []; none }
+    if !(u.c.tree.exps[e].ex is .Name | .Lit) || !all.contains(word) || word == "icons" { fail bs.code.wrong(at.a, "an icon is named as RaktUI names it, `icon=plus`, and there is none called `$word`${bs.near(word, all)}") }
+    "rakt.icons.${std.text.upper(word)}.clone()"
+}

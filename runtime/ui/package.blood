@@ -1,7 +1,7 @@
-/// What `.ui.bs` files draw with: the controls, over Blood's own `ui`. `bs` copies it into each app that uses it.
+/// What `.ui.bs` files draw with beside RaktUI itself. `bs` copies it into each app that uses it.
 Package {
     name: "bloodscript-ui-runtime"
     src: "."
-    deps: [Dep { name: "ui", source: .Blood, allow_ffi: true }, Dep { name: "ui.tokens", source: .Blood }]
-    caps: []
+    deps: [Dep { name: "rakt", caps: [.Fs] }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.tokens" }]
+    caps: [.Fs, .Env, .Stdio]
 }

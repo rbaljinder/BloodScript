@@ -1,0 +1,411 @@
+/// What RaktUI has, as words of `.ui.bs` and as what each becomes. Written by blocks.mjs from RaktUI 9e477f5: not by hand.
+namespace bs.raktui
+
+const BLOCK_WORDS: str = """
+    node text = says:expr attrs:marks
+    node heading = says:expr attrs:marks
+    node eyebrow = says:expr attrs:marks
+    node code = says:expr attrs:marks
+    node kbd = says:expr attrs:marks
+    node value = says:expr attrs:marks
+    node code_block = says:expr attrs:marks
+    node highlight_match = says:expr attrs:marks
+    node badge = says:expr attrs:marks
+    node hero_badge = says:expr attrs:marks
+    node ai_badge = says:expr attrs:marks
+    node status_dot = says:expr attrs:marks
+    node tone_mark = says:expr attrs:marks
+    node counted_label = says:expr of:expr attrs:marks
+    node avatar = says:expr attrs:marks
+    node avatar_group = says:expr attrs:marks
+    node person = says:expr attrs:marks
+    node person_card = says:expr attrs:marks
+    node person_link = says:expr attrs:marks body:{step}
+    node callout = says:expr attrs:marks [dismiss dismiss:{step}]
+    node empty_state = says:expr attrs:marks body:{node}
+    node figure = says:expr attrs:marks
+    node media_card = says:expr attrs:marks
+    node artwork = says:expr attrs:marks
+    node diff_count = says:expr of:expr attrs:marks
+    node meter = says:expr attrs:marks
+    node progress_bar = says:expr of:expr attrs:marks
+    node radial_gauge = says:expr attrs:marks
+    node strength_meter = says:expr attrs:marks
+    node stat_card = says:expr of:expr attrs:marks
+    node separator = attrs:marks
+    node separator_tall = attrs:marks
+    node separator_label = says:expr attrs:marks
+    node skeleton = attrs:marks
+    node skeleton_text = attrs:marks
+    node skeleton_card = attrs:marks
+    node waiting = says:expr attrs:marks
+    node shortcut_key = says:expr attrs:marks
+    node button = says:expr attrs:marks body:{step}
+    node icon_button = says:expr of:expr attrs:marks body:{step}
+    node chip = says:expr attrs:marks body:{step}
+    node ghost_trigger = says:expr attrs:marks body:{step}
+    node stat_action = says:expr of:expr attrs:marks body:{step}
+    node media_link = says:expr attrs:marks body:{step}
+    node switch = says:expr of:expr attrs:marks [body:{step}]
+    node switch_row = says:expr of:expr attrs:marks [body:{step}]
+    node toggle = says:expr of:expr attrs:marks [body:{step}]
+    node icon_toggle = says:expr of:expr attrs:marks [body:{step}]
+    node checkbox = says:expr of:expr attrs:marks [body:{step}]
+    node check_field = says:expr of:expr attrs:marks [body:{step}]
+    node consent = says:expr of:expr attrs:marks [body:{step}]
+    node input = says:expr of:expr attrs:marks [body:{step}]
+    node text_field = says:expr of:expr attrs:marks [body:{step}]
+    node money_field = says:expr of:expr attrs:marks [body:{step}]
+    node number_input = says:expr of:expr attrs:marks
+    node otp_input = says:expr of:expr attrs:marks
+    node password_input = says:expr of:expr attrs:marks [body:{step}]
+    node text_area = says:expr of:expr attrs:marks
+    node color_picker = says:expr of:expr attrs:marks
+    node slider = says:expr of:expr attrs:marks
+    node rating = says:expr of:expr attrs:marks
+    node date_picker = says:expr of:expr attrs:marks
+    node date_field = says:expr of:expr attrs:marks
+    node time_input = says:expr of:expr attrs:marks
+    node yes_no = says:expr of:expr attrs:marks
+    node pagination = says:expr of:expr attrs:marks
+    node collapsible = says:expr [of:expr] attrs:marks body:{node}
+    node segmented_control = says:expr of:expr attrs:marks [body:{node}]
+    node tab_list = says:expr of:expr attrs:marks [body:{node}]
+    node select = says:expr of:expr attrs:marks [body:{node}]
+    node listbox = says:expr of:expr attrs:marks [body:{node}]
+    node combobox = says:expr of:expr attrs:marks [body:{node}]
+    node entity_picker = says:expr of:expr attrs:marks [body:{node}]
+    node radio_group = says:expr of:expr attrs:marks [body:{node}]
+    node choice_cards = says:expr of:expr attrs:marks [body:{node}]
+    node multi_select = says:expr of:expr attrs:marks [body:{node}]
+    node combobox_multi = says:expr of:expr attrs:marks [body:{node}]
+    node listbox_multi = says:expr of:expr attrs:marks [body:{node}]
+    node checkbox_group = says:expr of:expr attrs:marks [body:{node}]
+    node check_cards = says:expr attrs:marks [body:{node}]
+    node toggle_group = says:expr of:expr attrs:marks [body:{node}]
+    node kpi_strip = attrs:marks [body:{node}]
+    node facts = attrs:marks [body:{node}]
+    node stepper = says:expr of:expr attrs:marks [body:{node}]
+    node breakdown_list = says:expr attrs:marks [body:{node}]
+    node breadcrumbs = attrs:marks [body:{node}]
+    node activity_feed = says:expr attrs:marks [body:{node}]
+    node item_list = attrs:marks [body:{node}]
+    node icon_rows = attrs:marks [body:{node}]
+    node dropdown_menu = says:expr attrs:marks [body:{node}]
+    node mini_bars = says:expr attrs:marks [body:{node}]
+    node sparkline = says:expr of:expr attrs:marks
+    node funnel_chart = says:expr attrs:marks [body:{node}]
+    node donut_chart = says:expr attrs:marks [body:{node}]
+    node scatter_chart = says:expr attrs:marks [body:{node}]
+    node checklist = says:expr attrs:marks [body:{node}]
+    node tabs = says:expr [of:expr] attrs:marks [body:{node}]
+    node accordion = attrs:marks [body:{node}]
+    node carousel = says:expr [of:expr] attrs:marks body:{node}
+    node plate = attrs:marks body:{node}
+    node container = attrs:marks body:{node}
+    node toolbar = says:expr attrs:marks body:{node}
+    node toolbar_group = attrs:marks body:{node}
+    node field = says:expr attrs:marks body:{node}
+    node form_section = [says:expr] attrs:marks body:{node}
+    node form_actions = attrs:marks body:{node}
+    node why_not = says:expr attrs:marks body:{node}
+    node bulk_action_bar = says:expr attrs:marks body:{node} [clear clear:{step}]
+    node navigation_group = says:expr attrs:marks body:{node}
+    node grid = attrs:marks body:{node}
+    node flow = attrs:marks body:{node}
+    node form_columns = attrs:marks body:{node}
+    """
+
+const BLOCKS: str = """
+    block text bs.ui.text key=key said1=str spec=spec:TextSpec
+    block heading rakt.heading key=key size=:HeadingSize=.Lg words1=str
+    block eyebrow rakt.eyebrow key=key said1=str
+    block code rakt.code key=key said1=str
+    block kbd rakt.kbd key=key said1=str
+    block value rakt.value key=key said1=str kind=:ValueKind=.Text
+    block code_block rakt.code_block key=key text1=str spec=spec:CodeBlockSpec
+    block highlight_match rakt.highlight_match key=key words1=str query=str mode=:MatchMode=.Fuzzy
+    block badge rakt.badge key=key said1=str spec=spec:BadgeSpec
+    block hero_badge rakt.hero_badge key=key said1=str icon=icon
+    block ai_badge rakt.ai_badge key=key said1=str kind=:AiBadgeKind=.Pill
+    block status_dot rakt.status_dot key=key said1=str tone=:Tone=.Neutral w=sizing=.Hug
+    block tone_mark rakt.tone_mark key=key tone=:Tone=.Neutral spec=spec!:ToneMarkSpec said1=in:spec
+    block counted_label rakt.counted_label key=key label1=str count2=u64 spec=spec:CountedSpec
+    block avatar rakt.avatar key=key name1=str spec=spec:AvatarSpec
+    block avatar_group rakt.avatar_group key=key names1=strs size=:AvatarSize=.Md max=u64=4
+    block person rakt.person key=key name1=str spec=spec:PersonSpec
+    block person_card rakt.person_card key=key name1=str role=str="" email=str="" presence=:Presence?=.None
+    block person_link rakt.person_link key=key name1=str spec=spec:PersonSpec msg=press
+    block callout rakt.callout key=key spec=spec!:CalloutSpec dismiss=press?dismiss title1=in:spec
+    block empty_state rakt.empty_state_with key=key spec=spec!:EmptyStateSpec actions=body title1=in:spec
+    block figure rakt.figure key=key value1=str was=str="" note=str="" size=:FigureSize=.Md
+    block media_card rakt.media_card key=key title1=str width=f32=240.0 spec=spec:MediaSpec
+    block artwork rakt.artwork key=key name1=str variant=u64=0 w=f32=240.0 h=f32=160.0
+    block diff_count rakt.diff_count key=key added1=u64 gone2=u64
+    block meter rakt.meter key=key value1=f64 spec=spec:MeterSpec
+    block progress_bar rakt.progress_bar key=key value1=f64 max2=f64 label=str=""
+    block radial_gauge rakt.radial_gauge key=key value1=f64 spec=spec:rakt.GaugeSpec
+    block strength_meter rakt.strength_meter key=key score1=u64
+    block stat_card rakt.stat_card key=key label1=str value2=str spec=spec:StatSpec
+    block separator rakt.separator key=key
+    block separator_tall rakt.separator_tall key=key
+    block separator_label rakt.separator_label key=key label1=str
+    block skeleton bs.ui.skeleton key=key spec=spec:BoneSpec
+    block skeleton_text rakt.skeleton_text key=key lines=u64=3
+    block skeleton_card rakt.skeleton_card key=key spec=spec:SkeletonCardSpec
+    block waiting rakt.waiting key=key shape=:WaitingShape=.Lines lines=u64=3 label1=str="Loading"
+    block shortcut_key rakt.shortcut_key key=key keys1=str size=:ControlSize=.Sm style=:KeycapStyle=.Elevated
+    block button rakt.button key=key label1=str spec=spec:ButtonSpec msg=press
+    block icon_button rakt.icon_button key=key label1=str glyph2=icon spec=spec:ButtonSpec msg=press
+    block chip rakt.chip key=key label1=str spec=spec:ChipSpec msg=press
+    block ghost_trigger rakt.ghost_trigger key=key label1=str msg=press
+    block stat_action rakt.stat_action key=key label1=str value2=str spec=spec:StatSpec msg=press
+    block media_link rakt.media_link key=key title1=str width=f32=240.0 spec=spec:MediaSpec msg=press
+    block switch rakt.switch_ key=key name1=str on2=bool spec=spec:SwitchSpec msg=press
+    block switch_row rakt.switch_row key=key label1=str on2=bool spec=spec:SwitchSpec msg=press
+    block toggle rakt.toggle key=key label1=str on2=bool spec=spec:ToggleSpec msg=press
+    block icon_toggle rakt.icon_toggle key=key label1=str glyph=icon on2=bool spec=spec:ToggleSpec msg=press
+    block checkbox rakt.checkbox key=key name1=str check2=is:Check spec=spec:CheckboxSpec msg=press
+    block check_field rakt.check_field key=key label1=str check2=is:Check spec=spec:CheckboxSpec msg=press
+    block consent rakt.consent key=key statement1=str check2=is:Check spec=spec:CheckboxSpec msg=press
+    block input rakt.input key=key label1=str value2=str spec=spec:InputSpec send=send:str
+    block text_field rakt.text_field key=key frame=spec!:rakt.FieldFrame value2=str spec=spec:TextFieldSpec send=send:str label1=in:frame
+    block money_field rakt.money_field key=key frame=spec!:rakt.FieldFrame symbol=str="£" raw2=str spec=spec:TextFieldSpec send=send:str label1=in:frame
+    block number_input rakt.number_input key=key label1=str value2=str spec=spec:NumberSpec send=send:str
+    block otp_input rakt.otp_input key=key label1=str value2=str spec=spec:OtpSpec send=send:str
+    block password_input bs.ui.password_input key=key label1=str value2=str state=state:PasswordState spec=spec:rakt.PasswordSpec send=send:rakt.SecretEdit
+    block text_area rakt.text_area key=key frame=spec!:rakt.FieldFrame value2=is:Draft spec=spec:TextAreaSpec send=send:Draft label1=in:frame
+    block color_picker bs.ui.color_picker key=key label1=str value2=str state=state:rakt.ColorState spec=spec:ColorsSpec send=send:rakt.ColorPick
+    block slider rakt.slider key=key label1=str value2=f64 spec=spec:SliderSpec pick=send:f64
+    block rating rakt.rating key=key name1=str score2=f64? spec=spec:RatingSpec pick=send:f64
+    block date_picker rakt.date_picker key=key label1=str value2=str today=str=s.today_ state=state:rakt.DateState spec=spec:DatePickerSpec send=send:rakt.DatePick
+    block date_field rakt.date_field key=key label1=str value2=str today=str=s.today_ state=state:rakt.DateState spec=spec:DateFieldSpec send=send:rakt.DatePick
+    block time_input rakt.time_input key=key label1=str value2=str state=state:rakt.TimeState spec=spec:TimeSpec send=send:rakt.TimePick
+    block yes_no rakt.yes_no key=key question1=str yes=str="Yes" no=str="No" answer2=bool? frame=spec:rakt.ChoiceFrame pick=send:bool
+    block pagination rakt.pagination key=key name1=str page2=nth pages=u64 spec=spec:PaginationSpec go=pick
+    block collapsible rakt.collapsible key=key title1=str open2=bool toggle=press body=body
+    block segmented_control rakt.segmented_control key=key name1=str segments=list:Segment chosen2=is:Option<u64> spec=spec:SegmentedSpec pick=pick
+    block tab_list rakt.tab_list key=key name1=str items=list:Tab chosen2=is:Option<u64> spec=spec:TabsSpec pick=pick
+    block select rakt.select key=key label1=str options=list:ListOption chosen2=is:Option<u64> state=state:rakt.ListState spec=spec:SelectSpec send=send:rakt.Picked
+    block listbox rakt.listbox key=key label1=str options=list:ListOption chosen2=is:Option<u64> state=state:rakt.ListState spec=spec:ListboxSpec send=send:rakt.Picked
+    block combobox rakt.combobox key=key label1=str options=list:ListOption chosen2=is:Option<u64> state=state:rakt.ListState spec=spec:ComboSpec send=send:rakt.Picked
+    block entity_picker rakt.entity_picker key=key label1=str entities=list:Entity chosen2=is:Option<u64> state=state:rakt.ListState spec=spec:EntitySpec send=send:rakt.Picked
+    block radio_group rakt.radio_group key=key options=list:Choice chosen2=is:Option<u64> spec=spec!:rakt.ChoiceGroupSpec pick=pick label1=in:spec
+    block choice_cards rakt.choice_cards key=key options=list:Choice on2=among spec=spec!:ChoiceCardsSpec pick=pick label1=in:spec
+    block multi_select rakt.multi_select key=key label1=str options=list:ListOption chosen2=is:Vec<u64> state=state:rakt.ListState spec=spec:SelectSpec send=send:rakt.Picked
+    block combobox_multi rakt.combobox_multi key=key label1=str options=list:ListOption chosen2=is:Vec<u64> state=state:rakt.ListState spec=spec:ComboSpec send=send:rakt.Picked
+    block listbox_multi rakt.listbox_multi key=key label1=str options=list:ListOption chosen2=is:Vec<u64> state=state:rakt.ListState spec=spec:ListboxSpec send=send:rakt.Picked
+    block checkbox_group rakt.checkbox_group key=key options=list:Choice on2=among spec=spec!:ChoiceGroupSpec toggle=pick label1=in:spec
+    block check_cards bs.ui.check_cards key=key cards=list:Choice on1=among spec=spec:rakt.CheckCardsSpec toggle=pick
+    block toggle_group rakt.toggle_group key=key name1=str items=list:ToggleItem on2=among spec=spec:ToggleGroupSpec toggle=pick
+    block kpi_strip rakt.kpi_strip key=key most=u64=4 stats=list:Kpi on=pick
+    block facts bs.ui.facts key=key list=list:Fact spec=spec:rakt.FactsSpec on=pick
+    block stepper rakt.stepper key=key name1=str steps=list:Step now2=nth
+    block breakdown_list rakt.breakdown_list key=key name1=str items=list:BreakdownItem spec=spec:rakt.BreakdownSpec
+    block breadcrumbs rakt.breadcrumbs key=key trail=list:Crumb separator=str="" go=pick
+    block activity_feed bs.ui.activity_feed key=key name1=str items=list:ActivityItem spec=spec:rakt.FeedSpec on=pick
+    block item_list bs.ui.item_list key=key list=list:Item spec=spec:rakt.ItemsSpec on=pick does=among
+    block icon_rows rakt.icon_rows key=key rows=list:IconLine
+    block dropdown_menu rakt.dropdown_menu key=key label1=str button=spec:rakt.ButtonSpec entries=list:MenuItem state=state:MenuState spec=spec:MenuSpec send=send:MenuEvent
+    block mini_bars rakt.mini_bars key=key name1=str bars=list:MiniBar spec=spec:rakt.MiniBarsSpec
+    block sparkline rakt.sparkline key=key name1=str values2=f64s spec=spec:rakt.SparkSpec
+    block funnel_chart rakt.funnel_chart key=key name1=str stages=list:FunnelStage spec=spec:rakt.FunnelSpec
+    block donut_chart bs.ui.donut_chart key=key name1=str slices=list:Slice state=state:rakt.ChartState spec=spec:rakt.DonutSpec send=send:rakt.ChartEvent
+    block scatter_chart rakt.scatter_chart key=key name1=str points=list:ScatterPoint state=state:rakt.ChartState spec=spec:rakt.ScatterSpec send=send:rakt.ChartEvent
+    block checklist bs.ui.checklist key=key title1=str spec=spec:ChecklistSpec steps=list:SetupStep state=state:rakt.ChecklistState send=send:rakt.ChecklistEvent
+    block tabs rakt.tabs key=key name1=str items=list:Tab chosen2=is:Option<u64> spec=spec:TabsSpec pick=pick panel=body
+    block accordion rakt.accordion key=key kind=:AccordionKind=.Separated folds=list:Fold open=is:Folds on=pick body=parts
+    block carousel rakt.carousel key=key name1=str labels=labels:Fold at2=nth go=pick slide=parts
+    block plate rakt.plate key=key spec=spec:PlateSpec body=body
+    block container bs.ui.container key=key spec=spec:ContainerSpec body=body
+    block toolbar rakt.toolbar key=key name1=str spec=spec:ToolbarSpec body=body
+    block toolbar_group rakt.toolbar_group key=key body=body
+    block field rakt.field key=key frame=spec!:FieldFrame body=body label1=in:frame
+    block form_section bs.ui.form_section key=key spec=spec!:rakt.FormSectionSpec fields=body title1=in:spec
+    block form_actions rakt.form_actions key=key spec=spec:FormActionsSpec body=body
+    block why_not rakt.why_not key=key reason1=str beside=bool=false body=body
+    block bulk_action_bar rakt.bulk_action_bar key=key label1=str spec=spec:BulkSpec clear=press?clear body=body
+    block navigation_group rakt.navigation_group key=key name1=str body=body
+    block grid rakt.grid key=key spec=spec:GridSpec count=u64 each=parts
+    block flow rakt.flow key=key spec=spec:FlowSpec count=u64 each=parts
+    block form_columns rakt.form_columns key=key spec=spec:FormColumnsSpec count=u64 each=parts
+    struct TextSpec size=:TextSize weight=:WordWeight face=:WordFace shade=:Shade tone=:Tone? fit=:WordFit
+    struct CodeBlockSpec title=str numbered=u64? inked=bool
+    struct BadgeSpec tone=:Tone pill=bool dot=bool icon=icon icon_weight=:IconWeight fill=bool on=color?
+    struct ToneMarkSpec label=str said=str size=:MarkSize shape=:MarkShape?
+    struct CountedSpec tone=:Tone most=u64? hides_zero=bool
+    struct AvatarSpec size=:AvatarSize rounded=bool presence=:Presence?
+    struct PersonSpec size=:ControlSize second=str presence=:Presence?
+    struct CalloutSpec tone=:Tone title=str said=str icon=icon bare=bool
+    struct EmptyStateSpec title!=str said=str icon=icon icon_px=f32? icon_weight=:IconWeight compact=bool
+    struct MediaSpec eyebrow=str subtitle=str badge=str value=str was=str note=str meta=str ratio=f32 art=u64
+    struct MeterSpec min=f64 max=f64 tone=:Tone size=:ControlSize label=str shown=str waiting=bool
+    struct GaugeSpec min=f64 max=f64 half=bool size=f32 thickness=f32 label=str sublabel=str tone=:Tone? invert=bool ends=bool format=fn? base=color?
+    struct StatSpec second=str delta=str trend=:Trend tone=:Tone? against=str hint=str caption=str percent=f32? icon=icon value_first=bool
+    struct BoneSpec width=f32? height=f32 corner=:BoneCorner
+    struct SkeletonCardSpec head=bool avatar=bool lines=u64 foot=bool
+    struct ButtonSpec variant=:ButtonVariant size=:ControlSize pill=bool block=bool disabled=bool loading=bool leading=icon trailing=icon icon_px=f32 icon_weight=:IconWeight shortcut=str glyph_only=bool open=bool pad=f32?
+    struct ChipSpec on=bool tone=:ChipTone size=:ControlSize icon=icon count=str disabled=bool
+    struct SwitchSpec size=:ControlSize description=str disabled=bool loading=bool control_last=bool
+    struct ToggleSpec variant=:ToggleVariant size=:ControlSize leading=icon trailing=icon disabled=bool
+    struct CheckboxSpec size=:ControlSize disabled=bool invalid=bool frame=@ChoiceFrame
+    struct ChoiceFrame hint=str problem=str required=bool optional=str reserve=bool
+    struct InputSpec size=:ControlSize placeholder=str prefix=str suffix=str leading=icon trailing=icon clearable=bool clear_label=str shortcut=str framed=bool snug=bool mono=bool pill=bool wrong=bool disabled=bool read_only=bool keys=:Keys
+    struct FieldFrame label=str hint=str problem=str required=bool optional=str label_hidden=bool reserve=bool kind=:AnswerKind trailing=icon shell=bool
+    struct TextFieldSpec placeholder=str disabled=bool read_only=bool valid=bool? pill=bool keys=:Keys
+    struct NumberSpec size=:ControlSize placeholder=str min=str max=str step=str prefix=str suffix=str scrub=str hide_steppers=bool framed=bool wrong=bool disabled=bool read_only=bool less=str more=str
+    struct OtpSpec length=u64 gap_after=u64 size=:ControlSize letters=bool wrong=bool disabled=bool mark=u64?
+    struct PasswordSpec size=:ControlSize placeholder=str shown=bool leading=icon copyable=bool caps=bool strength=bool mono=bool framed=bool wrong=bool disabled=bool read_only=bool show_label=str hide_label=str copy_label=str
+    struct TextAreaSpec placeholder=str rows=u64 mono=bool disabled=bool read_only=bool yields=bool grows=bool
+    struct ColorsSpec swatches=strs alpha=bool input=bool
+    struct SliderSpec span=@Span amount=:Amount frame=@ChoiceFrame disabled=bool
+    struct Span min=f64 max=f64 step=f64
+    struct RatingSpec label=str frame=@ChoiceFrame size=:ControlSize max=u64 halves=bool show_value=bool disabled=bool read_only=bool
+    struct DatePickerSpec size=:ControlSize placeholder=str placeholder_end=str min=str max=str unavailable=strs months=u64 month_year=bool monday_first=bool order=:DateOrder presets_label=str clearable=bool wrong=bool disabled=bool framed=bool
+    struct DateFieldSpec with_time=bool min=str max=str order=:DateOrder monday_first=bool placeholder=str wrong=bool disabled=bool framed=bool
+    struct TimeSpec size=:ControlSize grain=:TimeGrain clock12=bool icon=bool wrong=bool disabled=bool framed=bool
+    struct PaginationSpec previous=str next=str
+    struct Segment label!=str icon=icon count=str disabled=bool
+    struct SegmentedSpec size=:ControlSize block=bool disabled=bool vertical=bool tall=f32
+    struct Tab label!=str icon=icon icon_px=f32 count=str disabled=bool
+    struct TabsSpec variant=:TabsVariant fitted=bool vertical=bool rail=f32
+    struct ListOption label=str detail=str icon=icon badge=str tone=:Tone group=str keywords=strs disabled=bool
+    struct SelectSpec placeholder=str size=:ControlSize pill=bool wrong=bool disabled=bool framed=bool actions=strs
+    struct ListboxSpec disabled=bool read_only=bool empty=str
+    struct ComboSpec placeholder=str size=:ControlSize wrong=bool disabled=bool read_only=bool clearable=bool framed=bool creatable=bool empty=str empty_body=str auto_highlight=bool
+    struct Entity label=str code=str subtitle=str name=str icon=icon badge=str tone=:Tone group=str keywords=strs disabled=bool
+    struct EntitySpec placeholder=str more=str size=:ControlSize wrong=bool disabled=bool read_only=bool framed=bool clearable=bool creatable=bool empty=str busy=bool busy_words=str found=bool
+    struct Choice label!=str hint=str icon=icon disabled=bool
+    struct ChoiceGroupSpec label=str frame=@ChoiceFrame horizontal=bool disabled=bool
+    struct ChoiceCardsSpec label=str frame=@ChoiceFrame multiple=bool
+    struct CheckCardsSpec disabled=bool fit=bool
+    struct ToggleItem label!=str icon=icon icon_only=bool disabled=bool
+    struct ToggleGroupSpec size=:ControlSize disabled=bool
+    struct Kpi label!=str value!=str spec!=@StatSpec follow=bool
+    struct Fact label!=str value!=str icon=icon ai=bool link=bool tone=:Tone? tabular=bool copyable=bool copied=bool badge=str badge_tone=:Tone
+    struct FactsSpec columns=u64 grid=bool workstation=bool
+    struct Step label!=str description=str status=:StepStatus?
+    struct BreakdownItem label!=str value!=f64 said=str note=str tone=:Tone? color=color?
+    struct BreakdownSpec total=f64? percent=bool format=fn tone=:Tone? width=f32 base=color?
+    struct Crumb label!=str icon=icon still=bool
+    struct ActivityItem who!=str when!=str did=str target=str tone=:Tone icon=icon role=str body=str
+    struct FeedSpec empty=str offering=u64?
+    struct Item title!=str note=str meta=str icon=icon tone=:Tone selected=bool disabled=bool
+    struct ItemsSpec lead=:ItemLead flush=bool bordered=bool divided=bool compact=bool lead_w=f32
+    struct IconLine icon!=icon said!=str
+    struct MenuItem kind=:MenuKind id=str label=str icon=icon shortcut=str danger=bool checked=bool disabled=bool
+    struct MenuSpec name=str side=:Side along=:Along gap=f32 plain=bool
+    struct MiniBar value!=f64 tone=:Tone?
+    struct MiniBarsSpec width=f32 snug=bool height=f32 highlight=u64? tone=:Tone? format=fn base=color?
+    struct SparkSpec width=f32 height=f32 tone=:Tone smooth=bool fill=bool end_dot=bool format=fn base=color?
+    struct FunnelStage label!=str value!=f64 hint=str color=color?
+    struct FunnelSpec width=f32 format=fn step=str lit=u64?
+    struct Slice label!=str value!=f64 tone=:Tone? color=color?
+    struct DonutSpec size=f32 thickness=f32 value=str label=str empty=str legend=bool width=f32 format=fn base=color?
+    struct ScatterPoint x!=f64 y!=f64 label=str group=str size=f64? color=color?
+    struct ScatterSpec height=f32 width=f32 grid=bool x_name=str y_name=str format_x=fn format_y=fn base=color?
+    struct ChecklistSpec lead=str
+    struct SetupStep title!=str said=str note=str time=str action=str done=bool
+    struct Fold title!=str said=str icon=icon disabled=bool
+    struct PlateSpec ground=:PlateGround pad=:Gap ruled=bool corner=:PlateCorner w=sizing
+    struct ContainerSpec width=:PageWidth padded=bool
+    struct ToolbarSpec variant=:ToolbarVariant vertical=bool
+    struct FormSectionSpec title=str said=str stacked=bool first=bool ruled=bool
+    struct FormActionsSpec align=:ActionsAlign ruled=bool sticky=bool
+    struct BulkSpec count=u64? floating=bool
+    struct GridSpec columns=u64 least=f32 gap=:Gap align=:Align
+    struct FlowSpec gap=:Gap align=:Align justify=:Justify
+    struct FormColumnsSpec columns=u64 gap=:FormGap align=:Align
+    struct TableColumn label!=str align=:TableAlign sortable=bool mono=bool hideable=bool pinned=:TablePin width=f32 editable=bool
+    struct TableSpec label=str density=:TableDensity selectable=bool expandable=bool grouped=bool sorted=bool page_size=u64 total=u64 tall=f32 extra_h=f32 loading=bool pressable=bool acts=bool bar=:TableBar summary=strs choose=bool tools=bool scrolls=bool card_first=u64 card_columns=u64
+    struct BoardSpec label=str layout=:BoardLayout narrow=:BoardNarrow read_only=bool pressable=bool creates=bool renames=bool chosen=u64? tall=f32 wraps=bool least=f32 none=str
+    struct BoardCard title!=str code=str said=str priority=:BoardPriority who=str due=str overdue=bool metric=f64? cover=f32 meta=bool
+    struct BoardLane name!=str tone=:Tone limit=u64 unit=str
+    struct ChartSpec height=f32 width=f32 grid=bool legend=bool format=fn format_right=fn right_unit=str missing=str total=str smooth=bool dots=bool stacked=bool across=bool range=bool base=color?
+    struct DrawerSpec side=:DrawerSide beside=bool docked=bool headless=bool footed=bool close_label=str
+    struct ModalSpec size=:ModalSize close_label=str held=bool fills_narrow=bool w=f32
+    struct ConfirmSpec ok=str cancel=str danger=bool busy=bool
+    struct AlertSpec tone=:AlertTone ok=str cancel=str
+    struct Toast kind=:ToastKind title=str said=str action=str cancel=str kept=bool stay_ms=u64
+    struct SideItem id!=str label!=str icon=icon count=str tone=:Tone keys=str disabled=bool
+    struct SidebarSpec workspace=str can_create=bool search=bool search_label=str search_keys=str active=str user=str user_line=str settings=bool footed=bool
+    struct PageHeadSpec title!=str over=str about=str meta=bool acted=bool
+    struct ThemeSpec look=%LOOKS palette=%PALETTES dark=bool density=:Density
+    struct BoxSpec gap=:Gap? pad=:Gap width=f32? height=f32? align=:Align? justify=:Justify grow=bool hug=bool ground=:PlateGround
+    struct ChartReference value!=f64 label=str upright=bool color=color? solid=bool
+    struct CardSpec variant=:CardVariant title=str said=str count=str tone=:Tone? ruled=bool nav=bool nested=bool tall=bool
+    struct BesideSpec rail=f32 first=bool stack_below=f32 even=bool gap=:Gap?
+    struct SplitSpec side=f32 last=bool gap=:Gap stays=bool top=f32 stacks=bool
+    struct SplitItem title!=str code=str meta=str under=str preview=str badge=str tone=:Tone unread=bool icon=icon
+    struct SplitViewSpec label=str title=str actions=bool searchable=bool ghost=str none=str hint=str breaks=f32 back=str least=f32 most=f32 tall=f32
+    struct CalendarEvent id!=str title!=str date!=str start=i64? end=i64? all_day=bool tone=:Tone location=str locked=bool
+    struct CalendarViewSpec sunday_first=bool from_hour=i64 to_hour=i64 step=i64 most=u64 height=f32 now=i64? can_create=bool agenda=bool
+    struct Command id=str label=str keywords=strs icon=icon shortcut=str badge=str disabled=bool
+    struct CommandSpec name=str placeholder=str empty=str footer=str search_icon=bool
+    struct RadarSpec size=f32 width=f32 levels=u64 min=f64? dots=bool legend=bool fill=f32 format=fn base=color?
+    struct ShellSpec window=bool acted=bool headed=bool drawer_below=f32 bar_scrolls=bool
+    struct TableBulk label!=str icon=icon danger=bool
+    struct BoardTag label!=str tone=:Tone series=u64
+    struct ChartSeries label!=str color=color? right=bool line=bool exact=strs
+    enum TextSize Xxs Xs Sm Base Md Lg Xl
+    enum WordWeight Plain Regular Medium Semibold Bold
+    enum WordFace Sans Mono Tabular
+    enum Shade Default Secondary Muted Subtle
+    enum Tone Neutral Info Good Warning Critical Accent
+    enum WordFit Line Cut Wrap
+    enum HeadingSize Xs Sm Md Lg Xl Xxl Display
+    enum ValueKind Text Figure Id
+    enum MatchMode Contains StartsWith Fuzzy
+    enum IconWeight Regular Bold Fill
+    enum AiBadgeKind Pill Square Small Quiet
+    enum MarkSize Sm Md Lg
+    enum MarkShape Diamond Square Circle Triangle
+    enum AvatarSize Xs Sm Md Lg Xl
+    enum Presence Online Offline Busy Away
+    enum ControlSize Xs Sm Md Lg
+    enum FigureSize Md Lg Xl
+    enum Trend Unsaid Up Down Flat
+    enum BoneCorner Usual Sm Md Lg Full Disc
+    enum WaitingShape Lines Card Table
+    enum KeycapStyle Elevated Subtle Plain
+    enum ButtonVariant Primary Secondary Soft Outline Ghost Danger DangerSoft
+    enum ChipTone Plain Neutral Info Good Warning Critical Accent
+    enum ToggleVariant Plain Outline Ghost
+    enum Keys Text Plain Email Url Phone Number Decimal Search Secret
+    enum AnswerKind Any Number Time Money Date Datetime
+    enum Amount Number Money Percent
+    enum DateOrder MonthFirst DayFirst YearFirst
+    enum TimeGrain Hour Minute Second
+    enum TabsVariant Plain Line Underline Enclosed Pills
+    enum StepStatus Done Active Upcoming
+    enum ItemLead None Mark Dot Icon
+    enum MenuKind Item Check Radio Label Line
+    enum Side Top Bottom Left Right
+    enum Along Start Center End
+    enum AccordionKind Plain Bordered Separated
+    enum PlateGround None Raised Surface Lifted Inset
+    enum Gap Tight Field Section None Xs Sm Md Lg Xl
+    enum PlateCorner Square Sm Md Lg Xl
+    enum PageWidth Sm Md Lg Xl Xxl Full
+    enum ToolbarVariant Surface Subtle Plain
+    enum ActionsAlign Start End Between
+    enum Align Start Center End Stretch Baseline
+    enum Justify Start Center End SpaceBetween SpaceAround SpaceEvenly
+    enum FormGap Sm Md Lg
+    enum TableAlign Left Center Right
+    enum TablePin No Left Right
+    enum TableDensity Compact Comfortable Spacious
+    enum TableBar Always WithActions Never
+    enum BoardLayout Compact Detailed Dense
+    enum BoardNarrow Stack Slide
+    enum BoardPriority None Low Medium High Urgent
+    enum DrawerSide Right Left
+    enum ModalSize Regular Sm Md Lg Xl Full
+    enum AlertTone Plain Warning Danger
+    enum ToastKind Plain Info Good Warning Error Loading
+    enum LOOKS workshop lumen mono ledger atelier graphite gallery parlor signal porcelain storefront vein ichor brimstone
+    enum PALETTES crimson safety amber moss fern emerald teal sky cobalt violet plum rose slate ink blood
+    enum Density Compact Comfortable Spacious
+    enum CardVariant Default Subtle Elevated Ghost
+    icons address_book airplane ambulance archive arrow_circle_down arrow_circle_up arrow_clockwise arrow_counter_clockwise arrow_down arrow_down_right arrow_left arrow_right arrow_up arrow_up_right arrows_down_up arrows_in_line_vertical arrows_left_right arrows_out_line_vertical arrows_out_simple at baby bandaids bank barcode basket bed bell bicycle boat book_open bookmark_simple brackets_curly brain briefcase bug buildings bus calendar calendar_blank calendar_check camera car caret_down caret_left caret_right caret_up caret_up_down cell_signal_full cell_signal_high cell_signal_low cell_signal_medium certificate chalkboard_teacher chart_bar chart_line chart_pie chat_circle check check_circle circle_dashed clipboard_text clock cloud code coffee columns compass copy credit_card cube currency_dollar database device_mobile diamond dna dots_six_vertical dots_three download_simple drop envelope equals eye eye_slash eyedropper eyeglasses factory file file_code file_csv file_pdf file_sql file_text fingerprint fire first_aid_kit flag flask flip_horizontal folder fork_knife funnel_simple gauge gavel gear gift git_commit git_diff globe graduation_cap hammer hand_heart handshake hash headset heart heartbeat hospital hourglass house house_line identification_card image info kanban key keyboard laptop leaf lightbulb lightning link list list_checks lock lock_simple_open magnifying_glass magnifying_glass_plus map_pin megaphone microscope minus monitor note package palette paper_plane_tilt paperclip pencil_simple phone pill plant plug plus plus_circle printer prohibit push_pin qr_code question receipt scales scissors shield_check shopping_bag shopping_cart sidebar_simple skip_forward sliders smiley sparkle squares_four stack star stethoscope stop storefront student sun syringe table tag target terminal test_tube thermometer ticket toolbox tooth train trash tray trophy truck upload_simple user user_circle user_plus users users_three wallet warehouse warning wheelchair wrench x x_circle github_mark google_mark_1 google_mark_2 google_mark_3 google_mark_4 google_mark
+    """

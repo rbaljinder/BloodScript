@@ -374,7 +374,7 @@ priv fn Reader.choice(mut r: Reader, lang: Language, around: Around, at: u64) ->
         let open = r.src.find_from("{", r.at) ?? r.end
         equals = .Some(tight(r.src[r.at..std.num.min(open, r.end)].clone()).clone())
         r.at = std.num.min(open, r.end)
-        if s.kind is .Nodes(_) || s.kind is .Params || s.kind is .Attrs || s.kind is .Cells { fail Problem { at: slot_at, say: "`${s.name}` holds more than one thing, so it equals nothing" } }
+        if s.kind is .Nodes(_) || s.kind is .Params || s.kind is .Attrs | .Marks || s.kind is .Cells { fail Problem { at: slot_at, say: "`${s.name}` holds more than one thing, so it equals nothing" } }
     } else if !s.optional {
         fail Problem { at: slot_at, say: "`${s.name}` is always there: ask what it is, as `$$if ${s.name} == …`" }
     }

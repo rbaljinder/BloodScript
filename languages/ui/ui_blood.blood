@@ -1,24 +1,18 @@
-/// Types a `.ui.bs` file and writes it as Blood: what is remembered is the struct `State`, what may be done the enum `Msg`,
-/// and `draw_` and `on_` are what Blood's `ui` calls, the one to draw and the other when something was done.
+/// Types a `.ui.bs` file and writes it as Blood: what is remembered is the struct `State`, what may be done the enum `Msg`, and
+/// `State` is an app of RaktUI's, which `draw_` draws and `on_` answers.
 namespace bs.raktui
 
-/// What an attribute takes.
-@derive(Copy, Eq)
-enum Takes { Number, Color, Bool, Few }
+/// What every function that draws a piece is handed: where, the state, the look, and what tells this one from another like it.
+const TAKES: str = "mut v: ui.View<Msg>, s: State, t_: rakt.Theme, k_: str"
+const HANDS: str = "mut v, s, t_, k_"
 
-/// Those there are, and what of them each word has.
-const NUMBERS: str = " gap pad width height radius size border least most step "
-const COLORS: str = " color bg edge accent "
-const BOOLS: str = " off dark grow "
-fn few(name: str) -> str { match name { "align" => "start center end", "spread" => "start center end between around", _ => "plain accent good warn bad" } }
-const HOLDS: str = " gap pad width height radius border color bg edge align spread grow "
-/// The colors that go by a name: what they are is the theme's.
-const NAMED: str = " page panel line text faint accent good warn bad "
+/// What `app` takes by name beside what RaktUI's sidebar does.
+const APP_TAKES: [str; 5] = ["width f64", "height f64", "user str", "user_line str", "about str"]
 
 fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     u.c.functions()?
     u.c.bodies()?
-    for x in ["s", "v", "c", "m", "ui"] { u.c.roots.push(x.clone()) }
+    for x in ["s", "v", "c", "m", "ui", "rakt"] { u.c.roots.push(x.clone()) }
     u.c.pieces = [x.clone() for x in u.c.pieces if x.role == VIEW]
     u.action = u.c.own_type(ACTION)
     u.c.still = "what changes something is done when something is pressed, and not when this is drawn"
@@ -39,6 +33,7 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
             if w == "app" { app = .Some(n) } else { theme = .Some(n) }
         }
     }
+    if app is .Some(n) { u.paged(n, state)? }
     for n in u.c.tree.top.clone() {
         if u.c.word(n) == VIEW { u.meet(n, "", state)? }
         if u.c.word(n) != "on" { continue }
@@ -61,50 +56,93 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
         u.fns.push("\n${u.c.mark(s.a)}fn ${bs.code.blood_name(u.c.funcs[f].name)}(mut s: State, mut c: ui.Cmds<Msg>${if params.is_empty() { "" } else { ", $params" }}) {\n$body}\n")
     }
     for i in 0..u.seen.len() { u.view(i, state)? }
-    let look = "bs.ui.Theme { ${if theme is .Some(n) { u.look(n, state)? } else { "" }} }.look()"
+    let wears = if theme is .Some(n) { made_of("bs.ui.ThemeSpec", "spec", u.taken("theme", u.marks(n, 0), rooms("ThemeSpec", "spec"), state)?) } else { "bs.ui.ThemeSpec {}" }
     let screen = ""
-    let (title, width, height) = ("\"\"", "960.0f64", "640.0f64")
+    let (title, width, height) = ("\"\"", "960.0", "640.0")
     if app is .Some(n) {
         let says = u.c.exp_slot(n, 0)
         u.c.check(says, state)?
-        title = u.c.value(says, .Lent)
-        let page: Vec<(str, str)> = []
-        for x in u.attrs(n, 1, " width height gap pad ", state)? {
-            if x.0 == "width" { width = x.1.clone() } else if x.0 == "height" { height = x.1.clone() } else { page.push((x.0.clone(), x.1.clone())) }
+        title = u.c.value(says, .Kept)
+        let got = u.taken("app", u.marks(n, 1), app_rooms(), state)?
+        width = said_of(got, "width") ?? width
+        height = said_of(got, "height") ?? height
+        let .Nodes { first, count } = u.c.slot(n, 2) else { return "" }
+        if u.pages.is_empty() {
+            let inner = ""
+            u.draw_all(mut inner, first, count, state, "        ", true)?
+            screen = "    v.col(\"page\", bs.ui.page(mut v, t_)) { v =>\n$inner    }\n"
+        } else {
+            u.shell(title, got, first, count, state)?
+            screen = "    rakt.app_shell(mut v, t_, \"shell\", shell_spec_(s), s.shell_, { move ev_ => Msg.Shell_ { ev_: move ev_ } }) { v, part_ => shell_part_(mut v, s, t_, \"\", part_) }\n"
+            u.draw_overs(first, count, state)?
         }
-        if u.c.slot(n, 2) is .Nodes { first, count } { u.draw_all(mut screen, first, count, state, "            ", true)? }
-        screen = "        let page_ = bs.ui.page(mut v, t_, ${at(page)})\n        v.col(\"page\", page_) { mut v =>\n$screen        }\n${u.dialogs}"
+        screen.push(u.overs)
     }
+    if u.toasts {
+        u.more.push(("toasts_", "rakt.Toasts", "rakt.Toasts.new()"))
+        u.more.push(("ticking_", "bool", "false"))
+        u.msgs.push(("Toast_ { id_: u64 }", "        .Toast_ { id_ } => { s.toasts_.drop(id_) }\n"))
+        u.msgs.push(("Tick_", "        .Tick_ => {\n            s.ticking_ = false\n            let _ = s.toasts_.pass(250)\n        }\n"))
+        screen.push("    rakt.toast_region(mut v, t_, \"toasts\", s.toasts_) { id_, _act => Msg.Toast_ { id_ } }\n")
+    }
+    if u.today { u.more.push(("today_", "str", "\"\"")) }
     let out = u.c.opening(space, file)
     out.push("\n/// What is remembered.\npub struct State {\n")
     for x in cells { out.push("    pub ${bs.code.blood_name(x.name)}: ${u.c.blood_ty(x.ty)},\n") }
     for m in u.mine { out.push("    own${m.n}_: Vec<(ui.Id, Own${m.n}_)>,\n") }
+    for k in u.keeps { out.push("    k${k.0}_: Vec<(ui.Id, ${k.1})>,\n") }
+    for x in u.more { out.push("    ${x.0}: ${x.1},\n") }
     out.push("}\n\n/// What it all begins as.\npub fn first_() -> State {\n    State {\n")
     for x in cells { out.push("        ${bs.code.blood_name(x.name)}: ${x.start},\n") }
     for m in u.mine { out.push("        own${m.n}_: [],\n") }
+    for k in u.keeps { out.push("        k${k.0}_: [],\n") }
+    for x in u.more { out.push("        ${x.0}: ${x.2},\n") }
     out.push("    }\n}\n")
     for m in u.mine {
         out.push("\n/// What a view keeps for itself, wherever it is drawn.\npub struct Own${m.n}_ {\n")
         for x in m.cells { out.push("    pub ${bs.code.blood_name(x.name)}: ${u.c.blood_ty(x.ty)},\n") }
         out.push("}\n\nfn own${m.n}_at_(mut s: State, is_: ui.Id, first_: Own${m.n}_) -> u64 {\n    if s.own${m.n}_.find_index({ x => x.0 == is_ }) is .Some(at_) { return at_ }\n    s.own${m.n}_.push((is_, first_.clone()))\n    s.own${m.n}_.len() - 1\n}\n")
     }
-    out.push("\n/// What may be done, with what it is done to.\npub enum Msg {\n")
-    if u.msgs.is_empty() { out.push("    Nothing_\n") }
+    out.push("\n/// What may be done, with what it is done to.\npub enum Msg {\n    Nothing_\n")
     for x in u.msgs { out.push("    ${x.0}\n") }
-    out.push("}\n\npub fn look_(s: State) -> bs.ui.Look { $look }\n")
+    out.push("}\n\n/// How it is dressed.\npub fn wears_(s: State) -> bs.ui.ThemeSpec { $wears }\n")
     out.push(u.fns)
     if app is .None { return out }
-    out.push("\n/// All that is on the screen.\npub fn draw_(s: State, mut v: ui.View<Msg>) {\n    let t_ = look_(s)\n    let k_ = \"\"\n    v.stack(\"app\", ui.Box.fill()) { mut v =>\n$screen    }\n}\n")
-    out.push("\n/// Answers what was done.\npub fn on_(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) {\n    match move m {\n${if u.msgs.is_empty() { "        .Nothing_ => {}\n" } else { std.text.join([x.1.clone() for x in u.msgs], "") }}    }\n}\n")
-    out.push("\n/// Opens the window, and is back when it is closed.\npub fn run() -> u8 needs { ui.WindowHost } {\n    let s = first_()\n    let r = ui.app.Runner.open<ui.app.Main, Msg>()\n    defer r.close()\n    while r.next(\n        mut s,\n        |s, mut sh| sh.window_with(ui.app.MAIN, $title, ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size.new(($width).to_f32(), ($height).to_f32()) }, theme: look_(s).theme() }),\n        |_id, s, mut v| draw_(s, mut v),\n        |mut s, move m, mut c| on_(mut s, move m, mut c),\n    ) {}\n    if r.has_open_error(ui.app.MAIN) { 2 } else { 0 }\n}\n")
+    out.push("\n/// All that is on the screen.\npub fn draw_(s: State, t_: rakt.Theme, mut v: ui.View<Msg>) {\n    let k_ = \"\"\n$screen}\n")
+    out.push("\n/// Answers what was done.\npub fn on_(mut s: State, mut t_: rakt.Theme, move m: Msg, mut c: ui.Cmds<Msg>) {\n    match move m {\n        .Nothing_ => {}\n${std.text.join([x.1.clone() for x in u.msgs], "")}    }\n}\n")
+    out.push("\n/// Puts in order what follows from the state: the rows of a table, the cards of a board.\nfn arrange_(mut s: State, mut t_: rakt.Theme) {\n${u.arranges}}\n")
+    out.push("""
+
+impl rakt.App<Msg> for State {
+    fn draw(s: State, t: rakt.Theme, mut v: ui.View<Msg>) { draw_(s, t, mut v) }
+    fn on(mut s: State, mut t: rakt.Theme, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        on_(mut s, mut t, msg.clone(), mut cmds)
+        arrange_(mut s, mut t)
+${if u.toasts { "        if s.toasts_.len() > 0 && !s.ticking_ {\n            s.ticking_ = true\n            cmds.after(std.time.millis(250), Msg.Tick_)\n        }\n" } else { "" }}        bs.ui.wear(mut t, wears_(s))
+    }
+}
+
+/// Opens the window, and is back when it is closed.
+pub fn run() -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+    let s = first_()
+${if u.today { "    s.today_ = bs.ui.today()\n" } else { "" }}    let wears = wears_(s)
+    bs.ui.run($title, $width, $height, wears, move s) { mut s, mut t => arrange_(mut s, mut t) }
+}
+
+""")
     out
 }
 
-fn Ui.look(mut u: Ui, n: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
-    std.text.join(["${x.0}: ${x.1}" for x in u.attrs(n, 0, " accent dark radius size ", scope)?], ", ")
+fn app_rooms() -> Vec<Room> {
+    [{
+        let (name, kind) = halves(x, ' ')
+        Room { path: name, kind }
+    } for x in APP_TAKES]
 }
 
-/// A view as a function: Blood hands it where it draws, the state, the look, and what tells this one from another like it.
+fn said_of(got: Vec<(str, str)>, path: str) -> Option<str> { if got.find({ x => x.0 == path }) is .Some(x) { .Some(x.1.clone()) } else { Option<str>.None } }
+
+/// A view as a function of its own.
 fn Ui.view(mut u: Ui, i: u64, state: Vec<bs.code.Local>) fails { bs.Problem } {
     let one = u.seen[i].clone()
     let .Some(k) = u.c.piece(VIEW, one.name) else { return }
@@ -116,8 +154,11 @@ fn Ui.write_view(mut u: Ui, one: Seen, node: u64, params: Vec<bs.code.Field>, ar
     let scope = around.clone()
     for l in u.c.scope_of(params.clone(), 0)? { scope.push(l.clone()) }
     let body = ""
+    let mode = u.mode
+    u.mode = .Plain
     if u.c.slot(node, 2) is .Nodes { first, count } { u.draw_all(mut body, first, count, scope, "    ", false)? }
-    let takes = "mut v: ui.View<Msg>, s: State, t_: bs.ui.Look, k_: str"
+    u.mode = mode
+    let takes = TAKES.clone()
     for h in one.held { takes.push(", ${h.0}: ${h.1}") }
     let given = u.c.blood_params(params)
     if !given.is_empty() { takes.push(", $given") }
@@ -125,60 +166,9 @@ fn Ui.write_view(mut u: Ui, one: Seen, node: u64, params: Vec<bs.code.Field>, ar
     u.fns.push("\n${u.c.mark(u.c.tree.nodes[node].word.a)}fn ${one.blood}($takes) {\n$body}\n")
 }
 
-// ── Attributes ──────────────────────────────────────────────────────────────
-
-/// What is given by name to one of our own words, each as Blood.
-fn Ui.attrs(mut u: Ui, n: u64, i: u64, may: str, scope: Vec<bs.code.Local>) -> Vec<(str, str)> fails { bs.Problem } {
-    let out: Vec<(str, str)> = []
-    let .Attrs { first, count } = u.c.slot(n, i) else { return out }
-    for j in 0..count {
-        let a = u.c.tree.attrs[first + j]
-        let name = u.c.tree.text(a.name)
-        if out.any({ x => x.0 == name }) { fail bs.code.wrong(a.name.a, "`$name` is given twice") }
-        if !bs.code.listed(may, name) { fail bs.code.wrong(a.name.a, "`${u.c.word(n)}` takes no `$name`${bs.near(name, may.trim().split(" "))}: it takes ${may.trim().replace(" ", ", ")}") }
-        u.c.check(a.value, scope)?
-        let at = u.c.tree.exps[a.value].at.a
-        let ty = u.c.ty[a.value]
-        if bs.code.listed(NUMBERS, name) {
-            if ty != bs.code.INT && ty != bs.code.NUM { fail bs.code.wrong(at, "`$name` is a number of points, and this is ${u.c.ty_name(ty)}") }
-            out.push((name, u.c.give(a.value, bs.code.NUM, .Lent)))
-        } else if bs.code.listed(BOOLS, name) {
-            u.c.condition(a.value)?
-            out.push((name, u.c.condition_of(a.value)))
-        } else if bs.code.listed(COLORS, name) {
-            u.color(a.value)?
-            out.push((name, u.c.value(a.value, .Lent)))
-        } else {
-            let of = u.c.among([x.clone() for x in few(name).split(" ")])
-            u.c.fits(a.value, of)?
-            out.push((name, u.c.value(a.value, .Lent)))
-        }
-    }
-    out
-}
-
-/// A color is one of the theme's by its name, or `#0f766e`.
-fn Ui.color(u: Ui, e: u64) fails { bs.Problem } {
-    let at = u.c.tree.exps[e].at.a
-    match u.c.tree.exps[e].ex {
-        .Pick { yes, no, .. } => {
-            u.color(yes)?
-            u.color(no)?
-        }
-        .Lit => {
-            let said = u.c.literal(e)
-            if is_hex(said) { return }
-            if !bs.code.listed(NAMED, said) { fail bs.code.wrong(at, "there is no color `$said`${bs.near(said, NAMED.trim().split(" "))}: one is ${NAMED.trim().replace(" ", ", ")}, or written as `#0f766e`") }
-        }
-        _ => if !u.c.is_text(u.c.ty[e]) { fail bs.code.wrong(at, "a color is a text, and this is ${u.c.ty_name(u.c.ty[e])}") },
-    }
-}
-
-/// Those as the struct a container or a text takes.
-fn at(given: Vec<(str, str)>) -> str { "bs.ui.At { ${std.text.join(["${x.0}: ${x.1}" for x in given], ", ")} }" }
-
 // ── Drawing ─────────────────────────────────────────────────────────────────
 
+/// Draws these one after another. `over` is where a dialog may stand: in the app itself, or in a page of it.
 fn Ui.draw_all(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code.Local>, pad: str, over: bool) fails { bs.Problem } {
     let scope = around.clone()
     let (seen, pieces) = (u.seen.len(), u.c.pieces.len())
@@ -223,31 +213,11 @@ fn Ui.draw(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str,
     let w = u.c.word(n)
     let at_ = u.c.tree.nodes[n].word.a
     out.push(u.c.mark(at_))
+    if u.mode != .Plain && w != "if" && w != "each" { return u.one(mut out, n, scope, pad)? }
     let key = "\"$${k_}n$n\""
     match w {
-        "=" => {
-            let e = u.c.exp_slot(n, 0)
-            out.push("${pad}bs.ui.text(mut v, $key, ${u.said(e, scope)?}, bs.ui.At {}, t_)\n")
-        }
-        "text" => {
-            let says = u.said(u.c.exp_slot(n, 0), scope)?
-            let given = u.attrs(n, 7, " color size width align ", scope)?
-            for (i, name) in [(1u64, "title"), (2u64, "big"), (3u64, "small"), (4u64, "bold"), (5u64, "faint"), (6u64, "mono")] { if u.c.slot(n, i) is .Set { given.push((name.clone(), "true")) } }
-            out.push("${pad}bs.ui.text(mut v, $key, $says, ${at(given)}, t_)\n")
-        }
-        "badge" => {
-            let says = u.said(u.c.exp_slot(n, 0), scope)?
-            let tone = u.attrs(n, 1, " tone ", scope)?
-            out.push("${pad}bs.ui.badge(mut v, $key, $says, ${if tone.is_empty() { "\"plain\"" } else { tone[0].1.clone() }}, t_)\n")
-        }
-        "progress" => {
-            let e = u.c.exp_slot(n, 0)
-            u.c.check(e, scope)?
-            u.c.number(e)?
-            out.push("${pad}bs.ui.progress(mut v, $key, ${u.c.give(e, bs.code.NUM, .Lent)}, ${at(u.attrs(n, 1, " width ", scope)?)}, t_)\n")
-        }
+        "=" => out.push("${pad}bs.ui.text(mut v, t_, $key, ${u.owned(u.c.exp_slot(n, 0), scope)?}, bs.ui.TextSpec {})\n"),
         "space" => out.push("${pad}v.space()\n"),
-        "line" => out.push("${pad}bs.ui.line(mut v, $key, t_)\n"),
         "slot" => out.push("${pad}slot_(mut v)\n"),
         "if" => {
             let when = u.c.exp_slot(n, 0)
@@ -263,78 +233,76 @@ fn Ui.draw(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str,
             out.push("$pad}\n")
         }
         "each" => u.each(mut out, n, scope, pad)?,
-        "row" | "col" | "stack" | "card" | "scroll" => {
-            let given = u.attrs(n, 0, HOLDS, scope)?
-            out.push("${pad}let box${n}_ = bs.ui.$w(mut v, t_, ${at(given)})\n${pad}v.${if w == "card" { "col" } else { w }}($key, box${n}_) { mut v =>\n")
+        "row" | "col" | "stack" | "scroll" => {
+            let got = u.taken(w, u.marks(n, 0), rooms("BoxSpec", "spec"), scope)?
+            out.push("${pad}let box${n}_ = bs.ui.$w(mut v, t_, ${made_of("bs.ui.BoxSpec", "spec", got)})\n${pad}v.$w($key, box${n}_) { v =>\n")
             if u.c.slot(n, 1) is .Nodes { first, count } { u.draw_all(mut out, first, count, scope, "$pad    ", false)? }
             out.push("$pad}\n")
             if w != "scroll" && u.c.slot(n, 2) is .Nodes { first, count } { out.push("${pad}v.on_click(${u.does(first, count, scope)?})\n") }
         }
-        "button" => {
-            let says = u.said(u.c.exp_slot(n, 0), scope)?
-            let kind = if u.c.slot(n, 1) is .Set { "Main" } else if u.c.slot(n, 2) is .Set { "Quiet" } else if u.c.slot(n, 3) is .Set { "Danger" } else { "Plain" }
-            let off = u.attrs(n, 5, " off width ", scope)?
-            if u.c.slot(n, 4) is .Set { off.push(("small", "true")) }
-            let .Nodes { first, count } = u.c.slot(n, 6) else { return }
-            out.push("${pad}bs.ui.button(mut v, $key, $says, .$kind, ${at(off)}, t_, ${u.does(first, count, scope)?})\n")
+        "card" => u.card(mut out, n, key, scope, pad)?,
+        "form" => {
+            let .Nodes { first, count } = u.c.slot(n, 0) else { return }
+            let .Nodes { first: sends, count: many } = u.c.slot(n, 1) else { return }
+            out.push("${pad}rakt.form(mut v, ${u.does(sends, many, scope)?}) ${u.apart(n, first, count, scope)?}\n")
         }
-        "check" | "switch" => {
-            let says = u.said(u.c.exp_slot(n, 0), scope)?
-            let e = u.c.exp_slot(n, 1)
-            u.c.check(e, scope)?
-            if u.c.ty[e] != bs.code.BOOL { fail bs.code.wrong(u.c.tree.exps[e].at.a, "a `$w` is on or not, and this is ${u.c.ty_name(u.c.ty[e])}") }
-            let msg = if u.c.slot(n, 2) is .Nodes { first, count } { u.does(first, count, scope)? } else {
-                let (place, _) = u.about(e, scope, "say what pressing it does: `$w … \\{ … }`")?
-                u.message("            $place = !$place\n", scope, "", "")
-            }
-            out.push("${pad}bs.ui.$w(mut v, $key, $says, ${u.c.value(e, .Lent)}, t_, $msg)\n")
+        "item" | "part" => fail bs.code.wrong(at_, "`$w` is one of what a block is made of, a `select` or a `tabs`, and stands in the block of one")
+        "page" | "group" => fail bs.code.wrong(at_, "a `$w` stands in the `app` itself")
+        "table" => u.table(mut out, n, key, scope, pad)?,
+        "board" => u.board(mut out, n, key, scope, pad)?,
+        "area_chart" | "line_chart" | "bar_chart" | "stacked_bar_chart" => u.chart(mut out, n, key, scope, pad)?,
+        "dialog" | "drawer" | "confirm" => {
+            if !over { fail bs.code.wrong(at_, "a `$w` stands in the `app` itself or in a `page` of it, as it is over all that is there") }
+            u.over(n, scope)?
         }
-        "field" => {
-            let says = u.said(u.c.exp_slot(n, 0), scope)?
-            let e = u.c.exp_slot(n, 1)
-            u.c.check(e, scope)?
-            let (place, ty) = u.about(e, scope, "")?
-            if !u.c.is_text(ty) || u.c.few_of(ty).is_some() { fail bs.code.wrong(u.c.tree.exps[e].at.a, "what is typed is a text, and this is ${u.c.ty_name(ty)}") }
-            if u.c.slot(n, 2) is .Set { fail bs.code.wrong(at_, "Blood's `ui` hides nothing that is typed yet, so there is no field for a password") }
-            let given = u.attrs(n, 3, " width ", scope)?
-            let msg = u.message("            $place = move typed_\n", scope, "typed_: str", "move typed_")
-            out.push("${pad}let look${n}_ = bs.ui.field(mut v, $key, ${u.c.value(e, .Lent)}.is_empty(), ${at(given)}, t_)\n${pad}v.field($key, $says, ${u.c.value(e, .Lent)}, look${n}_, |move typed_| $msg)\n")
-            if u.c.slot(n, 4) is .Nodes { first, count } { out.push("${pad}v.on_key(.Enter, ui.Mods {}, ${u.does(first, count, scope)?})\n") }
+        _ => {
+            if block(w) is .Some(b) { u.block(mut out, n, b, key, scope, pad)? } else { u.other(mut out, n, scope, pad)? }
         }
-        "slider" => {
-            let says = u.said(u.c.exp_slot(n, 0), scope)?
-            let e = u.c.exp_slot(n, 1)
-            u.c.check(e, scope)?
-            let (place, ty) = u.about(e, scope, "")?
-            if ty != bs.code.INT && ty != bs.code.NUM { fail bs.code.wrong(u.c.tree.exps[e].at.a, "a `slider` is about a number, and this is ${u.c.ty_name(ty)}") }
-            let given = u.attrs(n, 2, " least most step width ", scope)?
-            if !given.any({ x => x.0 == "most" }) { fail bs.code.wrong(at_, "say how far it goes: `slider … most=10`") }
-            let msg = u.message("            $place = ${if ty == bs.code.INT { "bs.ui.whole(to_)" } else { "to_" }}\n", scope, "to_: f64", "to_")
-            out.push("${pad}bs.ui.slider(mut v, $key, $says, ${u.c.give(e, bs.code.NUM, .Lent)}, ${at(given)}, ${ty == bs.code.INT}, t_, |to_| $msg)\n")
-        }
-        "choose" => {
-            let e = u.c.exp_slot(n, 0)
-            u.c.check(e, scope)?
-            let (place, ty) = u.about(e, scope, "")?
-            let .Some(few) = u.c.few_of(ty) else { fail bs.code.wrong(u.c.tree.exps[e].at.a, "`choose` shows all there are of a few texts, and this is ${u.c.ty_name(ty)}: have it be one of a few, `type Shown = \"All\" | \"Open\"`") }
-            let given = u.attrs(n, 1, " width ", scope)?
-            let msg = u.message("            $place = move to_\n", scope, "to_: str", "to_.clone()")
-            out.push("${pad}bs.ui.choose(mut v, $key, [${std.text.join([bs.code.text_literal(x) for x in few], ", ")}], ${u.c.value(e, .Lent)}, ${at(given)}, t_, |to_| $msg)\n")
-        }
-        "dialog" => {
-            if !over { fail bs.code.wrong(at_, "a `dialog` stands in the `app` itself, as it is over all that is there") }
-            let title = u.said(u.c.exp_slot(n, 0), scope)?
-            let open = u.c.exp_slot(n, 1)
-            u.c.check(open, scope)?
-            u.c.condition(open)?
-            let (place, ty) = u.about(open, scope, "")?
-            let msg = u.message("            $place = ${if ty == bs.code.BOOL { "false" } else { ".None" }}\n", scope, "", "")
-            let inner = u.c.known(open, scope)
-            let .Nodes { first, count } = u.c.slot(n, 2) else { return }
-            u.dialogs.push("${u.c.mark(at_)}        if ${u.c.when(open)} {\n            bs.ui.dialog(mut v, $key, $title, t_, $msg) ${u.apart(n, first, count, inner)?}\n        }\n")
-        }
-        _ => u.other(mut out, n, scope, pad)?,
     }
+}
+
+/// One of what a block holds by its place, or of what it is made of.
+fn Ui.one(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let mode = u.mode
+    let w = u.c.word(n)
+    if mode == .Items { return u.item(mut out, n, scope, pad)? }
+    u.mode = .Plain
+    out.push("${pad}if want_ == cell_ {\n")
+    if mode == .Cells { u.draw(mut out, n, scope, "$pad    ", false)? } else {
+        if w != "part" { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "here stands a `part` for each: `part \"History\" \\{ … }`") }
+        if u.c.slot(n, 3) is .Nodes { first, count } { out.push(u.under(first, count, scope, "$pad    ", true)?) }
+    }
+    out.push("$pad}\n${pad}cell_ += 1\n")
+    u.mode = mode
+}
+
+fn Ui.card(mut u: Ui, mut out: str, n: u64, key: str, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let may = [r.clone() for r in rooms("CardSpec", "spec") if r.name() != "title"]
+    may.push(Room { path: "width", kind: "f32" })
+    let (says, marks) = u.second(n, "says", u.marks(n, 1), may, scope)
+    let got = u.taken("card", marks, may, scope)?
+    if says is .Some(e) { got.push(("spec.title", u.owned(e, scope)?)) }
+    if said_of(got, "width") is .Some(w) {
+        let inner = ""
+        u.card_of(mut inner, n, key, got, scope, "$pad    ")?
+        out.push("${pad}v.col(\"$${k_}w$n\", ui.Box { w: .Fixed { pt: $w }, h: .Hug }) { v =>\n$inner$pad}\n")
+        return
+    }
+    u.card_of(mut out, n, key, got, scope, pad)?
+}
+
+fn Ui.card_of(mut u: Ui, mut out: str, n: u64, key: str, got: Vec<(str, str)>, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let spec = made_of("rakt.CardSpec", "spec", got)
+    let .Nodes { first, count } = u.c.slot(n, 2) else { return }
+    let (acts, foot) = (u.c.slot(n, 3), u.c.slot(n, 4))
+    if !(acts is .Nodes { .. }) && !(foot is .Nodes { .. }) {
+        out.push("${pad}rakt.card(mut v, t_, $key, $spec) ${u.apart(n, first, count, scope)?}\n")
+        return
+    }
+    let body = "    rakt.card_head(mut v, t_, $spec, ${if acts is .Nodes { first: a, count: b } { u.piece("acts$n", a, b, scope)? } else { "{ _v => }" }})\n"
+    body.push(u.under(first, count, scope, "    ", true)?)
+    if foot is .Nodes { first: a, count: b } { body.push("    v.col(\"foot_\", ui.Box { h: .Hug, pad: ui.Insets { left: 0.0, right: 0.0, top: t_.gap(.Md), bottom: 0.0 } }) { v => rakt.card_foot(mut v, t_, ${u.piece("foot$n", a, b, scope)?}) }\n") }
+    out.push("${pad}rakt.card_frame(mut v, t_, $key, $spec) ${u.closed("in$n", body, first, count, scope)}\n")
 }
 
 /// What a control is about: something in the state, as a step reaches it.
@@ -345,13 +313,6 @@ fn Ui.about(mut u: Ui, e: u64, scope: Vec<bs.code.Local>, or: str) -> (str, u64)
     let plain = match u.c.tree.exps[e].ex { .Name | .Field { .. } => true, _ => false }
     if plain && u.kept(said, here) is .Some(x) { return x }
     fail bs.code.wrong(at.a, "this is about something in the `state`, which it changes, and `$said` is nothing there${if or.is_empty() { "" } else { ": $or" }}")
-}
-
-/// A text, a number, a day or a time as a text.
-fn Ui.said(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
-    u.c.check(e, scope)?
-    if !u.c.shown(u.c.ty[e]) { fail bs.code.wrong(u.c.tree.exps[e].at.a, "what is drawn is a text or a number, and this is ${u.c.ty_name(u.c.ty[e])}") }
-    u.c.as_text(e)
 }
 
 fn Ui.each(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
@@ -443,26 +404,51 @@ fn Ui.other(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str
     if u.c.slot(n, 1) is .Nodes { first, count } {
         if !one.slot { fail bs.code.wrong(word.a, "$name draws no `slot`, so it takes no block") }
         out.push("$pad${one.blood}($args) ${u.apart(n, first, count, scope)?}\n")
-    } else { out.push("$pad${one.blood}($args)${if one.slot { " { mut v => {} }" } else { "" }}\n") }
+    } else { out.push("$pad${one.blood}($args)${if one.slot { " { _v => }" } else { "" }}\n") }
 }
 
 /// What stands in a view's block, as a function of its own that is called there. Blood takes no closure within one that is
 /// handed on, when that asks for what stands around both.
-fn Ui.apart(mut u: Ui, n: u64, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+fn Ui.apart(mut u: Ui, n: u64, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } { u.piece("in$n", first, count, scope, spaced(u.c.word(n)))? }
+
+/// What holds things under each other and leaves the distance between them to whoever fills it.
+fn spaced(word: str) -> bool { bs.code.listed(" card form dialog drawer plate container collapsible tabs accordion carousel form_section detail ", word) }
+
+fn Ui.piece(mut u: Ui, name: str, first: u64, count: u64, scope: Vec<bs.code.Local>, apart: bool = false) -> str fails { bs.Problem } {
+    let body = u.under(first, count, scope, "    ", apart)?
+    u.closed(name, body, first, count, scope)
+}
+
+/// These one after another where they stand; `apart`, under each other with some distance between.
+fn Ui.under(mut u: Ui, first: u64, count: u64, scope: Vec<bs.code.Local>, pad: str, apart: bool) -> str fails { bs.Problem } {
     let body = ""
-    u.draw_all(mut body, first, count, scope, "    ", false)?
-    let takes = "mut v: ui.View<Msg>, s: State, t_: bs.ui.Look, k_: str"
-    let args = "mut v, s, t_, k_"
-    for h in u.hold(scope) {
-        takes.push(", ${h.0}: ${h.1}")
-        args.push(", ${h.0}")
-    }
+    let mode = u.mode
+    u.mode = .Plain
+    let far = apart && count > 1
+    u.draw_all(mut body, first, count, scope, if far { "$pad    " } else { pad }, false)?
+    u.mode = mode
+    if far { "${pad}v.col(\"in\", ui.Box { h: .Hug, gap: t_.gap(.Md) }) { v =>\n$body$pad}\n" } else { body }
+}
+
+/// `body` as the function `name`, and the closure that calls it.
+fn Ui.closed(mut u: Ui, name: str, body: str, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str {
+    let (takes, hands) = u.around(scope)
     if u.has_slot(first, count) {
         takes.push(", slot_: |mut ui.View<Msg>| -> ()")
-        args.push(", { mut v => slot_(mut v) }")
+        hands.push(", { v => slot_(mut v) }")
     }
-    u.fns.push("\nfn in${n}_($takes) {\n$body}\n")
-    "{ mut v => in${n}_($args) }"
+    u.fns.push("\nfn ${name}_($TAKES$takes) {\n$body}\n")
+    "{ v => ${name}_($HANDS$hands) }"
+}
+
+/// What a piece that is a function of its own is handed beside the state, as it takes it and as it is given.
+fn Ui.around(u: Ui, scope: Vec<bs.code.Local>) -> (str, str) {
+    let (takes, hands) = ("", "")
+    for h in u.hold(scope) {
+        takes.push(", ${h.0}: ${h.1}")
+        hands.push(", ${h.0}")
+    }
+    (takes, hands)
 }
 
 // ── What is done ────────────────────────────────────────────────────────────
@@ -474,7 +460,7 @@ fn Ui.done(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Probl
     let .Do(of) = u.c.tree.exps[e].ex else { fail bs.code.wrong(at.a, "what is done is said with `do`: `=do ${u.c.tree.text(at)}`") }
     let body = ""
     u.do_(mut body, of, u.in_step(scope), "            ")?
-    u.message(body, scope, "", "")
+    u.message(body, scope, [])
 }
 
 /// Where an action this was given is.
@@ -490,7 +476,7 @@ fn Ui.does(mut u: Ui, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str 
     }
     let body = ""
     u.steps(mut body, first, count, u.in_step(scope), "            ")?
-    u.message(body, scope, "", "")
+    u.message(body, scope, [])
 }
 
 fn Ui.do_(mut u: Ui, mut out: str, e: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
@@ -566,8 +552,21 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
                 let .Nodes { first, count } = u.c.slot(n, 1) else { continue }
                 let body = ""
                 u.steps(mut body, first, count, scope, "            ")?
-                let msg = u.message(body, scope, "", "", true)
+                let msg = u.message(body, scope, [], true)
                 out.push("${pad}c.after(std.time.millis($ms), $msg)\n")
+            }
+            "go" => {
+                let .Name(s) = u.c.slot(n, 0) else { continue }
+                let to = u.c.tree.text(s)
+                let known: Vec<str> = [x.name.clone() for x in u.pages]
+                if !known.contains(to) { fail bs.code.wrong(s.a, "there is no page `$to`${bs.near(to, known)}") }
+                out.push("${pad}s.page_ = \"$to\"\n")
+            }
+            "toast" => {
+                let got = u.taken("toast", u.marks(n, 1), [r.clone() for r in rooms("Toast", "spec") if !bs.code.listed(" title action cancel ", r.name())], scope)?
+                got.push(("spec.title", u.owned(u.c.exp_slot(n, 0), scope)?))
+                u.toasts = true
+                out.push("${pad}let _ = s.toasts_.show(${made_of("rakt.Toast", "spec", got)})\n")
             }
             "add" => {
                 let (list, r, name) = u.list(n, scope)?
@@ -606,12 +605,22 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
                     let known: Vec<str> = [l.name.clone() for l in scope if l.place.starts_with("s.")]
                     fail bs.code.wrong(word.a, if bs.code.find(scope, base_of(name)).is_some() { "`$name` is not in the `state`, so it does not change: only what is there does" } else { "there is no `$name` in the `state`${bs.near(name, known)}" })
                 }
-                u.c.check(e, scope)?
-                u.c.fits(e, x.1)?
-                out.push("${pad}{\n$pad    let to_: ${u.c.blood_ty(x.1)} = ${u.c.give(e, x.1, .Kept)}\n$pad    ${x.0} = move to_\n$pad}\n")
+                out.push("${pad}{\n$pad    let to_: ${u.c.blood_ty(x.1)} = ${u.becomes(e, x.1, scope)?}\n$pad    ${x.0} = move to_\n$pad}\n")
             }
         }
     }
+}
+
+/// What something in the state becomes. What may be missing there is `none` when it is.
+fn Ui.becomes(mut u: Ui, e: u64, ty: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    let at = u.c.tree.exps[e].at
+    if u.c.tree.exps[e].ex is .Name && u.c.tree.text(at) == "none" && bs.code.find(scope, "none").is_none() {
+        if !u.c.is_maybe(ty) { fail bs.code.wrong(at.a, "this is ${u.c.ty_name(ty)}, which is never missing: only what is written with a `?`, as `due: day?`, may be `none`") }
+        return ".None"
+    }
+    u.c.check(e, scope)?
+    u.c.fits(e, ty)?
+    u.c.give(e, ty, .Kept)
 }
 
 /// A record by its name in Blood.
@@ -653,9 +662,7 @@ fn Ui.sets(mut u: Ui, n: u64, i: u64, r: u64, scope: Vec<bs.code.Local>) -> Vec<
         let .Some(f) = u.c.records[r].fields.find({ f => f.name == name }) else { fail bs.code.wrong(word.a, "${u.c.records[r].name} has no `$name`${bs.near(name, known)}") }
         let ty = f.ty
         let e = if u.c.slot(set, 0) is .Exp(e) { e } else { u.c.made(.Name, word) }
-        u.c.check(e, scope)?
-        u.c.fits(e, ty)?
-        out.push((name, u.c.give(e, ty, .Kept), u.c.blood_ty(ty)))
+        out.push((name, u.becomes(e, ty, scope)?, u.c.blood_ty(ty)))
     }
     out
 }

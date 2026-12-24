@@ -1,70 +1,59 @@
 /**
- * Builds a `.ui.bs` app: a window of its own, or a canvas on a page.
+ * Builds a `.ui.bs` app with RaktUI: a window of its own, or a canvas on a page.
  *
- *   node ui.mjs today.ui.bs                  the window, in dist/ui/today
- *   node ui.mjs today.ui.bs --canvas         the page, in dist/ui/today-canvas: any web server serves it
- *   node ui.mjs today.ui.bs --run            the window, opened
+ *   node ui.mjs today.ui.bs                       the window, in dist/ui/today
+ *   node ui.mjs today.ui.bs --run                 the same, opened
+ *   node ui.mjs today.ui.bs --picture shot.png    the same, drawn once into a file; --size WxH and --do as the app takes them
+ *   node ui.mjs today.ui.bs --canvas              the page, in dist/ui/today-canvas: any web server serves it
  *
- * `BLOOD_SOURCE` is a checkout of Blood. Its `ui` is built beside the app: on Linux it does not compile from outside yet.
+ * `RAKTUI` is a checkout of RaktUI, or it stands beside this repository: git clone https://github.com/rbaljinder/RaktUI
  */
-import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compiler } from './bs.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
-// What an app draws with. Blood's `ui` has parts for a phone and the like beside these.
-const PACKAGES = ['verify', 'abi', 'ui', 'ui/tokens', 'ui/authority', 'ui/doc', 'ui/handoff', 'ui/render_plan', 'ui/web', 'ui/app'];
-
 const [file, ...flags] = process.argv.slice(2);
 const stop = (why) => {
   console.error(why);
   process.exit(2);
 };
-if (!file?.endsWith('.ui.bs')) stop('which app: node ui.mjs today.ui.bs [--canvas | --run]');
-const source = process.env.BLOOD_SOURCE;
-if (!source || !existsSync(join(source, 'pkg/ui'))) stop('BLOOD_SOURCE is not a checkout of Blood: git clone --branch v0.0.19 https://github.com/anomalyco/blood');
+if (!file?.endsWith('.ui.bs')) stop('which app: node ui.mjs today.ui.bs [--run | --picture FILE | --canvas]');
+const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find((x) => x && existsSync(join(x, 'rakt/package.blood')));
+if (!rakt) stop('RAKTUI is not a checkout of RaktUI: git clone https://github.com/rbaljinder/RaktUI');
 
 const canvas = flags.includes('--canvas');
 const name = basename(file, '.ui.bs');
+const from = dirname(resolve(file));
 const work = join(ROOT, '.build/ui', canvas ? `${name}-canvas` : name);
 const out = join(ROOT, 'dist/ui', canvas ? `${name}-canvas` : name);
 const app = join(work, 'app');
 
-mkdirSync(join(work, 'pkg'), { recursive: true });
-for (const one of ['verify', 'abi', 'ui']) if (!existsSync(join(work, 'pkg', one))) cpSync(join(source, 'pkg', one), join(work, 'pkg', one), { recursive: true });
-const members = ['app', ...PACKAGES.map((x) => `pkg/${x}`)];
-writeFileSync(join(work, 'workspace.blood'), `Workspace { members: [${members.map((m) => `"${m}"`).join(', ')}] }\n`);
+const run = (program, args, cwd, env = {}, stdout = 'ignore') => {
+  const { status } = spawnSync(program, args, { cwd, stdio: ['ignore', stdout, 'inherit'], env: { ...process.env, ...env } });
+  if (status !== 0) process.exit(status ?? 1);
+};
+
+// RaktUI's own packages stand beside the app, as Blood takes what is in the same workspace.
+mkdirSync(work, { recursive: true });
+for (const one of ['rakt', 'pkg']) if (!existsSync(join(work, one))) cpSync(join(rakt, one), join(work, one), { recursive: true });
+writeFileSync(join(work, 'workspace.blood'), 'Workspace { members: ["app", "rakt", "pkg/abi", "pkg/ui", "pkg/ui/**"] }\n');
 
 // All that stands beside the app comes along: it may import from there.
 rmSync(app, { recursive: true, force: true });
 mkdirSync(app, { recursive: true });
-for (const x of readdirSync(dirname(resolve(file)))) if (x === basename(file) || /\.(rules|model)\.bs$/.test(x)) copyFileSync(join(dirname(resolve(file)), x), join(app, x));
-const deps = 'deps: [Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.app", allow_ffi: true }, Dep { name: "ui.tokens" }]';
-writeFileSync(
-  join(app, 'package.blood'),
-  `/// ${name}, drawn by Blood.\nPackage {\n    name: "${name}"\n    ${canvas ? 'ffi: Ffi { symbols: ["bs_*"] }' : 'entry: "app.main"'}\n    ${deps}\n}\n`,
-);
-if (!canvas) writeFileSync(join(app, 'main.blood'), `namespace app\npub fn main() -> u8 { provide { ui.WindowHost } { ${name}.ui.run() } }\n`);
-
-const run = (program, args, cwd, env = {}) => {
-  const { status } = spawnSync(program, args, { cwd, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, ...env } });
-  if (status !== 0) process.exit(status ?? 1);
-};
-run(join(ROOT, '.build/bs'), ['gen'], app);
+for (const x of readdirSync(from)) if (x === basename(file) || /\.(rules|model)\.bs$/.test(x)) copyFileSync(join(from, x), join(app, x));
+const caps = 'caps: [.Fs, .Env, .Stdio, .Clock]';
+const deps = 'deps: [Dep { name: "rakt", caps: [.Fs] }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.tokens" }]';
+writeFileSync(join(app, 'package.blood'), `/// ${name}, drawn by RaktUI.\nPackage {\n    name: "${name}"\n    entry: "app.main"\n    ${caps}\n    ${deps}\n}\n`);
+writeFileSync(join(app, 'main.blood'), `namespace app\npub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } { provide { ui.WindowHost } { ${name}.ui.run() } }\n`);
+run(compiler(), ['gen'], app);
 mkdirSync(out, { recursive: true });
-if (canvas) {
-  copyFileSync(join(ROOT, 'runtime/ui/canvas.blood'), join(app, 'gen/bs_canvas.blood'));
-  writeFileSync(join(app, 'canvas.blood'), readFileSync(join(ROOT, 'runtime/ui/exports.blood'), 'utf8').replaceAll('NAME.ui', `${name}.ui`));
-  run('blood', ['build', name, '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '--opt', 'z', '-o', join(out, 'app.wasm')], work, {
-    BLOOD_WASM_LD: process.env.BLOOD_WASM_LD ?? join(ROOT, 'runtime/ui/wasm-ld.sh'),
-  });
-  copyFileSync(join(ROOT, 'runtime/ui/canvas.js'), join(out, 'canvas.js'));
-  const title = /^app "((?:[^"\\{]|\\.)*)"/m.exec(readFileSync(file, 'utf8'))?.[1] ?? name;
-  writeFileSync(
-    join(out, 'index.html'),
-    `<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width">\n<title>${title.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</title>\n<canvas tabindex="0" style="position:fixed;inset:0;width:100%;height:100%;outline:0;touch-action:none"></canvas>\n<script type="module" src="canvas.js"></script>\n</html>\n`,
-  );
-} else run('blood', ['build', 'app.main', '-o', join(out, name)], work);
+run('blood', ['build', 'app.main', '-o', join(out, name)], work);
 console.log(out);
-if (flags.includes('--run')) execFileSync(join(out, name), { stdio: 'inherit' });
+const at = (flag) => (flags.includes(flag) ? flags[flags.indexOf(flag) + 1] : undefined);
+const said = ['--size', '--do'].flatMap((x) => (at(x) ? [x, at(x)] : []));
+if (at('--picture')) said.push('--picture', resolve(at('--picture')));
+if (at('--picture') || flags.includes('--run')) run(join(out, name), ['--assets', join(rakt, 'assets'), ...said], out, {}, 'inherit');

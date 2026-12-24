@@ -1,8 +1,9 @@
 /// RaktUI: an app's window, what it remembers, and the views it is drawn with.
 ///
-/// It draws with Blood's own `ui`, natively or on a canvas: there is no HTML and no CSS in it. What is written becomes the
-/// four things such an app is made of, the state, the messages, what draws and what answers a message, and only the first of
-/// them is ever said here by name.
+/// It draws with RaktUI, https://raktui.dev, natively or on a canvas: there is no HTML and no CSS in it. RaktUI's components are
+/// words here, by the names they have there: blocks.mjs reads them from its source. What is written becomes the four things such
+/// an app is made of, the state, the messages, what draws and what answers a message, and only the first of them is ever said
+/// here by name.
 ///
 /// It is a package of its own over what the engine offers to anyone's language.
 namespace bs.raktui
@@ -10,13 +11,13 @@ namespace bs.raktui
 /// The language as the engine is told it.
 pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "ui", words: WORDS, compile: made, told: " view on "
+        name: "ui", words: "$WORDS\n$BLOCK_WORDS\n$HINTS", compile: made, told: " view on "
         runtime: [bs.Runtime {
             name: "ui", file: "ui/ui.blood", needs: ["text", "time"]
-            asks: .Some(bs.Ask { has: "\"ui\"", say: "bs: an app with a .ui.bs file draws with Blood's own `ui`: add `Dep { name: \"ui\", source: .Blood, allow_ffi: true, allow_callbacks: [\"blood_ui_live_relayout_cb\"] }` and `Dep { name: \"ui.app\", source: .Blood, allow_ffi: true }` to `deps` in package.blood" })
+            asks: .Some(bs.Ask { has: "\"rakt\"", say: "bs: an app with a .ui.bs file draws with RaktUI: put a checkout of it beside the app, https://github.com/rbaljinder/RaktUI, and add `Dep { name: \"rakt\", caps: [.Fs], allow_ffi: true }`, `Dep { name: \"ui\", allow_ffi: true, allow_callbacks: [\"blood_ui_live_relayout_cb\"] }` and `Dep { name: \"ui.tokens\" }` to `deps` in package.blood. `node ui.mjs` does all of it" })
         }]
         types: [bs.Own { name: ACTION, blood: "Msg" }]
-        always: ["State", "Msg", "draw_", "on_", "look_", "first_", "run"]
+        always: ["State", "Msg", "draw_", "on_", "first_", "run", "arrange_", "wears_"]
     }
 }
 
@@ -25,15 +26,20 @@ const ACTION: str = "action"
 const VIEW: str = "view"
 
 const WORDS: str = """
-    // The window: what it is called, how large it is at first, and what is in it.
-    top app = title:text attrs:attrs body:{node}
+    // The window: what it is called, how large it is at first, and what is in it. One that has pages has the way between them at
+    // its side.
+    top app = title:text attrs:marks body:{node}
+
+    // A page of the app, and pages under a heading. `actions` stand at the end of the page's own head.
+    node page = name:name title:text attrs:marks body:{node} [actions acts:{node}]
+    node group = title:text body:{node}
 
     // What is remembered, and what each begins as.
     top state = body:{cell}
     cell _ = ":" of:type ["=" start:expr]
 
-    // How all of it looks: `theme accent="#0f766e" dark=night radius=10`.
-    top theme = attrs:attrs
+    // RaktUI's look and palette, and how close things stand: `theme lumen teal dark=night compact`.
+    top theme = attrs:marks
 
     // A piece of what is drawn, and what it is given. One written inside another sees what stands before it there.
     top view = name:name [params:params] body:{node}
@@ -58,35 +64,52 @@ const WORDS: str = """
     node slot =
 
     // What holds others: beside each other, under each other, over each other. `tap` is what pressing it does.
-    node row = attrs:attrs body:{node} [tap done:{step}]
-    node col = attrs:attrs body:{node} [tap done:{step}]
-    node stack = attrs:attrs body:{node} [tap done:{step}]
-    node card = attrs:attrs body:{node} [tap done:{step}]
+    node row = attrs:marks body:{node} [tap done:{step}]
+    node col = attrs:marks body:{node} [tap done:{step}]
+    node stack = attrs:marks body:{node} [tap done:{step}]
     // The same as `col`, when there is more than there is room for.
-    node scroll = attrs:attrs body:{node}
-
+    node scroll = attrs:marks body:{node}
     // Takes the room that is left.
     node space =
-    node line =
+    node card = [says:expr] attrs:marks body:{node} [actions acts:{node}] [foot feet:{node}]
+    // Enter in any of its fields does what stands after `send`.
+    node form = body:{node} send done:{step}
 
-    node text = says:expr [title:flag] [big:flag] [small:flag] [bold:flag] [faint:flag] [mono:flag] attrs:attrs
-    node badge = says:expr attrs:attrs
-    node progress = of:expr attrs:attrs
+    // One of what a block is made of, and what choosing or pressing it does: `item "Paid" "paid"`.
+    node item = says:expr [of:expr] attrs:marks [body:{step}]
+    // One of the things of a block that has a view for each: `part "History" { … }`.
+    node part = says:expr [of:expr] attrs:marks body:{node}
 
-    // What stands in the block after one of these is what it does.
-    node button = says:expr [main:flag] [quiet:flag] [danger:flag] [small:flag] attrs:attrs body:{step}
+    // A row for each of a list in the state: `table "Jobs" each j in jobs by j.id { column "Ref" = j.ref }`.
+    node table = says:expr each item:name in list:expr [where test:expr] by key:expr attrs:marks body:{column}
+    column column = says:expr "=" value:expr attrs:marks [body:{node}]
+    // What pressing a row does, what its menu has, and what may be done with all that are ticked: that is done to each.
+    column open = body:{step}
+    column menu = body:{node}
+    column bulk = says:expr attrs:marks body:{step}
+    // What a row shows under itself, what stands over the table, and what is said where there are no rows.
+    column detail = body:{node}
+    column tools = body:{node}
+    column none = says:expr attrs:marks
 
-    // These say what they are for, and which part of the `state` they are about, which they change. A `check` or a `switch`
-    // of anything else has a block that says what it does. The block of a `field` is for the Enter key.
-    node check = says:expr of:expr [body:{step}]
-    node switch = says:expr of:expr [body:{step}]
-    node field = says:expr of:expr [secret:flag] attrs:attrs [body:{step}]
-    node slider = says:expr of:expr attrs:attrs
-    // One of a few texts, all of them there to be seen.
-    node choose = of:expr attrs:attrs
+    // A card for each of a list in the state, in the lane its field says; moving one changes that field.
+    node board = says:expr each item:name in list:expr [where test:expr] by key:expr lane of:expr attrs:marks body:{lane}
+    lane card = says:expr attrs:marks
+    lane lane = of:expr [says:text] attrs:marks
+    lane open = body:{step}
 
-    // Over all the rest while `open` holds, which closing it ends.
-    node dialog = title:expr open:expr body:{node}
+    // A chart over a list: `bar_chart "Sales" each m in months at m.name { series "Sold" = m.sold }`.
+    node area_chart = says:expr each item:name in list:expr [where test:expr] at of:expr attrs:marks body:{series}
+    node line_chart = says:expr each item:name in list:expr [where test:expr] at of:expr attrs:marks body:{series}
+    node bar_chart = says:expr each item:name in list:expr [where test:expr] at of:expr attrs:marks body:{series}
+    node stacked_bar_chart = says:expr each item:name in list:expr [where test:expr] at of:expr attrs:marks body:{series}
+    series series = says:expr "=" value:expr attrs:marks
+    series reference = says:expr "=" value:expr attrs:marks
+
+    // Over all the rest while `open` holds, which closing it ends. The block of a `confirm` is what is done where it is said to be.
+    node dialog = says:expr open:expr attrs:marks body:{node} [foot feet:{node}]
+    node drawer = says:expr open:expr attrs:marks body:{node} [foot feet:{node}]
+    node confirm = says:expr open:expr attrs:marks body:{step}
 
     // A view, by its name.
     node _ = attrs:attrs [body:{node}]
@@ -97,6 +120,10 @@ const WORDS: str = """
     step let = name:name "=" value:expr
     step if = test:expr body:{step} [else other:{step}]
     step do = what:expr
+    // Opens a page of the app.
+    step go = name:name
+    // Says so in the corner of the window: `toast "Saved" good`.
+    step toast = says:expr attrs:marks
     // Later, and once: `after 3s { said = "" }`.
     step after = wait:expr body:{step}
     // A list in the state. An `id` that is left out is one more than the greatest there.
@@ -104,27 +131,41 @@ const WORDS: str = """
     step update = list:expr body:{set} where test:expr
     step delete = list:expr where test:expr
     set _ = ["=" value:expr]
+"""
 
-    instead div, box, vstack, column, section, group, panel: "what stands under each other is a `col`, and beside each other a `row`"
-    instead hstack, flex: "what stands beside each other is a `row`, and under each other a `col`"
+const HINTS: str = """
+    instead div, box, vstack, section, panel: "what stands under each other is a `col`, and beside each other a `row`"
+    instead hstack: "what stands beside each other is a `row`, and under each other a `col`"
     instead component, fn: "a piece of what is drawn is a `view`: `view Row(it: Todo) \\{ … }`"
     instead for, foreach, map, list: "write `each it in todos by it.id \\{ … }`"
-    instead span, p, label, h1, h2: "write `text \\"…\\"`, and `text \\"…\\" title` for a heading"
-    instead input, textbox, textfield: "write `field \\"New task\\" draft`, where `draft` is in the `state`"
-    instead checkbox, toggle: "write `check \\"Done\\" done`"
-    instead select, segments, tabs, radio: "write `choose shown`, where `shown` is one of a few texts: `type Shown = \\"All\\" | \\"Open\\"`"
-    instead modal, popup, sheet: "write `dialog \\"Sure?\\" asking \\{ … }`, where `asking` is in the `state`"
+    instead span, p, label: "write `text \\"…\\"`"
+    instead title, h1, h2, h3: "write `heading \\"…\\"`"
+    instead textbox, textfield, field_text: "write `text_field \\"New task\\" draft`, where `draft` is in the `state`"
+    instead search: "write `input \\"Search\\" looking leading=magnifying_glass clearable`"
+    instead check: "write `check_field \\"Done\\" done`, or `switch_row \\"Done\\" done`"
+    instead segments, choose: "write `segmented_control \\"Shown\\" shown`, where `shown` is one of a few texts: `type Shown = \\"all\\" | \\"open\\"`"
+    instead radio: "write `radio_group \\"Size\\" size`, where `size` is one of a few texts"
+    instead modal, popup: "write `dialog \\"Sure?\\" asking \\{ … }`, where `asking` is in the `state`"
+    instead sheet: "write `drawer \\"Job\\" opened \\{ … }`, where `opened` is in the `state`"
+    instead alert: "write `callout \\"Nothing was sent\\" critical`, or `confirm \\"Sure?\\" asking \\{ … }` for one that asks"
     instead spacer: "write `space`"
-    instead divider, hr: "write `line`"
-    instead window, page, screen: "the window is the `app`: `app \\"Today\\" width=420 \\{ … }`"
-    instead let, const, var, val, store, model: "what is remembered is `state \\{ draft: text = \\"\\" }`, and what is worked out a `let`"
+    instead line, divider, hr: "write `separator`"
+    instead progress: "write `progress_bar \\"Done\\" done all`, or `meter 0.4`"
+    instead data_table, datagrid, grid_table: "write `table \\"Jobs\\" each j in jobs by j.id \\{ column \\"Ref\\" = j.ref }`"
+    instead kanban_board, kanban: "write `board \\"Jobs\\" each j in jobs by j.id lane j.stage \\{ card j.ref }`"
+    instead chart: "one is a `bar_chart`, `line_chart`, `area_chart` or `stacked_bar_chart`: `bar_chart \\"Sales\\" each m in months at m.name \\{ series \\"Sold\\" = m.sold }`"
+    instead window, screen: "the window is the `app`: `app \\"Today\\" width=420 \\{ … }`"
+    instead app_shell, sidebar, nav: "an app with a `page` in it has the way between its pages at its side: `page jobs \\"Jobs\\" icon=wrench \\{ … }`"
+    instead const, var, val, store, model: "what is remembered is `state \\{ draft: text = \\"\\" }`, and what is worked out a `let`"
     instead push, append, insert: "write `add todos \\{ said = draft }`"
     instead remove, filter: "write `delete todos where done`"
     instead set: "write `draft = \\"\\"`"
+    instead navigate, goto, open_page: "write `go jobs`"
+    instead notify: "write `toast \\"Saved\\" good`"
     instead wait, timeout, delay: "write `after 3s \\{ … }`"
     instead onclick, click, press: "what a `button` does stands in the block after it, and what a `row` or a `col` does after `tap`"
+    instead option: "write `item \\"Paid\\" \\"paid\\"`"
     """
-
 /// A view that may be drawn here. `held` is what one written inside another is handed of what stood there, by its place in
 /// Blood and its type there.
 struct Seen { name: str, blood: str, held: Vec<(str, str)> = [], slot: bool = false }
@@ -135,6 +176,21 @@ struct Loop { at: str, list: str, key: str, item: str, ty: str }
 /// What a view remembers for itself: the part of `State` that keeps it, one for each place the view is drawn.
 struct Mine { n: u64, cells: Vec<bs.code.Field> }
 
+/// How what stands in a block is written: all of it one after another; one of it, by its place, as a grid asks for its cells or an
+/// accordion for its parts; or as items of a list.
+@derive(Copy, Eq)
+enum Mode { Plain, Cells, Parts, Items }
+
+/// The list that is being written: which block's, what it is of in RaktUI, whether its items are `part`s, what choosing one makes
+/// of a cell, by its place and type, and whether one may do something of its own.
+struct Listing { n: u64, of: str, part: bool, chooses: Option<Cell>, does: bool }
+
+/// Something in the state that a control is about: how it is read where it is drawn, where a step changes it, and its type.
+struct Cell { value: str, place: str, ty: u64 }
+
+/// A page: its name, its title, what it is about, what the way to it at the side has, and what it is under.
+struct Page { name: str, title: str, about: str, item: str, under: str, node: u64 }
+
 /// A mistake is made of what is typed and written in one go, as what a step may change is where it is drawn.
 struct Ui {
     c: bs.code.Code
@@ -144,8 +200,19 @@ struct Ui {
     /// Each message: its name and what it holds, and what answers it.
     msgs: Vec<(str, str)> = []
     fns: str = ""
-    dialogs: str = ""
+    /// What is over all the rest: dialogs and the like.
+    overs: str = ""
     action: u64 = 0
+    mode: Mode = .Plain
+    listing: Listing = Listing { n: 0, of: "", part: false, chooses: .None, does: false }
+    pages: Vec<Page> = []
+    /// What is kept for a control, one for each place it is drawn at: which control, and of what type.
+    keeps: Vec<(u64, str)> = []
+    /// What the state has beside: a field, its type and what it begins as. `arranges` is what is done to them after each message.
+    more: Vec<(str, str, str)> = []
+    arranges: str = ""
+    toasts: bool = false
+    today: bool = false
 }
 
 fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
@@ -280,9 +347,9 @@ fn names(text: str, word: str) -> bool {
 
 fn wordy(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
 
-/// What is written here for something to do, as a message to be sent when it is: `body` is what answers it, and `with` is what
-/// comes with it of the screen. The message holds whatever of what stood here the answer names, as it was drawn.
-fn Ui.message(mut u: Ui, body: str, scope: Vec<bs.code.Local>, given: str, with: str, later: bool = false) -> str {
+/// What is written here for something to do, as a message to be sent when it is: `body` is what answers it, and `given` is what
+/// comes with it of the screen, each its name, its type and its value there. The message holds whatever of what stood here the answer names, as it was drawn.
+fn Ui.message(mut u: Ui, body: str, scope: Vec<bs.code.Local>, given: Vec<(str, str, str)>, later: bool = false) -> str {
     let before = ""
     let need = body.clone()
     let fields: Vec<str> = []
@@ -321,12 +388,10 @@ fn Ui.message(mut u: Ui, body: str, scope: Vec<bs.code.Local>, given: str, with:
         named.push(l.place.clone())
         values.push("${l.place}: ${l.place}${if u.c.plain(l.ty) { "" } else { ".clone()" }}")
     }
-    if !given.is_empty() {
-        fields.push(given.clone())
-        let end: u64 = 0
-        while given.byte(end) != ':' { end += 1 }
-        named.push(given[0..end].clone())
-        values.push("${given[0..end]}: $with")
+    for g in given {
+        fields.push("${g.0}: ${g.1}")
+        named.push(g.0.clone())
+        values.push("${g.0}: ${g.2}")
     }
     let name = "M${u.msgs.len()}"
     let of = if fields.is_empty() { "" } else { " { ${std.text.join(fields, ", ")} }" }

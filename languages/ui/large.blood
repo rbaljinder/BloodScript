@@ -1,0 +1,416 @@
+/// The large ones: the shell of an app and its pages, tables, boards, charts, and what stands over all the rest. RaktUI has a
+/// state, an event and an order of its own for each of them, and here they are a word and what it is about.
+namespace bs.raktui
+
+// ── The app's shell ─────────────────────────────────────────────────────────
+
+/// What stands over all the rest, and may stand beside the pages.
+fn is_over(w: str) -> bool { w == "dialog" || w == "drawer" || w == "confirm" }
+
+/// Finds the pages, before anything goes to one.
+fn Ui.paged(mut u: Ui, app: u64, state: Vec<bs.code.Local>) fails { bs.Problem } {
+    let .Nodes { first, count } = u.c.slot(app, 2) else { return }
+    for i in 0..count {
+        let n = u.c.tree.ids[first + i]
+        if u.c.word(n) == "page" { u.page(n, "", state)? }
+        if u.c.word(n) != "group" { continue }
+        let e = u.c.exp_slot(n, 0)
+        let .Nodes { first: a, count: b } = u.c.slot(n, 1) else { continue }
+        for j in 0..b {
+            let m = u.c.tree.ids[a + j]
+            if u.c.word(m) != "page" { fail bs.code.wrong(u.c.tree.nodes[m].word.a, "a `group` has the pages under its heading, and `${u.c.word(m)}` is none") }
+            u.page(m, u.c.literal(e), state)?
+        }
+    }
+    if u.pages.is_empty() { return }
+    for i in 0..count {
+        let n = u.c.tree.ids[first + i]
+        let w = u.c.word(n)
+        if w != "page" && w != "group" && !is_over(w) { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "an app with pages has all that is drawn in one of them: beside a `page` stand a `group` of them, a `dialog`, a `drawer` or a `confirm`") }
+    }
+    u.more.push(("page_", "str", bs.code.text_literal(u.pages[0].name)))
+    u.more.push(("shell_", "rakt.ShellState", "rakt.ShellState {}"))
+}
+
+fn Ui.page(mut u: Ui, n: u64, under: str, state: Vec<bs.code.Local>) fails { bs.Problem } {
+    let .Name(s) = u.c.slot(n, 0) else { return }
+    let name = u.c.tree.text(s)
+    if u.pages.any({ p => p.name == name }) { fail bs.code.wrong(s.a, "there is already a page `$name`") }
+    let title = u.c.exp_slot(n, 1)
+    u.c.check(title, state)?
+    let got = u.taken("page", u.marks(n, 2), page_rooms(), state)?
+    let item = [(x.0.clone(), x.1.clone()) for x in got if x.0 != "it.about"]
+    item.push(("it.id", bs.code.text_literal(name)))
+    item.push(("it.label", u.c.value(title, .Kept)))
+    u.pages.push(Page { name, title: u.c.value(title, .Kept), item: made_of("rakt.SideItem", "it", item), about: said_of(got, "it.about") ?? "\"\"", under: under.clone(), node: n })
+}
+
+fn page_rooms() -> Vec<Room> {
+    let out = [r.clone() for r in rooms("SideItem", "it") if r.name() != "id" && r.name() != "label"]
+    out.push(Room { path: "it.about", kind: "str" })
+    out
+}
+
+/// The shell: what it is made of, and what draws each of its pieces.
+fn Ui.shell(mut u: Ui, title: str, got: Vec<(str, str)>, first: u64, count: u64, state: Vec<bs.code.Local>) fails { bs.Problem } {
+    let heads: Vec<str> = []
+    for p in u.pages { if !p.under.is_empty() && !heads.contains(p.under) { heads.push(p.under.clone()) } }
+    let items = std.text.join([p.item.clone() for p in u.pages if p.under.is_empty()], ", ")
+    let sections: Vec<str> = []
+    for h in heads { sections.push("rakt.SideSection { id: ${bs.code.text_literal(h)}, label: ${bs.code.text_literal(h)}, items: [${std.text.join([p.item.clone() for p in u.pages if p.under == h], ", ")}] }") }
+    let names = std.text.join(["${bs.code.text_literal(p.name)} => ${p.title}" for p in u.pages], ", ")
+    let fields = "workspaces: [rakt.Workspace { id: \"app\", name: $title, plan: ${said_of(got, "about") ?? "\"\""} }], items: [$items], sections: [${std.text.join(sections, ", ")}], active: s.page_.clone()"
+    for x in got { if x.0 == "user" || x.0 == "user_line" { fields.push(", ${x.0}: ${x.1}") } }
+    u.fns.push("\n/// The way between the pages, and the way to the one that is open.\nfn shell_spec_(s: State) -> rakt.ShellSpec {\n    rakt.ShellSpec { window: true, trail: [rakt.Crumb { label: $title, still: true }, rakt.Crumb { label: match s.page_ { $names, _ => \"\" } }], sidebar: rakt.SidebarSpec { $fields } }\n}\n")
+    u.msgs.push(("Shell_ { ev_: rakt.ShellEvent }", "        .Shell_ { ev_ } => {\n            let spec_ = shell_spec_(s)\n            match s.shell_.take(spec_, ev_.clone()) {\n                .Some(.Side(.Page(to_))) => { s.page_ = to_.clone() }\n                .Some(.Main) => c.focus(rakt.shell_main(ui.Id.root(), \"shell\"))\n                _ => {}\n            }\n        }\n"))
+    let arms = ""
+    for p in u.pages.clone() {
+        let .Nodes { first, count } = u.c.slot(p.node, 3) else { continue }
+        let acts = u.c.slot(p.node, 4) is .Nodes { .. }
+        let body = "    rakt.page_head(mut v, t_, \"head\", rakt.PageHeadSpec { title: ${p.title}, about: ${p.about}, acted: $acts }) ${if u.c.slot(p.node, 4) is .Nodes { first: a, count: b } { u.headed("acts${p.node}", a, b, state)? } else { "{ _v, _p => }" }}\n"
+        u.draw_all(mut body, first, count, state, "    ", true)?
+        u.fns.push("\n${u.c.mark(u.c.tree.nodes[p.node].word.a)}fn page_${p.name}_($TAKES) {\n$body}\n")
+        arms.push("            ${bs.code.text_literal(p.name)} => page_${p.name}_($HANDS)\n")
+    }
+    u.fns.push("\nfn shell_part_($TAKES, part_: rakt.ShellPart) {\n    if part_ != .Main { return }\n    v.col(\"page\", ui.Box { gap: t_.gap(.Section) }) { v =>\n        match s.page_ {\n$arms            _ => {}\n        }\n    }\n}\n")
+}
+
+/// The same as `piece`, for what is also told which piece it is.
+fn Ui.headed(mut u: Ui, name: str, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    let said = u.piece(name, first, count, scope)?
+    "{ v, _p =>${said["{ v =>".len()..said.len()]}"
+}
+
+/// The dialogs that stand beside the pages.
+fn Ui.draw_overs(mut u: Ui, first: u64, count: u64, state: Vec<bs.code.Local>) fails { bs.Problem } {
+    let out = ""
+    for i in 0..count { if is_over(u.c.word(u.c.tree.ids[first + i])) { u.draw(mut out, u.c.tree.ids[first + i], state, "", true)? } }
+}
+
+// ── What is over the rest ───────────────────────────────────────────────────
+
+/// That none of `said` stands on something that is only there where it was written: what is drawn elsewhere has the state alone.
+fn Ui.alone(u: Ui, said: str, scope: Vec<bs.code.Local>, n: u64) fails { bs.Problem } {
+    for l in scope {
+        if l.place.starts_with("s.") || !names(said, l.place) { continue }
+        fail bs.code.wrong(u.c.tree.nodes[n].word.a, "a `${u.c.word(n)}` is about the `state` alone, and `${l.name}` is not in it")
+    }
+}
+
+fn Ui.over(mut u: Ui, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
+    let w = u.c.word(n)
+    let at = u.c.tree.nodes[n].word.a
+    let open = u.c.exp_slot(n, 1)
+    u.c.check(open, scope)?
+    u.c.condition(open)?
+    let (place, ty) = u.about(open, scope, "")?
+    let shut = "            $place = ${if ty == bs.code.BOOL { "false" } else { ".None" }}\n"
+    let close = u.message(shut, scope, [])
+    let inner = u.c.known(open, scope)
+    let title = u.owned(u.c.exp_slot(n, 0), inner)?
+    let spec = match w { "dialog" => "ModalSpec", "drawer" => "DrawerSpec", _ => "ConfirmSpec" }
+    let may = [r.clone() for r in rooms(spec, "spec") if r.name() != "footed"]
+    if w != "drawer" { may.push(Room { path: "said", kind: "str" }) }
+    let got = u.taken(w, u.marks(n, 2), may, inner)?
+    let said = said_of(got, "said") ?? "\"\""
+    let .Nodes { first, count } = u.c.slot(n, 3) else { return }
+    let call = ""
+    if w == "confirm" {
+        let body = ""
+        u.steps(mut body, first, count, u.in_step(inner), "            ")?
+        call = "rakt.confirm(mut v, t_, \"over$n\", $title, $said, ${made_of("rakt.ConfirmSpec", "spec", got)}, $close, ${u.message("$body$shut", inner, [])})"
+    } else {
+        let foot = "{ _v => }"
+        if u.c.slot(n, 4) is .Nodes { first: a, count: b } {
+            foot = u.piece("foot$n", a, b, inner)?
+            if w == "drawer" { got.push(("spec.footed", "true")) }
+        }
+        let body = u.apart(n, first, count, inner)?
+        call = if w == "dialog" { "rakt.dialog(mut v, t_, \"over$n\", $title, $said, ${made_of("rakt.ModalSpec", "spec", got)}, $close, $body, $foot)" } else { "rakt.drawer(mut v, t_, \"over$n\", $title, ${made_of("rakt.DrawerSpec", "spec", got)}, $close, { _v => }, $body, $foot)" }
+    }
+    u.alone(call, scope, n)?
+    u.overs.push("${u.c.mark(at)}    if ${u.c.when(open)} {\n        $call\n    }\n")
+}
+
+// ── What goes through a list in the state ───────────────────────────────────
+
+/// A list a table, a board or a chart has a row, a card or a point of.
+struct Rows { item: str, place: str, ty: str, list: str, key: str, key_ty: str, scope: Vec<bs.code.Local>, when: str }
+
+/// Reads `each j in jobs where … by j.id`. `i` is where the name stands; `by` says whether each is told from another.
+fn Ui.rows(mut u: Ui, n: u64, i: u64, scope: Vec<bs.code.Local>, by: bool) -> Rows fails { bs.Problem } {
+    let w = u.c.word(n)
+    let .Name(s) = u.c.slot(n, i) else { fail bs.code.wrong(0, "") }
+    let name = u.c.tree.text(s)
+    let list = u.c.exp_slot(n, i + 1)
+    u.c.check(list, scope)?
+    let at = u.c.tree.exps[list].at
+    let .List(of) = u.c.tys[u.c.ty[list]] else { fail bs.code.wrong(at.a, "a `$w` goes through a list, and this is ${u.c.ty_name(u.c.ty[list])}") }
+    u.free(name, s.a, scope)?
+    let kept = if u.c.tree.exps[list].ex is .Name | .Field { .. } { u.kept(u.c.tree.text(at), u.in_step(scope)) } else { Option<(str, u64)>.None }
+    if by && kept.is_none() { fail bs.code.wrong(at.a, "a `$w` is about a list in the `state`, so that it can change it: `each $name in jobs where …`") }
+    let place = u.c.local(name)
+    let inner = scope.clone()
+    inner.push(bs.code.Local { name: name.clone(), ty: of, place: place.clone() })
+    let test_ = ""
+    if u.c.slot(n, i + 2) is .Exp(e) {
+        u.c.check(e, inner)?
+        u.c.condition(e)?
+        test_ = u.c.when(e)
+    }
+    let (key, key_ty) = ("", "")
+    if by {
+        let k = u.c.exp_slot(n, i + 3)
+        u.c.check(k, inner)?
+        if u.c.ty[k] != bs.code.INT && !u.c.is_text(u.c.ty[k]) { fail bs.code.wrong(u.c.tree.exps[k].at.a, "what tells one from another is a text or an int, and this is ${u.c.ty_name(u.c.ty[k])}") }
+        key = u.c.value(k, .Lent)
+        key_ty = u.c.blood_ty(u.c.ty[k])
+    }
+    Rows { item: name, place, ty: u.c.blood_ty(of), list: if kept is .Some(x) { x.0 } else { u.c.value(list, .Lent) }, key, key_ty, scope: inner, when: test_ }
+}
+
+/// A function with the items it is about, in a table or on a board.
+fn Ui.all(mut u: Ui, n: u64, r: Rows) {
+    let push = "out.push(${r.place}.clone())"
+    u.fns.push("\nfn all${n}_(s: State) -> Vec<${r.ty}> {\n    let out: Vec<${r.ty}> = []\n    for ${r.place} in ${r.list} { ${if r.when.is_empty() { push } else { "if ${r.when} { $push }" }} }\n    out\n}\n")
+}
+
+/// While what is about one item is written: a step finds it again by its key.
+fn Ui.entered(mut u: Ui, n: u64, r: Rows) { u.loops.push(Loop { at: "at${n}_", list: r.list.clone(), key: r.key.clone(), item: r.place.clone(), ty: r.key_ty.clone() }) }
+
+fn Ui.left(mut u: Ui) { let _ = (try u.loops.pop()).ok() }
+
+/// A field of the item, which a cell or a card may change.
+fn Ui.field_of(u: Ui, e: u64, r: Rows) -> Option<str> {
+    let said = u.c.tree.text(u.c.tree.exps[e].at)
+    if u.c.tree.exps[e].ex is .Field { .. } && said.starts_with("${r.item}.") && u.kept(said, u.in_step(r.scope)) is .Some(x) { .Some(x.0) } else { Option<str>.None }
+}
+
+// ── A table ─────────────────────────────────────────────────────────────────
+
+fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let at = u.c.tree.nodes[n].word.a
+    let title = u.owned(u.c.exp_slot(n, 0), around)?
+    let r = u.rows(n, 1, around, true)?
+    let got = u.taken("table", u.marks(n, 5), [x.clone() for x in rooms("TableSpec", "spec") if !bs.code.listed(" label pressable acts expandable tools grouped ", x.name())], around)?
+    got.push(("spec.label", title))
+    let from = u.fns.len()
+    u.all(n, r)
+    u.entered(n, r)
+    let .Nodes { first, count } = u.c.slot(n, 6) else { return }
+    let (columns, cells, values, owns, edits, bulks, bulk_msgs) = ("", "", "", "", "", "", "")
+    let (open, menu, detail, tools, none) = ("", "", "", "", "")
+    let many: u64 = 0
+    let bulked: u64 = 0
+    for i in 0..count {
+        let m = u.c.tree.ids[first + i]
+        let where_ = u.c.tree.nodes[m].word.a
+        match u.c.word(m) {
+            "column" => {
+                let may = rooms("TableColumn", "it")
+                may = [x.clone() for x in may if x.name() != "label"]
+                for x in [("tone", ":Tone"), ("badge", "bool"), ("format", "fn")] { may.push(Room { path: x.0.clone(), kind: x.1.clone() }) }
+                let said = u.taken("column", u.marks(m, 2), may, r.scope)?
+                let e = u.c.exp_slot(m, 1)
+                u.c.check(e, r.scope)?
+                let ty = u.c.ty[e]
+                let number = ty == bs.code.INT || ty == bs.code.NUM
+                let own = u.c.slot(m, 3) is .Nodes { .. }
+                if !u.c.shown(ty) && !own { fail bs.code.wrong(u.c.tree.exps[e].at.a, "what a column says is a text, a number or a day, and this is ${u.c.ty_name(ty)}: a block after it draws what it should look like") }
+                let col = [(x.0.clone(), x.1.clone()) for x in said if x.0.starts_with("it.")]
+                col.push(("it.label", u.owned(u.c.exp_slot(m, 0), around)?))
+                if number && said_of(col, "it.align").is_none() { col.push(("it.align", ".Right")) }
+                columns.push("${if columns.is_empty() { "" } else { ", " }}${made_of("rakt.TableColumn", "it", col)}")
+                let words = if said_of(said, "format") is .Some(f) { if !number { fail bs.code.wrong(where_, "`format` says a number, and this column is ${u.c.ty_name(ty)}") } else { "$f(${u.c.give(e, bs.code.NUM, .Lent)})" } } else if u.spoken(e) { "bs.ui.spoken(${u.c.value(e, .Lent)})" } else if u.c.is_text(ty) { u.c.value(e, .Kept) } else if u.c.shown(ty) { u.c.as_text(e) } else { "\"\"" }
+                let badge = said_of(said, "badge").is_some()
+                let tone = said_of(said, "tone") ?? "rakt.Tone.Neutral"
+                cells.push("        $many => ${if own { ".Own { w: ${said_of(col, "it.width") ?? "160.0"} }" } else if badge { ".Badge { said: $words, tone: $tone }" } else if said_of(said, "tone").is_some() { "bs.ui.told($words, $tone)" } else { ".Text($words)" }}\n")
+                values.push("        $many => ${if number { ".Number(${u.c.give(e, bs.code.NUM, .Lent)})" } else if u.c.dated(ty) { ".Text(bs.time.iso(${u.c.value(e, .Lent)}))" } else if u.c.is_text(ty) { ".Text(${u.c.value(e, .Kept)})" } else { ".None" }}\n")
+                if u.c.slot(m, 3) is .Nodes { first: a, count: b } { owns.push("                $many => {\n${u.inline(a, b, r.scope, "                    ")?}                }\n") }
+                if said_of(col, "it.editable").is_some() {
+                    let .Some(place) = u.field_of(e, r) else { fail bs.code.wrong(where_, "what can be edited is a field of `${r.item}`, as `${r.item}.name`, and this is worked out") }
+                    if !number && (!u.c.is_text(ty) || u.c.few_of(ty).is_some()) { fail bs.code.wrong(where_, "what is typed in a table is a text or a number, and this is ${u.c.ty_name(ty)}") }
+                    edits.push("                        $many => { ${if number { "if bs.ui.number(said) is .Some(n_) { $place = ${if ty == bs.code.INT { "bs.ui.whole(n_)" } else { "n_" }} }" } else { "$place = said.clone()" }} }\n")
+                }
+                many += 1
+            }
+            "open" => if u.c.slot(m, 0) is .Nodes { first: a, count: b } {
+                once(open, "open", where_)?
+                open = u.does(a, b, r.scope)?
+            }
+            "menu" => {
+                once(menu, "menu", where_)?
+                menu = "    let v_ = 0\n"
+                u.items(mut menu, m, u.c.slot(m, 0), Listing { n: m, of: "MenuItem", part: false, chooses: .None, does: true }, r.scope, "    ")?
+                menu = "${menu["    let v_ = 0\n".len()..menu.len()]}    (items${m}_, do${m}_)\n"
+            }
+            "bulk" => if u.c.slot(m, 2) is .Nodes { first: a, count: b } {
+                let said = u.taken("bulk", u.marks(m, 1), [x.clone() for x in rooms("TableBulk", "it") if x.name() != "label"], around)?
+                said.push(("it.label", u.owned(u.c.exp_slot(m, 0), around)?))
+                bulks.push("${if bulks.is_empty() { "" } else { ", " }}${made_of("rakt.TableBulk", "it", said)}")
+                bulk_msgs.push("        $bulked => ${u.does(a, b, r.scope)?}\n")
+                bulked += 1
+            }
+            "detail" => if u.c.slot(m, 0) is .Nodes { first: a, count: b } {
+                once(detail, "detail", where_)?
+                detail = u.inline(a, b, r.scope, "            ")?
+            }
+            "tools" => if u.c.slot(m, 0) is .Nodes { first: a, count: b } {
+                once(tools, "tools", where_)?
+                u.left()
+                tools = u.inline(a, b, around, "            ")?
+                u.entered(n, r)
+            }
+            _ => {
+                let said = u.taken("none", u.marks(m, 1), [x.clone() for x in rooms("EmptyStateSpec", "it") if x.name() != "title"], around)?
+                said.push(("it.title", u.owned(u.c.exp_slot(m, 0), around)?))
+                none = made_of("rakt.EmptyStateSpec", "it", said)
+            }
+        }
+    }
+    u.left()
+    if many == 0 { fail bs.code.wrong(at, "a table has at least one column: `column \"Ref\" = ${r.item}.ref`") }
+    let one = "s: State, ${r.place}: ${r.ty}"
+    u.fns.push("\nfn columns${n}_(s: State) -> Vec<rakt.TableColumn> { [$columns] }\n")
+    u.fns.push("\nfn cell${n}_($one, col_: u64) -> rakt.TableCell {\n    match col_ {\n$cells        _ => .Text(\"\")\n    }\n}\n")
+    u.fns.push("\nfn value${n}_($one, col_: u64) -> rakt.TableValue {\n    match col_ {\n$values        _ => .None\n    }\n}\n")
+    if !open.is_empty() { got.push(("spec.pressable", "true")) }
+    if !detail.is_empty() { got.push(("spec.expandable", "true")) }
+    if !tools.is_empty() { got.push(("spec.tools", "true")) }
+    if !bulks.is_empty() && said_of(got, "spec.selectable").is_none() { got.push(("spec.selectable", "true")) }
+    let more = ""
+    if !none.is_empty() { more.push(", empty: $none") }
+    if !bulks.is_empty() { more.push(", bulk: [$bulks]") }
+    if !menu.is_empty() {
+        u.fns.push("\nfn menu${n}_($one) -> (Vec<rakt.MenuItem>, Vec<Option<Msg>>) {\n$menu}\n")
+        more.push(", acts: true, menu: if s.t${n}_.menu is .Some(.Row { row }) { menu_of${n}_(s, row) } else { [] }")
+        u.fns.push("\nfn menu_of${n}_(s: State, row_: u64) -> Vec<rakt.MenuItem> {\n    let all_ = all${n}_(s)\n    if row_ < all_.len() { menu${n}_(s, all_[row_]).0 } else { [] }\n}\n")
+    }
+    let spec = made_of("rakt.TableSpec", "spec", got)
+    u.fns.push("\nfn spec${n}_(s: State) -> rakt.TableSpec { ${spec[0..spec.len() - 2]}$more } }\n")
+    let asks = ""
+    if !open.is_empty() {
+        u.fns.push("\nfn open${n}_($one) -> Msg { $open }\n")
+        asks.push("                .Open { row } => if row < all_.len() { on_(mut s, mut t_, open${n}_(s, all_[row]), mut c) }\n")
+    }
+    if !menu.is_empty() { asks.push("                .Act { row, id } => if row < all_.len() {\n                    let (items_, do_) = menu${n}_(s, all_[row])\n                    for i_ in 0..items_.len() { if items_[i_].id == id && do_[i_] is .Some(m_) { on_(mut s, mut t_, m_.clone(), mut c) } }\n                }\n") }
+    if !bulks.is_empty() {
+        u.fns.push("\nfn bulk${n}_($one, ix_: u64) -> Msg {\n    match ix_ {\n$bulk_msgs        _ => .Nothing_\n    }\n}\n")
+        asks.push("                .Bulk { ix } => {\n                    for row_ in s.t${n}_.chosen() { if row_ < all_.len() { on_(mut s, mut t_, bulk${n}_(s, all_[row_], ix), mut c) } }\n                    s.t${n}_.picked = []\n                }\n")
+    }
+    if !edits.is_empty() { asks.push("                .Edit { row, col, said } => if row < all_.len() {\n                    let ${r.place} = all_[row].clone()\n                    let key_ = ${r.key}${if r.key_ty == "str" { ".clone()" } else { "" }}\n                    if ${r.list}.find_index({ ${r.place} => ${r.key} == key_ }) is .Some(at${n}_) {\n                        match col {\n$edits                            _ => {}\n                        }\n                    }\n                }\n") }
+    u.msgs.push(("Table${n}_ { ev_: rakt.TableEvent }", "        .Table${n}_ { ev_ } => {\n            let (all_, columns_, spec_) = (all${n}_(s), columns${n}_(s), spec${n}_(s))\n            match s.t${n}_.take(columns_, spec_, ev_.clone()) {\n$asks                _ => {}\n            }\n        }\n"))
+    u.more.push(("t${n}_", "rakt.TableState", "rakt.TableState {}"))
+    u.arranges.push("    {\n        let (all_, spec_) = (all${n}_(s), spec${n}_(s))\n        let kept_ = std.mem.replace(mut s.t${n}_, rakt.TableState {})\n        kept_.stale = true\n        kept_.arrange(t_, all_.len(), spec_, { row_, col_ => value${n}_(s, all_[row_], col_) }, { _ => \"\" })\n        s.t${n}_ = move kept_\n        let aim_ = s.t${n}_.aimed()\n        if !aim_.is_none() { t_.aim(aim_) }\n    }\n")
+    let own = "{ _v, move _piece => }"
+    if !owns.is_empty() || !detail.is_empty() || !tools.is_empty() {
+        own = "{ v, move piece_ => own${n}_($HANDS, all${n}_l, piece_) }"
+        let here = "let ${r.place} = all_[row].clone()\n            let k_ = \"$${k_}t$n.$${${r.key}}.\""
+        let arms = ""
+        if !owns.is_empty() { arms.push("        .Cell { row, col } => if row < all_.len() {\n            $here\n            match col {\n$owns                _ => {}\n            }\n        }\n") }
+        if !detail.is_empty() { arms.push("        .Extra { row } => if row < all_.len() {\n            $here\n$detail        }\n") }
+        if !tools.is_empty() { arms.push("        .Tools => {\n$tools        }\n") }
+        u.fns.push("\nfn own${n}_($TAKES, all_: Vec<${r.ty}>, piece_: rakt.TablePiece) {\n    match piece_ {\n$arms        _ => {}\n    }\n}\n")
+    }
+    u.alone(u.fns[from..u.fns.len()].clone(), around, n)?
+    out.push("${pad}let all${n}_l = all${n}_(s)\n${pad}rakt.data_table(mut v, t_, $key, columns${n}_(s), s.t${n}_, spec${n}_(s), { row_, col_ => cell${n}_(s, all${n}_l[row_], col_) }, { move ev_ => Msg.Table${n}_ { ev_: move ev_ } }, $own)\n")
+}
+
+fn once(said: str, what: str, at: u64) fails { bs.Problem } { if !said.is_empty() { fail bs.code.wrong(at, "a table has one `$what`") } }
+
+/// Views written where they stand, one after another.
+fn Ui.inline(mut u: Ui, first: u64, count: u64, scope: Vec<bs.code.Local>, pad: str) -> str fails { bs.Problem } { u.under(first, count, scope, pad, false)? }
+
+// ── A board ─────────────────────────────────────────────────────────────────
+
+fn Ui.board(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let at = u.c.tree.nodes[n].word.a
+    let title = u.owned(u.c.exp_slot(n, 0), around)?
+    let r = u.rows(n, 1, around, true)?
+    let got = u.taken("board", u.marks(n, 6), [x.clone() for x in rooms("BoardSpec", "spec") if !bs.code.listed(" label pressable creates renames chosen ", x.name())], around)?
+    got.push(("spec.label", title))
+    let from = u.fns.len()
+    u.all(n, r)
+    u.entered(n, r)
+    let lane = u.c.exp_slot(n, 5)
+    u.c.check(lane, r.scope)?
+    let where_ = u.c.tree.exps[lane].at.a
+    let .Some(few) = u.c.few_of(u.c.ty[lane]) else { fail bs.code.wrong(where_, "the lanes of a board are the few texts a field may be, `type Stage = \"new\" | \"doing\" | \"done\"`, and this is ${u.c.ty_name(u.c.ty[lane])}") }
+    let .Some(place) = u.field_of(lane, r) else { fail bs.code.wrong(where_, "moving a card changes a field of `${r.item}`, as `lane ${r.item}.stage`, and this is worked out") }
+    let lanes: Vec<Vec<(str, str)>> = [[("it.name", "bs.ui.spoken(${bs.code.text_literal(x)})")] for x in few]
+    let (card, open) = ("", "")
+    let .Nodes { first, count } = u.c.slot(n, 7) else { return }
+    for i in 0..count {
+        let m = u.c.tree.ids[first + i]
+        match u.c.word(m) {
+            "card" => {
+                let said = u.taken("card", u.marks(m, 1), [x.clone() for x in rooms("BoardCard", "it") if x.name() != "title"], r.scope)?
+                said.push(("it.title", u.owned(u.c.exp_slot(m, 0), r.scope)?))
+                card = made_of("rakt.BoardCard", "it", said)
+            }
+            "lane" => {
+                let e = u.c.exp_slot(m, 0)
+                let one = if u.c.tree.exps[e].ex is .Lit { u.c.literal(e) } else { u.c.tree.text(u.c.tree.exps[e].at) }
+                let .Some(k) = few.find_index({ x => x == one }) else { fail bs.code.wrong(u.c.tree.exps[e].at.a, "there is no lane `$one`${bs.near(one, few)}: one is ${std.text.join(few, ", ")}") }
+                let said = u.taken("lane", u.marks(m, 2), [x.clone() for x in rooms("BoardLane", "it") if x.name() != "name"], around)?
+                said.push(if u.c.slot(m, 1) is .Exp(t) { ("it.name", u.owned(t, around)?) } else { lanes[k][0].clone() })
+                lanes[k] = said
+            }
+            _ => if u.c.slot(m, 0) is .Nodes { first: a, count: b } { open = u.does(a, b, r.scope)? }
+        }
+    }
+    u.left()
+    if card.is_empty() { fail bs.code.wrong(at, "say what is on a card: `card ${r.item}.title`") }
+    if !open.is_empty() { got.push(("spec.pressable", "true")) }
+    u.fns.push("\nfn lanes${n}_(s: State) -> Vec<rakt.BoardLane> { [${std.text.join([made_of("rakt.BoardLane", "it", x) for x in lanes], ", ")}] }\n")
+    u.fns.push("\nfn card${n}_(s: State, ${r.place}: ${r.ty}) -> rakt.BoardCard { $card }\n")
+    if !open.is_empty() { u.fns.push("\nfn open${n}_(s: State, ${r.place}: ${r.ty}) -> Msg { $open }\n") }
+    let all = "[${std.text.join([bs.code.text_literal(x) for x in few], ", ")}]"
+    let ask = if open.is_empty() { "" } else { "                .Open { card } => if card < all_.len() { on_(mut s, mut t_, open${n}_(s, all_[card]), mut c) }\n" }
+    u.msgs.push(("Board${n}_ { ev_: rakt.BoardEvent }", "        .Board${n}_ { ev_ } => {\n            let all_ = all${n}_(s)\n            match s.b${n}_.state.take(ev_.clone()) {\n$ask                .Moved { card, to, .. } => if card < all_.len() {\n                    let lanes_: Vec<str> = $all\n                    let ${r.place} = all_[card].clone()\n                    let key_ = ${r.key}${if r.key_ty == "str" { ".clone()" } else { "" }}\n                    if ${r.list}.find_index({ ${r.place} => ${r.key} == key_ }) is .Some(at${n}_) { $place = lanes_[to].clone() }\n                }\n                _ => {}\n            }\n        }\n"))
+    u.more.push(("b${n}_", "bs.ui.Board", "bs.ui.Board {}"))
+    u.arranges.push("    {\n        let all_ = all${n}_(s)\n        let lanes_: Vec<str> = $all\n        let kept_ = std.mem.replace(mut s.b${n}_, bs.ui.Board {})\n        kept_.arrange([\"$${${r.key}}\" for ${r.place} in all_], [bs.ui.place(lanes_[..], ${u.c.value(lane, .Lent)}) ?? 0 for ${r.place} in all_], ${few.len()})\n        s.b${n}_ = move kept_\n        let aim_ = s.b${n}_.state.aimed()\n        if !aim_.is_none() { t_.aim(aim_) }\n    }\n")
+    u.alone(u.fns[from..u.fns.len()].clone(), around, n)?
+    out.push("${pad}rakt.kanban_board(mut v, t_, $key, lanes${n}_(s), [card${n}_(s, x_) for x_ in all${n}_(s)], s.b${n}_.state, ${made_of("rakt.BoardSpec", "spec", got)}, { _, _ => true }, { move ev_ => Msg.Board${n}_ { ev_: move ev_ } }) { _v, move _piece => }\n")
+}
+
+// ── A chart ─────────────────────────────────────────────────────────────────
+
+fn Ui.chart(mut u: Ui, mut out: str, n: u64, key: str, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
+    let w = u.c.word(n)
+    let title = u.owned(u.c.exp_slot(n, 0), scope)?
+    let r = u.rows(n, 1, scope, false)?
+    let got = u.taken(w, u.marks(n, 5), rooms("ChartSpec", "spec"), scope)?
+    let label = u.owned(u.c.exp_slot(n, 4), r.scope)?
+    let .Nodes { first, count } = u.c.slot(n, 6) else { return }
+    let (pushes, series, references) = ("", "", "")
+    let many: u64 = 0
+    out.push("${pad}let id${n}_ = v.scope_id().child($key)\n${pad}let kept${n}_ = bs.ui.kept(s.k${n}_, id${n}_, rakt.ChartState {})\n${pad}let labels${n}_: Vec<str> = []\n")
+    for i in 0..count {
+        let m = u.c.tree.ids[first + i]
+        let e = u.c.exp_slot(m, 1)
+        let line = u.c.word(m) == "reference"
+        u.c.check(e, if line { scope } else { r.scope })?
+        if u.c.base(u.c.ty[e]) != bs.code.INT && u.c.base(u.c.ty[e]) != bs.code.NUM || line && u.c.is_maybe(u.c.ty[e]) { fail bs.code.wrong(u.c.tree.exps[e].at.a, "a chart shows numbers, and this is ${u.c.ty_name(u.c.ty[e])}") }
+        let kind = if line { "ChartReference" } else { "ChartSeries" }
+        let said = u.taken(u.c.word(m), u.marks(m, 2), [x.clone() for x in rooms(kind, "it") if x.name() != "label" && x.name() != "value"], scope)?
+        said.push(("it.label", u.owned(u.c.exp_slot(m, 0), scope)?))
+        if line {
+            said.push(("it.value", u.c.give(e, bs.code.NUM, .Lent)))
+            references.push("${if references.is_empty() { "" } else { ", " }}${made_of("rakt.ChartReference", "it", said)}")
+            continue
+        }
+        out.push("${pad}let values${m}_: Vec<Option<f64>> = []\n")
+        pushes.push("; values${m}_.push(${if !u.c.is_maybe(u.c.ty[e]) { ".Some(${u.c.give(e, bs.code.NUM, .Lent)})" } else if u.c.base(u.c.ty[e]) == bs.code.NUM { u.c.value(e, .Lent) } else { "if ${u.c.value(e, .Lent)} is .Some(n_) { .Some(n_.to_f64()) } else { .None }" }})")
+        let one = made_of("rakt.ChartSeries", "it", said)
+        series.push("${if series.is_empty() { "" } else { ", " }}${one[0..one.len() - 2]}, values: move values${m}_ }")
+        many += 1
+    }
+    if many == 0 { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "say what it shows: `series \"Sold\" = ${r.item}.sold`") }
+    let push = "labels${n}_.push($label)$pushes"
+    out.push("${pad}for ${r.place} in ${r.list} { ${if r.when.is_empty() { push } else { "if ${r.when} { $push }" }} }\n")
+    u.keeps.push((n, "rakt.ChartState"))
+    let spec = made_of("rakt.ChartSpec", "spec", got)
+    if !references.is_empty() { spec = "${spec[0..spec.len() - 2]}${if got.is_empty() { "" } else { "," }} references: [$references] }" }
+    out.push("${pad}rakt.$w(mut v, t_, $key, $title, labels${n}_, [$series], kept${n}_, $spec, { ev_ => ${u.message(read_chart(n), scope, [("is_", "ui.Id", "id${n}_"), ("ev_", "rakt.ChartEvent", "ev_")])} })\n")
+}

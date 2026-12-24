@@ -116,7 +116,8 @@ pub struct Tree {
 /// `Cells` are what stands between the marks of a row, `| < 100 | "IN", "FR" | …`, each a test of something that has a name
 /// nowhere: it is a `Name` that takes no room, where the cell starts.
 /// `Text` is a value that is written as a text, `"/cards/{id}"`, which is known from any other by its first quote.
-pub enum SlotKind { Name, Exp, Text, Type, Params, Attrs, Flag, Cells, Nodes(str) }
+/// `Marks` are attributes that may also stand alone: `sortable width=80`. One alone has itself as its value.
+pub enum SlotKind { Name, Exp, Text, Type, Params, Attrs, Marks, Flag, Cells, Nodes(str) }
 
 /// `chain` when a block may be written along arrows, `-> one -> two`, and not only in braces: `steps:->{step}`.
 pub struct SlotRule { name: str, kind: SlotKind, optional: bool, chain: bool = false }
@@ -478,13 +479,15 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                 kind = .Params
             } else if k == "attrs" {
                 kind = .Attrs
+            } else if k == "marks" {
+                kind = .Marks
             } else if k == "cells" {
                 kind = .Cells
             } else if k == "flag" {
                 if open.is_empty() { fail Problem { at: t.at.a, say: "a flag is there or not, so it is written [$word:flag]" } }
                 kind = .Flag
             } else if k != "name" {
-                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, an expr, a text, a type, params, attrs, cells, a flag or a {group}${near(k, ["name", "expr", "text", "type", "params", "attrs", "cells", "flag"])}" }
+                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, an expr, a text, a type, params, attrs, marks, cells, a flag or a {group}${near(k, ["name", "expr", "text", "type", "params", "attrs", "marks", "cells", "flag"])}" }
             }
             for s in rule.slots {
                 if s.name == word { fail Problem { at: t.at.a, say: "`$word` is already a slot of this word" } }
@@ -577,7 +580,7 @@ priv fn Rule.shape(r: Rule) -> str {
             .Slot(s) => match r.slots[s].kind {
                 .Nodes(_) => "{…}",
                 .Params => "(…)",
-                .Attrs => "name=…",
+                .Attrs | .Marks => "name=…",
                 .Cells => "… | … |",
                 .Text => "\"…\"",
                 _ => r.slots[s].name.clone(),
@@ -703,7 +706,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
                 // Where a name has to have a mark after it, one without is a word of another language, when that has it. Where
                 // it need not, `{ order }` or `get "/orders"`, only whoever reads the tree can tell.
                 let next = p.tree.text(p.toks[p.pos + 1].at)
-                if lang.rules[r].parts[0] is .Literal(mark) && next != mark && next != "-" && !lang.elsewhere(p.said()).is_empty() {
+                if lang.rules[r].parts[0] is .Literal(mark) && next != mark && next != "-" && next != "." && !lang.elsewhere(p.said()).is_empty() {
                     fail Problem { at: t.at.a, say: "`${p.said()}` is not a word here: ${lang.elsewhere(p.said())}" }
                 }
                 word = p.dashed()?
@@ -754,7 +757,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
                 } else if p.lacks(lang.rules[r].slots[s].kind, after_word) is .Some(what) {
                     fail p.off(lang, "expected $what here, and ${p.found()}: it goes `${lang.rules[r].shape()}`")
                 } else {
-                    p.slot(lang, lang.rules[r].slots[s].kind, after_word)?
+                    p.slot(lang, lang.rules[r].slots[s].kind, after_word, r)?
                 }
                 after_word = false
             }
@@ -845,10 +848,10 @@ priv fn Parser.starts(p: Parser, lang: Language, rule: Rule, i: u64) -> bool {
         .Slot(s) => match rule.slots[s].kind {
             // `unique who, day` is a statement of its own wherever it stands.
             .Flag => p.is(rule.slots[s].name) && p.beside() && !(lang.rule(rule.group, rule.slots[s].name).is_some() && p.pos + 2 < p.toks.len() && p.toks[p.pos + 1].kind == .Word && p.tree.text(p.toks[p.pos + 2].at) == ","),
-            .Attrs => true,
+            .Attrs | .Marks => true,
             .Params => p.is("("),
             // A value could be the start of the next statement as well, so it stands on the line it is about.
-            .Exp => p.beside(),
+            .Exp => p.beside() && !p.is("{") && !(p.peek().kind == .Word && p.tree.text(p.toks[p.pos + 1].at) == "="),
             .Text => p.peek().kind == .Text,
             // A name alone could be the start of anything, so it is taken with the mark after it: `[it:name "="]`.
             .Name => p.peek().kind == .Word && i + 1 < rule.parts.len() && rule.parts[i + 1] is .Literal(w) && {
@@ -860,6 +863,13 @@ priv fn Parser.starts(p: Parser, lang: Language, rule: Rule, i: u64) -> bool {
         .Open(_) => false,
         .Close => false,
     }
+}
+
+/// Whether the word that was just read is a mark of the line it is on, and not where the rest of the rule or the next statement
+/// starts.
+priv fn Parser.alone(p: Parser, lang: Language, r: u64, word: str) -> bool {
+    if lang.rule(lang.rules[r].group, word).is_some() || lang.rules[r].parts.any({ x => x is .Literal(w) && w == word }) || p.is(".") || p.is("(") { return false }
+    !p.beside() || p.peek().kind == .Word || p.is("{") || p.is("}") || p.is(",") || p.peek().kind == .End
 }
 
 /// Whether what comes next stands on the line of what was just read.
@@ -930,7 +940,7 @@ priv fn Parser.chain(mut p: Parser, lang: Language, kind: SlotKind) -> Value fai
     .Nodes { first, count: mine.len() }
 }
 
-priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: bool) -> Value fails { Problem } {
+priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: bool, r: u64) -> Value fails { Problem } {
     match kind {
         .Name => .Name(p.name()?),
         .Exp => .Exp(p.expr(lang)?),
@@ -957,17 +967,23 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
             for x in mine { p.tree.params.push(x) }
             .Params { first, count: mine.len() }
         }
-        .Attrs => {
+        .Attrs | .Marks => {
             let mine: Vec<Attr> = []
             while p.peek().kind == .Word {
                 let back = p.pos
+                let here = p.beside()
                 let name = p.dashed()?
                 // Of an element with a value under it, `button` and then `= says`, that is no attribute of the line before.
-                if !p.beside() || !p.take("=") {
-                    p.pos = back
-                    break
+                if p.beside() && p.take("=") {
+                    mine.push(Attr { name, value: p.expr(lang)? })
+                    continue
                 }
-                mine.push(Attr { name, value: p.expr(lang)? })
+                if kind is .Marks && here && p.alone(lang, r, p.tree.text(name)) {
+                    mine.push(Attr { name, value: p.add(.Name, name.a, name.b) })
+                    continue
+                }
+                p.pos = back
+                break
             }
             let first = p.tree.attrs.len()
             for x in mine { p.tree.attrs.push(x) }
@@ -1511,7 +1527,7 @@ pub fn Language.types(lang: Language) -> str {
                     .Flag => "true",
                     .Type => "Type",
                     .Params => "{ name: string; type: Type }[]",
-                    .Attrs => "{ name: string; value: Expr }[]",
+                    .Attrs | .Marks => "{ name: string; value: Expr }[]",
                     .Cells => "Expr[]",
                     .Nodes(k) => "${upper(k)}[]",
                 }
