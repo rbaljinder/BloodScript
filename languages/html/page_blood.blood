@@ -265,6 +265,8 @@ fn Page.draw_each(p: Page, mut d: Draw, n: u64) {
     let list = p.c.exp_slot(n, 2)
     let from = p.c.value(list, .Lent)
     d.flush()
+    let none = p.c.slot(n, 6) is .Nodes { .. }
+    if none { d.line("let any${n}_ = false") }
     if p.c.is_maybe(p.c.ty[list]) {
         d.line("if $from is .Some(list${n}_) {")
         d.depth += 1
@@ -280,6 +282,7 @@ fn Page.draw_each(p: Page, mut d: Draw, n: u64) {
         d.line("if ${p.c.when(w)} {")
         d.depth += 1
     }
+    if none { d.line("any${n}_ = true") }
     if !index.is_empty() {
         d.line("let $index: i64 = count${n}_")
         d.line("count${n}_ += 1")
@@ -298,6 +301,15 @@ fn Page.draw_each(p: Page, mut d: Draw, n: u64) {
         d.line("}")
     }
     d.text = .Unsure
+    if p.c.slot(n, 6) is .Nodes { first, count } {
+        d.line("if !any${n}_ {")
+        d.depth += 1
+        p.draw_all(mut d, first, count)
+        d.flush()
+        d.depth -= 1
+        d.line("}")
+        d.text = .Unsure
+    }
 }
 
 fn Page.draw_component(p: Page, mut d: Draw, n: u64, tag: str) {

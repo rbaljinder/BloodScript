@@ -323,12 +323,12 @@ const CASES = [
   ['route', 'post "/a" (n: int) { validate n > 1  go "/" }', '1:22', /^there is no `validate` here: write `check name: /],
   ['route', 'get "/a" -> 1', '1:1', /^there is no `get` here: data for other programs goes in an `api`/],
   // What is left out is shown by how the word goes.
-  ['page', drawn('each { p }'), '1:41', 'expected a name here, and there is `{`: it goes `each item [, index] in list [where test] [by key] {…}`'],
+  ['page', drawn('each { p }'), '1:41', 'expected a name here, and there is `{`: it goes `each item [, index] in list [where test] [by key] {…} [else {…}]`'],
   [
     'page',
     drawn('each x of xs { p }'),
     '1:43',
-    'expected `in` here, and there is `of`: it goes `each item [, index] in list [where test] [by key] {…}`',
+    'expected `in` here, and there is `of`: it goes `each item [, index] in list [where test] [by key] {…} [else {…}]`',
   ],
   ['page', 'component { p }', '1:11', 'expected a name here, and there is `{`: it goes `component name [(…)] {…}`'],
   ['rules', rule('when n > 1 -> 2'), '2:14', 'expected `then` here, and there is `->`: it goes `when test then answer [because why]`'],

@@ -301,7 +301,7 @@ only for what lets the app in somewhere. A setting is a `text`, `url`, `int`, `n
 
 **An API** that is somebody else's says itself what it takes: `api wire at "https://api.wire.example" { read rate(from: text) -> Rate? from get "/rates/{from}" }`. A `load` stands at the top, with a condition if it
 has one, `load one = find(id) where opened`, and is asked for again when what it is asked by changes, and after a `send`. `loaded one { … } else { … }` draws it, and is where it is there: anywhere else one thing is still `T?`, and a list is empty.
-What stands after the `else` is said when there is none, or none in the list. The types come with the routes: a `.rules.bs` that a screen imports as well has none of those from the model.
+What stands after the `else` is said when there is none, or none in the list, and an `each` has one too, on a page as on a screen. The types come with the routes: a `.rules.bs` that a screen imports as well has none of those from the model.
 
 **In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. One of a few is given bare or by name, `badge "Late" critical` or
 `tone=critical`. A control changes what it is about in the `state`; a `button` says what it does. A view may have a `state` of its own, draws its block at `slot`,
@@ -313,7 +313,7 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 | holds others | `row` `col` `card "Title"` `grid columns=3` `scroll height=200` `form` `form_columns columns=2`, each with its `{ … }`, `field "Label" { … }`, and `tabs "About" { tab "History" { … }  tab "People" { … } }` `accordion { part "Why?" { … } }` |
 | typed | `text_field "Name" name required` `text_area "Notes" words rows=3` `number_input "How many" n min="0" max="10" framed` `money_field "Price" price` `password_input "Password" secret framed` `slider "Loud" n min=0 max=100` `rating "Stars" stars max=5` |
 | a day, a time | `date_picker "Day" when clearable framed`, about a `day?`, and `time_input "Time" clock framed`, about a text |
-| yes or no | `check_field "Keep me in" on` `switch_row "News" on description="Once a month."` |
+| yes or no | `check_field "Keep me in" on` `switch_row "News" on description="Once a month."`. With a block, `switch_row "News" on { n = on ? 1 : 0 }`, that is done once it has changed |
 | one of a few texts | `segmented_control "Size" size` `select "Size" size framed`, with `clearable` where it may be `none` `radio_group "Size" size`, with nothing more when `size` is of a `type` of a few texts |
 | one of a list | `select "Who" who framed { each p in staff { item p.name p.id } }`, and `combobox` for a long one. What is read stands first, and second what `who` becomes, or `value=p.id`. Several: `multi_select` `checkbox_group` about a list |
 | marks | `heading "A"` `text "b" muted sm` `eyebrow "C"` `badge "Late" critical` `avatar "Amina"` `person "Amina" second="Baker"` `callout "Saved" good said="…"` `empty_state "None" said="Add one." icon=package` |
@@ -327,7 +327,8 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 | palettes | `crimson` `safety` `amber` `moss` `fern` `emerald` `teal` `sky` `cobalt` `violet` `plum` `rose` `slate` `ink` `blood`, or a color, `palette="#2d4fd6"` |
 | icons | `plus` `minus` `x` `check` `trash` `pencil_simple` `magnifying_glass` `gear` `user` `users` `house` `calendar` `clock` `package` `truck` `shopping_cart` `credit_card` `chart_bar` `list` `folder` `file` `envelope` `phone` `bell` `star` `heart` `warning` `info` `lock` `key` `ticket` `wrench` `bicycle` `car` `leaf` `coffee` `fork_knife` `book_open`, and some 150 more of Phosphor's |
 
-**Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`.
+**Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`, and no two share a name. A few are Blood's own: `Show` `Map` `Set` `Box` `Option` `Copy` `Default` `Out`; and
+a `source` is not called `get`, `post` or `delete`.
 
 **Values.** `text int number bool day time`, `[T]` a list, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. What is missing is `none`: `update Bike { rider = none }`,
 `where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, and it is there after `if x`, `given x`, `check a: x else …` or, in rules, the line `when !x then …`.
@@ -355,10 +356,10 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 | `add … else stop` | stops where there is one already of what is `unique` |
 | an `update` that finds no row | changes nothing, and the change goes on: `else stop` where that is not what is meant |
 | each of a few | `type Kind = "sweet" | "savoury"` goes by its name as a list too: `each k in Kind { … }`, `len(Kind)` |
-| A `type` cannot hold a table's rows | say which columns: `type Buyer { name: text }`, and `by: Buyer`. A query, or a component, may take the table itself |
+| A `type` cannot hold a table's rows | say which columns: `type Buyer { name: text }`, and `by: Buyer`. A query, or a component, may take the table itself, whose rows know of what they point at only which it is: `order.by.id`, and never `order.by.name` |
 | `do` | before every change, in a route, a flow or another change, and every `use` that does something; a query or a rule has none |
 | `given x = order(id)` | not found when there is none; in a flow, nothing more is done. `given do take(id)` the same, where nothing was changed |
-| `off_why(…)` | what `off(…)` answers, with its reason: `.answer` and `.because`, and `check on: may_order(on)` with no `else` tells the `because` by itself |
+| `off_why(…)` | what `off(…)` answers, with its reason: `.answer` and `.because`, a text, and `check on: may_order(on)` with no `else` tells the `because` by itself |
 | a rule that is never reached | is refused, `otherwise` as well: rules that hold for everything between them need none. `5..20` is up to 20 and not 20 itself |
 | an address | what changes in it is `{id}`, never `:id` |
 | a flow that fails | is tried again from its start, with all it changed undone. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own, as a mail, is done again |

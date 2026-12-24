@@ -1435,7 +1435,8 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
             if row.shared.contains(name) && row.scope.find({ l => l.name == name }) is .Some(l) { p.c.meant.push((given, l.clone())) }
             e = p.only(e, given)
         }
-        if !rows.is_empty() {
+        // What goes by the name of a key or of what was worked out stays the very one.
+        if !rows.is_empty() && !(word == "sort" && plan.takes.any({ x => x.1 == e })) {
             for r in rows { if p.c.says(e, r.0) { said.push(r.0.clone()) } }
             e = p.c.again(e, rows)
         }

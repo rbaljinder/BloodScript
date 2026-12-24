@@ -70,13 +70,15 @@ query weekdays(big: number) -> [Weekday] {
   sort weekday
 }
 
-type Some { name: text  bills: int }
+type Some { name: text  bills: int  both: number }
 
 // By more than it answers with: whose they are, as two may have one name, and whether each is a big one.
 query some(than: number) -> [Some] {
   from Bill
+  let twice = amount * 2
   group who = client_id, name = client.name, big = amount >= $than
   let bills = count()
+  let both = sum(twice)
   sort name
   sort bills down
 }

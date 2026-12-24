@@ -147,7 +147,11 @@ fn Ui.may_do(u: Ui, n: u64, b: Block) -> bool { b.has("press") && u.slot_of(n, "
 
 fn Ui.cell_of(mut u: Ui, e: u64, scope: Vec<bs.code.Local>, free: bool) -> Cell fails { bs.Problem } {
     u.c.check(e, scope)?
-    if free { return Cell { value: u.c.value(e, .Lent), place: "", ty: u.c.ty[e] } }
+    if free {
+        // What is there to be changed is changed first, and of anything else it only says how that is.
+        let kept = if u.c.tree.exps[e].ex is .Name | .Field { .. } { u.kept(u.c.tree.text(u.c.tree.exps[e].at), u.in_step(scope)) } else { Option<(str, u64)>.None }
+        return Cell { value: u.c.value(e, .Lent), place: if kept is .Some(x) { x.0 } else { "" }, ty: u.c.ty[e] }
+    }
     let (place, ty) = u.about(e, scope, "")?
     Cell { value: u.c.value(e, .Lent), place, ty }
 }
@@ -227,7 +231,9 @@ fn Ui.sends(mut u: Ui, mut out: str, n: u64, b: Block, cell: Option<Par>, about:
         "press" => {
             if x.ty != bs.code.BOOL { fail bs.code.wrong(e_at, "a `${b.word}` is on or not, and this is ${u.c.ty_name(x.ty)}") }
             got.push((c.name.clone(), if c.kind == "bool" { x.value.clone() } else { "(if ${x.value} { rakt.Check.On } else { rakt.Check.Off })" }))
-            got.push((to.name.clone(), if steps && body is .Nodes { first, count } { u.does(first, count, scope)? } else { u.message("            ${x.place} = !${x.place}\n", scope, []) }))
+            // It changes what it is about, and then does what its block says, which finds it as it is by then.
+            let turned = if x.place.is_empty() { "" } else { "            ${x.place} = !${x.place}\n" }
+            got.push((to.name.clone(), if steps && body is .Nodes { first, count } { u.does_after(turned, first, count, scope)? } else { u.message(turned, scope, []) }))
             return ""
         }
         "send:str" => {

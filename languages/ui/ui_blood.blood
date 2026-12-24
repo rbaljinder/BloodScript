@@ -571,6 +571,14 @@ fn Ui.does(mut u: Ui, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str 
     u.message(body, scope, [])
 }
 
+/// The same, with what the block itself changed done before it.
+fn Ui.does_after(mut u: Ui, before: str, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    if before.is_empty() { return u.does(first, count, scope)? }
+    let body = before.clone()
+    u.steps(mut body, first, count, u.in_step(scope), "            ")?
+    u.message(body, scope, [])
+}
+
 fn Ui.do_(mut u: Ui, mut out: str, e: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
     let at = u.c.tree.exps[e].at
     // What it was given to do is done as well, right after the rest.

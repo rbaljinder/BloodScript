@@ -56,7 +56,7 @@ pub const PAGE: str = """
     node if = when:expr then:{node} [else other:{node}]
 
     // Draws its body once for every item. `by` is what tells one item from another; without it, the position.
-    node each = item:name [, index:name] in list:expr [where test:expr] [by key:expr] body:{node}
+    node each = item:name [, index:name] in list:expr [where test:expr] [by key:expr] body:{node} [else none:{node}]
 
     // What is worked out, or reached, under a name of its own for what stands after it in the same block.
     node let = name:name "=" value:expr
@@ -248,6 +248,7 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
             if !p.c.is_text(p.c.base(p.c.ty[k])) && p.c.base(p.c.ty[k]) != bs.code.INT && !p.c.dated(p.c.base(p.c.ty[k])) { fail bs.code.wrong(p.c.tree.exps[k].at.a, "a key is a text, an int, a day or a time, and this is ${p.c.ty_name(p.c.ty[k])}") }
         }
         if p.c.slot(n, 5) is .Nodes { first, count } { p.check_nodes(first, count, inner)? }
+        if p.c.slot(n, 6) is .Nodes { first, count } { p.check_nodes(first, count, scope)? }
     } else if w == "_" {
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
         if bs.code.big(tag) { p.check_component(n, tag, scope)? } else {

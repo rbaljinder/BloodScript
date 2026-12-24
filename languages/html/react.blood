@@ -218,7 +218,10 @@ fn Page.js_node(p: Page, n: u64) -> str {
             let of = std.text.join([if js_name(x) == x { x.clone() } else { "$x: ${js_name(x)}" } for x in own], ", ")
             from.push(if own.is_empty() { ".filter(($item) => ${p.js_when(w)})" } else { ".filter(($item) => (({ $of }) => ${p.js_when(w)})($item))" })
         }
-        return "$from.map(($item, $index) => ${if body.len() > 1 { "$$jsxs" } else { "$$jsx" }}($$Fragment, { children: ${if body.len() == 1 { body[0].clone() } else { "[${std.text.join(body, ", ")}]" }} }, $key))"
+        let none = if p.c.slot(n, 6) is .Nodes { first, count } { js_one(p.js_nodes(first, count)) } else { "" }
+        let over = if none.is_empty() { from.clone() } else { "$$all" }
+        let drawn = "$over.map(($item, $index) => ${if body.len() > 1 { "$$jsxs" } else { "$$jsx" }}($$Fragment, { children: ${if body.len() == 1 { body[0].clone() } else { "[${std.text.join(body, ", ")}]" }} }, $key))"
+        return if none.is_empty() { drawn } else { "(($$all) => ($$all.length ? $drawn : $none))($from)" }
     }
     let tag = p.c.tree.text(p.c.tree.nodes[n].word)
     let props: Vec<str> = []

@@ -898,6 +898,14 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
             fail wrong(at, "there is no `$path` here${if ours.is_empty() { bs.near(path, known) } else { ": $ours" }}")
         }
         .Field { of, name } => {
+            // `line.order.id`, of a row that has only which order it is: that is what it has.
+            if p.tree.text(name) == "id" && p.only_id(of, scope) is .Some(x) {
+                let from = p.tree.src.len() + 1
+                p.tree.src.push(" ${x.1}")
+                p.tree.exps[e].ex = .Field { of: x.0, name: bs.Span { a: from, b: p.tree.src.len() } }
+                p.check(e, scope)?
+                return
+            }
             p.check(of, scope)?
             let word = p.tree.text(name)
             match p.tys[p.ty[of]] {
@@ -1003,7 +1011,12 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                     BOOL
                 }
                 .Else => {
-                    if !p.is_maybe(p.ty[a]) { fail wrong(at, "this is never missing, so `??` has nothing to do") }
+                    // Of what is always there it is that, and what would stand in for it never does.
+                    if !p.is_maybe(p.ty[a]) {
+                        p.tree.exps[e] = p.tree.exps[a]
+                        p.check(e, scope)?
+                        return
+                    }
                     let inner = p.base(p.ty[a])
                     // `a ?? b ?? c`: what stands in may be missing itself.
                     if p.is_maybe(p.ty[b]) && p.base(p.ty[b]) == inner { return p.is(e, p.ty[a]) }
@@ -1627,6 +1640,18 @@ pub fn Code.says(p: Code, e: u64, name: str) -> bool {
         }
         _ => false,
     }
+}
+
+/// Of `line.order` where a line has `order_id` and no `order`: the line, and that name.
+fn Code.only_id(mut p: Code, e: u64, scope: Vec<Local>) -> Option<(u64, str)> {
+    let .Field { of, name } = p.tree.exps[e].ex else { return .None }
+    let at = p.again(of, [])
+    if (try p.check(at, scope)) is .Err(_) { return .None }
+    let .Record(r) = p.tys[p.ty[at]] else { return .None }
+    if p.records[r].open { return .None }
+    let word = p.tree.text(name)
+    if p.records[r].fields.any({ f => f.name == word }) || !p.records[r].fields.any({ f => f.name == "${word}_id" }) { return .None }
+    .Some((of, "${word}_id"))
 }
 
 /// What each in a list has, by its bare name, as `where state == "free"` says it: but for what goes by that name in `scope`.

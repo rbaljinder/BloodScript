@@ -747,7 +747,7 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 ```
 
 `note?.text` reads on from what may be missing, and may then be missing itself.
-`= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list where item.paid by key`, where a bare `paid` is of each as well,
+`= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list where item.paid by key`, where a bare `paid` is of each as well, with an `else { … }` for when there is none,
 `let first = rows.name` for what stands after it in the same block, `slot` (the block a component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `day`, `time`, `action`,
 `[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `lower` and `upper` (in a query, of the letters A to Z), `has(text, part)`

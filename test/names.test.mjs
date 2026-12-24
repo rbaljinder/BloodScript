@@ -152,6 +152,8 @@ change join(name: text) -> int { add Person { name = "{$name}!" } }
 change bill(who: int, year: int, cents: int, kind: Kind) -> int { add Bill { year  who = $who  cents = $cents + 0  kind } }
 change came(id: int, left: int?) -> bool { if $left { update Person { left = left - $left  came = $left > 2 } where id == $id && left >= $left else stop } }
 `,
+    // Of a row that has only which one it is, that is read as it is of the whole. What is always there needs no `??`, and may have one.
+    'which.rules.bs': 'type Line { order_id: int  note: text }\nfn which(l: Line) -> text = "{l.order.id} {l.note ?? "-"}"\n',
     'main.blood': `namespace app
 
 pub fn main() -> u8 {
@@ -170,6 +172,7 @@ fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     std.sys.Stdio.eprintln(std.json.encode(bills.model.late(2024, .None)?))
     std.sys.Stdio.eprintln(std.json.encode(bills.model.late(2024, .Some("lathe"))?))
     std.sys.Stdio.eprintln("\${bills.model.before(2024)?}")
+    std.sys.Stdio.eprintln(which.rules.which(which.rules.Line { order_id: 41, note: "x" }))
     std.sys.Stdio.eprintln("small \${bills.model.small(2024, 100)?}")
     std.sys.Stdio.eprintln(std.json.encode(bills.model.years(2020, 6)?))
     std.sys.Stdio.eprintln("\${bills.model.came(ann, .Some(3))?} \${bills.model.came(ann, .Some(8))?}")
@@ -185,6 +188,7 @@ fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     '\n5\n',
     // Marked once, a bare name is the column, though something is passed in by it: none is of more than 6.
     'small 0',
+    '\n41 x\n',
     '[{"year":2024,"n":1,"cents":8},{"year":2026,"n":1,"cents":9}]',
     '\ntrue false\n7 true',
   ])
