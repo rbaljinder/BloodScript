@@ -308,7 +308,7 @@ try {
   // The sheet: its files, the paragraph on values, and its two tables.
   const [, first, last] = read(join(ROOT, 'CHEATSHEET.md')).match(/^([\s\S]*)\*\*Values\.\*\*([\s\S]*)$/);
   const files = [...first.matchAll(/```\n\/\/ (\S+) : (.*)\n([\s\S]*?)```/g)];
-  if (files.length !== 9) throw new Error(`the sheet has ${files.length} files`);
+  if (files.length !== 10) throw new Error(`the sheet has ${files.length} files`);
   put('sheet.files', files.map(([, name, about]) => `${name}\t${about[0].toUpperCase()}${about.slice(1)}`).join('\n'));
   files.forEach(([, , , text], i) => put(`sheet${i}`, text));
   const [values, ...tables] = last.split(/\n\| \| \|\n\|---\|---\|\n/);

@@ -7,7 +7,7 @@ the web are `.bs` files beside your `.blood` files. They compile to Blood, with 
 bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
 ```
 
-[**The whole of it on a page**](CHEATSHEET.md): a small app in six files, the functions, and what is easily got wrong.
+[**The whole of it on a page**](CHEATSHEET.md): a small app in ten files, the functions, and what is easily got wrong.
 
 New, and moving. It is built against Blood **0.0.19**, on Linux.
 
