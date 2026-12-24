@@ -145,6 +145,7 @@ query late(year: int, kind: Kind?) -> [Owing] {
   sort year down
 }
 query before(year: int) -> int { from Bill  where year < $year  sum cents }
+query small(year: int, cents: int) -> int { from Bill  where year < $year && cents > 6  count }
 query years(year: int, cents: int) -> [Year] { from Bill  where year > $year  group year  let n = count(where cents > $cents)  let cents = sum(cents)  sort year }
 query person(name: text) -> Person? { from Person  where name == $name }
 change join(name: text) -> int { add Person { name = "{$name}!" } }
@@ -169,6 +170,7 @@ fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     std.sys.Stdio.eprintln(std.json.encode(bills.model.late(2024, .None)?))
     std.sys.Stdio.eprintln(std.json.encode(bills.model.late(2024, .Some("lathe"))?))
     std.sys.Stdio.eprintln("\${bills.model.before(2024)?}")
+    std.sys.Stdio.eprintln("small \${bills.model.small(2024, 100)?}")
     std.sys.Stdio.eprintln(std.json.encode(bills.model.years(2020, 6)?))
     std.sys.Stdio.eprintln("\${bills.model.came(ann, .Some(3))?} \${bills.model.came(ann, .Some(8))?}")
     if bills.model.person("Ann!")? is .Some(p) { std.sys.Stdio.eprintln("\${p.left} \${p.came}") }
@@ -181,6 +183,8 @@ fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     '[{"id":2,"year":2024,"mine":2},{"id":3,"year":2024,"mine":2},{"id":1,"year":2020,"mine":2}]',
     '[{"id":2,"year":2024,"mine":2}]',
     '\n5\n',
+    // Marked once, a bare name is the column, though something is passed in by it: none is of more than 6.
+    'small 0',
     '[{"year":2024,"n":1,"cents":8},{"year":2026,"n":1,"cents":9}]',
     '\ntrue false\n7 true',
   ])

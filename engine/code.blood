@@ -875,6 +875,7 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                 p.check(e, scope)?
                 return
             }
+            if path.starts_with("$") && !p.marks.is_empty() { fail wrong(at, "there is no `$path` here${bs.near(path, [l.name.clone() for l in scope if l.name.starts_with("$")])}") }
             if path.starts_with("$") { fail wrong(at, "a `$` marks what is passed in to a query or a change, and here it goes by its name alone: `${path[1..path.len()]}`") }
             if path == "none" {
                 p.place[e] = ".None"

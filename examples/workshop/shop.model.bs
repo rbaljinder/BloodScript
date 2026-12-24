@@ -74,7 +74,7 @@ change quote(id: int, labour: int, taken_off: int, reason: text) -> bool {
 
 // What was taken for one that is declined goes back on the shelf.
 change answered(id: int, says: "agreed" | "declined") -> bool {
-  update Job { state = says } where id == $id && state == "quoted" else stop
+  update Job { state = $says } where id == $id && state == "quoted" else stop
   let job = card(id)
   if job && says == "declined" {
     each x in job.lines { update Part { left = left + x.count } where sku == x.part.sku }

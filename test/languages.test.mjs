@@ -134,6 +134,7 @@ const MODEL = [
   ['change a(id: int) { delete Order where Order.id == id }', ''],
   ['query a(id: int) -> [Order] { where id == id }', ''],
   ['query a(id: int) -> [Order] { where id != id }', ''],
+  ['query a(id: int, total: int) -> [Order] { where id == $id && total > $totl }', /there is no `\$totl` here; did you mean \$total\?/],
   ['query a(id: int) -> [Order] { where id > id }', /`id` is a column of Order and what is passed in as well/],
   ['query a(customer: int?) -> [Order] { where customer.id == customer if customer }', ''],
   ['query a(customer: int) -> [Order] { where !customer }', /`customer` is a column of Order and what is passed in as well/],

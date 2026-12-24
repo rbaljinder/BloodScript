@@ -238,7 +238,7 @@ discount_why(…)` they use `off.answer` and `off.because`.
   `type Role = "owner" | "nurse" | "vet"`, then `role: Role = "vet"` and `query staff(role: Role?) -> …`.
 - A column may be a [`day` or a `time`](#days-and-times), and start from what the clock says: `added: day = today()`.
 - In a query, and in what a change does to a row, **a name is a column, and `$name` is what was passed in**: `where state == $state if $state`,
-  `{ left = left - $by }`. Where no column goes by the name the `$` may be left out, and so it may where nothing else would say anything, as in
+  `{ left = left - $by }`. Once anything in it is marked, a bare name is the column and nothing else. Where no column goes by the name the `$` may be left out, and so it may where nothing else would say anything, as in
   `where state == state`. Anywhere else a name that could be either is refused. The column may be said with its table too, `Game.left`.
   `sort Order.total` and the like may always be written out.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`

@@ -347,7 +347,7 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 
 | | |
 |---|---|
-| a column, and what is passed in | `where kind == $kind if $kind`, `{ left = left - $by }`: the `$` marks what is passed in. `add Order { on  note }` takes what goes by those names here, as `on = $on` |
+| a column, and what is passed in | `where kind == $kind if $kind`, `{ left = left - $by }`: the `$` marks what is passed in, and a bare name is the column. `add Order { on  note }` takes what goes by those names here, as `on = $on` |
 | the order of a query | `from`, `let` and `where`, `group`, `sort`, then `limit` and `skip`, or `count`, `sum x`, `max x`, `min x`. A `let` is there by its name for the lines after it |
 | one of a few states | `where has(["new", "paid"], state)` |
 | no two at the same time | ask first, in the same change: `if clash(room, from, to) > 0 { stop }` |

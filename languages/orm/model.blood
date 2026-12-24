@@ -1200,7 +1200,13 @@ fn Model.clear(mut p: Model, e: u64, row: Row) fails { bs.Problem } {
             if row.scope.find({ l => l.name == p.c.path(at) }) is .Some(l) { p.c.meant.push((at, l.clone())) }
             return
         }
-        if row.shared.contains(root) && !row.told.contains(root) { fail p.both(e, root, row) }
+        if row.shared.contains(root) && !row.told.contains(root) {
+            let both = p.both(e, root, row)
+            // Whoever marks what is passed in means the column by a name with no mark.
+            if p.c.marks.is_empty() || root != path || both.say.starts_with("there is no") { fail both }
+            if row.scope.find({ l => l.name == "${p.tables[row.table].name}.$root" }) is .Some(l) { p.c.meant.push((e, l.clone())) }
+            return
+        }
         if p.table(root) is .Some(t) && t != row.table { fail bs.code.wrong(p.c.tree.exps[e].at.a, "the rows here are of ${p.tables[row.table].name}: `$path` is reached by the column that points there") }
         return
     }

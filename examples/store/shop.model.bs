@@ -27,7 +27,7 @@ query products(like: text, under: int?, page: int) -> [Item] {
   where has(name, $like)
   where price < $under if $under
   sort price
-  skip (page - 1) * 20
+  skip ($page - 1) * 20
   limit 20
 }
 query product(sku: text) -> Product? { from Product  where sku == $sku }
@@ -43,7 +43,7 @@ query order(id: int, who: int) -> Full? { from Order  where id == $id && by.id =
 query sold(id: int) -> Sold? { from Order  where id == $id }
 query costs(which: int) -> int { from Line  where order.id == $which  sum cost }
 query paid_before(who: int) -> int { from Order  where by.id == $who && state == "paid"  count }
-query wishes(who: int) -> [Wished] { from Wish  where Wish.who.id == $who }
+query wishes(who: int) -> [Wished] { from Wish  where who.id == $who }
 query takings(year: int) -> [Month] {
   from Order
   where state == "paid" || state == "shipped"
@@ -58,11 +58,11 @@ change join_in(email: text, name: text, staff: bool, secret: secret) -> int { ad
 change list(sku: text, name: text, price: int) -> int { add Product { sku  name  price } }
 change unpack(crates: [Crate]) { each c in crates { update Product { left = left + c.count } where sku == c.sku } }
 change wish(who: int, product: int) -> bool { add Wish { who  product } else stop }
-change unwish(who: int, sku: text) -> bool { delete Wish where Wish.who.id == $who && product.sku == $sku }
+change unwish(who: int, sku: text) -> bool { delete Wish where who.id == $who && product.sku == $sku }
 change open(by: int, ship_to: text) -> int { add Order { by  ship_to } }
 // Nothing of it is done when there are not so many left, however many ask at once.
 change put(id: int, what: int, count: int, cost: int) -> bool {
-  update Product { left = left - $count } where Product.id == $what && left >= $count else stop
+  update Product { left = left - $count } where id == $what && left >= $count else stop
   add Line { order = id  product = what  count  cost }
 }
 // An order is open, then paying until the bank has answered, then paid, or open again.
