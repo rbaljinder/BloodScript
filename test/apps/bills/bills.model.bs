@@ -70,6 +70,17 @@ query weekdays(big: number) -> [Weekday] {
   sort weekday
 }
 
+type Some { name: text  bills: int }
+
+// By more than it answers with: whose they are, as two may have one name, and whether each is a big one.
+query some(than: number) -> [Some] {
+  from Bill
+  group who = client_id, name = client.name, big = amount >= $than
+  let bills = count()
+  sort name
+  sort bills down
+}
+
 type Hours { name: text  hours: int  short: bool  bills: int }
 
 // What is missing adds nothing, and is less than nothing.

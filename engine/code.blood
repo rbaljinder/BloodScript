@@ -142,6 +142,8 @@ pub struct Code {
     marks: Vec<str> = []
     /// Of a list's `where`, the names that are not of each, though each has one by that name.
     around: Vec<(u64, str)> = []
+    /// By where an `each … where` stands, what it says of an item by its bare name.
+    bares: Vec<(u64, Vec<str>)> = []
     /// The types languages added that are known here. This file's own language has the first `mine` of them, and a source
     /// may name those alone: the others came with what it imports.
     owns: Vec<bs.Own> = []
@@ -920,9 +922,14 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                     return
                 }
                 .Maybe(_) => fail wrong(at, "`${p.tree.text(p.tree.exps[of].at)}` may be missing: read it inside `if`, or as `?.$word`"),
+                // What each in a list has is a list as well, but for the rows of a query, which the database goes through.
+                .List(item) if p.each_has(item, word) && !p.place[of].starts_with("#") => {
+                    p.check_each(e, scope)?
+                    return
+                }
                 .List(item) if p.each_has(item, word) => {
                     let list = if p.path(of).is_empty() { "…" } else { p.path(of) }
-                    fail wrong(name.a, "a list has no fields, and each in it has `$word`: `sum($list.$word)` adds them up, `sum($list.$word where …)` those of some, and `count($list where …)` is how many some are")
+                    fail wrong(name.a, "in a query each in it has `$word`: `sum($list.$word)` adds them up, `sum($list.$word where …)` those of some, and `count($list where …)` is how many some are")
                 }
                 _ => fail wrong(name.a, "${p.ty_name(p.ty[of])} has no fields${if word == "length" || word == "len" || word == "size" { ": how many there are is `len(${if p.path(of).is_empty() { "…" } else { p.path(of) }})`" } else { "" }}"),
             }
@@ -930,7 +937,12 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
         .Reach { of, name } => {
             p.check(of, scope)?
             let word = p.tree.text(name)
-            if !p.is_maybe(p.ty[of]) { fail wrong(name.a, "`${p.tree.text(p.tree.exps[of].at)}` is never missing: write `.$word`") }
+            // Of what is always there it asks no more than a `.` does.
+            if !p.is_maybe(p.ty[of]) {
+                p.tree.exps[e].ex = .Field { of, name }
+                p.check(e, scope)?
+                return
+            }
             let .Record(r) = p.tys[p.base(p.ty[of])] else { fail wrong(name.a, "${p.ty_name(p.ty[of])} has no fields") }
             let known: Vec<str> = [f.name.clone() for f in p.records[r].fields]
             let .Some(i) = known.find_index({ x => x == word }) else { fail wrong(name.a, "${p.records[r].name} has no `$word`${bs.near(word, known)}") }
@@ -1616,6 +1628,12 @@ pub fn Code.says(p: Code, e: u64, name: str) -> bool {
     }
 }
 
+/// What each in a list has, by its bare name, as `where state == "free"` says it: but for what goes by that name in `scope`.
+pub fn Code.bare_of(p: Code, of: u64, item: str, scope: Vec<Local>) -> Vec<Local> {
+    let .Record(r) = p.tys[of] else { return [] }
+    [Local { name: f.name.clone(), ty: f.ty, place: "$item.${blood_name(f.name)}" } for f in p.records[r].fields if find(scope, f.name).is_none()]
+}
+
 fn Code.each_has(p: Code, item: u64, name: str) -> bool { p.tys[item] is .Record(r) && p.records[r].fields.any({ f => f.name == name }) }
 
 /// `lines.cost`, where `lines` is a list: the list, and what is asked of each in it.
@@ -1748,7 +1766,7 @@ pub fn Code.condition(mut p: Code, e: u64) fails { bs.Problem } {
         p.ty[e] = BOOL
         return
     }
-    if p.ty[e] != BOOL && !p.is_maybe(p.ty[e]) { fail wrong(p.tree.exps[e].at.a, "a condition is a bool or a value that may be missing, and this is ${p.ty_name(p.ty[e])}") }
+    if p.ty[e] != BOOL && !p.is_maybe(p.ty[e]) { fail wrong(p.tree.exps[e].at.a, "a condition is a bool or a value that may be missing, and this is ${p.ty_name(p.ty[e])}, which is never missing here") }
 }
 
 pub fn Code.fits_ty(p: Code, have: u64, want: u64) -> bool {

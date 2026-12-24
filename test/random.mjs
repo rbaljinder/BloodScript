@@ -202,6 +202,9 @@ export function page(seed, count) {
       () => `if mt && len(mt) > 1 && mn { = mt = mn }`,
       () => `each it, at in list by ${r.pick(['"{at}"', 'it.note', 'mt'])} {\n${nodes(d - 1, true)}\n}`,
       () => `each word in words { = word }`,
+      () => `each it, at in list where ${r.pick(['size > 0', 'note', 'name == t', 'it.size == n || !note', 'size < 2 && note == mt'])} by ${r.pick(['"{at}"', 'it.note'])} {\n${nodes(d - 1, true)}\n}`,
+      () => `each one in ${r.pick(['list.name', 'list.size', 'list.note', 'list.kin.age', '(b ? list.name : words)'])} { = one }`,
+      () => `Still { ${drawn()} }`,
       () => `each one in ${r.pick(['[t, "z"]', '[mt, t]', '[n, 2.5]', '[d]'])} { = one }`,
       () =>
         `Frame label=${text(0, item)}${r.chance(2) ? ` tone=${r.pick(['mt', 't'])}` : ''}${r.chance(4) ? '' : ` {\n${nodes(d - 1, item)}\n}`}`,
@@ -220,6 +223,7 @@ component Frame(label: text, tone: text?) { = label
   slot
   = tone
   i { slot } }
+component Still { i { slot } }
 component Bare(n: number) { "n is " = n }
 ${Array.from({ length: count }, (_, i) => `component C${i}(${TAKES}) {\n${nodes(3, false)}\n}`).join('\n')}
 `;

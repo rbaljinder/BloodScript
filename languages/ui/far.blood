@@ -43,9 +43,9 @@ fn Ui.apis(mut u: Ui, there: Vec<bs.code.Local>) fails { bs.Problem } {
         if !(u.c.tree.exps[at].ex is .Lit) {
             // One that is told from outside is in the state from the start, and is no other after.
             let path = u.c.path(at)
-            if bs.code.find(there, path[0..path.find(".") ?? path.len()].clone()).is_none() { fail bs.code.wrong(from, "an api is at one address, written out or a setting of the app: `api $name at \"http://localhost:8080/v1\"`, or `at config.${name}_url`, from a `.config.bs`") }
+            if u.c.tree.exps[at].ex is .Name | .Field { .. } && bs.code.find(there, path[0..path.find(".") ?? path.len()].clone()).is_none() { fail bs.code.wrong(from, "an api is at one address, written out or a setting of the app: `api $name at \"http://localhost:8080/v1\"`, or `at config.${name}_url`, from a `.config.bs`") }
             u.c.check(at, there)?
-            if !u.c.is_text(u.c.ty[at]) { fail bs.code.wrong(from, "an address is a `url`, and `$path` is ${u.c.ty_name(u.c.ty[at])}") }
+            if !u.c.is_text(u.c.ty[at]) { fail bs.code.wrong(from, "an address is a `url`, and this is ${u.c.ty_name(u.c.ty[at])}") }
             u.apis.push(Api { name, at: u.c.value(at, .Kept), key: u.c.exp_slot(n, 3), of })
             if u.c.slot(n, 4) is .Nodes { first, count } { for i in 0..count { u.asked(u.c.tree.ids[first + i])? } }
             continue

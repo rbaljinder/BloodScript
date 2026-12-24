@@ -46,7 +46,7 @@ test('what is wrong is said by what to write', () => {
     ['form { input "x" name }', 'say what Enter does in here'],
     ['form { button "a" primary { n = 1 }  button "b" primary { n = 2 } }', 'this form has two `primary` buttons'],
     ['button "x" { stop  n = 1 }', 'this is never done'],
-    ['select "x" n { each r in rows { item "{r.id}" value=r.id } }', 'stands second, with no name'],
+    ['select "x" n { each r in rows { item "{r.id}" r.id value=r.id } }', 'is said once'],
     ['text format(now(), "HH:mm")', 'knows the day, `today()`, and not the time'],
     ['stat "Sold" 6', 'write `stat_card "Sold" 66`'],
     ['timeline "x" { }', 'write `activity_feed'],
@@ -363,14 +363,15 @@ view Row(all: [P]) { each a in all by a.id { text "row {a.name}" } }
 type Kind = "sweet" | "sour"
 type P { id: int  name: text  due: day?  left: int? }
 state {
-  all: [P] = [P { id = 1  name = "Ann"  due = day("2026-12-24")  left = none }, P { id = 2  name = "Bo"  due = none  left = 3 }]
-  kind: Kind? = "sour"  n: int = 0  said: text = ""
+  all: [P] = [P { id = 1  name = "Ann"  due = day("2026-12-24")  left = none }, P { id = 2  name = "Bo"  due = none  left = 3 }, P { id = 3  name = "Cy"  due = none  left = 44 }]
+  kind: Kind? = "sour"  who: int?  n: int = 0  said: text = ""
 }
 app "Z" {
   page all "All" {
     select "Kind" kind placeholder="Any" clearable
-    text "kind {kind ?? "none"} n {n} {said}"
-    table "People" each p in all by p.id { column "Name" = p.name  column "Due" = p.due sortable  column "Left" = p.left sortable }
+    select "Who" who { each p in all { item p.name value=p.id } }
+    text "kind {kind ?? "none"} n {n} {said} who {who ?? 0} of {join(all.name, "/")}"
+    table "People" each p in all where id < 9 && name != "Cy" by p.id { column "Name" = p.name  column "Due" = p.due sortable  column "Left" = p.left sortable }
     Two kept=do more(2)
   }
   page other "Other" { Back }
@@ -380,8 +381,13 @@ view Two(kept: action) { button "Both" { said = "both"  do kept } }
 `,
     );
     const says = await app(join(at, 'z.ui.bs'));
-    const all = await says('press Both,wait 200,press Kind,wait 200,press Clear,wait 200');
-    for (const x of ['kind none n 2 both', '24 Dec 2026', '3']) assert.ok(all.includes(x), `${x} is not in\n${all.join('\n')}`);
+    const all = await says('press Both,wait 200,press Kind,wait 200,press Clear,wait 200,press Who,wait 200,press Ann,wait 200');
+    assert.ok(!all.includes('44'), all.join('\n'));
+    for (const x of ['kind none n 2 both who 1 of Ann/Bo/Cy', '24 Dec 2026', '3']) assert.ok(all.includes(x), `${x} is not in\n${all.join('\n')}`);
+    // What is chosen stands second, and one the other way round is told so.
+    const turned = readFileSync(join(at, 'z.ui.bs'), 'utf8').replace('item p.name value=p.id', 'item p.id p.name');
+    writeFileSync(join(at, 'turned.ui.bs'), turned);
+    assert.match(spawnSync(bs, ['check', join(at, 'turned.ui.bs')], { encoding: 'utf8' }).stderr, /what is read stands first, and what is chosen by it second: `item p\.name p\.id`/);
     writeFileSync(join(at, 'back.ui.bs'), 'view Back { button "Back" { go al } }\n');
     assert.match(spawnSync(bs, ['check', join(at, 'z.ui.bs')], { encoding: 'utf8' }).stderr, /there is no page `al`; did you mean all\?/);
   });

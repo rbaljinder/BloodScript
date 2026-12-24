@@ -81,6 +81,13 @@ async function billed(app, port, db) {
       { weekday: 2, size: 'big', bills: 1, open: 0, owed: 0, longest: null },
     ].sort((a, b) => b.bills - a.bills || a.weekday - b.weekday || (a.size < b.size ? -1 : 1)));
 
+    assert.deepEqual(await get('/some?than=50'), [
+      { name: 'Ada', bills: 2 },
+      { name: 'Ada', bills: 1 },
+      { name: 'Bo', bills: 3 },
+      { name: 'Bo', bills: 1 },
+    ]);
+
     // What is missing adds nothing, is neither less nor more, and does not hold.
     assert.deepEqual(await get('/hours'), [
       { name: 'Ada', hours: 3, short: true, bills: 3 },

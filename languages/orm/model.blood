@@ -1549,16 +1549,27 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
     let lists = p.c.records[r].fields.any({ x => p.c.tys[x.ty] is .List(_) })
     if lists { plan.cols.push(id.clone()) }
     let read = p.plan(mut w, mut q, mut plan, t, "", r)?
-    for x in plan.takes { if !p.c.records[r].fields.any({ y => y.name == x.0 }) && (plan.keys.contains(x.0) || !plan.used.contains(x.0)) { fail bs.code.wrong(p.c.tree.exps[x.1].at.a, "${p.c.records[r].name} has no `${x.0}`: add it there${if plan.keys.contains(x.0) { "" } else { ", or go by it in a line below" }}") } }
+    for x in plan.takes { if !p.c.records[r].fields.any({ y => y.name == x.0 }) && !plan.keys.contains(x.0) && !plan.used.contains(x.0) { fail bs.code.wrong(p.c.tree.exps[x.1].at.a, "${p.c.records[r].name} has no `${x.0}`: add it there, or go by it in a line below") } }
     let test_ = p.where_sql(mut q, tests)?
     let by: Vec<str> = []
     if grouped {
         // By where each stands in what is asked: what is given to a statement twice is two things to a database.
-        let keys: Vec<str> = [p.place_of(r, k) for k in plan.keys]
+        // One the answer has no room for is only grouped by; and where something passed in is part of it, not sorted by.
+        let (keys, sure): (Vec<str>, Vec<str>) = ([], [])
+        for k in plan.keys {
+            if p.c.records[r].fields.any({ y => y.name == k }) {
+                keys.push(p.place_of(r, k))
+                sure.push(p.place_of(r, k))
+            } else if plan.takes.find({ x => x.0 == k }) is .Some(x) {
+                let before = q.args.len()
+                keys.push(p.sql(mut q, x.1)?)
+                if q.args.len() == before { sure.push(keys[keys.len() - 1].clone()) } else if sorts.any({ s => s.0 == x.1 }) { fail bs.code.wrong(p.c.tree.exps[x.1].at.a, "${p.c.records[r].name} has no `$k`, which is sorted by: add it there") }
+            }
+        }
         test_.push(" GROUP BY ${std.text.join(keys, ", ")}")
         for i in 0..having.len() { test_.push("${if i == 0 { " HAVING " } else { " AND " }}${p.sql_when(mut q, having[i])?}") }
         for s in sorts { by.push("${if plan.takes.find({ x => x.1 == s.0 && p.c.records[r].fields.any({ y => y.name == x.0 }) }) is .Some(x) { p.place_of(r, x.0) } else { p.sql(mut q, s.0)? }}${if s.1 { " DESC" } else { "" }}") }
-        for k in keys { by.push(k.clone()) }
+        for k in sure { by.push(k.clone()) }
     } else {
         for s in sorts { by.push("${p.sql(mut q, s.0)?}${if s.1 { " DESC" } else { "" }}") }
         by.push(id)

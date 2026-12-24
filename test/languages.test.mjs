@@ -21,7 +21,7 @@ const RULES = [
   ['rules a(n: int) -> text {\n  when n > 1 then "x"\n}', '1:7: `a` has no answer when `n` is 0: end it with `otherwise`'],
   [
     'rules a(n: int) -> text {\n  when n then "x"\n  otherwise "y"\n}',
-    '2:8: a condition is a bool or a value that may be missing, and this is int',
+    '2:8: a condition is a bool or a value that may be missing, and this is int, which is never missing here',
   ],
   ['rules a(n: int) -> text {\n  otherwise "y"\n  when n > 1 then "x"\n}', '3:3: nothing is reached after `otherwise`'],
   ['rules a(n: int) -> text all {\n  when n > 1 then "x"\n}', '1:7: `all` answers with a list: write `-> [text] all`'],
@@ -270,7 +270,7 @@ const ROUTE = [
   [api('get "/" (message: text) -> message'), ''],
   [api('get "/" (typed: text) -> 1'), '3:3: `typed` is already something here, so what is asked goes by another name'],
   [from('check idd: id > 0 else "x"  reply 1'), '3:9: what is asked has no `idd`; did you mean id?'],
-  [from('check id: id else "x"  reply 1'), '3:13: a condition is a bool or a value that may be missing, and this is int'],
+  [from('check id: id else "x"  reply 1'), '3:13: a condition is a bool or a value that may be missing, and this is int, which is never missing here'],
   [from('check id: id > 0 else id  reply 1'), '3:25: expected text here, and this is int'],
   [from('do forget(id)  check id: id > 0 else "x"  reply 1'), ''],
   [from('check id: do pay(id) else "x"  reply 1'), ''],
@@ -283,7 +283,7 @@ const ROUTE = [
     from('given found = id > 0  reply 1'),
     '3:17: with a name, `given` asks whether this is there, and a bool always is: `given …` with no name asks whether it holds',
   ],
-  [from('given id  reply 1'), '3:9: a condition is a bool or a value that may be missing, and this is int'],
+  [from('given id  reply 1'), '3:9: a condition is a bool or a value that may be missing, and this is int, which is never missing here'],
   [from('filter id > 0  reply 1'), '3:3: there is no `filter` here: write `given total > 0`: when it does not hold it is not found'],
   [
     from('let x = 1'),
@@ -361,7 +361,7 @@ const ROUTE = [
   [`${IN}api "/a" for me { get "/x" (id: int) { allow 3 per 1h by id on id  reply 1 } }`, ''],
   // A page may be elsewhere, needs what it is given, and has the one style of the app.
   [`${IN}page "/x" "X" (id: int) for anyone given it = order(id) { if it.total == 0 { go "/" } } -> In`, ''],
-  [`${IN}page "/x" "X" for anyone given 1 + 1 -> In`, '5:32: a condition is a bool or a value that may be missing, and this is int'],
+  [`${IN}page "/x" "X" for anyone given 1 + 1 -> In`, '5:32: a condition is a bool or a value that may be missing, and this is int, which is never missing here'],
   [`${IN}page "/x" "X" for anyone -> Inn`, '5:29: there is no component `Inn`; did you mean In?'],
   [
     `${IN}form "/x" "X" (id: int) for anyone -> Bare { go "/" }`,

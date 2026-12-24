@@ -370,7 +370,12 @@ fn Ui.item(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     let all = rooms(l.of, "it")
     let may = [r.clone() for r in all if !firsts.contains(r.name()) || r.path.contains("spec.")]
     let (second, marks) = u.second(n, "of", u.marks(n, 2), may, scope)
-    if marks.find({ m => m.name == "value" }) is .Some(m) && !may.any({ r => r.name() == "value" }) && l.chooses.is_some() { fail bs.code.wrong(m.at, "what choosing an `$want` makes of it stands second, with no name: `$want p.name p.id`") }
+    // What choosing one makes of it may be said by its name as well.
+    if l.chooses.is_some() && !may.any({ r => r.name() == "value" }) && marks.find({ m => m.name == "value" && !m.alone }) is .Some(m) {
+        if second.is_some() { fail bs.code.wrong(m.at, "what choosing an `$want` makes of it is said once: `$want p.name p.id`") }
+        second = .Some(m.e)
+        marks = [x.clone() for x in marks if x.name != "value"]
+    }
     let got = u.taken(want, marks, may, scope)?
     let says = u.c.exp_slot(n, 0)
     let first = if l.of == "IconLine" { "said" } else { firsts[0].clone() }
@@ -379,6 +384,10 @@ fn Ui.item(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
         let of = if u.c.tys[x.ty] is .List(i) { i } else { u.c.base(x.ty) }
         let e = second ?? says
         u.c.check(e, scope)?
+        if second.is_some() && (try u.c.fits(e, of)) is .Err(_) {
+            u.c.check(says, scope)?
+            if (try u.c.fits(says, of)) is .Ok(_) { fail bs.code.wrong(u.c.tree.exps[says].at.a, "what is read stands first, and what is chosen by it second: `$want ${u.c.tree.text(u.c.tree.exps[e].at)} ${u.c.tree.text(u.c.tree.exps[says].at)}`") }
+        }
         u.c.fits(e, of)?
         out.push("${pad}on${l.n}_.push(${chosen(u, x, u.c.give(e, of, .Lent))})\n${pad}to${l.n}_.push(${u.c.give(e, of, .Kept)})\n")
     } else if second is .Some(e) {

@@ -74,6 +74,7 @@ test('others have it as a value, and none of them a secret but where it lets us 
     ['cards.resource.bs', bank('at config.bank_url')],
     ['a.route.bs', 'import "shop.config.bs"\napi "/v1" { get "/from" -> config.from  get "/at" given config.proxy -> config.proxy }\n'],
     ['a.flow.bs', 'import "shop.config.bs"\nflow tell from topic "paid" as id: int -> to http "{config.bank_url}/hook" with id\nflow keep from topic "paid" as id: int -> to files config.from with id -> if config.log == "loud" { log "kept {id}" }\n'],
+    ['a.ui.bs', page('api shop at "{config.bank_url}/v1" { read many() -> int from get "/n" }\nload n = many()')],
     ['a.ui.bs', page('api shop at config.bank_url key config.bank_key { read many() -> int from get "/n" }\nload n = many()')],
     ['a.ui.bs', page('', 'if config.env == "production" { text config.from } else { text config.log }')],
   ];

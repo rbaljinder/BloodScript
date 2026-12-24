@@ -154,7 +154,9 @@ fn Ui.rows(mut u: Ui, n: u64, i: u64, scope: Vec<bs.code.Local>, by: bool) -> Ro
     inner.push(bs.code.Local { name: name.clone(), ty: of, place: place.clone() })
     let test_ = ""
     if u.c.slot(n, i + 2) is .Exp(e) {
-        u.c.check(e, inner)?
+        let bare = u.c.bare_of(of, place, inner)
+        for x in inner { bare.push(x.clone()) }
+        u.c.check(e, bare)?
         u.c.condition(e)?
         test_ = u.c.when(e)
     }

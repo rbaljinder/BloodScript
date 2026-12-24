@@ -306,7 +306,7 @@ What stands after the `else` is said when there is none, or none in the list. Th
 **In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. One of a few is given bare or by name, `badge "Late" critical` or
 `tone=critical`. A control changes what it is about in the `state`; a `button` says what it does. A view may have a `state` of its own, draws its block at `slot`,
 and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. `on fill { … }`, given nothing, is `do fill`. `dialog` `drawer` and `confirm` stand in the `app` or a `page`, never in a view, and are open while what they are about
-is there, or `true`. Enter in a `form` does what its `primary` button does, or that of the `dialog` it is in. In `each it in all where …` a bare name is of each, as in a query.
+is there, or `true`: in their title and their block it is there, with no `if` and no `?.` to ask it. Enter in a `form` does what its `primary` button does, or that of the `dialog` it is in. In `each it in all where …` a bare name is of each, as in a query: in a page too, and in a `table` or a chart.
 
 | | |
 |---|---|
@@ -315,7 +315,7 @@ is there, or `true`. Enter in a `form` does what its `primary` button does, or t
 | a day, a time | `date_picker "Day" when clearable framed`, about a `day?`, and `time_input "Time" clock framed`, about a text |
 | yes or no | `check_field "Keep me in" on` `switch_row "News" on description="Once a month."` |
 | one of a few texts | `segmented_control "Size" size` `select "Size" size framed`, with `clearable` where it may be `none` `radio_group "Size" size`, with nothing more when `size` is of a `type` of a few texts |
-| one of a list | `select "Who" who framed { each p in staff { item p.name p.id } }`, and `combobox` for a long one. What stands second is what `who` becomes. Several: `multi_select` `checkbox_group` about a list |
+| one of a list | `select "Who" who framed { each p in staff { item p.name p.id } }`, and `combobox` for a long one. What is read stands first, and second what `who` becomes, or `value=p.id`. Several: `multi_select` `checkbox_group` about a list |
 | marks | `heading "A"` `text "b" muted sm` `eyebrow "C"` `badge "Late" critical` `avatar "Amina"` `person "Amina" second="Baker"` `callout "Saved" good said="…"` `empty_state "None" said="Add one." icon=package` |
 | figures | `stat_card "Sold" 66 delta="8%" trend=up` `meter 30 max=45 shown="30 of 45"` `progress_bar 3 5 label="Three of five"` `radial_gauge 72 max=100` `kpi_strip { item "Sold" "66" }` |
 | lists | `facts { item "Due" "Friday" }` `item_list { item "Heron" note="City" meta="£5" { … } }`, whose block is what a press on it does, as an `item`'s is anywhere: nothing is drawn in it `activity_feed "Lately" { item "Amina" "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
@@ -334,12 +334,12 @@ is there, or `true`. Enter in a `form` does what its `primary` button does, or t
 
 | | |
 |---|---|
-| texts and lists | `len(x)` `has(whole, part)` `starts(x, "a")` `trim(x)` `lower(x)` `upper(x)` `join(all.name, ", ")` `first(all)` |
+| texts and lists | `len(x)` `has(whole, part)` `starts(x, "a")` `trim(x)` `lower(x)` `upper(x)` `join(all.name, ", ")` `first(all)`. `all.name` is a list too, of what each has: `do told(all.name)` |
 | numbers | `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
 | of a table | a query may end in `count`, `sum cost`, `max cost` or `min cost`; the last two are `-> int?`, as there may be no row |
 | of a list | `count(all where paid)` `sum(all.cost where paid)`, and `max(all.cost)` and `min(all.cost)`, which may be missing: `max(all.cost) ?? 0`. The names after `where` are those of each. A query asks the same of the rows that point at its own: `let best = max(games.left where won)` |
-| of a group | after `group month = month_start(on)  who = by.name`, which may have several, and with every `let` after it: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
-| days and times | `today()` `now()` `day(at)` `due + 7d` `at - 30m` `days(from, to)` `minutes(from, to)` `hours(from, to)` `years(born, on)` `add_months(on, 1)` `month_start(on)` `month_end(on)` |
+| of a group | after `group month = month_start(on)  who = by.name`, which may have several, and need not all be in the answer; and with every `let` after it: `count()` `count(where paid)` `sum(cost)` `min(cost)` `max(cost)` |
+| days and times | `today()` `now()` `day(at)` `day(year, month, 1)` `due + 7d` `at - 30m` `days(from, to)` `minutes(from, to)` `hours(from, to)` `years(born, on)` `add_months(on, 1)` `month_start(on)` `month_end(on)` |
 | parts of them, of a day or a time | `year(on)` `month(on)` `weekday(on)`, 1 for a Monday to 7, `hour(at)` `minute(at)` `format(on, "dddd D MMMM YYYY")`, of `YYYY` `MMMM` `MMM` `MM` `M` `DD` `D` `dddd` `ddd` `HH` `H` `mm` `ss` |
 | only once each | `uuid()` for a code nobody can guess, `secret(password)` and `matches(password, person?.secret)` |
 
@@ -362,13 +362,14 @@ is there, or `true`. Enter in a `form` does what its `primary` button does, or t
 | a rule that is never reached | is refused, `otherwise` as well: rules that hold for everything between them need none. `5..20` is up to 20 and not 20 itself |
 | an address | what changes in it is `{id}`, never `:id` |
 | a flow that fails | is tried again from its start, with all it changed undone. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own, as a mail, is done again |
-| `use mail(…) from "post.mail"` | `mail` in `post.blood`, written in Blood beside these files; `fails` when it may. `bs check` says how it begins while it is not there |
+| `use mail(…) from "post.mail"` | `mail` in `post.blood`, written in Blood beside these files; `fails` when it may. `bs check` says how it begins while it is not there. With no Blood at all a mail goes by a `resource`, over the API of whoever sends them for you |
 | `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in. A screen has `today()` anywhere, and no `now()` |
-| only for whose it is | one `given` after another, up to three on a line: `page "/pets/{id}" "{it.name}" (id: int) for me given it = pet(id) given it.owner.id == me.id -> Pet it=it` |
+| only for whose it is | one `given` after another, up to three on the line of a `page`, a `form`, a `post` or a call of an `api`: `page "/pets/{id}" "{it.name}" (id: int) for me given it = pet(id) given it.owner.id == me.id -> Pet it=it` |
 | a `check` that fails | in a `form` the page comes back with it said beside the field; in a `post` of its own, or an `api`, whoever asked is told, with a 422 |
 | several `.ui.bs` files | one has the `app`, and imports the others: their `state`, `load`s and views are there as its own |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |
+| two columns that point at one table | `table Said { by: Person  about: Person }`, and `heard: [Said] by about` in `Person` says which |
 | `by`, `where`, `sort` | a row is reached by its column: `by.name`, `lines.cake.name`; there is no `join` |
 | a `fn` | at the top of any file, and whoever imports that has it: `fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"` |
 | one line, two things | what takes `name=value`, as a `toast` or a `button`, ends its line: `n = 1` after it goes on the next |

@@ -275,13 +275,22 @@ fn Page.draw_each(p: Page, mut d: Draw, n: u64) {
     let item = if p.c.slot(n, 0) is .Name(s) { p.c.local(p.c.tree.text(s)) } else { "_" }
     d.line("for $item in $from {")
     d.depth += 1
+    let some = p.c.slot(n, 3) is .Exp(_)
+    if p.c.slot(n, 3) is .Exp(w) {
+        d.line("if ${p.c.when(w)} {")
+        d.depth += 1
+    }
     if !index.is_empty() {
         d.line("let $index: i64 = count${n}_")
         d.line("count${n}_ += 1")
     }
     d.text = .Unsure
-    if p.c.slot(n, 4) is .Nodes { first, count } { p.draw_all(mut d, first, count) }
+    if p.c.slot(n, 5) is .Nodes { first, count } { p.draw_all(mut d, first, count) }
     d.flush()
+    if some {
+        d.depth -= 1
+        d.line("}")
+    }
     d.depth -= 1
     d.line("}")
     if p.c.is_maybe(p.c.ty[list]) {

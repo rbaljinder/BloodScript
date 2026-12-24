@@ -62,6 +62,7 @@ priv fn Code.written(p: Code, e: u64, hold: Hold) -> str {
         .Num => "${p.tree.text(x.at)}f64",
         .Lit => text_literal(p.literal(e)),
         .Name => if hold == .Kept && !p.plain(p.ty[e]) { "${p.place[e]}.clone()" } else { p.place[e].clone() },
+        .Field { .. } if p.spread(e).is_some() => p.gathered(e, ""),
         .Field { of, name } => {
             let place = if p.place[e].is_empty() { "${p.value(of, .Lent)}.${blood_name(p.tree.text(name))}" } else { p.place[e].clone() }
             if hold == .Kept && !p.plain(p.ty[e]) { "$place.clone()" } else { place }

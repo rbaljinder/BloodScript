@@ -16,17 +16,14 @@ form "/people" "People" (email: text, name: text, password: text) for me.lead ->
   go "/people"
 }
 
-post "/jobs/{id}/parts" (id: int, sku: text, count: int) for me {
-  given job = card(id)
-  given found = part(sku)
+post "/jobs/{id}/parts" (id: int, sku: text, count: int) for me given job = card(id) given found = part(sku) {
   check id: job.state == "new" else "The price of this is out already."
   check count: count > 0 else "One, or more."
   check count: do use_part(id, found.id, count, found.price) else "There are {found.left} left."
   go "/jobs/{id}"
 }
 
-post "/jobs/{id}/quote" (id: int, labour: int) for me {
-  given job = card(id)
+post "/jobs/{id}/quote" (id: int, labour: int) for me given job = card(id) {
   let off = discount_why(parts_cost(id), labour, visits(job.bike.customer.id))
   if do quote(id, labour, off.answer, off.because) { to queue "quoted" with id }
   go "/bench"

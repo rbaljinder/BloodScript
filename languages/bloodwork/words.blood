@@ -34,7 +34,7 @@ pub const ROUTE_WORDS: str = """
     top form = at:expr title:expr asks:params [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] "->" show:name props:attrs body:{step}
 
     // What a button does.
-    top post = at:expr [asks:params] [for who:expr] body:{step}
+    top post = at:expr [asks:params] [for who:expr] [given [it:name "="] value:expr] [given [it2:name "="] value2:expr] [given [it3:name "="] value3:expr] body:{step}
 
     // Data, for other programs: every call under one address, and who may make them.
     top api = at:expr [for who:expr] calls:{call}
@@ -185,7 +185,7 @@ pub const ROUTE_WORDS: str = """
     }
 
     write post as web {
-      route post$${at} { from post $$at $$if asks { ($$asks) } $$if who { for $$who } $$body }
+      route post$${at} { from post $$at $$if asks { ($$asks) } $$if who { for $$who } $$if value { given $$if it { $$it = } $$value } $$if value2 { given $$if it2 { $$it2 = } $$value2 } $$if value3 { given $$if it3 { $$it3 = } $$value3 } $$body }
     }
 
     write api as web {

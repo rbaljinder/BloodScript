@@ -146,7 +146,7 @@ fn read(mut p: bs.code.Code) -> Vec<Call> fails { bs.Problem } {
     for n in p.tree.top.clone() {
         if p.word(n) != "source" { continue }
         let one = source(mut p, n, 1)?
-        if p.slot(n, 0) is .Name(s) && (bs.code.listed(VERBS, one.name) || sources.any({ x => x.name == one.name })) { fail bs.code.wrong(s.a, "`${one.name}` is already something here") }
+        if p.slot(n, 0) is .Name(s) && (bs.code.listed(VERBS, one.name) || sources.any({ x => x.name == one.name })) { fail bs.code.wrong(s.a, if bs.code.listed(VERBS, one.name) { "`${one.name}` is how a call is made, so a source goes by another name: `source mail at …`" } else { "there is already a source `${one.name}`" }) }
         sources.push(move one)
     }
     for n in p.tree.top.clone() {

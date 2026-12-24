@@ -50,13 +50,13 @@ pub struct Page { c: bs.code.Code, inside: Vec<str> = [] }
 
 pub const PAGE: str = """
     // A piece of page and the props it takes.
-    top component = name:name params:params body:{node}
+    top component = name:name [params:params] body:{node}
 
     // Draws `then` when a condition holds or an optional value is there; inside, that value is no longer optional.
     node if = when:expr then:{node} [else other:{node}]
 
     // Draws its body once for every item. `by` is what tells one item from another; without it, the position.
-    node each = item:name [, index:name] in list:expr [by key:expr] body:{node}
+    node each = item:name [, index:name] in list:expr [where test:expr] [by key:expr] body:{node}
 
     // What is worked out, or reached, under a name of its own for what stands after it in the same block.
     node let = name:name "=" value:expr
@@ -233,11 +233,21 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
             p.c.plain_name(name, s.a)?
             inner.push(bs.code.Local { name: name.clone(), ty: if i == 0 { of } else { bs.code.INT }, place: p.c.local(name) })
         }
-        if p.c.slot(n, 3) is .Exp(k) {
+        if p.c.slot(n, 3) is .Exp(w) {
+            let item = if p.c.slot(n, 0) is .Name(s) { p.c.tree.text(s) } else { "" }
+            let bare = p.c.bare_of(of, p.c.local(item), inner)
+            if !p.c.says(w, item) && !bare.any({ x => p.c.says(w, x.name) }) { fail bs.code.wrong(p.c.tree.exps[w].at.a, "this is the same for every one of them, as nothing in it is of `$item`: write `$item.…`") }
+            let own: Vec<str> = [x.name.clone() for x in bare if p.c.says(w, x.name)]
+            for x in inner { bare.push(x.clone()) }
+            p.c.check(w, bare)?
+            p.c.condition(w)?
+            p.c.bares.push((n, own))
+        }
+        if p.c.slot(n, 4) is .Exp(k) {
             p.c.check(k, inner)?
             if !p.c.is_text(p.c.base(p.c.ty[k])) && p.c.base(p.c.ty[k]) != bs.code.INT && !p.c.dated(p.c.base(p.c.ty[k])) { fail bs.code.wrong(p.c.tree.exps[k].at.a, "a key is a text, an int, a day or a time, and this is ${p.c.ty_name(p.c.ty[k])}") }
         }
-        if p.c.slot(n, 4) is .Nodes { first, count } { p.check_nodes(first, count, inner)? }
+        if p.c.slot(n, 5) is .Nodes { first, count } { p.check_nodes(first, count, inner)? }
     } else if w == "_" {
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
         if bs.code.big(tag) { p.check_component(n, tag, scope)? } else {
@@ -341,7 +351,7 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
     for n in p.c.tree.top.clone() {
         if p.c.word(n) != "component" { continue }
         let .Name(s) = p.c.slot(n, 0) else { continue }
-        let .Params { first, count } = p.c.slot(n, 1) else { continue }
+        let (first, count) = if p.c.slot(n, 1) is .Params { first, count } { (first, count) } else { (0u64, 0u64) }
         // `typed: fields` is a text for each name that is asked of it here.
         p.c.open = true
         let params = p.c.fields_of(first, count)?

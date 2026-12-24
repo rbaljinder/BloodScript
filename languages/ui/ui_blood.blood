@@ -422,12 +422,7 @@ fn Ui.each(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     let test_ = ""
     if u.c.slot(n, 2) is .Exp(w) {
         // What each has goes by its bare name too, `where state == "free"`, unless something else here has that name.
-        let bare: Vec<bs.code.Local> = []
-        if u.c.tys[of] is .Record(r) {
-            for f in u.c.records[r].fields {
-                if bs.code.find(inner, f.name).is_none() { bare.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: "$item.${bs.code.blood_name(f.name)}" }) }
-            }
-        }
+        let bare = u.c.bare_of(of, item, inner)
         if !u.c.says(w, name) && !bare.any({ x => u.c.says(w, x.name) }) { fail bs.code.wrong(u.c.tree.exps[w].at.a, "this is the same for every one of them, as nothing in it is of `$name`: write `$name.…`") }
         for x in inner { bare.push(x.clone()) }
         u.c.check(w, bare)?

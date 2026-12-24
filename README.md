@@ -577,8 +577,8 @@ api "/v1" for me {
 | `files "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
 
 `page "/old" "Old" for anyone { go "/new" }` shows nothing, and only sends whoever comes on. In braces go `check`, `allow`, `let`, `given`, `if`, `choose`, `each`, `do`, `to`, `log`, and at the end `reply`, `created`, `go` or
-`missing`; one that might end without an answer is an error, and so is a `get` or a `page` that changes something. `given found = order(id)`
-is not found when there is no such order, and a `reply` of something that is missing is a 404. A `given` holds what is always there as well, `given total = count(orders)`. Checks that stand together are all tried, and
+`missing`; one that might end without an answer is an error, and so is a `get` or a `page` that changes something. `given found = order(id)`,
+in the braces or, up to three of them, on the line itself, is not found when there is no such order, and a `reply` of something that is missing is a 404. A `given` holds what is always there as well, `given total = count(orders)`. Checks that stand together are all tried, and
 all that is wrong is told at once; one that goes by what another found, `check code: bill.open` after `check bill: bill else …`, waits for it.
 
 `bs language route` prints all of it, with what each word is written as, which `bs expand` shows for a file of yours. For words of your own, save
@@ -747,7 +747,7 @@ component Listing(vehicle: Vehicle, saved: bool, onSave: action?) {
 ```
 
 `note?.text` reads on from what may be missing, and may then be missing itself.
-`= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list by key`,
+`= value` draws a value and `"text {value}"` a text. `if`/`else`, `each item, i in list where item.paid by key`, where a bare `paid` is of each as well,
 `let first = rows.name` for what stands after it in the same block, `slot` (the block a component was given) and `fn` are the rest of it, and `style.background-color=…` writes one property of a style; `bs language` prints the whole language, and
 [`examples/listing.page.bs`](examples/listing.page.bs) uses all of it. Types are `text`, `int`, `number`, `bool`, `day`, `time`, `action`,
 `[T]`, `T?` and the ones a page declares or imports. The functions built in are `len` (of a list or a text), `trim`, `lower` and `upper` (in a query, of the letters A to Z), `has(text, part)`
