@@ -2,7 +2,7 @@
 namespace bs
 
 /// In the order they are named in a message.
-pub fn languages() -> Vec<Dsl> { [bs.html.language(), bs.rules.language(), bs.orm.language(), bs.integration.language(), bs.resource.language(), bs.bloodwork.language(), bs.config.language(), bs.raktui.language()] }
+pub fn languages() -> Vec<Dsl> { [bs.html.language(), bs.rules.language(), bs.orm.language(), bs.integration.language(), bs.resource.language(), bs.bloodwork.language(), bs.config.language(), bs.raktui.language(), bs.rakt.language()] }
 
 /// The Blood of a `.bs` file, for a Blood compiler that reads them itself (`direct/`).
 pub fn blood_for(path: str) -> str needs { std.sys.Fs, std.sys.Env } fails { Wrong } { blood_with(languages(), path)? }

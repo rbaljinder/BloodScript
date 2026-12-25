@@ -1,0 +1,15 @@
+/// What an app that Rakt serves has from here: its days and times as the rest of BloodScript has them.
+namespace bs.rakt
+
+/// The day it is by the app's own clock.
+pub fn today() -> bs.time.Day needs { std.sys.Clock } { bs.time.day_of(rakt.today()) }
+
+pub fn day_maybe(d: Option<std.time.Date>) -> Option<bs.time.Day> { match d { .Some(x) => .Some(bs.time.day_of(x)), _ => .None } }
+pub fn date_maybe(d: Option<bs.time.Day>) -> Option<std.time.Date> { match d { .Some(x) => .Some(x.date()), _ => .None } }
+pub fn time_maybe(t: Option<std.time.Timestamp>) -> Option<bs.time.Time> { match t { .Some(x) => .Some(bs.time.at(x)), _ => .None } }
+pub fn stamp_maybe(t: Option<bs.time.Time>) -> Option<std.time.Timestamp> { match t { .Some(x) => .Some(x.stamp()), _ => .None } }
+/// Which row is pointed at, by its id, and back.
+pub fn id_maybe<T>(r: Option<rakt.Ref<T>>) -> Option<i64> { match r { .Some(x) => .Some(x.id), _ => .None } }
+pub fn ref_maybe<T>(id: Option<i64>) -> Option<rakt.Ref<T>> { match id { .Some(x) => .Some(.{ id: x }), _ => .None } }
+/// `x` as it is, where what it is has to be said: `just<Option<i64>>(.None)`.
+pub fn just<T>(move x: T) -> T { x }

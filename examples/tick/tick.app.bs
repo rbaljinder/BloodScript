@@ -1,0 +1,43 @@
+// Tick: a tiny tasks app. This file is the whole of it.
+app "Tick" {
+  logo "list-checks"
+  theme workshop accent="#0f766e"
+  shell top narrow search=false heading=false breadcrumbs=false header=content gutter=comfortable
+  save blur
+}
+
+table Task {
+  name: text
+  completed: bool = false
+  due_on: date?
+  position: number?                       // where it sits in your own order
+
+  let is_overdue = due_on < today() && !completed
+
+  allow public to edit, delete
+  form name, due_on
+
+  action complete if !completed { completed = true }
+  action reopen if completed { completed = false }
+}
+
+list tasks of Task quick_add open=modal filter_bar=none {
+  show name, completed, due_on
+  checklist name done=completed under=due_on
+  order position
+
+  tab open = !completed
+  tab due_today "Today" = !completed && due_on == today()
+  tab overdue = is_overdue sort due_on
+  tab upcoming = !completed && due_on > today() sort due_on
+  tab done = completed sort id
+}
+
+page Task article columns=1
+
+examples {
+  add Task { name = "Plan the week"  due_on = date("2026-09-07")  position = 1024 }
+  add Task { name = "Water the plants"  position = 2048 }
+  add Task { name = "Return the library book"  due_on = date("2026-09-10")  position = 3072 }
+  add Task { name = "Clear the desk"  completed = true  position = 4096 }
+}

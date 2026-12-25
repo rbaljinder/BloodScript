@@ -1,0 +1,7 @@
+/// The app language, over what the engine offers to anyone's.
+Package {
+    name: "bloodscript-rakt"
+    src: "."
+    deps: [Dep { name: "bloodscript-engine" }]
+    caps: []
+}

@@ -1,1 +1,1 @@
-Workspace { members: ["engine", "languages/bloodwork", "languages/config", "languages/resource", "languages/html", "languages/integration", "languages/orm", "languages/rules", "languages/ui", "compiler", "runtime/page", "runtime/photo", "runtime/text", "runtime/time"] }
+Workspace { members: ["engine", "languages/bloodwork", "languages/config", "languages/resource", "languages/html", "languages/integration", "languages/orm", "languages/rules", "languages/rakt", "languages/ui", "compiler", "runtime/page", "runtime/photo", "runtime/text", "runtime/time"] }

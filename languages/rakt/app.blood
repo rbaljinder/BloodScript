@@ -1,0 +1,467 @@
+/// The app language: a whole app for the people of a business, its tables, lists, pages and what is done to a record, said once.
+///
+/// It is served by Rakt, https://rakt.dev, which has the screens, the forms, the search and the rules of all of it. What is written
+/// here becomes the plain data that Rakt takes, and what an action does becomes a command of Rakt's, one transaction each.
+///
+/// It is a package of its own over what the engine offers to anyone's language, and names no other.
+namespace bs.rakt
+
+/// The language as the engine is told it.
+pub fn language() -> bs.Dsl {
+    bs.Dsl {
+        name: "app", words: WORDS, compile: made, joins: true
+        types: [bs.Own { name: LONG, blood: "str" }]
+        always: ["app", "main", "check", "Checked"]
+        runtime: [bs.Runtime {
+            name: "rakt", file: "rakt/rakt.blood", needs: ["time"]
+            asks: .Some(bs.Ask { has: "\"rakt\"", say: "bs: an app with a .app.bs file is served by Rakt: put a checkout of it beside the app, https://github.com/rbaljinder/rakt, and add `Dep { name: \"rakt\", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }` to the deps of package.blood" })
+        }]
+    }
+}
+
+/// A text of several lines, which a form gives the room for.
+const LONG: str = "longtext"
+
+const WORDS: str = """
+    // What the app is called, how it looks and where one is first. All of it but the name may be left out.
+    top app = title:text [body:{look}]
+    // A look and a color: `theme lumen accent="#0f766e"`.
+    look theme = attrs:marks
+    // The picture beside its name, by the name that has among Phosphor's: `logo "list-checks"`.
+    look logo = icon:text
+    // Where the menu is, how wide a page is and what stands over it: `shell top narrow search=false`.
+    look shell = attrs:marks
+    // Whether what is typed in a record is saved as one leaves the field, `save blur`, or by a button.
+    look save = how:name
+    look home = at:name
+    // What is in the menu, in this order. Left out it is every list, as they stand here.
+    look nav = names:marks
+    // Pages follow what others change.
+    look live =
+    look timezone = zone:text
+
+    // A table. Every row has an `id`, an int, by itself.
+    top table = name:name body:{column}
+
+    // A column: a text, a longtext, an int, number, bool, date or time, one of a few texts, or another table, for a row it points
+    // at. What is pointed at stays as long as it is; with `cascade` a row goes when it does, and with `set_null` it points at none.
+    column _ = ":" of:type ["=" start:expr] [cascade:flag] [set_null:flag]
+
+    // What is worked out of the rest of the row, each time it is read: `let late = due_on < today() && !done`.
+    column let = name:name "=" value:expr
+
+    // Some of the rows, under a name that lists, tabs and other conditions go by: `filter open = !done`.
+    column filter = name:name [says:text] "=" test:expr
+
+    // Who may do what: `allow public to edit, delete` where nobody signs in, and else by their role, `allow writer to edit if owner == me`.
+    // Whoever may `edit` may add as well, and nothing is written that nobody is allowed to.
+    column allow = who:expr "to" may:marks ["if" rows:expr]
+
+    // What a New form asks: `form title, due_on`. Left out it is every column.
+    column form = cols:marks
+
+    // What is done to a row, as a button on it: what each column becomes. It may ask for something first, `(visitor: Person)`,
+    // go `from` one of a column's few texts `to` another, and hold only `if` something does. All of it is done, or nothing.
+    column action = name:name [says:text] [asks:params] [from old:type "to" new:type] ["if" test:expr] [body:{act}]
+
+    // What a column becomes. A name alone is a column of the row, and what is asked for or has a `let` has a `$$`.
+    act _ = "=" value:expr
+    act let = name:name "=" value:expr
+    // How one of the things asked for is asked: under other words, and from where to where, `field minutes "How long" min=1 max=480`.
+    act field = name:name [says:text] attrs:marks
+    // What was asked has to hold, or the words are told beside it.
+    act check = field:name ":" test:expr else say:expr
+    // What else has to be so, or nothing is done and the words are told.
+    act require = test:expr else say:expr
+    act add = table:name body:{set}
+    act if = test:expr body:{act} [else other:{act}]
+    // What whoever pressed it is told.
+    act reply = value:expr
+    set _ = ["=" value:expr]
+
+    // A list of a table's rows, at an address of its own: `list repairs of Repair \\{ show title, status  tabs status }`.
+    top list = name:name [says:text] of table:name attrs:marks [body:{part}]
+    part show = cols:marks
+    // A tab of it: a filter by its name, one of the texts a column has, or what holds here, `tab open = !done sort due_on`.
+    part tab = name:name [says:text] ["=" test:expr] [sort by:marks]
+    // Several of them, or one for each text that a column may have: `tabs open, done`, `tabs status`.
+    part tabs = names:marks
+    part sort = by:marks
+    // What it may be narrowed by.
+    part filters = cols:marks
+    // The column that holds one's own order, by which rows are dragged.
+    part order = by:name
+    // Drawn as something else than a table: things to tick off, or a lane for each text a column has.
+    part checklist = by:name attrs:marks
+    part board = by:name attrs:marks
+
+    // The page of a row: which columns, and what points at it.
+    top page = of:name attrs:marks [body:{piece}]
+    piece show = cols:marks
+    piece related = of:name [says:text] [by via:name] body:{part}
+    part limit = rows:expr
+
+    // Rows to begin with, for whoever tries it: `add Person as ana \\{ name = "Ana" }`, and then `owner = ana`.
+    top examples = body:{put}
+    put add = table:name [as id:name] body:{set}
+
+    // What is written here for words that other ways to say this have.
+    instead model, resource, entity: "write `table Task \\{ title: text }`"
+    instead view, grid: "write `list tasks of Task \\{ show title, done }`"
+    instead command, mutation, method: "what is done to a row is an `action` of its table: `action finish if !done \\{ done = true }`"
+    instead segment, scope: "write `filter open = !done`"
+    instead column, columns, fields: "write `show title, done`"
+    instead seed, fixtures, sample: "write `examples \\{ add Task \\{ title = \\"Plan the week\\" } }`"
+    instead return, say, message: "what whoever pressed it is told is `reply \\"Booked.\\"`"
+    instead fail, throw, refuse: "write `require left > 0 else \\"None is left.\\"`, or `check on: $$on >= today() else \\"…\\"` for what was asked"
+    instead validate, assert: "write `check on: $$on >= today() else \\"Say a day to come.\\"`"
+    instead insert, create: "write `add Note \\{ body = \\"Done.\\" }`"
+    instead related_list, has_many: "write `related Note \\{ show body }`"
+    once app: "a file is one app"
+    once examples: "all of them stand together"
+    """
+
+/// `to` is the table a column points at, by its place among the tables; `sql` is what the database calls it.
+struct Col { name: str, sql: str, ty: u64, to: Option<u64> = .None, start: Option<u64> = .None, goes: bool = false, lost: bool = false, long: bool = false, at: u64 }
+/// What has a name in a condition and is no column.
+struct Named { name: str, says: str = "", text: str, number: bool = false }
+/// One step of a table from one text of a column to another.
+struct Move { name: str, says: str, from: str, to: str, set: str, when: str }
+/// What is done to a row and needs no more than Rakt's own words, or as Blood by its name in `commands`.
+struct Act { name: str, says: str, set: str, when: str }
+struct Rule { roles: Vec<str>, edits: bool, removes: bool, rows: str, at: u64 }
+/// `record` is a row as an action has it, `row` as a condition sees it, with the rows it points at.
+struct Table {
+    name: str, sql: str, node: u64, record: u64, row: u64, cols: Vec<Col> = []
+    worked: Vec<Named> = [], filters: Vec<Named> = [], acts: Vec<Act> = [], moves: Vec<Move> = [], state: Option<u64> = .None, rules: Vec<Rule> = [], form: Vec<str> = []
+}
+
+struct App {
+    c: bs.code.Code, space: str, tables: Vec<Table> = []
+    /// The Blood of the actions that are commands, and the names of those.
+    does: str = "", commands: Vec<str> = []
+    /// The tables whose rows are read as `NAME_`, which an action works with, and the names of enums already written.
+    read: Vec<u64> = [], enums: Vec<str> = []
+    /// Whether what is written is a value that a row has, and no condition.
+    valued: bool = false
+}
+
+fn made(move c: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
+    try {
+        let a = App { c: move c, space: space.clone() }
+        a.c.clock = true
+        a.read_all()?
+        let blood = a.written(file)?
+        bs.code.Made { code: a.c, blood }
+    }
+}
+
+/// `DueDate` is `due_date`.
+fn snake(name: str) -> str {
+    let low = std.text.ascii_lower_str(name)
+    let out = ""
+    for i in 0..name.len() {
+        if i > 0 && name.byte(i) >= 'A' && name.byte(i) <= 'Z' { out.push("_") }
+        out.push(low[i..i + 1])
+    }
+    out
+}
+
+/// `needs parts` is `NeedsParts`, as an enum of Blood has it.
+fn pascal(text: str) -> str {
+    let out = ""
+    let up = true
+    for i in 0..text.len() {
+        let c = text[i..i + 1]
+        if !(c >= "a" && c <= "z" || c >= "A" && c <= "Z" || c >= "0" && c <= "9") { up = true; continue }
+        out.push(if up { std.text.ascii_upper_str(c.clone()) } else { c.clone() })
+        up = false
+    }
+    out
+}
+
+/// `due_today` is `Due today`.
+fn sentence(name: str) -> str { if name.is_empty() { "" } else { "${std.text.ascii_upper_str(name[0..1].clone())}${name[1..name.len()].clone().replace("_", " ")}" } }
+
+fn lit(s: str) -> str { bs.code.text_literal(s) }
+fn lits(all: Vec<str>) -> str { "[${std.text.join([lit(x) for x in all], ", ")}]" }
+
+fn App.table(a: App, name: str) -> Option<u64> { a.tables.find_index({ t => t.name == name }) }
+fn App.table_at(a: App, s: bs.Span) -> u64 fails { bs.Problem } {
+    let name = a.c.tree.text(s)
+    if a.table(name) is .Some(t) { return t }
+    fail bs.code.wrong(s.a, "there is no table `$name`${bs.near(name, [t.name.clone() for t in a.tables])}")
+}
+fn App.nodes(a: App, n: u64, slot: u64) -> Vec<u64> { if a.c.slot(n, slot) is .Nodes { first, count } { [a.c.tree.ids[first + i] for i in 0..count] } else { [] } }
+fn App.name(a: App, n: u64, slot: u64) -> str { if a.c.slot(n, slot) is .Name(s) { a.c.tree.text(s) } else { "" } }
+fn App.says(a: App, n: u64, slot: u64) -> str { if a.c.slot(n, slot) is .Exp(e) { a.c.literal(e) } else { "" } }
+fn App.marks(a: App, n: u64, slot: u64) -> Vec<bs.Attr> { if a.c.slot(n, slot) is .Attrs { first, count } { [a.c.tree.attrs[first + i] for i in 0..count] } else { [] } }
+/// Whether a mark stands alone, and is no `name=value`.
+fn App.bare(a: App, m: bs.Attr) -> bool { a.c.tree.exps[m.value].ex is .Name && a.c.tree.exps[m.value].at.a == m.name.a }
+
+fn App.read_all(mut a: App) fails { bs.Problem } {
+    let tops = a.c.tree.top.clone()
+    for n in tops {
+        if a.c.word(n) != "table" { continue }
+        let .Name(s) = a.c.slot(n, 0) else { continue }
+        let name = a.c.type_name(s)?
+        let id = bs.code.Field { name: "id", ty: bs.code.INT }
+        a.c.records.push(bs.code.Record { name: name.clone(), path: "${a.space}.${name}_", fields: [id.clone()], at: s.a })
+        a.c.records.push(bs.code.Record { name: name.clone(), path: "", hidden: true, fields: [id], at: s.a })
+        a.tables.push(Table { sql: snake(name), name, node: n, record: a.c.records.len() - 2, row: a.c.records.len() - 1 })
+    }
+    if a.tables.is_empty() { fail bs.code.wrong(0, "an app has a table: `table Task { title: text  done: bool = false }`") }
+    if !tops.any({ n => a.c.word(n) == "app" }) { fail bs.code.wrong(0, "say what the app is called: `app \"Tasks\"`") }
+    if !tops.any({ n => a.c.word(n) == "list" }) { fail bs.code.wrong(0, "an app has a list to begin with: `list ${a.tables[0].sql}s of ${a.tables[0].name}`") }
+    for t in 0..a.tables.len() { a.columns(t)? }
+    a.c.functions()?
+    a.c.bodies()?
+    for t in 0..a.tables.len() { a.named(t)? }
+    for t in 0..a.tables.len() { a.actions(t)? }
+}
+
+fn App.columns(mut a: App, t: u64) fails { bs.Problem } {
+    let (record, row) = (a.tables[t].record, a.tables[t].row)
+    for n in a.nodes(a.tables[t].node, 1) {
+        if a.c.word(n) != "_" { continue }
+        let s = a.c.tree.nodes[n].word
+        let name = a.c.field_name(s, row)?
+        if name.ends_with("_id") { fail bs.code.wrong(s.a, "a name ending in `_id` is kept for what points at another row: write `${name[0..name.len() - 3]}: TheTable`") }
+        let .Type(of) = a.c.slot(n, 0) else { continue }
+        let (ty, long) = a.short(a.c.type_of(of)?)
+        let base = a.c.base(ty)
+        let start = if a.c.slot(n, 1) is .Exp(e) { Option<u64>.Some(e) } else { Option<u64>.None }
+        let goes = a.c.slot(n, 2) is .Set
+        let lost = a.c.slot(n, 3) is .Set
+        if a.c.tys[base] is .Record(_) {
+            let .Some(to) = a.tables.find_index({ x => a.c.tys[base] == bs.code.Ty.Record(x.record) }) else { fail bs.code.wrong(s.a, "a column holds one value or points at a table") }
+            if start.is_some() { fail bs.code.wrong(s.a, "what points at a row has no value to start from") }
+            if lost && !a.c.is_maybe(ty) { fail bs.code.wrong(s.a, "what always points at a row cannot point at none: `$name: ${a.tables[to].name}? set_null`, or `cascade`") }
+            if lost && goes { fail bs.code.wrong(s.a, "a row goes with what it points at, `cascade`, or stays and points at none, `set_null`") }
+            let key = "${name}_id"
+            let own = if a.c.is_maybe(ty) { a.c.intern(.Maybe(bs.code.INT)) } else { bs.code.INT }
+            let there = a.c.intern(.Record(a.tables[to].row))
+            // Of what may be missing a condition reads what is not there as nothing, and asks for no `if`.
+            a.c.records[row].fields.push(bs.code.Field { name: name.clone(), ty: there })
+            a.c.records[row].fields.push(bs.code.Field { name: key.clone(), ty: own })
+            a.c.records[record].fields.push(bs.code.Field { name: key.clone(), ty: own })
+            a.tables[t].cols.push(Col { name, sql: key, ty: own, to: .Some(to), goes, lost, at: s.a })
+            continue
+        }
+        if a.c.tys[base] is .List(_) { fail bs.code.wrong(s.a, "a column holds one value: what are many are rows of a table of their own, which point here") }
+        if goes || lost { fail bs.code.wrong(s.a, "`${if goes { "cascade" } else { "set_null" }}` is of a column that points at a row") }
+        if start is .Some(e) {
+            if !(a.c.tree.exps[e].ex is .Yes | .No | .Int | .Lit) { fail bs.code.wrong(a.c.tree.exps[e].at.a, "a column starts from a plain value: a text, an int, true or false") }
+            if a.c.is_maybe(ty) { fail bs.code.wrong(a.c.tree.exps[e].at.a, "what may be missing starts as missing") }
+            a.c.check(e, [])?
+            a.c.fits(e, ty)?
+        }
+        a.c.records[record].fields.push(bs.code.Field { name: name.clone(), ty })
+        a.c.records[row].fields.push(bs.code.Field { name: name.clone(), ty })
+        a.tables[t].cols.push(Col { name: name.clone(), sql: name, ty, start, goes, long, at: s.a })
+    }
+    if a.tables[t].cols.is_empty() { fail bs.code.wrong(a.c.tree.nodes[a.tables[t].node].word.a, "a table has a column: `title: text`") }
+}
+
+/// A longtext is a text, and whoever asks for one gives it more room.
+fn App.short(mut a: App, ty: u64) -> (u64, bool) {
+    if a.c.own(a.c.base(ty)) != LONG { return (ty, false) }
+    (if a.c.is_maybe(ty) { a.c.intern(.Maybe(bs.code.TEXT)) } else { bs.code.TEXT }, true)
+}
+
+/// What a condition about a row of `t` may name.
+fn App.scope(a: App, t: u64) -> Vec<bs.code.Local> {
+    let out: Vec<bs.code.Local> = [bs.code.Local { name: "me", ty: bs.code.TEXT, place: "#me" }]
+    for f in a.c.records[a.tables[t].row].fields { out.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: "#${f.name}" }) }
+    for x in a.tables[t].worked { out.push(bs.code.Local { name: x.name.clone(), ty: if x.number { bs.code.NUM } else { bs.code.BOOL }, place: "#${x.name}" }) }
+    for x in a.tables[t].filters { out.push(bs.code.Local { name: x.name.clone(), ty: bs.code.BOOL, place: "#${x.name}" }) }
+    out
+}
+
+/// A condition about a row of `t`, as Rakt's own words ask it.
+fn App.asked(mut a: App, t: u64, e: u64) -> str fails { bs.Problem } {
+    let scope = a.scope(t)
+    a.c.check(e, scope)?
+    a.c.condition(e)?
+    a.query(t, e, 0)?
+}
+
+fn App.named(mut a: App, t: u64) fails { bs.Problem } {
+    let all = a.nodes(a.tables[t].node, 1)
+    for n in all {
+        let word = a.c.word(n)
+        if word != "let" && word != "filter" { continue }
+        let .Name(s) = a.c.slot(n, 0) else { continue }
+        let name = a.c.tree.text(s)
+        a.c.plain_name(name, s.a)?
+        if a.c.records[a.tables[t].row].fields.any({ f => f.name == name }) || a.tables[t].worked.any({ x => x.name == name }) || a.tables[t].filters.any({ x => x.name == name }) { fail bs.code.wrong(s.a, "`$name` is already here") }
+        if word == "filter" {
+            let text = a.asked(t, a.c.exp_slot(n, 2))?
+            a.tables[t].filters.push(Named { name, says: a.says(n, 1), text })
+            continue
+        }
+        let e = a.c.exp_slot(n, 1)
+        let scope = a.scope(t)
+        a.c.check(e, scope)?
+        let ty = a.c.base(a.c.ty[e])
+        if ty != bs.code.BOOL && ty != bs.code.INT && ty != bs.code.NUM { fail bs.code.wrong(a.c.tree.exps[e].at.a, "what is worked out of a row is a bool, `due < today()`, or a number, `hours * rate`, and this is ${a.c.ty_name(a.c.ty[e])}") }
+        a.valued = true
+        let text = a.query(t, e, 0)?
+        a.valued = false
+        a.tables[t].worked.push(Named { name, text, number: ty != bs.code.BOOL })
+    }
+    for n in all {
+        let word = a.c.word(n)
+        if word == "form" { for m in a.marks(n, 0) { let col = a.path(t, m.name)?; a.tables[t].form.push(col) } }
+        if word == "allow" { a.allow(t, n)? }
+    }
+}
+
+fn App.allow(mut a: App, t: u64, n: u64) fails { bs.Problem } {
+    let at = a.c.tree.nodes[n].word.a
+    let roles = a.roles_in(a.c.exp_slot(n, 0))?
+    let rule = Rule { roles, edits: false, removes: false, rows: "", at }
+    for m in a.marks(n, 1) {
+        match a.c.tree.text(m.name) {
+            "read" => {}
+            "edit" => rule.edits = true,
+            "delete" => rule.removes = true,
+            x => fail bs.code.wrong(m.name.a, "what somebody may is `read`, `edit` and `delete`, and there is no `$x`"),
+        }
+    }
+    if a.c.slot(n, 2) is .Exp(e) {
+        if rule.roles.is_empty() { fail bs.code.wrong(a.c.tree.exps[e].at.a, "where nobody signs in, all of them may the same with every row") }
+        rule.rows = a.asked(t, e)?
+    }
+    a.tables[t].rules.push(rule)
+}
+
+/// The roles there are: `type Role = "admin" | "writer"`.
+fn App.roles(a: App) -> Vec<str> { if a.c.sets.find({ x => x.name == "Role" }) is .Some(x) { a.c.few_of(x.ty) ?? [] } else { [] } }
+
+/// Whom `admin || writer` means; nobody in particular where that is `public`.
+fn App.roles_in(a: App, e: u64) -> Vec<str> fails { bs.Problem } {
+    let x = a.c.tree.exps[e]
+    if x.ex is .Two { op, a: l, b: r } && op == .Or {
+        let out = a.roles_in(l)?
+        for y in a.roles_in(r)? { out.push(y.clone()) }
+        return out
+    }
+    let name = a.c.tree.text(x.at)
+    let known = a.roles()
+    if x.ex is .Name && name == "public" {
+        if !known.is_empty() { fail bs.code.wrong(x.at.a, "whoever comes here has a role: `allow ${std.text.join(known, " || ")} to read`") }
+        return []
+    }
+    if known.is_empty() { fail bs.code.wrong(x.at.a, "nobody signs in here: `allow public to edit`. For who may to go by who they are, say what they may be, `type Role = \"admin\" | \"writer\"`") }
+    if !(x.ex is .Name) || !known.contains(name) { fail bs.code.wrong(x.at.a, "who may goes by a role, `allow ${known[0]} to edit`, and there is no `$name`${bs.near(name, known)}") }
+    [name]
+}
+
+// ── Conditions, in Rakt's words ─────────────────────────────────────────────
+
+/// A column of `t`, or of a row it points at, by the names the database has: `technician.name` is `technician_id.name`.
+fn App.path(a: App, t: u64, s: bs.Span) -> str fails { bs.Problem } { a.path_of(t, a.c.tree.text(s), s.a, false)? }
+
+fn App.path_of(a: App, t: u64, path: str, at: u64, named: bool) -> str fails { bs.Problem } {
+    let out: Vec<str> = []
+    let here = t
+    let parts: Vec<str> = ["$x" for x in path.split(".")]
+    for i in 0..parts.len() {
+        let x = a.tables[here]
+        let one = parts[i].clone()
+        if one == "id" && i + 1 == parts.len() { out.push("id"); break }
+        if x.worked.any({ w => w.name == one }) || named && x.filters.any({ w => w.name == one }) { out.push(one); break }
+        let .Some(c) = x.cols.find({ c => c.name == one || c.sql == one }) else {
+            fail bs.code.wrong(at, "${x.name} has no column `$one`${bs.near(one, [c.name.clone() for c in x.cols])}")
+        }
+        out.push(c.sql.clone())
+        if i + 1 < parts.len() {
+            let .Some(to) = c.to else { fail bs.code.wrong(at, "`$one` points at no row, so it has no `${parts[i + 1]}`") }
+            here = to
+        }
+    }
+    std.text.join(out, ".")
+}
+
+fn App.is_bool_name(a: App, e: u64) -> bool { a.c.tree.exps[e].ex is .Name | .Field { .. } && a.c.base(a.c.ty[e]) == bs.code.BOOL }
+
+/// What `e` is in a question of Rakt's. `deep` is what it stands in: nothing, an `and`, or what binds closer.
+fn App.query(a: App, t: u64, e: u64, deep: u64) -> str fails { bs.Problem } {
+    let x = a.c.tree.exps[e]
+    let at = x.at.a
+    match x.ex {
+        .Name | .Field { .. } => {
+            let path = a.c.path(e)
+            if path == "me" { return "me" }
+            if path.is_empty() { fail bs.code.wrong(at, "a condition reads the columns of a row, and of the rows it points at") }
+            let name = a.path_of(t, path, at, true)?
+            if a.c.base(a.c.ty[e]) != bs.code.BOOL || a.tables[t].filters.any({ f => f.name == path }) { return name }
+            "$name = true"
+        }
+        .Yes => "true",
+        .No => "false",
+        .Int | .Num => a.c.tree.text(x.at),
+        .Lit => "\"${a.c.literal(e).replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        .Minus(of) => "-${a.query(t, of, 2)?}",
+        .Not(of) => {
+            let path = a.c.path(of)
+            if a.is_bool_name(of) && !a.tables[t].filters.any({ f => f.name == path }) {
+                // What is worked out of a row is a value and has `not x`; a filter is a condition, and has `x = false`.
+                let name = a.path_of(t, path, at, true)?
+                return if a.valued { "not $name" } else { "$name = false" }
+            }
+            "not ${a.query(t, of, 2)?}"
+        }
+        .Two { op, a: l, b: r } => {
+            if op == .And || op == .Or {
+                let both = "${a.query(t, l, if op == .And { 1 } else { 0 })?} ${if op == .And { "and" } else { "or" }} ${a.query(t, r, if op == .And { 1 } else { 0 })?}"
+                return if deep == 2 || deep == 1 && op == .Or { "($both)" } else { both }
+            }
+            if op == .Eq || op == .Ne {
+                for (one, other) in [(l, r), (r, l)] { if a.c.is_none(a.c.ty[other]) { return "${a.bare_path(t, one)?} is ${if op == .Eq { "" } else { "not " }}empty" } }
+            }
+            if a.c.dated(a.c.base(a.c.ty[l])) && (op == .Add || op == .Sub) {
+                let .Some(far) = a.c.far(r) else { fail bs.code.wrong(at, "a day is so many days from another: `today() - 7d`") }
+                if far.times.is_some() { fail bs.code.wrong(at, "in a condition how far is written out: `today() - 7d`") }
+                let (n, unit) = if far.ms % 86400000 == 0 { (far.ms / 86400000, "day") } else if far.ms % 3600000 == 0 { (far.ms / 3600000, "hour") } else { (far.ms / 60000, "minute") }
+                return "${a.query(t, l, 2)?} ${op.sign()} $n $unit${if n == 1 { "" } else { "s" }}"
+            }
+            let sign = match op { .Eq => "=", .Ne => "!=", _ => "${op.sign()}" }
+            if op == .Add || op == .Sub || op == .Mul || op == .Div {
+                let both = "${a.bare_path(t, l)?} $sign ${a.bare_path(t, r)?}"
+                return if deep > 0 { "($both)" } else { both }
+            }
+            // The column stands first, whichever way it was written.
+            if !a.of_row(l) && a.of_row(r) { return a.compared(t, op.turned(), r, l)? }
+            a.compared(t, op, l, r)?
+        }
+        .Call { first, count } => {
+            let name = a.c.tree.text(x.at)
+            if name == "today" || name == "now" { return name }
+            if name == "date" && count == 1 { return "\"${a.c.literal(a.c.tree.ids[first])}\"" }
+            if name == "contains" && a.c.tree.exps[a.c.tree.ids[first]].ex is .List { first: from, count: many } {
+                return "${a.bare_path(t, a.c.tree.ids[first + 1])?} in (${std.text.join([a.query(t, a.c.tree.ids[from + i], 2)? for i in 0..many], ", ")})"
+            }
+            if name == "contains" || name == "starts_with" { return "${a.bare_path(t, a.c.tree.ids[first])?} ${name.replace("_", "")} ${a.query(t, a.c.tree.ids[first + 1], 2)?}" }
+            fail bs.code.wrong(at, "a condition is asked of the database, which has no `$name`: it has `today()`, `now()`, `contains(…)` and `starts_with(…)`")
+        }
+        _ => fail bs.code.wrong(at, "a condition is asked of the database: it compares columns, `status == \"open\" && due < today()`"),
+    }
+}
+
+/// Whether something of the row is in it.
+fn App.of_row(a: App, e: u64) -> bool { let path = a.c.path(e); !path.is_empty() && path != "me" }
+
+fn App.compared(a: App, t: u64, op: bs.Op, l: u64, r: u64) -> str fails { bs.Problem } {
+    let sign = match op { .Eq => "=", .Ne => "!=", _ => "${op.sign()}" }
+    let other = if a.of_row(r) { "column(${a.bare_path(t, r)?})" } else { a.query(t, r, 2)? }
+    "${a.bare_path(t, l)?} $sign $other"
+}
+
+/// The same as `query`, where a bool is a value and no condition.
+fn App.bare_path(a: App, t: u64, e: u64) -> str fails { bs.Problem } {
+    let path = a.c.path(e)
+    if path.is_empty() || path == "me" { return a.query(t, e, 2)? }
+    a.path_of(t, path, a.c.tree.exps[e].at.a, false)?
+}

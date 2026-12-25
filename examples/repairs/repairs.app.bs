@@ -1,0 +1,53 @@
+// Repairs: what a repair desk does to a repair is an action, so nobody edits a status by hand.
+app "Repairs" { live }
+
+table Technician { name: text }
+
+table Repair {
+  title: text
+  status: "reported" | "scheduled" | "done" | "withdrawn" = "reported"
+  technician: Technician?
+  visit_on: date?
+
+  action schedule "Schedule visit" (technician: Technician, visit_on: date) from "reported" to "scheduled" {
+    check visit_on: $visit_on >= today() else "A visit is booked for today or a day still to come."
+    technician = $technician
+    visit_on = $visit_on
+    add Note { repair = it  body = "{$technician.name} will come on {$visit_on}."  written_on = today() }
+    reply "Booked {$technician.name} for {$visit_on}."
+  }
+
+  action finish(outcome: "fixed" | "needs parts", minutes: int, body: longtext) from "scheduled" to "done" | "reported" {
+    field minutes min=1
+    field body "What was done" max=1000
+    check minutes: $minutes <= 480 else "A visit is not longer than a day."
+    status = $outcome == "fixed" ? "done" : "reported"
+    add Note { repair = it  body = "{$body} ({$minutes} min)"  written_on = today() }
+    reply $outcome == "fixed" ? "Fixed." : "Waiting for parts."
+  }
+
+  action withdraw from "reported" | "scheduled" to "withdrawn" {
+    add Note { repair = it  body = "Withdrawn."  written_on = today() }
+  }
+}
+
+table Note { repair: Repair  body: longtext  written_on: date }
+
+list repairs of Repair {
+  show title, status, technician, visit_on
+  tabs reported, scheduled, done
+}
+list board of Repair {
+  show title, status
+  board status footer=visit_on
+}
+list notes of Note { show repair, body, written_on }
+
+page Repair { related Note { show body, written_on } }
+
+examples {
+  add Technician as priya { name = "Priya" }
+  add Technician { name = "Marek" }
+  add Repair { title = "Smoke alarm chirping" }
+  add Repair { title = "Boiler has no pressure"  status = "scheduled"  technician = priya  visit_on = date("2026-09-10") }
+}

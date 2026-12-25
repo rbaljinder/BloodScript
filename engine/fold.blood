@@ -68,15 +68,19 @@ pub fn fold(text: str) -> str {
     let from: u64 = 0
     // Whether a function's first lines are being read, and not yet its body.
     let head = false
-    for raw in text.split("\n") {
-        let said = raw.trim()
+    let raws = text.split("\n")
+    for i in 0..raws.len() {
+        let said = raws[i].trim()
         if said.starts_with("//# ") {
             from = std.num.parse_u64(said[4..said.len()]) ?? from
             continue
         }
-        if said.is_empty() || said.starts_with("//") { continue }
+        // Words over an attribute are read by whoever made that, as the label of a button, and are kept on a line of their own.
+        let read = said.starts_with("/// ") && i + 1 < raws.len() && raws[i + 1].trim().starts_with("@")
+        if said.is_empty() || said.starts_with("//") && !read { continue }
         if piece.lines.is_empty() { piece.at = from }
         piece.lines.push((from, "$said"))
+        if read { continue }
         depth = depth_after(said, depth)
         head = head || said.starts_with("fn ") || said.contains(" fn ")
         if said.contains("{") { head = false }
@@ -103,6 +107,11 @@ pub fn fold(text: str) -> str {
         for l in pieces[one.2].lines {
             if line < l.0 {
                 while line < l.0 {
+                    out.push("\n")
+                    line += 1
+                }
+            } else if before.starts_with("///") || l.1.starts_with("///") {
+                if before.starts_with("///") || !before.is_empty() {
                     out.push("\n")
                     line += 1
                 }
