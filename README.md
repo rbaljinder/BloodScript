@@ -1,4 +1,4 @@
-<h1><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/bloodscript-white.svg"><img src="site/public/bloodscript.svg" alt="BloodScript" width="320"></picture></h1>
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="site/public/bloodscript-white.svg"><img src="site/public/bloodscript.svg" alt="BloodScript" width="400"></picture></h1>
 
 Small typed languages for building apps in [Blood](https://github.com/anomalyco/blood). Pages, rules, models, flows, resources and what is asked over
 the web are `.bs` files beside your `.blood` files. They compile to Blood, with it, into one native program.

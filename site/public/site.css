@@ -32,7 +32,8 @@ nav a:hover { text-decoration: underline }
 nav .mark { margin-right: auto; padding-block: 0; align-self: center }
 .name { display: block; height: 30px; width: auto; fill: currentColor }
 /* As tall in its letters as the other: the drop over its i stands above them. */
-.name.script { height: 34px }
+.name.script { height: 40px }
+.mark-in { color: #b5091f }
 .open { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 80px); align-items: center }
 .open > div { display: grid; gap: 22px; padding-block: 24px 64px }
 .open p { font-size: clamp(18px, 1.6vw, 21px); max-width: 34em }
@@ -42,7 +43,6 @@ nav .mark { margin-right: auto; padding-block: 0; align-self: center }
 .go:hover { background: var(--straw); color: #3c000c }
 .bag { width: 100%; max-height: 690px; display: block; align-self: end; margin-top: 26px; overflow: visible }
 .bag text { font-family: Archivo, Arial, sans-serif; fill: #1b0508 }
-.bag .group { fill: #b5091f }
 .bag .small { font-size: 16.5px; font-weight: 500 }
 .bag .kind { font-size: 19px; font-weight: 750; font-stretch: 85% }
 .bag .bars path { stroke: #1b0508; fill: none }
