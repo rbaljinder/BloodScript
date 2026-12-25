@@ -96,10 +96,17 @@ if (flags.includes('--serve')) {
   const kept = join(mkdtempSync(join(tmpdir(), `${name}-`)), `${name}.db`);
   run(made, ['init', kept, '--examples'], out);
   const port = at('--port') ?? '4800';
+  const text = readFileSync(join(app, 'gen', `${name}.app.blood`), 'utf8');
   const serve = ['serve', kept, '--writable', '--client', client, '--port', port];
-  const roles = readFileSync(join(app, 'gen', `${name}.app.blood`), 'utf8')
-    .match(/auth: \.\{ roles: \[.*?resources:/s)?.[0]
-    .matchAll(/\{ name: "([^"]+)", grants/g);
+  // What it mails goes where one says, `--mail smtp://… --mail-from … --public-url …`, and else is kept to be looked at.
+  if (/\bmail: \[/.test(text)) {
+    for (const x of ['--mail', '--mail-from', '--public-url']) if (at(x)) serve.push(x, at(x));
+    if (!at('--mail')) {
+      serve.push('--mail', 'keep');
+      console.log(`its mail is kept and not sent: ${made} mail list ${kept}`);
+    }
+  }
+  const roles = text.match(/roles: \[.*?resources:/s)?.[0].matchAll(/\{ name: "([^"]+)", grants/g);
   if (!roles) run(made, serve, out);
   else {
     // Whoever tries it can come in as each of those there may be. The password is of this one database, and of this once.

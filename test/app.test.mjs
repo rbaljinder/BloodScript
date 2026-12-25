@@ -81,6 +81,61 @@ test('what is wrong is said by what to write', () => {
   }
 });
 
+test('and what is wrong with a job or a mail', () => {
+  const app = `type Role = "admin" | "clock"
+app "T" { people Person by email }
+table Person { name: text  email: text  allow admin to edit }
+table Team { label: text  allow admin to edit }
+table Item {
+  name: text  who: Person?  team: Team?  due: date?  done_on: date?
+  state: "new" | "open" | "done" = "new"
+  allow admin to edit
+  allow clock to read
+  action finish from "new" | "open" to "done"
+  action rename (to: text) { name = $to }
+}
+list items of Item
+`;
+  const does = '{ name = "x" }';
+  const wrong = [
+    [`job a of Item as clock ${does}`, 'say what sets `a` off'],
+    [`job a of Item on add ${does}`, 'say as whom `a` is run'],
+    [`job a of Item on add as clok ${does}`, 'did you mean clock?'],
+    [`job a of Item every dya at 8:00 as clock ${does}`, 'did you mean day?'],
+    [`job a of Item every 7m as clock ${does}`, 'so often is what a day or an hour comes out even with'],
+    [`job a of Item every day at 25:00 as clock ${does}`, 'from 0:00 to 23:59'],
+    [`job a of Item every day at 8 as clock ${does}`, 'a time of day has its minutes'],
+    [`job a of Item every hour at 8:00 as clock ${does}`, 'a time of day goes with whole days'],
+    [`job a of Item at name as clock ${does}`, 'and `name` is text'],
+    [`job a of Item at due - 3 as clock ${does}`, 'how long is a number and its measure'],
+    [`job a of Item on added as clock ${does}`, 'did you mean add?'],
+    [`job a of Item on change as clock ${does}`, '`on change of name`'],
+    [`job a of Item on change of stat as clock ${does}`, 'did you mean state?'],
+    [`job a of Item every day at 8:00 after 2h as clock ${does}`, '`after` is from when something was added or changed'],
+    ['job a of Item on add as clock', 'say what `a` does'],
+    ['job a of Item on add as clock do finsh', 'did you mean finish?'],
+    ['job a of Item on add as clock do rename', 'there is nobody to answer'],
+    ['job finish of Item on add as clock do finish', '`finish` is an action already'],
+    ['job a of Item on add as clock { reply "x" }', 'nobody to `reply` to'],
+    ['job a of Item on add as clock { add Team { label = "x" } }', 'say `allow clock to read` in it'],
+    [`cron a of Item every day at 8:00 as clock ${does}`, 'write `job close of Deal'],
+    ['mail m to due of Item on add "x"', 'it goes to whom a column names'],
+    ['mail m to team of Item on add "x"', '`people Team by email`'],
+    ['mail m to who of Item on add "{nam}"', 'did you mean name?'],
+    ['mail m to who of Item on add "{len(name)}"', 'works nothing out'],
+    ['mail m to who of Item on add "x"\nmail m to who of Item on add "x"', 'there is already a mail `m`'],
+    ['notify m to who of Item on add "x"', 'write `mail yours to owner'],
+  ];
+  for (const [top, why] of wrong) {
+    const { status, stderr, stdout } = asked(`${app}${top}\n`);
+    assert.equal(status, 1, `${top} is let through`);
+    assert.ok((stderr + stdout).includes(why), `${top}: ${stderr}${stdout}`);
+  }
+  const stamped = asked(app.replace('to "done"\n', 'to "done" { done_on = today() }\n'));
+  assert.match(stamped.stderr + stamped.stdout, /`done_on` is written by itself when a Item becomes "done"/);
+  assert.equal(asked(app).status, 0);
+});
+
 test('a condition is asked in the words Rakt has for it', () => {
   const same = [
     ['done', 'done = true'],
@@ -119,23 +174,24 @@ const port = () =>
   });
 /** One with roles, by `app.mjs`, which gives each of them an account. */
 const PASSWORD = 'only-for-this-run';
-const attended = async (name) => {
+/** One where people sign in, as `--serve` has it, once the last of its accounts is made. */
+const attended = async (name, last, env = {}) => {
   const no = await port();
   const child = spawn('node', ['app.mjs', `examples/${name}/${name}.app.bs`, '--serve', '--port', `${no}`], {
     cwd: ROOT,
-    env: { ...process.env, APP_PASSWORD: PASSWORD },
+    env: { ...process.env, APP_PASSWORD: PASSWORD, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let told = '';
   await new Promise((done, fail) => {
     child.stdout.on('data', (x) => {
       told += x;
-      if (told.includes('sign in as seller@example.com')) done();
+      if (told.includes(`sign in as ${last}@example.com`)) done();
     });
     child.stderr.on('data', (x) => (told += x));
     child.on('close', () => fail(new Error(told)));
   });
-  return { url: `http://127.0.0.1:${no}`, stop: () => child.kill() };
+  return { url: `http://127.0.0.1:${no}`, told, stop: () => child.kill() };
 };
 const serve = async (name) => {
   const at = mkdtempSync(join(tmpdir(), `bs-${name}-`));
@@ -167,6 +223,7 @@ const serve = async (name) => {
 
 describe('served by Rakt', { skip: missing, concurrency: false }, () => {
   const up = {};
+  const made = {};
   let openDeals;
   before(async () => {
     // One after another: they are made in one place, which has Rakt compiled once.
@@ -189,12 +246,24 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
     await run('node', ['app.mjs', open], { cwd: ROOT });
     openDeals = join(mkdtempSync(join(tmpdir(), 'bs-deals-')), 'deals');
     cpSync(join(ROOT, 'dist/app/deals'), openDeals);
-    up.deals = await attended('deals');
+    up.deals = await attended('deals', 'seller');
+    // What the rest needs is made while those are asked, still one after another.
+    let last = Promise.resolve();
+    const then = (does) => (last = last.then(does));
+    const make = (file) => then(() => run('node', ['app.mjs', `${file}.app.bs`], { cwd: ROOT }));
+    made.newsroom = then(() => run('node', ['app.mjs', 'test/apps/newsroom/newsroom.app.bs', '--check'], { cwd: ROOT }));
+    made.mailing = make('test/apps/mailing/mailing');
+    made.clinic = make('test/apps/clinic/clinic');
+    made.helpdesk = then(async () => {
+      up.helpdesk = await attended('helpdesk', 'clock', { NODE_ENV: 'test', MISTRI_AS_OF: '2026-12-28T10:00' });
+    });
+    // Whoever waits for one is told why there is none.
+    for (const x of Object.values(made)) x.catch(() => {});
   });
   after(() => Object.values(up).forEach((x) => x.stop()));
 
   test('one with roles, a board and rows that go with others is one Rakt finds nothing wrong with', async () => {
-    await run('node', ['app.mjs', 'test/apps/newsroom/newsroom.app.bs', '--check'], { cwd: ROOT });
+    await made.newsroom;
   });
 
   test("Tick answers all that Rakt's own does", async () => {
@@ -257,60 +326,117 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
   const raktui = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find(
     (x) => x && existsSync(join(x, 'rakt/package.blood')),
   );
-  describe('and drawn by RaktUI', { skip: !raktui && 'RAKTUI names no checkout of RaktUI', concurrency: true }, () => {
-    const window = async (name) => {
-      const at = join(work('app-ui'), name);
-      cpSync(join(ROOT, 'examples', name), at, { recursive: true });
-      const file = join(at, `${name}.ui.bs`);
-      writeFileSync(file, readFileSync(file, 'utf8').replace(/http:\/\/127\.0\.0\.1:\d+/, up[name].url));
-      const { stdout } = await run('node', ['ui.mjs', file], {
-        cwd: ROOT,
-        env: { ...process.env, RAKTUI: raktui },
+  // Both wait more than they work.
+  describe('and side by side', { concurrency: true }, () => {
+    describe('and by itself', { concurrency: true }, () => {
+      test("the Clinic's jobs leave behind what those of Rakt's own do", async () => {
+        await made.clinic;
+        const { stdout } = await run('node', [join(rakt, 'contract/jobs.mjs'), 'check', join(ROOT, 'dist/app/clinic')]);
+        assert.match(stdout, /5 of 5 days end as mistri's do/);
       });
-      const made = join(stdout.trim().split('\n').at(-1), name);
-      return async (does) => (await run(made, ['--assets', join(raktui, 'assets'), '--say', '--do', `wait 400,${does},wait 900`])).stdout;
-    };
 
-    test('Tick: a task is added, done, found again and thrown out', async () => {
-      const use = await window('tick');
-      assert.match(await use('wait 1'), /text 2 late[^]*text Plan the week\ntext 7 Sep/);
-      assert.match(await use('press New task,type Buy milk,key enter'), /text Buy milk/);
-      assert.deepEqual(await up.tick.rows('task name = "Buy milk" show completed, due_on'), [{ completed: 0, due_on: null }]);
-      assert.doesNotMatch(await use('press Done #2'), /button Delete Buy milk/);
-      assert.match(await use('press Done'), /text Buy milk\nbutton Reopen/);
-      await use('press Done,wait 500,press Delete Buy milk');
-      assert.deepEqual(await up.tick.rows('task name = "Buy milk" show id'), []);
+      // Its last part, `burst`, says how quick a list is while a thousand changes are mailed, which says nothing beside other suites.
+      for (const part of ['who', 'words', 'fails', 'killed', 'told', 'sealed'])
+        test(`the Errands' mail does what that of Rakt's own does: ${part}`, async () => {
+          await made.mailing;
+          const { stdout } = await run('node', [join(rakt, 'contract/mail.mjs'), join(ROOT, 'dist/app/mailing'), client, '--part', part]);
+          assert.match(stdout, /All \d+ hold/);
+        });
+
+      test('the Helpdesk says whose a ticket is, reminds of a late one once a day, and closes what was solved a week ago', async () => {
+        await made.helpdesk;
+        const { url, told, stop } = up.helpdesk;
+        const [, db] = told.match(/its mail is kept and not sent: \S+ mail list (\S+)/);
+        const at = async (time, ...words) => {
+          const env = { ...process.env, NODE_ENV: 'test', MISTRI_AS_OF: time };
+          const { stdout, stderr } = await run(join(ROOT, 'dist/app/helpdesk'), words, { env });
+          return stdout + stderr;
+        };
+        const post = (path, body, cookie = '') =>
+          fetch(url + path, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) });
+        const entered = await post('/api/auth/sign-in/email', { email: 'lead@example.com', password: PASSWORD });
+        const cookie = entered.headers.getSetCookie()[0].split(';')[0];
+        const set = async (id, values) =>
+          (await post('/api/update', { app: 'helpdesk', table: 'ticket', key: { id }, values }, cookie)).json();
+        assert.match(
+          await at('2026-12-28T10:00', 'jobs', 'list', db),
+          /nudge on a ticket, Monday to Friday at 08:00[^]*7 days after its solved_on[^]*4 hours after one is added/,
+        );
+        const sent = async (name) =>
+          (await at('2026-12-29T09:00', 'mail', 'list', db)).match(new RegExp(`^\\d+ +${name} \\d+, to 2`, 'gm'))?.length ?? 0;
+        assert.equal((await set(2, { agent_id: 2 })).affected, 1);
+        assert.equal(await sent('yours'), 1);
+        const nudge = (time) => at(time, 'jobs', 'run', db, 'nudge');
+        await nudge('2026-12-28T10:01');
+        assert.equal(await sent('overdue'), 1);
+        // It is a change that is written of, and the same day again is none.
+        await nudge('2026-12-28T10:30');
+        assert.equal(await sent('overdue'), 1);
+        await nudge('2026-12-29T08:01');
+        assert.equal(await sent('overdue'), 2);
+        assert.equal((await set(1, { state: 'solved' })).applied.solved_on, '2026-12-28');
+        stop();
+        const close = (time) => at(time, 'jobs', 'run', db, 'close_solved');
+        assert.match(await close('2027-01-03T09:00'), /0 runs done/);
+        assert.match(await close('2027-01-04T09:00'), /1 run done/);
+      });
     });
 
-    test('Deals: one signs in, sees the figures, and may do what their role may', async () => {
-      const use = await window('deals');
-      const enter = (who, word) => `press Email,type ${who}@example.com,press Password,type ${word},key enter,wait 1200`;
-      const wrong = await use(enter('seller', 'not-the-word'));
-      assert.match(wrong, /Invalid email or password/);
-      assert.doesNotMatch(wrong, /Pipeline/);
-      const seen = await use(enter('seller', PASSWORD));
-      assert.match(seen, /text Open\ntext £7300/);
-      assert.match(seen, /text Harbour Roastery\ntext £6100/);
-      assert.match(seen, /text Ana Reyes\ntext Harbour Coffee/);
-      assert.match(await use(`${enter('seller', PASSWORD)},press The year`), /Begun: Deals 6\. With a contact: Deals 4\. Won: Deals 4/);
-      const leave = 'press Deals #2,wait 600,press Delete,wait 300,press Delete it';
-      const refused = await use(`${enter('seller', PASSWORD)},${leave}`);
-      assert.match(refused, /the role or the row policy does not allow it/);
-      assert.match(await use(`${enter('manager', PASSWORD)},${leave}`), /Deleted/);
-      const gone = await use(`${enter('manager', PASSWORD)},press Sign out`);
-      assert.ok(gone.includes('Password') && !gone.includes('Pipeline'), gone);
-    });
+    describe('and drawn by RaktUI', { skip: !raktui && 'RAKTUI names no checkout of RaktUI', concurrency: true }, () => {
+      const window = async (name) => {
+        const at = join(work('app-ui'), name);
+        cpSync(join(ROOT, 'examples', name), at, { recursive: true });
+        const file = join(at, `${name}.ui.bs`);
+        writeFileSync(file, readFileSync(file, 'utf8').replace(/http:\/\/127\.0\.0\.1:\d+/, up[name].url));
+        const { stdout } = await run('node', ['ui.mjs', file], {
+          cwd: ROOT,
+          env: { ...process.env, RAKTUI: raktui },
+        });
+        const made = join(stdout.trim().split('\n').at(-1), name);
+        return async (does) => (await run(made, ['--assets', join(raktui, 'assets'), '--say', '--do', `wait 400,${does},wait 900`])).stdout;
+      };
 
-    test('Repairs: one is found, finished, and what Rakt refuses is said', async () => {
-      const use = await window('repairs');
-      const found = await use('press Look for one,type boil');
-      assert.ok(found.includes('Boiler has no pressure') && !found.includes('Smoke alarm'), found);
-      const finish = 'press Boiler has no pressure,wait 400,press What was done,type Bled it';
-      assert.match(await use(`${finish},wait 200,press Finish`), /Fixed\./);
-      assert.deepEqual(await up.repairs.rows('note body contains "Bled" show body, repair_id'), [
-        { body: 'Bled it (30 min)', repair_id: 2 },
-      ]);
-      assert.match(await use('press What was said'), /text Boiler has no pressure[^]*text Bled it \(30 min\)/);
+      test('Tick: a task is added, done, found again and thrown out', async () => {
+        const use = await window('tick');
+        assert.match(await use('wait 1'), /text 2 late[^]*text Plan the week\ntext 7 Sep/);
+        assert.match(await use('press New task,type Buy milk,key enter'), /text Buy milk/);
+        assert.deepEqual(await up.tick.rows('task name = "Buy milk" show completed, due_on'), [{ completed: 0, due_on: null }]);
+        assert.doesNotMatch(await use('press Done #2'), /button Delete Buy milk/);
+        assert.match(await use('press Done'), /text Buy milk\nbutton Reopen/);
+        await use('press Done,wait 500,press Delete Buy milk');
+        assert.deepEqual(await up.tick.rows('task name = "Buy milk" show id'), []);
+      });
+
+      test('Deals: one signs in, sees the figures, and may do what their role may', async () => {
+        const use = await window('deals');
+        const enter = (who, word) => `press Email,type ${who}@example.com,press Password,type ${word},key enter,wait 1200`;
+        const wrong = await use(enter('seller', 'not-the-word'));
+        assert.match(wrong, /Invalid email or password/);
+        assert.doesNotMatch(wrong, /Pipeline/);
+        const seen = await use(enter('seller', PASSWORD));
+        assert.match(seen, /text Open\ntext £7300/);
+        assert.match(seen, /text Harbour Roastery\ntext £6100/);
+        assert.match(seen, /text Ana Reyes\ntext Harbour Coffee/);
+        assert.match(await use(`${enter('seller', PASSWORD)},press The year`), /Begun: Deals 6\. With a contact: Deals 4\. Won: Deals 4/);
+        const leave = 'press Deals #2,wait 600,press Delete,wait 300,press Delete it';
+        const refused = await use(`${enter('seller', PASSWORD)},${leave}`);
+        assert.match(refused, /the role or the row policy does not allow it/);
+        assert.match(await use(`${enter('manager', PASSWORD)},${leave}`), /Deleted/);
+        const gone = await use(`${enter('manager', PASSWORD)},press Sign out`);
+        assert.ok(gone.includes('Password') && !gone.includes('Pipeline'), gone);
+      });
+
+      test('Repairs: one is found, finished, and what Rakt refuses is said', async () => {
+        const use = await window('repairs');
+        const found = await use('press Look for one,type boil');
+        assert.ok(found.includes('Boiler has no pressure') && !found.includes('Smoke alarm'), found);
+        const finish = 'press Boiler has no pressure,wait 400,press What was done,type Bled it';
+        assert.match(await use(`${finish},wait 200,press Finish`), /Fixed\./);
+        assert.deepEqual(await up.repairs.rows('note body contains "Bled" show body, repair_id'), [
+          { body: 'Bled it (30 min)', repair_id: 2 },
+        ]);
+        assert.match(await use('press What was said'), /text Boiler has no pressure[^]*text Bled it \(30 min\)/);
+      });
     });
   });
 });

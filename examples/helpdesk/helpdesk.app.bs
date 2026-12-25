@@ -1,0 +1,62 @@
+/// Tickets, who has them, and what happens by itself: whoever has a late one is written to every morning, and what is solved is closed.
+type Role = "lead" | "agent" | "clock"
+
+app "Helpdesk" {
+  theme lumen accent="#1d4ed8"
+  people Agent by email
+  nav tickets, agents
+}
+
+table Agent {
+  name: text
+  email: text
+  allow lead to edit
+  allow agent || clock to read
+}
+
+table Ticket {
+  title: text
+  customer: text
+  agent: Agent? set_null
+  state: "new" | "open" | "solved" | "closed" = "new"
+  due: date
+  solved_on: date?
+  nudged_on: date?
+
+  filter waiting = state == "new" || state == "open"
+  filter late = waiting && due < today()
+  filter mine = agent.email == me
+  allow lead || agent to edit
+  allow clock to read
+  form title, customer, agent, due
+
+  action take from "new" to "open"
+  action solve from "new" | "open" to "solved"
+  action close from "solved" to "closed"
+}
+
+table Note { ticket: Ticket cascade  body: text  on: date  allow lead || agent || clock to read }
+
+// What it does by itself, as `clock`, which is nobody.
+job nudge of Ticket where late && agent != none every weekday at 8:00 as clock {
+  nudged_on = today()
+  add Note { ticket = it  body = "{agent.name ?? ""} was reminded."  on = today() }
+}
+job close_solved of Ticket at solved_on + 7d as clock do close
+job unclaimed of Ticket where state == "new" on add after 4h as clock {
+  add Note { ticket = it  body = "Nobody took it for four hours."  on = today() }
+}
+
+mail yours to agent of Ticket on change of agent "Ticket {id} is yours: {title}"
+mail overdue to agent of Ticket where late on change of nudged_on "{title} was due on {due}"
+
+list tickets of Ticket { show title, customer, agent, state, due  tabs waiting, late, mine  sort due }
+list agents of Agent { show name, email }
+page Ticket { show title, customer, agent, state, due, solved_on  related Note { show body, on } }
+
+examples {
+  add Agent as lena { name = "Lena"  email = "lead@example.com" }
+  add Agent as amir { name = "Amir"  email = "agent@example.com" }
+  add Ticket { title = "Printer on fire"  customer = "Harbour Coffee"  agent = amir  state = "open"  due = date("2026-01-05") }
+  add Ticket { title = "Password lost"  customer = "Kiln & Sons"  due = date("2099-01-01") }
+}

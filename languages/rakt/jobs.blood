@@ -1,0 +1,208 @@
+/// What an app does by itself: its jobs, which are actions nobody presses, and the mail it sends.
+namespace bs.rakt
+
+/// A job by the name of its command, and as whom it is run.
+struct Run { name: str, role: str }
+
+/// So long as Rakt has it: the largest measure that says it whole.
+fn span_of(ms: u64) -> str {
+    for (each, name) in [(604800000u64, "Weeks"), (86400000u64, "Days"), (3600000u64, "Hours")] { if ms % each == 0 { return ".$name(${ms / each})" } }
+    ".Minutes(${ms / 60000})"
+}
+
+fn App.long(a: App, e: u64, example: str) -> str fails { bs.Problem } {
+    let at = a.c.tree.exps[e].at.a
+    let .Some(far) = a.c.far(e) else { fail bs.code.wrong(at, "how long is a number and its measure: `$example`") }
+    if far.times.is_some() || far.ms % 60000 != 0 || far.ms == 0 { fail bs.code.wrong(at, "how long is written out, and in whole minutes: `$example`") }
+    span_of(far.ms)
+}
+
+fn App.number(a: App, e: u64) -> u64 { if a.c.tree.exps[e].ex is .Int { std.num.parse_u64(a.c.tree.text(a.c.tree.exps[e].at)) ?? 99 } else { 99 } }
+
+/// `every day at 8:00`, `every weekday at 8:00`, `every monday at 8:30`, `every month at 6:00`, on its first day, `every 15m`: by the app's own clock.
+fn App.often(a: App, e: u64, hour: bs.Value, minute: bs.Value) -> str fails { bs.Problem } {
+    let x = a.c.tree.exps[e]
+    let said = a.c.tree.text(x.at)
+    let days: Vec<str> = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+    let (h, m) = match hour {
+        .Exp(h) => {
+            let .Exp(m) = minute else { fail bs.code.wrong(a.c.tree.exps[h].at.a, "a time of day has its minutes: `every day at 8:00`") }
+            let (hh, mm) = (a.number(h), a.number(m))
+            if hh > 23 || mm > 59 { fail bs.code.wrong(a.c.tree.exps[h].at.a, "a time of day goes from 0:00 to 23:59") }
+            (hh, mm)
+        }
+        _ => (0u64, 0u64),
+    }
+    let clock = "\"${if h < 10 { "0" } else { "" }}$h:${if m < 10 { "0" } else { "" }}$m\""
+    if x.ex is .Name {
+        if said == "day" { return ".Day($clock)" }
+        if said == "weekday" { return ".Weekday($clock)" }
+        if said == "month" { return ".Cron(\"$m $h 1 * *\")" }
+        if days.find_index({ d => d == said }) is .Some(i) { return ".Cron(\"$m $h * * $i\")" }
+        if said != "hour" { fail bs.code.wrong(x.at.a, "how often is `day`, `weekday`, a day of the week, `month`, `hour` or so many minutes, `15m`${bs.near(said, ["day", "weekday", "month", "hour", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"])}") }
+    }
+    if hour is .Exp(at) { fail bs.code.wrong(a.c.tree.exps[at].at.a, "a time of day goes with whole days: `every day at 8:00`") }
+    if said == "hour" { return ".Hour" }
+    if a.c.far(e) is .Some(far) && far.times.is_none() {
+        for n in [5u64, 10u64, 15u64, 30u64] { if far.ms == n * 60000 { return ".Minutes($n)" } }
+        if far.ms == 3600000 { return ".Hour" }
+        for n in [2u64, 3u64, 4u64, 6u64, 8u64, 12u64] { if far.ms == n * 3600000 { return ".Cron(\"0 */$n * * *\")" } }
+    }
+    fail bs.code.wrong(x.at.a, "so often is what a day or an hour comes out even with: `5m`, `10m`, `15m`, `30m`, `1h`, `2h`, `3h`, `4h`, `6h`, `8h`, `12h` or `day`")
+}
+
+/// The column that has to change, of `on change of state`; empty where it is `on add`.
+fn App.event(a: App, t: u64, n: u64, slot: u64) -> str fails { bs.Problem } {
+    let .Name(s) = a.c.slot(n, slot) else { return "" }
+    let word = a.c.tree.text(s)
+    let column = a.c.slot(n, slot + 1)
+    if word == "add" {
+        if column is .Name(x) { fail bs.code.wrong(x.a, "`on add` is of the whole row: for a column it is `on change of ${a.c.tree.text(x)}`") }
+        return ""
+    }
+    if word != "change" { fail bs.code.wrong(s.a, "what sets it off is `on add` or `on change` of a column, and no `$word`${bs.near(word, ["add", "change"])}") }
+    let .Name(x) = column else { fail bs.code.wrong(s.a, "say what has to change: `on change of ${a.tables[t].cols[0].name}`") }
+    a.own_col(t, x)?.sql
+}
+
+fn App.own_col(a: App, t: u64, s: bs.Span) -> Col fails { bs.Problem } {
+    let name = a.c.tree.text(s)
+    let .Some(c) = a.tables[t].cols.find({ c => c.name == name }) else { fail bs.code.wrong(s.a, "${a.tables[t].name} has no column `$name`${bs.near(name, [c.name.clone() for c in a.tables[t].cols])}") }
+    c.clone()
+}
+
+/// A job as a command that is no button, and what sets it off.
+fn App.job(mut a: App, n: u64) fails { bs.Problem } {
+    let .Name(s) = a.c.slot(n, 0) else { return }
+    let .Name(of) = a.c.slot(n, 2) else { return }
+    let name = a.c.tree.text(s)
+    let t = a.table_at(of)?
+    a.c.plain_name(name, s.a)?
+    if a.runs.any({ r => r.name == name }) { fail bs.code.wrong(s.a, "there is already a job `$name`") }
+    if a.commands.contains(name) || a.tables.any({ x => x.acts.any({ y => y.name == name }) || x.moves.any({ y => y.name == name }) }) { fail bs.code.wrong(s.a, "`$name` is an action already, and a job has a name of its own: `job do_$name of … do $name`") }
+    // Who does it is somebody, where what one may goes by who one is.
+    let role = a.name(n, 10)
+    let known = a.roles()
+    if known.is_empty() && !role.is_empty() { fail bs.code.wrong(if a.c.slot(n, 10) is .Name(r) { r.a } else { s.a }, "nobody signs in here, so a job is run as nobody: leave out `as $role`") }
+    if !known.is_empty() {
+        let .Name(r) = a.c.slot(n, 10) else { fail bs.code.wrong(s.a, "say as whom `$name` is run, as it may do what they may: `as ${known[known.len() - 1]}`, or as a role of its own that nobody has") }
+        if !known.contains(role) { fail bs.code.wrong(r.a, "there is no role `$role`${bs.near(role, known)}") }
+    }
+    let when = if a.c.slot(n, 3) is .Exp(e) { a.asked(t, e)? } else { "" }
+    let acts = a.nodes(n, 12)
+    let moves: Vec<Move> = []
+    if a.c.slot(n, 11) is .Name(does) {
+        let act = a.c.tree.text(does)
+        if !acts.is_empty() { fail bs.code.wrong(does.a, "a job does what an action does, `do $act`, or what stands in its block, and not both") }
+        let all: Vec<u64> = [x for x in a.nodes(a.tables[t].node, 1) if a.c.word(x) == "action"]
+        let .Some(node) = all.find({ x => a.name(x, 0) == act }) else { fail bs.code.wrong(does.a, "${a.tables[t].name} has no action `$act`${bs.near(act, [a.name(x, 0) for x in all])}") }
+        if a.c.slot(node, 2) is .Params { .. } { fail bs.code.wrong(does.a, "`$act` asks for something, and there is nobody to answer") }
+        acts = a.nodes(node, 6)
+        if a.c.slot(node, 5) is .Exp(e) { when = both(when, a.asked(t, e)?) }
+        let from = a.texts(node, 3)
+        if !from.is_empty() {
+            let k = a.tables[t].state ?? 0
+            when = both(when, "${a.tables[t].cols[k].sql} in ${"(${std.text.join([bs.quoted(x) for x in from], ", ")})"}")
+            for to in a.texts(node, 4) { moves.push(Move { name: act.clone(), says: "", from: from[0].clone(), to: to.clone(), set: "", when: "" }) }
+        }
+    }
+    if acts.is_empty() && moves.is_empty() { fail bs.code.wrong(s.a, "say what `$name` does: `{ done = true }`, or what an action does, `do close`") }
+    let wait = if a.c.slot(n, 9) is .Exp(e) { a.long(e, "after 2h")? } else { "" }
+    let as_ = "${if role.is_empty() { "" } else { ", by: ${lit(role)}" }}"
+    let row = "${a.tables[t].name}.f()"
+    let sets = ""
+    if a.c.slot(n, 4) is .Exp(e) {
+        if a.c.slot(n, 7) is .Name(x) { fail bs.code.wrong(x.a, "a job is set off by one thing: `every day`, `at` what a column says, or `on add` and `on change`") }
+        if !wait.is_empty() { fail bs.code.wrong(a.c.tree.exps[a.c.exp_slot(n, 9)].at.a, "`after` is from when something was added or changed: with `every`, say another time") }
+        sets = "every(${a.often(e, a.c.slot(n, 5), a.c.slot(n, 6))?}, .{ ${as_.replace(", by", "by")} })"
+    } else if a.c.slot(n, 5) is .Exp(e) {
+        if a.c.slot(n, 7) is .Name(x) { fail bs.code.wrong(x.a, "a job is set off by one thing: `every day`, `at` what a column says, or `on add` and `on change`") }
+        if a.c.slot(n, 6) is .Exp(_) { fail bs.code.wrong(a.c.tree.exps[e].at.a, "a time of day goes with how often: `every day at 8:00`") }
+        if !wait.is_empty() { fail bs.code.wrong(a.c.tree.exps[a.c.exp_slot(n, 9)].at.a, "so long after is written `at due_on + 2d`") }
+        // `starts_at - 1d`: the column, and how far from it.
+        let (col, far) = if a.c.tree.exps[e].ex is .Two { op, a: l, b: r } && (op == .Add || op == .Sub) { (l, "${if op == .Add { "after" } else { "before" }}: ${a.long(r, "at due_on - 2d")?}") } else { (e, "") }
+        if !(a.c.tree.exps[col].ex is .Name) { fail bs.code.wrong(a.c.tree.exps[e].at.a, "`at` is a day or a time that the row has, and how far from it: `at due_on - 2d`") }
+        let c = a.own_col(t, a.c.tree.exps[col].at)?
+        if !a.c.dated(a.c.base(c.ty)) || c.to.is_some() { fail bs.code.wrong(a.c.tree.exps[col].at.a, "`at` is a day or a time that the row has, and `${c.name}` is ${a.c.ty_name(c.ty)}") }
+        let said = [x.clone() for x in [far, as_.replace(", by", "by")] if !x.is_empty()]
+        sets = "at($row.${bs.code.blood_name(c.sql)}, .{ ${std.text.join(said, ", ")} })"
+    } else if a.c.slot(n, 7) is .Name(_) {
+        let column = a.event(t, n, 7)?
+        let said = [x.clone() for x in [if wait.is_empty() { "" } else { "after: $wait" }, as_.replace(", by", "by")] if !x.is_empty()]
+        sets = if column.is_empty() { "on_added(.{ ${std.text.join(said, ", ")} })" } else { "on_changed($row.${bs.code.blood_name(column)}, .{ ${std.text.join(said, ", ")} })" }
+    } else { fail bs.code.wrong(s.a, "say what sets `$name` off: `every day at 8:00`, `at due_on - 2d`, `on add` or `on change of state`") }
+    a.runs.push(Run { name: name.clone(), role })
+    a.jobs.push("            ${bs.code.blood_name(name)}.offer().$sets\n")
+    a.command(t, n, name, a.says(n, 1), when, moves, acts)?
+}
+
+fn both(one: str, other: str) -> str { if one.is_empty() { other.clone() } else if other.is_empty() { one.clone() } else { "($one) and ($other)" } }
+
+/// A job sees what its role does: whose rows it works with has to be said, or it would find none.
+fn App.may_see(a: App, job: str, role: str, all: Vec<u64>, at: u64) fails { bs.Problem } {
+    for t in all {
+        if a.tables[t].rules.any({ r => r.roles.contains(role) }) { continue }
+        fail bs.code.wrong(at, "`$job` works with ${a.tables[t].name} as $role, who may not see any: say `allow $role to read` in it")
+    }
+}
+
+/// Whose rows people are, `people Person by email`, so that a column may point at who somebody is.
+fn App.people(mut a: App, top: u64) fails { bs.Problem } {
+    for x in a.nodes(top, 1) {
+        if a.c.word(x) != "people" { continue }
+        let (.Name(of), .Name(by)) = (a.c.slot(x, 0), a.c.slot(x, 1)) else { continue }
+        if a.roles().is_empty() { fail bs.code.wrong(of.a, "nobody signs in here: say what they may be, `type Role = \"admin\" | \"member\"`") }
+        let t = a.table_at(of)?
+        let c = a.own_col(t, by)?
+        if c.ty != bs.code.TEXT { fail bs.code.wrong(by.a, "who somebody is goes by the address they sign in with, a text, and `${c.name}` is ${a.c.ty_name(c.ty)}") }
+        a.known = .Some((t, c.sql))
+    }
+}
+
+fn App.mails(mut a: App) -> str fails { bs.Problem } {
+    let out = ""
+    let names: Vec<str> = []
+    for n in a.c.tree.top.clone() {
+        if a.c.word(n) != "mail" { continue }
+        let (.Name(s), .Name(who), .Name(of)) = (a.c.slot(n, 0), a.c.slot(n, 1), a.c.slot(n, 2)) else { continue }
+        let name = a.c.tree.text(s)
+        if a.roles().is_empty() { fail bs.code.wrong(s.a, "mail goes to people who have an account, and nobody signs in here: say what they may be, `type Role = \"admin\" | \"member\"`") }
+        if names.contains(name) { fail bs.code.wrong(s.a, "there is already a mail `$name`") }
+        names.push(name.clone())
+        let t = a.table_at(of)?
+        let to = a.own_col(t, who)?
+        let people = if a.known is .Some(k) { Option<u64>.Some(k.0) } else { Option<u64>.None }
+        if to.to is .Some(x) {
+            if people != .Some(x) { fail bs.code.wrong(who.a, "`${to.name}` points at a ${a.tables[x].name}, and the app does not say what address those sign in with: `people ${a.tables[x].name} by email` in the `app`") }
+        } else if !a.c.is_text(a.c.base(to.ty)) { fail bs.code.wrong(who.a, "it goes to whom a column names, by the address they sign in with, and `${to.name}` is ${a.c.ty_name(to.ty)}") }
+        let row = a.tables[t].name.clone()
+        let column = a.event(t, n, 4)?
+        let what = "rakt.mail(${lit(name)}, $row.f().${bs.code.blood_name(to.sql)}, says: ${lit(a.telling(t, a.c.exp_slot(n, 6))?)})"
+        if a.c.slot(n, 3) is .Exp(e) {
+            // Rakt has a condition here by its columns, and reads it as the text it is everywhere else.
+            what.push(".when(rakt.col<$row, i64>(${lit("(${a.asked(t, e)?}) and id")}).filled())")
+        }
+        out.push("            $what${if column.is_empty() { ".on_added()" } else { ".on_changed($row.f().${bs.code.blood_name(column)})" }}\n")
+    }
+    out
+}
+
+/// What a mail says, `"{title} is yours"`: columns between its words, and `{nickname ?? name}` for what may be missing.
+fn App.telling(a: App, t: u64, e: u64) -> str fails { bs.Problem } {
+    let x = a.c.tree.exps[e]
+    if x.ex is .Lit { return a.c.literal(e) }
+    let .Say { first, count } = x.ex else { fail bs.code.wrong(x.at.a, "what a mail says is a text with columns in it: `\"{title} is yours\"`") }
+    let out = ""
+    for i in 0..count {
+        let one = a.c.tree.ids[first + i]
+        if a.c.tree.exps[one].ex is .Lit { out.push(a.c.literal(one)) } else { out.push("{${a.told(t, one)?}}") }
+    }
+    out
+}
+fn App.told(a: App, t: u64, e: u64) -> str fails { bs.Problem } {
+    let at = a.c.tree.exps[e].at.a
+    if a.c.tree.exps[e].ex is .Two { op, a: l, b: r } && op == .Else { return "${a.told(t, l)?} ?? ${a.told(t, r)?}" }
+    let path = a.c.path(e)
+    if path.is_empty() { fail bs.code.wrong(at, "a mail says what a column holds, as its reader may see it, and works nothing out") }
+    a.path_of(t, path, at, false)?
+}

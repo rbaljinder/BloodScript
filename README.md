@@ -1126,7 +1126,45 @@ Whoever signed in stays so while the window is open, and signs in again in the n
 Rakt's own Deals, written this way, answers 240 of the 242 things its contract asks as the one in Rakt does. The other two are the
 descriptions of the app, where a condition reads `stage = "won"` instead of `stage = won`.
 
-What is not there yet: Rakt's jobs, mail, tenants, files and rollups, a second factor, signing up, and a screen on a page instead of in a window, which Rakt answers only from its own address.
+### What an app does by itself
+
+A `job` is an action that nobody presses, and a `mail` tells somebody of what was written. [`helpdesk.app.bs`](examples/helpdesk/helpdesk.app.bs):
+
+```
+type Role = "lead" | "agent" | "clock"
+
+app "Helpdesk" { people Agent by email }        // a column that points at an Agent says who mail is to
+
+job nudge of Ticket where late && agent != none every weekday at 8:00 as clock {
+  nudged_on = today()
+  add Note { ticket = it  body = "{agent.name ?? ""} was reminded."  on = today() }
+}
+job close_solved of Ticket at solved_on + 7d as clock do close       // what the action `close` does
+job unclaimed of Ticket where state == "new" on add after 4h as clock { … }
+
+mail yours to agent of Ticket on change of agent "Ticket {id} is yours: {title}"
+mail overdue to agent of Ticket where late on change of nudged_on "{title} was due on {due}"
+```
+
+| A job is set off | by |
+| --- | --- |
+| `every day at 8:00`, `every weekday at 8:00`, `every monday at 8:30`, `every month at 6:00`, `every hour`, `every 15m` | the app's clock, for each row that `where` lets through |
+| `at starts_at - 1d`, `at solved_on + 7d` | a day or a time the row has |
+| `on add`, `on change of state`, and `after 2h` behind either | what is written |
+
+- Each row is a transaction of its own, and `where` is asked again when its turn comes: a visit that was cancelled is not reminded of.
+- A job is run `as` a role, and may see and do what that role may. Where nobody signs in, there is no `as`.
+- A mail goes to the address in its column, or to the one of the row it points at. It is not sent to whoever made the change, nor to
+  somebody who may not see the record or a column it names. `hide price from member`, in a table, is how a column is not shown.
+- An action may ask for a time as well, `action book (starts_at: time)`, written `2030-05-06 09:00` and read by Greenwich's clock.
+
+`--serve` sends nothing: what would have been sent is kept, and `dist/app/helpdesk mail list FILE.db` shows it. To send it, say where:
+`--mail smtps://mail.example.com --mail-from help@example.com --public-url https://help.example.com`, with `RAKT_SMTP_USER` and
+`RAKT_SMTP_PASSWORD` in the environment. `dist/app/helpdesk jobs list FILE.db` shows the jobs and how their latest runs ended.
+
+Rakt's own Clinic and Errands, written this way, pass everything its contracts ask of jobs and mail.
+
+What is not there yet: Rakt's tenants, files and rollups, a second factor, signing up, and a screen on a page instead of in a window, which Rakt answers only from its own address.
 
 ## An interface, drawn by RaktUI
 

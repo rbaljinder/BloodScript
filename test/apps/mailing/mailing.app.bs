@@ -1,0 +1,40 @@
+// Rakt's own Errands, whose mail its contract sends to a server of its own: who is sent what, and who is not.
+type Role = "admin" | "member" | "guest"
+
+app "Errands" { people Person by email }
+
+table Person {
+  name: text
+  email: text
+  hide email from member
+  allow admin to edit
+  allow member to read
+}
+
+table Errand {
+  title: text
+  state: text = "new"
+  asked_by: text
+  doer: Person? set_null
+  price: int?
+  hide price from member
+  allow admin to edit
+  allow member to edit if doer.email == me
+  allow member to edit if asked_by == me
+}
+
+table Remark {
+  errand: Errand cascade
+  said: text
+  to: text
+  allow admin to edit
+  allow member to read if errand.asked_by == me
+}
+
+mail yours to doer of Errand on change of doer "Errand {id} is yours: {title}"
+mail received to asked_by of Errand where state == "new" on add "We have it: {title}"
+mail priced to asked_by of Errand on change of price "{title} costs {price}"
+mail remarked to to of Remark on add "{errand.title}: {said}"
+
+list errands of Errand { show title, state, asked_by, doer }
+list people of Person { show name }

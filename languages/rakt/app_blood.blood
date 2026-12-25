@@ -30,13 +30,14 @@ fn App.actions(mut a: App, t: u64) fails { bs.Problem } {
         let takes = a.c.slot(n, 2) is .Params { .. }
         let plain = !takes && a.tables[t].rules.any({ r => r.edits }) && acts.all({ x => a.c.word(x) == "_" && a.is_plain(a.c.exp_slot(x, 0)) })
         if !plain {
-            a.command(t, n, name, says, when, moves)?
+            a.command(t, n, name, says, when, moves, acts)?
             for m in moves { a.tables[t].moves.push(m.clone()) }
             continue
         }
         let set: Vec<str> = []
         for x in acts {
             let (c, e) = a.gives(t, x, a.scope(t))?
+            if a.stamped(t, a.tables[t].cols[c]) is .Some(state) { fail bs.code.wrong(a.c.tree.nodes[x].word.a, "`${a.tables[t].cols[c].name}` is written by itself when a ${a.tables[t].name} becomes \"$state\", as it is called after it: leave it out") }
             set.push("${a.tables[t].cols[c].sql} = ${a.query(t, e, 2)?}")
         }
         a.offers_set(t, n, name, [m.to.clone() for m in moves])
@@ -52,6 +53,13 @@ fn App.actions(mut a: App, t: u64) fails { bs.Problem } {
             a.tables[t].moves.push(one)
         }
     }
+}
+
+/// The state a column says the day or the time of: `solved_on`, where actions take a row from one state to another.
+fn App.stamped(a: App, t: u64, c: Col) -> Option<str> {
+    if !a.c.dated(a.c.base(c.ty)) || !a.nodes(a.tables[t].node, 1).any({ n => a.c.word(n) == "action" && !a.texts(n, 4).is_empty() }) { return .None }
+    let .Some(few) = a.c.few_of(a.c.base(a.tables[t].cols[a.tables[t].state ?? 0].ty)) else { return .None }
+    if few.find({ x => c.sql == "${x}_on" || c.sql == "${x}_at" }) is .Some(x) { .Some(x.clone()) } else { .None }
 }
 
 /// The texts in `"new" | "paid"`, or in the one that stands alone.
@@ -149,11 +157,14 @@ fn App.reads_as(mut a: App, t: u64) -> str {
 fn also(mut all: Vec<u64>, t: u64) { if !all.contains(t) { all.push(t) } }
 
 /// An action that asks for something, adds to a table or says something is a command of Rakt's: a function, and its form.
-fn App.command(mut a: App, t: u64, n: u64, name: str, says: str, when: str, moves: Vec<Move>) fails { bs.Problem } {
+fn App.command(mut a: App, t: u64, n: u64, name: str, says: str, when: str, moves: Vec<Move>, acts: Vec<u64>) fails { bs.Problem } {
     let table = a.tables[t].clone()
     let at = a.c.tree.nodes[n].word.a
     let d = Doing { t }
-    if a.c.slot(n, 2) is .Params { first, count } {
+    let run = a.runs.find({ r => r.name == name })
+    let runs = run.is_some()
+    let role = if run is .Some(r) { r.role.clone() } else { "" }
+    if !runs && a.c.slot(n, 2) is .Params { first, count } {
         d.params = a.c.fields_of(first, count)?
         for i in 0..d.params.len() {
             let (ty, long) = a.short(d.params[i].ty)
@@ -164,6 +175,7 @@ fn App.command(mut a: App, t: u64, n: u64, name: str, says: str, when: str, move
     let scope: Vec<bs.code.Local> = [bs.code.Local { name: "it", ty: a.c.intern(.Record(table.record)), place: "it_" }]
     for c in table.cols { scope.push(bs.code.Local { name: c.name.clone(), ty: c.ty, place: "it_.${bs.code.blood_name(c.sql)}" }) }
     scope.push(bs.code.Local { name: "id", ty: bs.code.INT, place: "it_.id" })
+    let near_ = a.pointed(mut d, acts, mut scope)
     let asks = ""
     let takes = ""
     for f in d.params {
@@ -179,17 +191,17 @@ fn App.command(mut a: App, t: u64, n: u64, name: str, says: str, when: str, move
     let body = ""
     if a.tables[t].state is .Some(k) && !moves.is_empty() {
         let col = a.tables[t].cols[k].clone()
-        if !a.sets(a.nodes(n, 6), col.name) {
+        if !a.sets(acts, col.name) {
             let to = moves[0].to.clone()
             if moves.any({ m => m.to != to }) { fail bs.code.wrong(at, "`$name` may lead to more than one: say when to which, `${col.name} = … ? ${bs.quoted(to)} : …`") }
             let field = bs.code.blood_name(col.sql)
             body.push("    row_.$field = ${lit(to)}\n    it_.$field = ${lit(to)}\n")
         }
     }
-    a.acts(mut d, mut body, a.nodes(n, 6), scope, "    ")?
+    a.acts(mut d, mut body, acts, scope, "    ")?
     a.c.today = was
     let seen = a.reads_as(t)
-    let head = "    let it_ = $seen(row_)\n$takes"
+    let head = "    let it_ = $seen(row_)\n$near_$takes"
     if body.contains("today_") { head = "    let today_ = bs.rakt.today()\n$head" }
     let whole = "$head$body"
     let input = pascal("$name input")
@@ -200,9 +212,51 @@ fn App.command(mut a: App, t: u64, n: u64, name: str, says: str, when: str, move
     for x in d.adds { gets.push(", mut ${a.tables[x].sql}_to_: rakt.Writes<${a.tables[x].name}>") }
     let clock = if whole.contains("bs.rakt.today()") || whole.contains("bs.time.now()") { " needs { std.sys.Clock }" } else { "" }
     a.does.push("\n${a.c.mark(at)}/// ${if says.is_empty() { sentence(name) } else { says.clone() }}\n@derive(rakt.Command)\npub fn ${bs.code.blood_name(name)}($gets)${if d.replies { " -> str" } else { "" }}$clock fails { rakt.Refuse } {\n${if d.replies { "    let said_ = \"\"\n" } else { "" }}$whole${if d.replies { "    said_\n" } else { "" }}}\n")
+    if runs {
+        if d.replies { fail bs.code.wrong(at, "a job has nobody to `reply` to") }
+        let all: Vec<u64> = [t]
+        for x in d.reads { also(mut all, x) }
+        for x in d.adds { also(mut all, x) }
+        if !role.is_empty() { a.may_see(name, role, all, at)? }
+        return
+    }
     a.commands.push(name.clone())
     a.of.push((name.clone(), a.tables[t].sql.clone()))
     a.offers_command(name, d.params, d.replies)
+}
+
+/// The rows this one points at, as far as something is read of them: `patient.name` in what is done to a visit.
+fn App.pointed(mut a: App, mut d: Doing, acts: Vec<u64>, mut scope: Vec<bs.code.Local>) -> str {
+    if acts.is_empty() { return "" }
+    let (from, end) = (a.c.tree.nodes[acts[0]].word.a, a.c.tree.nodes[acts[acts.len() - 1]].end)
+    let paths: Vec<str> = []
+    for e in 0..a.c.tree.exps.len() {
+        let x = a.c.tree.exps[e]
+        if x.ex is .Field { .. } && x.at.a >= from && x.at.b <= end { paths.push(a.c.path(e)) }
+    }
+    let out = ""
+    for c in a.tables[d.t].cols.clone() {
+        let .Some(to) = c.to else { continue }
+        if !paths.any({ p => p.starts_with("${c.name}.") }) { continue }
+        also(mut d.reads, to)
+        let seen = a.reads_as(to)
+        let maybe = a.c.is_maybe(c.ty)
+        let find = "${a.tables[to].sql}_from_.find"
+        let key = "row_.${bs.code.blood_name(c.sql)}"
+        let row = "${c.name}_at_"
+        out.push(if maybe { "    let $row = match $key { .Some(x_) => match $find(x_.id)? { .Some(y_) => Option<${a.tables[to].name}_>.Some($seen(y_)), _ => Option<${a.tables[to].name}_>.None }, _ => Option<${a.tables[to].name}_>.None }\n" } else { "    let $row = $seen($find($key.id)? ?? fail rakt.Refuse { message: ${lit("What `${c.name}` points at is not there.")}, field: \"\" })\n" })
+        for x in a.tables[to].cols.clone() {
+            let name = "${c.name}.${x.name}"
+            if !paths.contains(name) { continue }
+            let field = bs.code.blood_name(x.sql)
+            let kept = "${c.name}_${x.name}_at_"
+            let ty = if maybe && !a.c.is_maybe(x.ty) { a.c.intern(.Maybe(x.ty)) } else { x.ty }
+            let own = a.c.blood_ty(x.ty)
+            if maybe { out.push("    let $kept: ${a.c.blood_ty(ty)} = match $row { .Some(x_) => ${if a.c.is_maybe(x.ty) { "x_.$field.clone()" } else { "Option<$own>.Some(x_.$field.clone())" }}, _ => .None }\n") }
+            scope.push(bs.code.Local { name, ty, place: if maybe { kept } else { "$row.$field" } })
+        }
+    }
+    out
 }
 
 /// How `f` is asked for: its words, and what Rakt holds it to before the action is begun.
@@ -254,9 +308,15 @@ fn App.taken(mut a: App, mut d: Doing, name: str, f: bs.code.Field, at: u64) -> 
         return (opt(maybe, "rakt.Ref<${a.tables[to].name}>"), if maybe { "match $from { .Some(x_) => Option<${a.c.blood_ty(base)}>.Some($seen($find(x_.id)? ?? $none)), _ => Option<${a.c.blood_ty(base)}>.None }" } else { "$seen($find($from.id)? ?? $none)" })
     }
     if base == bs.code.DAY { return (opt(maybe, "std.time.Date"), if maybe { "bs.rakt.day_maybe($from)" } else { "bs.time.day_of($from)" }) }
-    if base == bs.code.TIME || a.c.tys[base] is .List(_) { fail bs.code.wrong(at, "`${f.name}` is asked for in a form, which has a text, a number, a bool, a day, one of a few texts, or a row of a table") }
+    if base == bs.code.TIME {
+        if a.zoned() { fail bs.code.wrong(at, "`${f.name}` asks for a time, which is read by Greenwich's clock, and the app has a `timezone`: ask for a day") }
+        return (opt(maybe, "str"), if maybe { "match $from { .Some(x_) => Option<bs.time.Time>.Some(bs.rakt.moment(x_, ${lit(f.name)})?), _ => Option<bs.time.Time>.None }" } else { "bs.rakt.moment($from, ${lit(f.name)})?" })
+    }
+    if a.c.tys[base] is .List(_) { fail bs.code.wrong(at, "`${f.name}` is asked for in a form, which has a text, a number, a bool, a day, one of a few texts, or a row of a table") }
     (opt(maybe, a.c.blood_ty(base)), "$from.clone()")
 }
+
+fn App.zoned(a: App) -> bool { a.c.tree.top.any({ n => a.c.word(n) == "app" && a.nodes(n, 1).any({ x => a.c.word(x) == "timezone" && a.says(x, 0) != "UTC" }) }) }
 
 fn opt(maybe: bool, s: str) -> str { if maybe { "Option<$s>" } else { s.clone() } }
 
@@ -689,15 +749,18 @@ fn App.data(mut a: App) -> str fails { bs.Problem } {
     let pages = a.pages()?
     let (boards, more) = a.dashboards(names)?
     let examples = a.examples()?
+    let mails = a.mails()?
     let top = a.c.tree.top.find({ n => a.c.word(n) == "app" }) ?? 0
     let looks = a.looks(top, names, more)?
     let out = "    .{\n        name: ${lit(a.says(top, 0))}\n"
     let roles = a.granted()?
-    if !roles.is_empty() { out.push("        auth: .{ roles: [\n$roles        ] }\n") }
+    if !roles.is_empty() { out.push("        auth: .{ ${if a.known is .Some(k) { "people: .Some(.{ table: ${lit(a.tables[k.0].sql)}, column: ${lit(k.1)} }), " } else { "" }}roles: [\n$roles        ] }\n") }
     out.push("        resources: [\n")
     for t in a.tables { out.push(a.resource(t)) }
     out.push("        ]\n")
     if !a.commands.is_empty() { out.push("        commands: [${std.text.join(["${bs.code.blood_name(c)}.offer()" for c in a.commands], ", ")}]\n") }
+    if !a.jobs.is_empty() { out.push("        jobs: [\n${a.jobs}        ]\n") }
+    if !mails.is_empty() { out.push("        mail: [\n$mails        ]\n") }
     out.push("        lists: [\n$lists        ]\n")
     if !pages.is_empty() { out.push("        pages: [\n$pages        ]\n") }
     if !boards.is_empty() { out.push("        dashboards: [\n$boards        ]\n") }
@@ -760,6 +823,15 @@ fn App.may_do(a: App, role: str) -> Vec<str> {
 }
 
 /// What each role is granted, from what the tables allow.
+/// Which columns those of a role see, where there are some they do not.
+fn App.shown_to(a: App, t: Table, role: str) -> str {
+    let gone: Vec<str> = [h.0.clone() for h in t.hidden if h.1.contains(role)]
+    if gone.is_empty() { return "" }
+    let seen: Vec<str> = ["id"]
+    for c in t.cols { if !gone.contains(c.sql) { seen.push(c.sql.clone()) } }
+    ", fields: ${lits(seen)}"
+}
+
 fn App.granted(a: App) -> str fails { bs.Problem } {
     let out = ""
     for role in a.roles() {
@@ -767,10 +839,12 @@ fn App.granted(a: App) -> str fails { bs.Problem } {
         for t in a.tables {
             for r in t.rules {
                 if !r.roles.contains(role) { continue }
-                grants.push("                    .{ table: ${lit(t.sql)}, rows: ${lit(if r.rows.is_empty() { "all" } else { r.rows.clone() })}${if r.edits { ", write: true" } else { "" }}${if r.removes { ", delete: true" } else { "" }} }\n")
+                grants.push("                    .{ table: ${lit(t.sql)}, rows: ${lit(if r.rows.is_empty() { "all" } else { r.rows.clone() })}${if r.edits { ", write: true" } else { "" }}${if r.removes { ", delete: true" } else { "" }}${a.shown_to(t, role)} }\n")
             }
         }
-        out.push("            .{ name: ${lit(role)}, grants: [\n$grants                ], commands: ${lits(a.may_do(role))} }\n")
+        let does = a.may_do(role)
+        for r in a.runs { if r.role == role { does.push(r.name.clone()) } }
+        out.push("            .{ name: ${lit(role)}, grants: [\n$grants                ], commands: ${lits(does)} }\n")
     }
     out
 }

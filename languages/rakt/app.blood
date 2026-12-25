@@ -38,6 +38,8 @@ const WORDS: str = """
     look nav = names:marks
     // Pages follow what others change.
     look live =
+    // Which table people are rows of, by the address they sign in with: `people Person by email`. A column that points there may say who mail is to.
+    look people = of:name by column:name
     look timezone = zone:text
 
     // A table. Every row has an `id`, an int, by itself.
@@ -56,6 +58,9 @@ const WORDS: str = """
     // Who may do what: `allow public to edit, delete` where nobody signs in, and else by their role, `allow writer to edit if owner == me`.
     // Whoever may `edit` may add as well, and does what the actions do unless some of those are allowed by name; and nothing is written that nobody is allowed to.
     column allow = who:expr "to" may:marks ["if" rows:expr]
+
+    // What somebody is not shown, nor told by mail: `hide price from member`.
+    column hide = cols:marks from who:expr
 
     // What a New form asks: `form title, due_on`. Left out it is every column.
     column form = cols:marks
@@ -142,6 +147,13 @@ const WORDS: str = """
     // What stands there while there is nothing.
     part empty = says:text [text:text] attrs:marks
 
+    // What the app does by itself, to one row after another: `job chase of Deal where is_late every weekday at 8:00 as clock \\{ … }`. It is set off
+    // by the clock, by a day or a time the row has, `at starts_at - 1d`, or by what is written, `on add`, `on change of state after 2h`. It may do what
+    // its role may, and does what stands in its block or what an action does, `do close`.
+    top job = name:name [says:text] of table:name [where test:expr] [every often:expr] [at hour:expr [":" minute:expr]] [on event:name] [of column:name] [after wait:expr] [as role:name] [do does:name] [body:{act}]
+    // What somebody is sent word of: `mail yours to doer of Errand on change of doer "\\{title} is yours"`. Whom it goes to stands in a column.
+    top mail = name:name to who:name of table:name [where test:expr] on event:name [of column:name] says:expr
+
     // Rows to begin with, for whoever tries it: `add Person as ana \\{ name = "Ana" }`, and then `owner = ana`.
     top examples = body:{put}
     put add = table:name [as id:name] body:{set}
@@ -161,6 +173,8 @@ const WORDS: str = """
     instead widget, panel, tile, kpi: "a figure is `metric won \\"Won\\" = sum(amount) of Deal where won`"
     instead chart: "write `bar_chart months \\"By month\\" = count() of Deal by month(made_on)`, or `line_chart`, `donut_chart`, `heatmap`"
     instead report: "write `dashboard sales \\{ metric open = count() of Deal where open }`"
+    instead cron, schedule, timer, task: "write `job close of Deal where is_late every day at 8:00 \\{ … }`"
+    instead email, notify, notification: "write `mail yours to owner of Deal on change of owner \\"\\{name} is yours\\"`"
     once app: "a file is one app"
     once examples: "all of them stand together"
     """
@@ -177,7 +191,7 @@ struct Rule { roles: Vec<str>, edits: bool, removes: bool, does: Vec<str> = [], 
 /// `record` is a row as an action has it, `row` as a condition sees it, with the rows it points at.
 struct Table {
     name: str, sql: str, node: u64, record: u64, row: u64, cols: Vec<Col> = []
-    worked: Vec<Named> = [], filters: Vec<Named> = [], acts: Vec<Act> = [], moves: Vec<Move> = [], state: Option<u64> = .None, rules: Vec<Rule> = [], form: Vec<str> = []
+    worked: Vec<Named> = [], filters: Vec<Named> = [], acts: Vec<Act> = [], moves: Vec<Move> = [], state: Option<u64> = .None, rules: Vec<Rule> = [], hidden: Vec<(str, Vec<str>)> = [], form: Vec<str> = []
 }
 
 struct Listed { name: str, t: u64, tabs: Vec<str>, sort: str }
@@ -194,6 +208,10 @@ struct App {
     offers: str = "", path: str = ""
     /// The lists, each with its table, its tabs and what it is sorted by.
     listed: Vec<Listed> = []
+    /// What it does by itself: the jobs with their roles, and all of them as Blood.
+    runs: Vec<Run> = [], jobs: str = ""
+    /// The table people are rows of, and the column with their address.
+    known: Option<(u64, str)> = .None
     /// The conditions `x == none`, as Rakt asks them.
     gone: Vec<(u64, str)> = []
     /// Whether what is written is a value that a row has, and no condition.
@@ -273,6 +291,8 @@ fn App.read_all(mut a: App) fails { bs.Problem } {
     a.c.bodies()?
     for t in 0..a.tables.len() { a.named(t)? }
     for t in 0..a.tables.len() { a.actions(t)? }
+    for n in tops { if a.c.word(n) == "app" { a.people(n)? } }
+    for n in tops { if a.c.word(n) == "job" { a.job(n)? } }
 }
 
 fn App.columns(mut a: App, t: u64) fails { bs.Problem } {
@@ -400,6 +420,11 @@ fn App.named(mut a: App, t: u64) fails { bs.Problem } {
         let word = a.c.word(n)
         if word == "form" { for m in a.marks(n, 0) { let col = a.path(t, m.name)?; a.tables[t].form.push(col) } }
         if word == "allow" { a.allow(t, n)? }
+        if word == "hide" {
+            let who = a.roles_in(a.c.exp_slot(n, 1))?
+            if who.is_empty() { fail bs.code.wrong(a.c.tree.exps[a.c.exp_slot(n, 1)].at.a, "where nobody signs in, all of them see the same") }
+            for m in a.marks(n, 0) { let col = a.path(t, m.name)?; a.tables[t].hidden.push((col, who.clone())) }
+        }
     }
 }
 

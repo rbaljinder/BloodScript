@@ -1,0 +1,42 @@
+// Rakt's own Clinic, whose jobs its contract holds to what mistri's leave behind.
+type Role = "desk" | "clock"
+
+app "Clinic" { nav visits, patients, letters }
+
+table Patient {
+  name: text
+  allow desk || clock to edit
+  action book "Book a visit" (starts_at: time) {
+    add Visit { patient = it  starts_at }
+    reply "Booked."
+  }
+}
+
+table Visit {
+  patient: Patient
+  state: "booked" | "completed" | "cancelled" | "missed" = "booked"
+  starts_at: time
+  ended_on: date?
+  filter booked = state == "booked"
+  allow desk to edit, move_to
+  allow clock to read
+  action move_to "Move" (starts_at: time) { starts_at = $starts_at  reply "Moved." }
+  action remind {
+    require patient.name != "Nobody" else "There is nobody to remind."
+    add Letter { visit = it  body = "{patient.name}, we expect you soon." }
+  }
+}
+
+table Letter { visit: Visit  body: text  allow desk || clock to read }
+
+job tidy of Patient on add as clock { name = trim(name) }
+job confirm of Visit on add as clock { add Letter { visit = it  body = "You are booked." } }
+job day_before of Visit where booked at starts_at - 1d as clock do remind
+job hours_before of Visit where booked at starts_at - 2h as clock do remind
+job ask of Visit where state == "completed" at ended_on + 2d as clock { add Letter { visit = it  body = "How was it?" } }
+job close of Visit where booked && starts_at < now() every day at 3:00 as clock { state = "missed" }
+
+list visits of Visit { show patient, state, starts_at, ended_on }
+list patients of Patient
+list letters of Letter
+page Visit { related Letter }

@@ -13,3 +13,10 @@ pub fn id_maybe<T>(r: Option<rakt.Ref<T>>) -> Option<i64> { match r { .Some(x) =
 pub fn ref_maybe<T>(id: Option<i64>) -> Option<rakt.Ref<T>> { match id { .Some(x) => .Some(.{ id: x }), _ => .None } }
 /// `x` as it is, where what it is has to be said: `just<Option<i64>>(.None)`.
 pub fn just<T>(move x: T) -> T { x }
+
+/// A time as a form has it, `2030-05-06 09:00`.
+pub fn moment(text: str, field: str) -> bs.time.Time fails { rakt.Refuse } {
+    let said = text.trim().replace(" ", "T").replace("Z", "")
+    if said.len() == 16 { said.push(":00") }
+    bs.time.at(std.time.parse_rfc3339("${said}Z") catch { _ => fail rakt.Refuse { message: "Say when as 2030-05-06 09:00.", field: field.clone() } })
+}
