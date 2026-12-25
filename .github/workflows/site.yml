@@ -1,0 +1,27 @@
+# Puts bloodscript.dev, as it is in site/www, on Cloudflare Pages. It is built by `node site/build.mjs` before it is committed.
+# It needs two secrets in this repository's settings: CLOUDFLARE_ACCOUNT_ID, and CLOUDFLARE_API_TOKEN with the permission
+# "Account, Cloudflare Pages, Edit".
+name: site
+on:
+  push:
+    branches: [main, rakt]
+    paths: [site/www/**, .github/workflows/site.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: env.CLOUDFLARE_API_TOKEN == ''
+        run: echo "::notice::Nothing was deployed. Add the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
+      # What is on `rakt` is the site until that is merged: the pages it has are newer than those of `main`.
+      - if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx --yes wrangler@4 pages deploy site/www --project-name bloodscript --branch main --commit-dirty=true

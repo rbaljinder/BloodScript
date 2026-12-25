@@ -206,7 +206,7 @@ test('a database an older model left is brought to this one, and nothing is lost
         run(app, 'psql', [url.href, '-qc', older.replaceAll('(ID', `(${id}`)]);
         const { stdout } = run(app, 'sh', ['-c', both, 'sh', ''], { DATABASE_URL: url.href });
         run(app, 'psql', [server, '-qc', `drop database ${name}`]);
-        if (stdout.match(/^left: 0$/gm)?.length !== 2) errors.push(stdout.match(/^unfit.*$/m)?.[0] ?? stdout);
+        if (stdout.match(/^left: 0$/gm)?.length !== 2) wrong.push(stdout.match(/^unfit.*$/m)?.[0] ?? stdout);
       }
       assert.deepEqual(wrong, []);
     });
@@ -309,8 +309,8 @@ view Crates(all: [Crate]) { Widest big=widest(all)  ul { each c in all by c.sku 
     ]) {
       put('crates.page.bs', page(width).replace('size.width', width.startsWith('widht') ? 'size.widht' : 'size.width'));
       const wrong = run(app, bs, ['check']);
-      assert.equal(errors.status, 1);
-      assert.match(errors.all, wants);
+      assert.equal(wrong.status, 1);
+      assert.match(wrong.all, wants);
     }
     put('crates.page.bs', '');
     put('main.blood', main);
