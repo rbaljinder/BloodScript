@@ -1,6 +1,18 @@
 // Builds bloodscript.dev into `www/`: every sample on it is a file of this repository, and every message on it is
 // what the compiler said just now. `node site/build.mjs`, with `bs` built.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -85,15 +97,12 @@ try {
       .map(({ who, about, answers }) => [`\t${who}\t${about}`, ...answers.map((x) => x.join('\t'))].join('\n'))
       .join('\n'),
   );
-  put('fridge.ui', `1\n${read(join(ROOT, 'examples/ui/fridge.ui.bs'))}`);
-  put(
-    'rooms',
-    String(
-      read(join(ROOT, 'examples/ui/hotel.ui.bs'))
-        .split('\n')
-        .filter((x) => x.trim()).length,
-    ),
-  );
+  const hotel = read(join(ROOT, 'examples/ui/hotel.ui.bs'));
+  const upTo = hotel.indexOf('  drawer "Guest"');
+  if (upTo < 0) throw new Error('the hotel has no drawer for a guest');
+  const drawer = hotel.slice(upTo, hotel.indexOf('\n}\n', upTo) + 1);
+  put('door', `${hotel.slice(0, upTo).split('\n').length}\n${drawer.replaceAll(/^ {2}/gm, '')}`);
+  put('rooms', String(hotel.split('\n').filter((x) => x.trim()).length));
   const TUBES = [
     [
       'model',
@@ -651,6 +660,32 @@ try {
     ['spoke', 'spoke.html'],
   ])
     writeFileSync(join(www, file), execFileSync(join(HERE, 'gen/site'), [page], { cwd: HERE, encoding: 'utf8' }));
+
+  // A browser keeps what it has for hours, whatever it is told here: Cloudflare says so on the way. So what is changed goes by another
+  // name, and a new page never meets an old script. The hotel's files ask for each other, and have a folder of that name together.
+  const tagOf = (...paths) => {
+    const all = createHash('sha256');
+    for (const path of paths) all.update(readFileSync(path));
+    return all.digest('hex').slice(0, 8);
+  };
+  const live = readdirSync(join(www, 'live'), { recursive: true, withFileTypes: true })
+    .filter((x) => x.isFile())
+    .map((x) => join(x.parentPath, x.name))
+    .toSorted();
+  const folder = `live-${tagOf(...live)}`;
+  renameSync(join(www, 'live'), join(www, folder));
+  writeFileSync(
+    join(www, 'site.js'),
+    read(join(www, 'site.js')).replaceAll(/(?<=')(\.\/)?live\//g, (x) => x.replace('live', folder)),
+  );
+  for (const file of readdirSync(www).filter((x) => x.endsWith('.html')))
+    writeFileSync(
+      join(www, file),
+      read(join(www, file)).replaceAll(
+        /(?<==")(https:\/\/bloodscript\.dev\/)?([\w-]+\.(?:css|js|png|webp|svg|mp4))(?=")/g,
+        (all, _, name) => (existsSync(join(www, name)) ? `${all}?v=${tagOf(join(www, name))}` : all),
+      ),
+    );
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

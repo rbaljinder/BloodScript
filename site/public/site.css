@@ -253,6 +253,8 @@ footer a { color: #fff }
 .sample .out { min-width: 0 }
 
 .cold .sample { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+.film { background: var(--tissue) }
+#reel { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #1a0308; border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 24px 50px -24px #6d021459 }
 .live { aspect-ratio: 1440 / 900; margin: 0; background: #1a0308; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 24px 50px -24px #6d021459 }
 .live img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 0 0 }
 .live ~ .sample { margin-top: 56px }

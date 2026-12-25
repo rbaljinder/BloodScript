@@ -41,12 +41,26 @@
   // The form is here to be looked at.
   document.querySelector('.drawn form')?.addEventListener('submit', (e) => e.preventDefault());
 
+  // The film plays once it is seen, for whoever minds nothing that moves, and rests when it is out of sight.
+  const reel = document.getElementById('reel');
+  if (reel && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let begun = false;
+    new IntersectionObserver(
+      ([seen]) => {
+        if (!seen.isIntersecting) return reel.pause();
+        if (!begun) reel.play().catch(() => {});
+        begun = true;
+      },
+      { threshold: 0.6 },
+    ).observe(reel);
+  }
+
   // The hotel: a RaktUI app of `live/`, once somebody comes near it. Until then, and where it cannot be drawn, a picture of it stands there.
   const live = document.getElementById('live');
   if (live && location.protocol !== 'file:') {
     const note = document.getElementById('live-note');
-    import('./live/js/embed.js')
-      .then(({ embed }) => embed(live, { wasm: 'live/app.wasm', work: null, assets: 'live/assets', look: 'bloodscript', palette: 'clot', dark: true, density: 'comfortable' }))
+    import('./live-85e7936a/js/embed.js')
+      .then(({ embed }) => embed(live, { wasm: 'live-85e7936a/app.wasm', work: null, assets: 'live-85e7936a/assets', look: 'bloodscript', palette: 'clot', dark: true, density: 'comfortable' }))
       .then((app) => {
         note.textContent = app ? 'It is awake. Somebody is at the door.' : 'This browser cannot draw it, so this is a picture.';
       })

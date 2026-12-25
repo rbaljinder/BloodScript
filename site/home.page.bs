@@ -13,7 +13,7 @@ type Visit { who: text  about: text  answers: [Answer] }
 // Another app that was made with it.
 type Patient { name: text  file: text  lines: text  about: text  picture: text  shows: text }
 
-view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], fridge: [Line], rooms: text, slips: [Slip], form: [Line], patients: [Patient]) {
+view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line], rooms: text, slips: [Slip], form: [Line], patients: [Patient]) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { ScriptName }
@@ -37,6 +37,14 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], fridge: [Lin
     }
   }
   main {
+    section id="film" class="film" {
+      div class="lead" {
+        h2 { "Fifteen seconds till sunrise" }
+        p { "A hotel for vampires, from its code to its complaints. There is no sound: some of the guests are asleep." }
+      }
+      video id="reel" src="film.mp4" poster="film-poster.webp" width=1600 height=900 controls muted playsinline preload="none" aria-label="Rest in Suite in fifteen seconds: 163 lines of code, Count Nigel is invited in, the guests, the coffins, and the complaints" {}
+    }
+
     section id="app" class="give" {
       div class="lead" {
         h2 { "This is a whole blood bank" }
@@ -112,10 +120,10 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], fridge: [Lin
       p class="soft" id="live-note" { "A picture, until the real one has risen." }
       p class="under" { "One file, " a href="https://github.com/rbaljinder/BloodScript/blob/main/examples/ui/hotel.ui.bs" { "hotel.ui.bs" } ", {rooms} lines with every guest in it. RaktUI is open: " a href="https://github.com/rbaljinder/RaktUI" { "its repository" } "." }
       div class="sample" {
-        div { p class="file" { "fridge.ui.bs" }  Code lines=fridge label="The fridge, fridge.ui.bs" }
+        div { p class="file" { "The doorstep, in hotel.ui.bs" }  Code lines=door label="The doorstep, lines of hotel.ui.bs" }
         div class="out" {
-          figure { img src="fridge.webp" width=1120 height=920 loading="lazy" alt="A fridge of blood: a card for each type with how many bags there are, and a button to give a pint" }
-          p class="soft" { "A smaller one, whole. Please keep the biscuits topped up." }
+          figure { img src="door.webp" width=900 height=912 loading="lazy" alt="Count Nigel, 611 years old, coffin No. 9, allergic to garlic and daylight, not invited in yet. Two buttons: Leave them there, and Do come in" }
+          p class="soft" { "What those lines draw. Leaving him there is allowed, but he remembers." }
         }
       }
     }

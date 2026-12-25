@@ -7,6 +7,10 @@ the web are `.bs` files beside your `.blood` files. They compile to Blood, with 
 bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
 ```
 
+<a href="https://bloodscript.dev/#film"><img src="site/readme.webp" width="840" alt="Rest in Suite, a hotel for vampires, in fifteen seconds: its 163 lines of code, Count Nigel is invited in, the guests, the coffins, and the complaints"></a>
+
+*Rest in Suite*, a hotel for vampires, is one file: [`hotel.ui.bs`](examples/ui/hotel.ui.bs). [Go in and touch it](https://bloodscript.dev/#hotel).
+
 [**The whole of it on a page**](CHEATSHEET.md): a small app in ten files, the functions, and what is easily got wrong.
 The chess club in [`test/apps/club`](test/apps/club) was written by an agent that had never seen the languages and had that page
 and five samples. The checker found nothing wrong with its first draft, which left a function that sends letters to be written in

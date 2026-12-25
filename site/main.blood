@@ -82,7 +82,7 @@ fn home_() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.
         patients.push(home.page.Patient { name: "${p[0]}", file: "${p[1]}", lines: "${p[2]}", about: "${p[3]}", picture: "${p[4]}", shows: "${p[5]}" })
     }
     home.page.HomeProps {
-        app: piece("bank.app")?, count: "${read("count")?.trim()}", visits, tubes, fridge: piece("fridge.ui")?, rooms: "${read("rooms")?.trim()}", slips: slips("front", 6)?,
+        app: piece("bank.app")?, count: "${read("count")?.trim()}", visits, tubes, door: piece("door")?, rooms: "${read("rooms")?.trim()}", slips: slips("front", 6)?,
         form: paint.lines(read("contact.form")?, 1), patients,
     }.html()
 }
