@@ -16,7 +16,7 @@ import { loadPage } from '../host.mjs';
 import { page, props, random } from './random.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const seed = Number(process.env.BS_SEED ?? 1);
+const seed = Number(process.env.BS_SEED ?? 23);
 const PAGES = Number(process.env.BS_PAGES ?? 80);
 
 /** Writes the page without what the compiler refuses in it, `t != t` or `!x` where `x` is there: chance says that now and then. */
