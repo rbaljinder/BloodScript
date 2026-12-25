@@ -25,6 +25,7 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], fridge: [Lin
       a class="other" href="tour.html" { "Full work-up" }
       a class="other" href="sheet.html" { "Cheat sheet" }
       a class="other" href="bloodwork.html" { "Bloodwork" }
+      a class="other" href="https://github.com/rbaljinder/BloodScript" { "GitHub" }
     }
     div class="open" id="top" {
       div {
@@ -163,7 +164,7 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], fridge: [Lin
       div {
         h2 { "That’s you done. Have a biscuit" }
         p { "Sit down for ten minutes. Don’t lift anything heavy, such as a framework." }
-        p { a class="go" href="tour.html" { "Read the full work-up" }  " or "  a href="sheet.html" { "keep the cheat sheet" } }
+        p { a class="go" href="tour.html" { "Read the full work-up" }  ", "  a href="sheet.html" { "keep the cheat sheet" }  " or "  a href="https://github.com/rbaljinder/BloodScript" { "take the source home" } }
       }
       Biscuit
     }
