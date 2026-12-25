@@ -1,0 +1,353 @@
+/// The dashboards of an app, as Rakt has them, and as one read of a screen that draws its own.
+namespace bs.rakt
+
+/// What may be said after a section, and what of Rakt's it becomes: `width=half` is `width: .Half`. After the `:` stands what it is, a few
+/// words of which one is meant, or `=name`, where the word alone is that: `compact` is `figure: .Compact`.
+const MARKS_OF_ALL: [str; 24] = [
+    "width:third half two_thirds full", "limit:int", "to:place", "opens:bool", "format:percent number money duration", "unit:text", "minor:bool", "icon:text"
+    "better:up down", "compact:=figure", "exact:=figure", "whole:=figure", "spark:on off", "target:value", "total:text", "sort:value category"
+    "curve:smooth straight", "height:int", "x:measure", "tab:name", "button:text", "eyebrow:text", "quiet:=voice", "callout:=voice"
+]
+const SHARED: str = "width icon"
+const COUNTED: str = "width icon to opens format unit minor"
+
+fn marks_of(kind: str) -> str {
+    match kind {
+        "metric" => "$COUNTED better compact exact whole spark target",
+        "bar_chart" | "line_chart" | "stacked_bar_chart" | "donut_chart" | "scatter_chart" | "waterfall_chart" | "heatmap" | "treemap" => "$COUNTED limit total sort curve height target${if kind == "scatter_chart" { " x" } else { "" }}",
+        "ranking" => "$COUNTED limit target",
+        "matrix" => COUNTED.clone(),
+        "funnel" => "$SHARED to opens",
+        "list" => "$SHARED tab limit",
+        "note" => "$SHARED to tab button quiet callout",
+        "banner" => "$SHARED to tab button eyebrow",
+        _ => SHARED.clone(),
+    }
+}
+
+fn App.saying(a: App, kind: str, m: bs.Attr, t: u64, places: Vec<str>) -> str fails { bs.Problem } {
+    let name = a.c.tree.text(m.name)
+    let known: Vec<str> = [x.clone() for x in marks_of(kind).split(" ")]
+    let marks: Vec<str> = [x.clone() for x in MARKS_OF_ALL]
+    let .Some(rule) = marks.find({ x => x.starts_with("$name:") }) else {
+        fail bs.code.wrong(m.name.a, "a `$kind` has no `$name`${bs.near(name, [x.clone() for x in known])}: it has ${std.text.join([x.clone() for x in known], ", ")}")
+    }
+    if !known.any({ x => x == name }) { fail bs.code.wrong(m.name.a, "a `$kind` has no `$name`: it has ${std.text.join([x.clone() for x in known], ", ")}") }
+    let of = rule[name.len() + 1..rule.len()].clone()
+    if of.starts_with("=") { return "${of[1..of.len()]}: .${pascal(name)}" }
+    let e = a.c.tree.exps[m.value].clone()
+    let at = e.at.a
+    let said = if e.ex is .Lit { a.c.literal(m.value) } else { a.c.tree.text(e.at) }
+    match of {
+        "int" => if e.ex is .Int { "$name: $said" } else { fail bs.code.wrong(at, "`$name` is a whole number: `$name=5`") },
+        "bool" => if e.ex is .Yes | .No { "$name: ${e.ex is .Yes}" } else if a.bare(m) { "$name: true" } else { fail bs.code.wrong(at, "`$name` is true or false") },
+        "text" => if e.ex is .Lit { "$name: ${lit(said)}" } else { fail bs.code.wrong(at, "`$name` is a text: `$name=\"…\"`") },
+        "name" => "$name: ${lit(said)}",
+        "place" => if places.contains(said) { "$name: ${lit(said)}" } else { fail bs.code.wrong(at, "there is no list and no dashboard `$said`${bs.near(said, places)}") },
+        "measure" => "$name: ${lit(a.measured(t, m.value)?)}",
+        "value" => if e.ex is .Int | .Num { "$name: .Is(${if e.ex is .Int { "$said.0" } else { said }})" } else { "$name: .Of(.{ measure: ${lit(a.measured(t, m.value)?)} })" },
+        _ => {
+            let few = [x.clone() for x in of.split(" ")]
+            "$name: ${a.one_of(e.at, few, "`$name`")?}"
+        }
+    }
+}
+
+/// `sum(amount)` is `sum amount`, and `count()` alone.
+fn App.measured(a: App, t: u64, e: u64) -> str fails { bs.Problem } {
+    let at = a.c.tree.exps[e].at
+    match a.c.tree.exps[e].ex {
+        .Int | .Num => a.c.tree.text(at),
+        .Two { op, a: l, b: r } if op == .Add || op == .Sub || op == .Mul || op == .Div => "${a.measured(t, l)?} ${op.sign()} ${a.measured(t, r)?}",
+        .Call { first, count } => {
+            let name = a.c.tree.text(at)
+            if !bs.code.listed(" count sum avg min max ", name) { fail bs.code.wrong(at.a, "what is counted is `count()`, `sum(amount)`, `avg(…)`, `min(…)` or `max(…)`, and there is no `$name`${bs.near(name, ["count", "sum", "avg", "min", "max"])}") }
+            if name == "count" && count == 0 { return name }
+            if count != 1 || a.c.path(a.c.tree.ids[first]).is_empty() { fail bs.code.wrong(at.a, "`$name` is of a column: `$name(amount)`") }
+            let of = a.c.tree.ids[first]
+            "$name ${a.path_of(t, a.c.path(of), a.c.tree.exps[of].at.a, false)?}"
+        }
+        _ => fail bs.code.wrong(at.a, "what is counted is `count()`, or of a column `sum(amount)`, `avg(…)`, `min(…)`, `max(…)`, and what comes of two of these"),
+    }
+}
+
+/// `month(closed_on)` is `month closed_on`.
+fn App.group(a: App, t: u64, e: u64) -> str fails { bs.Problem } {
+    let at = a.c.tree.exps[e].at
+    let every: Vec<str> = ["day", "week", "month", "quarter", "year", "weekday", "hour"]
+    if a.c.tree.exps[e].ex is .Call { first, count } {
+        let name = a.c.tree.text(at)
+        if !every.contains(name) || count != 1 { fail bs.code.wrong(at.a, "days are put together by ${std.text.join(["`$x(…)`" for x in every], ", ")}, and there is no `$name`${bs.near(name, every)}") }
+        let of = a.c.tree.ids[first]
+        let path = a.path_of(t, a.c.path(of), a.c.tree.exps[of].at.a, false)?
+        if !path.contains(".") && !a.is_day(t, path) { fail bs.code.wrong(a.c.tree.exps[of].at.a, "`$path` is no day and no time, which `$name(…)` is of") }
+        return "$name $path"
+    }
+    if a.c.path(e).is_empty() { fail bs.code.wrong(at.a, "`by` is a column, `by stage`, or what days are put together by, `by month(closed_on)`") }
+    a.path_of(t, a.c.path(e), at.a, false)?
+}
+
+/// A part of the page as a screen of its own asks for it.
+@derive(std.Json)
+struct Part { name: str, kind: str, qs: Vec<str>, labels: Vec<str> = [], yes: Vec<str> = [], names: Vec<str> = [] }
+
+/// What goes on for each section: its place among the rest, the days it follows, and how it is asked for.
+struct Board { name: str, periods: Vec<str> = [], start: str = "", filters: Vec<bs.Span> = [], fields: Vec<str> = [], parts: Vec<Part> = [] }
+
+fn App.dashboards(mut a: App, lists: Vec<str>) -> (str, Vec<str>) fails { bs.Problem } {
+    let out = ""
+    let names: Vec<str> = []
+    let places = lists.clone()
+    let all: Vec<u64> = [n for n in a.c.tree.top if a.c.word(n) == "dashboard"]
+    for n in all {
+        let .Name(s) = a.c.slot(n, 0) else { continue }
+        let name = a.c.tree.text(s)
+        if places.contains(name) { fail bs.code.wrong(s.a, "there is already a ${if names.contains(name) { "dashboard" } else { "list" }} `$name`") }
+        names.push(name.clone())
+        places.push(name)
+    }
+    for n in all { out.push(a.dashboard(n, places)?) }
+    (out, names)
+}
+
+fn App.dashboard(mut a: App, n: u64, places: Vec<str>) -> str fails { bs.Problem } {
+    let b = Board { name: a.name(n, 0) }
+    let pad = "                "
+    let out = "            .{\n${pad}name: ${lit(b.name)}\n"
+    if !a.says(n, 1).is_empty() { out.push("${pad}label: ${lit(a.says(n, 1))}\n") }
+    for m in a.marks(n, 2) {
+        match a.c.tree.text(m.name) {
+            "compact" => out.push("${pad}head: .Compact\n"),
+            "picker" => out.push("${pad}picker: ${a.one_of(a.c.tree.exps[m.value].at, ["segmented", "button"], "`picker`")?}\n"),
+            x => fail bs.code.wrong(m.name.a, "a dashboard has no `$x`${bs.near(x, ["compact", "picker"])}: it has compact, picker"),
+        }
+    }
+    let areas: Vec<str> = []
+    let seen: Vec<str> = []
+    let sections = a.nodes(n, 3)
+    // What all of it goes by is known before the first section is written, wherever it stands.
+    for x in sections {
+        let at = a.c.tree.nodes[x].word.a
+        match a.c.word(x) {
+            "about" => out.push("${pad}description: ${lit(a.says(x, 0))}\n"),
+            "icon" => out.push("${pad}icon: ${lit(a.says(x, 0))}\n"),
+            "allow" => {
+                if a.c.slot(x, 1) is .Name(r) && a.c.tree.text(r) != "read" { fail bs.code.wrong(r.a, "a dashboard is looked at: `allow manager to read`") }
+                out.push("${pad}roles: ${lits(a.roles_in(a.c.exp_slot(x, 0))?)}\n")
+            }
+            "period" => {
+                b.periods = a.texts(x, 0)
+                if b.periods.is_empty() { fail bs.code.wrong(at, "say which there are: `period: \"last 30 days\" | \"last 90 days\" = \"last 30 days\"`") }
+                b.start = if a.c.slot(x, 1) is .Exp(e) { a.c.literal(e) } else { b.periods[0].clone() }
+                if !b.periods.contains(b.start) { fail bs.code.wrong(a.c.tree.exps[a.c.exp_slot(x, 1)].at.a, "`${bs.quoted(b.start)}` is none of them${bs.near(b.start, b.periods)}") }
+                out.push("${pad}windows: ${lits(b.periods)}\n${pad}window: ${lit(b.start)}\n")
+            }
+            "filters" => {
+                b.filters = [m.name for m in a.marks(x, 0)]
+                let ways: Vec<str> = []
+                for f in b.filters {
+                    let .Some(t) = a.tables.find_index({ x => x.cols.any({ c => c.name == a.c.tree.text(f) }) }) else { fail bs.code.wrong(f.a, "no table has a column `${a.c.tree.text(f)}`") }
+                    ways.push(a.path(t, f)?)
+                }
+                out.push("${pad}filters: ${lits(ways)}\n")
+            }
+            "layout" => for i in 0..8 { if !a.says(x, i).is_empty() { areas.push(a.says(x, i)) } },
+            _ => {}
+        }
+    }
+    if !areas.is_empty() { out.push("${pad}areas: ${lits(areas)}\n") }
+    out.push("${pad}sections: [\n")
+    for x in sections {
+        let kind = a.c.word(x)
+        if bs.code.listed(" about icon allow period filters layout ", kind) { continue }
+        let .Name(s) = a.c.slot(x, 0) else { continue }
+        let name = a.c.tree.text(s)
+        if seen.contains(name) { fail bs.code.wrong(s.a, "there is already a `$name` in this dashboard") }
+        seen.push(name.clone())
+        if !areas.is_empty() && !areas.any({ y => " $y ".contains(" $name ") }) { fail bs.code.wrong(s.a, "`$name` has no place in the `layout`: every section stands in it by its name") }
+        out.push("$pad    ${a.section(mut b, x, kind, name, places, !areas.is_empty())?}\n")
+    }
+    if seen.is_empty() { fail bs.code.wrong(a.c.tree.nodes[n].word.a, "a dashboard has something in it: `metric open \"Open\" = count() of ${a.tables[0].name}`") }
+    for y in areas { for one in y.split(" ") { if !one.is_empty() && !seen.any({ z => z == one }) { fail bs.code.wrong(a.c.tree.nodes[n].word.a, "the `layout` has a place for `$one`, and no section has that name${bs.near(one.clone(), seen)}") } } }
+    a.offers_dashboard(b)
+    out.push("$pad]\n            }\n")
+    out
+}
+
+fn App.section(mut a: App, mut b: Board, x: u64, kind: str, name: str, places: Vec<str>, laid: bool) -> str fails { bs.Problem } {
+    let title = if a.says(x, 1).is_empty() { sentence(name) } else { a.says(x, 1) }
+    let says: Vec<str> = []
+    if laid { says.push("area: ${lit(name)}") }
+    // Where in the statement each of these stands.
+    let counted = kind == "metric" || kind == "ranking" || kind == "matrix" || kind.ends_with("_chart") || kind == "heatmap" || kind == "treemap"
+    if kind == "note" || kind == "banner" {
+        for m in a.marks(x, 3) { says.push(a.saying(kind, m, 0, places)?) }
+        if kind == "banner" { return "rakt.banner(${lit(a.says(x, 1))}, ${lit(a.says(x, 2))}, .{ ${std.text.join(says, ", ")} })" }
+        if !a.says(x, 1).is_empty() { says.push("title: ${lit(title)}") }
+        return "rakt.note(${lit(a.says(x, 2))}, .{ ${std.text.join(says, ", ")} })"
+    }
+    if kind == "list" {
+        let .Name(s) = a.c.slot(x, 2) else { return "" }
+        let of = a.c.tree.text(s)
+        let .Some(l) = a.listed.find({ l => l.name == of }) else { fail bs.code.wrong(s.a, "there is no list `$of`${bs.near(of, [l.name.clone() for l in a.listed])}") }
+        let one = l.clone()
+        let tab = ""
+        let most = "50"
+        for m in a.marks(x, 3) {
+            let v = a.c.tree.text(a.c.tree.exps[m.value].at)
+            if a.c.tree.text(m.name) == "tab" { tab = v.clone() }
+            if a.c.tree.text(m.name) == "limit" { most = v.clone() }
+            if a.c.tree.text(m.name) == "tab" && !one.tabs.any({ y => y == v || y.starts_with("$v ") }) { fail bs.code.wrong(a.c.tree.exps[m.value].at.a, "the list `$of` has no tab `$v`${bs.near(v, [y[0..y.find(" ") ?? y.len()].clone() for y in one.tabs])}") }
+            says.push(a.saying(kind, m, one.t, places)?)
+        }
+        says.push("title: ${lit(title)}")
+        let by = if one.sort.is_empty() { "" } else { " sort ${one.sort}" }
+        let q = a.tables[one.t].sql.clone()
+        if one.tabs.find({ y => y == tab || y.starts_with("$tab ") }) is .Some(y) && !tab.is_empty() { q = "$q $y${if y == tab { by } else { "" }}" } else { q = "$q$by" }
+        a.rows_of(mut b, name, one.t, q, most)
+        return "rakt.embed(${lit(of)}, .{ ${std.text.join(says, ", ")} })"
+    }
+    let k: u64 = if counted { 3 } else { 2 }
+    let .Name(s) = a.c.slot(x, k) else { return "" }
+    let t = a.table_at(s)?
+    let asked = if a.c.slot(x, k + 1) is .Exp(e) { a.asked(t, e)? } else { "" }
+    if !asked.is_empty() { says.push("query: ${lit(asked)}") }
+    let measure = if counted { a.measured(t, a.c.exp_slot(x, 2))? } else { "count" }
+    if counted && measure != "count" { says.push("measure: ${lit(measure)}") }
+    let grouped = counted && kind != "metric" || kind == "board"
+    let by: Vec<str> = []
+    if grouped {
+        by.push(a.group(t, a.c.exp_slot(x, k + 2))?)
+        if counted && a.c.slot(x, k + 3) is .Exp(e) { by.push(a.group(t, e)?) }
+    }
+    let day: u64 = if !grouped { k + 2 } else if counted { k + 4 } else { k + 3 }
+    let over = ""
+    if a.c.slot(x, day) is .Name(d) {
+        over = a.path(t, d)?
+        if b.periods.is_empty() { fail bs.code.wrong(d.a, "`over` follows what period one looks at, and none is said: `period: \"last 30 days\" | \"last 90 days\" = \"last 30 days\"`") }
+        says.push("over: ${lit(over)}")
+    }
+    let least = ""
+    for m in a.marks(x, day + 1) {
+        let word = a.c.tree.text(m.name)
+        if word == "limit" { least = a.c.tree.text(a.c.tree.exps[m.value].at) }
+        if kind == "board" && (word == "title" || word == "under") {
+            says.push(if word == "title" { "primary: ${lit(a.listed(t, m.value)?[0])}" } else { "lines: ${lits(a.listed(t, m.value)?)}" })
+            continue
+        }
+        says.push(a.saying(kind, m, t, places)?)
+    }
+    // Which rows a screen of its own asks for: of the filters those that this table has.
+    let held: Vec<str> = []
+    if !asked.is_empty() { held.push(if asked.contains(" or ") { "($asked)" } else { asked.clone() }) }
+    let narrowed = ""
+    for f in b.filters {
+        let word = a.c.tree.text(f)
+        if a.tables[t].cols.find({ c => c.name == word }) is .Some(c) { narrowed.push("<<$word: and ${c.sql} = *>>") }
+    }
+    let days = "$over = <<period?${std.text.join(["$p=$p" for p in b.periods], "|")}|=${b.start}>>"
+    let q = held.clone()
+    if !over.is_empty() { q.push(days) }
+    let rows = "${a.tables[t].sql} ${if q.is_empty() { "id > 0" } else { std.text.join(q, " and ") }}$narrowed"
+    if kind == "metric" {
+        let part = Part { name: name.clone(), kind: "figure", qs: ["$rows $measure limit 1"] }
+        if !over.is_empty() && b.periods.all({ p => p.starts_with("last ") }) {
+            let q = held.clone()
+            q.push("$over = <<period?${std.text.join(["$p=previous ${p[5..p.len()]}" for p in b.periods], "|")}|=previous ${b.start[5..b.start.len()]}>>")
+            part.qs.push("${a.tables[t].sql} ${std.text.join(q, " and ")}$narrowed $measure limit 1")
+        }
+        b.fields.push("$name: Figure")
+        b.parts.push(part)
+        return "rakt.metric(${lit(title)}, ${lit(a.tables[t].sql)}, .{ ${std.text.join(says, ", ")} })"
+    }
+    if counted {
+        // What points at a row goes by what that is called.
+        let named = ["$y${if a.tables[t].cols.find({ c => c.sql == y }) is .Some(c) && c.to is .Some(to) && !a.called(to).is_empty() { ".${a.called(to)}" } else { "" }}" for y in by]
+        let one = by.len() == 1
+        let key = if one && named[0] != by[0] { ", ${by[0]}" } else { "" }
+        // By the largest where there is only so much room, and else in the order of what it goes by.
+        let sums = !measure.contains(" / ") && !measure.contains(" + ") && !measure.contains(" - ") && !measure.contains(" * ")
+        let most = if measure == "count" { "count desc" } else { "${measure.replace(" ", "(")}) desc" }
+        let order = if sums && (kind == "ranking" || !least.is_empty()) { most } else { std.text.join([if y.contains(" ") { "${y.replace(" ", "(")})" } else { y.clone() } for y in named], ", ") }
+        b.fields.push("$name: [${if one { "Point" } else { "Cell" }}]")
+        b.parts.push(Part { name: name.clone(), kind: if one { "points" } else { "cells" }, qs: ["$rows $measure by ${std.text.join(named, ", ")}$key sort $order limit ${if least.is_empty() { "200" } else { least.clone() }}"] })
+        let who = "${lit(title)}, ${lit(a.tables[t].sql)}, ${lit(std.text.join(by, ", "))}"
+        if kind == "ranking" { return "rakt.breakdown($who, .{ ${std.text.join(says, ", ")} })" }
+        if kind == "matrix" { return "rakt.matrix($who, .{ ${std.text.join(says, ", ")} })" }
+        says.push("shape: .${match kind { "bar_chart" => "Bar", "line_chart" => "Line", "stacked_bar_chart" => "Stacked", "donut_chart" => "Donut", "scatter_chart" => "Scatter", "waterfall_chart" => "Waterfall", "heatmap" => "Heatmap", _ => "Treemap" }}")
+        return "rakt.chart($who, .{ ${std.text.join(says, ", ")} })"
+    }
+    if kind == "funnel" {
+        let steps: Vec<str> = []
+        let part = Part { name: name.clone(), kind: "steps", qs: [] }
+        let so_far = ""
+        for y in a.nodes(x, day + 2) {
+            let asks = if a.c.slot(y, 1) is .Exp(e) { a.asked(t, e)? } else { "" }
+            let may = a.c.slot(y, 2) is .Set
+            let own = if asks.is_empty() { "" } else { " and ${if asks.contains(" or ") { "($asks)" } else { asks.clone() }}" }
+            part.labels.push(a.says(y, 0))
+            part.qs.push("$rows$so_far$own count limit 1")
+            // Whoever may leave a step out is not held to it by the next.
+            if !may { so_far.push(own) }
+            steps.push(".{ label: ${lit(a.says(y, 0))}${if asks.is_empty() { "" } else { ", query: ${lit(asks)}" }}${if may { ", optional: true" } else { "" }} }")
+        }
+        b.fields.push("$name: [Point]")
+        b.parts.push(part)
+        return "rakt.funnel(${lit(title)}, ${lit(a.tables[t].sql)}, [${std.text.join(steps, ", ")}], .{ ${std.text.join(says, ", ")} })"
+    }
+    let sort = ""
+    let most = "50"
+    for p in a.nodes(x, day + 2) {
+        match a.c.word(p) {
+            "show" => if kind == "rows" { says.push("show: ${lits(a.cols(t, a.marks(p, 0))?)}") } else { fail bs.code.wrong(a.c.tree.nodes[p].word.a, "what is on a card is `title=name under=[account, amount]`") },
+            "sort" => {
+                sort = a.sorted(t, a.marks(p, 0))?
+                says.push("sort: ${lit(sort)}")
+            }
+            "limit" => {
+                most = a.c.tree.text(a.c.tree.exps[a.c.exp_slot(p, 0)].at)
+                says.push("limit: $most")
+            }
+            "empty" => {
+                let more: Vec<str> = ["title: ${lit(a.says(p, 0))}"]
+                if !a.says(p, 1).is_empty() { more.push("description: ${lit(a.says(p, 1))}") }
+                for m in a.marks(p, 2) { more.push(a.saying("note", m, t, places)?) }
+                says.push("empty: .Says(.{ ${std.text.join(more, ", ")} })")
+            }
+            w => fail bs.code.wrong(a.c.tree.nodes[p].word.a, "`$kind` in a dashboard has `sort`, `limit`${if kind == "rows" { ", `show` and `empty`" } else { "" }}, and no `$w`"),
+        }
+    }
+    a.rows_of(mut b, name, t, "$rows${if sort.is_empty() { "" } else { " sort $sort" }}", if kind == "rows" { most } else { "200" })
+    if kind == "rows" { return "rakt.rows(${lit(title)}, ${lit(a.tables[t].sql)}, .{ ${std.text.join(says, ", ")} })" }
+    // The lanes as the column has its texts.
+    if a.tables[t].cols.find({ c => c.sql == by[0] }) is .Some(c) && a.c.few_of(a.c.base(c.ty)) is .Some(few) { says.push("lanes: ${lits(few)}") }
+    "rakt.lanes(${lit(title)}, ${lit(a.tables[t].sql)}, ${lit(by[0])}, .{ ${std.text.join(says, ", ")} })"
+}
+
+fn App.rows_of(a: App, mut b: Board, name: str, t: u64, q: str, most: str) {
+    let w = a.rows(t, "$q")
+    b.fields.push("$name: [${a.tables[t].name}]")
+    b.parts.push(Part { name: name.clone(), kind: "rows", qs: ["${w.q} limit $most"], yes: w.yes.clone(), names: w.names.clone() })
+}
+
+/// All of a dashboard in one read: `read pipeline from dashboard pipeline`, by the period and what it is narrowed by.
+fn App.offers_dashboard(mut a: App, b: Board) {
+    let kind = pascal("${b.name} dashboard")
+    if !a.offers.contains("type Figure ") {
+        // What there is of a thing, and what there was in the days before.
+        a.offers.push("type Figure { value: number  before: number? }\ntype Point { name: text  value: number  id: int? }\ntype Cell { row: text  column: text  value: number }\n")
+    }
+    let takes: Vec<str> = []
+    if !b.periods.is_empty() {
+        a.offers.push("type ${pascal(b.name)}Period = ${std.text.join([bs.quoted(p) for p in b.periods], " | ")}\n")
+        takes.push("period: ${pascal(b.name)}Period?")
+    }
+    for f in b.filters {
+        let word = a.c.tree.text(f)
+        for t in 0..a.tables.len() {
+            if a.tables[t].cols.find({ c => c.name == word }) is .Some(c) { takes.push("$word: ${a.offered_ty(a.c.base(c.ty))}?"); break }
+        }
+    }
+    a.offers.push("type $kind { ${std.text.join(b.fields, "  ")} }\n")
+    a.offer("dashboard", b.name, takes, kind, Way { at: "/api/breakdowns", body: "{\"app\":${bs.quoted(a.id())},\"items\":<<parts>>}", parts: b.parts.clone() })
+}

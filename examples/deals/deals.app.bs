@@ -1,0 +1,130 @@
+/// Accounts, their people and what they are buying, for those who sell: served by Rakt.
+type Role = "manager" | "seller"
+
+app "Deals" {
+  home pipeline
+  nav pipeline, review, deals, accounts, contacts
+}
+
+table Account {
+  name: text
+  city: text?
+  parent: Account? set_null
+  filter local = city == "Leeds"
+  filter children = parent != none
+  allow manager to edit
+  allow seller to read
+}
+
+table Contact {
+  name: text
+  email: text?
+  account: Account cascade
+  filter reachable = email != none
+  allow manager || seller to edit
+}
+
+table Deal {
+  name: text
+  stage: "open" | "won" | "lost" = "open"
+  amount: number?
+  close_on: date?
+  account: Account
+  contact: Contact? set_null
+
+  filter open = !(stage in ["won", "lost"])
+  filter closing = close_on >= today() && close_on < today() + 30d && open
+  filter won = stage == "won"
+  filter local = account.city == "Leeds"
+  let is_late = close_on < today() && stage == "open"
+  allow manager to edit, delete
+  allow seller to edit
+}
+
+list deals of Deal {
+  show name, account.name, contact, stage, amount, close_on
+  filters stage, account
+  tab open
+  tab closing sort close_on
+  tab won sort amount desc
+  tab local
+}
+list accounts of Account { show name, city, parent  sort name }
+list contacts of Contact { show name, email, account  sort account.name, name }
+
+dashboard pipeline {
+  about "What is open, what was won and who is to be called."
+  icon "list-checks"
+  period: "last 30 days" | "last 90 days" | "last 12 months" = "last 90 days"
+  filters account
+
+  metric won "Won" = sum(amount) of Deal where won over close_on better=up to=deals
+  metric open "Open" = sum(amount) of Deal where open compact to=deals
+  metric late "Late" = count() of Deal where is_late opens=false
+  bar_chart months "Won by month" = sum(amount) of Deal where won by month(close_on) over close_on width=two_thirds
+  donut_chart stages "By stage" = count() of Deal by stage total="deals" width=third
+  ranking accounts "Open by account" = sum(amount) of Deal where open by account limit=5 to=deals width=half
+  rows to_call "To call" of Contact where reachable width=half { show name, account, email  sort name }
+  list next "Closing next" of deals tab=closing limit=5
+  note undated "Undated" "A deal without a day to close on is in none of these windows." button="All deals" to=deals
+}
+
+// Laid out by hand, with every other way there is to draw a figure.
+dashboard review compact picker=segmented {
+  period: "last 90 days" | "last 12 months" = "last 12 months"
+  layout "said said said" "won way way" "stages stages share" "year year accounts" "days days nobody" "lanes lanes lanes"
+
+  banner said "What the year came to" "Every figure is asked of the deals themselves." eyebrow="Review" button="All deals" to=deals
+  metric won "Won" = sum(amount) of Deal where won over close_on target=sum(amount)
+  funnel way "On the way" of Deal over close_on {
+    step "Begun"
+    step "With a contact" if contact != none optional
+    step "Won" if won
+  }
+  matrix stages "Stages by account" = sum(amount) of Deal by account, stage over close_on
+  treemap share "Share of each account" = sum(amount) of Deal by account over close_on
+  waterfall_chart year "Won, month upon month" = sum(amount) of Deal where won by month(close_on) over close_on
+  scatter_chart accounts "Many or large" = sum(amount) of Deal by account over close_on x=count()
+  heatmap days "Days that deals close on" = count() of Deal by weekday(close_on), month(close_on) over close_on
+  rows nobody "Nobody to call" of Contact where name == "Nobody" {
+    show name
+    empty "Everybody has a name" "So there is nobody to look up." button="Contacts" to=contacts
+  }
+  board lanes "Where they stand" of Deal by stage title=name under=[account, amount] { sort close_on desc  limit 3 }
+}
+
+page Account {
+  show name, city, parent
+  related Contact { show name, email  sort name }
+  related Deal { show name, stage, amount, contact.name  sort close_on desc  limit 5 }
+}
+page Contact {
+  show name, email, account, account.city
+  related Deal { show name, stage, amount }
+}
+page Deal {
+  show name, stage, amount, close_on, account, contact
+  related Deal "More for this contact" same contact { show name, stage, amount }
+  related Deal "Others at this stage" same account, stage { show name, amount, contact.name  sort amount desc  limit 3 }
+  related Contact "People at this account" same account { show name, email  sort name }
+}
+
+examples {
+  add Account as harbour { name = "Harbour Coffee"  city = "Leeds" }
+  add Account as roastery { name = "Harbour Roastery"  city = "York"  parent = harbour }
+  add Account as kiln { name = "Kiln & Sons"  city = "Leeds" }
+  add Account as ohara { name = "O'Hara"  parent = kiln }
+  add Contact as ana { name = "Ana Reyes"  email = "ana@harbour.example"  account = harbour }
+  add Contact as ben { name = "Ben Ito"  account = harbour }
+  add Contact as cleo { name = "Cleo Marsh"  email = "cleo@kiln.example"  account = kiln }
+  add Contact as dov { name = "Dov Lind"  email = "dov@roastery.example"  account = roastery }
+  add Deal { name = "Beans for a year"  amount = 1200  close_on = date("2027-01-08")  account = harbour  contact = ana }
+  add Deal { name = "New grinder"  stage = "won"  amount = 850.5  close_on = date("2026-10-15")  account = harbour  contact = ben }
+  add Deal { name = "Tasting room"  stage = "won"  amount = 2600  close_on = date("2026-11-20")  account = kiln  contact = cleo }
+  add Deal { name = "Winter menu"  stage = "won"  amount = 1480  close_on = date("2026-12-12")  account = roastery  contact = dov }
+  add Deal { name = "Shelving"  close_on = date("2026-12-01")  account = kiln  contact = cleo }
+  add Deal { name = "Kiln repair"  stage = "lost"  amount = 4000  close_on = date("2026-11-30")  account = kiln }
+  add Deal { name = "Second shop"  amount = 5200  account = roastery  contact = dov }
+  add Deal { name = "Window signs"  stage = "won"  amount = 300  close_on = date("2026-12-21")  account = ohara }
+  add Deal { name = "Third shop"  amount = 900  close_on = date("2027-01-15")  account = roastery  contact = dov }
+}

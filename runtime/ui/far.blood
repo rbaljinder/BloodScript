@@ -138,7 +138,14 @@ pub struct Way {
     yes: Vec<str> = [], names: Vec<str> = []
     /// What is one of a few words and is sent with `_` for a space.
     snake: Vec<str> = []
+    /// Several asked at once, `<<parts>>`, each of which is a field of the answer.
+    parts: Vec<Part> = []
+    get: bool = false
 }
+
+/// One of them: a `figure`, `points` or `cells` of a chart, the `steps` of a funnel, or `rows`.
+@derive(std.Json)
+pub struct Part { name: str, kind: str, qs: Vec<str>, labels: Vec<str> = [], yes: Vec<str> = [], names: Vec<str> = [] }
 
 fn given(a: Ask) -> std.json.Value { std.json.Value.parse(if a.body.is_empty() { "{}" } else { "${a.body}}" }) catch { _ => .Null } }
 fn value_of(all: std.json.Value, name: str) -> Option<std.json.Value> { (try all.get(name)).ok() }
@@ -172,6 +179,14 @@ fn fill(w: Way, text: str, a: Ask, q: str, seen: str) -> str {
             "q" => out.push(std.json.encode(q))
             "seen" => out.push(seen)
             "no" => out.push("${a.no}")
+            "parts" => {
+                let items: Vec<str> = []
+                for p in w.parts { for one in p.qs {
+                    let said = std.json.encode(fill(Way { at: "", body: "" }, one, a, "", ""))
+                    items.push(if p.kind == "rows" { "{\"run\":{\"q\":$said,\"limit\":200,\"offset\":0}}" } else { "{\"text\":$said,\"limit\":200}" })
+                } }
+                out.push("[${std.text.join(items, ",")}]")
+            }
             "all" | "each" => {
                 let parts: Vec<str> = []
                 if all is .Object { keys, values } {
@@ -199,6 +214,12 @@ fn row_of(w: Way, row: std.json.Value) -> str {
         if w.yes.contains(keys[i]) { v = if v == "0" { "false" } else if v == "1" { "true" } else { v } }
         let name = keys[i].clone()
         for x in w.names { if x.starts_with("${keys[i]}=") { name = x[keys[i].len() + 1..x.len()].clone() } }
+        // `role=[roles]`: several in one text.
+        if name.starts_with("[") {
+            name = name[1..name.len() - 1].clone()
+            let one = values[i].as_str() ?? ""
+            v = "[${std.text.join([std.json.encode(x.trim().clone()) for x in one.split(",") if !x.trim().is_empty()], ",")}]"
+        }
         parts.push("${std.json.encode(name)}:$v")
     }
     "{${std.text.join(parts, ",")}}"
@@ -210,15 +231,58 @@ fn meant(w: Way, said: str) -> str {
     let steps = w.take.clone()
     for part in steps.split(".") { it = (try it.get(part)).ok() ?? .Null }
     let rows: Vec<str> = []
+    if it is .Object { .. } { return row_of(w, it) }
     if !(it.is_array()) { return it.encode() }
     for i in 0..it.len() { if (try it.at(i)).ok() is .Some(row) { rows.push(row_of(w, row)) } }
     if !w.one { return "[${std.text.join(rows, ",")}]" }
     if rows.is_empty() { "null" } else { rows[0].clone() }
 }
 
-fn sent(a: Ask, at: str, body: str) -> Result<str, str> needs { http.Call } {
+/// What came for each of the parts, under its name. One that was refused is why there is none of it.
+fn together(of: str, w: Way, said: str) -> Result<str, str> {
+    let whole = (try std.json.Value.parse(said)).ok() ?? .Null
+    let results = (try whole.get("results")).ok() ?? .Null
+    let k: u64 = 0
+    let out: Vec<str> = []
+    for p in w.parts {
+        let all: Vec<std.json.Value> = []
+        for _ in p.qs {
+            let one = (try results.at(k)).ok() ?? .Null
+            k += 1
+            let body = (try one.get("body")).ok() ?? .Null
+            let why = refusal(body.encode())
+            if !why.is_empty() { return .Err(why) }
+            all.push((try body.get("rows")).ok() ?? .Null)
+        }
+        if all.is_empty() { return .Err("$of answered with something else than was asked for.") }
+        out.push("${std.json.encode(p.name)}:${match p.kind {
+            "figure" => "{\"value\":${first_of(all[0])}${if all.len() > 1 { ",\"before\":${first_of(all[1])}" } else { "" }}}",
+            "steps" => "[${std.text.join(["{\"name\":${std.json.encode(p.labels[i])},\"value\":${first_of(all[i])}}" for i in 0..all.len()], ",")}]",
+            "rows" => meant(Way { at: "", body: "", take: "rows", yes: p.yes.clone(), names: p.names.clone() }, "{\"rows\":${all[0].encode()}}"),
+            _ => "[${std.text.join([point_of(p.kind == "cells", all[0], i) for i in 0..all[0].len()], ",")}]",
+        }}")
+    }
+    .Ok("{${std.text.join(out, ",")}}")
+}
+
+fn number(v: std.json.Value) -> str { if v is .Null { "0" } else { v.encode() } }
+/// The figure in an answer of one row; a sum of nothing is 0.
+fn first_of(rows: std.json.Value) -> str {
+    if (try rows.at(0)).ok() is .Some(.Object { keys: _, values }) && values.len() > 0 { number(values[0]) } else { "0" }
+}
+/// A group as a point: what it goes by, what it comes to, and of a row that is pointed at its id.
+fn point_of(cell: bool, rows: std.json.Value, i: u64) -> str {
+    let .Some(.Object { keys, values }) = (try rows.at(i)).ok() else { return "{\"name\":\"\",\"value\":0}" }
+    let n = values.len()
+    if cell { return "{\"row\":${called(values[0])},\"column\":${called(values[1])},\"value\":${number(values[n - 1])}}" }
+    "{\"name\":${called(values[0])},\"value\":${number(values[n - 1])}${if n > 2 && !(values[1] is .Null) { ",\"id\":${values[1].encode()}" } else { "" }}}"
+}
+fn called(v: std.json.Value) -> str { std.json.encode(if v is .Null { "" } else { v.as_str() ?? v.encode() }) }
+
+fn sent(a: Ask, at: str, body: str, get: bool) -> Result<str, str> needs { http.Call } {
     let ready = try {
-        let r = http.ClientRequest.new(.Post, "${a.base}$at").with_header("Accept", "application/json")?.with_json_body(body)
+        let r = http.ClientRequest.new(if get { .Get } else { .Post }, "${a.base}$at").with_header("Accept", "application/json")?
+        if !get { r = r.with_json_body(body) }
         if a.secret.is_empty() { r } else { r.with_bearer(a.secret)? }
     } catch { _ => return .Err("${a.of} cannot be asked with that key.") }
     let got = http.Call.execute(ready) catch { _ => return .Err(silent(a.of)) }
@@ -232,25 +296,32 @@ fn worked(a: Ask) -> Result<str, str> needs { http.Call } {
     let w = std.json.decode<Way>(a.way) catch { _ => return .Err("${a.of} is asked in a way that is not known here.") }
     let seen = ""
     if !w.first.is_empty() {
-        match sent(a, w.first, fill(w, w.asks, a, "", "")) {
+        match sent(a, w.first, fill(w, w.asks, a, "", ""), false) {
             .Err(why) => return .Err(why.clone())
             .Ok(said) => seen = meant(Way { at: "", body: "", take: w.seen.clone() }, said)
         }
     }
-    match sent(a, w.at, fill(w, w.body, a, fill(w, w.q, a, "", ""), seen)) {
+    match sent(a, w.at, fill(w, w.body, a, fill(w, w.q, a, "", ""), seen), w.get) {
         .Err(why) => .Err(why.clone())
-        .Ok(said) => .Ok(meant(w, said))
+        .Ok(said) => if w.parts.is_empty() { .Ok(meant(w, said)) } else { together(a.of, w, said) }
     }
 }
 
 fn answer(a: Ask) -> Result<str, str> needs { http.Client } { provide { http.Call.FromClient } { work(a) } }
 
 /// Opens the window as `bs.ui.run` does, for an app that asks. With no window what is asked is answered before the next is done.
-pub fn run<S: rakt.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, wide: f64, high: f64, wears: bs.ui.ThemeSpec, move app: S, first: Msg, ready: |mut S, mut rakt.Theme| -> ()) -> u8 needs { ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+pub fn run<S: rakt.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, wide: f64, high: f64, wears: bs.ui.ThemeSpec, move app: S, first: Msg, ready: |mut S, mut rakt.Theme| -> ()) -> u8 needs { ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Random } {
     let a = bs.ui.asked()
     let (width, height) = (wide.to_f32(), high.to_f32())
     let .Some(t) = bs.ui.dressed(a, wears) else { return 1u8 }
     ready(mut app, mut t)
+    // Whoever signed in stays so for as long as the window is open: what a server gave to be known by goes back to it and to no other.
+    let jar: std.sync.Shared<std.sync.Mutex<http.CookieJar>> = std.sync.Shared.new_mutex<http.CookieJar>(http.CookieJar.new() catch { _ => return 1u8 })
+    defer std.sync.Shared.release_mutex<http.CookieJar>(move jar)
+    provide { http.Client.Cookies(jar) } { opened(title, width, height, a, move t, move app, first) }
+}
+
+fn opened<S: rakt.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, width: f32, height: f32, a: bs.ui.Asked, move t: rakt.Theme, move app: S, first: Msg) -> u8 needs { ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     if a.picture.is_empty() && !a.say { return rakt.live.run(title, width, height, move t, move app, first.clone()) { want => answer(want) } }
     let begun = false
     bs.ui.without_window(title, width, height, a, move t, rakt.Asking<S, Ask, str> { app: move app }) { mut app_, now =>

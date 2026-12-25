@@ -36,6 +36,8 @@ const WORDS: str = """
     // A page of the app, and pages under a heading. `actions` stand at the end of the page's own head.
     node page = name:name title:text attrs:marks body:{node} [actions acts:{node}]
     node group = title:text body:{node}
+    // What the pages wait for, and what stands in the window until then: `require who else \\{ card "Sign in" \\{ … } }`.
+    node require = value:expr else other:{node}
 
     // An API that is asked over HTTP, and what it is asked: `read find(like: text) -> [Bike] from get "/bikes"`. What the path has
     // no place for goes after a `?`, or in a body of JSON. `key` is what lets us in, and may be in the state. One of our own is
@@ -275,6 +277,8 @@ struct Ui {
     mode: Mode = .Plain
     listing: Listing = Listing { n: 0, of: "", part: false, chooses: .None, does: false }
     pages: Vec<Page> = []
+    /// What the pages wait for, the `require` before them.
+    guard: u64 = 0
     /// What is kept for a control, one for each place it is drawn at: which control, and of what type.
     keeps: Vec<(u64, str)> = []
     /// What the state has beside: a field, its type and what it begins as. `arranges` is what is done to them after each message.

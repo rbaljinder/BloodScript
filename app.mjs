@@ -2,7 +2,8 @@
  * Builds a `.app.bs` app with Rakt: one program that has the tables, serves the app and keeps what is typed.
  *
  *   node app.mjs tick.app.bs                      the program, in dist/app/tick
- *   node app.mjs tick.app.bs --serve [--port N]   the same, with its examples in a new database, served to be tried
+ *   node app.mjs tick.app.bs --serve [--port N]   the same, with its examples in a new database, served to be tried,
+ *                                                 and with an account for each role there is
  *   node app.mjs tick.app.bs --check              only what is wrong with it, in seconds
  *   node app.mjs tick.app.bs --test               runs the tests beside it, `tick_tests.blood`
  *   node app.mjs tick.app.bs --release            slower to make, and faster
@@ -10,7 +11,8 @@
  * `RAKT` is a checkout of Rakt, or it stands beside this repository: git clone https://github.com/rbaljinder/rakt
  * `RAKT_CLIENT` is a folder with the screens Rakt serves: `package/dist/client` of the npm package @mistriwork/mistri.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -36,14 +38,20 @@ const app = join(work, name);
 const out = join(ROOT, 'dist/app');
 
 const run = (program, args, cwd) => {
-  const { status } = spawnSync(program, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
+  const { status } = spawnSync(program, args, {
+    cwd,
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
   if (status !== 0) process.exit(status ?? 1);
 };
 
 mkdirSync(work, { recursive: true });
 for (const one of ['rakt', 'picture']) {
   rmSync(join(work, one), { recursive: true, force: true });
-  cpSync(join(rakt, one), join(work, one), { recursive: true, preserveTimestamps: true });
+  cpSync(join(rakt, one), join(work, one), {
+    recursive: true,
+    preserveTimestamps: true,
+  });
 }
 rmSync(app, { recursive: true, force: true });
 mkdirSync(app, { recursive: true });
@@ -87,5 +95,57 @@ if (flags.includes('--serve')) {
     stop('RAKT_CLIENT is no folder with the screens: npm pack @mistriwork/mistri, unpack it, and say its package/dist/client');
   const kept = join(mkdtempSync(join(tmpdir(), `${name}-`)), `${name}.db`);
   run(made, ['init', kept, '--examples'], out);
-  run(made, ['serve', kept, '--writable', '--client', client, '--port', at('--port') ?? '4800'], out);
+  const port = at('--port') ?? '4800';
+  const serve = ['serve', kept, '--writable', '--client', client, '--port', port];
+  const roles = readFileSync(join(app, 'gen', `${name}.app.blood`), 'utf8')
+    .match(/auth: \.\{ roles: \[.*?resources:/s)?.[0]
+    .matchAll(/\{ name: "([^"]+)", grants/g);
+  if (!roles) run(made, serve, out);
+  else {
+    // Whoever tries it can come in as each of those there may be. The password is of this one database, and of this once.
+    const password = process.env.APP_PASSWORD ?? randomBytes(9).toString('base64url');
+    const first = spawnSync(made, ['account', 'admin', kept, '--email', 'admin@example.com', '--name', 'Admin'], {
+      input: `${password}\n`,
+      stdio: ['pipe', 'ignore', 'inherit'],
+    });
+    if (first.status !== 0) process.exit(1);
+    const child = spawn(made, serve, {
+      cwd: out,
+      stdio: ['ignore', 'inherit', 'inherit'],
+    });
+    for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill());
+    child.on('close', (code) => process.exit(code ?? 0));
+    const url = `http://127.0.0.1:${port}`;
+    const post = (path, body, cookie = '') =>
+      fetch(url + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify(body),
+      });
+    let entered;
+    for (let i = 0; i < 100 && !entered; i++) {
+      entered = await post('/api/auth/sign-in/email', {
+        email: 'admin@example.com',
+        password,
+      }).catch(() => undefined);
+      if (!entered) await new Promise((done) => setTimeout(done, 50));
+    }
+    const cookie = entered.headers.getSetCookie()[0].split(';')[0];
+    const id = name.replaceAll('-', '_');
+    for (const [, role] of roles) {
+      const made = await post(
+        `/api/accounts?app=${id}`,
+        {
+          app: id,
+          operation: 'create',
+          name: role[0].toUpperCase() + role.slice(1),
+          email: `${role}@example.com`,
+          password,
+          roles: [role],
+        },
+        cookie,
+      );
+      console.log(made.ok ? `sign in as ${role}@example.com, password ${password}` : `no account for ${role}: ${await made.text()}`);
+    }
+  }
 }

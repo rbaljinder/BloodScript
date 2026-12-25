@@ -13,6 +13,10 @@ fn Ui.paged(mut u: Ui, app: u64, state: Vec<bs.code.Local>) fails { bs.Problem }
     for i in 0..count {
         let n = u.c.tree.ids[first + i]
         if u.c.word(n) == "page" { u.page(n, "", state)? }
+        if u.c.word(n) == "require" {
+            if u.guard > 0 || i > 0 { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "what all the pages wait for is said once, before the first of them") }
+            u.guard = n
+        }
         if u.c.word(n) != "group" { continue }
         let e = u.c.exp_slot(n, 0)
         let .Nodes { first: a, count: b } = u.c.slot(n, 1) else { continue }
@@ -22,11 +26,14 @@ fn Ui.paged(mut u: Ui, app: u64, state: Vec<bs.code.Local>) fails { bs.Problem }
             u.page(m, u.c.literal(e), state)?
         }
     }
-    if u.pages.is_empty() { return }
+    if u.pages.is_empty() {
+        if u.guard > 0 { fail bs.code.wrong(u.c.tree.nodes[u.guard].word.a, "`require` is what pages wait for, and there are none: write `if … { … } else { … }`") }
+        return
+    }
     for i in 0..count {
         let n = u.c.tree.ids[first + i]
         let w = u.c.word(n)
-        if w == "page" || w == "group" || is_over(w) { continue }
+        if w == "page" || w == "group" || w == "require" || is_over(w) { continue }
         let at = u.c.tree.nodes[n].word.a
         let meant = bs.near(w, ["page", "group", "dialog", "drawer", "confirm"])
         if !meant.is_empty() && !u.c.lang.rules.any({ r => r.word == w }) { fail bs.code.wrong(at, "`$w` is not a word here$meant") }
@@ -55,6 +62,35 @@ fn page_rooms() -> Vec<Room> {
     out
 }
 
+/// What a page may count on, and what makes sure of it at its head.
+fn Ui.guarded(mut u: Ui, state: Vec<bs.code.Local>) -> (str, Vec<bs.code.Local>) fails { bs.Problem } {
+    if u.guard == 0 { return ("", state.clone()) }
+    let e = u.c.exp_slot(u.guard, 0)
+    u.c.check(e, state)?
+    u.c.condition(e)?
+    let inner = u.c.known(e, state)
+    let held = if u.c.bound[e].is_empty() { "    if !(${u.c.condition_of(e)}) { return }\n" } else { "" }
+    ("$held${u.c.bindings(e, "return", "    ")}", inner)
+}
+
+/// The window of an app whose pages wait for something. While what they wait for was asked and has not been answered, that is what it says,
+/// and not that it is missing.
+fn Ui.waits(mut u: Ui, shell: str, state: Vec<bs.code.Local>) -> str fails { bs.Problem } {
+    if u.guard == 0 { return shell.clone() }
+    let _ = u.guarded(state)?
+    let e = u.c.exp_slot(u.guard, 0)
+    let said = u.c.tree.text(u.c.tree.exps[e].at)
+    let other = ""
+    if u.c.slot(u.guard, 1) is .Nodes { first, count } { u.draw_all(mut other, first, count, state, "        ", true)? }
+    let other = "    v.col(\"page\", bs.ui.page(mut v, t_)) { v =>\n$other    }\n"
+    let first = ""
+    if u.loads.find({ l => names(said, l.name) }) is .Some(l) {
+        let field = bs.code.blood_name(l.name)
+        first = "    if s.${field}_at_.waiting() || s.${field}_at_.lost() {\n    v.col(\"page\", bs.ui.page(mut v, t_)) { v => rakt.remote(mut v, t_, \"waits\", s.${field}_at_, ${u.message("            s.${field}_for_ = \"\"\n", state, [])}, { _v, _ => }, .Lines, 3) }\n    } else "
+    }
+    "${if first.is_empty() { "    " } else { first }}if ${u.c.when(e)} {\n$shell    } else {\n$other    }\n"
+}
+
 /// The shell: what it is made of, and what draws each of its pieces.
 fn Ui.shell(mut u: Ui, title: str, got: Vec<(str, str)>, first: u64, count: u64, state: Vec<bs.code.Local>) fails { bs.Problem } {
     let heads: Vec<str> = []
@@ -71,8 +107,9 @@ fn Ui.shell(mut u: Ui, title: str, got: Vec<(str, str)>, first: u64, count: u64,
     for p in u.pages.clone() {
         let .Nodes { first, count } = u.c.slot(p.node, 3) else { continue }
         let acts = u.c.slot(p.node, 4) is .Nodes { .. }
-        let body = "    rakt.page_head(mut v, t_, \"head\", rakt.PageHeadSpec { title: ${p.title}, about: ${p.about}, acted: $acts }) ${if u.c.slot(p.node, 4) is .Nodes { first: a, count: b } { u.headed("acts${p.node}", a, b, state)? } else { "{ _v, _p => }" }}\n"
-        u.draw_all(mut body, first, count, state, "    ", true)?
+        let (held, inner) = u.guarded(state)?
+        let body = "${held}    rakt.page_head(mut v, t_, \"head\", rakt.PageHeadSpec { title: ${p.title}, about: ${p.about}, acted: $acts }) ${if u.c.slot(p.node, 4) is .Nodes { first: a, count: b } { u.headed("acts${p.node}", a, b, inner)? } else { "{ _v, _p => }" }}\n"
+        u.draw_all(mut body, first, count, inner, "    ", true)?
         u.fns.push("\n${u.c.mark(u.c.tree.nodes[p.node].word.a)}fn page_${p.name}_($TAKES) {\n$body}\n")
         arms.push("            ${bs.code.text_literal(p.name)} => page_${p.name}_($HANDS)\n")
     }

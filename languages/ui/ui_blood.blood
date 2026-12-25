@@ -94,6 +94,7 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
         } else {
             u.shell(title, got, first, count, state)?
             screen = "    rakt.app_shell(mut v, t_, \"shell\", shell_spec_(s), s.shell_, { move ev_ => Msg.Shell_ { ev_: move ev_ } }) { v, part_ => shell_part_(mut v, s, t_, \"\", part_) }\n"
+            screen = u.waits(screen, state)?
             u.draw_overs(first, count, state)?
         }
         screen.push(u.overs)
@@ -152,7 +153,7 @@ ${if u.toasts { "        if s.toasts_.len() > 0 && !s.ticking_ {\n            s.
 }
 
 /// Opens the window, and is back when it is closed.
-pub fn run() -> u8 needs { ${if far { "ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio" } else { "ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock" }} } {
+pub fn run() -> u8 needs { ${if far { "ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Random" } else { "ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock" }} } {
 ${std.text.join(["    let is_${x.0} = try ${x.1}.load()\n    let ${x.0} = match move is_${x.0} {\n        .Ok(x_) => x_,\n        .Err(e_) => {\n            std.sys.Stdio.eprintln(e_.say)\n            return 1u8\n        }\n    }\n" for x in u.told], "")}    let s = first_(${std.text.join([x.1.clone() for x in u.starts], ", ")})
     let wears = wears_(s)
     bs.${if far { "far" } else { "ui" }}.run($title, $width, $height, wears, move s${if far { ", Msg.Nothing_" } else { "" }}) { mut s, mut t => arrange_(mut s, mut t) }
@@ -350,6 +351,7 @@ fn Ui.draw(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str,
             out.push("${pad}bs.ui.form(mut v, ${u.does(sends, many, scope)?}) ${u.apart(n, first, count, scope)?}\n")
         }
         "item" | "part" | "tab" => fail bs.code.wrong(at_, "`$w` is one of what a block is made of, a `select` or a `tabs`, and stands in the block of one")
+        "require" => fail bs.code.wrong(at_, "a `require` stands in the `app` itself, before its pages: here it is `if … { … } else { … }`"),
         "page" | "group" => fail bs.code.wrong(at_, "a `$w` stands in the `app` itself")
         "table" => u.table(mut out, n, key, scope, pad)?,
         "board" => u.board(mut out, n, key, scope, pad)?,

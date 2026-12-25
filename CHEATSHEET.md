@@ -329,7 +329,7 @@ resource letters {
 only for what lets the app in somewhere. A setting is a `text`, `url`, `int`, `number`, `bool`, `date` (`opens: date = date("2026-05-01")`), `secret`, one of a few texts, `[text]` or `[int]`. A page, a view and a rule are handed what they need of it, `-> Front sizes=config.sizes`.
 
 **An API** that is somebody else's says itself what it takes: `source wire at "https://api.wire.example" { read rate(from: text) -> Rate? from get "/rates/{from}" }`. A `load` stands at the top, with a condition if it
-has one, `load one = find(id) if opened`, and is asked for again when what it is asked by changes, and after a `do` that sends something. `loaded one { … } else { … }` draws it, and is where it is there: anywhere else one thing is still `T?`, and a list is empty.
+has one, `load one = find(id) if opened`, and is asked for again when what it is asked by changes, and after a `do` that sends something. `loaded one { … } else { … }` draws it, and is where it is there: anywhere else one thing is still `T?`, and a list is empty. An app whose pages wait for something says it before the first of them, `require who else { … }`: the block is the whole window until then, a form to sign in with, and in the pages `who` is there.
 What stands after the `else` is said when there is none, or none in the list, and an `each` has one too, on a page as on a screen. The types come with the routes: a screen may import a `.rules.bs` of the server for its `fn`s, and a type that both know is one.
 
 **In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. A word of RaktUI's stands by itself, with no quotes, `badge "Late" critical` `theme lumen teal`, and

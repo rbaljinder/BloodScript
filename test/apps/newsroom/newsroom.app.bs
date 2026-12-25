@@ -72,3 +72,17 @@ examples {
   add Story as cup { headline = "Cup final"  body = "Two late goals."  section = sport  owner = "ana@example.com"  words = 640  rate = 0.5  due = date("2026-12-28") }
   add Note { story = cup  body = "Check the score."  at = date("2026-12-24") }
 }
+
+dashboard desk "The desk" {
+  about "How much is written, and by whom."
+  allow editor to read
+  period: "last 30 days" | "last 12 months"
+  filters section
+  metric words "Words" = sum(words) of Story where stage == "live" over due spark=on format=number unit="words" target=5000
+  metric mean "Words a story" = sum(words) / count() of Story exact minor
+  line_chart weeks "Week by week" = sum(words) of Story by week(due), stage over due curve=smooth height=240
+  stacked_bar_chart who "By section" = count() of Story by section, stage limit=8
+  funnel way "To the front page" of Story { step "Begun"  step "Read" if stage != "draft"  step "Live" if stage == "live" }
+  board stages of Story by stage title=headline under=[section, due]
+  list next "Due soon" of stories tab=soon
+}

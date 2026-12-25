@@ -98,8 +98,49 @@ const WORDS: str = """
     // The page of a row: which columns, and what points at it.
     top page = of:name attrs:marks [body:{piece}]
     piece show = cols:marks
-    piece related = of:name [says:text] [by via:name] [body:{part}]
+    // `same contact` instead is of those that have the same there as this row: `related Deal "More for them" same contact`.
+    piece related = of:name [says:text] [by via:name] [same as:marks] [body:{part}]
     part limit = rows:expr
+
+    // Figures, charts and short lists on one page. Each has a name, by which a screen of its own reads it, and says of which rows it is:
+    // `metric won "Won" = sum(amount) of Deal where won over closed_on`.
+    top dashboard = name:name [says:text] attrs:marks body:{section}
+    section about = text:text
+    section icon = icon:text
+    // Which days it is of, for whoever looks to choose: `period: "last 30 days" | "last 90 days" = "last 90 days"`. A section follows it that
+    // says by which column, `over closed_on`.
+    section period = ":" of:type ["=" start:expr]
+    // What all of it may be narrowed by.
+    section filters = cols:marks
+    // Who may look, where that is not whoever may read all that is in it.
+    section allow = who:expr "to" right:name
+    // The sections by name as they stand on the page, a text for each row: `layout "won open late" "months months stages"`.
+    section layout = first:text [second:text] [third:text] [fourth:text] [fifth:text] [sixth:text] [seventh:text] [eighth:text]
+    section metric = name:name [says:text] "=" value:expr of table:name [where test:expr] [over day:name] attrs:marks
+    // How much there is of each: `bar_chart months "Won by month" = sum(amount) of Deal where won by month(closed_on)`.
+    section bar_chart = name:name [says:text] "=" value:expr of table:name [where test:expr] by one:expr ["," two:expr] [over day:name] attrs:marks
+    section line_chart = name:name [says:text] "=" value:expr of table:name [where test:expr] by one:expr ["," two:expr] [over day:name] attrs:marks
+    section stacked_bar_chart = name:name [says:text] "=" value:expr of table:name [where test:expr] by one:expr ["," two:expr] [over day:name] attrs:marks
+    section donut_chart = name:name [says:text] "=" value:expr of table:name [where test:expr] by one:expr ["," two:expr] [over day:name] attrs:marks
+    section scatter_chart = name:name [says:text] "=" value:expr of table:name [where test:expr] by one:expr ["," two:expr] [over day:name] attrs:marks
+    section waterfall_chart = name:name [says:text] "=" value:expr of table:name [where test:expr] by one:expr ["," two:expr] [over day:name] attrs:marks
+    section heatmap = name:name [says:text] "=" value:expr of table:name [where test:expr] by one:expr ["," two:expr] [over day:name] attrs:marks
+    section treemap = name:name [says:text] "=" value:expr of table:name [where test:expr] by one:expr ["," two:expr] [over day:name] attrs:marks
+    // The largest first, each with its share, and a table of one by the other.
+    section ranking = name:name [says:text] "=" value:expr of table:name [where test:expr] by one:expr ["," two:expr] [over day:name] attrs:marks
+    section matrix = name:name [says:text] "=" value:expr of table:name [where test:expr] by one:expr ["," two:expr] [over day:name] attrs:marks
+    // How many get from each step to the next: `funnel way of Deal \\{ step "Begun"  step "Won" if won }`.
+    section funnel = name:name [says:text] of table:name [where test:expr] [over day:name] attrs:marks body:{step}
+    step step = says:text ["if" test:expr] [optional:flag]
+    section rows = name:name [says:text] of table:name [where test:expr] [over day:name] attrs:marks [body:{part}]
+    // A lane for each text of a column, and the rows in it.
+    section board = name:name [says:text] of table:name [where test:expr] by one:expr [over day:name] attrs:marks [body:{part}]
+    // One of the lists, as short as `limit` says: `list next "Closing next" of deals tab=closing limit=5`.
+    section list = name:name [says:text] of list:name attrs:marks
+    section note = name:name [says:text] text:text attrs:marks
+    section banner = name:name says:text text:text attrs:marks
+    // What stands there while there is nothing.
+    part empty = says:text [text:text] attrs:marks
 
     // Rows to begin with, for whoever tries it: `add Person as ana \\{ name = "Ana" }`, and then `owner = ana`.
     top examples = body:{put}
@@ -117,6 +158,9 @@ const WORDS: str = """
     instead validate, assert: "write `check on: $$on >= today() else \\"Say a day to come.\\"`"
     instead insert, create: "write `add Note \\{ body = \\"Done.\\" }`"
     instead related_list, has_many: "write `related Note \\{ show body }`"
+    instead widget, panel, tile, kpi: "a figure is `metric won \\"Won\\" = sum(amount) of Deal where won`"
+    instead chart: "write `bar_chart months \\"By month\\" = count() of Deal by month(made_on)`, or `line_chart`, `donut_chart`, `heatmap`"
+    instead report: "write `dashboard sales \\{ metric open = count() of Deal where open }`"
     once app: "a file is one app"
     once examples: "all of them stand together"
     """
@@ -136,6 +180,8 @@ struct Table {
     worked: Vec<Named> = [], filters: Vec<Named> = [], acts: Vec<Act> = [], moves: Vec<Move> = [], state: Option<u64> = .None, rules: Vec<Rule> = [], form: Vec<str> = []
 }
 
+struct Listed { name: str, t: u64, tabs: Vec<str>, sort: str }
+
 struct App {
     c: bs.code.Code, space: str, tables: Vec<Table> = []
     /// The Blood of the actions that are commands, and the names of those.
@@ -146,6 +192,8 @@ struct App {
     read: Vec<u64> = [], enums: Vec<str> = []
     /// What it offers a screen that asks for it by name, as `answers list tasks (…) -> [Task] of "…" way "…"`.
     offers: str = "", path: str = ""
+    /// The lists, each with its table, its tabs and what it is sorted by.
+    listed: Vec<Listed> = []
     /// The conditions `x == none`, as Rakt asks them.
     gone: Vec<(u64, str)> = []
     /// Whether what is written is a value that a row has, and no condition.
@@ -459,7 +507,10 @@ fn App.query(a: App, t: u64, e: u64, deep: u64) -> str fails { bs.Problem } {
                 return if a.valued { "not $name" } else { "$name = false" }
             }
             if !path.is_empty() && a.c.is_maybe(a.c.ty[of]) { return "${a.path_of(t, path, at, true)?} is empty" }
-            "not ${a.holds(t, of, 2)?}"
+            let held = a.holds(t, of, 2)?
+            // `!(stage in ["won", "lost"])`, as one says it.
+            if a.c.tree.exps[of].ex is .Call { .. } && held.contains(" in (") { return held.replace(" in (", " not in (") }
+            "not $held"
         }
         .Two { op, a: l, b: r } => {
             if op == .And || op == .Or {

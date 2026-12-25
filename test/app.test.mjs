@@ -54,6 +54,24 @@ test('what is wrong is said by what to write', () => {
     ['', 'list all of Task open=window', 'how a row opens is `page`, `drawer`, `modal`'],
     ['', 'page Task { related Person }', 'no column of Person points at a Task'],
     ['', 'examples { add Task { title = 3 } }', 'expected text here, and this is int'],
+    ['', 'dashboard d { }', 'a dashboard has something in it'],
+    ['', 'dashboard d { metric open = cuont() of Task }', 'did you mean count?'],
+    ['', 'dashboard d { metric open = sum() of Task }', '`sum` is of a column'],
+    ['', 'dashboard d { metric open = count() of Task over due }', '`over` follows what period one looks at, and none is said'],
+    ['', 'dashboard d { period: "last 30 days" = "last 3 days"  metric a = count() of Task }', 'did you mean last 30 days?'],
+    ['', 'dashboard d { metric open = count() of Task limit=3 }', 'a `metric` has no `limit`'],
+    ['', 'dashboard d { metric open = count() of Task width=haf }', 'did you mean half?'],
+    ['', 'dashboard d { metric open = count() of Task to=taks }', 'there is no list and no dashboard `taks`; did you mean tasks?'],
+    ['', 'dashboard d { bar_chart a = count() of Task by month(title) }', '`title` is no day and no time'],
+    ['', 'dashboard d { bar_chart a = count() of Task by moth(due) }', 'did you mean month?'],
+    ['', 'dashboard d { metric a = count() of Task  metric a = count() of Person }', 'there is already a `a` in this dashboard'],
+    ['', 'dashboard d { layout "a b"  metric a = count() of Task }', 'has a place for `b`, and no section has that name'],
+    ['', 'dashboard d { layout "a"  metric a = count() of Task  metric b = count() of Task }', '`b` has no place in the `layout`'],
+    ['', 'dashboard d { list a of tasks tab=open }', 'the list `tasks` has no tab `open`'],
+    ['', 'dashboard d { chart a = count() of Task }', 'write `bar_chart months'],
+    ['', 'dashboard d { allow public to edit  metric a = count() of Task }', 'a dashboard is looked at'],
+    ['', 'dashboard tasks { metric a = count() of Task }', 'there is already a list `tasks`'],
+    ['', 'page Task { related Task same ownr }', 'did you mean owner?'],
     ['', 'model X { }', 'write `table Task { title: text }`'],
   ];
   for (const [column, top, why] of wrong) {
@@ -99,6 +117,26 @@ const port = () =>
       s.close(() => done(port));
     });
   });
+/** One with roles, by `app.mjs`, which gives each of them an account. */
+const PASSWORD = 'only-for-this-run';
+const attended = async (name) => {
+  const no = await port();
+  const child = spawn('node', ['app.mjs', `examples/${name}/${name}.app.bs`, '--serve', '--port', `${no}`], {
+    cwd: ROOT,
+    env: { ...process.env, APP_PASSWORD: PASSWORD },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let told = '';
+  await new Promise((done, fail) => {
+    child.stdout.on('data', (x) => {
+      told += x;
+      if (told.includes('sign in as seller@example.com')) done();
+    });
+    child.stderr.on('data', (x) => (told += x));
+    child.on('close', () => fail(new Error(told)));
+  });
+  return { url: `http://127.0.0.1:${no}`, stop: () => child.kill() };
+};
 const serve = async (name) => {
   const at = mkdtempSync(join(tmpdir(), `bs-${name}-`));
   const db = join(at, `${name}.db`);
@@ -112,20 +150,46 @@ const serve = async (name) => {
     await new Promise((done) => setTimeout(done, 50));
   }
   const post = async (path, body) => {
-    const r = await fetch(url + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch(url + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
     return { status: r.status, ...(await r.json()) };
   };
-  return { url, post, stop: () => child.kill(), rows: async (q) => (await post('/api/run', { app: name, q, limit: 50, offset: 0 })).rows };
+  return {
+    url,
+    post,
+    stop: () => child.kill(),
+    rows: async (q) => (await post('/api/run', { app: name, q, limit: 50, offset: 0 })).rows,
+  };
 };
 
 describe('served by Rakt', { skip: missing, concurrency: false }, () => {
   const up = {};
+  let openDeals;
   before(async () => {
     // One after another: they are made in one place, which has Rakt compiled once.
     for (const name of ['tick', 'repairs']) {
-      await run('node', ['app.mjs', `examples/${name}/${name}.app.bs`], { cwd: ROOT });
+      await run('node', ['app.mjs', `examples/${name}/${name}.app.bs`], {
+        cwd: ROOT,
+      });
       up[name] = await serve(name);
     }
+    // Deals as Rakt's contract asks for it, where nobody signs in, and then as it is.
+    const open = join(work('deals'), 'deals.app.bs');
+    const text = readFileSync(join(ROOT, 'examples/deals/deals.app.bs'), 'utf8');
+    writeFileSync(
+      open,
+      text
+        .replace(/^type Role.*\n/m, '')
+        .replace(/^ {2}allow seller.*\n/gm, '')
+        .replace(/^ {2}allow manager.*$/gm, '  allow public to edit, delete'),
+    );
+    await run('node', ['app.mjs', open], { cwd: ROOT });
+    openDeals = join(mkdtempSync(join(tmpdir(), 'bs-deals-')), 'deals');
+    cpSync(join(ROOT, 'dist/app/deals'), openDeals);
+    up.deals = await attended('deals');
   });
   after(() => Object.values(up).forEach((x) => x.stop()));
 
@@ -138,6 +202,14 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
     const [, held, of] = stdout.match(/writable: (\d+) of (\d+) answers hold; the rows left agree/);
     assert.equal(held, of);
     assert.doesNotMatch(stdout, /DIFFERS/);
+  });
+
+  test("Deals answers all that Rakt's own does, and only spells some of its conditions in full", async () => {
+    const { stdout } = await run('node', [join(rakt, 'contract/contract.mjs'), 'check', openDeals, client, 'deals']).catch((e) => e);
+    const [, held, of] = stdout.match(/writable: (\d+) of (\d+) answers hold; the rows left agree/);
+    assert.ok(of - held <= 2 && of > 200, `${held} of ${of}`);
+    // What the app is made of holds the conditions as they were written, `stage = won` or `stage = "won"`. All that is asked of it holds.
+    for (const [, path] of stdout.matchAll(/DIFFERS (\S+)/g)) assert.match(path, /^\/api\/(schema|app)\?/);
   });
 
   test("Repairs does what Rakt's own does, and only spells a day as BloodScript does", async () => {
@@ -157,7 +229,13 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
     const { post, rows } = up.repairs;
     const id = { id: 1 };
     const now = async () =>
-      (await post('/api/commands/prepare?app=repairs', { command: 'schedule', commandVersion: 1, key: id })).expectedVersion;
+      (
+        await post('/api/commands/prepare?app=repairs', {
+          command: 'schedule',
+          commandVersion: 1,
+          key: id,
+        })
+      ).expectedVersion;
     const book = async (input) =>
       post('/api/commands/execute?app=repairs', {
         command: 'schedule',
@@ -179,13 +257,16 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
   const raktui = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find(
     (x) => x && existsSync(join(x, 'rakt/package.blood')),
   );
-  describe('and drawn by RaktUI', { skip: !raktui && 'RAKTUI names no checkout of RaktUI' }, () => {
+  describe('and drawn by RaktUI', { skip: !raktui && 'RAKTUI names no checkout of RaktUI', concurrency: true }, () => {
     const window = async (name) => {
       const at = join(work('app-ui'), name);
       cpSync(join(ROOT, 'examples', name), at, { recursive: true });
       const file = join(at, `${name}.ui.bs`);
       writeFileSync(file, readFileSync(file, 'utf8').replace(/http:\/\/127\.0\.0\.1:\d+/, up[name].url));
-      const { stdout } = await run('node', ['ui.mjs', file], { cwd: ROOT, env: { ...process.env, RAKTUI: raktui } });
+      const { stdout } = await run('node', ['ui.mjs', file], {
+        cwd: ROOT,
+        env: { ...process.env, RAKTUI: raktui },
+      });
       const made = join(stdout.trim().split('\n').at(-1), name);
       return async (does) => (await run(made, ['--assets', join(raktui, 'assets'), '--say', '--do', `wait 400,${does},wait 900`])).stdout;
     };
@@ -199,6 +280,25 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
       assert.match(await use('press Done'), /text Buy milk\nbutton Reopen/);
       await use('press Done,wait 500,press Delete Buy milk');
       assert.deepEqual(await up.tick.rows('task name = "Buy milk" show id'), []);
+    });
+
+    test('Deals: one signs in, sees the figures, and may do what their role may', async () => {
+      const use = await window('deals');
+      const enter = (who, word) => `press Email,type ${who}@example.com,press Password,type ${word},key enter,wait 1200`;
+      const wrong = await use(enter('seller', 'not-the-word'));
+      assert.match(wrong, /Invalid email or password/);
+      assert.doesNotMatch(wrong, /Pipeline/);
+      const seen = await use(enter('seller', PASSWORD));
+      assert.match(seen, /text Open\ntext £7300/);
+      assert.match(seen, /text Harbour Roastery\ntext £6100/);
+      assert.match(seen, /text Ana Reyes\ntext Harbour Coffee/);
+      assert.match(await use(`${enter('seller', PASSWORD)},press The year`), /Begun: Deals 6\. With a contact: Deals 4\. Won: Deals 4/);
+      const leave = 'press Deals #2,wait 600,press Delete,wait 300,press Delete it';
+      const refused = await use(`${enter('seller', PASSWORD)},${leave}`);
+      assert.match(refused, /the role or the row policy does not allow it/);
+      assert.match(await use(`${enter('manager', PASSWORD)},${leave}`), /Deleted/);
+      const gone = await use(`${enter('manager', PASSWORD)},press Sign out`);
+      assert.ok(gone.includes('Password') && !gone.includes('Pipeline'), gone);
     });
 
     test('Repairs: one is found, finished, and what Rakt refuses is said', async () => {

@@ -1077,9 +1077,56 @@ source desk at "http://127.0.0.1:4801" of "repairs.app.bs" {
 load all = repairs(like = looking)
 ```
 
-There is `list`, `table` and `row` to read, and `add`, `edit`, `delete` and `action` to do, each only where the app allows it.
+There is `list`, `table`, `row` and `dashboard` to read, and `add`, `edit`, `delete` and `action` to do, each only where the app allows it.
 
-What is not there yet: Rakt's dashboards, jobs, mail, tenants, files and rollups, signing in from a `.ui.bs`, and one on a page, which Rakt answers only from its own address.
+### Dashboards, and signing in
+
+A `dashboard` is figures, charts and short lists on one page, each with a name ([`examples/deals`](examples/deals/deals.app.bs)):
+
+```
+dashboard pipeline {
+  period: "last 30 days" | "last 90 days" | "last 12 months" = "last 90 days"
+  filters account
+
+  metric won "Won" = sum(amount) of Deal where won over close_on better=up to=deals
+  metric late "Late" = count() of Deal where is_late opens=false
+  bar_chart months "Won by month" = sum(amount) of Deal where won by month(close_on) over close_on width=two_thirds
+  ranking accounts "Open by account" = sum(amount) of Deal where open by account limit=5 to=deals width=half
+  rows to_call "To call" of Contact where reachable width=half { show name, account, email  sort name }
+  list next "Closing next" of deals tab=closing limit=5
+}
+```
+
+What says `over close_on` follows the period one looks at. There are also `line_chart` `stacked_bar_chart` `donut_chart` `scatter_chart` `waterfall_chart` `heatmap` `treemap`
+`matrix` `funnel` `board` `note` and `banner`; `layout "won open" "months months"` says where each stands, by its name, and `allow manager to read` who has it.
+
+A screen of its own has all of a dashboard in one read, with a field for each name. Where there are roles, one signs in on it as well
+([`deals.ui.bs`](examples/deals/deals.ui.bs)):
+
+```
+source desk at "http://127.0.0.1:4802" of "deals.app.bs" {
+  read me        from session me               // me() -> Me?, which has a name, an email and roles
+  do   sign_in   from session sign_in
+  do   sign_out  from session sign_out
+  read pipeline  from dashboard pipeline       // pipeline(period?, account?) -> PipelineDashboard
+}
+
+load who = me()
+load page = pipeline(period, account) if who
+
+app "Deals" {
+  require who else { … }                       // the pages wait for this, and until then the form is there
+  page pipeline "Pipeline" { stat_card "Won" money(page.won.value) … }
+}
+```
+
+`node app.mjs deals.app.bs --serve` makes an account for each role to try it with, and says the password of that one time (or takes `APP_PASSWORD`).
+Whoever signed in stays so while the window is open, and signs in again in the next one.
+
+Rakt's own Deals, written this way, answers 240 of the 242 things its contract asks as the one in Rakt does. The other two are the
+descriptions of the app, where a condition reads `stage = "won"` instead of `stage = won`.
+
+What is not there yet: Rakt's jobs, mail, tenants, files and rollups, a second factor, signing up, and a screen on a page instead of in a window, which Rakt answers only from its own address.
 
 ## An interface, drawn by RaktUI
 

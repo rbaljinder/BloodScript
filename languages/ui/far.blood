@@ -84,8 +84,8 @@ fn Ui.asked(mut u: Ui, n: u64) fails { bs.Problem } {
     let by = u.c.tree.text(b)
     // What an app offers by name has no path, and how it is asked is said there.
     if says != n && u.c.slot(says, 6) is .Exp(way) {
-        let looks = by == "list" || by == "table" || by == "row"
-        if looks != reads { fail bs.code.wrong(b.a, if reads { "a `read` is `from list`, `from table` or `from row`: what changes something is a `do`" } else { "a `$by` changes nothing: this is a `read`" }) }
+        let looks = by == "list" || by == "table" || by == "row" || by == "dashboard" || by == "session" && u.c.slot(says, 3) is .Type(_)
+        if looks != reads { fail bs.code.wrong(b.a, if reads { "a `read` is `from list`, `from table`, `from row` or `from dashboard`: what changes something is a `do`" } else { "a `$by` changes nothing: this is a `read`" }) }
         u.c.add_func(s, bs.code.Func { name, params, result, effect: if reads { .Reaches } else { .Changes }, caller: if reads { "a `load`" } else { "a `do`" }, written: true, quiet: !gives })?
         u.asks.push(Asks { func: u.c.funcs.len() - 1, api: u.apis.len() - 1, by: "post", parts: [], holes: [], gives, way: u.c.literal(way) })
         return

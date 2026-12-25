@@ -1,0 +1,107 @@
+// What is sold and what is to be, in a window drawn by RaktUI. Rakt serves it, and one signs in as in a browser.
+source desk at "http://127.0.0.1:4802" of "deals.app.bs" {
+  read me        from session me
+  do   sign_in   from session sign_in
+  do   sign_out  from session sign_out
+  read pipeline  from dashboard pipeline
+  read accounts  from table Account
+  read deals     from list deals
+  do   remove    from delete Deal
+  read year      from dashboard review
+}
+
+state {
+  email: text = ""  password: text = ""  wrong: text = ""
+  period: PipelinePeriod = "last 90 days"
+  account: int?
+  tab: DealsTab = "open"
+  leaving: Deal?
+}
+
+load who = me()
+load page = pipeline(period, account) if who
+load whole = year() if who
+load all = accounts() if who
+load listed = deals(tab) if who
+
+theme lumen teal
+
+fn money(n: number) -> text = "£{round(n)}"
+
+app "Deals" about="Who buys, and what" width=1180 height=900 {
+  require who else {
+    row justify=center {
+      card "Sign in" said="With the account you were given" width=360 {
+        form {
+          text_field "Email" email required
+          field "Password" { password_input "Password" password framed }
+          if wrong != "" { callout wrong critical }
+          form_actions {
+            button "Sign in" primary disabled=(email == "" || password == "" || sending) {
+              do sign_in(trim(email), password) { password = ""  wrong = "" } catch why { wrong = why }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  page pipeline "Pipeline" icon=chart_line {
+    row {
+      segmented_control "Which days" period
+      select "Account" account clearable framed placeholder="All accounts" { each a in all { item a.name = a.id } }
+    }
+    loaded page lines=8 { Figures it=page }
+  } actions {
+    badge who.email
+    button "Sign out" outline { do sign_out() }
+  }
+  page deals "Deals" icon=briefcase {
+    segmented_control "Which deals" tab
+    loaded listed lines=6 { DealTable }
+  }
+  page year "The year" icon=calendar_blank {
+    loaded whole lines=8 {
+      grid columns=2 {
+        card "On the way" { bar_chart "On the way" each w in whole.way at w.name height=220 { series "Deals" = w.value } }
+        card "Share of each account" { donut_chart "Share of each account" { each s in whole.share { item s.name = s.value } } }
+      }
+      card "Stages by account" {
+        table "Stages by account" each c in whole.stages by "{c.row} {c.column}" {
+          column "Account" = c.row sortable
+          column "Stage" = c.column
+          column "Comes to" = money(c.value)
+        }
+      }
+    }
+  }
+
+  confirm "{leaving?.name ?? ""} is deleted?" leaving danger ok="Delete it" {
+    do remove(leaving.id) { toast "Deleted" good }
+  }
+}
+
+view Figures(it: PipelineDashboard) {
+  grid columns=3 {
+    stat_card "Won" money(it.won.value) said="{money(it.won.before ?? 0)} in the days before"
+    stat_card "Open" money(it.open.value)
+    stat_card "Late" it.late.value said="past the day they were to close"
+  }
+  grid columns=2 {
+    card "Won by month" { bar_chart "Won by month" each m in it.months at m.name height=220 { series "Won" = m.value } }
+    card "By stage" { donut_chart "By stage" { each s in it.stages { item s.name = s.value } } }
+    card "Open by account" { item_list { each a in it.accounts { item a.name meta=money(a.value) { account = a.id } } } }
+    card "To call" { item_list { each c in it.to_call { item c.name said=c.account meta=(c.email ?? "") } } }
+  }
+}
+
+view DealTable {
+  table "Deals" each d in listed by d.id {
+    column "Deal" = d.name sortable
+    column "Account" = d.account
+    column "Amount" = d.amount == none ? "" : money(d.amount) 
+    column "Closes" = d.close_on == none ? "" : format(d.close_on, "D MMM YYYY")
+    column "" { button "Delete" ghost sm { leaving = d } }
+    column "Stage" { badge d.stage tone=(d.stage == "won" ? good : d.is_late ? critical : neutral) }
+  } else { empty_state "None here" said="Another tab has the rest." icon=briefcase }
+}

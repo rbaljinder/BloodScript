@@ -383,6 +383,7 @@ fn App.rakt_ty(a: App, c: Col) -> str {
 fn App.written(mut a: App, file: str) -> str fails { bs.Problem } {
     let app = a.data()?
     for t in 0..a.tables.len() { a.offers_of(t) }
+    a.offers_session()
     let out = a.c.opening(a.space, file)
     for t in a.tables {
         out.push("\n${a.c.mark(a.c.tree.nodes[t.node].word.a)}@derive(rakt.Resource)\npub struct ${t.name} {\n    pub id: i64 = 0,\n")
@@ -538,12 +539,14 @@ fn App.lists(mut a: App) -> (str, Vec<str>) fails { bs.Problem } {
                     }
                     out.push("                presentation: .Board(rakt.Board { by: ${lit(a.path(t, x)?)}, card: .{ ${std.text.join(card, ", ")} }, about: ${lit(a.tables[t].sql)} })\n")
                 }
+                "empty" => fail bs.code.wrong(at, "`empty` is of the `rows` in a dashboard"),
                 "limit" => fail bs.code.wrong(at, "a list goes on as far as there are rows: `limit` is of what is `related` on a page"),
                 _ => {}
             }
         }
         if !tabs.is_empty() { out.push("                tabs: ${lits(tabs)}\n") }
         out.push("            }\n")
+        a.listed.push(Listed { name: name.clone(), t, tabs: tabs.clone(), sort: by.clone() })
         a.offers_list(t, name, tabs, by)
     }
     (out, names)
@@ -572,12 +575,14 @@ fn App.pages(mut a: App) -> str fails { bs.Problem } {
             let .Name(r) = a.c.slot(p, 0) else { continue }
             let from = a.table_at(r)?
             let ways: Vec<Col> = [c.clone() for c in a.tables[from].cols if c.to == .Some(t)]
-            if ways.is_empty() { fail bs.code.wrong(r.a, "no column of ${a.tables[from].name} points at a ${a.tables[t].name}") }
-            let by = if a.c.slot(p, 2) is .Name(b) { a.path(from, b)? } else { ways[0].sql.clone() }
-            if ways.len() > 1 && a.c.slot(p, 2) is .Missing { fail bs.code.wrong(r.a, "more than one column of ${a.tables[from].name} points here: `related ${a.tables[from].name} by ${ways[0].name}`") }
-            related.push("                    .{ table: ${lit(a.tables[from].sql)}, by: ${lit(by)}")
+            let same: Vec<str> = if a.c.slot(p, 3) is .Attrs { .. } { a.cols(t, a.marks(p, 3))? } else { [] }
+            if ways.is_empty() && same.is_empty() { fail bs.code.wrong(r.a, "no column of ${a.tables[from].name} points at a ${a.tables[t].name}") }
+            let by = if a.c.slot(p, 2) is .Name(b) { a.path(from, b)? } else if ways.is_empty() || !same.is_empty() { "" } else { ways[0].sql.clone() }
+            if !same.is_empty() { let _ = a.cols(from, a.marks(p, 3))? }
+            if ways.len() > 1 && same.is_empty() && a.c.slot(p, 2) is .Missing { fail bs.code.wrong(r.a, "more than one column of ${a.tables[from].name} points here: `related ${a.tables[from].name} by ${ways[0].name}`") }
+            related.push("                    .{ table: ${lit(a.tables[from].sql)}${if same.is_empty() { ", by: ${lit(by)}" } else { ", same: ${lits(same)}" }}")
             if !a.says(p, 1).is_empty() { related.push(", title: ${lit(a.says(p, 1))}") }
-            for q in a.nodes(p, 3) {
+            for q in a.nodes(p, 4) {
                 match a.c.word(q) {
                     "show" => related.push(", show: ${lits(a.cols(from, a.marks(q, 0))?)}"),
                     "sort" => related.push(", sort: ${lit(a.sorted(from, a.marks(q, 0))?)}"),
@@ -594,7 +599,10 @@ fn App.pages(mut a: App) -> str fails { bs.Problem } {
 }
 
 /// The look of it, and what is in the menu.
-fn App.looks(a: App, n: u64, lists: Vec<str>) -> str fails { bs.Problem } {
+fn App.looks(a: App, n: u64, own: Vec<str>, more: Vec<str>) -> str fails { bs.Problem } {
+    // The dashboards first, as one looks at them first.
+    let lists = more.clone()
+    for x in own { lists.push(x.clone()) }
     let out = ""
     let ui: Vec<str> = []
     let nav: Vec<str> = if lists.len() > 1 { lists.clone() } else { [] }
@@ -639,7 +647,7 @@ fn App.looks(a: App, n: u64, lists: Vec<str>) -> str fails { bs.Problem } {
 
 fn App.listed_name(a: App, s: bs.Span, lists: Vec<str>) -> str fails { bs.Problem } {
     let name = a.c.tree.text(s)
-    if lists.contains(name) { name } else { fail bs.code.wrong(s.a, "there is no list `$name`${bs.near(name, lists)}") }
+    if lists.contains(name) { name } else { fail bs.code.wrong(s.a, "there is no list and no dashboard `$name`${bs.near(name, lists)}") }
 }
 
 /// The rows to begin with, each with the id it is given in turn.
@@ -679,9 +687,10 @@ fn App.data(mut a: App) -> str fails { bs.Problem } {
     // The lists first, as what their tabs say becomes a filter of the table.
     let (lists, names) = a.lists()?
     let pages = a.pages()?
+    let (boards, more) = a.dashboards(names)?
     let examples = a.examples()?
     let top = a.c.tree.top.find({ n => a.c.word(n) == "app" }) ?? 0
-    let looks = a.looks(top, names)?
+    let looks = a.looks(top, names, more)?
     let out = "    .{\n        name: ${lit(a.says(top, 0))}\n"
     let roles = a.granted()?
     if !roles.is_empty() { out.push("        auth: .{ roles: [\n$roles        ] }\n") }
@@ -691,6 +700,7 @@ fn App.data(mut a: App) -> str fails { bs.Problem } {
     if !a.commands.is_empty() { out.push("        commands: [${std.text.join(["${bs.code.blood_name(c)}.offer()" for c in a.commands], ", ")}]\n") }
     out.push("        lists: [\n$lists        ]\n")
     if !pages.is_empty() { out.push("        pages: [\n$pages        ]\n") }
+    if !boards.is_empty() { out.push("        dashboards: [\n$boards        ]\n") }
     if !examples.is_empty() { out.push("        examples: [\n$examples        ]\n") }
     out.push(looks)
     // Each part of it stands on a line, and ends with a comma where it does not open another.

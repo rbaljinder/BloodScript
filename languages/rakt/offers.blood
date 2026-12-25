@@ -9,7 +9,18 @@ fn tells(x: bs.code.Brought, path: str) -> str { x.code.offers.replace("of \"@\"
 
 /// A `Way` of the runtime of a screen, as JSON.
 @derive(std.Json)
-struct Way { at: str, body: str, q: str = "", first: str = "", asks: str = "", seen: str = "", take: str = "", one: bool = false, yes: Vec<str> = [], names: Vec<str> = [], snake: Vec<str> = [] }
+struct Way { at: str, body: str, q: str = "", first: str = "", asks: str = "", seen: str = "", take: str = "", one: bool = false, yes: Vec<str> = [], names: Vec<str> = [], snake: Vec<str> = [], parts: Vec<Part> = [], get: bool = false }
+
+/// Who is there, and how one comes in and goes, of an app that has roles.
+fn App.offers_session(mut a: App) {
+    let roles = a.roles()
+    if roles.is_empty() { return }
+    // Whoever has the first account is `admin`, which no app has among its own.
+    a.offers.push("type Me { name: text  email: text  roles: [text] }\n")
+    a.offer("session", "me", [], "Me?", Way { at: "/api/auth/get-session", body: "", get: true, take: "user", names: ["role=[roles]"] })
+    a.offer("session", "sign_in", ["email: text", "password: text"], "", Way { at: "/api/auth/sign-in/email", body: "{\"email\":<<email>>,\"password\":<<password>>,\"rememberMe\":true}" })
+    a.offer("session", "sign_out", [], "", Way { at: "/api/auth/sign-out", body: "{}" })
+}
 
 fn App.offer(mut a: App, by: str, name: str, takes: Vec<str>, gives: str, way: Way) {
     // A `{` in a text would begin a value.
