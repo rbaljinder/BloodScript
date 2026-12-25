@@ -4,7 +4,7 @@
 name: site
 on:
   push:
-    branches: [main, rakt]
+    branches: [main]
     paths: [site/www/**, .github/workflows/site.yml]
   workflow_dispatch:
 permissions:
@@ -22,6 +22,5 @@ jobs:
       - uses: actions/checkout@v4
       - if: env.CLOUDFLARE_API_TOKEN == ''
         run: echo "::notice::Nothing was deployed. Add the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
-      # What is on `rakt` is the site until that is merged: the pages it has are newer than those of `main`.
       - if: env.CLOUDFLARE_API_TOKEN != ''
         run: npx --yes wrangler@4 pages deploy site/www --project-name bloodscript --branch main --commit-dirty=true

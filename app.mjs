@@ -8,7 +8,7 @@
  *   node app.mjs tick.app.bs --test               runs the tests beside it, `tick_tests.blood`
  *   node app.mjs tick.app.bs --release            slower to make, and faster
  *
- * `RAKT` is a checkout of Rakt, or it stands beside this repository: git clone https://github.com/rbaljinder/rakt
+ * `RAKT` is a checkout of Rakt, or it stands beside this repository. Rakt is not open yet.
  * `RAKT_CLIENT` is a folder with the screens Rakt serves: `package/dist/client` of the npm package @mistriwork/mistri.
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -29,7 +29,7 @@ const stop = (why) => {
 };
 if (!file?.endsWith('.app.bs')) stop('which app: node app.mjs tick.app.bs [--serve | --test] [--release]');
 const rakt = [process.env.RAKT, join(ROOT, '../rakt')].find((x) => x && existsSync(join(x, 'rakt/app.blood')));
-if (!rakt) stop('RAKT is not a checkout of Rakt: git clone https://github.com/rbaljinder/rakt');
+if (!rakt) stop('RAKT is not a checkout of Rakt, which serves an .app.bs and is not open yet');
 
 const name = basename(file, '.app.bs');
 const from = dirname(resolve(file));

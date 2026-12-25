@@ -2,6 +2,7 @@
   "name": "bloodscript",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Small typed languages for building apps in Blood: pages, rules, models and routes.",
   "homepage": "https://bloodscript.dev",
   "type": "module",

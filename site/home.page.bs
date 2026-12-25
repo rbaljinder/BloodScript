@@ -40,6 +40,7 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], fridge: [Lin
       div class="lead" {
         h2 { "This is a whole blood bank" }
         p { "Donors, bags, a fridge, nurses and doctors. These lines are all of it, {count} without the blank ones and the made-up people. " b { "Rakt" } ", an app server written in Blood, does the rest." }
+        p class="under" { b { "Rakt is not open yet." } " Until it is, this app is for reading. The other languages on this page run without it, and so does everything drawn by " a href="https://raktui.dev" { "RaktUI" } "." }
       }
       div class="sample" {
         div { p class="file" { "bloodbank.app.bs" }  Code lines=app label="The blood bank, bloodbank.app.bs" }
@@ -104,7 +105,7 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], fridge: [Lin
     section id="fridge" class="cold" {
       div class="lead" {
         h2 { "Go on, touch it" }
-        p { "This is not a picture and it is not HTML. It is a " a href="https://github.com/rbaljinder/RaktUI" { "RaktUI" } " app in Blood, compiled to WebAssembly and drawing itself. The same file is a native window on Linux. Please keep the biscuits topped up." }
+        p { "This is not a picture and it is not HTML. It is a " a href="https://raktui.dev" { "RaktUI" } " app in Blood, compiled to WebAssembly and drawing itself. The same file is a native window on Linux. Please keep the biscuits topped up. RaktUI is open: " a href="https://github.com/rbaljinder/RaktUI" { "its repository" } "." }
       }
       div class="sample" {
         div { p class="file" { "fridge.ui.bs" }  Code lines=fridge label="The fridge, fridge.ui.bs" }
@@ -141,7 +142,7 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], fridge: [Lin
     section id="ward" class="ward" {
       div class="lead" {
         h2 { "Others on the ward" }
-        p { "All of these run, and all have tests." }
+        p { "All of these run, and all have tests. Those served by Rakt can be run by others once it is open." }
       }
       ul {
         each p in patients by p.name {

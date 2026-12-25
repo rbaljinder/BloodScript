@@ -14,6 +14,10 @@ Blood; it then sent them by a `resource` instead. [People use it](test/club.test
 
 New, and moving. It is built against Blood **0.0.19**, on Linux.
 
+> **Rakt is not open yet.** The apps in one file, `.app.bs`, are served by Rakt (rakt.dev), and until it is open they are here to read and not to
+> run. All the other languages run today without it, and so do Bloodwork and the screens of [RaktUI](https://raktui.dev), which is open:
+> [its repository](https://github.com/rbaljinder/RaktUI).
+
 ## An app
 
 Five files of [`examples/orders`](examples/orders), a shop's orders over one SQLite file.
@@ -1009,7 +1013,10 @@ rest is mistri's own work around the page: reading, the row policy, and the data
 ## A whole app, served by Rakt
 
 A `.app.bs` file is an app for the people of a business: its tables, who may do what, what is done to a record, its lists and its pages.
-[Rakt](https://github.com/rbaljinder/rakt) serves it, as one program over SQLite or PostgreSQL, with the screens, forms, search and rules of all of it.
+Rakt serves it, as one program over SQLite or PostgreSQL, with the screens, forms, search and rules of all of it.
+
+> **Rakt is not open yet**, nor is rakt.dev, so what this section shows cannot be run outside of it for now.
+
 [`examples/tick/tick.app.bs`](examples/tick/tick.app.bs) is all of one:
 
 ```
@@ -1053,7 +1060,7 @@ action schedule "Schedule visit" (technician: Technician, visit_on: date) from "
 ```
 
 ```sh
-export RAKT=~/rakt                                # git clone https://github.com/rbaljinder/rakt
+export RAKT=~/rakt                                # a checkout of Rakt, which is not open yet
 export RAKT_CLIENT=~/mistri/package/dist/client   # npm pack @mistriwork/mistri, unpacked: the screens in a browser
 node app.mjs tick.app.bs --check                  # what is wrong with it, in seconds
 node app.mjs tick.app.bs --serve                  # http://127.0.0.1:4800, with its examples in a new database
@@ -1279,7 +1286,7 @@ api "/api/v1" {
 - A program signs in as people do, `POST /api/auth/sign-in/email`, and sends the cookie it is given, or what is in it as `Authorization: Bearer …`.
 - What is wrong is told in one shape, `{"errors": {"year": ["This is a whole number."]}}`, with 401, 403, 404, 405 or 422.
 
-This needs a Rakt that lets an app have addresses of its own, which Rakt's repository does not have yet.
+This needs a Rakt that lets an app have addresses of its own.
 
 An app takes functions and types from other files, `import "price.rules.bs"`. Routes, pages and flows are served by Bloodwork and no part of it, and importing one
 for nothing is a mistake.
@@ -1288,7 +1295,7 @@ What is not there yet: Rakt's tenants and rollups, and a screen on a page instea
 
 ## An interface, drawn by RaktUI
 
-A `.ui.bs` file is an app's screens, written over [RaktUI](https://raktui.dev), whose components are native in Blood. The same file is a window of
+A `.ui.bs` file is an app's screens, written over [RaktUI](https://raktui.dev) ([its repository](https://github.com/rbaljinder/RaktUI)), whose components are native in Blood. The same file is a window of
 its own, or a canvas on a page. There is no HTML and no CSS in it. [`examples/ui/today.ui.bs`](examples/ui/today.ui.bs):
 
 ```
@@ -1739,8 +1746,8 @@ Some suites want something to run against, and are skipped without it:
 | `BS_TEST_KAFKA_SECURE` | how to reach that Kafka encrypted and with a password, as `name=value;…` |
 | `BS_DIRECT` | a `blood` from `direct/build.sh` |
 | `HURL` | [Hurl](https://hurl.dev) 8 or later: RealWorld's own tests of Conduit |
-| `RAKTUI` | a checkout of RaktUI: `.ui.bs` apps are built and used |
-| `RAKT`, `RAKT_CLIENT` | a checkout of Rakt, and the screens it serves: `.app.bs` apps are built, asked and used |
+| `RAKTUI` | a checkout of [RaktUI](https://github.com/rbaljinder/RaktUI): `.ui.bs` apps are built and used |
+| `RAKT`, `RAKT_CLIENT` | a checkout of Rakt, which is not open yet, and the screens it serves: `.app.bs` apps are built, asked and used |
 | `MISTRI` | a built checkout of mistri, with Node 24 |
 
 ## How fast it is
@@ -1821,3 +1828,7 @@ two tries, and a call that took `who` and forgot it. [DESIGN.md](DESIGN.md) has 
 - **Mistakes** are said together, up to twenty in a file, but a second that may only follow from another waits until that one is mended: of two in a
   file, about every other time. What Blood finds is said once every `.bs` file is right.
 - Nothing but Linux has been tried.
+
+## Taking part
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to tell of a mistake, and of one that is about security. BloodScript is [MIT licensed](LICENSE).
