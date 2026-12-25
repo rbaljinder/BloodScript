@@ -1,0 +1,9 @@
+config {
+  port: int = 8080
+  database: text = "forecourt.db"
+  site: url = "http://localhost:8080"
+  mail_url: url = "http://localhost:9000"
+  mail_key: secret
+  guide_url: url = "http://localhost:9000/guide"      // whoever says what a car like that goes for
+}
+for production { site = "https://forecourt.example"  mail_url = "https://mail.example/v1"  guide_url = "https://guide.example/v2" }

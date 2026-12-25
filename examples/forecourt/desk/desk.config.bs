@@ -1,0 +1,1 @@
+config { api_url: url = "http://localhost:8080/api"  api_key: secret }

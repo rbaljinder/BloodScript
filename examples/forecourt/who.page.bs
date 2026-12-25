@@ -1,0 +1,26 @@
+// Joining, and signing in.
+import "look.page.bs"
+
+view Join(typed: fields, wrong: fields) {
+  Shell me=none slim=true {
+    form method="post" class="tall" {
+      h1 { "Join" }
+      Field name="name" label="Your name" value=typed.name wrong=wrong.name
+      Field name="email" label="E-mail" type="email" value=typed.email wrong=wrong.email
+      Field name="password" label="Password" type="password" wrong=wrong.password hint="At least eight characters."
+      button { "Join" }
+      p { "Here already? "  a href="/sign-in" { "Sign in" } }
+    }
+  }
+}
+view SignIn(typed: fields, wrong: fields) {
+  Shell me=none slim=true {
+    form method="post" class="tall" {
+      h1 { "Sign in" }
+      Field name="email" label="E-mail" type="email" value=typed.email wrong=wrong.email
+      Field name="password" label="Password" type="password" wrong=wrong.password
+      button { "Sign in" }
+      p { "New here? "  a href="/join" { "Join" } }
+    }
+  }
+}

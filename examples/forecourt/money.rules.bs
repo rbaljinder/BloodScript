@@ -1,0 +1,23 @@
+// What a loan costs, what an offer is worth, and why.
+use monthly(price: int, down: int, months: int, rate: number) -> int from "finance.monthly"
+
+// Percent a year: a newer car and a shorter loan cost less.
+rules rate(year: int, months: int) -> number {
+  | year    | months |
+  | >= 2024 | <= 36  | 5.9
+  | >= 2024 | _      | 6.9
+  | >= 2020 | <= 36  | 6.9
+  | >= 2020 | _      | 7.9
+  | _       | _      | 9.4
+}
+
+type Answer = "yes" | "talk" | "no"
+// An offer is answered at once. The longer a car has stood here, the more we give.
+rules bargain(price: int, offer: int, days: int) -> Answer {
+  let off = (price - offer) * 100 / price
+  let give = when { days > 60 -> 8  days > 30 -> 5  else -> 2 }
+  when offer >= price -> "yes"  because "That is what we ask. It is yours."
+  when off <= give    -> "yes"  because "Agreed. We hold it for you for two days."
+  when off <= give + 7 -> "talk" because "That is close. Somebody at the desk will call you today."
+  else -> "no" because "We cannot go that low on this one."
+}

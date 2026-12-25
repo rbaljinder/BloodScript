@@ -1,0 +1,31 @@
+// What anybody sees: the cars, one of them, the dealers.
+import "who.route.bs"
+import "cars.model.bs"
+import "money.rules.bs"
+import "home.page.bs"
+import "cars.page.bs"
+import "car.page.bs"
+import "buyer.route.bs"
+import "cars.route.bs"
+import "asks.route.bs"
+import "after.flow.bs"
+
+files "public" at "/assets"
+style "/assets/site.css"
+
+page "/" "Forecourt" public
+  let every = Find {}
+  -> Home me=me picks=picks() makes=makes(every) bodies=bodies(every) here=total(cars(every))
+
+page "/cars" "Used cars" (like: text?, make: text?, body: Body?, fuel: Fuel?, upto: int?, miles: int?, by: Order = "newest", page: int = 1) public
+  let find = Find { like  make  body  fuel  upto  miles }
+  -> Cars me=me find=find by=by page=max(page, 1) cars=cars(find, by, max(page, 1)) total=total(cars(find))
+       makes=makes(find.apply { make = none }) bodies=bodies(find.apply { body = none }) fuels=fuels(find.apply { fuel = none })
+
+page "/cars/{stock}" "{it.title}" (down: int?, months: int = 60) public require it = car(stock)
+  let down_pay = max(down ?? round(it.price / 10), 0)
+  let percent = rate(it.year, months)
+  -> OneCar me=me it=it kept=(keeps(it.id, me?.id) > 0) down=down_pay months=months rate=percent monthly=monthly(it.price, down_pay, months, percent) alike=alike(it.id, it.body, it.price)
+
+page "/dealers" "Dealers" public -> Dealers me=me dealers=dealers()
+page "/dealers/{id: int}" "{d.name}" public require d = dealer(id) -> OneDealer me=me d=d cars=sold_by(id)

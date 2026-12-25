@@ -1,0 +1,48 @@
+// The front page, and the dealers.
+import "look.page.bs"
+import "cars.model.bs"
+
+view Home(me: Person?, picks: [Card], makes: [Of], bodies: [Of], here: int) {
+  Shell me=me {
+    section class="hero" {
+      img src="/assets/photos/hero.webp" alt="A blue Ford Mustang in an open lot under a clear sky" width=1600 height=700
+      div {
+        h1 { "{here} used cars, and the price is on the windshield" }
+        form action="/cars" class="search" {
+          label { span { "Make" }  select name="make" { option value="" { "Any make" }  each m in makes by m.name { option value=m.name { "{m.name} ({m.cars})" } } } }
+          label { span { "Body" }  select name="body" { option value="" { "Any body" }  each b in bodies by b.name { option value=b.name { "{b.name} ({b.cars})" } } } }
+          label { span { "Up to" }  select name="upto" { option value="" { "Any price" }  each n in [15000, 20000, 25000, 30000, 40000] { option value=n { = dollars(n) } } } }
+          button { "Show cars" }
+        }
+      }
+    }
+    section { h2 { "What the dealers would pick" }  Cards cars=picks }
+    section class="how" {
+      h2 { "How it goes" }
+      dl {
+        div { dt { "Ask" }  dd { "From a car’s page, with no account. The dealer answers on a page of your own." } }
+        div { dt { "Drive" }  dd { "Pick an hour. If nobody else has the car then, it is yours for that hour." } }
+        div { dt { "Offer" }  dd { "Name a price and you have an answer at once, with the reason for it." } }
+      }
+    }
+  }
+}
+
+view Dealers(me: Person?, dealers: [Lot]) {
+  Shell me=me {
+    h1 { "Dealers" }
+    ul class="lots" { each d in dealers by d.id { li {
+      h2 { a href="/dealers/{d.id}" { = d.name } }
+      p { "{d.city} · {fixed(d.rating, 1)} from {d.reviews} reviews · {d.here} cars" }
+      p { = d.about }
+    } } }
+  }
+}
+view OneDealer(me: Person?, d: Lot, cars: [Card]) {
+  Shell me=me {
+    h1 { = d.name }
+    p class="lead" { = d.about }
+    p { "{d.city} · "  a href="tel:{d.phone}" { = d.phone }  " · {fixed(d.rating, 1)} from {d.reviews} reviews" }
+    Cards cars=cars
+  }
+}

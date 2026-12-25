@@ -163,6 +163,60 @@ test('fields and columns are taken from elsewhere, and a query goes on from anot
   }
 });
 
+test('a row is made of all that a record brings, and a type has the columns that tables share', () => {
+  const lines = (made, type = 'type Told { ...Common }') => `columns Common { name: text  price: int  seen: time? }
+table Shop { name: text unique }
+table Car { ...Common  shop: Shop  sold: bool = false  made: time = now() }
+${type}
+change put(car: Told, shop: int) -> int { ${made} }
+`;
+  const blood = (text) => {
+    assert.equal(said('m.model.bs', text), '');
+    return run('blood', 'm.model.bs').stdout;
+  };
+  const whole = blood(lines('add Car { ...$car  shop = $shop }'));
+  assert.match(whole, /pub struct Told \{[^}]*name: str[^}]*price: i64[^}]*seen: Option</);
+  assert.match(whole, /INSERT INTO \\"car\\" \(\\"name\\", \\"price\\", \\"seen\\", \\"shop_id\\"/);
+  // What stands beside it is put in its place.
+  const own = blood(lines('add Car { ...$car  shop = $shop  price = $car.price * 2 }'));
+  assert.equal(own.match(/INSERT INTO \\"car\\"[^)]*/)[0].match(/price/g).length, 1);
+  const change = lines('add Car { ...$car  shop = $shop }').replace(
+    /change.*/,
+    'change set(id: int, car: Told) -> bool { update Car { ...$car } where id == $id }',
+  );
+  assert.match(blood(change), /UPDATE \\"car\\" SET \\"name\\" = [^]*\\"price\\" = [^]*\\"seen\\" = /);
+  for (const [text, says] of [
+    [lines('add Car { ...$cars  shop = $shop }'), /cars/],
+    [lines('add Car { ...$shop  shop = $shop }'), /./],
+    [lines('add Car { ...$car  shop = $shop }', 'type Told { name: text }'), /price/],
+    [lines('add Car { ...$car  shop = $shop }', 'type Told { ...Shop }'), /Shop/],
+  ]) {
+    const wrong = said('m.model.bs', text);
+    assert.match(wrong, says, text);
+    if (process.env.SAY) console.log(wrong);
+  }
+});
+
+test('a query that goes on from another asks whatever that asks, also when only if it is given', () => {
+  const text = `type Find { make: text?  most: int? }
+table Car { make: text  price: int }
+type Card { id: int  make: text }
+query found(f: Find) -> [Card] {
+  from Car
+  where make == $f.make if $f.make
+  where price <= $f.most if $f.most
+}
+query ranked(f: Find, by: "new" | "old") -> [Card] { from found($f)  sort when $by { "new" -> -id  "old" -> id } }
+query count_of(f: Find) -> int { from found($f)  count() }
+`;
+  assert.equal(said('n.model.bs', text), '');
+  const { stdout } = run('blood', 'n.model.bs');
+  for (const name of ['found', 'ranked', 'count_of']) {
+    const one = stdout.slice(stdout.indexOf(`pub fn ${name}(`), stdout.indexOf('\n}\n', stdout.indexOf(`pub fn ${name}(`)));
+    assert.match(one, /make[^]*price/, name);
+  }
+});
+
 test('a flow that takes something is a step of others, and starts nowhere', () => {
   for (const [text, says] of [
     [`${FLOW}flow paid from topic "paid" as id: int -> do tell(id, "Paid.")\n`, /^$/],

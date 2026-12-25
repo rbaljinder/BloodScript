@@ -1,0 +1,29 @@
+// What happens by itself, after somebody has done something or by the clock.
+import "cars.model.bs"
+import "asks.model.bs"
+import "outside.resource.bs"
+import "forecourt.config.bs"
+
+flow asked from queue "asked" as id: int retry 5 after 1m
+  -> require it = lead(id)
+  -> require car = by_id(it.car.id)
+  -> do write_to(id, "We have your question about the {it.car.title}. {car.dealer.name} will answer you here:")
+  -> do mail(car.dealer.email, "{it.name} asks about {it.car.stock}", "{first(it.said)?.says ?? ""}\n\n{it.name}, {it.email}")
+  catch why -> to files "not-sent" with "{id}: {why}"
+
+flow answered from queue "answered" as id: int retry 5 after 1m -> require it = lead(id) -> do write_to(id, "{it.owner?.name ?? "The desk"} has answered you:")
+
+// Whoever keeps a car hears when it gets cheaper.
+flow cheaper from topic "cheaper" as id: int
+  -> require it = by_id(id)
+  -> each s in savers(id) { do mail(s.who.email, "{it.title} is {dollars(it.price)} now", "It was {dollars(it.was ?? it.price)}. {config.site}/cars/{it.stock}") }
+
+flow tomorrow every day at 7:30
+  -> each it in drives(today() + 1d) { do write_to(it.id, "See you tomorrow at {format(it.drive ?? now(), "HH:mm")}. Bring your license.") }
+
+flow left_waiting every 1h -> each it in waiting(now() - 25h, now() - 24h) { do say(it.id, "note", "Forecourt", "Nobody has answered this for a day.") }
+
+flow report every month at 6:00 -> to files "months" with sold_by_month(add_months(month_start(today()), -1))
+
+// A step of the ones above.
+flow write_to(id: int, say: text) -> require it = lead(id) -> do mail(it.email, "The {it.car.title}", "{say} {config.site}/asks/{it.code}")

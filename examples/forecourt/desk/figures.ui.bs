@@ -1,0 +1,20 @@
+// How it goes: what was sold, what people ask about, who sells.
+import "api.ui.bs"
+
+load figures = numbers()
+
+view HowItGoes {
+  loaded figures {
+    row align=start gap=lg {
+      card "Sold" said="The last six months" { bar_chart "Sold a month" each m in figures.sold at format(m.month, "MMM") height=240 format=usd { series "Sales" = m.sales } }
+      card "What they ask about" width=380 { donut_chart "By topic" value="{sum(figures.topics.asks)}" label="asked" { each t in figures.topics { item t.topic = t.asks } } }
+    }
+    table "At the desk" each h in figures.hands by h.name {
+      column "Who" = h.name sortable { person h.name sm }
+      column "Open" = h.open sortable
+      column "Sold" = h.won sortable
+      column "Lost" = h.lost sortable
+      column "Of those closed" = (h.won + h.lost == 0 ? "none yet" : "{round(h.won * 100 / (h.won + h.lost))}%")
+    } else { empty_state "Nobody has taken one yet" icon=users }
+  }
+}

@@ -1,0 +1,15 @@
+// Everybody signs in from here: those who buy, and those at the desk.
+table Person { email: text unique  name: text  role: "buyer" | "desk" | "owner" = "buyer"  secret: secret }
+
+type Colleague { id: int  name: text  email: text }
+
+query by_email(email: text) -> Person? { from Person  where email == $email }
+query person(id: int) -> Person? { from Person  where id == $id }
+query how_many() -> int { from Person  count() }
+query team() -> [Colleague] { from Person  where role != "buyer"  sort name }
+
+change join(email: text, name: text, secret: secret) -> int {
+  let first = how_many() == 0                          // whoever joins first owns the place
+  add Person { email  name  secret  role = $first ? "owner" : "buyer" }
+}
+change hire(email: text, role: Person.role) -> bool { update Person { role } where email == $email }

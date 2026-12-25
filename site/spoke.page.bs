@@ -32,6 +32,15 @@ view SpokePage(parts: [Part], lines: text) {
         if p.id == "bench" { img class="shot after" src="spoke-bike.png" width=2688 height=1792 loading="lazy" alt="A bike that was pressed on the board, in a drawer: whose it is, when it is due, the parts it had, and a form to add one more and call it ready" }
       }
     }
+    section id="forecourt" class="sheet inside" {
+      div class="lead" {
+        h2 { "And one with more in it" }
+        p { "Forecourt sells used cars: sixty of them from six dealers. A buyer searches, works out a loan, books a drive, or names a price and has an answer at once, with the reason. It is in " code { "examples/forecourt" } "." }
+      }
+      img class="shot" src="forecourt.webp" width=2560 height=1500 loading="lazy" alt="The page of one car: its photograph, the price as it is painted on a windshield, and buttons to ask about it, to drive it and to make an offer"
+      p { "The desk works beside it: the board of what was asked, and one of them opened, with what it is worth to answer it first." }
+      img class="shot after" src="forecourt-desk.webp" width=3046 height=1926 loading="lazy" alt="The desk: a board from new to won and lost, and in a drawer what somebody asked, what they offer, and what was said so far"
+    }
   }
   Foot { "This page is " code { "spoke.page.bs" } ", and what is on it is read from " code { "examples/spoke" } " when it is built." }
 }

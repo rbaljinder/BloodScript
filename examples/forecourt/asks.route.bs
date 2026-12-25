@@ -1,0 +1,34 @@
+// What was asked, and what the desk does about it.
+import "who.route.bs"
+import "asks.model.bs"
+import "desk.rules.bs"
+import "after.flow.bs"
+
+type Figures { sold: [Month]  topics: [Sum]  hands: [Hand] }
+
+api "" extends ours allow desk || owner {
+  get "/asks" (stage: Stage?) -> leads(stage)
+  get "/drives" (on: date?) -> drives(on ?? today())
+  get "/figures" -> Figures { sold = sold_by_month(add_months(month_start(today()), -5))  topics = by_topic()  hands = hands() }
+
+  api "/asks/{id: int}" require it = lead(id) {
+    get  "" -> it
+    get  "/heat" -> why(heat(it.topic, it.stage, it.car.price, it.offer, hours(it.made, now())))
+    post "/answer" (says: text) {
+      check says: len(trim(says)) > 0 else "Say something first."
+      do answer(id, me.id, me.name, says)
+      to queue "answered" with id
+    }
+    post "/note" (says: text) -> do say(id, "note", me.name, says)
+    post "/drive" (at: time) {
+      check at: may_drive(at, now(), taken(it.car.id, at))
+      check at: do book(id, me.name, at) else "It is closed, or somebody else drives it then."
+      to queue "answered" with id
+    }
+    post "/move" (stage: Stage) {
+      check stage: stage != "lost" else "Say why, with `lost`."
+      check stage: (stage == "won" ? do win(id, me.name) : do move(id, me.name, stage)) else "It is closed, or {stage} already, or the car is sold."
+    }
+    post "/lost" (reason: Reason) { check reason: do lose(id, me.name, reason) else "It is closed already." }
+  }
+}

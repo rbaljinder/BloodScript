@@ -258,7 +258,7 @@ priv fn together(queue: str, which: str, held: sql.Val) needs { sql.Db, std.sys.
     }
 }
 
-pub fn why(e: sql.Error) -> Failed { Failed { say: "the database said ${std.text.show(e)}" } }
+pub fn why(e: sql.Error) -> Failed { Failed { say: "the database said ${std.text.show(e)}${if e is .NotFound { ": is every model's `prepare()` called in `main.blood`?" } else { "" }}" } }
 
 // ── Sources and places of this machine ──────────────────────────────────────
 

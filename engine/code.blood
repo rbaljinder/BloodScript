@@ -627,6 +627,8 @@ pub fn Code.begin(lang: bs.Language, tree: bs.Tree, from: Vec<Brought>, kept: Ve
             if p.word(f) == "..." {
                 let .Name(s) = p.slot(f, 0) else { continue }
                 let other = p.tree.text(s).clone()
+                // What the language itself has under that name is its own to write out.
+                if p.records.all({ x => x.name != other }) && p.tree.top.any({ n => p.word(n) != "type" && p.slot(n, 0) is .Name(x) && p.tree.text(x) == other }) { continue }
                 let .Some(k) = p.records.find_index({ x => x.name == other }) else { fail wrong(s.a, "`...` is followed by a type that has fields, and there is no `$other`${bs.near(other, [x.name.clone() for x in p.records])}") }
                 // What is said here of a field stands before what is had with the rest.
                 for x in p.records[k].fields.clone() {

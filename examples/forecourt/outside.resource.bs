@@ -1,0 +1,10 @@
+// What others do for us: whoever sends the letters, and whoever knows what cars go for.
+import "forecourt.config.bs"
+
+source sender at config.mail_url key config.mail_key
+source guide at config.guide_url
+
+type Worth { low: int  high: int }
+
+resource letters { do mail(to: text, title: text, say: text) from sender.post "/letters" }
+resource prices  { read worth(make: text, model: text, year: int, miles: int) -> Worth? from guide.get "/worth" cache 1d }

@@ -10,11 +10,12 @@ const HANDS: str = "mut v, s, t_, k_"
 const APP_TAKES: [str; 5] = ["width f64", "height f64", "user str", "user_line str", "about str"]
 
 fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
+    // What the Blood of a screen calls its own. A `fn` may take something of that name, which then has another there.
+    for x in ["s", "v", "c", "m", "ui", "rakt"] { u.c.roots.push(x.clone()) }
     u.c.functions()?
     u.c.bodies()?
     let state = u.tells()
     u.apis(state)?
-    for x in ["s", "v", "c", "m", "ui", "rakt"] { u.c.roots.push(x.clone()) }
     u.c.pieces = [x.clone() for x in u.c.pieces if x.role == VIEW]
     u.action = u.c.own_type(ACTION)
     u.c.still = "what changes something is done when something is pressed, and not when this is drawn"

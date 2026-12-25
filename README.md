@@ -122,7 +122,10 @@ else, is an error at your line. A function that reaches a database or a file, an
 [`examples/spoke`](examples/spoke) is a bike workshop, small enough to read in one go: what it keeps, its prices with their reasons, pages, an API, flows, the letters of somebody else, a
 language of its own in twelve lines, and a window for the bench. `test/spoke.test.mjs` takes a bike through all of it, from booked to collected.
 
-### A large one
+### Two larger ones
+
+[`examples/forecourt`](examples/forecourt) sells used cars: pages with a search, a loan worked out and an answer to an offer at once, a hold on a car, letters when one gets cheaper,
+and a desk with a board, the lot and the figures. `node fill.mjs` puts sixty cars on it, and `test/dealership.test.mjs` sells one of them.
 
 [`examples/conduit`](examples/conduit) is Conduit, the app that [RealWorld](https://github.com/realworld-apps/realworld) has people build to compare frameworks: articles, tags,
 comments, likes and people to follow. Its API passes the tests RealWorld publishes, 157 requests in 13 files, as they are, on SQLite and on Postgres. It goes on from there: drafts and
@@ -348,11 +351,13 @@ why(discount(…))` they use `off.answer` and `off.because`.
 - **What a `let` worked out** goes by its name in a `where` or a `sort` after it: `let sold = sum(lines.cost)  where sold > 100  sort sold desc`.
 - **What goes by the same name** is said once: `add Person { email  name  lead = true }` is `email = $email` and `name = $name`. It is so in an
   `update`, and in what is made of a `type`, `Charge { order = id  cents }`, where there is no row and so no `$`.
+  **All of a record** goes in at once with `...`: `add Car { ...$car  dealer = $dealer }` has a value for each column that `car` has a field for, and what stands
+  beside it wins.
 - **What a `where` asks for is there** for the lines after it: past `where paid`, `paid` is a `date` and no longer a `date?`, in what is answered too.
   A column with nothing in it is neither less nor more than anything, adds nothing to a `sum`, and as a `bool?` does not hold.
 - **A code that nobody else has**, for a link in a letter, is `uuid()`: `code: text = uuid() unique`, or in a change or a route.
 - `page: int = 1` is what one is when it is not given, in a `query`, a `change`, a `fn`, a `view` and what a route asks.
-- **What several have in common is written once.** Columns that tables share are `columns`, fields that types share are taken from another type, and a query may
+- **What several have in common is written once.** Columns that tables share are `columns`, fields that types share are taken from another type or from the same `columns`, and a query may
   go on `from` another, with all it asks for:
 
   ```

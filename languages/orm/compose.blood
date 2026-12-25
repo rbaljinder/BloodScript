@@ -1,4 +1,5 @@
-/// What a model says once and uses in several places: `...Stamps` in a table is the columns said as `columns Stamps { … }`, and
+/// What a model says once and uses in several places: `...Stamps` in a table is the columns said as `columns Stamps { … }`, in a
+/// type their names and types, and
 /// `from published()` in a query is the rows another query has, asked for more. Each is written out where it is used, before
 /// anything is typed, so what reads a model knows of neither. What is in a file of models that this one imports may be used too.
 namespace bs.orm
@@ -13,7 +14,7 @@ fn composed(p: bs.code.Code) -> std.Result<Option<bs.Written>, bs.Problem> {
     try {
         let t = p.tree
         let any = false
-        for n in 0..t.nodes.len() { if spreads(p, t, n) || p.word(n) == "from" && called(t, n).is_some() { any = true } }
+        for n in 0..t.nodes.len() { if spreads(p, t, n) || typed(p, t, n).is_some() || p.word(n) == "from" && called(t, n).is_some() { any = true } }
         if !any { return .Ok(Option<bs.Written>.None) }
         let w = bs.Written { kind: "", text: "", from: [] }
         for i in 0..t.top.len() {
@@ -31,6 +32,17 @@ fn composed(p: bs.code.Code) -> std.Result<Option<bs.Written>, bs.Problem> {
                         pos = t.nodes[c].end
                     } }
                 }
+                "type" => if t.slots[t.nodes[n].first + 2] is .Nodes { first, count } { for k in 0..count {
+                    let c = t.ids[first + k]
+                    let .Some(name) = typed(p, t, c) else { continue }
+                    let at = t.nodes[c].word.a
+                    // Written here or in a file that has them, they are no type: a table is one, and so is what a table's rows are asked as.
+                    if told_as(p, "table", name).is_some() { fail bs.code.wrong(at, "a type has no table's rows in it: say which columns, or have the table and the type both take them from one `columns ${name}Said { … }`") }
+                    if told_as(p, "columns", name).is_none() { continue }
+                    w.keep(t, pos, at)
+                    columns_of(p, t, c, at, 0, mut w, true)?
+                    pos = t.nodes[c].end
+                } }
                 "query" => pos = query(p, n, pos, mut w)?,
                 _ => {}
             }
@@ -42,6 +54,26 @@ fn composed(p: bs.code.Code) -> std.Result<Option<bs.Written>, bs.Problem> {
 }
 
 fn spreads(p: bs.code.Code, t: bs.Tree, n: u64) -> bool { p.lang.rules[t.nodes[n].rule].word == "..." && p.lang.rules[t.nodes[n].rule].group == "column" }
+
+/// What `...Told` in a type names, where that is no type.
+fn typed(p: bs.code.Code, t: bs.Tree, n: u64) -> Option<str> {
+    let rule = p.lang.rules[t.nodes[n].rule]
+    if rule.word != "..." || rule.group != "field" { return .None }
+    let .Name(s) = t.slots[t.nodes[n].first] else { return .None }
+    if p.records.any({ x => x.name == t.text(s) }) { .None } else { .Some(t.text(s).clone()) }
+}
+
+/// A column as a field: its name and its type, without what only a table has.
+fn field_of(said: str) -> str {
+    let quoted = false
+    for i in 0..said.len() {
+        if said.byte(i) == '"' { quoted = !quoted }
+        if quoted || said.byte(i) != ' ' && said.byte(i) != '\n' { continue }
+        let rest = said[i..said.len()].trim()
+        if rest.starts_with("= ") || ["unique", "indexed", "was", "from", "cascade"].any({ x => rest == x || rest.starts_with("$x ") }) { return said[0..i].clone() }
+    }
+    said.clone()
+}
 
 /// The call that a `from` asks, when it is no table.
 fn called(t: bs.Tree, n: u64) -> Option<u64> { if t.slots[t.nodes[n].first] is .Exp(e) && t.exps[e].ex is .Call { .. } { .Some(e) } else { .None } }
@@ -65,7 +97,7 @@ fn known(p: bs.code.Code, word: str) -> Vec<str> {
 }
 
 /// Writes what `...$name` stands for. What is of this file is told of where it was written, and the rest at `at`.
-fn columns_of(p: bs.code.Code, t: bs.Tree, c: u64, at: u64, deep: u64, mut w: bs.Written) fails { bs.Problem } {
+fn columns_of(p: bs.code.Code, t: bs.Tree, c: u64, at: u64, deep: u64, mut w: bs.Written, as_type: bool = false) fails { bs.Problem } {
     let .Name(s) = t.slots[t.nodes[c].first] else { return }
     let name = t.text(s).clone()
     let .Some(hit) = told_as(p, "columns", name) else { fail bs.code.wrong(at, "there are no `columns $name`${bs.near(name, known(p, "columns"))}: `columns $name { made: time = now() }` says them once, for any table that has `...$name`") }
@@ -76,7 +108,9 @@ fn columns_of(p: bs.code.Code, t: bs.Tree, c: u64, at: u64, deep: u64, mut w: bs
     for k in 0..count {
         let x = from.ids[first + k]
         if spreads(p, from, x) {
-            columns_of(p, from, x, at, deep + 1, mut w)?
+            columns_of(p, from, x, at, deep + 1, mut w, as_type)?
+        } else if as_type {
+            w.add(field_of(from.src[from.nodes[x].word.a..from.nodes[x].end].trim().clone()), at, 0)
         } else if here {
             w.keep(from, from.nodes[x].word.a, from.nodes[x].end)
         } else { w.add(from.src[from.nodes[x].word.a..from.nodes[x].end].clone(), at, 0) }
@@ -195,7 +229,9 @@ fn steps_of(p: bs.code.Code, t: bs.Tree, by: u64, e: u64, outer: Vec<(str, str)>
             }
             "where" => {
                 let said = if from.slots[node.first + 1] is .Exp(g) { from.text(from.exps[g].at)[1..from.text(from.exps[g].at).len()].clone() } else { "" }
-                if said.is_empty() || kept.contains(said) { out.all.push(text) } else if all.find({ y => y.0 == said }) is .Some(y) && y.1 != "none" && from.slots[node.first] is .Exp(asks) {
+                // `if $$f.make` asks a field of what is passed in, which goes by its new name and is asked as it was.
+                let of_one = all.any({ y => y.1.starts_with("$") && said.starts_with("${y.0}.") })
+                if said.is_empty() || kept.contains(said) || of_one { out.all.push(text) } else if all.find({ y => y.0 == said }) is .Some(y) && y.1 != "none" && from.slots[node.first] is .Exp(asks) {
                     out.all.push("where ${placed(bs.shown(from, asks), all)}")
                 }
             }
@@ -260,14 +296,14 @@ fn lettered(c: u8) -> bool { c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >
 
 fn says(text: str, name: str) -> bool { !worded(text, name).is_empty() }
 
-/// Where a name stands in it, as a word of its own.
+/// Where a name stands in it, as a word of its own: not the field of something, and after the dots of `...$car` it is one.
 fn worded(text: str, name: str) -> Vec<u64> {
     let out: Vec<u64> = []
     let at: u64 = 0
     while at < text.len() {
         let i = text.find_from(name, at) ?? return out
         let end = i + name.len()
-        if (i == 0 || !lettered(text.byte(i - 1)) && text.byte(i - 1) != '$' && text.byte(i - 1) != '.') && (end == text.len() || !lettered(text.byte(end))) { out.push(i) }
+        if (i == 0 || !lettered(text.byte(i - 1)) && text.byte(i - 1) != '$' && (text.byte(i - 1) != '.' || i > 2 && text[i - 3..i] == "...")) && (end == text.len() || !lettered(text.byte(end))) { out.push(i) }
         at = end
     }
     out

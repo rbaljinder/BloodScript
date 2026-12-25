@@ -1,0 +1,14 @@
+/// What a loan costs a month. Ordinary Blood, which every `.bs` file here can use.
+namespace finance
+
+/// `price` less what is put down, over so many `months`, at `rate` percent a year. Whole dollars.
+pub fn monthly(price: i64, down: i64, months: i64, rate: f64) -> i64 {
+    let owed = (price - down).to_f64()
+    if owed <= 0.0 || months < 1 { return 0 }
+    let each = rate / 1200.0
+    if each == 0.0 { return (owed / months.to_f64() + 0.5).to_i64() }
+    // (1 + each) to the power of `months`.
+    let grown = 1.0
+    for _ in 0..months { grown *= 1.0 + each }
+    (owed * each * grown / (grown - 1.0) + 0.5).to_i64()
+}

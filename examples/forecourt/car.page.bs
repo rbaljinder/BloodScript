@@ -1,0 +1,53 @@
+// One car: its photograph, what it costs, what it has, and the three ways to go on.
+import "look.page.bs"
+import "cars.model.bs"
+import "money.rules.bs"
+
+view OneCar(me: Person?, it: Full, kept: bool, down: int, months: int, rate: number, monthly: int, alike: [Card]) {
+  Shell me=me {
+    article class="one" {
+      img src="/assets/photos/{it.photo}.webp" alt="{it.color} {it.make} {it.model}" width=1120 height=746
+      aside {
+        h1 { = it.title }
+        p class="price big" { Money n=it.price  if it.was { " " s { = dollars(it.was) } } }
+        when it.state {
+          "listed" -> nav class="ways" { a href="/cars/{it.stock}/ask" { "Ask about it" }  a href="/cars/{it.stock}/drive" { "Book a test drive" }  a href="/cars/{it.stock}/offer" { "Make an offer" } }
+          "reserved" -> p class="lead" { "On hold for somebody. "  a href="/cars/{it.stock}/ask" { "Ask to be next" } }
+          "sold" -> p class="lead" { "Sold" if it.left { " on {format(it.left, "D MMMM")}" } "." }
+        }
+        if me { form method="post" action="/cars/{it.stock}/keep" { button class="quiet" { = kept ? "Kept. Let it go" : "Keep it, and hear when it gets cheaper" } } }
+        else { p { a href="/sign-in" { "Sign in" }  " to keep it, and hear when it gets cheaper." } }
+        p class="where" { a href="/dealers/{it.dealer.id}" { = it.dealer.name }  ", {it.dealer.city}. "  a href="tel:{it.dealer.phone}" { = it.dealer.phone } }
+      }
+    }
+    section class="facts" {
+      p class="lead" { = it.about }
+      dl {
+        Fact name="Year" value="{it.year}"
+        Fact name="Miles" value=group(it.miles)
+        Fact name="Engine" value="{it.engine}, {it.power} hp"
+        Fact name="Fuel" value=it.fuel
+        if it.city && it.highway { Fact name="Miles a gallon" value="{it.city} in town, {it.highway} on the highway" }
+        if it.range { Fact name="Range" value="{it.range} miles" }
+        if it.battery { Fact name="Battery" value="{it.battery}% of new" }
+        Fact name="Drive" value="{it.drive}, {lower(it.gears)}"
+        Fact name="Inside" value="{it.interior}, {it.seats} seats, {it.doors} doors"
+        Fact name="Owners" value="{it.owners}"
+        Fact name="Stock number" value=it.stock
+      }
+      h2 { "It has" }
+      ul class="has" { each e in it.extras by e.name { li { = e.name } } }
+    }
+    section class="loan" id="loan" {
+      h2 { "What it costs a month" }
+      form action="/cars/{it.stock}#loan" {
+        label { span { "Down" }  input type="number" name="down" min=0 step=500 value=down }
+        label { span { "Months" }  select name="months" { each m in [24, 36, 48, 60, 72] { option value=m selected=(m == months) { = m } } } }
+        button { "Work it out" }
+      }
+      p class="lead" { strong { "{dollars(monthly)} a month" }  " at {fixed(rate, 1)}%, before tax and registration." }
+    }
+    if count(alike) > 0 { section { h2 { "Others like it" }  Cards cars=alike } }
+  }
+}
+view Fact(name: text, value: text) { div { dt { = name }  dd { = value } } }

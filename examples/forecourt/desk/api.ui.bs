@@ -1,0 +1,31 @@
+// What the desk asks of the server, and what several screens share.
+import "desk.config.bs"
+
+source forecourt at config.api_url of "../site.route.bs" key config.api_key {
+  read all_asks   from get "/asks"
+  read one_ask    from get "/asks/{id}"
+  read how_hot    from get "/asks/{id}/heat"
+  read drives_on  from get "/drives"
+  read numbers    from get "/figures"
+  read all_cars   from get "/lot"
+  read one_car    from get "/lot/{id}"
+  read goes_for   from get "/lot/{id}/worth"
+  do   answer     from post "/asks/{id}/answer"
+  do   note       from post "/asks/{id}/note"
+  do   book_drive from post "/asks/{id}/drive"
+  do   move       from post "/asks/{id}/move"
+  do   lose       from post "/asks/{id}/lost"
+  do   reprice    from post "/lot/{id}/price"
+  do   mark       from post "/lot/{id}/state"
+}
+
+state { asked: int?  shown: int?  night: bool = false }
+
+load asks = all_asks(none)
+load cars = all_cars()
+
+type Tone = "neutral" | "info" | "good" | "warning" | "critical"
+fn stage_tone(s: Stage) -> Tone = when s { "new" -> "warning"  "won" -> "good"  "lost" -> "neutral"  else -> "info" }
+fn state_tone(s: State) -> Tone = when s { "listed" -> "good"  "reserved" -> "warning"  "sold" -> "neutral" }
+fn usd(n: number) -> text = "${group(round(n))}"
+fn mi(n: number) -> text = group(round(n))

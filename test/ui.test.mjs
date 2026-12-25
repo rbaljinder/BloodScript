@@ -117,6 +117,14 @@ app "A" {
   assert.match(app('if !name { code = "?" }'), /x\.ui\.bs:4:17: a text holds a text or a number, and this is text\?/);
 });
 
+test('what a function takes may go by any name, also one that the Blood of a screen has', () => {
+  const at = join(work('ui'), 'named.ui.bs');
+  writeFileSync(at, 'fn tone(s: text, c: int) -> text = c > 0 ? s : "none"\napp "A" { text tone("x", 1) }\n');
+  const { stdout, stderr } = spawnSync(bs, ['blood', at], { encoding: 'utf8' });
+  assert.equal(stderr, '');
+  assert.match(stdout, /fn tone\(s_v_: str, c_v_: i64\) -> str \{[^}]*c_v_ > 0[^]*?s_v_/);
+});
+
 test('a mistake in a query is said once, and not of the screen that asks for what it answers as well', () => {
   const at = work('ui-once');
   const put = (name, text) => writeFileSync(join(at, name), text);

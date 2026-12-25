@@ -129,7 +129,9 @@ pub const MODEL: str = """
 
     // What a column becomes, `by = $$who`: what stands around or is passed in has its `$$` in an `add` as it has in an `update`. A name
     // with no `=` is what goes by that name here: `add Person { name  email }`.
+    // All that something passed in has under the names of the columns, `add Car { ...$$car  dealer = $$who }`: what is said beside it is as it says.
     set _ = ["=" value:expr]
+    set "..." = of:expr
 
     // What is written here for words that other ways to ask a database have.
     instead down, descending: "`sort title desc` puts the greatest first"
@@ -1635,10 +1637,33 @@ fn Model.where_sql(p: Model, mut q: Sql, tests: Vec<u64>) -> str fails { bs.Prob
 fn Model.sets(mut p: Model, t: u64, n: u64, slot: u64, row: Row) -> Vec<(u64, u64)> fails { bs.Problem } {
     let .Nodes { first, count } = p.c.slot(n, slot) else { return [] }
     let out: Vec<(u64, u64)> = []
+    let beside: Vec<str> = [p.c.tree.text(p.c.tree.nodes[p.c.tree.ids[first + i]].word).clone() for i in 0..count]
     for i in 0..count {
         let s = p.c.tree.ids[first + i]
         let at = p.c.tree.nodes[s].word.a
         let name = p.c.tree.text(p.c.tree.nodes[s].word)
+        if p.c.word(s) == "..." {
+            let e = p.c.exp_slot(s, 0)
+            p.clear(e, row)?
+            p.c.check(e, row.scope)?
+            let place = p.c.place[e].clone()
+            let .Record(r) = p.c.tys[p.c.ty[e]] else { fail bs.code.wrong(at, "`...` is of something with fields that is passed in: `add Car { ...$$car }`") }
+            if place.is_empty() || place.starts_with("#") { fail bs.code.wrong(at, "`...` is of something with fields that is passed in, by its name: `add Car { ...$$car }`") }
+            let any = false
+            for f in p.c.records[r].fields.clone() {
+                if beside.contains(f.name) { continue }
+                let .Some(c) = p.tables[t].cols.find_index({ c => c.name == f.name }) else { continue }
+                let one = p.c.made(.Name, p.c.tree.exps[e].at)
+                p.c.meant.push((one, bs.code.Local { name: f.name.clone(), ty: f.ty, place: "$place.${bs.code.blood_name(f.name)}" }))
+                p.c.check(one, row.scope)?
+                p.c.fits(one, p.tables[t].cols[c].ty)?
+                if out.any({ x => x.0 == c }) { fail bs.code.wrong(at, "`${f.name}` is given twice") }
+                out.push((c, one))
+                any = true
+            }
+            if !any { fail bs.code.wrong(at, "nothing in this goes by the name of a column of ${p.tables[t].name}") }
+            continue
+        }
         let found = p.tables[t].cols.find_index({ c => c.name == name || c.sql == name })
         let .Some(c) = found else {
             fail bs.code.wrong(at, "${p.tables[t].name} has no column `$name`${bs.near(name, [x.name.clone() for x in p.tables[t].cols])}")

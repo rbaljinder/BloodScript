@@ -1,0 +1,112 @@
+// The cars, who sells them, and what a search finds.
+import "people.model.bs"
+
+type Body  = "Hatchback" | "Sedan" | "Wagon" | "SUV" | "Coupe" | "Pickup" | "Van"
+type Fuel  = "Gas" | "Diesel" | "Hybrid" | "Electric"
+type State = "listed" | "reserved" | "sold"
+type Order = "newest" | "lowest" | "highest" | "miles" | "year"
+
+table Dealer { name: text unique  city: text  phone: text  email: text  about: text  rating: number  reviews: int  cars: [Car] }
+// All that is said of a car by whoever puts it on the lot.
+columns Told {
+  stock: text unique  make: text indexed  model: text  trim: text  engine: text  year: int  price: int  miles: int
+  body: Body  fuel: Fuel  gears: "Manual" | "Automatic"  drive: "FWD" | "RWD" | "AWD"  color: text  interior: text
+  doors: int  seats: int  owners: int  power: int  city: int?  highway: int?  range: int?  battery: int?
+  about: text  photo: text  featured: bool = false
+}
+table Car {
+  ...Told
+  dealer: Dealer  was: int?  state: State = "listed" indexed  listed: date = today()  left: date?
+  extras: [Extra]  prices: [Price]  saved: [Saved]
+}
+table Extra { car: Car cascade  name: text  unique car, name }
+table Price { car: Car cascade  price: int  on: date = today() }
+table Saved { car: Car cascade  who: Person cascade  at: time = now()  unique car, who }
+
+type Seller { id: int  name: text  city: text }
+type Card {
+  id: int  stock: text  title: text  make: text  year: int  price: int  was: int?  miles: int
+  body: Body  fuel: Fuel  gears: text  photo: text  state: State  listed: date  dealer: Seller
+}
+type Full {
+  ...Card  model: text  trim: text  engine: text  drive: text  color: text  interior: text  doors: int  seats: int  owners: int
+  power: int  city: int?  highway: int?  range: int?  battery: int?  about: text  left: date?
+  dealer: Trader  extras: [Named]  prices: [Asked]
+}
+type Trader { ...Seller  phone: text  email: text  rating: number  reviews: int }
+type Named { name: text }
+type Asked { price: int  on: date }
+
+type Arrival { ...Told }
+
+fn dollars(n: int) -> text = "${group(n)}"
+
+// What somebody looks for, as the address of the page says it.
+type Find { like: text?  make: text?  body: Body?  fuel: Fuel?  upto: int?  miles: int? }
+
+query all() -> [Card] { from Car  let title = "{year} {make} {model} {trim}" }
+query found(f: Find) -> [Card] {
+  from all()
+  where state != "sold"
+  where contains(lower("{year} {make} {model} {trim} {color} {stock}"), lower($f.like)) if $f.like
+  where make == $f.make if $f.make
+  where body == $f.body if $f.body
+  where fuel == $f.fuel if $f.fuel
+  where price <= $f.upto if $f.upto
+  where miles <= $f.miles if $f.miles
+}
+query cars(f: Find, by: Order = "newest", page: int = 1) -> [Card] {
+  from found($f)
+  sort when $by { "lowest" -> price  "highest" -> -price  "miles" -> miles  "year" -> -year  "newest" -> 0 }
+  sort listed desc
+  sort id
+  skip ($page - 1) * 12
+  limit 12
+}
+query lot() -> [Card] { from all()  sort listed desc }
+
+// How many there are of each, beside a filter.
+type Of { name: text  cars: int }
+query makes(f: Find) -> [Of]  { from found($f)  group name = make  let cars = count()  sort name }
+query bodies(f: Find) -> [Of] { from found($f)  group name = body  let cars = count()  sort count() desc }
+query fuels(f: Find) -> [Of]  { from found($f)  group name = fuel  let cars = count()  sort count() desc }
+
+query picks() -> [Card] { from all()  where featured && state == "listed"  sort listed desc  limit 6 }
+query alike(id: int, body: Body, price: int) -> [Card] {
+  from all()
+  where id != $id && body == $body && state != "sold" && price in $price * 3 / 4..=$price * 5 / 4
+  sort max(price - $price, $price - price)
+  limit 4
+}
+query car(stock: text) -> Full? { from Car  where stock == $stock  let title = "{year} {make} {model} {trim}" }
+query by_id(id: int) -> Full?   { from Car  where id == $id        let title = "{year} {make} {model} {trim}" }
+
+type Lot { id: int  name: text  city: text  phone: text  about: text  rating: number  reviews: int  here: int }
+query dealers() -> [Lot] { from Dealer  let here = count(cars where state != "sold")  sort name }
+query dealer(id: int) -> Lot? { from dealers()  where id == $id }
+query sold_by(dealer: int) -> [Card] { from all()  where dealer.id == $dealer && state != "sold"  sort listed desc }
+
+query saved(who: int) -> [Card] { from all()  where count(saved where who.id == $who) > 0  sort price }
+query keeps(car: int, who: int?) -> int { from Saved  where car.id == $car && who.id == $who  count() }
+query savers(car: int) -> [Saver] { from Saved  where car.id == $car }
+type Saver { who: Colleague }
+
+change open(name: text, city: text, phone: text, email: text, about: text, rating: number, reviews: int) -> int? {
+  add Dealer { name  city  phone  email  about  rating  reviews } else stop
+}
+change put_on(car: Arrival, dealer: int, was: int?, listed: date, extras: [text]) -> int? {
+  add Car as it { ...$car  dealer = $dealer  was  listed } else stop
+  each name in extras { add Extra { car = $it  name = $name } }
+  add Price { car = $it  price = $car.price  on = $listed }
+  reply it
+}
+// Whether it is cheaper now than it was.
+change reprice(id: int, price: int) -> bool {
+  update Car { was = price > $price ? price : none  price = $price } where id == $id && price != $price && state != "sold" else stop
+  add Price { car = $id  price }
+}
+change mark(id: int, state: State, on: date) -> bool {
+  update Car { state  left = $state == "sold" ? $on : none } where id == $id && state != $state
+}
+change keep(car: int, who: int) -> bool { add Saved { car  who } else stop }
+change let_go(car: int, who: int) -> bool { delete Saved where car.id == $car && who.id == $who }
