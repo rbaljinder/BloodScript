@@ -311,7 +311,7 @@ why(discount(…))` they use `off.answer` and `off.because`.
 - In a query, and in what a change does to a row, **a name is a column, and `$name` is what was passed in**: `where state == $state if $state`,
   `{ left = left - $by }`, `add Line { order = $id }`. It is so always, so nobody has to know what columns there are, and what is passed in and never asked for is a mistake. Of a list
   that is here already, on a page, in a rule or in a flow, each is **`it`**, as in Kotlin, and every other name is what stands around: `count(orders where it.state == state)`.
-  Those of a list for which something holds are a list again, `let late = loans where it.due < today()`, and `each l in loans where it.late { … }` may call each `it` too.
+  Those of a list for which something holds are a list again, `let late = loans where it.due < today()`, and in an `each` one goes by the name it has there: `each l in loans where l.late { … }`.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
   then has nothing in any column: `where pen.id == $which` leaves it out.
@@ -321,7 +321,7 @@ why(discount(…))` they use `off.answer` and `off.because`.
   `query worn() -> [Worn] { from Part  let sold = sum(lines.cost)  sort sum(lines.cost) desc }`. A query that answers with `Part?` gives the
   first there is. They may be some of the rows, and go through a list to its lists: `sum(orders.total where sent && total > 100)`,
   `count(orders where !sent)`, `sum(orders.lines.count)`. `max(lines.cost)` and `min(lines.cost)` go the same way, and may be missing. In a `where` a bare name is the row's own. The rows themselves, but only some:
-  `let open = (tasks where !done)`.
+  `let open = tasks where !done`, on the line of that `let`; a `where` on a line of its own, or after anything else, is of the query's own rows.
 - **Rows in groups** are one row of the answer each, with what is worked out of them all:
 
   ```
@@ -844,7 +844,8 @@ form "/events/{id: int}" "{event.title}" (name: text, many: int) public
 }
 ```
 
-What the address names is there for the page, for what is typed again and for what is wrong with it. [`examples/desk`](examples/desk) has several such forms.
+What the address names is there for the page, for what is typed again and for what is wrong with it. A page with one button and nothing to fill in takes
+`wrong: fields` alone, and draws `wrong.id`. [`examples/desk`](examples/desk) has several such forms.
 
 **Who may use what** is part of the line. Once a file has an `auth`, or imports one, everything in it says who may use it, or it does not
 compile:
@@ -1060,7 +1061,7 @@ board "Jobs by stage" each j in jobs by j.id lane j.stage {
 }
 ```
 
-A table goes through any list that the state or a `load` leads to: `each p in opened.parts where it.left > 0`, or a `let` before it. What is `editable`, and what a step changes in a row, has to be in
+A table goes through any list that the state or a `load` leads to: `each p in opened.parts where p.left > 0`, a `let` before it, or what a view is handed that is drawn in one place. What is `editable`, and what a step changes in a row, has to be in
 the `state` itself, as everything on a board does. Each remembers how it was sorted and what was ticked, so it stands in one place, and in no `each`.
 
 A press on a card opens it where the cards stay in their lanes, as those of a `load` do. Where they are dragged, RaktUI takes every press for a drag that went nowhere, and

@@ -163,7 +163,7 @@ pub fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
         let said = p.listed_out(e, p.base(want))
         return if p.is_maybe(want) { ".Some($said)" } else { said }
     }
-    if p.within(have, want) || p.is_text(have) && p.is_text(want) { return p.value(e, hold) }
+    if p.within(have, want) || p.is_text(have) && p.is_text(want) || p.is_maybe(have) && p.is_maybe(want) && p.is_text(p.base(have)) && p.is_text(p.base(want)) { return p.value(e, hold) }
     if want == NUM { return "(${p.value(e, .Lent)}).to_f64()" }
     if p.shaped(have, want) && p.tys[have] is .Record(h) && p.tys[want] is .Record(w) {
         let fields: Vec<str> = []

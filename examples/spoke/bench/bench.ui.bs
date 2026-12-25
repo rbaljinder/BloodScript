@@ -26,7 +26,7 @@ app "Spoke" about="The bench" width=1200 height=800 {
   page parts "Parts" icon=package {
     input "Search" looking leading=magnifying_glass clearable framed
     loaded stock {
-      table "Parts" each p in stock where contains(lower(it.name), lower(looking)) by p.id {
+      table "Parts" each p in stock where contains(lower(p.name), lower(looking)) by p.id {
         column "Part" = p.name sortable
         column "Left" = p.left sortable badge tone=(p.left > 3 ? good : critical)
       } else { empty_state "No such part" }
@@ -41,7 +41,7 @@ app "Spoke" about="The bench" width=1200 height=800 {
       column "Part" = l.part.name
       column "Count" = l.count
     } else { empty_state "Nothing yet" }
-    field "One more part" { select "Part" part framed { each p in stock where it.left > 0 { item "{p.name} ({p.left} left)" = p.id } } }
+    field "One more part" { select "Part" part framed { each p in stock where p.left > 0 { item "{p.name} ({p.left} left)" = p.id } } }
     field "How many" { number_input "How many" many min=1 max=10 framed }
   } footer {
     button "Ready" primary icon=check disabled=(!part || sending) {

@@ -159,7 +159,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
             // A form that asks for a message is not to have to call it something else.
             if p.f.c.records[x].fields.any({ f => f.name == "message" }) { scope = [] }
             for f in p.f.c.records[x].fields {
-                if bs.code.listed(" typed wrong ", f.name) || p.who is .Some(w) && w.name == f.name { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "`${f.name}` is already something here, so what is asked goes by another name") }
+                if p.who is .Some(w) && w.name == f.name { fail bs.code.wrong(p.f.c.tree.nodes[r.node].word.a, "`${f.name}` is already something here, so what is asked goes by another name") }
                 scope.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: p.f.c.local(f.name) })
             }
             // Whether each was there, `sent.phone`, for what tells that from one that is there and empty.
@@ -799,9 +799,24 @@ fn Routes.shown_again(p: Routes, name: str, at: u64, given: bs.Value, scope: Vec
             }
             continue
         }
-        let first_ = p.f.c.records[r].fields[0].name.clone()
+        // With one button and nothing to fill in, nothing was typed that could be lost.
+        let at_ = if p.f.flows.find({ f => wrongs_type(f.name, said) == p.f.c.records[r].name }) is .Some(f) { f.at.clone() } else { "" }
+        let filled = p.f.c.records[r].fields.find({ f => !at_.contains("{${f.name}}") })
+        if said == "typed" && filled.is_none() { continue }
+        let first_ = if filled is .Some(f) { f.name.clone() } else { p.f.c.records[r].fields[0].name.clone() }
+        if filled.is_none() { fail bs.code.wrong(at, "when something is wrong `$name` is shown again, with what is wrong: have it take `wrong: fields`, and draw `wrong.$first_`") }
         fail bs.code.wrong(at, "when something is wrong `$name` is shown again, with what was typed and what is wrong with it: have it take `typed: fields, wrong: fields`, and draw `typed.${first_}` and `wrong.${first_}`")
     }
+}
+
+/// Leaves out what was typed where the page has no need of it, which `shown_again` has looked at.
+fn Routes.leave_typed(mut p: Routes, n: u64, name: str) {
+    let .Attrs { first, count } = p.f.c.slot(n, 1) else { return }
+    let .Some(i) = p.f.c.piece(ANSWERS, name) else { return }
+    if p.f.c.pieces[i].params.any({ x => x.name == "typed" }) { return }
+    let .Some(k) = [j for j in 0..count].find({ k => p.f.c.tree.text(p.f.c.tree.attrs[first + k].name) == "typed" && p.f.c.path(p.f.c.tree.attrs[first + k].value) == "typed" }) else { return }
+    for j in first + k..first + count - 1 { p.f.c.tree.attrs[j] = p.f.c.tree.attrs[j + 1] }
+    p.f.c.tree.slots[p.f.c.tree.nodes[n].first + 1] = .Attrs { first, count: count - 1 }
 }
 
 /// Whether a route replies anywhere in it.
@@ -847,6 +862,7 @@ fn Routes.answers(mut p: Routes, n: u64, scope: Vec<bs.code.Local>) fails { bs.P
     }
     let .Name(s) = p.f.c.slot(n, 0) else { return }
     p.shown_again(p.f.c.tree.text(s), s.a, p.f.c.slot(n, 1), scope)?
+    p.leave_typed(n, p.f.c.tree.text(s))
     p.f.c.check_given(ANSWERS, p.f.c.tree.text(s), s.a, p.f.c.slot(n, 1), scope)?
     if p.f.c.slot(n, 2) is .Exp(e) {
         p.f.c.check(e, scope)?

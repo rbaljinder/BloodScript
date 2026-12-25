@@ -13,7 +13,7 @@ flow confirm from queue "booked" as it: Booked retry 5 after 1m
 
 flow remind every day at 7:30
   -> let tomorrow = jobs("waiting") where it.due == today() + 1d
-  -> each job in tomorrow where contains(it.rider.email, "@") { do write_to(job, "See you tomorrow.") }
+  -> each job in tomorrow where contains(job.rider.email, "@") { do write_to(job, "See you tomorrow.") }
 
 flow tally from topic "collected" as id: int -> batch 100 or 1d as ids -> to files "days" with ids
 flow report every month at 6:00

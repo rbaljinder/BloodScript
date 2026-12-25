@@ -276,7 +276,7 @@ const ROUTE = [
   [api('get "/{id}" (idd: int) -> 1'), ''],
   // Something a person says may be called a message.
   [api('get "/" (message: text) -> message'), ''],
-  [api('get "/" (typed: text) -> 1'), '3:3: `typed` is already something here, so what is asked goes by another name'],
+  [api('get "/" (typed: text) -> typed'), ''],
   [from('check idd: id > 0 else "x"  reply 1'), '3:9: what is asked has no `idd`; did you mean id?'],
   [
     from('check id: id else "x"  reply 1'),

@@ -176,8 +176,10 @@ fn steps_of(p: bs.code.Code, t: bs.Tree, by: u64, e: u64, outer: Vec<(str, str)>
     let .Nodes { first: b, count: steps } = from.slots[from.nodes[n].first + 3] else { return Steps { all: [], sorts: [] } }
     let out = Steps { all: [], sorts: [] }
     let table = answers(from, n)
+    let taken: u64 = 0
     let lets: Vec<(str, str)> = []
     for k in 0..steps {
+        if k > 0 && taken == k { continue }
         let s = from.ids[b + k]
         let node = from.nodes[s]
         let word = p.lang.rules[node.rule].word.clone()
@@ -199,6 +201,11 @@ fn steps_of(p: bs.code.Code, t: bs.Tree, by: u64, e: u64, outer: Vec<(str, str)>
             }
             "let" => {
                 let .Name(s_) = from.slots[node.first] else { continue }
+                // `let held = leases where !until` on one line is one thing.
+                if k + 1 < steps && listed_on(p, from, s, from.ids[b + k + 1]) {
+                    text = placed(from.src[node.word.a..from.nodes[from.ids[b + k + 1]].end].clone(), all)
+                    taken = k + 1
+                }
                 let path = from.text(s_).clone()
                 let root = path[0..path.find(".") ?? path.len()].clone()
                 if wanted.contains(root) { out.all.push(text) } else { lets.push((root, text)) }
@@ -211,9 +218,26 @@ fn steps_of(p: bs.code.Code, t: bs.Tree, by: u64, e: u64, outer: Vec<(str, str)>
     }
     let all_: Vec<str> = [if table.is_empty() && !out.all.is_empty() { out.all[0].clone() } else { "from $table" }]
     // What is worked out and not wanted is still there for what asks about it.
-    for x in lets { if out.all.any({ y => y.starts_with("where") && says(y, x.0) }) || out.sorts.any({ y => says(y, x.0) }) { all_.push(x.1.clone()) } }
+    // The last first, as one may go by another that stands before it.
+    let asked: Vec<str> = []
+    for i in 0..lets.len() {
+        let x = lets[lets.len() - 1 - i]
+        if out.all.any({ y => (y.starts_with("where") || y.starts_with("let")) && says(y, x.0) }) || out.sorts.any({ y => says(y, x.0) }) || asked.any({ y => says(y, x.0) }) { asked.push(x.1.clone()) }
+    }
+    for i in 0..asked.len() { all_.push(asked[asked.len() - 1 - i].clone()) }
     for k in (if table.is_empty() { 1u64 } else { 0u64 })..out.all.len() { all_.push(out.all[k].clone()) }
     Steps { all: all_, sorts: out.sorts.clone() }
+}
+
+/// Whether `w` is a `where` of the list that the `let` before it on its line is about.
+fn listed_on(p: bs.code.Code, t: bs.Tree, s: u64, w: u64) -> bool {
+    if p.lang.rules[t.nodes[w].rule].word != "where" || t.slots[t.nodes[w].first + 1] is .Exp(_) { return false }
+    if t.src[t.nodes[s].end..t.nodes[w].word.a].contains("\n") { return false }
+    let .Exp(e) = t.slots[t.nodes[s].first + 1] else { return false }
+    if !(t.exps[e].ex is .Name) { return false }
+    let name = t.text(t.exps[e].at)
+    // Of a table here, or of one that another file has.
+    t.src.contains("$name: [") || p.pieces.any({ x => x.marks.any({ m => m.starts_with("many\t") && m.contains("\t$name\t") }) })
 }
 
 /// What stands for itself wherever it is put: `$who`, a value written out, `now()`.

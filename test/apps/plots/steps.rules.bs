@@ -1,0 +1,5 @@
+type Going = "planned" | "boarding" | "away"
+type Step = "boarding" | "away"
+
+fn next_of(state: Going) -> Step? = when state { "planned" -> "boarding"  "boarding" -> "away"  else -> none }
+fn first_of(state: Going) -> Step? = state == "planned" ? "boarding" : none

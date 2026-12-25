@@ -782,7 +782,10 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             for j in 1..rule.parts.len() { if rule.parts[j] is .Literal(w) && w == "=" && rule.parts[j - 1] is .Open(_) { gives = true } }
             if gives && rule.word != "_" && !p.tree.src[last.word.a..t.at.a].contains("\n") { fail Problem { at: p.toks[p.pos - 1].at.a, say: "what it is goes after a `=`: `${rule.word} … = ${p.tree.text(p.toks[p.pos - 1].at)}(…)`" } }
         }
-        while k > 0 && !p.tree.src[p.tree.nodes[k - 1].word.a..t.at.a].contains("\n") {
+        // In `late > 0` the word is what a value begins with, and none that is written wrong.
+        let begun = t.kind == .Mark && lang.rule(group, "=").is_some() && p.pos > 0 && p.toks[p.pos - 1].kind == .Word && "> < == != >= <= ? ?? + - * / && ||".split(" ").any({ x => p.is(x) })
+        let worked = begun || lang.rule(group, "=").is_some() && (p.is("(") || p.is("!"))
+        while !begun && k > 0 && !p.tree.src[p.tree.nodes[k - 1].word.a..t.at.a].contains("\n") {
             k -= 1
             let x = p.tree.nodes[k]
             let said = p.tree.text(x.word)
@@ -790,6 +793,17 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             if lang.rules[x.rule].word == "_" && lang.rules[x.rule].group == group && !p.own_word(said) && !(lang.elsewhere(said).is_empty() && told.is_empty()) {
                 fail Problem { at: x.word.a, say: "`$said` is not a word here${if lang.elsewhere(said).is_empty() { told } else { ": ${lang.elsewhere(said)}" }}" }
             }
+        }
+        // `p { late > 0 ? "x" : "y" }`, where a value is drawn with a `=` before it.
+        if worked {
+            // From where it begins: `ticket.late` is several, with nothing between them.
+            let k = p.pos
+            if !p.is("(") && !p.is("!") && k > 0 && p.toks[k - 1].kind == .Word && !p.tree.src[p.toks[k - 1].at.b..t.at.a].contains("\n") {
+                k -= 1
+                while k > 0 && p.toks[k - 1].at.b == p.toks[k].at.a && (p.toks[k - 1].kind == .Word || p.tree.text(p.toks[k - 1].at) == "." || p.tree.text(p.toks[k - 1].at) == "?.") { k -= 1 }
+            }
+            let from = p.toks[k].at.a
+            fail Problem { at: from, say: "what is worked out is drawn with a `=` before it: `= ${p.tree.src[from..t.at.b]}${if p.is("(") || p.is("!") { "…" } else { " …" }}`" }
         }
         if words.is_empty() { fail p.off(lang, "expected a name here, and ${p.found()}") }
         fail p.off(lang, "`${p.said()}` is not a word here${near(p.said(), words)}${if words.len() > 40 { ": `bs language ${lang.name}` has them all" } else { " (${std.text.join(words, ", ")})" }}")

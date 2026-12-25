@@ -1,0 +1,26 @@
+import "plots.model.bs"
+import "plots.page.bs"
+import "steps.rules.bs"
+
+type Steps { next: Step?  first: Step? }
+
+api "/api" public {
+  get "/plots" -> plots()
+  get "/taken" -> taken()
+  get "/named" (like: text) -> named(like)
+  get "/there/{year: int}" -> there(year)
+  get "/steps" (state: Going) -> Steps { next = next_of(state)  first = first_of(state) }
+  post "/plots" (name: text) -> do begin(name)
+  post "/leases" (plot: int, who: text, since: date, until: date?, fine: bool) -> do let_to(plot, who, since, until, fine)
+}
+
+form "/come/{id: int}" "{it.who}" public require it = lease(id) -> Come it=it {
+  check id: do come(id) else "Twice is enough."
+  redirect "/come/{id}"
+}
+
+form "/say/{id: int}" "{it.who}" (fine: bool, wrong: text?) public require it = lease(id) -> Say it=it {
+  check wrong: fine || wrong else "Say what is wrong."
+  do say(id, fine, wrong)
+  redirect "/say/{id}"
+}

@@ -42,7 +42,7 @@ type Told { says: text  name: text }
 query plan(from: date, states: [Booking.state]) -> [Plan] {
   from Room
   where count(bookings) > 0
-  let next = (bookings where day >= $from && state in $states)
+  let next = bookings where day >= $from && state in $states
   let every = bookings
   sort name desc
 }

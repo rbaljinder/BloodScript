@@ -54,6 +54,11 @@ test('what is wrong is said by what to write', () => {
     ['button "x" icon="check" { n = 1 }', '`check` is a word of RaktUI, and has no quotes'],
     ['input "x" name clearable=true', '`clearable` is there or not, so it stands by itself, with no `=true`'],
     ['button "x" { if !on { stop }  n = 1 }', 'what has to hold to go on is required: `require on`'],
+    ['table "x" each r in rows by r.id { column "Id" }', 'say what stands in this column, `column "Ref" = r.ref`, or draw it in a block'],
+    [
+      'table "x" each r in rows by r.id { column "Id" sortable { text "a" } }',
+      '`sortable` is of what the column says, which stands after a `=`',
+    ],
     ['table "x" each r in rows by r.id { column "Id" = r.id } else { text "None" }', 'a table with no rows says so in one `empty_state'],
     ['text format(now(), "HH:mm")', 'knows the day, `today()`, and not the time'],
     ['stat "Sold" 6', 'write `stat_card "Sold" 66`'],
@@ -304,10 +309,10 @@ ${more}`,
     said('each j in jobs by j.id { P }', `view P { table "J" each j in jobs by j.id { column "B" = j.bike } }`),
     /^5:10: a `table` remembers/,
   );
-  assert.match(
-    said('P all=jobs', 'view P(all: [Job]) { table "J" each j in all by j.id { column "B" = j.bike } }'),
-    /^5:22: a `table` is about the `state` and what is loaded, and `all` is neither/,
-  );
+  // So is what a view is handed, where that is drawn once.
+  const rows = 'view P(all: [Job]) { table "J" each j in all by j.id { column "B" = j.bike } }';
+  assert.equal(said('P all=jobs', rows), '');
+  assert.match(said('P all=jobs  P all=jobs', rows), /^5:22: a `table` remembers .* and `P` is drawn in more/);
   assert.match(
     said('let some = jobs where it.id > 1  board "J" each j in some by j.id lane j.bike { card j.bike }'),
     /a `board` is about a list in the `state`, or a `load`/,
@@ -361,7 +366,7 @@ test('every component as the cheat sheet writes it', () => {
     'does something',
   ]
     .flatMap(of)
-    .filter((x) => whole(x) && !x.startsWith('moved'));
+    .filter((x) => whole(x) && !/^(moved|view) /.test(x));
   const over = of('over the rest').filter((x) => whole(x) && !x.startsWith('toast'));
   const steps = of('what is done');
   assert.ok(drawn.length > 40 && steps.length > 12, `${drawn.length} ${steps.length}`);
@@ -370,9 +375,9 @@ test('every component as the cheat sheet writes it', () => {
     join(at, 'x.ui.bs'),
     `type Size = "s" | "l"
 type Row { id: int  name: text  sold: number  aim: number  said: text  done: bool  late: bool }
-type Part { id: int  name: text  left: int }
+type Part { id: int  name: text  left: int  by: text }
 type Open { ...Row  parts: [Part] }
-type Job { id: int  name: text  note: text  state: "new" | "done" }
+type Job { id: int  name: text  note: text  state: "new" | "done"  parts: [Part] }
 state {
   jobs: [Job] = []
   name: text = ""  words: text = ""  secret: text = ""  price: text = ""  clock: text = ""  draft: text = ""
@@ -734,6 +739,49 @@ view Stock {
     assert.ok(all.includes('looking b 0 of 47') && all.includes('See Bo') && !all.includes('See Cy'), all.join('\n'));
     const seen = await says('press Search,type c,wait 200,press See Cy,wait 200,press More,wait 200');
     assert.ok(seen.includes('looking  3 of 47') && seen.includes('See Bo') && !seen.includes('See Ann'), seen.join('\n'));
+  });
+
+  test('a table about what its view is handed, from one view to the next', async () => {
+    const at = work('ui');
+    mkdirSync(at, { recursive: true });
+    const put = (draws, least = '4') =>
+      writeFileSync(
+        join(at, 'handed.ui.bs'),
+        `type Box { id: int  who: text  kilos: int }
+type Trip { id: int  code: text  boxes: [Box] }
+state {
+  trips: [Trip] = [Trip { id = 1  code = "A1"  boxes = [Box { id = 1  who = "Ann"  kilos = 4 }, Box { id = 2  who = "Bo"  kilos = 9 }] }, Trip { id = 2  code = "B2"  boxes = [Box { id = 3  who = "Cy"  kilos = 7 }] }]
+  opened: Trip?  picked: text = "-"
+}
+app "Z" {
+  row { each t in trips by t.id { button "Open {t.code}" { opened = t } } }
+  text "picked {picked}"
+  ${draws}
+}
+view Deck(trip: Trip, least: int) { text "Trip {trip.code}"  Boxes trip=trip over=least + 1 }
+view Boxes(trip: Trip, over: int) {
+  table "Boxes" each b in trip.boxes where b.kilos > over by b.id {
+    column "Who" { button "Pick {b.who}" { picked = b.who } }
+    column "Kilos" = b.kilos sortable
+  } else { empty_state "Nothing heavy" }
+}
+view Unused(trip: Trip) { table "Boxes" each b in trip.boxes by b.id { column "Who" = b.who } }
+`.replace('least + 1', `least + ${least}`),
+      );
+    const wrong = () => spawnSync(bs, ['check', join(at, 'handed.ui.bs')], { encoding: 'utf8' }).stderr;
+    put('each t in trips by t.id { Deck trip=t least=1 }');
+    assert.match(
+      wrong(),
+      /handed\.ui\.bs:14:3: a `table` remembers what is done in it, so it stands in one place, and an `each` would draw it for each/,
+    );
+    put('if opened { Deck trip=opened least=1  Deck trip=opened least=2 }');
+    assert.match(wrong(), /handed\.ui\.bs:14:3: a `table` remembers how it was sorted .* is drawn in more/);
+    put('if opened { let heavy = 1  Deck trip=opened least=heavy }');
+    const says = await app(join(at, 'handed.ui.bs'));
+    const one = await says('press Open A1,wait 200,press Pick Bo,wait 200');
+    assert.ok(one.includes('Trip A1') && one.includes('picked Bo') && !one.includes('Pick Ann'), one.join('\n'));
+    const two = await says('press Open A1,wait 200,press Open B2,wait 200');
+    assert.ok(two.includes('Trip B2') && two.includes('Pick Cy') && !two.includes('Pick Bo'), two.join('\n'));
   });
 
   test("the cheat sheet's screens", async () => {

@@ -1,0 +1,26 @@
+table Plot { name: text unique  leases: [Lease] }
+table Lease { plot: Plot  who: text  since: date  until: date?  fault: text?  fine: bool = false  coming: int = 0 }
+
+type Held { name: text  held: int  last: date?  first: date? }
+type Now { name: text  now: [Brief] }
+type Brief { who: text  since: date }
+
+query lease(id: int) -> Lease? { from Lease  where id == $id }
+
+// A `where` on the line of a list is of that list, and one after anything else is of the plots.
+query plots() -> [Held] { from Plot  let on = leases where !until  let held = count(on)  let last = max(leases.until)  let first = min(leases.until where fine)  sort name }
+query taken() -> [Held] { from plots()  where held > 0 }
+query named(like: text) -> [Now] {
+  from Plot
+  let now = leases where !until && since > date("2020-01-01")
+  where contains(name, $like)
+  sort name
+}
+
+// Those who were there at the beginning of the month they came in, in another year.
+query there(year: int) -> [Brief] { from Lease  where !until || until >= date($year, month(since), 1)  sort id }
+
+change begin(name: text) -> int { add Plot { name } }
+change let_to(plot: int, who: text, since: date, until: date?, fine: bool) -> int { add Lease { plot = $plot  who = $who  since = $since  until = $until  fine = $fine } }
+change come(id: int) -> bool { update Lease { coming = coming + 1 } where id == $id && coming < 2 else stop }
+change say(id: int, fine: bool, wrong: text?) { update Lease { fine = $fine  fault = $wrong } where id == $id }

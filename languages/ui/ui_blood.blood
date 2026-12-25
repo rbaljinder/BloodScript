@@ -104,6 +104,7 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
         u.msgs.push(("Tick_", "        .Tick_ => {\n            s.ticking_ = false\n            let _ = s.toasts_.pass(250)\n        }\n"))
         screen.push("    rakt.toast_region(mut v, t_, \"toasts\", s.toasts_) { id_, _act => Msg.Toast_ { id_ } }\n")
     }
+    u.settle()?
     if cells.any({ x => x.start.contains("today_") }) || u.fns.contains("s.today_") || u.overs.contains("s.today_") || u.arranges.contains("s.today_") || screen.contains("s.today_") || loads.contains("s.today_") || u.more.any({ x => x.2.contains("today_") }) || u.msgs.any({ x => x.1.contains("s.today_") }) { u.today = true }
     if u.today {
         u.more.push(("today_", "str", "today_.clone()"))
@@ -523,7 +524,8 @@ fn Ui.other(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str
             if u.c.base(x.ty) != u.action {
                 u.c.check(a.value, scope)?
                 u.c.fits(a.value, x.ty)?
-                said.push((word, u.c.give(a.value, x.ty, .Lent)))
+                said.push((word.clone(), u.c.give(a.value, x.ty, .Lent)))
+                u.hands(n, name, word, a.value, x.ty, scope)
                 continue
             }
             let msg = u.done(a.value, scope)?

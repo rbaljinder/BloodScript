@@ -1421,7 +1421,7 @@ priv fn Code.most(mut p: Code, name: str, a: u64) -> u64 fails { bs.Problem } {
         if p.tys[t] is .List(of) && (p.base(of) == INT || p.base(of) == NUM) { return p.intern(.Maybe(NUM)) }
         fail wrong(p.tree.exps[a].at.a, "`avg` is of a list of numbers, of a field of each in a list, `avg(jobs.cost)`, or of the rows in each group after `group`, and this is ${p.ty_name(t)}")
     }
-    if p.tys[t] is .List(of) && (p.base(of) == INT || p.base(of) == NUM || p.dated(of)) { return p.intern(.Maybe(p.base(of))) }
+    if p.tys[t] is .List(of) && (p.base(of) == INT || p.base(of) == NUM || p.dated(p.base(of))) { return p.intern(.Maybe(p.base(of))) }
     fail wrong(p.tree.exps[a].at.a, "`$name` is of two values, `$name(a, b)`, or of a list of numbers, days or times, `$name(jobs.cost)`, and this is ${p.ty_name(t)}")
 }
 
@@ -2261,8 +2261,9 @@ fn Code.stray(p: Code, e: u64, want: u64) -> Option<bs.Problem> {
         let said = p.literal(e)
         return if all.contains(said) { .None } else { .Some(wrong(at, "${bs.quoted(said)} is none of ${p.ty_name(want)}${bs.near(said, all)}")) }
     }
-    if p.within(p.ty[e], want) { return .None }
-    if p.few_of(p.ty[e]) is .Some(may) {
+    let have = p.base(p.ty[e])
+    if p.within(have, want) { return .None }
+    if p.few_of(have) is .Some(may) {
         for x in may { if !all.contains(x) { return .Some(wrong(at, "this may be ${bs.quoted(x)}, which is none of ${p.ty_name(want)}${bs.near(x, all)}")) } }
     }
     .Some(wrong(at, "expected ${p.ty_name(want)} here, and this may be any text: say what it is one of where it comes from, as `${p.ty_name(want)}` and not `text`"))
@@ -2282,7 +2283,9 @@ pub fn Code.fits(p: Code, e: u64, want: u64) fails { bs.Problem } {
         for i in 0..count { p.fits(p.tree.ids[first + i], of)? }
         return
     }
-    if p.is_text(p.ty[e]) && p.few_of(p.base(want)).is_some() {
+    // `late ? "boarding" : none` is of a few or missing, so each of the two is held to that by itself.
+    let picks = p.tree.exps[e].ex is .Pick { .. }
+    if p.is_text(p.base(p.ty[e])) && p.few_of(p.base(want)).is_some() && (picks || !p.is_maybe(p.ty[e]) || p.is_maybe(want)) {
         if p.tree.exps[e].ex is .Pick { yes, no, .. } {
             p.fits(yes, want)?
             return p.fits(no, want)?

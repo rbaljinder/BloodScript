@@ -105,7 +105,7 @@ const WORDS: str = """
 
     // A row for each of a list in the state: `table "Jobs" each j in jobs by j.id { column "Ref" = j.ref } else \\{ empty_state "No jobs" }`.
     node table = says:expr each item:name in list:expr [where test:expr] by key:expr attrs:marks body:{column} [else none:{node}]
-    column column = says:expr "=" value:expr attrs:marks [body:{node}]
+    column column = says:expr ["=" value:expr] attrs:marks [body:{node}]
     // What pressing a row does, what its menu has, and what may be done with all that are ticked: that is done to each.
     column open = body:{step}
     column menu = body:{node}
@@ -282,6 +282,8 @@ struct Ui {
     /// What it all begins with: each a parameter, what a window gives for it and what a page does.
     starts: Vec<(str, str, str)> = []
     arranges: str = ""
+    /// What views are handed that a table in them is about: where it goes, and what is said before and after what asks for it.
+    given: Vec<(str, str, str)> = []
     toasts: bool = false
     today: bool = false
     apis: Vec<Api> = []

@@ -14,7 +14,7 @@ app "Parts" {
   table "Jobs" each j in busy by j.id { column "Bike" = j.bike  open { opened = j } } else { empty_state "None" }
   if opened {
     let low = opened.parts where it.left < 9
-    table "Its parts" each p in low where it.left > opened.rate || opened.id != 9 by p.id choose {
+    table "Its parts" each p in low where p.left > opened.rate || opened.id != 9 by p.id choose {
       column "Name" = p.name
       column "Left" = p.left badge
       open { chosen = p }

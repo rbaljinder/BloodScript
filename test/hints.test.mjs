@@ -103,6 +103,26 @@ const CASES = [
   ['rules', 'rules r(n: int) -> int {\n  | > 1 | 2\n  else -> 3\n}', '3:3', 'for all the rest a table has a row too: `| _ | …`'],
   ['rules', 'decision r(n: int) -> int {\n}', '1:1', /^there is no `decision` here: a decision table is `rules` with rows in it/],
   ['rules', rule('when n > 1 | b -> 2'), '2:14', 'either of two holds with `||`'],
+  [
+    'page',
+    'type T { late: int }\nview A(t: T) { p { t.late > 0 ? "a" : "b" } }',
+    '2:20',
+    'what is worked out is drawn with a `=` before it: `= t.late > …`',
+  ],
+  ['page', 'view A(n: int) { p { (n > 0 ? "a" : "b") } }', '1:22', 'what is worked out is drawn with a `=` before it: `= (…`'],
+  ['page', 'view A(n: bool) { p { !n ? "a" : "b" } }', '1:23', 'what is worked out is drawn with a `=` before it: `= !…`'],
+  [
+    'model',
+    'table A { on: date }\nquery a() -> [A] { from A  where on > date(2024, month(on), 31) }',
+    '2:39',
+    'in a query, a day of what a column has is one there always is: `date(year(made), month(made), 1)`, with a day written out, from 1 to 28',
+  ],
+  [
+    'rules',
+    'type Way = "up" | "down"\nfn a(n: int) -> Way? = n > 1 ? "upp" : none',
+    '2:33',
+    '"upp" is none of "up" | "down"; did you mean up?',
+  ],
   ['page', 'view A { <b>"x"</b> }', '1:10', 'an element is its name and a block: `li { = plan.name }`'],
   [
     'page',

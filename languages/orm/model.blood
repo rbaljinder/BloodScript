@@ -298,6 +298,7 @@ fn Model.read(mut p: Model) fails { bs.Problem } {
         let params = p.c.fields_of(first, count)?
         if p.c.tree.text(s) == "prepare" || p.c.tree.text(s) == "unprepared" { fail bs.code.wrong(s.a, "`${p.c.tree.text(s)}` is what ${if p.c.tree.text(s) == "prepare" { "brings a database up to the model" } else { "says what `prepare` would do" }}") }
         let result = if p.c.slot(n, 2) is .Type(t) { p.c.type_of(t)? } else { bs.code.BOOL }
+        if w == "query" { p.somes(n) }
         if w == "change" && p.c.slot(n, 2) is .Type(_) {
             let .Nodes { first: a, count: c } = p.c.slot(n, 3) else { continue }
             let adds = p.first_add(a, c).is_some() || c > 0 && p.c.word(p.c.tree.ids[a + c - 1]) == "reply"
@@ -714,7 +715,15 @@ fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             }
             if name == "format" { return p.spelled(mut q, a, p.c.literal(p.c.tree.ids[first + 1]))? }
             if name == "first" { fail bs.code.wrong(x.at.a, "in a query, one of the rows that point here is asked for by itself: a query of their table, with `sort` and `limit 1`") }
-            if name == "date" && count == 3 { fail bs.code.wrong(x.at.a, "in a query, a day is put together of what is passed in, and this goes by a column: hold `year(…)`, `month(…)` or the day itself to it") }
+            if name == "date" && count == 3 {
+                // Only a day there always is: what a row has cannot be told beforehand not to be the 30th of February.
+                let (m, d) = (p.c.tree.ids[first + 1], p.c.tree.ids[first + 2])
+                let month_ = p.c.tree.exps[m].ex is .Int || p.c.tree.exps[m].ex is .Call { .. } && p.c.tree.text(p.c.tree.exps[m].at) == "month"
+                let on = if p.c.tree.exps[d].ex is .Int { std.num.parse_i64(p.c.tree.text(p.c.tree.exps[d].at)) ?? 0 } else { 0 }
+                if !month_ || on < 1 || on > 28 { fail bs.code.wrong(x.at.a, "in a query, a day of what a column has is one there always is: `date(year(made), month(made), 1)`, with a day written out, from 1 to 28") }
+                let (y_, m_) = (p.sql_as(mut q, a, bs.code.INT)?, p.sql_as(mut q, m, bs.code.INT)?)
+                return either("date(printf('%04d-%02d-%02d', $y_, $m_, $on))", "make_date(CAST($y_ AS INTEGER), CAST($m_ AS INTEGER), $on)")
+            }
             if name == "date" {
                 let of = p.sql(mut q, a)?
                 return on_day(of)
@@ -1475,7 +1484,7 @@ fn Model.query(mut p: Model, mut w: Lists, n: u64, f: u64) -> str fails { bs.Pro
             // Meant for the list of the line before, it may be.
             let mine: Vec<u64> = []
             p.named(e, plan.takes, mut mine)?
-            try { p.check(e, row)? } catch { x => fail bs.code.wrong(x.at, "${x.say}. Some of a list are had with parentheses: `let some = (rows where …)`") }
+            try { p.check(e, row)? } catch { x => fail bs.code.wrong(x.at, "${x.say}. What is of the list of the line before stands on that line: `let some = rows where …`") }
         } else if !plan.takes.is_empty() && !(p.c.tree.exps[e].ex is .Where { .. }) && !(word == "let" && p.of_each(t, e)) && !plan.takes.any({ x => x.1 == e }) {
             // What a `let` before it worked out goes by its name.
             let mine: Vec<u64> = []
@@ -2010,6 +2019,30 @@ fn Model.unused(p: Model, n: u64, f: u64, at: u64) fails { bs.Problem } {
         let bare = [i for i in worded(body, x.name) if !theirs.contains(from + i)]
         if p.c.word(n) == "change" && !bare.is_empty() { continue }
         fail bs.code.wrong(at, "`${p.c.funcs[f].name}` takes `${x.name}` and never asks for it: what is passed in is `$$${x.name}`, and `${x.name}` alone is a column")
+    }
+}
+
+/// `let held = leases where !until`: a `where` on the line of a list is of that list, and one of a line of its own, or after
+/// anything else, is of the query's rows.
+fn Model.somes(mut p: Model, n: u64) {
+    let .Nodes { first, count } = p.c.slot(n, 3) else { return }
+    if count == 0 || p.c.word(p.c.tree.ids[first]) != "from" { return }
+    let .Some(t) = p.table(p.c.path(p.c.exp_slot(p.c.tree.ids[first], 0))) else { return }
+    let i: u64 = 1
+    while i + 1 < count {
+        let (s, w) = (p.c.tree.ids[first + i], p.c.tree.ids[first + i + 1])
+        i += 1
+        if p.c.word(s) != "let" || p.c.word(w) != "where" || p.c.slot(w, 1) is .Exp(_) { continue }
+        if p.c.tree.src[p.c.tree.nodes[s].end..p.c.tree.nodes[w].word.a].contains("\n") { continue }
+        let of = p.c.exp_slot(s, 1)
+        if !(p.c.tree.exps[of].ex is .Name) || !p.tables[t].many.any({ m => m.name == p.c.path(of) }) { continue }
+        let holds = p.c.exp_slot(w, 0)
+        let e = p.c.made(.Where { of, holds }, bs.Span { a: p.c.tree.exps[of].at.a, b: p.c.tree.nodes[w].end })
+        p.c.tree.slots[p.c.tree.nodes[s].first + 1] = .Exp(e)
+        p.c.tree.nodes[s].end = p.c.tree.nodes[w].end
+        for k in first + i..first + count - 1 { p.c.tree.ids[k] = p.c.tree.ids[k + 1] }
+        count -= 1
+        p.c.tree.slots[p.c.tree.nodes[n].first + 3] = .Nodes { first, count }
     }
 }
 

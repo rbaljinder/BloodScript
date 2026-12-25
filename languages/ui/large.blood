@@ -204,11 +204,70 @@ fn Ui.needs(u: Ui, said: str, scope: Vec<bs.code.Local>, n: u64) -> Vec<(str, st
         } else if u.c.bound.find_index({ x => !x.is_empty() && x == l.place }) is .Some(e) {
             out.push(("if ${u.c.place[e]} is .Some(${l.place}) {", "}"))
             need = "$need ${u.c.place[e]}"
+        } else if u.of_view(n, l) is .Some(v) {
+            // What the view is handed is said where it is drawn, and that may stand below: it is put here at the end.
+            if !u.once(n) { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "a `${u.c.word(n)}` remembers how it was sorted and what was ticked, so what it is about is handed on in one place, and `$v` is drawn in more: give the `${u.c.word(n)}` a list of the `state`, or have an `item_list` there") }
+            out.push(("\u{5}$v.${l.name}\u{6}", "\u{7}$v.${l.name}\u{6}"))
         } else {
             fail bs.code.wrong(u.c.tree.nodes[n].word.a, "a `${u.c.word(n)}` is about the `state` and what is loaded, and `${l.name}` is neither: it is drawn in one place, and what it goes through has to be found from there")
         }
     }
     out
+}
+
+/// The view that `n` stands in, when `l` is what that one is handed.
+fn Ui.of_view(u: Ui, n: u64, l: bs.code.Local) -> Option<str> {
+    let t = u.c.tree
+    for i in 0..t.nodes.len() {
+        if u.c.word(i) != VIEW || !(t.nodes[i].word.a < t.nodes[n].word.a && t.nodes[i].end >= t.nodes[n].end) { continue }
+        let .Name(s) = u.c.slot(i, 0) else { continue }
+        let .Params { first, count } = u.c.slot(i, 1) else { continue }
+        for k in 0..count { if t.text(t.params[first + k].name) == l.name && u.c.local(l.name) == l.place { return .Some(t.text(s)) } }
+    }
+    .None
+}
+
+/// Says what `view` is handed as `name`, for a table in it: how that is found from the state alone.
+fn Ui.hands(mut u: Ui, n: u64, view: str, name: str, e: u64, want: u64, scope: Vec<bs.code.Local>) {
+    let mark = "\u{5}$view.$name\u{6}"
+    let value = u.c.give(e, want, .Kept)
+    let opens = "let ${u.c.local(name)}: ${u.c.blood_ty(want)} = $value"
+    let ends = ""
+    let needs = try u.needs(value, scope, n)
+    let all: Vec<(str, str)> = match needs {
+        .Ok(x) => x,
+        // Told only when a table asks for it.
+        .Err(_) => {
+            u.given.push((mark, "", "${u.c.tree.exps[e].at.a}"))
+            return
+        }
+    }
+    for x in all {
+        opens = "${x.0}\n    $opens"
+        if !x.1.is_empty() { ends.push(" ${x.1}") }
+    }
+    u.given.push((mark, opens, ends))
+}
+
+/// Puts what each view is handed where its tables ask for it. What nobody draws has no rows.
+fn Ui.settle(mut u: Ui) fails { bs.Problem } {
+    let deep: u64 = 0
+    while u.fns.contains("\u{5}") && deep < 40 {
+        deep += 1
+        let a = u.fns.find("\u{5}") ?? 0
+        let b = u.fns.find_from("\u{6}", a) ?? a
+        let mark = u.fns[a..b + 1].clone()
+        let end = "\u{7}${mark[1..mark.len()]}"
+        let c = u.fns.find_from(end, b) ?? b
+        let (opens, ends) = if u.given.find({ x => x.0 == mark }) is .Some(x) { (x.1.clone(), x.2.clone()) } else { ("", "") }
+        if opens.is_empty() && !ends.is_empty() {
+            let name = mark[1..mark.len() - 1].clone()
+            let at = std.num.parse_u64(ends) ?? 0
+            fail bs.code.wrong(at, "a table in `${name[0..name.find(".") ?? 0]}` is about this, and what a table goes through is found from the `state` or a `load` alone: hand on something of those")
+        }
+        let within = if opens.is_empty() { "" } else { u.fns[b + 1..c].clone() }
+        u.fns = "${u.fns[0..a]}$opens$within$ends${u.fns[c + end.len()..u.fns.len()]}"
+    }
 }
 
 /// A function with the items it is about, in a table or on a board.
@@ -258,6 +317,17 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
                 may = [x.clone() for x in may if x.name() != "label"]
                 for x in [("tone", ":Tone"), ("badge", "bool"), ("format", "fn")] { may.push(Room { path: x.0.clone(), kind: x.1.clone() }) }
                 let said = u.taken("column", u.marks(m, 2), may, r.scope)?
+                if !(u.c.slot(m, 1) is .Exp(_)) {
+                    let .Nodes { first: a, count: b } = u.c.slot(m, 3) else { fail bs.code.wrong(where_, "say what stands in this column, `column \"Ref\" = ${r.item}.ref`, or draw it in a block") }
+                    for x in said { if bs.code.listed(" it.sortable it.editable tone badge format ", x.0) { fail bs.code.wrong(where_, "`${last_of(x.0)}` is of what the column says, which stands after a `=`: `column \"Ref\" = ${r.item}.ref ${last_of(x.0)}`") } }
+                    let col = [(x.0.clone(), x.1.clone()) for x in said if x.0.starts_with("it.")]
+                    col.push(("it.label", u.owned(u.c.exp_slot(m, 0), around)?))
+                    columns.push("${if columns.is_empty() { "" } else { ", " }}${made_of("rakt.TableColumn", "it", col)}")
+                    cells.push("        $many => .Own { w: ${said_of(col, "it.width") ?? "160.0"} }\n")
+                    owns.push("                $many => {\n${u.inline(a, b, r.scope, "                    ")?}                }\n")
+                    many += 1
+                    continue
+                }
                 let e = u.c.exp_slot(m, 1)
                 u.c.check(e, r.scope)?
                 // One that may be missing is an empty cell where it is, and else as any other.

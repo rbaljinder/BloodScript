@@ -65,7 +65,7 @@ change book(who: int, bike: text, kind: Kind, due: date) -> int? {
   add Job { rider = $who  bike  kind  due }
 }
 change fit(job: int, wants: [Want]) -> bool {
-  each w in wants where it.count > 0 {
+  each w in wants where w.count > 0 {
     update Part { left = left - $w.count } where id == $w.part && left >= $w.count else stop
     add Used { job = $job  part = $w.part  count = $w.count } else stop
   }

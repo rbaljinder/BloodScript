@@ -1,0 +1,33 @@
+/// Serves over the database `DATABASE` names, a file or a Postgres address, on the port `PORT` names.
+namespace plots_app
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let port = std.num.parse_u16(std.sys.Env.var("PORT") ?? "") ?? 8080
+        let at = std.sys.Env.var("DATABASE") ?? "app.db"
+        try {
+            if at.starts_with("postgres:") {
+                let pool = sql.pg.Pool.open_url(at)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } { serve(port)? }
+            } else {
+                provide { sql.sqlite.Open(at, sql.sqlite.OpenOptions {}) } { serve(port)? }
+            }
+            0
+        } catch {
+            bs.data.Unfit { say } => gone(say),
+            bs.route.Failed { say, .. } => gone(say),
+            e => gone(bs.route.why(e).say),
+        }
+    }
+}
+
+fn serve(port: u16) needs { std.sys.Host, std.tasks.Tasks, sql.Db } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
+    plots.model.prepare()?
+    plots.route.run(port)?
+}
+
+fn gone(say: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(say)
+    1
+}
