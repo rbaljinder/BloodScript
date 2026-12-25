@@ -164,6 +164,44 @@ query slow(at: time) -> [Car] { from Car  where minutes(sold, $at) > 5 }
   ]);
 });
 
+test('a column that is left out is told of where a list needs it, and not again where it is read', () => {
+  assert.deepEqual(
+    said(
+      work('mistakes-column'),
+      'bill.model.bs',
+      `table Client { name: text  bills: [Bill] }
+table Bill { amount: number }
+type Share { client_id: int  owed: number }
+
+query owing() -> [Share] { from Bill  group client_id  let owed = sum(amount) }
+`,
+    ),
+    ['1: Bill has no column that points at a Client'],
+  );
+});
+
+test('a component that is misspelt is told of once, and not on each line of its block', () => {
+  assert.equal(
+    said(
+      work('mistakes-block'),
+      'code.ui.bs',
+      `state { code: text = ""  step: text = "code" }
+
+app "Code" { col {
+  buttonq "Go on" primary {
+    if len(code) == 6 {
+      do enter_code(trim(code)) { step = "in" }
+    } else {
+      do enter_backup(trim(code)) { step = "in" }
+    }
+  }
+} }
+`,
+    ).length,
+    1,
+  );
+});
+
 /** One mistake somewhere in a source: a name misspelt, a mark or a line left out. */
 function* mistakes(src) {
   const code = src.replace(/\/\/[^\n]*/g, (m) => ' '.repeat(m.length));

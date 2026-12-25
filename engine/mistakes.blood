@@ -299,6 +299,8 @@ priv fn follows(lang: Language, src: str, p: Problem, q: Problem) -> bool {
     if one_of_few(p, q) || one_of_few(q, p) { return true }
     // What was given the name of something else is missing under its own.
     if renames(p.say) && lacks(q.say) || renames(q.say) && lacks(p.say) { return true }
+    // A column that is left out is missing where a list goes by it, and wherever it is read.
+    if unpointed(p.say) && lacks(q.say) || unpointed(q.say) && lacks(p.say) { return true }
     if shape_of(p.say) == shape_of(q.say) && (meant_by(p.say).is_empty() || meant_by(q.say).is_empty()) { return true }
     if nowhere(p.say) && nowhere(q.say) || signless(p.say) && (signless(q.say) || nowhere(q.say)) || signless(q.say) && nowhere(p.say) { return true }
     let a = about(lang, src, p)
@@ -371,6 +373,7 @@ priv fn one_off(a: str, b: str) -> bool {
     x <= 1 && y <= 1 || x == 2 && y == 2 && a.byte(i) == b.byte(i + 1) && a.byte(i + 1) == b.byte(i)
 }
 
+priv fn unpointed(say: str) -> bool { say.contains(" has no column that points at ") }
 priv fn renames(say: str) -> bool { say.contains(" already ") || say.contains(" starts with ") }
 priv fn lacks(say: str) -> bool { (say.contains(" no ") || say.contains(" nothing of that name")) && !slip(say) }
 priv fn of_types(say: str) -> bool { ["this is ", " wants ", " has no fields", " points at ", " of its own"].any({ x => say.contains(x) }) }
@@ -489,7 +492,9 @@ priv fn Hunt.mend_top(mut h: Hunt, s: Span, wrong: Problem) {
             // A comment between the two is as good as nothing.
             let between = was[last.b..at.a].clone()
             if between.split("\n").all({ x => bare(x).trim().is_empty() }) { break }
-            if h.said.len() < MOST_SAID { h.say(p, []) }
+            // A word misspelt has all of its block read as something else, and each line of it says the same, of no name.
+            let again = subject(p.say).is_empty() && h.said.any({ x => x.at >= s.a && x.at < s.b && shape_of(x.say) == shape_of(p.say) })
+            if h.said.len() < MOST_SAID && !again { h.say(p, []) }
         }
         lines.push(at)
         h.src = blanked(h.src, at)

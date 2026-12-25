@@ -280,7 +280,7 @@ test('a lot is filled, asked about and sold from', async (t) => {
     ).stdout;
   const [today, board, one] = await Promise.all([
     says('wait 600'),
-    says('wait 600,press Leads,wait 400,press Priya Shah,key enter,wait 600,press Your answer,type It is.,wait 100,press Send,wait 800'),
+    says('wait 600,press Leads,wait 400,press Priya Shah,wait 600,press Your answer,type It is.,wait 100,press Send,wait 800'),
     says('wait 600,press The lot,wait 400,press FC-1002,wait 700'),
   ]);
   assert.match(today, /Alex Morgan/);
