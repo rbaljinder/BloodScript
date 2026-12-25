@@ -1,7 +1,7 @@
 /** `bs new`: the first minute with BloodScript, as someone would have it. */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -63,4 +63,34 @@ test('a new app runs, and does what it says', async () => {
   } finally {
     server.kill('SIGKILL');
   }
+});
+
+test('packages that are not on this machine yet are fetched, once, and what goes wrong with that is said', () => {
+  const dir = mkdtempSync(join(dist, 'fetch-'));
+  spawnSync(bs, ['new', 'app'], { cwd: dir });
+  // Stands in for Blood, which has the packages of these tests already: it wants them until it was asked to fetch.
+  const blood = join(dir, 'blood');
+  const asks = (fetch) => {
+    writeFileSync(join(dir, 'asked'), '');
+    writeFileSync(
+      blood,
+      `#!/bin/sh
+echo "$*" >> ${dir}/asked
+if [ "$1" = pkg ]; then ${fetch}; exit; fi
+grep -q pkg ${dir}/asked || { echo "error: package.lock: http: missing; run blood pkg fetch" >&2; exit 1; }
+echo "ok: check"
+`,
+      { mode: 0o755 },
+    );
+    const { status, stderr } = spawnSync(bs, ['check'], { cwd: join(dir, 'app'), encoding: 'utf8', env: { ...process.env, BLOOD: blood } });
+    return { status, stderr, asked: readFileSync(join(dir, 'asked'), 'utf8').trim().split('\n') };
+  };
+  const good = asks('true');
+  assert.equal(good.status, 0, good.stderr);
+  assert.deepEqual(good.asked, ['check', 'pkg fetch', 'check']);
+  assert.match(good.stderr, /^Fetching the packages in package\.lock[^\n]*\nok: check\n$/);
+  const bad = asks('echo "pkg: no network" >&2; false');
+  assert.equal(bad.status, 1);
+  assert.deepEqual(bad.asked, ['check', 'pkg fetch']);
+  assert.match(bad.stderr, /pkg: no network/);
 });

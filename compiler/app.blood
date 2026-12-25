@@ -137,14 +137,32 @@ priv fn no_column(line: str, path: str) -> str {
     out
 }
 
+/// What Blood says where a package the app names has not been fetched to this machine.
+const NOT_HERE: str = "run blood pkg fetch"
+
+priv fn asked(program: str, at: str, args: Vec<str>) -> std.sys.Output needs { std.sys.Process } fails { Stop } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    if !at.is_empty() { cmd.cwd = at.clone() }
+    try { std.sys.Process.run_status(cmd)? } catch { _ => fail Stop { say: "Blood is not installed: see the README, or set BLOOD to its path" } }
+}
+
 /// Runs `blood VERB …` over the app, and says what it said.
 pub fn blood(all: Vec<bs.Dsl>, program: str, home: str, verb: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let made = generate(all, home)?
-    let cmd = std.sys.command(program)
-    std.sys.arg(mut cmd, verb)
-    for a in args { std.sys.arg(mut cmd, a) }
-    if !made.root.is_empty() { cmd.cwd = made.root.clone() }
-    let done = try { std.sys.Process.run_status(cmd)? } catch { _ => fail Stop { say: "Blood is not installed: see the README, or set BLOOD to its path" } }
+    let words: Vec<str> = [verb.clone()]
+    for a in args { words.push(a.clone()) }
+    let done = asked(program, made.root, words)?
+    // The first time an app is built on a machine. They are those of `package.lock`, by their hashes, or they are not taken.
+    if !(done.status is .Code { code: 0 }) && ("${done.stderr}".contains(NOT_HERE) || "${done.stdout}".contains(NOT_HERE)) {
+        std.sys.Stdio.eprintln("Fetching the packages in package.lock, which are not on this machine yet.")
+        let got = asked(program, made.root, ["pkg", "fetch"])?
+        if !(got.status is .Code { code: 0 }) {
+            std.sys.Stdio.eprintln("${got.stderr}".trim_end())
+            return 1
+        }
+        done = asked(program, made.root, words)?
+    }
     let good = done.status is .Code { code: 0 }
     let said = made.said("${done.stdout}")
     if !said.trim().is_empty() { std.sys.Stdio.eprintln(said.trim_end()) }
