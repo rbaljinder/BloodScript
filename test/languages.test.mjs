@@ -329,7 +329,7 @@ const ROUTE = [
     `${IN}page "/x" "X" auth { let id = 1 } -> In`,
     '5:20: a page has no block: what it needs stands on its line, `page "/year" "A year" auth let y = year(today()) -> Year y=y`, `redirect "/" if me != none` as well',
   ],
-  [`${IN}api "/x" auth { get "" { login 1 } }`, '5:26: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
+  [`${IN}api "/x" auth { get { login 1 } }`, '5:23: a `get` changes nothing, as a browser may ask again or ahead: use `post`'],
   [
     by('logout now  reply 1'),
     '6:10: `now` is not a word here (check, limit, let, require, allow, if, each, do, to, log, login, logout, reply, created, not_found, redirect)',

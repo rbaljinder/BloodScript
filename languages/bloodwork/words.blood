@@ -58,19 +58,20 @@ pub const ROUTE_WORDS: str = """
     // this file or in one that imports it.
     top base = name:name "=" at:expr [cors:flag] held:*{need}
 
+    // What is at the address itself says none, `get -> it`, and nor does an API that only has something in common: `api allow owner { … }`.
     // An API may stand in another. Its address goes on from there, and so does what is required; what else it does not say is as
     // it is there.
     nest api = at held [base]
 
     // Data, for other programs: every call under one address, who may make them, and what all of them require. With `cors` a page of any other site may ask it, by a key or a token and never
     // by a cookie.
-    top api = at:expr [extends base:name] [cors:flag] held:*{need} calls:{call}
+    top api = at:expr? [extends base:name] [cors:flag] held:*{need} calls:{call}
 
     // `get`, `post`, `put`, `patch` or `delete`: what it takes, who may when that is not everybody the API is for, and
     // what is answered. What it needs is asked by `require`, as for a page. Nothing found is 404, and a change with nothing to say is 204. What is wrong is told as JSON.
     // With `in article`, what is asked stands under that name in the body: `{"article": {"title": "…"}}`. And `sent.title`
     // tells whether it was there at all, which a `null` is too.
-    call _ = at:expr [asks:params] [in under:name] held:*{need} ["->" gives:expr] [status code:expr] [body:{step}]
+    call _ = at:expr? [asks:params] [in under:name] held:*{need} ["->" gives:expr] [status code:expr] [body:{step}]
 
     // All of a resource: a list, one by its id, and what is done with one. What is given here is not asked for, so
     // `who=me.id` keeps each to their own. A call written out for the same address stands in place of this.

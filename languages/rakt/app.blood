@@ -42,6 +42,10 @@ const WORDS: str = """
     look live =
     // Which table people are rows of, by the address they sign in with: `people Person by email`. A column that points there may say who mail is to.
     look people = of:name by column:name
+    // Whoever proves an address by a mail has an account, and is what this says: `sign_up as reader`. Without it an admin makes them.
+    look sign_up = as role:name
+    // Each may have a code asked of them after their password, from an app on their phone.
+    look two_factor =
     look timezone = zone:text
 
     // A table. Every row has an `id`, an int, by itself.
@@ -180,6 +184,8 @@ const WORDS: str = """
     instead widget, panel, tile, kpi: "a figure is `metric won \\"Won\\" = sum(amount) of Deal where won`"
     instead chart: "write `bar_chart months \\"By month\\" = count() of Deal by month(made_on)`, or `line_chart`, `donut_chart`, `heatmap`"
     instead report: "write `dashboard sales \\{ metric open = count() of Deal where open }`"
+    instead register, signup, self_signup, registration: "write `sign_up as reader` in the `app`"
+    instead mfa, totp, otp, second_factor: "write `two_factor` in the `app`"
     instead cron, schedule, timer, task: "write `job close of Deal where is_late every day at 8:00 \\{ … }`"
     instead email, notify, notification: "write `mail yours to owner of Deal on change of owner \\"\\{name} is yours\\"`"
     once app: "a file is one app"
@@ -224,6 +230,8 @@ struct App {
     runs: Vec<Run> = [], jobs: str = ""
     /// The table people are rows of, and the column with their address.
     known: Option<(u64, str)> = .None
+    /// What somebody is who makes an account for themselves, where that may be done, and whether a code is asked for after a password.
+    joins: str = "", asks_code: bool = false
     /// The conditions `x == none`, as Rakt asks them.
     gone: Vec<(u64, str)> = []
     /// Whether what is written is a value that a row has, and no condition.
@@ -234,6 +242,7 @@ fn made(move c: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made,
     try {
         let a = App { c: move c, space: space.clone(), path: file.clone() }
         a.c.clock = true
+        a.idle()?
         a.read_all()?
         let blood = a.written(file)?
         a.c.offers = a.offers.clone()
@@ -303,7 +312,7 @@ fn App.read_all(mut a: App) fails { bs.Problem } {
     a.c.bodies()?
     for t in 0..a.tables.len() { a.named(t)? }
     for t in 0..a.tables.len() { a.actions(t)? }
-    for n in tops { if a.c.word(n) == "app" { a.people(n)? } }
+    for n in tops { if a.c.word(n) == "app" { a.people(n)?; a.accounts(n)? } }
     for n in tops { if a.c.word(n) == "job" { a.job(n)? } }
 }
 

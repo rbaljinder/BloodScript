@@ -14,6 +14,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,6 +77,38 @@ writeFileSync(
   join(work, 'workspace.blood'),
   `Workspace {\n    members: ["${name}", "rakt", "picture"]\n    grants: [\n        Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }\n        Grant { via: ["http", "schedule"], caps: [.Clock] }\n    ]\n}\n`,
 );
+/** A server on this machine alone that takes mail and says what is in it. It gives back its port. */
+function shown() {
+  const server = createServer((socket) => {
+    let had = '';
+    let mail;
+    socket.setEncoding('latin1').on('error', () => {});
+    socket.write('220 here\r\n');
+    socket.on('data', (more) => {
+      had += more;
+      for (let end; (end = had.indexOf('\r\n')) >= 0;) {
+        const line = had.slice(0, end);
+        had = had.slice(end + 2);
+        if (mail && line !== '.') mail.push(line);
+        else if (mail) {
+          const [head, body] = mail.join('\n').split(/\n\n([^]*)/);
+          const to = head.match(/^To: (.*)$/im)?.[1];
+          console.log(
+            `\nmail to ${to}:\n${Buffer.from(body, 'base64').toString('utf8').replaceAll('\r', '').trimEnd().replace(/^/gm, '  ')}\n`,
+          );
+          mail = undefined;
+          socket.write('250 taken\r\n');
+        } else if (/^DATA$/i.test(line)) {
+          mail = [];
+          socket.write('354 go on\r\n');
+        } else if (/^QUIT$/i.test(line)) socket.end('221 bye\r\n');
+        else socket.write('250 ok\r\n');
+      }
+    });
+  });
+  return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server.address().port)));
+}
+
 run(compiler(), ['gen'], app);
 // The files its examples have stand beside it, and in the program from here on: there is nothing in Blood that puts one there.
 const generated = join(app, 'gen', `${name}.app.blood`);
@@ -109,13 +142,21 @@ if (flags.includes('--serve')) {
   const text = readFileSync(join(app, 'gen', `${name}.app.blood`), 'utf8');
   const serve = ['serve', kept, '--writable', '--client', client, '--port', port];
   // What it mails goes where one says, `--mail smtp://… --mail-from … --public-url …`, and else is kept to be looked at.
-  if (/\bmail: \[/.test(text)) {
+  // Whoever signs up is sent a link, so where that may be done there is somewhere to send it: here, where it is shown.
+  const joins = /\bsign_up: "/.test(text);
+  if (joins || /\bmail: \[/.test(text)) {
     for (const x of ['--mail', '--mail-from', '--public-url']) if (at(x)) serve.push(x, at(x));
-    if (!at('--mail')) {
+    if (joins && !at('--mail')) {
+      serve.push('--mail', `smtp://127.0.0.1:${await shown()}`, '--mail-from', 'app@example.com');
+      if (!at('--public-url')) serve.push('--public-url', `http://127.0.0.1:${port}`);
+      console.log('its mail is not sent: each one is shown here, with the link of whoever signs up');
+    } else if (!at('--mail')) {
       serve.push('--mail', 'keep');
       console.log(`its mail is kept and not sent: ${made} mail list ${kept}`);
     }
   }
+  // What second factors are sealed with. One of its own does for a database that is new each time.
+  if (/\btwo_factor: true/.test(text)) process.env.RAKT_SEAL_KEY ??= randomBytes(32).toString('hex');
   const roles = text.match(/roles: \[.*?resources:/s)?.[0].matchAll(/\{ name: "([^"]+)", grants/g);
   if (!roles) run(made, serve, out);
   else {

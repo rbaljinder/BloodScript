@@ -804,7 +804,7 @@ fn App.data(mut a: App) -> str fails { bs.Problem } {
     let looks = a.looks(top, names, more)?
     let out = "    .{\n        name: ${lit(a.says(top, 0))}\n"
     let roles = a.granted()?
-    if !roles.is_empty() { out.push("        auth: .{ ${if a.known is .Some(k) { "people: .Some(.{ table: ${lit(a.tables[k.0].sql)}, column: ${lit(k.1)} }), " } else { "" }}roles: [\n$roles        ] }\n") }
+    if !roles.is_empty() { out.push("        auth: .{ ${if a.known is .Some(k) { "people: .Some(.{ table: ${lit(a.tables[k.0].sql)}, column: ${lit(k.1)} }), " } else { "" }}${if a.joins.is_empty() { "" } else { "sign_up: ${lit(a.joins)}, " }}${if a.asks_code { "two_factor: true, " } else { "" }}roles: [\n$roles        ] }\n") }
     out.push("        resources: [\n")
     for t in a.tables { out.push(a.resource(t)) }
     out.push("        ]\n")

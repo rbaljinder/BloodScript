@@ -302,7 +302,7 @@ priv fn Around.rule_of(a: Around, of: Ref) -> u64 { a.rules[a.rules.len() - 1 - 
 
 priv fn Around.slot(a: Around, lang: Language, of: Ref) -> SlotRule {
     let s = lang.rules[a.rule_of(of)].slots[of.slot]
-    SlotRule { name: s.name.clone(), kind: s.kind.clone(), optional: s.optional, chain: s.chain }
+    SlotRule { name: s.name.clone(), kind: s.kind.clone(), optional: s.optional, chain: s.chain, empty: s.empty }
 }
 
 /// Counted from the outermost word, which a deeper one does not change.

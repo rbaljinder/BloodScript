@@ -181,6 +181,8 @@ pub struct Way {
     /// Several asked at once, `<<parts>>`, each of which is a field of the answer.
     parts: Vec<Part> = []
     get: bool = false
+    /// What it is where the answer says nothing of it, `false`.
+    miss: str = ""
 }
 
 /// One of them: a `figure`, `points` or `cells` of a chart, the `steps` of a funnel, or `rows`.
@@ -281,6 +283,7 @@ fn meant(w: Way, said: str) -> str {
     let it = std.json.Value.parse(said) catch { _ => return said.clone() }
     let steps = w.take.clone()
     for part in steps.split(".") { it = (try it.get(part)).ok() ?? .Null }
+    if it is .Null && !w.miss.is_empty() { return w.miss.clone() }
     let rows: Vec<str> = []
     if it is .Object { .. } { return row_of(w, it) }
     if !(it.is_array()) { return it.encode() }

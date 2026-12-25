@@ -189,8 +189,9 @@ const CASES = [
   ],
   ['model', 'table A { n: int }\nquery q() -> [A] { from A  limit -1 }', '2:34', '`limit` is a number of rows, which is never less than 0'],
   ['model', 'table A { n: int }\ntable B { n: int }\nquery q() -> [B] { from A from B }', '3:27', /^a query is of one table/],
-  ['route', 'api "" { get "/x/:id" (id: int) -> id }', '1:15', 'what changes in an address is written `{id}`, as in "/orders/{id: int}"'],
-  ['route', 'api "" { post "/n" (n: int) { reply n status 999 } }', '1:46', 'an answer has a status from 200 to 599'],
+  ['route', 'api { get "/x/:id" (id: int) -> id }', '1:12', 'what changes in an address is written `{id}`, as in "/orders/{id: int}"'],
+  ['route', 'api "/x" { get "" (n: int) -> n }', '1:16', '`""` says nothing here and is left out: `get …`'],
+  ['route', 'api { post "/n" (n: int) { reply n status 999 } }', '1:43', 'an answer has a status from 200 to 599'],
   [
     'route',
     'fn low(n: int) -> bool = n < 3\npost "/n" (n: int) { check n: low(n)  redirect "/" }',

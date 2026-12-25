@@ -5,7 +5,7 @@ import "outside.resource.bs"
 
 keys "/keys" auth
 
-api "" extends ours allow mechanic || owner {
+api extends ours allow mechanic || owner {
   get "/jobs" (state: State?) -> jobs(state)
   serve stock at "/parts"
   post "/parts" (name: text, price: int, count: int) {
@@ -17,7 +17,7 @@ api "" extends ours allow mechanic || owner {
   }
 
   api "/jobs/{id: int}" require it = job(id) {
-    get  "" -> it
+    get -> it
     get  "/recalls" -> recalls(it.bike)
     post "/move" (to: State) {
       check to: do move(it.id, to) else "It is {it.state} already."

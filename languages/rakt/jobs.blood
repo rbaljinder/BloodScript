@@ -159,6 +159,38 @@ fn App.people(mut a: App, top: u64) fails { bs.Problem } {
     }
 }
 
+/// How accounts come to be, and what is asked of who has one: `sign_up as reader`, `two_factor`.
+fn App.accounts(mut a: App, top: u64) fails { bs.Problem } {
+    for x in a.nodes(top, 1) {
+        let word = a.c.word(x)
+        if word != "sign_up" && word != "two_factor" { continue }
+        let at = a.c.tree.nodes[x].word.a
+        let roles = a.roles()
+        if roles.is_empty() { fail bs.code.wrong(at, "nobody signs in here: say what they may be, `type Role = \"admin\" | \"member\"`") }
+        if word == "two_factor" { a.asks_code = true; continue }
+        let .Name(s) = a.c.slot(x, 0) else { continue }
+        let role = a.c.tree.text(s)
+        if role == "admin" { fail bs.code.wrong(s.a, "anybody may sign up, and would be an admin: say another role, and an admin makes admins") }
+        if !roles.contains(role) { fail bs.code.wrong(s.a, "there is no role `$role`${bs.near(role, roles)}") }
+        // What is done by itself is let to do more than somebody nobody knows.
+        if a.c.tree.top.any({ n => a.c.word(n) == "job" && a.c.slot(n, 10) is .Name(r) && a.c.tree.text(r) == role }) { fail bs.code.wrong(s.a, "jobs are run as `$role`, and anybody may sign up: say a role that people have") }
+        a.joins = role
+    }
+}
+
+/// A file of another kind is there for the functions and types in it. What it answers by itself, a route or a page, is not served by Rakt,
+/// and would be looked for in vain.
+fn App.idle(a: App) fails { bs.Problem } {
+    let words: Vec<str> = [a.c.tree.text(t.at) for t in bs.lex(a.c.tree.src, 0, a.c.tree.src.len())? if t.kind is .Word]
+    for (file, at) in bs.code.imports(a.c.lang, a.c.tree)? {
+        if file.ends_with(".${a.c.lang.name}.bs") { continue }
+        let used = a.c.funcs.any({ f => f.at == at && !f.mine && words.contains(f.name) })
+            || a.c.records.any({ r => r.at == at && words.contains(r.name) })
+            || a.c.sets.any({ x => x.at == at && words.contains(x.name) })
+        if !used { fail bs.code.wrong(at, "nothing here uses what `$file` has. An app takes functions and types from another file; pages and routes are no part of it, and have a server of their own") }
+    }
+}
+
 fn App.mails(mut a: App) -> str fails { bs.Problem } {
     let out = ""
     let names: Vec<str> = []

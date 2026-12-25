@@ -9,7 +9,7 @@ fn tells(x: bs.code.Brought, path: str) -> str { x.code.offers.replace("of \"@\"
 
 /// A `Way` of the runtime of a screen, as JSON.
 @derive(std.Json)
-struct Way { at: str, body: str, q: str = "", first: str = "", asks: str = "", seen: str = "", take: str = "", one: bool = false, yes: Vec<str> = [], names: Vec<str> = [], pictures: Vec<str> = [], snake: Vec<str> = [], parts: Vec<Part> = [], get: bool = false }
+struct Way { at: str, body: str, q: str = "", first: str = "", asks: str = "", seen: str = "", take: str = "", one: bool = false, yes: Vec<str> = [], names: Vec<str> = [], pictures: Vec<str> = [], snake: Vec<str> = [], miss: str = "", parts: Vec<Part> = [], get: bool = false }
 
 /// Who is there, and how one comes in and goes, of an app that has roles.
 fn App.offers_session(mut a: App) {
@@ -18,7 +18,16 @@ fn App.offers_session(mut a: App) {
     // Whoever has the first account is `admin`, which no app has among its own.
     a.offers.push("type Me { name: text  email: text  roles: [text] }\n")
     a.offer("session", "me", [], "Me?", Way { at: "/api/auth/get-session", body: "", get: true, take: "user", names: ["role=[roles]"] })
-    a.offer("session", "sign_in", ["email: text", "password: text"], "", Way { at: "/api/auth/sign-in/email", body: "{\"email\":<<email>>,\"password\":<<password>>,\"rememberMe\":true}" })
+    // With a second factor the password may not be all of it, and then a code is what is left.
+    let enter = Way { at: "/api/auth/sign-in/email", body: "{\"email\":<<email>>,\"password\":<<password>>,\"rememberMe\":true}" }
+    if a.asks_code {
+        enter.take = "twoFactorRedirect"
+        enter.miss = "false"
+        a.offer("session", "enter_code", ["code: text"], "", Way { at: "/api/auth/two-factor/verify-totp", body: "{\"code\":<<code>>}" })
+        a.offer("session", "enter_backup_code", ["code: text"], "", Way { at: "/api/auth/two-factor/verify-backup-code", body: "{\"code\":<<code>>}" })
+    }
+    a.offer("session", "sign_in", ["email: text", "password: text"], if a.asks_code { "bool" } else { "" }, enter)
+    if !a.joins.is_empty() { a.offer("session", "sign_up", ["name: text", "email: text", "password: text"], "", Way { at: "/api/auth/sign-up/email", body: "{\"name\":<<name>>,\"email\":<<email>>,\"password\":<<password>>}" }) }
     a.offer("session", "sign_out", [], "", Way { at: "/api/auth/sign-out", body: "{}" })
 }
 

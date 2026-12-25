@@ -1,0 +1,47 @@
+// Rakt's own Jot, notes people keep and some they share, which its contracts of signing up and of second factors ask.
+type Role = "writer" | "editor" | "reader" | "nobody"
+
+app "Jot" {
+  shell search=false
+  sign_up as writer
+  two_factor
+}
+
+table Folder {
+  name: text
+  owner: text = me
+  code: text?
+  hide code from writer
+  allow writer to edit if owner == me
+  form name
+}
+
+table Note {
+  title: text
+  body: text?
+  owner: text = me
+  shared: bool = false
+  due_on: date?
+  link: text?
+  folder: Folder? set_null
+  hide body, owner, due_on, link, folder from editor
+  hide body, owner, due_on, link from reader
+  filter mine = owner == me
+  filter everyone = shared
+  allow writer to edit if owner == me
+  allow writer || reader to read if shared
+  allow editor to edit if shared
+  form title, body, shared, folder
+  action share if !shared { shared = true }
+}
+
+table Remark {
+  said: text
+  note: Note cascade
+  allow writer to edit, delete if note.owner == me
+  allow writer to read if note.shared
+}
+
+list notes of Note { show title, owner, shared, folder  tabs mine, everyone }
+list folders of Folder { show name, owner }
+page Note columns=1 { show title, body, owner, shared, due_on, folder  related Remark "Remarks" { show said } }

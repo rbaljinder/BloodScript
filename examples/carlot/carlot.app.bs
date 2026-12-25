@@ -1,7 +1,12 @@
 /// The cars on a lot and their photos: a seller sends in the photos of their own cars, and a buyer sees those of what is for sale.
 type Role = "manager" | "seller" | "buyer"
 
-app "Car lot" { theme lumen accent="#0f766e"  nav cars }
+app "Car lot" {
+  theme lumen accent="#0f766e"
+  nav cars
+  sign_up as buyer          // whoever proves an address by a mail has an account, and buys
+  two_factor                // and may have a code from their phone asked of them
+}
 
 table Car {
   name: text

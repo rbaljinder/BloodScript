@@ -134,7 +134,8 @@ pub enum SlotKind { Name, Path, Exp, Text, Type, Params, Attrs, Marks, Flag, Cel
 
 /// `chain` when a block may be written along arrows, `-> one -> two`, and not only in braces: `steps:->{step}`.
 /// `run` when it stands in the line itself with no braces, as many as there are, `needs:*{need}`: `require a require b`.
-pub struct SlotRule { name: str, kind: SlotKind, optional: bool, chain: bool = false, run: bool = false }
+/// `empty` when it is a text that is empty where none is written, `at:expr?`, and `""` is not: `get -> it`.
+pub struct SlotRule { name: str, kind: SlotKind, optional: bool, chain: bool = false, run: bool = false, empty: bool = false }
 
 pub enum Part {
     Literal(str)
@@ -408,7 +409,7 @@ pub fn Language.share(mut lang: Language, words: str) fails { Problem } {
     for r in more.rules {
         let top = r.group == more.start
         if top && lang.rule(lang.start, r.word).is_some() { continue }
-        let slots = [SlotRule { name: s.name.clone(), kind: if s.kind is .Nodes(g) { SlotKind.Nodes("shared $g") } else { s.kind.clone() }, optional: s.optional, chain: s.chain, run: s.run } for s in r.slots]
+        let slots = [SlotRule { name: s.name.clone(), kind: if s.kind is .Nodes(g) { SlotKind.Nodes("shared $g") } else { s.kind.clone() }, optional: s.optional, chain: s.chain, run: s.run, empty: s.empty } for s in r.slots]
         lang.rules.push(Rule { group: if top { lang.start.clone() } else { "shared ${r.group}" }, word: r.word.clone(), doc: r.doc.clone(), parts: r.parts.clone(), slots })
     }
 }
@@ -498,6 +499,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
             i += 3
             let chain = k == "->" && said[i] == "{"
             let run = k == "*" && said[i] == "{"
+            let empty = false
             if chain || run {
                 k = "{"
                 i += 1
@@ -508,6 +510,10 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                 i += 2
             } else if k == "expr" {
                 kind = .Exp
+                if said[i] == "?" {
+                    empty = true
+                    i += 1
+                }
             } else if k == "text" {
                 kind = .Text
             } else if k == "type" {
@@ -532,7 +538,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                 if s.name == word { fail Problem { at: t.at.a, say: "`$word` is already a slot of this word" } }
             }
             rule.parts.push(.Slot(rule.slots.len()))
-            rule.slots.push(SlotRule { name: word, kind, optional: !open.is_empty(), chain, run })
+            rule.slots.push(SlotRule { name: word, kind, optional: !open.is_empty(), chain, run, empty })
         } else {
             rule.parts.push(.Literal(word))
             i += 1
@@ -625,7 +631,7 @@ priv fn Rule.shape(r: Rule) -> str {
                 .Attrs | .Marks => "name=…",
                 .Cells => "… | … |",
                 .Text => "\"…\"",
-                _ => r.slots[s].name.clone(),
+                _ => if r.slots[s].empty { "[${r.slots[s].name}]" } else { r.slots[s].name.clone() },
             },
             _ => "[",
         }
@@ -864,7 +870,10 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
                 after_word = true
             }
             .Slot(s) => {
-                slots[s] = if lang.rules[r].slots[s].run {
+                slots[s] = if lang.rules[r].slots[s].empty && p.peek().kind != .Text {
+                    let end = p.toks[p.pos - 1].at.b
+                    Value.Exp(p.add(.Lit, end, end))
+                } else if lang.rules[r].slots[s].run {
                     let was = p.blocked
                     p.blocked = lang.rules[r].block_after(i)
                     let got = p.run(lang, lang.rules[r].slots[s].kind, slots[s])?
@@ -875,6 +884,8 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
                     Value.Set
                 } else if lang.rules[r].slots[s].chain && p.is("->") {
                     p.chain(lang, lang.rules[r].slots[s].kind)?
+                } else if lang.rules[r].slots[s].empty && p.peek().at.b - p.peek().at.a == 2 {
+                    fail Problem { at: p.peek().at.a, say: "`\"\"` says nothing here and is left out: `${p.tree.text(p.toks[p.pos - 1].at)} …`" }
                 } else if p.lacks(lang.rules[r].slots[s].kind, after_word) is .Some(what) {
                     fail p.off(lang, "expected $what here, and ${p.found()}: it goes `${lang.rules[r].shape()}`")
                 } else {
@@ -1026,7 +1037,7 @@ priv fn Parser.starts(p: Parser, lang: Language, rule: Rule, i: u64) -> bool {
 }
 
 /// Whether what this says begins with a value or a name it can't be without.
-fn Rule.says_first(r: Rule) -> bool { r.parts.len() > 0 && r.parts[0] is .Slot(i) && r.slots[i].kind is .Exp | .Text | .Name }
+fn Rule.says_first(r: Rule) -> bool { r.parts.len() > 0 && r.parts[0] is .Slot(i) && !r.slots[i].empty && r.slots[i].kind is .Exp | .Text | .Name }
 
 /// Whether the word that was just read is a mark of the line it is on, and not where the rest of the rule or the next statement
 /// starts.

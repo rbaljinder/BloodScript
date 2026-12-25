@@ -233,6 +233,36 @@ test('a condition is asked in the words Rakt has for it', () => {
 
 const { RAKT: rakt, RAKT_CLIENT: client } = process.env;
 const missing = !rakt ? 'RAKT names no checkout of Rakt' : !client && 'RAKT_CLIENT names no folder of its screens';
+test('who may make an account, and what is brought in for nothing', () => {
+  const app = (looks, top = '') =>
+    `type Role = "member" | "clock"\napp "A" { ${looks} }\ntable Item { name: text  done: bool = false\n allow member || clock to edit }\nlist items of Item\n${top}\n`;
+  const job = 'job close of Item every day at 8:00 as clock { done = true }';
+  const fine = asked(app('sign_up as member  two_factor', job));
+  assert.equal(fine.status, 0, fine.stderr);
+  assert.match(fine.stdout, /auth: \.\{ sign_up: "member", two_factor: true, roles: \[/);
+  const wrong = [
+    [app('sign_up as admin'), 'anybody may sign up, and would be an admin'],
+    [app('sign_up as membre'), 'there is no role `membre`; did you mean member?'],
+    [app('sign_up as clock', job), 'jobs are run as `clock`'],
+    ['app "A" { two_factor }\ntable Item { name: text  allow public to edit }\nlist items of Item\n', 'nobody signs in here'],
+    [app('mfa'), 'write `two_factor` in the `app`'],
+  ];
+  for (const [text, says] of wrong) {
+    const { status, stderr } = asked(text);
+    assert.equal(status, 1, text);
+    assert.ok(stderr.includes(says), `${text}\n${stderr}`);
+  }
+  const at = work('app-brings');
+  writeFileSync(join(at, 'x.route.bs'), 'api "/v1" {\n  get "/ping" public { reply "pong" }\n}\n');
+  writeFileSync(join(at, 'x.rules.bs'), 'fn twice(n: int) -> int = n * 2\n');
+  const plain = 'app "A"\ntable Item { n: int  allow public to edit  action grow { n = twice(n) } }\nlist items of Item\n';
+  writeFileSync(join(at, 'x.app.bs'), `import "x.rules.bs"\n${plain}`);
+  assert.equal(spawnSync(bs, ['blood', join(at, 'x.app.bs')]).status, 0);
+  writeFileSync(join(at, 'x.app.bs'), `import "x.rules.bs"\nimport "x.route.bs"\n${plain}`);
+  const { stderr } = spawnSync(bs, ['blood', join(at, 'x.app.bs')], { encoding: 'utf8' });
+  assert.match(stderr, /x\.app\.bs:2:9: nothing here uses what `x\.route\.bs` has/);
+});
+
 let tries = 1000;
 const port = () =>
   new Promise((done) => {
@@ -260,7 +290,7 @@ const attended = async (name, last, env = {}) => {
     child.stderr.on('data', (x) => (told += x));
     child.on('close', () => fail(new Error(told)));
   });
-  return { url: `http://127.0.0.1:${no}`, told, stop: () => child.kill() };
+  return { url: `http://127.0.0.1:${no}`, told: () => told, stop: () => child.kill() };
 };
 const serve = async (name) => {
   const at = mkdtempSync(join(tmpdir(), `bs-${name}-`));
@@ -330,6 +360,21 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
     made.carlot = then(async () => {
       up.carlot = await attended('carlot', 'buyer');
     });
+    // Jot as each of the two contracts has it: with a second factor, and where people sign up.
+    const jot = readFileSync(join(ROOT, 'test/apps/jot/jot.app.bs'), 'utf8');
+    for (const [name, without] of [
+      ['guarded', '  sign_up as writer\n'],
+      ['welcome', '  two_factor\n'],
+    ])
+      made[name] = then(async () => {
+        assert.ok(jot.includes(without));
+        const file = join(work('jot'), 'jot.app.bs');
+        writeFileSync(file, jot.replace(without, ''));
+        await run('node', ['app.mjs', file], { cwd: ROOT });
+        const kept = join(mkdtempSync(join(tmpdir(), `bs-${name}-`)), 'jot');
+        cpSync(join(ROOT, 'dist/app/jot'), kept);
+        return kept;
+      });
     // Whoever waits for one is told why there is none.
     for (const x of Object.values(made)) x.catch(() => {});
   });
@@ -419,7 +464,7 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
       test('the Helpdesk says whose a ticket is, reminds of a late one once a day, and closes what was solved a week ago', async () => {
         await made.helpdesk;
         const { url, told, stop } = up.helpdesk;
-        const [, db] = told.match(/its mail is kept and not sent: \S+ mail list (\S+)/);
+        const [, db] = told().match(/its mail is kept and not sent: \S+ mail list (\S+)/);
         const at = async (time, ...words) => {
           const env = { ...process.env, NODE_ENV: 'test', MISTRI_AS_OF: time };
           const { stdout, stderr } = await run(join(ROOT, 'dist/app/helpdesk'), words, { env });
@@ -461,6 +506,23 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
         maxBuffer: 1 << 26,
       });
       assert.match(stdout, /284 of 284 answers hold/);
+    });
+
+    test("Jot's second factors are asked for and kept as Rakt's own are", async () => {
+      const { stdout } = await run('node', [join(rakt, 'contract/factor.mjs'), 'check', await made.guarded, client]);
+      assert.match(stdout, /All 320 hold/);
+    });
+
+    describe('people sign up in Jot as they do in that of Rakt', { concurrency: true }, () => {
+      for (const [parts, holds] of [
+        ['contract,telling,held_up', 82],
+        ['links,limits', 76],
+        ['at_once,without', 62],
+      ])
+        test(parts, async () => {
+          const { stdout } = await run('node', [join(rakt, 'contract/newcomer.mjs'), 'check', await made.welcome, client, '--part', parts]);
+          assert.match(stdout, new RegExp(`All ${holds} hold`));
+        });
     });
 
     test('a photo is seen by whom its car is, and sent by whom the car is of', async () => {
@@ -552,6 +614,32 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
         assert.match(seller, /group Ford Ranger[^]*group Mini Cooper/);
         assert.match(buyer, /group Mini Cooper/);
         assert.doesNotMatch(buyer, /Ford Ranger/);
+
+        // Somebody new, from the window to their mail and back, who then has a code asked of them.
+        const enter = `press Email,type nia@example.com,press Password,type ${PASSWORD}`;
+        const asks = await use(`press Create an account,wait 200,press Name,type Nia,${enter},press Create it,wait 1500`);
+        assert.match(asks, /We have written to nia@example\.com/);
+        assert.match(await use(`${enter},press Sign in,wait 1000`), /Invalid email or password/);
+        let token;
+        for (let i = 0; i < 100 && !token; i++) {
+          token = /mail to nia@example\.com:[^]*?new-account#(\S+)/.exec(up.carlot.told())?.[1];
+          if (!token) await new Promise((ok) => setTimeout(ok, 100));
+        }
+        const { browser } = await import(join(rakt, 'contract/people.mjs'));
+        const { totp } = await import(join(rakt, 'contract/totp.mjs'));
+        const nia = browser(up.carlot.url);
+        const inside = await nia.ask('/api/auth/sign-up/confirm', { token, password: PASSWORD });
+        assert.equal(inside.body.user.role, 'buyer');
+        assert.match(await use(`${enter},press Sign in,wait 2500`), /group Mini Cooper/);
+        const on = await nia.ask('/api/auth/two-factor/enable', { password: PASSWORD });
+        const secret = /secret=([A-Z2-7]+)/.exec(on.body.totpURI)[1];
+        assert.equal((await nia.ask('/api/auth/two-factor/verify-totp', { code: totp(secret) })).status, 200);
+        const code = (x) => use(`${enter},press Sign in,wait 1000,press Code,type ${x},press Go on,wait 2500`);
+        const no = await code('not-a-code');
+        assert.match(no, /Invalid backup code/);
+        assert.doesNotMatch(no, /Mini Cooper/);
+        assert.match(await code(on.body.backupCodes[0]), /group Mini Cooper/);
+        assert.match(await code(on.body.backupCodes[0]), /Invalid backup code/);
       });
 
       test('Repairs: one is found, finished, and what Rakt refuses is said', async () => {

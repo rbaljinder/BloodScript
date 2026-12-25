@@ -158,7 +158,7 @@ api "/api" auth {
       check wants: do order_paid(me.id, on, wants) else "We have not got all of that."
     }
     api "/orders/{code}" require it = order(code) {
-      get  ""     -> it
+      get  -> it
       post "/pay" -> do pay(it.id)
     }
   }

@@ -9,7 +9,7 @@ keys "/keys" auth
 
 type Page { cars: [Card]  total: int }
 
-api "" extends ours {
+api extends ours {
   get "/cars" (like: text?, make: text?, body: Body?, fuel: Fuel?, upto: int?, miles: int?, by: Order = "newest", page: int = 1) public {
     let find = Find { like  make  body  fuel  upto  miles }
     reply Page { cars = cars(find, by, page)  total = total(cars(find)) }
@@ -17,7 +17,7 @@ api "" extends ours {
   get "/cars/{stock}" public require it = car(stock) -> it
   get "/dealers" public -> dealers()
 
-  api "" allow owner {
+  api allow owner {
     post "/people" (email: text, role: Person.role) { check email: do hire(email, role) else "Nobody has joined with that address." }
     post "/dealers" (name: text, city: text, phone: text, email: text, about: text, rating: number, reviews: int) {
       let id = do open(name, city, phone, email, about, rating, reviews)
@@ -26,15 +26,15 @@ api "" extends ours {
     }
   }
   api "/lot" allow desk || owner {
-    get  "" -> lot()
-    post "" (car: Arrival, dealer: int, was: int?, listed: date?, extras: [text] = []) {
+    get -> lot()
+    post (car: Arrival, dealer: int, was: int?, listed: date?, extras: [text] = []) {
       check dealer: dealer(dealer) else "There is no such dealer."
       let id = do put_on(car, dealer, was, listed ?? today(), extras)
       check car: id else "There is a car with that stock number."
       created id
     }
     api "/{id: int}" require it = by_id(id) {
-      get  "" -> it
+      get -> it
       get  "/worth" -> worth(it.make, it.model, it.year, it.miles)
       post "/price" (price: int) {
         check price: price > 0 else "More than nothing."

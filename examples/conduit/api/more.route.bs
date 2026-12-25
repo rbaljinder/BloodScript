@@ -21,7 +21,7 @@ type Account { username: text  staff: bool  letters: bool  bio: text?  image: te
 // A feed as other programs read it, of jsonfeed.org.
 type Feed { version: text  title: text  home_page_url: text  items: [Item] }
 
-api "" extends ours {
+api extends ours {
   get "/me" -> Account { username = me.username  staff = me.staff  letters = me.letters  bio = me.bio  image = me.image  email = me.email }
   put "/me/letters" (on: bool) -> do letters(me.id, on)
 
@@ -52,7 +52,7 @@ api "" extends ours {
 
   // ── What should not be here ──
   api "/desk" allow staff {
-    get "" -> cases()
+    get -> cases()
     post "/{id: int}" (hide: bool) require case = case(id) -> do settle(case.article.id, hide)
     post "/people/{username}" (barred: bool) {
       check username: do bar(username, barred) else "is staff, or nobody" status 409
@@ -62,7 +62,7 @@ api "" extends ours {
 
 // One article, as whoever signed in may see it.
 api "/articles/{slug}" extends ours require article = article(slug, me.id) {
-  api "" allow article: article.author.id == me.id else "forbidden" {
+  api allow article: article.author.id == me.id else "forbidden" {
     post "/publish" (due: time?) {
       check body: article.description != "" && article.body != "" else "can't be blank" status 422
       check due: may_come_out(due, now())
@@ -80,7 +80,7 @@ api "/articles/{slug}" extends ours require article = article(slug, me.id) {
 
   // Nothing that was written is lost: each change keeps what was there, and any of it can be had back.
   api "/history" require article.author.id == me.id {
-    get "" -> history(article.id)
+    get -> history(article.id)
     post "/{id: int}" require was = past(id, article.id) {
       check article: do rewrite(article.id, article.slug, was.title, was.description, was.body, minutes(was.body), article.tagList) else "is being changed just now" status 409
       require it = full(article.slug, me.id)
@@ -110,7 +110,7 @@ api "/articles/{slug}" extends ours require article = article(slug, me.id) {
 }
 
 api "/feed.json" cors public {
-  get "" (tag: text?, author: text?) -> Feed {
+  get (tag: text?, author: text?) -> Feed {
     version = "https://jsonfeed.org/version/1.1"
     title = "Conduit"
     home_page_url = config.site

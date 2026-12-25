@@ -6,13 +6,13 @@ import "after.flow.bs"
 
 type Figures { sold: [Month]  topics: [Sum]  hands: [Hand] }
 
-api "" extends ours allow desk || owner {
+api extends ours allow desk || owner {
   get "/asks" (stage: Stage?) -> leads(stage)
   get "/drives" (on: date?) -> drives(on ?? today())
   get "/figures" -> Figures { sold = sold_by_month(add_months(month_start(today()), -5))  topics = by_topic()  hands = hands() }
 
   api "/asks/{id: int}" require it = lead(id) {
-    get  "" -> it
+    get -> it
     get  "/heat" -> why(heat(it.topic, it.stage, it.car.price, it.offer, hours(it.made, now())))
     post "/answer" (says: text) {
       check says: len(trim(says)) > 0 else "Say something first."

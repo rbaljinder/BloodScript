@@ -32,7 +32,7 @@ fn Language.nest(mut lang: Language, said: Vec<str>, at: u64) fails { Problem } 
             one.base = .Some(s)
         } else { one.joined.push(s) }
     }
-    lang.rules.push(Rule { group: group.clone(), word: rule.word.clone(), doc: rule.doc.clone(), parts: rule.parts.clone(), slots: [SlotRule { name: s.name.clone(), kind: s.kind.clone(), optional: s.optional, chain: s.chain, run: s.run } for s in rule.slots] })
+    lang.rules.push(Rule { group: group.clone(), word: rule.word.clone(), doc: rule.doc.clone(), parts: rule.parts.clone(), slots: [SlotRule { name: s.name.clone(), kind: s.kind.clone(), optional: s.optional, chain: s.chain, run: s.run, empty: s.empty } for s in rule.slots] })
     lang.nests.push(move one)
 }
 
@@ -133,10 +133,16 @@ fn Language.head(lang: Language, x: Nest, levels: Vec<Level>, mut w: Written) fa
                         } }
                     }
                 } else if x.joined.contains(s) {
+                    // Where none of them says any, there is none to say.
+                    if levels.all({ l => lang.unwritten(slot, l) }) {
+                        i += 1
+                        continue
+                    }
                     w.add(" \"", at.a, 0)
                     let starts = ""
                     for l in levels {
                         let .Exp(e) = lang.slot_said(slot, l) else { continue }
+                        if lang.unwritten(slot, l) { continue }
                         if !(l.tree.exps[e].ex is .Lit | .Say { .. }) { fail Problem { at: l.place ?? l.tree.exps[e].at.a, say: "the `$slot` of a `${rule.word}` is written out as a text, since what stands in it goes after that" } }
                         // Each goes after the last, so each starts as the first does: `"/shops"` and then `"/desk"`.
                         let from = l.tree.exps[e].at.a + if l.tree.exps[e].ex is .Say { .. } && l.tree.src.byte(l.tree.exps[e].at.a) == '"' { 1u64 } else { 0u64 }
@@ -175,6 +181,11 @@ fn Language.slot_said(lang: Language, name: str, l: Level) -> Value {
     let n = l.tree.nodes[l.node]
     let .Some(s) = lang.rules[n.rule].slots.find_index({ x => x.name == name }) else { return .Missing }
     l.tree.slots[n.first + s]
+}
+
+/// Whether what it has there is empty, or it has none.
+fn Language.unwritten(lang: Language, name: str, l: Level) -> bool {
+    if lang.slot_said(name, l) is .Exp(e) { l.tree.exps[e].ex is .Lit && l.tree.exps[e].at.a == l.tree.exps[e].at.b } else { true }
 }
 
 /// The innermost that says anything for it.

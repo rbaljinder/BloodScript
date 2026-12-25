@@ -1,12 +1,18 @@
 // The car lot in a window drawn by RaktUI: the photos are asked for from Rakt, as whoever signed in.
 source lot at "http://127.0.0.1:4803" of "carlot.app.bs" {
   read me       from session me
-  do   sign_in  from session sign_in
+  do   sign_in  from session sign_in       // sign_in(email, password) -> bool, whether a code is still asked for
+  do   enter_code from session enter_code
+  do   enter_backup_code from session enter_backup_code
+  do   sign_up  from session sign_up
   do   sign_out from session sign_out
   read photos   from list photos
 }
 
-state { email: text = ""  password: text = ""  wrong: text = "" }
+state {
+  step: "sign in" | "code" | "sign up" | "mailed" = "sign in"
+  name: text = ""  email: text = ""  password: text = ""  code: text = ""  wrong: text = ""
+}
 
 load who = me()
 load all = photos() if who
@@ -16,16 +22,55 @@ theme lumen teal
 app "Car lot" about="What is for sale" width=1100 height=760 {
   require who else {
     row justify=center {
-      card "Sign in" said="With the account you were given" width=360 {
-        form {
-          text_field "Email" email required
-          field "Password" { password_input "Password" password framed }
-          if wrong != "" { callout wrong critical }
-          form_actions {
-            button "Sign in" primary disabled=(email == "" || password == "" || sending) {
-              do sign_in(trim(email), password) { password = ""  wrong = "" } catch why { wrong = why }
+      when step {
+        "sign in" -> card "Sign in" said="With your address and password" width=360 {
+          form {
+            text_field "Email" email required
+            field "Password" { password_input "Password" password framed }
+            if wrong != "" { callout wrong critical }
+            form_actions {
+              button "Create an account" ghost { step = "sign up"  password = ""  wrong = "" }
+              button "Sign in" primary disabled=(email == "" || password == "" || sending) {
+                do sign_in(trim(email), password) as needs_code {
+                  password = ""  wrong = ""
+                  step = needs_code ? "code" : "sign in"
+                } catch why { wrong = why }
+              }
             }
           }
+        }
+        "code" -> card "Your code" said="From the app on your phone, or one you kept for when it is gone" width=360 {
+          form {
+            text_field "Code" code required
+            if wrong != "" { callout wrong critical }
+            form_actions {
+              button "Back" ghost { step = "sign in"  code = ""  wrong = "" }
+              button "Go on" primary disabled=(len(code) < 6 || sending) {
+                if len(trim(code)) == 6 {
+                  do enter_code(trim(code)) { step = "sign in"  code = ""  wrong = "" } catch why { wrong = why  code = "" }
+                } else {
+                  do enter_backup_code(trim(code)) { step = "sign in"  code = ""  wrong = "" } catch why { wrong = why  code = "" }
+                }
+              }
+            }
+          }
+        }
+        "sign up" -> card "Create an account" said="To see what is for sale" width=360 {
+          form {
+            text_field "Name" name required
+            text_field "Email" email required
+            field "Password" { password_input "Password" password framed }
+            if wrong != "" { callout wrong critical }
+            form_actions {
+              button "Back" ghost { step = "sign in"  password = ""  wrong = "" }
+              button "Create it" primary disabled=(name == "" || email == "" || password == "" || sending) {
+                do sign_up(trim(name), trim(email), password) { step = "mailed"  password = ""  wrong = "" } catch why { wrong = why }
+              }
+            }
+          }
+        }
+        "mailed" -> card "Look in your mail" said="We have written to {email}. Follow the link in it within the hour, then sign in here." width=360 {
+          button "Sign in" primary { step = "sign in" }
         }
       }
     }

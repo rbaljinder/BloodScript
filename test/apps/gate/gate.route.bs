@@ -2,7 +2,7 @@ import "staff.model.bs"
 
 auth me = person { login "/" }
 
-api "" public {
+api public {
   get "/" -> me ? me.email : "nobody"
   // To read is counted too.
   get "/peek/{id: int}" { limit 2 per 1h by id  reply id }

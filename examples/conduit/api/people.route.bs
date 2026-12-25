@@ -13,7 +13,7 @@ type Seen { profile: Profile }
 
 fn user(p: Person, token: text) -> Signed = Signed { user = User { email = p.email  token  username = p.username  bio = p.bio  image = p.image } }
 
-api "" extends ours {
+api extends ours {
   post "/users" (username: text = "", email: text = "", password: text = "") in user public {
     limit 20 per 1h by email
     check username: username != "" else "can't be blank"

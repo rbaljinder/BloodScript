@@ -16,7 +16,7 @@ use slug(title: text) -> text from "writing.slug"
 use tidy(tags: [text]) -> [text] from "writing.tidy"
 use minutes(body: text) -> int from "writing.minutes"
 
-api "" extends ours {
+api extends ours {
   get "/tags" public -> Topics { tags = topics().name }
 
   get "/articles" (tag: text?, author: text?, favorited: text?, like: text?, limit: int = 20, offset: int = 0) public {
@@ -52,8 +52,8 @@ api "" extends ours {
 // One of them, as whoever signed in may see it.
 api "/articles/{slug}" extends ours require article = article(slug, me.id) {
   // For whoever wrote it.
-  api "" allow article: article.author.id == me.id else "forbidden" {
-    put "" (title: text?, description: text?, body: text?, tagList: [text]?) in article {
+  api allow article: article.author.id == me.id else "forbidden" {
+    put (title: text?, description: text?, body: text?, tagList: [text]?) in article {
       let new_title = sent.title ? title ?? "" : article.title
       let new_description = sent.description ? description ?? "" : article.description
       let new_body = sent.body ? body ?? "" : article.body
@@ -66,7 +66,7 @@ api "/articles/{slug}" extends ours require article = article(slug, me.id) {
       require changed = full(at, me.id)
       reply Opened { article = changed }
     }
-    delete "" -> do discard(article.id)
+    delete -> do discard(article.id)
   }
 
   post "/favorite" {

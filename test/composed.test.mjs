@@ -42,9 +42,9 @@ const ROUTE = `import "a.model.bs"
 import "who.route.bs"
 import "tell.flow.bs"
 api "/shops" extends ours {
-  get "" -> theirs(me.id)
+  get -> theirs(me.id)
   api "/{id: int}" require shop = shop(id, me.id) {
-    get "" -> shop
+    get -> shop
     api "/desk" allow staff {
       post "/shut" { check id: do shut(shop.id) else "It is shut."  do tell(me.id, "Shut.") }
     }
@@ -81,9 +81,9 @@ test('who may is asked in turn, about `me` first, and `public` ends what stands 
     'a.route.bs': `import "a.model.bs"
 import "who.route.bs"
 api "/shops/{id: int}" extends ours require shop = shop(id, me.id) {
-  get "" allow shop: me.name == shop.owner else "Not yours." allow staff -> shop
+  get allow shop: me.name == shop.owner else "Not yours." allow staff -> shop
 }
-api "/open" extends ours allow staff { get "" public -> 1  get "/x" -> 2 }
+api "/open" extends ours allow staff { get public -> 1  get "/x" -> 2 }
 `,
   });
   const { stdout, stderr } = run('blood', 'a.route.bs');
@@ -126,7 +126,7 @@ test('and what does not go together is refused where it stands', () => {
     ['theirs(me.id)', 'theirs(me.idd)', /^a\.route\.bs:5:\d+: Person has no `idd`; did you mean id\?/],
     ['shop(id, me.id)', 'shop(idd, me.id)', /^a\.route\.bs:6:\d+: there is no `idd` here; did you mean id\?/],
     ['"/desk" allow staff', '"/{id: int}" allow staff', /^a\.route\.bs:8:\d+: `id` stands in this address already/],
-    ['get "" -> shop\n', 'get "" -> shop\n    get "" -> shop\n', /^a\.route\.bs:8:\d+: /],
+    ['get -> shop\n', 'get -> shop\n    get -> shop\n', /^a\.route\.bs:8:\d+: /],
   ]) {
     assert.ok(ROUTE.includes(from), from);
     assert.match(said('a.route.bs', ROUTE.replace(from, to)), says, to);

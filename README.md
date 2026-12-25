@@ -763,15 +763,16 @@ api "/api" cors auth else "is missing" {
 base ours = "/v1" cors auth                             // in who.route.bs, for every file that imports it
 
 api "/shops" extends ours {
-  get "" -> shops(me.id)
+  get -> shops(me.id)
   api "/{id: int}" require shop = shop(id, me.id) {       // not found, for all of these, when it is not theirs
-    get "" -> shop
+    get -> shop
     get "/orders" (page: int = 1) -> orders(shop.id, page)
     api "/desk" allow staff { post "/close" -> do close(shop.id) }
   }
 }
 ```
 
+What stands at the address itself says none, `get -> shop`, and so does an `api` that only has something in common, `api allow staff { … }`.
 `bs expand` writes them out, each with all that holds for it.
 
 **A program signs in with a key.** `post "/v1/keys"` with a `name`, by somebody signed in, makes one and tells it that once: the database has
@@ -894,10 +895,10 @@ A name by itself after `allow` is who one is: a column of the people that is a `
 
 ```
 api "/articles/{id: int}" auth require article = article(id) {
-  get "" public -> article
-  api "" allow article.author.id == me.id else "Only its author may." {
-    put "" (title: text) -> do rename(article.id, title)
-    delete "" -> do drop(article.id)
+  get public -> article
+  api allow article.author.id == me.id else "Only its author may." {
+    put (title: text) -> do rename(article.id, title)
+    delete -> do drop(article.id)
   }
 }
 ```
@@ -1208,7 +1209,43 @@ send a file yet, as RaktUI has no way to choose one.
 
 Rakt's own Depot, written this way, gives all 284 answers its contract asks of files.
 
-What is not there yet: Rakt's tenants and rollups, a second factor, signing up, and a screen on a page instead of in a window, which Rakt answers only from its own address.
+### Signing up, and a second factor
+
+An admin makes the accounts, unless the app says that people make their own. Each is a line in it:
+
+```
+type Role = "manager" | "seller" | "buyer"
+
+app "Car lot" {
+  sign_up as buyer          // whoever proves an address by a mail has an account, and is this
+  two_factor                // each may have a code from their phone asked for after their password
+}
+```
+
+- **There is no account until the link in the mail is used**, with the password that was chosen. Whoever signs up with an address that has one
+  already is told the same, and the mail says it. Nobody signs up as `admin`, nor as a role that jobs are run as.
+- **A second factor is each person's own to turn on**, in their settings in the browser, which show the picture for the phone and ten recovery codes.
+- `--serve` sends no mail and shows each in the terminal instead, with its link. A server for others is given `--mail`, `--mail-from` and `--public-url`, and
+  `RAKT_SEAL_KEY`, of `openssl rand -hex 32`, by which second factors are sealed: the same each time, and kept apart from the database.
+
+A screen of its own has them too, `sign_in` then saying whether a code is still asked for ([`carlot.ui.bs`](examples/carlot/carlot.ui.bs)):
+
+```
+source lot at "http://127.0.0.1:4803" of "carlot.app.bs" {
+  do sign_in    from session sign_in          // sign_in(email, password) -> bool
+  do enter_code from session enter_code       // enter_code(code), and enter_backup_code(code)
+  do sign_up    from session sign_up          // sign_up(name, email, password)
+}
+
+do sign_in(email, password) as needs_code { step = needs_code ? "code" : "sign in" } catch why { wrong = why }
+```
+
+Rakt's own Jot, written this way, passes all 320 checks of its contract of second factors, and all 220 of that of signing up.
+
+An app takes functions and types from other files, `import "price.rules.bs"`. Routes, pages and flows are served by Bloodwork and no part of it, and importing one
+for nothing is a mistake.
+
+What is not there yet: Rakt's tenants and rollups, and a screen on a page instead of in a window, which Rakt answers only from its own address.
 
 ## An interface, drawn by RaktUI
 
