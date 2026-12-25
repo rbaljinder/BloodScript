@@ -1,0 +1,74 @@
+// What neither sample has: people who sign in with a role, a board, rows that go with others, and more than one way to be done.
+type Role = "editor" | "writer"
+
+app "Newsroom" {
+  logo "list-checks"
+  theme lumen accent="#1d4ed8"
+  shell side wide
+  nav stories, desk_board, notes
+  home stories
+  timezone "Europe/London"
+}
+
+table Section { name: text  allow editor to edit  allow writer to read }
+
+table Story {
+  headline: text
+  body: longtext
+  section: Section? set_null
+  owner: text
+  stage: "draft" | "review" | "live" | "spiked" = "draft"
+  mood: "calm" | "loud" = "calm"
+  words: int = 0
+  rate: number
+  due: date?
+  urgent: bool = false
+
+  let fee = words * rate
+  let late = due < today() && stage != "live"
+  filter mine = owner == me
+  filter soon "This week" = due >= today() && due < today() + 7d
+  filter unplaced = section == none
+  filter known = section.name == "Sport" || contains(headline, "cup")
+
+  allow editor to edit, flag
+  allow writer to edit, flag if owner == me
+  form headline, body, section, owner, mood, words, rate, due, urgent
+
+  action hand_in from "draft" to "review" if words > 0
+  action publish from "review" to "live" { due = today() }
+  action spike "Spike it" from "draft" | "review" to "spiked"
+  action flag (why: text, by: date?, loud: bool, times: int?) if stage != "live" {
+    let said = trim($why)
+    require words > 0 else "There is nothing to flag in {headline}."
+    check why: $said != "" else "Say why."
+    urgent = true
+    if $by { due = $by } else { due = today() + 1d }
+    if $loud { mood = "loud" }
+    add Note { story = it  body = $said  at = today()  of = section }
+    reply "Flagged {headline}, {$times ?? 1} times."
+  }
+}
+
+table Note { story: Story cascade  body: text  at: date  of: Section?  allow editor to edit, delete  allow writer to read }
+
+list stories of Story quick_add open=drawer filter_bar=rail {
+  show headline, section, owner, stage, due
+  tabs mine, soon, stage
+  tab big "Long reads" = words > 2000 && !urgent sort words desc, headline
+  sort due
+  filters section, stage, urgent
+}
+list desk_board "The board" of Story { board stage title=headline under=owner footer=[due, section] sum=words }
+list notes of Note { sort at desc }
+
+page Story article {
+  show headline, body, section, fee, late
+  related Note "Said of it" { show body, at  sort at desc  limit 5 }
+}
+
+examples {
+  add Section as sport { name = "Sport" }
+  add Story as cup { headline = "Cup final"  body = "Two late goals."  section = sport  owner = "ana@example.com"  words = 640  rate = 0.5  due = date("2026-12-28") }
+  add Note { story = cup  body = "Check the score."  at = date("2026-12-24") }
+}

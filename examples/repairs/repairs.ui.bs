@@ -1,0 +1,76 @@
+// The repair desk as a window, drawn by RaktUI. What it asks is what `repairs.app.bs` offers, and Rakt answers.
+source desk at "http://127.0.0.1:4801" of "repairs.app.bs" {
+  read repairs     from list repairs
+  read notes       from list notes
+  read technicians from table Technician
+  do   schedule    from action schedule
+  do   finish      from action finish
+  do   withdraw    from action withdraw
+}
+
+type Outcome = "fixed" | "needs parts"
+
+state {
+  looking: text = ""
+  opened: Repair?
+  who: int?  day: date?
+  outcome: Outcome = "fixed"  minutes: int = 30  report: text = ""
+}
+
+load all = repairs(like = looking)
+load said = notes()
+load people = technicians()
+
+theme lumen teal
+
+fn tone_of(status: text) -> Tone = when status { "reported" -> "warning"  "scheduled" -> "info"  "done" -> "good"  else -> "neutral" }
+type Tone = "neutral" | "info" | "good" | "warning" | "critical"
+
+app "Repairs" about="What is broken, and who goes" width=1120 height=720 {
+  page desk "The desk" icon=wrench count="{count(all where it.status == "reported")}" {
+    input "Look for one" looking icon=magnifying_glass placeholder="A tap, a boiler" clearable framed
+    loaded all {
+      table "Repairs" each r in all by r.id {
+        column "What" = r.title
+        column "Status" { badge r.status tone=tone_of(r.status) }
+        column "Who" = r.technician ?? "nobody yet"
+        column "Visit" = r.visit_on ? format(r.visit_on, "ddd D MMM") : ""
+        open { opened = r }
+      }
+    }
+  }
+  page story "What was said" icon=chat_circle {
+    loaded said {
+      each n in said by n.id { card { row { text n.repair  space  text format(n.written_on, "D MMM") muted sm }  text n.body wrap } }
+    } else { empty_state "Nothing was said yet" icon=chat_circle }
+  }
+
+  drawer (opened?.title ?? "") opened {
+    if opened {
+      row { badge opened.status tone=tone_of(opened.status)  text opened.technician ?? "nobody yet" muted }
+      if opened.status == "reported" {
+        form {
+          select "Who goes" who placeholder="Who goes" framed { each p in people { item p.name = p.id } }
+          date_picker "On" day framed
+          form_actions { button "Book the visit" primary disabled=(!who || !day || sending) {
+            require who && day
+            do schedule(opened.id, who, day) as answer { opened = none  toast answer good }
+          } }
+        }
+      }
+      if opened.status == "scheduled" {
+        form {
+          segmented_control "How it went" outcome
+          number_input "Minutes" minutes min=1 framed
+          text_area "What was done" report rows=3
+          form_actions { button "Finish" primary disabled=(trim(report) == "" || sending) {
+            do finish(opened.id, outcome, minutes, report) as answer { opened = none  report = ""  toast answer good }
+          } }
+        }
+      }
+      if opened.status == "reported" || opened.status == "scheduled" {
+        button "Withdraw it" ghost { do withdraw(opened.id) { opened = none } }
+      }
+    }
+  }
+}

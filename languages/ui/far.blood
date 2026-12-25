@@ -8,7 +8,7 @@ namespace bs.raktui
 struct Api { name: str, at: str, key: u64, of: str = "", under: Option<str> = .None }
 
 /// One thing it is asked: which function here, of which API, how, and the path as a text and a parameter's place, in turns.
-struct Asks { func: u64, api: u64, by: str, parts: Vec<str>, holes: Vec<u64>, gives: bool, under: str = "" }
+struct Asks { func: u64, api: u64, by: str, parts: Vec<str>, holes: Vec<u64>, gives: bool, under: str = "", way: str = "" }
 
 /// What is loaded: the call that asks for it, the condition it is asked under, and its place among `asks`.
 struct Load { name: str, what: u64, when: Option<u64>, ask: u64, empty: str }
@@ -82,6 +82,15 @@ fn Ui.asked(mut u: Ui, n: u64) fails { bs.Problem } {
     if !u.c.stays_in(result).is_empty() { fail bs.code.wrong(s.a, "a secret does not come from outside") }
     let .Name(b) = u.c.slot(n, 3) else { return }
     let by = u.c.tree.text(b)
+    // What an app offers by name has no path, and how it is asked is said there.
+    if says != n && u.c.slot(says, 6) is .Exp(way) {
+        let looks = by == "list" || by == "table" || by == "row"
+        if looks != reads { fail bs.code.wrong(b.a, if reads { "a `read` is `from list`, `from table` or `from row`: what changes something is a `do`" } else { "a `$by` changes nothing: this is a `read`" }) }
+        u.c.add_func(s, bs.code.Func { name, params, result, effect: if reads { .Reaches } else { .Changes }, caller: if reads { "a `load`" } else { "a `do`" }, written: true, quiet: !gives })?
+        u.asks.push(Asks { func: u.c.funcs.len() - 1, api: u.apis.len() - 1, by: "post", parts: [], holes: [], gives, way: u.c.literal(way) })
+        return
+    }
+    if !(u.c.tree.exps[u.c.exp_slot(n, 4)].ex is .Lit | .Say { .. }) { fail bs.code.wrong(u.c.tree.exps[u.c.exp_slot(n, 4)].at.a, "a path is a text: `from $by \"/bikes\"`") }
     let ways: Vec<str> = if reads { ["get"] } else { ["post", "put", "patch", "delete"] }
     if !ways.contains(by) { fail bs.code.wrong(b.a, if reads { "a `read` is `from get`: what changes something is a `do`" } else if by == "get" { "a `do` is not `from get`, which changes nothing: this is a `read`" } else { "one asks by `post`, `put`, `patch` or `delete`, not `$by`" }) }
     let path = u.c.exp_slot(n, 4)
@@ -120,6 +129,7 @@ fn Ui.route_of(mut u: Ui, n: u64) -> u64 fails { bs.Problem } {
     let by = u.c.tree.text(b)
     if u.c.slot(n, 1) is .Params { .. } || u.c.slot(n, 2) is .Type(_) { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "$of says what this is asked and what it answers: `${u.c.word(n)} ${if u.c.slot(n, 0) is .Name(s) { u.c.tree.text(s) } else { "" }} from $by …`") }
     let here = u.c.tree.exps[u.c.exp_slot(n, 4)].at
+    if u.c.tree.exps[u.c.exp_slot(n, 4)].ex is .Name { return u.offered(of, by, b.a, here)? }
     let path = unquoted(u.c.tree.text(here))
     let file = of.clone()
     while file.starts_with("../") || file.starts_with("./") { file = file[(file.find("/") ?? 0) + 1..file.len()].clone() }
@@ -149,6 +159,28 @@ fn Ui.route_of(mut u: Ui, n: u64) -> u64 fails { bs.Problem } {
         u.apis[k].under = .Some(at[0..at.len() - path.len()].clone())
     }
     m
+}
+
+/// What an app offers under a name, `list tasks`.
+fn Ui.offered(u: Ui, of: str, by: str, at: u64, here: bs.Span) -> u64 fails { bs.Problem } {
+    let file = of.clone()
+    while file.starts_with("../") || file.starts_with("./") { file = file[(file.find("/") ?? 0) + 1..file.len()].clone() }
+    let name = u.c.tree.text(here)
+    let known: Vec<str> = []
+    let ways: Vec<str> = []
+    for m in u.c.tree.top {
+        if u.c.word(m) != "answers" || u.c.slot(m, 6) is .Missing || !u.c.literal(u.c.exp_slot(m, 4)).ends_with(file) { continue }
+        let .Name(w) = u.c.slot(m, 0) else { continue }
+        let way = u.c.tree.text(w)
+        if !ways.contains(way) { ways.push(way.clone()) }
+        if way != by { continue }
+        let has = u.c.tree.text(u.c.tree.exps[u.c.exp_slot(m, 1)].at)
+        if has == name { return m }
+        known.push(has)
+    }
+    if ways.is_empty() { fail bs.code.wrong(here.a, "$of answers at paths, `from $by \"/…\"`, and what has a name is of a `.app.bs`") }
+    if known.is_empty() { fail bs.code.wrong(at, "$of has ${std.text.join(["`$x`" for x in ways], ", ")} to ask, and no `$by`") }
+    fail bs.code.wrong(here.a, "$of has no $by `$name`${if bs.near(name, known).is_empty() { ": it has ${std.text.join(known, ", ")}" } else { bs.near(name, known) }}")
 }
 
 fn unquoted(s: str) -> str { s.replace("\"", "") }
@@ -196,6 +228,11 @@ fn Ui.ask(mut u: Ui, mut out: str, e: u64, k: u64, scope: Vec<bs.code.Local>, pa
     let f = u.c.funcs[one.func].clone()
     for i in 0..count { out.push("${pad}let a${i}_: ${u.c.blood_ty(f.params[i].ty)} = ${u.c.give(u.c.tree.ids[first + i], f.params[i].ty, .Kept)}\n") }
     out.push("${pad}let ask_ = bs.far.Ask { of: \"${api.name}\", base: ${api.at}, by: \"${std.text.ascii_upper_str(one.by.clone())}\"${if u.c.is_maybe(f.result) { ", may_miss: true" } else { "" }} }\n")
+    if one.way.contains("<<today>>") {
+        u.today = true
+        out.push("${pad}ask_.says(\"today\", std.json.encode(s.today_))\n")
+    }
+    if !one.way.is_empty() { out.push("${pad}ask_.way = ${bs.code.text_literal(one.way)}\n") }
     if !one.under.is_empty() { out.push("${pad}ask_.under = \"${one.under}\"\n") }
     if api.key > 0 {
         u.c.check(api.key, scope)?
@@ -211,7 +248,12 @@ fn Ui.ask(mut u: Ui, mut out: str, e: u64, k: u64, scope: Vec<bs.code.Local>, pa
         if one.holes.contains(i) { continue }
         let maybe = u.c.is_maybe(f.params[i].ty)
         let value = if maybe { "x_" } else { "a${i}_" }
-        let says = if one.by == "get" { "ask_.asks(\"${f.params[i].name}\", ${said_in(u.c, value, u.c.base(f.params[i].ty))})" } else { "ask_.says(\"${f.params[i].name}\", std.json.encode($value))" }
+        let says = if one.by == "get" && one.way.is_empty() { "ask_.asks(\"${f.params[i].name}\", ${said_in(u.c, value, u.c.base(f.params[i].ty))})" } else { "ask_.says(\"${f.params[i].name}\", std.json.encode($value))" }
+        // Of what is written whole what is missing is said as well.
+        if maybe && one.way.contains("<<each>>") {
+            out.push("${pad}ask_.says(\"${f.params[i].name}\", if a${i}_ is .Some(x_) { std.json.encode(x_) } else { \"null\" })\n")
+            continue
+        }
         out.push("$pad${if maybe { "if a${i}_ is .Some(x_) { $says }" } else { says }}\n")
     }
 }

@@ -1,0 +1,216 @@
+/** `.app.bs`: what is wrong with one is said, and two apps that Rakt serves are asked what Rakt's own are, and used from a window. */
+import assert from 'node:assert/strict';
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { promisify } from 'node:util';
+import { ROOT, work } from './fixtures.mjs';
+
+const bs = join(ROOT, '.build/bs');
+const run = promisify(execFile);
+
+const TASK = `table Task {
+  title: text  done: bool = false  due: date?  state: "new" | "old" = "new"  owner: Person?
+  allow public to edit
+  COLUMN
+}
+table Person { name: text }`;
+const asked = (text) => {
+  const at = work('app');
+  writeFileSync(join(at, 'x.app.bs'), text);
+  return spawnSync(bs, ['blood', join(at, 'x.app.bs')], { encoding: 'utf8' });
+};
+const said = (column, top = '') => asked(`app "A"\n${TASK.replace('COLUMN', column)}\nlist tasks of Task\n${top}\n`);
+
+test('what is wrong is said by what to write', () => {
+  const wrong = [
+    ['x_id: int', '', 'write `x: TheTable`'],
+    ['tags: [text]', '', 'what are many are rows of a table of their own'],
+    ['late: bool? = true', '', 'what may be missing starts as missing'],
+    ['boss: Person set_null', '', '`boss: Person? set_null`, or `cascade`'],
+    ['size: int cascade', '', '`cascade` is of a column that points at a row'],
+    ['filter open = !dome', '', 'there is no `dome` here; did you mean done?'],
+    ['filter open = len(title) > 3', '', 'a condition is asked of the database'],
+    ['allow admin to edit', '', 'nobody signs in here: `allow public to edit`'],
+    ['allow public to edit if done', '', 'where nobody signs in, all of them may the same with every row'],
+    ['allow public to exit', '', 'did you mean edit?'],
+    ['action go', '', 'say what `go` does: `action go { done = true }`'],
+    ['action go { dome = true }', '', 'Task has no column `dome`; did you mean done?'],
+    ['action go { done = 3 }', '', 'expected bool here, and this is int'],
+    ['action go from "new" to "odl"', '', 'no column of Task has `"odl"`; did you mean old?'],
+    ['action go (n: int) { reply $m }', '', 'there is no `$m` here'],
+    ['action go (n: int) { reply n }', '', '`n`'],
+    ['action go (n: int) { check m: $n > 0 else "No." }', '', 'did you mean n?'],
+    ['action go (n: int) { field n least=1 }', '', 'held to a `min` and a `max`'],
+    ['action go { add Person { } }', '', 'say what `name` of the new Person is'],
+    ['action go { }  action go { done = true }', '', 'say what `go` does'],
+    ['', 'list tasks of Person', 'there is already a list `tasks`'],
+    ['', 'list all of Task { show titel }', 'did you mean title?'],
+    ['', 'list all of Task { tab open }', '`open` is no filter of Task'],
+    ['', 'list all of Task { checklist title }', 'say which column is ticked'],
+    ['', 'list all of Task open=window', 'how a row opens is `page`, `drawer`, `modal`'],
+    ['', 'page Task { related Person }', 'no column of Person points at a Task'],
+    ['', 'examples { add Task { title = 3 } }', 'expected text here, and this is int'],
+    ['', 'model X { }', 'write `table Task { title: text }`'],
+  ];
+  for (const [column, top, why] of wrong) {
+    const { status, stderr, stdout } = said(column, top);
+    assert.equal(status, 1, `${column}${top} is let through`);
+    assert.ok((stderr + stdout).includes(why), `${column}${top}: ${stderr}${stdout}`);
+  }
+});
+
+test('a condition is asked in the words Rakt has for it', () => {
+  const same = [
+    ['done', 'done = true'],
+    ['!done', 'done = false'],
+    ['due == none', 'due is empty'],
+    ['!due', 'due is empty'],
+    ['due && !done', 'due is not empty and done = false'],
+    ['owner == none || done', 'owner_id is empty or done = true'],
+    ['owner != none', 'owner_id is not empty'],
+    ['owner.name == "Ana"', 'owner_id.name = \\"Ana\\"'],
+    ['due < today() - 7d', 'due < today - 7 days'],
+    ['due >= today() && due < today() + 1d', 'due >= today and due < today + 1 day'],
+    ['(done || due == today()) && state != "old"', '(done = true or due = today) and state != \\"old\\"'],
+    ['!(done && state == "old")', 'not (done = true and state = \\"old\\")'],
+    ['contains(title, "a\\"b")', 'title contains \\"a\\\\\\"b\\"'],
+    ['state in ["new", "old"]', 'state in (\\"new\\", \\"old\\")'],
+    ['today() > due', 'due < today'],
+  ];
+  for (const [written, query] of same) {
+    const { stdout, stderr } = said(`filter f = ${written}`);
+    assert.ok(stdout.includes(`.{ name: "f", query: "${query}" }`), `${written}: ${stderr}${stdout.match(/name: "f".*/)?.[0]}`);
+  }
+  // What is worked out of a row is a value and not a condition.
+  assert.match(said('let late = due < today() && !done').stdout, /query: "due < today and not done"/);
+});
+
+const { RAKT: rakt, RAKT_CLIENT: client } = process.env;
+const missing = !rakt ? 'RAKT names no checkout of Rakt' : !client && 'RAKT_CLIENT names no folder of its screens';
+let tries = 1000;
+const port = () =>
+  new Promise((done) => {
+    const s = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => done(port));
+    });
+  });
+const serve = async (name) => {
+  const at = mkdtempSync(join(tmpdir(), `bs-${name}-`));
+  const db = join(at, `${name}.db`);
+  const made = join(ROOT, 'dist/app', name);
+  await run(made, ['init', db, '--examples']);
+  const no = await port();
+  const child = spawn(made, ['serve', db, '--writable', '--client', client, '--port', `${no}`], { stdio: 'ignore' });
+  const url = `http://127.0.0.1:${no}`;
+  for (let i = 0; i < 100; i++) {
+    if (await fetch(url).catch(() => null)) break;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  const post = async (path, body) => {
+    const r = await fetch(url + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: r.status, ...(await r.json()) };
+  };
+  return { url, post, stop: () => child.kill(), rows: async (q) => (await post('/api/run', { app: name, q, limit: 50, offset: 0 })).rows };
+};
+
+describe('served by Rakt', { skip: missing, concurrency: false }, () => {
+  const up = {};
+  before(async () => {
+    // One after another: they are made in one place, which has Rakt compiled once.
+    for (const name of ['tick', 'repairs']) {
+      await run('node', ['app.mjs', `examples/${name}/${name}.app.bs`], { cwd: ROOT });
+      up[name] = await serve(name);
+    }
+  });
+  after(() => Object.values(up).forEach((x) => x.stop()));
+
+  test('one with roles, a board and rows that go with others is one Rakt finds nothing wrong with', async () => {
+    await run('node', ['app.mjs', 'test/apps/newsroom/newsroom.app.bs', '--check'], { cwd: ROOT });
+  });
+
+  test("Tick answers all that Rakt's own does", async () => {
+    const { stdout } = await run('node', [join(rakt, 'contract/contract.mjs'), 'check', join(ROOT, 'dist/app/tick'), client]);
+    const [, held, of] = stdout.match(/writable: (\d+) of (\d+) answers hold; the rows left agree/);
+    assert.equal(held, of);
+    assert.doesNotMatch(stdout, /DIFFERS/);
+  });
+
+  test("Repairs does what Rakt's own does, and only spells a day as BloodScript does", async () => {
+    const { stdout } = await run('node', [join(rakt, 'contract/commands.mjs'), 'check', join(ROOT, 'dist/app/repairs')]).catch((e) => e);
+    const all = stdout.split('\n');
+    const plain = (x) => x.replace(/^ +\w+ +/, '').replace(/\b2 Jan 2030\b/g, '2030-01-02');
+    let seen = 0;
+    all.forEach((line, i) => {
+      if (!line.startsWith('DIFFERS')) return;
+      seen++;
+      assert.equal(plain(all[i + 2]), plain(all[i + 1]));
+    });
+    assert.ok(seen < 8 && /\d+ of \d+ answers hold/.test(stdout), stdout.slice(0, 2000));
+  });
+
+  test('an action is one transaction, and is refused by its own words', async () => {
+    const { post, rows } = up.repairs;
+    const id = { id: 1 };
+    const now = async () =>
+      (await post('/api/commands/prepare?app=repairs', { command: 'schedule', commandVersion: 1, key: id })).expectedVersion;
+    const book = async (input) =>
+      post('/api/commands/execute?app=repairs', {
+        command: 'schedule',
+        commandVersion: 1,
+        key: id,
+        expectedVersion: await now(),
+        idempotencyKey: `the-test-of-it-${++tries}`,
+        input,
+      });
+    const late = await book({ technician: 1, visit_on: '2020-01-01' });
+    assert.match(JSON.stringify(late), /A visit is booked for today or a day still to come\..*visit_on/);
+    assert.match(JSON.stringify(await book({ technician: 99, visit_on: '2100-01-02' })), /Choose a technician from the list/);
+    assert.deepEqual(await rows('note show body'), []);
+    assert.equal((await book({ technician: 1, visit_on: '2100-01-02' })).result.message, 'Booked Priya for 2 Jan 2100.');
+    assert.deepEqual(await rows('note show body'), [{ body: 'Priya will come on 2 Jan 2100.' }]);
+    assert.deepEqual(await rows('repair id = 1 show status, technician_id.name'), [{ status: 'scheduled', 'technician_id.name': 'Priya' }]);
+  });
+
+  const raktui = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find(
+    (x) => x && existsSync(join(x, 'rakt/package.blood')),
+  );
+  describe('and drawn by RaktUI', { skip: !raktui && 'RAKTUI names no checkout of RaktUI' }, () => {
+    const window = async (name) => {
+      const at = join(work('app-ui'), name);
+      cpSync(join(ROOT, 'examples', name), at, { recursive: true });
+      const file = join(at, `${name}.ui.bs`);
+      writeFileSync(file, readFileSync(file, 'utf8').replace(/http:\/\/127\.0\.0\.1:\d+/, up[name].url));
+      const { stdout } = await run('node', ['ui.mjs', file], { cwd: ROOT, env: { ...process.env, RAKTUI: raktui } });
+      const made = join(stdout.trim().split('\n').at(-1), name);
+      return async (does) => (await run(made, ['--assets', join(raktui, 'assets'), '--say', '--do', `wait 400,${does},wait 900`])).stdout;
+    };
+
+    test('Tick: a task is added, done, found again and thrown out', async () => {
+      const use = await window('tick');
+      assert.match(await use('wait 1'), /text 2 late[^]*text Plan the week\ntext 7 Sep/);
+      assert.match(await use('press New task,type Buy milk,key enter'), /text Buy milk/);
+      assert.deepEqual(await up.tick.rows('task name = "Buy milk" show completed, due_on'), [{ completed: 0, due_on: null }]);
+      assert.doesNotMatch(await use('press Done #2'), /button Delete Buy milk/);
+      assert.match(await use('press Done'), /text Buy milk\nbutton Reopen/);
+      await use('press Done,wait 500,press Delete Buy milk');
+      assert.deepEqual(await up.tick.rows('task name = "Buy milk" show id'), []);
+    });
+
+    test('Repairs: one is found, finished, and what Rakt refuses is said', async () => {
+      const use = await window('repairs');
+      const found = await use('press Look for one,type boil');
+      assert.ok(found.includes('Boiler has no pressure') && !found.includes('Smoke alarm'), found);
+      const finish = 'press Boiler has no pressure,wait 400,press What was done,type Bled it';
+      assert.match(await use(`${finish},wait 200,press Finish`), /Fixed\./);
+      assert.deepEqual(await up.repairs.rows('note body contains "Bled" show body, repair_id'), [
+        { body: 'Bled it (30 min)', repair_id: 2 },
+      ]);
+      assert.match(await use('press What was said'), /text Boiler has no pressure[^]*text Bled it \(30 min\)/);
+    });
+  });
+});

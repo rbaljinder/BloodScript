@@ -40,12 +40,14 @@ const WORDS: str = """
     // An API that is asked over HTTP, and what it is asked: `read find(like: text) -> [Bike] from get "/bikes"`. What the path has
     // no place for goes after a `?`, or in a body of JSON. `key` is what lets us in, and may be in the state. One of our own is
     // `of "api/shop.route.bs"`: the routes there say what is asked and answered, `read find from get "/bikes"`.
+    // One of an app of Rakt's is `of "tick.app.bs"`, and what it offers has a name there: `read tasks from list tasks`,
+    // `do complete from action complete`, `do add from add Task`.
     top source = name:name at at:expr [of of:text] [key secret:expr] body:{call}
-    call read = name:name [params:params] ["->" result:type] from by:name path:text
-    call do = name:name [params:params] ["->" result:type] from by:name path:text
+    call read = name:name [params:params] ["->" result:type] from by:name path:expr
+    call do = name:name [params:params] ["->" result:type] from by:name path:expr
 
     // What such a file says of itself, which is written out from its routes and never by hand.
-    top answers = by:name path:text params:params ["->" result:type] of file:text [in under:name]
+    top answers = by:name path:expr params:params ["->" result:type] of file:text [in under:name] [way how:text]
 
     // What is loaded, and asked for again whenever what it is asked by is another, or something was changed there. It is a value
     // in the state, empty until it is there: `load bikes = find(search)`, or `load mine = orders(token) if token != ""`.

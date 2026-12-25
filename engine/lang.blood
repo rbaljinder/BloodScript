@@ -687,6 +687,29 @@ priv fn Parser.off(p: Parser, lang: Language, say: str) -> Problem {
     Problem { at, say: say.clone() }
 }
 
+/// The word that the block round token `i` is of, on the line it opens in.
+priv fn Parser.block_of(p: Parser, i: u64) -> Option<u64> {
+    let j = i
+    let deep: u64 = 0
+    let opens: Option<u64> = .None
+    while j > 0 {
+        j -= 1
+        let said = p.tree.text(p.toks[j].at)
+        if p.toks[j].kind == .Text { continue }
+        if said == "}" || said == ")" || said == "]" { deep += 1 } else if said == "{" || said == "(" || said == "[" {
+            if deep > 0 { deep -= 1 } else {
+                if opens is .Some(o) { return p.first_from(j + 1, o) }
+                if said != "{" { return .None }
+                opens = .Some(j)
+            }
+        }
+        // Not past the line it opens in.
+        if opens is .Some(o) && j > 0 && p.tree.src[p.toks[j - 1].at.b..p.toks[j].at.a].contains("\n") { return p.first_from(j, o) }
+    }
+    .None
+}
+priv fn Parser.first_from(p: Parser, i: u64, to: u64) -> Option<u64> { if i < to && p.toks[i].kind == .Word { .Some(i) } else { .None } }
+
 /// Whether this source has something that goes by the word, `left: int` or `one.left`.
 priv fn Parser.own_word(p: Parser, word: str) -> bool {
     for i in 0..p.toks.len() - 1 {
@@ -793,6 +816,12 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
             if lang.rules[x.rule].word == "_" && lang.rules[x.rule].group == group && !p.own_word(said) && !(lang.elsewhere(said).is_empty() && told.is_empty()) {
                 fail Problem { at: x.word.a, say: "`$said` is not a word here${if lang.elsewhere(said).is_empty() { told } else { ": ${lang.elsewhere(said)}" }}" }
             }
+        }
+        // `buttonq "Go" { do go(1) }`: what the block is of is no word, so what stands in it is taken for something else.
+        if worked && p.block_of(p.pos) is .Some(o) {
+            let said = p.tree.text(p.toks[o].at)
+            let told = near(said, words)
+            if !words.contains(said) && !told.is_empty() && !p.own_word(said) { fail Problem { at: p.toks[o].at.a, say: "`$said` is not a word here$told" } }
         }
         // `p { late > 0 ? "x" : "y" }`, where a value is drawn with a `=` before it.
         if worked {

@@ -39,6 +39,7 @@ fn App.actions(mut a: App, t: u64) fails { bs.Problem } {
             let (c, e) = a.gives(t, x, a.scope(t))?
             set.push("${a.tables[t].cols[c].sql} = ${a.query(t, e, 2)?}")
         }
+        a.offers_set(t, n, name, [m.to.clone() for m in moves])
         if moves.is_empty() {
             if set.is_empty() { fail bs.code.wrong(s.a, "say what `$name` does: `action $name { done = true }`") }
             a.tables[t].acts.push(Act { name, says, set: std.text.join(set, ", "), when })
@@ -193,13 +194,15 @@ fn App.command(mut a: App, t: u64, n: u64, name: str, says: str, when: str, move
     let whole = "$head$body"
     let input = pascal("$name input")
     if !d.params.is_empty() { a.does.push("\n@derive(rakt.Input)\npub struct $input {\n$asks}\n") }
-    let gets = "mut row_: ${table.name}"
+    let gets = "${if when.is_empty() { "" } else { "@rakt.Command(when: ${lit(when)}) " }}mut row_: ${table.name}"
     if !d.params.is_empty() { gets.push(", input: $input") }
     for x in d.reads { gets.push(", mut ${a.tables[x].sql}_from_: rakt.Reads<${a.tables[x].name}>") }
     for x in d.adds { gets.push(", mut ${a.tables[x].sql}_to_: rakt.Writes<${a.tables[x].name}>") }
     let clock = if whole.contains("bs.rakt.today()") || whole.contains("bs.time.now()") { " needs { std.sys.Clock }" } else { "" }
-    a.does.push("\n${a.c.mark(at)}/// ${if says.is_empty() { sentence(name) } else { says.clone() }}\n@derive(rakt.Command)${if when.is_empty() { "" } else { "\n@rakt.Command(when: ${lit(when)})" }}\npub fn ${bs.code.blood_name(name)}($gets)${if d.replies { " -> str" } else { "" }}$clock fails { rakt.Refuse } {\n${if d.replies { "    let said_ = \"\"\n" } else { "" }}$whole${if d.replies { "    said_\n" } else { "" }}}\n")
+    a.does.push("\n${a.c.mark(at)}/// ${if says.is_empty() { sentence(name) } else { says.clone() }}\n@derive(rakt.Command)\npub fn ${bs.code.blood_name(name)}($gets)${if d.replies { " -> str" } else { "" }}$clock fails { rakt.Refuse } {\n${if d.replies { "    let said_ = \"\"\n" } else { "" }}$whole${if d.replies { "    said_\n" } else { "" }}}\n")
     a.commands.push(name.clone())
+    a.of.push((name.clone(), a.tables[t].sql.clone()))
+    a.offers_command(name, d.params, d.replies)
 }
 
 /// How `f` is asked for: its words, and what Rakt holds it to before the action is begun.
@@ -379,6 +382,7 @@ fn App.rakt_ty(a: App, c: Col) -> str {
 
 fn App.written(mut a: App, file: str) -> str fails { bs.Problem } {
     let app = a.data()?
+    for t in 0..a.tables.len() { a.offers_of(t) }
     let out = a.c.opening(a.space, file)
     for t in a.tables {
         out.push("\n${a.c.mark(a.c.tree.nodes[t.node].word.a)}@derive(rakt.Resource)\npub struct ${t.name} {\n    pub id: i64 = 0,\n")
@@ -471,13 +475,22 @@ fn App.lists(mut a: App) -> (str, Vec<str>) fails { bs.Problem } {
             }
         }
         let tabs: Vec<str> = []
+        let by = ""
         for p in a.nodes(n, 4) {
             let at = a.c.tree.nodes[p].word.a
             match a.c.word(p) {
                 "show" => out.push("                show: ${lits(a.cols(t, a.marks(p, 0))?)}\n"),
-                "sort" => out.push("                sort: ${lit(a.sorted(t, a.marks(p, 0))?)}\n"),
+                "sort" => {
+                    by = a.sorted(t, a.marks(p, 0))?
+                    out.push("                sort: ${lit(by)}\n")
+                }
                 "filters" => out.push("                filters: ${lits(a.cols(t, a.marks(p, 0))?)}\n"),
-                "order" => { let .Name(x) = a.c.slot(p, 0) else { continue }; out.push("                order: ${lit(a.path(t, x)?)}\n") }
+                "order" => {
+                    let .Name(x) = a.c.slot(p, 0) else { continue }
+                    let own = a.path(t, x)?
+                    if by.is_empty() { by = own.clone() }
+                    out.push("                order: ${lit(own)}\n")
+                }
                 "tab" => {
                     let .Name(x) = a.c.slot(p, 0) else { continue }
                     let tab = a.c.tree.text(x)
@@ -531,6 +544,7 @@ fn App.lists(mut a: App) -> (str, Vec<str>) fails { bs.Problem } {
         }
         if !tabs.is_empty() { out.push("                tabs: ${lits(tabs)}\n") }
         out.push("            }\n")
+        a.offers_list(t, name, tabs, by)
     }
     (out, names)
 }
@@ -724,6 +738,17 @@ fn App.resource(a: App, t: Table) -> str {
     out
 }
 
+/// The commands somebody with this role may run: those that are allowed by name, and of a table that names none of its own all.
+fn App.may_do(a: App, role: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for t in a.tables {
+        let own: Vec<str> = [c.clone() for c in a.commands if a.of.any({ x => x.0 == c && x.1 == t.sql })]
+        let named = t.rules.any({ r => r.does.len() > 0 })
+        for c in own { if t.rules.any({ r => r.roles.contains(role) && (r.does.contains(c) || !named && r.edits) }) { out.push(c.clone()) } }
+    }
+    out
+}
+
 /// What each role is granted, from what the tables allow.
 fn App.granted(a: App) -> str fails { bs.Problem } {
     let out = ""
@@ -735,7 +760,7 @@ fn App.granted(a: App) -> str fails { bs.Problem } {
                 grants.push("                    .{ table: ${lit(t.sql)}, rows: ${lit(if r.rows.is_empty() { "all" } else { r.rows.clone() })}${if r.edits { ", write: true" } else { "" }}${if r.removes { ", delete: true" } else { "" }} }\n")
             }
         }
-        out.push("            .{ name: ${lit(role)}, grants: [\n$grants                ], commands: ${lits(a.commands)} }\n")
+        out.push("            .{ name: ${lit(role)}, grants: [\n$grants                ], commands: ${lits(a.may_do(role))} }\n")
     }
     out
 }

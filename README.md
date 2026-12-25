@@ -1005,6 +1005,82 @@ Forecourt fixture all 60 vehicles, the Vehicles list and the Dealers list come o
 **Drawing is not what a visitor waits for**: it is under 3% of the request, and the difference is lost in the noise. The
 rest is mistri's own work around the page: reading, the row policy, and the data the client starts from.
 
+## A whole app, served by Rakt
+
+A `.app.bs` file is an app for the people of a business: its tables, who may do what, what is done to a record, its lists and its pages.
+[Rakt](https://github.com/rbaljinder/rakt) serves it, as one program over SQLite or PostgreSQL, with the screens, forms, search and rules of all of it.
+[`examples/tick/tick.app.bs`](examples/tick/tick.app.bs) is all of one:
+
+```
+app "Tick" { logo "list-checks"  theme workshop accent="#0f766e"  save blur }
+
+table Task {
+  name: text
+  completed: bool = false
+  due_on: date?
+  position: number?
+
+  let is_overdue = due_on < today() && !completed
+  allow public to edit, delete
+  form name, due_on
+
+  action complete if !completed { completed = true }
+  action reopen if completed { completed = false }
+}
+
+list tasks of Task quick_add open=modal {
+  show name, completed, due_on
+  checklist name done=completed under=due_on
+  order position
+  tab open = !completed
+  tab overdue = is_overdue sort due_on
+  tab done = completed
+}
+```
+
+An action may ask for something, go from one state to another, add to other tables and say what was done. All of it is one transaction,
+and whoever did something else to the record meanwhile is not written over ([`examples/repairs`](examples/repairs/repairs.app.bs)):
+
+```
+action schedule "Schedule visit" (technician: Technician, visit_on: date) from "reported" to "scheduled" {
+  check visit_on: $visit_on >= today() else "A visit is booked for today or a day still to come."
+  technician = $technician
+  visit_on = $visit_on
+  add Note { repair = it  body = "{$technician.name} will come on {$visit_on}."  written_on = today() }
+  reply "Booked {$technician.name} for {$visit_on}."
+}
+```
+
+```sh
+export RAKT=~/rakt                                # git clone https://github.com/rbaljinder/rakt
+export RAKT_CLIENT=~/mistri/package/dist/client   # npm pack @mistriwork/mistri, unpacked: the screens in a browser
+node app.mjs tick.app.bs --check                  # what is wrong with it, in seconds
+node app.mjs tick.app.bs --serve                  # http://127.0.0.1:4800, with its examples in a new database
+```
+
+- **`let`** is worked out of a row whenever it is read, and **`filter`** names some of the rows: a tab, a list and other conditions go by it. A `tab` says its own as well, and `tabs status` is one for each text that a column may have.
+- **`allow`** says who may do what. Where nobody signs in it is `allow public to edit`. With `type Role = "editor" | "writer"` it is by role, `allow writer to edit, flag if owner == me`, where `flag` is an action, and nothing is allowed that no line says.
+- **What a row points at** has its type, `technician: Technician?`. It cannot be deleted while something points at it, unless that says `cascade` or `set_null`.
+- **A mistake is told at its line here**, and `--check` asks Rakt for the rest: an icon it has not, a delete that nobody would be let to do.
+- Rakt's own Tick, written this way, answers all that Rakt's contract asks of it as the one in Rakt does. Its Repairs differs only in how a day is spelled in what it says.
+
+**A screen of its own** is a `.ui.bs`, which asks the app by the names in it. What each takes and gives comes from the file, so a renamed column is a mistake in the screen at once
+([`tick.ui.bs`](examples/tick/tick.ui.bs), [`repairs.ui.bs`](examples/repairs/repairs.ui.bs)):
+
+```
+source desk at "http://127.0.0.1:4801" of "repairs.app.bs" {
+  read repairs     from list repairs            // repairs(tab: "reported"?, like: "boiler"?) -> [Repair]
+  read technicians from table Technician
+  do   schedule    from action schedule         // schedule(id, technician, visit_on) -> text
+}
+
+load all = repairs(like = looking)
+```
+
+There is `list`, `table` and `row` to read, and `add`, `edit`, `delete` and `action` to do, each only where the app allows it.
+
+What is not there yet: Rakt's dashboards, jobs, mail, tenants, files and rollups, signing in from a `.ui.bs`, and one on a page, which Rakt answers only from its own address.
+
 ## An interface, drawn by RaktUI
 
 A `.ui.bs` file is an app's screens, written over [RaktUI](https://raktui.dev), whose components are native in Blood. The same file is a window of
@@ -1459,6 +1535,7 @@ Some suites want something to run against, and are skipped without it:
 | `BS_DIRECT` | a `blood` from `direct/build.sh` |
 | `HURL` | [Hurl](https://hurl.dev) 8 or later: RealWorld's own tests of Conduit |
 | `RAKTUI` | a checkout of RaktUI: `.ui.bs` apps are built and used |
+| `RAKT`, `RAKT_CLIENT` | a checkout of Rakt, and the screens it serves: `.app.bs` apps are built, asked and used |
 | `MISTRI` | a built checkout of mistri, with Node 24 |
 
 ## How fast it is

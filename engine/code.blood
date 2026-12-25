@@ -178,6 +178,8 @@ pub struct Code {
     /// What `today()` is where whoever draws has been told the day, as a window is: empty for one that asks the clock.
     today: str = ""
     clock: bool = false
+    /// What this file answers whoever asks it, in their words, where its language works that out as it writes: see `Dsl.tells`.
+    offers: str = ""
     /// Whether it may ask for a code that nobody has: `uuid()`.
     chance: bool = false
     /// Whether what is typed is of a group of rows, whose `sum(x)`, `count()`, `min(x)` and `max(x)` are of them all.

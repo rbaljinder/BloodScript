@@ -9,7 +9,7 @@ namespace bs.rakt
 /// The language as the engine is told it.
 pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "app", words: WORDS, compile: made, joins: true
+        name: "app", words: WORDS, compile: made, joins: true, tells: .Some(tells)
         types: [bs.Own { name: LONG, blood: "str" }]
         always: ["app", "main", "check", "Checked"]
         runtime: [bs.Runtime {
@@ -54,7 +54,7 @@ const WORDS: str = """
     column filter = name:name [says:text] "=" test:expr
 
     // Who may do what: `allow public to edit, delete` where nobody signs in, and else by their role, `allow writer to edit if owner == me`.
-    // Whoever may `edit` may add as well, and nothing is written that nobody is allowed to.
+    // Whoever may `edit` may add as well, and does what the actions do unless some of those are allowed by name; and nothing is written that nobody is allowed to.
     column allow = who:expr "to" may:marks ["if" rows:expr]
 
     // What a New form asks: `form title, due_on`. Left out it is every column.
@@ -98,7 +98,7 @@ const WORDS: str = """
     // The page of a row: which columns, and what points at it.
     top page = of:name attrs:marks [body:{piece}]
     piece show = cols:marks
-    piece related = of:name [says:text] [by via:name] body:{part}
+    piece related = of:name [says:text] [by via:name] [body:{part}]
     part limit = rows:expr
 
     // Rows to begin with, for whoever tries it: `add Person as ana \\{ name = "Ana" }`, and then `owner = ana`.
@@ -129,7 +129,7 @@ struct Named { name: str, says: str = "", text: str, number: bool = false }
 struct Move { name: str, says: str, from: str, to: str, set: str, when: str }
 /// What is done to a row and needs no more than Rakt's own words, or as Blood by its name in `commands`.
 struct Act { name: str, says: str, set: str, when: str }
-struct Rule { roles: Vec<str>, edits: bool, removes: bool, rows: str, at: u64 }
+struct Rule { roles: Vec<str>, edits: bool, removes: bool, does: Vec<str> = [], rows: str, at: u64 }
 /// `record` is a row as an action has it, `row` as a condition sees it, with the rows it points at.
 struct Table {
     name: str, sql: str, node: u64, record: u64, row: u64, cols: Vec<Col> = []
@@ -140,18 +140,25 @@ struct App {
     c: bs.code.Code, space: str, tables: Vec<Table> = []
     /// The Blood of the actions that are commands, and the names of those.
     does: str = "", commands: Vec<str> = []
+    /// Which table each of them is of.
+    of: Vec<(str, str)> = []
     /// The tables whose rows are read as `NAME_`, which an action works with, and the names of enums already written.
     read: Vec<u64> = [], enums: Vec<str> = []
+    /// What it offers a screen that asks for it by name, as `answers list tasks (…) -> [Task] of "…" way "…"`.
+    offers: str = "", path: str = ""
+    /// The conditions `x == none`, as Rakt asks them.
+    gone: Vec<(u64, str)> = []
     /// Whether what is written is a value that a row has, and no condition.
     valued: bool = false
 }
 
 fn made(move c: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
     try {
-        let a = App { c: move c, space: space.clone() }
+        let a = App { c: move c, space: space.clone(), path: file.clone() }
         a.c.clock = true
         a.read_all()?
         let blood = a.written(file)?
+        a.c.offers = a.offers.clone()
         bs.code.Made { code: a.c, blood }
     }
 }
@@ -281,9 +288,39 @@ fn App.scope(a: App, t: u64) -> Vec<bs.code.Local> {
 /// A condition about a row of `t`, as Rakt's own words ask it.
 fn App.asked(mut a: App, t: u64, e: u64) -> str fails { bs.Problem } {
     let scope = a.scope(t)
+    a.asks_none(t, e)?
     a.c.check(e, scope)?
     a.c.condition(e)?
-    a.query(t, e, 0)?
+    a.holds(t, e, 0)?
+}
+
+/// `section == none`, wherever it stands in a condition: the database is asked it of what points at a row as of any column, so it is
+/// put aside before the rest is typed.
+fn App.asks_none(mut a: App, t: u64, e: u64) fails { bs.Problem } {
+    match a.c.tree.exps[e].ex {
+        .Not(of) => a.asks_none(t, of)?,
+        .Two { op, a: l, b: r } => {
+            if op == .And || op == .Or {
+                a.asks_none(t, l)?
+                a.asks_none(t, r)?
+                return
+            }
+            if op != .Eq && op != .Ne || (a.c.path(l) == "none") == (a.c.path(r) == "none") { return }
+            let of = if a.c.path(r) == "none" { l } else { r }
+            let path = a.c.path(of)
+            if path.is_empty() || a.tables[t].cols.find({ c => c.name == path }).is_none() { return }
+            a.gone.push((e, "${a.path_of(t, path, a.c.tree.exps[of].at.a, false)?} is ${if op == .Eq { "" } else { "not " }}empty"))
+            a.c.tree.exps[e].ex = .Yes
+        }
+        _ => {}
+    }
+}
+
+/// `e` where it has to hold: a column that may be missing holds where it is there.
+fn App.holds(a: App, t: u64, e: u64, deep: u64) -> str fails { bs.Problem } {
+    let path = a.c.path(e)
+    if a.gone.any({ x => x.0 == e }) || path.is_empty() || !a.c.is_maybe(a.c.ty[e]) || a.c.base(a.c.ty[e]) == bs.code.BOOL { return a.query(t, e, deep)? }
+    "${a.path_of(t, path, a.c.tree.exps[e].at.a, true)?} is not empty"
 }
 
 fn App.named(mut a: App, t: u64) fails { bs.Problem } {
@@ -302,6 +339,7 @@ fn App.named(mut a: App, t: u64) fails { bs.Problem } {
         }
         let e = a.c.exp_slot(n, 1)
         let scope = a.scope(t)
+        a.asks_none(t, e)?
         a.c.check(e, scope)?
         let ty = a.c.base(a.c.ty[e])
         if ty != bs.code.BOOL && ty != bs.code.INT && ty != bs.code.NUM { fail bs.code.wrong(a.c.tree.exps[e].at.a, "what is worked out of a row is a bool, `due < today()`, or a number, `hours * rate`, and this is ${a.c.ty_name(a.c.ty[e])}") }
@@ -326,7 +364,15 @@ fn App.allow(mut a: App, t: u64, n: u64) fails { bs.Problem } {
             "read" => {}
             "edit" => rule.edits = true,
             "delete" => rule.removes = true,
-            x => fail bs.code.wrong(m.name.a, "what somebody may is `read`, `edit` and `delete`, and there is no `$x`"),
+            x => {
+                let acts: Vec<str> = []
+                let all: Vec<str> = ["read", "edit", "delete"]
+                for y in a.nodes(a.tables[t].node, 1) { if a.c.word(y) == "action" && a.c.slot(y, 0) is .Name(s) { acts.push(a.c.tree.text(s)) } }
+                for y in acts { all.push(y.clone()) }
+                if !acts.contains(x) { fail bs.code.wrong(m.name.a, "what somebody may is `read`, `edit`, `delete` or an action of ${a.tables[t].name}, and there is no `$x`${bs.near(x, all)}") }
+                
+                rule.does.push(x.clone())
+            }
         }
     }
     if a.c.slot(n, 2) is .Exp(e) {
@@ -388,6 +434,7 @@ fn App.is_bool_name(a: App, e: u64) -> bool { a.c.tree.exps[e].ex is .Name | .Fi
 
 /// What `e` is in a question of Rakt's. `deep` is what it stands in: nothing, an `and`, or what binds closer.
 fn App.query(a: App, t: u64, e: u64, deep: u64) -> str fails { bs.Problem } {
+    if a.gone.find({ x => x.0 == e }) is .Some(x) { return x.1.clone() }
     let x = a.c.tree.exps[e]
     let at = x.at.a
     match x.ex {
@@ -411,11 +458,12 @@ fn App.query(a: App, t: u64, e: u64, deep: u64) -> str fails { bs.Problem } {
                 let name = a.path_of(t, path, at, true)?
                 return if a.valued { "not $name" } else { "$name = false" }
             }
-            "not ${a.query(t, of, 2)?}"
+            if !path.is_empty() && a.c.is_maybe(a.c.ty[of]) { return "${a.path_of(t, path, at, true)?} is empty" }
+            "not ${a.holds(t, of, 2)?}"
         }
         .Two { op, a: l, b: r } => {
             if op == .And || op == .Or {
-                let both = "${a.query(t, l, if op == .And { 1 } else { 0 })?} ${if op == .And { "and" } else { "or" }} ${a.query(t, r, if op == .And { 1 } else { 0 })?}"
+                let both = "${a.holds(t, l, if op == .And { 1 } else { 0 })?} ${if op == .And { "and" } else { "or" }} ${a.holds(t, r, if op == .And { 1 } else { 0 })?}"
                 return if deep == 2 || deep == 1 && op == .Or { "($both)" } else { both }
             }
             if op == .Eq || op == .Ne {
@@ -440,7 +488,9 @@ fn App.query(a: App, t: u64, e: u64, deep: u64) -> str fails { bs.Problem } {
             let name = a.c.tree.text(x.at)
             if name == "today" || name == "now" { return name }
             if name == "date" && count == 1 { return "\"${a.c.literal(a.c.tree.ids[first])}\"" }
-            if name == "contains" && a.c.tree.exps[a.c.tree.ids[first]].ex is .List { first: from, count: many } {
+            // `state in ["new", "old"]`, as the engine has it by now.
+            if name == "contains" && a.c.tys[a.c.ty[a.c.tree.ids[first]]] is .List(_) {
+                let .List { first: from, count: many } = a.c.tree.exps[a.c.tree.ids[first]].ex else { fail bs.code.wrong(a.c.tree.exps[a.c.tree.ids[first]].at.a, "what a column is one of is written out: `status in [\"new\", \"paid\"]`") }
                 return "${a.bare_path(t, a.c.tree.ids[first + 1])?} in (${std.text.join([a.query(t, a.c.tree.ids[from + i], 2)? for i in 0..many], ", ")})"
             }
             if name == "contains" || name == "starts_with" { return "${a.bare_path(t, a.c.tree.ids[first])?} ${name.replace("_", "")} ${a.query(t, a.c.tree.ids[first + 1], 2)?}" }

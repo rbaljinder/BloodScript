@@ -17,6 +17,8 @@ pub struct Ask {
     pub may_miss: bool = false
     /// The name that all of the body stands under, if it does.
     pub under: str = ""
+    /// How it is asked, where that is no path of its own but one way in to all of an app: a `Way`, as JSON.
+    pub way: str = ""
     many: bool = false
     nowhere: bool = false
 }
@@ -40,7 +42,7 @@ pub fn Ask.asks(mut a: Ask, name: str, value: str) {
 pub fn Ask.says(mut a: Ask, name: str, json: str) { a.body.push("${if a.body.is_empty() { "{" } else { "," }}${std.json.encode(name)}:$json") }
 
 /// What two that ask for the same have the same.
-pub fn Ask.same(a: Ask) -> str { "${a.by} ${a.base}${a.at} ${a.secret}" }
+pub fn Ask.same(a: Ask) -> str { "${a.by} ${a.base}${a.at} ${a.secret} ${a.way}${a.body}" }
 
 /// Hands on what is asked: the newest read of each name, and every change in its turn.
 pub fn hand(mut wants: rakt.Wants<Ask>, move all: Vec<Ask>) {
@@ -74,6 +76,7 @@ pub fn heard(a: Ask, got: Result<str, str>) -> bool { !(got is .Err(why) && why 
 fn refusal(said: str) -> str {
     let .Ok(all) = try std.json.Value.parse(said) else { return "" }
     for name in ["error", "message"] { if (try all.get(name)) is .Ok(x) && x.as_str() is .Some(why) { return why } }
+    if (try { all.get("errors")?.at(0)?.get("message")? }).ok() is .Some(x) && x.as_str() is .Some(why) { return why }
     if (try all.get("errors")) is .Ok(x) && x is .Object { keys, .. } && keys.len() > 0 {
         let why = (try { x.get(keys[0])?.at(0)? }).ok()
         if why is .Some(w) && w.as_str() is .Some(text) {
@@ -94,6 +97,7 @@ fn Ask.whole(a: Ask) -> str {
 
 /// Asks, and waits for the answer: this is done beside the window, or in the worker of a page.
 pub fn work(a: Ask) -> Result<str, str> needs { http.Call } {
+    if !a.way.is_empty() { return worked(a) }
     if a.nowhere { return if a.by == "GET" && a.may_miss { .Ok("null") } else { .Err("${a.of} has nothing by that name.") } }
     let r = http.ClientRequest.new(match a.by {
         "POST" => .Post,
@@ -115,6 +119,128 @@ pub fn work(a: Ask) -> Result<str, str> needs { http.Call } {
     // An API that says why is let to say it itself.
     let why = refusal(said)
     .Err(if why.is_empty() { "${a.of} answered ${got.status}." } else { why })
+}
+
+/// One way in to all of an app: what is sent there for this one thing, with places in it for what is asked, and what of the answer
+/// is meant. A file that answers so writes it, and here it is only filled in.
+///
+/// In `body`, `<<id>>` is what was given as `id`, `<<all>>` all that was given and has no place of its own, `<<each>>` the same with
+/// what is missing as `null`, and `<<q>>` the text `q`. In that, `<<tab?a=x|b=y|=z>>` is by what `tab` is, the last where it is not
+/// given, and `<<like: and name contains *>>` is there where `like` is, which stands for the `*`.
+@derive(std.Json)
+pub struct Way {
+    at: str, body: str, q: str = ""
+    /// What is asked before, and what of that answer is `<<seen>>`.
+    first: str = "", asks: str = "", seen: str = ""
+    /// Where in the answer what is meant stands: `rows`, `key.id`. One row alone of those with `one`.
+    take: str = "", one: bool = false
+    /// The columns that come as 0 and 1 and are a yes or a no, and those that go by another name here, `person_id.name=person`.
+    yes: Vec<str> = [], names: Vec<str> = []
+    /// What is one of a few words and is sent with `_` for a space.
+    snake: Vec<str> = []
+}
+
+fn given(a: Ask) -> std.json.Value { std.json.Value.parse(if a.body.is_empty() { "{}" } else { "${a.body}}" }) catch { _ => .Null } }
+fn value_of(all: std.json.Value, name: str) -> Option<std.json.Value> { (try all.get(name)).ok() }
+
+fn fill(w: Way, text: str, a: Ask, q: str, seen: str) -> str {
+    let all = given(a)
+    let own: Vec<str> = []
+    let out = ""
+    let i: u64 = 0
+    while i < text.len() {
+        let from = i + (text[i..text.len()].find("<<") ?? text.len() - i)
+        out.push(text[i..from])
+        if from == text.len() { break }
+        let to = from + (text[from..text.len()].find(">>") ?? text.len() - from)
+        let hole = text[from + 2..to].clone()
+        i = to + 2
+        if (try hole.find("?")).ok() is .Some(k) {
+            let is_ = if value_of(all, hole[0..k].clone()) is .Some(v) { v.as_str() ?? "" } else { "" }
+            let choices = hole[k + 1..hole.len()].clone()
+            for one in choices.split("|") {
+                let e = one.find("=") ?? one.len()
+                if one[0..e] == is_ { out.push(one[e + 1..one.len()]); break }
+            }
+            continue
+        }
+        if (try hole.find(":")).ok() is .Some(k) {
+            if value_of(all, hole[0..k].clone()) is .Some(v) && !(v.as_str() ?? "x").is_empty() { out.push(hole[k + 1..hole.len()].clone().replace("*", v.encode())) }
+            continue
+        }
+        match hole {
+            "q" => out.push(std.json.encode(q))
+            "seen" => out.push(seen)
+            "no" => out.push("${a.no}")
+            "all" | "each" => {
+                let parts: Vec<str> = []
+                if all is .Object { keys, values } {
+                    for j in 0..keys.len() {
+                        if w.body.contains("<<${keys[j]}>>") { continue }
+                        let v = values[j].encode()
+                        if v == "null" && hole == "all" { continue }
+                        parts.push("${std.json.encode(keys[j])}:${if w.snake.contains(keys[j]) { v.replace(" ", "_") } else { v }}")
+                    }
+                }
+                out.push("{${std.text.join(parts, ",")}}")
+            }
+            _ => out.push(if value_of(all, hole) is .Some(v) { v.encode() } else { "null" })
+        }
+    }
+    out
+}
+
+/// A row as it is meant here: a yes or a no is one, and what goes by another name has that.
+fn row_of(w: Way, row: std.json.Value) -> str {
+    let .Object { keys, values } = row else { return row.encode() }
+    let parts: Vec<str> = []
+    for i in 0..keys.len() {
+        let v = values[i].encode()
+        if w.yes.contains(keys[i]) { v = if v == "0" { "false" } else if v == "1" { "true" } else { v } }
+        let name = keys[i].clone()
+        for x in w.names { if x.starts_with("${keys[i]}=") { name = x[keys[i].len() + 1..x.len()].clone() } }
+        parts.push("${std.json.encode(name)}:$v")
+    }
+    "{${std.text.join(parts, ",")}}"
+}
+
+fn meant(w: Way, said: str) -> str {
+    if w.take.is_empty() { return "null" }
+    let it = std.json.Value.parse(said) catch { _ => return said.clone() }
+    let steps = w.take.clone()
+    for part in steps.split(".") { it = (try it.get(part)).ok() ?? .Null }
+    let rows: Vec<str> = []
+    if !(it.is_array()) { return it.encode() }
+    for i in 0..it.len() { if (try it.at(i)).ok() is .Some(row) { rows.push(row_of(w, row)) } }
+    if !w.one { return "[${std.text.join(rows, ",")}]" }
+    if rows.is_empty() { "null" } else { rows[0].clone() }
+}
+
+fn sent(a: Ask, at: str, body: str) -> Result<str, str> needs { http.Call } {
+    let ready = try {
+        let r = http.ClientRequest.new(.Post, "${a.base}$at").with_header("Accept", "application/json")?.with_json_body(body)
+        if a.secret.is_empty() { r } else { r.with_bearer(a.secret)? }
+    } catch { _ => return .Err("${a.of} cannot be asked with that key.") }
+    let got = http.Call.execute(ready) catch { _ => return .Err(silent(a.of)) }
+    let said = (try std.text.from_utf8_slice(got.body.view_of())).ok() ?? ""
+    let why = refusal(said)
+    if got.is_ok() && why.is_empty() { return .Ok(said.clone()) }
+    .Err(if why.is_empty() { "${a.of} answered ${got.status}." } else { why })
+}
+
+fn worked(a: Ask) -> Result<str, str> needs { http.Call } {
+    let w = std.json.decode<Way>(a.way) catch { _ => return .Err("${a.of} is asked in a way that is not known here.") }
+    let seen = ""
+    if !w.first.is_empty() {
+        match sent(a, w.first, fill(w, w.asks, a, "", "")) {
+            .Err(why) => return .Err(why.clone())
+            .Ok(said) => seen = meant(Way { at: "", body: "", take: w.seen.clone() }, said)
+        }
+    }
+    match sent(a, w.at, fill(w, w.body, a, fill(w, w.q, a, "", ""), seen)) {
+        .Err(why) => .Err(why.clone())
+        .Ok(said) => .Ok(meant(w, said))
+    }
 }
 
 fn answer(a: Ask) -> Result<str, str> needs { http.Client } { provide { http.Call.FromClient } { work(a) } }

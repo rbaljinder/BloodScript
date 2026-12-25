@@ -3,6 +3,7 @@
  *
  *   node app.mjs tick.app.bs                      the program, in dist/app/tick
  *   node app.mjs tick.app.bs --serve [--port N]   the same, with its examples in a new database, served to be tried
+ *   node app.mjs tick.app.bs --check              only what is wrong with it, in seconds
  *   node app.mjs tick.app.bs --test               runs the tests beside it, `tick_tests.blood`
  *   node app.mjs tick.app.bs --release            slower to make, and faster
  *
@@ -73,11 +74,12 @@ if (flags.includes('--test')) {
   run('blood', ['test', name], work);
   process.exit(0);
 }
+// What Rakt has to say of the app, in seconds: a build takes longer and does not ask.
+run('blood', ['check', name], work);
+if (flags.includes('--check')) process.exit(0);
 mkdirSync(out, { recursive: true });
 const made = join(out, name);
 run('blood', ['build', ...(flags.includes('--release') ? ['--release'] : []), `${name}.app.main`, '-o', made], work);
-// What Rakt has to say of the app that a file alone does not show.
-run(made, ['check'], out);
 console.log(made);
 if (flags.includes('--serve')) {
   const client = process.env.RAKT_CLIENT;

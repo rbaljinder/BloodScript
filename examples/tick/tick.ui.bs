@@ -1,0 +1,50 @@
+// Tick as a window of its own, drawn by RaktUI. What it asks is what `tick.app.bs` offers, and Rakt answers.
+source tick at "http://127.0.0.1:4800" of "tick.app.bs" {
+  read tasks     from list tasks
+  do   add       from add Task
+  do   complete  from action complete
+  do   reopen    from action reopen
+  do   throw_out from delete Task
+}
+
+state { tab: TasksTab = "open"  draft: text = ""  due: date?  night: bool = false }
+
+load shown = tasks(tab)
+load late = tasks("overdue")
+
+theme workshop teal dark=night
+
+app "Tick" width=520 height=700 {
+  row {
+    heading "Tick"
+    if count(late) > 0 { badge "{count(late)} late" warning }
+    space
+    switch_row "Dark" night
+  }
+  segmented_control "Which tasks" tab
+  form {
+    row {
+      input "New task" draft placeholder="What needs doing?" framed
+      date_picker "Due" due clearable framed
+      button "Add" primary icon=plus disabled=(trim(draft) == "" || sending) { do add(draft, due) { draft = ""  due = none } }
+    }
+  }
+  scroll {
+    loaded shown lines=4 {
+      each t in shown by t.id { TaskRow it=t }
+    } else {
+      empty_state "Nothing here" said="Go outside." icon=sun
+    }
+  }
+}
+
+view TaskRow(it: Task) {
+  row {
+    text it.name
+    space
+    if it.due_on { badge format(it.due_on, "D MMM") tone=(it.is_overdue ? critical : neutral) }
+    if it.completed { button "Reopen" ghost sm { do reopen(it.id) } }
+    else { button "Done" outline sm icon=check { do complete(it.id) } }
+    icon_button "Delete {it.name}" trash ghost sm { do throw_out(it.id) }
+  }
+}

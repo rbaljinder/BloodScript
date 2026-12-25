@@ -1,0 +1,146 @@
+/// What an app offers a screen of its own, one RaktUI draws: its lists, its rows and its actions, each by the name it has here, with
+/// what it takes and gives. `read open from list tasks` and `do complete from action complete` are all that is said there.
+///
+/// Rakt has one way in for each kind of thing that is asked, and a body that says the rest. That body is written here, where the
+/// app is known, and the screen only fills it in.
+namespace bs.rakt
+
+fn tells(x: bs.code.Brought, path: str) -> str { x.code.offers.replace("of \"@\"", "of ${bs.quoted(path)}") }
+
+/// A `Way` of the runtime of a screen, as JSON.
+@derive(std.Json)
+struct Way { at: str, body: str, q: str = "", first: str = "", asks: str = "", seen: str = "", take: str = "", one: bool = false, yes: Vec<str> = [], names: Vec<str> = [], snake: Vec<str> = [] }
+
+fn App.offer(mut a: App, by: str, name: str, takes: Vec<str>, gives: str, way: Way) {
+    // A `{` in a text would begin a value.
+    let how = bs.quoted(std.json.encode(way)).replace("{", "\\{")
+    a.offers.push("answers $by $name (${std.text.join(takes, ", ")})${if gives.is_empty() { "" } else { " -> $gives" }} of \"@\" way $how\n")
+}
+
+/// The name the app goes by at its own address.
+fn App.id(a: App) -> str { snake(a.says(a.c.tree.top.find({ n => a.c.word(n) == "app" }) ?? 0, 0).replace(" ", "_")) }
+
+/// How a screen has a value of `ty`.
+fn App.offered_ty(a: App, ty: u64) -> str {
+    let base = a.c.base(ty)
+    let own = if a.c.few_of(base) is .Some(few) { std.text.join([bs.quoted(x) for x in few], " | ") } else if a.c.tys[base] is .Record(_) { "int" } else { a.c.ty_name(base) }
+    if !a.c.is_maybe(ty) { own } else if own.contains(" | ") { "($own)?" } else { "$own?" }
+}
+
+/// The column that a row is called by: its first text.
+fn App.called(a: App, t: u64) -> str {
+    if a.tables[t].cols.find({ c => a.c.base(c.ty) == bs.code.TEXT && !c.long }) is .Some(c) { c.sql.clone() } else { "" }
+}
+
+/// What a row brings, after `show`.
+fn App.brings(a: App, t: u64) -> str {
+    let all: Vec<str> = ["id"]
+    for c in a.tables[t].cols {
+        all.push(c.sql.clone())
+        if c.to is .Some(to) && !a.called(to).is_empty() { all.push("${c.sql}.${a.called(to)}") }
+    }
+    for w in a.tables[t].worked { all.push(w.name.clone()) }
+    std.text.join(all, ", ")
+}
+
+fn App.rows(a: App, t: u64, q: str) -> Way {
+    let x = a.tables[t].clone()
+    let yes: Vec<str> = [c.sql.clone() for c in x.cols if a.c.base(c.ty) == bs.code.BOOL]
+    for w in x.worked { if !w.number { yes.push(w.name.clone()) } }
+    Way {
+        at: "/api/run", body: "{\"app\":${bs.quoted(a.id())},\"q\":<<q>>,\"limit\":500,\"offset\":0}", q: "$q show ${a.brings(t)}", take: "rows", yes
+        names: ["${c.sql}.${a.called(c.to ?? 0)}=${c.name}" for c in x.cols if c.to is .Some(to) && !a.called(to).is_empty()]
+    }
+}
+
+/// The type of a row, and how one is had, added, changed and taken away.
+fn App.offers_of(mut a: App, t: u64) {
+    let x = a.tables[t].clone()
+    let fields: Vec<str> = ["id: int"]
+    for c in x.cols {
+        if c.to is .Some(to) {
+            fields.push("${c.sql}: ${a.offered_ty(c.ty)}")
+            if !a.called(to).is_empty() { fields.push("${c.name}: text${if a.c.is_maybe(c.ty) { "?" } else { "" }}") }
+        } else { fields.push("${c.sql}: ${a.offered_ty(c.ty)}") }
+    }
+    for w in x.worked { fields.push("${w.name}: ${if w.number { "number" } else { "bool" }}") }
+    a.offers.push("type ${x.name} { ${std.text.join(fields, "  ")} }\n")
+    let one = a.rows(t, "${x.sql} id = <<id>>")
+    one.one = true
+    a.offer("row", x.name, ["id: int"], "${x.name}?", one)
+    a.offer("table", x.name, [], "[${x.name}]", a.rows(t, x.sql))
+    let head = "{\"app\":${bs.quoted(a.id())},\"table\":${bs.quoted(x.sql)}"
+    let mine: Vec<Col> = [c.clone() for c in x.cols if x.form.is_empty() || x.form.contains(c.sql)]
+    if x.rules.any({ r => r.edits }) {
+        let adds = ["${c.sql}: ${a.offered_ty(c.ty)}${if c.start.is_some() { "?" } else { "" }}" for c in mine if !(x.state is .Some(s) && x.cols[s].name == c.name)]
+        a.offer("add", x.name, adds, "int", Way { at: "/api/insert", body: "$head,\"values\":<<all>>}", take: "key.id" })
+        let all: Vec<str> = ["id: int"]
+        for c in mine { if !(x.state is .Some(s) && x.cols[s].name == c.name) { all.push("${c.sql}: ${a.offered_ty(c.ty)}") } }
+        a.offer("edit", x.name, all, "", Way { at: "/api/update", body: "$head,\"key\":{\"id\":<<id>>},\"values\":<<each>>}" })
+    }
+    if x.rules.any({ r => r.removes }) { a.offer("delete", x.name, ["id: int"], "", Way { at: "/api/delete", body: "$head,\"key\":{\"id\":<<id>>},\"confirm\":true}" }) }
+}
+
+/// An action that only gives a row other values: `to` is where it leads, if that is said.
+fn App.offers_set(mut a: App, t: u64, n: u64, name: str, to: Vec<str>) {
+    let x = a.tables[t].clone()
+    let set: Vec<str> = []
+    let takes: Vec<str> = ["id: int"]
+    if x.state is .Some(s) && !to.is_empty() {
+        let some: Vec<str> = []
+        for y in to { if !some.contains(y) { some.push(y.clone()) } }
+        if some.len() > 1 { takes.push("${x.cols[s].sql}: ${std.text.join([bs.quoted(y) for y in some], " | ")}") }
+        set.push("${bs.quoted(x.cols[s].sql)}:${if some.len() > 1 { "<<${x.cols[s].sql}>>" } else { bs.quoted(some[0]) }}")
+    }
+    for y in a.nodes(n, 6) {
+        let word = a.c.tree.text(a.c.tree.nodes[y].word)
+        let e = a.c.exp_slot(y, 0)
+        let v = match a.c.tree.exps[e].ex {
+            .Yes => "true",
+            .No => "false",
+            .Lit => bs.quoted(a.c.literal(e)),
+            .Call { .. } => "<<${a.c.tree.text(a.c.tree.exps[e].at)}>>",
+            _ => a.c.tree.text(a.c.tree.exps[e].at),
+        }
+        set.push("${bs.quoted(word)}:$v")
+    }
+    a.offer("action", name, takes, "", Way { at: "/api/update", body: "{\"app\":${bs.quoted(a.id())},\"table\":${bs.quoted(x.sql)},\"key\":{\"id\":<<id>>},\"values\":{${std.text.join(set, ",")}}}" })
+}
+
+/// One that is a command, which is asked first what the row is like now, so that it is not done to another.
+fn App.offers_command(mut a: App, name: str, params: Vec<bs.code.Field>, replies: bool) {
+    let takes: Vec<str> = ["id: int"]
+    for f in params { takes.push("${f.name}: ${a.offered_ty(f.ty)}") }
+    let head = "{\"command\":${bs.quoted(name)},\"commandVersion\":1,\"key\":{\"id\":<<id>>}"
+    let id = a.id()
+    a.offer("action", name, takes, if replies { "text" } else { "" }, Way {
+        first: "/api/commands/prepare?app=$id", asks: "$head}", seen: "expectedVersion"
+        at: "/api/commands/execute?app=$id", body: "$head,\"expectedVersion\":<<seen>>,\"idempotencyKey\":\"bloodscript-<<seen>>-<<no>>\",\"input\":<<all>>}"
+        take: if replies { "result.message" } else { "" }
+        snake: [f.name.clone() for f in params if a.c.few_of(a.c.base(f.ty)) is .Some(_)]
+    })
+}
+
+/// A list, by its tabs and by what a row is called.
+fn App.offers_list(mut a: App, t: u64, name: str, tabs: Vec<str>, sort: str) {
+    let takes: Vec<str> = []
+    let by = if sort.is_empty() { "" } else { " sort $sort" }
+    let q = "${a.tables[t].sql} "
+    let label = a.called(t)
+    if !label.is_empty() { q.push("<<like:$label contains * and >>") }
+    q.push("id > 0")
+    if tabs.is_empty() { q.push(by) } else {
+        let each: Vec<str> = []
+        for x in tabs {
+            let end = x.find(" ") ?? x.len()
+            takes.push(bs.quoted(x[0..end].clone()))
+            each.push("${x[0..end]}= and $x${if end == x.len() { by } else { "" }}")
+        }
+        takes = ["tab: ${pascal(name)}Tab?"]
+        a.offers.push("type ${pascal(name)}Tab = ${std.text.join([bs.quoted(x[0..x.find(" ") ?? x.len()].clone()) for x in tabs], " | ")}\n")
+        q.push("<<tab?${std.text.join(each, "|")}|=$by>>")
+    }
+    if !label.is_empty() { takes.push("like: text?") }
+    let way = a.rows(t, q)
+    a.offer("list", name, takes, "[${a.tables[t].name}]", way)
+}
