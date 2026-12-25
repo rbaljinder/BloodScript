@@ -4,7 +4,7 @@ import { execFile, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import { ROOT, work } from './fixtures.mjs';
@@ -449,7 +449,7 @@ ${steps
 });
 
 const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find(
-  (x) => x && existsSync(join(x, 'rakt/package.blood')),
+  (x) => x && existsSync(join(x, 'raktui/package.blood')),
 );
 const run = promisify(execFile);
 describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI', concurrency: 2 }, () => {
@@ -461,7 +461,7 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
     const name = file.split('/').pop().replace('.ui.bs', '');
     const does = async (steps, ...more) =>
       (
-        await run(join(at, name), ['--assets', join(resolve(rakt), 'assets'), '--say', '--do', steps, ...more], {
+        await run(join(at, name), ['--assets', join(at, 'assets'), '--say', '--do', steps, ...more], {
           cwd: at,
           encoding: 'utf8',
         })

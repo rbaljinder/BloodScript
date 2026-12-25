@@ -6,7 +6,7 @@ const SIDE: u64 = 1280
 const POINTS: u64 = 40000000
 
 /// Keeps the picture that came, as base64, by the address it was asked for at. What is none that can be read stays as if it were still to come.
-pub fn keep(mut t: rakt.Theme, address: str, came: str) {
+pub fn keep(mut t: raktui.Theme, address: str, came: str) {
     let .Some(bytes) = (try std.enc.base64_decode_vec(std.bytes.of_str(came), .Standard)).ok() else { return }
     let .Some(p) = bs.photo.clean(bytes) else { return }
     let one = try { bs.picture.smaller(p, SIDE, POINTS)? } catch { _ => return }
@@ -15,12 +15,12 @@ pub fn keep(mut t: rakt.Theme, address: str, came: str) {
 }
 
 /// It is as wide as its place, or as is said, and until it is there something stands in it.
-pub fn picture<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, name: str, address: str, w: Option<f32>, h: f32) {
+pub fn picture<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, name: str, address: str, w: Option<f32>, h: f32) {
     // How wide its place is, is known once it was drawn there.
     let wide = w ?? (if t.size_of(v.scope_id().child(key)) is .Some(s) { s.0 } else { 0.0 })
     v.stack(key, ui.Box { w: if w is .Some(pt) { .Fixed { pt } } else { .Fill }, h: .Fixed { pt: h } }) { v =>
-        if t.picture(address) is .Some(p) && wide > 0.0 { rakt.media_preview(mut v, t, "seen", name, .Some(p), 1, wide, h) } else {
-            rakt.skeleton(mut v, t, "wait", rakt.SkeletonSpec { w: .Fill, h })
+        if t.picture(address) is .Some(p) && wide > 0.0 { raktui.media_preview(mut v, t, "seen", name, .Some(p), 1, wide, h) } else {
+            raktui.skeleton(mut v, t, "wait", raktui.SkeletonSpec { w: .Fill, h })
         }
     }
 }

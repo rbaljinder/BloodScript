@@ -23,7 +23,7 @@ fn Block.cell(b: Block) -> Option<Par> {
 }
 
 /// A spec's type, which is RaktUI's where nothing else is said.
-fn typed_of(b: Block, name: str) -> str { if name.contains(".") { name.clone() } else if b.call.starts_with("bs.ui.") { "bs.ui.$name" } else { "rakt.$name" } }
+fn typed_of(b: Block, name: str) -> str { if name.contains(".") { name.clone() } else if b.call.starts_with("bs.ui.") { "bs.ui.$name" } else { "raktui.$name" } }
 
 /// What follows the first ":" of a kind.
 fn after(kind: str) -> str { halves(kind, ':').1 }
@@ -138,7 +138,7 @@ fn Ui.block(mut u: Ui, mut out: str, n: u64, b: Block, key: str, scope: Vec<bs.c
     let as_ = if whole is .Some(p) && u.slot_of(n, "body") is .Missing { p.or ?? b.call } else { b.call.clone() }
     let call = "$as_(mut v, t_, ${std.text.join(args, ", ")})"
     // Its own Enter chooses, while what there is to choose from is open.
-    if about.is_some() && list.is_some() && b.has("state:rakt.ListState") { call = "bs.ui.choosing(mut v, kept${n}_.open, Msg.Nothing_) { v => $call }" }
+    if about.is_some() && list.is_some() && b.has("state:raktui.ListState") { call = "bs.ui.choosing(mut v, kept${n}_.open, Msg.Nothing_) { v => $call }" }
     if spare is .Some(x) && u.c.slot(x, 5) is .Nodes { first, count } {
         out.push("${pad}if items${n}_.is_empty() {\n")
         u.draw_all(mut out, first, count, scope, "$pad    ", false)?
@@ -195,9 +195,9 @@ fn Ui.sends(mut u: Ui, mut out: str, n: u64, b: Block, cell: Option<Par>, about:
     let .Some(to) = pick else { return "" }
     if cell is .None && b.pars.find({ p => p.kind == "is:Folds" }) is .Some(folds) {
         // Which are open is its own to keep.
-        u.keep(mut out, n, "rakt.Folds", "rakt.Folds.new([])", pad)
+        u.keep(mut out, n, "raktui.Folds", "raktui.Folds.new([])", pad)
         got.push((folds.name.clone(), "kept${n}_"))
-        got.push((to.name.clone(), "{ ix_ => ${u.message("            let kept_ = bs.ui.kept(s.k${n}_, is_, rakt.Folds.new([]))\n            kept_.press(ix_)\n            bs.ui.keep(mut s.k${n}_, is_, move kept_)\n", scope, [id, ("ix_", "u64", "ix_")])} }"))
+        got.push((to.name.clone(), "{ ix_ => ${u.message("            let kept_ = bs.ui.kept(s.k${n}_, is_, raktui.Folds.new([]))\n            kept_.press(ix_)\n            bs.ui.keep(mut s.k${n}_, is_, move kept_)\n", scope, [id, ("ix_", "u64", "ix_")])} }"))
         return ""
     }
     if cell is .None {
@@ -209,17 +209,17 @@ fn Ui.sends(mut u: Ui, mut out: str, n: u64, b: Block, cell: Option<Par>, about:
             got.push((to.name.clone(), "{ ix_ => if ix_ < do${n}_.len() && do${n}_[ix_] is .Some(m_) { m_.clone() } else { Msg.Nothing_ } }"))
             if b.has("among") { got.push(("does", "{ ix_ => do${n}_[ix_].is_some() }")) }
         } else if to.kind == "send:MenuEvent" {
-            u.keep(mut out, n, "rakt.MenuState", "rakt.MenuState {}", pad)
+            u.keep(mut out, n, "raktui.MenuState", "raktui.MenuState {}", pad)
             got.push(("state", "kept${n}_"))
-            let answer = "            let kept_ = bs.ui.kept(s.k${n}_, is_, rakt.MenuState {})\n            let ask_ = kept_.take(items_, ev_.clone())\n            bs.ui.keep(mut s.k${n}_, is_, move kept_)\n            if ask_ is .Some(at_) {\n                for i_ in 0..items_.len() { if items_[i_].id == at_ && do_[i_] is .Some(m_) { on_(mut s, mut t_, m_.clone(), mut c) } }\n            }\n"
-            let msg = u.message(answer, scope, [id, ("ev_", "rakt.MenuEvent", "ev_.clone()"), ("items_", "Vec<rakt.MenuItem>", "items${n}_.clone()"), ("do_", "Vec<Option<Msg>>", "do${n}_.clone()")])
+            let answer = "            let kept_ = bs.ui.kept(s.k${n}_, is_, raktui.MenuState {})\n            let ask_ = kept_.take(items_, ev_.clone())\n            bs.ui.keep(mut s.k${n}_, is_, move kept_)\n            if ask_ is .Some(at_) {\n                for i_ in 0..items_.len() { if items_[i_].id == at_ && do_[i_] is .Some(m_) { on_(mut s, mut t_, m_.clone(), mut c) } }\n            }\n"
+            let msg = u.message(answer, scope, [id, ("ev_", "raktui.MenuEvent", "ev_.clone()"), ("items_", "Vec<raktui.MenuItem>", "items${n}_.clone()"), ("do_", "Vec<Option<Msg>>", "do${n}_.clone()")])
             got.push((to.name.clone(), "{ ev_ => $msg }"))
         } else {
-            let ty = if b.has("state:rakt.ChartState") { "rakt.ChartState" } else { "rakt.ChecklistState" }
+            let ty = if b.has("state:raktui.ChartState") { "raktui.ChartState" } else { "raktui.ChecklistState" }
             u.keep(mut out, n, ty, "$ty {}", pad)
             got.push(("state", "kept${n}_"))
             let ev = after(to.kind)
-            let msg = u.message(if ty == "rakt.ChartState" { read_chart(n) } else { "            let kept_ = bs.ui.kept(s.k${n}_, is_, rakt.ChecklistState {})\n            let steps_ = items_.clone()\n            kept_.take(mut steps_, ev_)\n            bs.ui.keep(mut s.k${n}_, is_, move kept_)\n            match ev_ {\n                .Flip { ix: ix_ } | .Begin { ix: ix_ } => { if ix_ < do_.len() && do_[ix_] is .Some(m_) { on_(mut s, mut t_, m_.clone(), mut c) } }\n                _ => {}\n            }\n" }, scope, if ty == "rakt.ChartState" { [id, ("ev_", ev, "ev_")] } else { [id, ("ev_", ev, "ev_"), ("items_", "Vec<rakt.SetupStep>", "items${n}_.clone()"), ("do_", "Vec<Option<Msg>>", "do${n}_.clone()")] })
+            let msg = u.message(if ty == "raktui.ChartState" { read_chart(n) } else { "            let kept_ = bs.ui.kept(s.k${n}_, is_, raktui.ChecklistState {})\n            let steps_ = items_.clone()\n            kept_.take(mut steps_, ev_)\n            bs.ui.keep(mut s.k${n}_, is_, move kept_)\n            match ev_ {\n                .Flip { ix: ix_ } | .Begin { ix: ix_ } => { if ix_ < do_.len() && do_[ix_] is .Some(m_) { on_(mut s, mut t_, m_.clone(), mut c) } }\n                _ => {}\n            }\n" }, scope, if ty == "raktui.ChartState" { [id, ("ev_", ev, "ev_")] } else { [id, ("ev_", ev, "ev_"), ("items_", "Vec<raktui.SetupStep>", "items${n}_.clone()"), ("do_", "Vec<Option<Msg>>", "do${n}_.clone()")] })
             got.push((to.name.clone(), "{ ev_ => $msg }"))
         }
         return ""
@@ -248,7 +248,7 @@ fn Ui.sends(mut u: Ui, mut out: str, n: u64, b: Block, cell: Option<Par>, about:
     match to.kind {
         "press" => {
             if x.ty != bs.code.BOOL { fail bs.code.wrong(e_at, "a `${b.word}` is on or not, and this is ${u.c.ty_name(x.ty)}") }
-            got.push((c.name.clone(), if c.kind == "bool" { x.value.clone() } else { "(if ${x.value} { rakt.Check.On } else { rakt.Check.Off })" }))
+            got.push((c.name.clone(), if c.kind == "bool" { x.value.clone() } else { "(if ${x.value} { raktui.Check.On } else { raktui.Check.Off })" }))
             // It changes what it is about, and then does what its block says, which finds it as it is by then.
             let turned = if x.place.is_empty() { "" } else { "            ${x.place} = !${x.place}\n" }
             got.push((to.name.clone(), if steps && body is .Nodes { first, count } { u.does_after(turned, first, count, scope)? } else { u.message(turned, scope, []) }))
@@ -269,35 +269,35 @@ fn Ui.sends(mut u: Ui, mut out: str, n: u64, b: Block, cell: Option<Par>, about:
             got.push((to.name.clone(), "{ move typed_ => $msg }"))
             return if steps && body is .Nodes { first, count } { u.does(first, count, scope)? } else { "" }
         }
-        "send:rakt.SecretEdit" | "send:Draft" => {
+        "send:raktui.SecretEdit" | "send:Draft" => {
             if !u.c.is_text(x.ty) || maybe || u.c.few_of(x.ty).is_some() { fail bs.code.wrong(e_at, "what is typed is a text, and this is ${u.c.ty_name(x.ty)}") }
             if to.kind == "send:Draft" {
                 if steps { fail bs.code.wrong(at, "`${b.word}` does nothing when Enter is pressed, which begins a line in it: what is to be done with it stands with a `button`") }
-                u.keep(mut out, n, "rakt.Draft", "rakt.Draft {}", pad)
+                u.keep(mut out, n, "raktui.Draft", "raktui.Draft {}", pad)
                 got.push((c.name.clone(), "bs.ui.draft(kept${n}_, ${x.value})"))
-                got.push((to.name.clone(), "{ move ev_ => ${u.message("            ${x.place} = ev_.text.clone()\n            bs.ui.keep(mut s.k${n}_, is_, move ev_)\n", scope, [id, ("ev_", "rakt.Draft", "move ev_")])} }"))
+                got.push((to.name.clone(), "{ move ev_ => ${u.message("            ${x.place} = ev_.text.clone()\n            bs.ui.keep(mut s.k${n}_, is_, move ev_)\n", scope, [id, ("ev_", "raktui.Draft", "move ev_")])} }"))
                 return ""
             }
             u.keep(mut out, n, "bs.ui.PasswordState", "bs.ui.PasswordState {}", pad)
             got.push(("state", "kept${n}_"))
             got.push((c.name.clone(), x.value.clone()))
-            got.push((to.name.clone(), "{ move ev_ => ${u.message("            match move ev_ {\n                .Text(to_) => { ${x.place} = to_ }\n                .Show(on__) => bs.ui.keep(mut s.k${n}_, is_, bs.ui.PasswordState { shown: on__ })\n                .Copy => {}\n            }\n", scope, [id, ("ev_", "rakt.SecretEdit", "move ev_")])} }"))
+            got.push((to.name.clone(), "{ move ev_ => ${u.message("            match move ev_ {\n                .Text(to_) => { ${x.place} = to_ }\n                .Show(on__) => bs.ui.keep(mut s.k${n}_, is_, bs.ui.PasswordState { shown: on__ })\n                .Copy => {}\n            }\n", scope, [id, ("ev_", "raktui.SecretEdit", "move ev_")])} }"))
             return if steps && body is .Nodes { first, count } { u.does(first, count, scope)? } else { "" }
         }
-        "send:rakt.ColorPick" | "send:rakt.TimePick" => {
-            if !u.c.is_text(x.ty) || maybe { fail bs.code.wrong(e_at, "a `${b.word}` is about a text, ${if to.kind == "send:rakt.ColorPick" { "`#0f766e`" } else { "`14:30`" }}, and this is ${u.c.ty_name(x.ty)}") }
-            let ty = if to.kind == "send:rakt.ColorPick" { "rakt.ColorState" } else { "rakt.TimeState" }
+        "send:raktui.ColorPick" | "send:raktui.TimePick" => {
+            if !u.c.is_text(x.ty) || maybe { fail bs.code.wrong(e_at, "a `${b.word}` is about a text, ${if to.kind == "send:raktui.ColorPick" { "`#0f766e`" } else { "`14:30`" }}, and this is ${u.c.ty_name(x.ty)}") }
+            let ty = if to.kind == "send:raktui.ColorPick" { "raktui.ColorState" } else { "raktui.TimeState" }
             u.keep(mut out, n, ty, "$ty {}", pad)
             got.push(("state", "kept${n}_"))
             got.push((c.name.clone(), x.value.clone()))
             got.push((to.name.clone(), "{ move ev_ => ${u.then(body, steps, "ev_.value.is_some()", "            if ev_.value is .Some(to_) { ${x.place} = to_.clone() }\n            bs.ui.keep(mut s.k${n}_, is_, ev_.state.clone())\n", scope, [id, ("ev_", after(to.kind), "move ev_")])?} }"))
         }
-        "send:rakt.DatePick" => {
+        "send:raktui.DatePick" => {
             if base != bs.code.DAY { fail bs.code.wrong(e_at, "a `${b.word}` is about a day, and this is ${u.c.ty_name(x.ty)}") }
-            u.keep(mut out, n, "rakt.DateState", "rakt.DateState {}", pad)
+            u.keep(mut out, n, "raktui.DateState", "raktui.DateState {}", pad)
             got.push(("state", "kept${n}_"))
             got.push((c.name.clone(), if maybe { "(if ${x.value} is .Some(n_) { bs.time.iso(n_) } else { \"\" })" } else { "bs.time.iso(${x.value})" }))
-            got.push((to.name.clone(), "{ move ev_ => ${u.then(body, steps, "ev_.value.is_some()", "            if ev_.value.is_some() {\n                let to_ = bs.ui.day(ev_.day(\"\"))\n                ${if maybe { "${x.place} = to_" } else { "if to_ is .Some(day_) { ${x.place} = day_ }" }}\n            }\n            bs.ui.keep(mut s.k${n}_, is_, ev_.state.clone())\n", scope, [id, ("ev_", "rakt.DatePick", "move ev_")])?} }"))
+            got.push((to.name.clone(), "{ move ev_ => ${u.then(body, steps, "ev_.value.is_some()", "            if ev_.value.is_some() {\n                let to_ = bs.ui.day(ev_.day(\"\"))\n                ${if maybe { "${x.place} = to_" } else { "if to_ is .Some(day_) { ${x.place} = day_ }" }}\n            }\n            bs.ui.keep(mut s.k${n}_, is_, ev_.state.clone())\n", scope, [id, ("ev_", "raktui.DatePick", "move ev_")])?} }"))
         }
         "send:f64" => {
             if base != bs.code.INT && base != bs.code.NUM || maybe && !c.kind.ends_with("?") { fail bs.code.wrong(e_at, "a `${b.word}` is about a number, and this is ${u.c.ty_name(x.ty)}") }
@@ -321,7 +321,7 @@ fn Ui.sends(mut u: Ui, mut out: str, n: u64, b: Block, cell: Option<Par>, about:
     ""
 }
 
-fn read_chart(n: u64) -> str { "            let kept_ = bs.ui.kept(s.k${n}_, is_, rakt.ChartState {})\n            kept_.take(ev_)\n            bs.ui.keep(mut s.k${n}_, is_, kept_)\n" }
+fn read_chart(n: u64) -> str { "            let kept_ = bs.ui.kept(s.k${n}_, is_, raktui.ChartState {})\n            kept_.take(ev_)\n            bs.ui.keep(mut s.k${n}_, is_, kept_)\n" }
 
 /// What there is to choose, `item "All" = "all"`, and what is done once one is, `tour = none`, which stands after it.
 fn Ui.halves(u: Ui, body: bs.Value) -> (bs.Value, bs.Value) fails { bs.Problem } {
@@ -385,7 +385,7 @@ fn Ui.chooses(mut u: Ui, mut out: str, n: u64, b: Block, c: Par, x: Cell, to: Pa
         got.push((to.name.clone(), "{ ix_ => if ix_ < to${n}_.len() { $msg } else { Msg.Nothing_ } }"))
         return
     }
-    u.keep(mut out, n, "rakt.ListState", "rakt.ListState {}", pad)
+    u.keep(mut out, n, "raktui.ListState", "raktui.ListState {}", pad)
     got.push(("state", "kept${n}_"))
     let none = if many { "${x.place} = []" } else if u.c.is_maybe(x.ty) { "${x.place} = .None" } else if u.c.is_text(x.ty) && u.c.few_of(x.ty).is_none() { "${x.place} = \"\"" } else { "{}" }
     let clears = ""
@@ -395,7 +395,7 @@ fn Ui.chooses(mut u: Ui, mut out: str, n: u64, b: Block, c: Par, x: Cell, to: Pa
         got.push(("spec.actions", "[\"Clear\"]"))
         clears = "\n                .Action { .. } => { $none }"
     }
-    let msg = u.then(after_, steps, "ev_.pick is .Option { .. } | .Clear", "            match ev_.pick {\n                .Option { ix } => if ix < to_all_.len() {\n                    let to_ = to_all_[ix].clone()\n                    $put\n                }\n                .Clear => { $none }$clears\n                _ => {}\n            }\n            bs.ui.keep(mut s.k${n}_, is_, ev_.state.clone())\n", scope, [("is_", "ui.Id", "id${n}_"), ("ev_", "rakt.Picked", "move ev_"), ("to_all_", "Vec<$ty>", "to${n}_.clone()")])?
+    let msg = u.then(after_, steps, "ev_.pick is .Option { .. } | .Clear", "            match ev_.pick {\n                .Option { ix } => if ix < to_all_.len() {\n                    let to_ = to_all_[ix].clone()\n                    $put\n                }\n                .Clear => { $none }$clears\n                _ => {}\n            }\n            bs.ui.keep(mut s.k${n}_, is_, ev_.state.clone())\n", scope, [("is_", "ui.Id", "id${n}_"), ("ev_", "raktui.Picked", "move ev_"), ("to_all_", "Vec<$ty>", "to${n}_.clone()")])?
     got.push((to.name.clone(), "{ move ev_ => $msg }"))
 }
 
@@ -403,14 +403,14 @@ fn Ui.chooses(mut u: Ui, mut out: str, n: u64, b: Block, c: Par, x: Cell, to: Pa
 
 /// Makes the list a block is given: `items`, what each stands for in `to`, whether it is chosen in `on`, and what it does in `do`.
 fn Ui.items(mut u: Ui, mut out: str, n: u64, body: bs.Value, l: Listing, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
-    out.push("${pad}let items${n}_: Vec<rakt.${l.of}> = []\n")
+    out.push("${pad}let items${n}_: Vec<raktui.${l.of}> = []\n")
     if l.does { out.push("${pad}let do${n}_: Vec<Option<Msg>> = []\n") }
     let of = if l.chooses is .Some(x) { if u.c.tys[x.ty] is .List(i) { i } else { u.c.base(x.ty) } } else { bs.code.TEXT }
     if l.chooses is .Some(x) {
         out.push("${pad}let to${n}_: Vec<${u.c.blood_ty(of)}> = []\n${pad}let on${n}_: Vec<bool> = []\n")
         if !(body is .Nodes { .. }) {
             let .Some(few) = u.c.few_of(of) else { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "say what there is to choose: `{ item \"Paid\" = \"paid\" … }`. What is one of a few texts, `type Stage = \"new\" | \"paid\"`, needs none said") }
-            for y in few { out.push("${pad}items${n}_.push(rakt.${l.of} { label: bs.ui.spoken(${bs.code.text_literal(y)}) })\n${pad}on${n}_.push(${chosen(u, x, bs.code.text_literal(y))})\n${pad}to${n}_.push(${bs.code.text_literal(y)})\n") }
+            for y in few { out.push("${pad}items${n}_.push(raktui.${l.of} { label: bs.ui.spoken(${bs.code.text_literal(y)}) })\n${pad}on${n}_.push(${chosen(u, x, bs.code.text_literal(y))})\n${pad}to${n}_.push(${bs.code.text_literal(y)})\n") }
             return
         }
     }
@@ -487,7 +487,7 @@ fn Ui.item(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
         out.push("${pad}do${l.n}_.push(.Some(${u.does(first, count, scope)?}))\n")
         u.mode = mode
     } else if l.does { out.push("${pad}do${l.n}_.push(.None)\n") }
-    out.push("${pad}items${l.n}_.push(${made_of("rakt.${l.of}", "it", got)})\n")
+    out.push("${pad}items${l.n}_.push(${made_of("raktui.${l.of}", "it", got)})\n")
 }
 
 /// What draws one of these by its place, `in${n}_`: what it is handed beside.

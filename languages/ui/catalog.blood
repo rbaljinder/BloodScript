@@ -94,7 +94,7 @@ fn made_of(of: str, path: str, got: Vec<(str, str)>) -> str {
         let at = "$path.${f.name}"
         if f.kind.starts_with("@") {
             let inner = f.kind[1..f.kind.len()].clone()
-            if got.any({ x => x.0.starts_with("$at.") }) || f.or.is_none() { said.push("${f.name}: ${made_of("rakt.$inner", at, got)}") }
+            if got.any({ x => x.0.starts_with("$at.") }) || f.or.is_none() { said.push("${f.name}: ${made_of("raktui.$inner", at, got)}") }
         } else if got.find({ x => x.0 == at }) is .Some(x) { said.push("${f.name}: ${x.1}") }
     }
     "$of { ${std.text.join(said, ", ")} }"
@@ -317,7 +317,7 @@ fn Ui.one_of(mut u: Ui, name: str, of: str, e: u64, scope: Vec<bs.code.Local>) -
     "(match ${u.c.value(e, .Lent)} { $arms })"
 }
 
-fn module_of(of: str) -> str { match of { "Align" | "Justify" | "Keys" => "ui.", "Shade" => "bs.ui.", _ => "rakt." } }
+fn module_of(of: str) -> str { match of { "Align" | "Justify" | "Keys" => "ui.", "Shade" => "bs.ui.", _ => "raktui." } }
 
 /// An icon by its name in RaktUI, one or the other.
 fn Ui.icon(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
@@ -332,7 +332,7 @@ fn Ui.icon(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Probl
     let all = if BLOCKS.split("\n").find({ x => x.trim().starts_with("icons ") }) is .Some(x) { x.trim().split(" ") } else { let none: Vec<str> = []; none }
     if !(u.c.tree.exps[e].ex is .Name | .Lit) || !all.contains(word) || word == "icons" { fail bs.code.wrong(at.a, "an icon is named as RaktUI names it, `icon=plus`, and there is none called `$word`${icon_near(word, all)}") }
     if u.c.tree.exps[e].ex is .Lit { fail bs.code.wrong(at.a, "`$word` is a word of RaktUI, and has no quotes") }
-    "rakt.icons.${std.text.upper(word)}.clone()"
+    "raktui.icons.${std.text.upper(word)}.clone()"
 }
 
 /// The icons there are that are like the one that was meant: by its letters, or by a word of it.

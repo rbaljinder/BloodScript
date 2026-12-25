@@ -10,7 +10,18 @@
  * `RAKTUI` is a checkout of RaktUI, or it stands beside this repository: git clone https://github.com/rbaljinder/RaktUI
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compiler } from './bs.mjs';
@@ -24,7 +35,7 @@ const stop = (why) => {
 };
 if (!file?.endsWith('.ui.bs')) stop('which app: node ui.mjs today.ui.bs [--run | --picture FILE | --canvas]');
 const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find(
-  (x) => x && existsSync(join(x, 'rakt/package.blood')),
+  (x) => x && existsSync(join(x, 'raktui/package.blood')),
 );
 if (!rakt) stop('RAKTUI is not a checkout of RaktUI: git clone https://github.com/rbaljinder/RaktUI');
 
@@ -45,10 +56,42 @@ const run = (program, args, cwd, env = {}, stdout = 'ignore') => {
 // RaktUI's own packages stand beside the app, as Blood takes what is in the same workspace. They are taken anew each time:
 // whoever has a newer checkout is built with that one.
 mkdirSync(work, { recursive: true });
-for (const one of ['rakt', 'pkg', 'web/page']) {
+for (const one of ['raktui', 'pkg', 'web/page']) {
   rmSync(join(work, one), { recursive: true, force: true });
   cpSync(join(rakt, one), join(work, one), { recursive: true, preserveTimestamps: true });
 }
+/** The tables of `looks/bloodscript.blood` beside RaktUI's own, made anew when either has changed. */
+function withOurLook() {
+  const to = join(ROOT, '.build/raktui');
+  const ours = readFileSync(join(ROOT, 'looks/bloodscript.blood'), 'utf8');
+  const newest = (at) =>
+    Math.max(
+      ...readdirSync(at, { withFileTypes: true }).map((x) =>
+        x.isDirectory() ? newest(join(at, x.name)) : statSync(join(at, x.name)).mtimeMs,
+      ),
+    );
+  const stamp = [rakt, ...['raktui', 'pkg', 'looks', 'web', 'tools'].map((x) => newest(join(rakt, x))), ours].join('\n');
+  const mark = join(to, 'stamp');
+  if (existsSync(mark) && readFileSync(mark, 'utf8') === stamp) return to;
+  rmSync(to, { recursive: true, force: true });
+  for (const one of ['raktui', 'pkg', 'looks', 'web', 'tools', 'assets']) cpSync(join(rakt, one), join(to, one), { recursive: true });
+  for (const x of readdirSync(join(to, 'looks'))) if (x.endsWith('_tests.blood')) rmSync(join(to, 'looks', x));
+  writeFileSync(join(to, 'looks/bloodscript.blood'), ours);
+  writeFileSync(
+    join(to, 'looks/main.blood'),
+    'namespace looks\npub fn main() -> u8 needs { std.sys.Fs } { try {\n raktui.bake(looks.Bloodscript {}, "assets")?\n 0u8\n} catch { _ => 1u8 } }\n',
+  );
+  writeFileSync(
+    join(to, 'workspace.blood'),
+    'Workspace { toolchain: "0.0.22", members: ["raktui", "looks", "pkg/abi", "pkg/ui", "pkg/ui/**"] }\n',
+  );
+  run('blood', ['run', 'looks.main'], to);
+  // It has no day: an app that asks for it by day has it as it is.
+  cpSync(join(to, 'assets/themes/bloodscript-dark'), join(to, 'assets/themes/bloodscript-light'), { recursive: true, force: true });
+  writeFileSync(mark, stamp);
+  return to;
+}
+
 /** What the page calls of the app. One that asks an API has a worker beside it, which does the asking. */
 function exported() {
   const page = readFileSync(join(ROOT, 'runtime/ui/page.blood.in'), 'utf8');
@@ -56,12 +99,12 @@ function exported() {
   if (!asks) return page.replace('WHERE', where);
   const live = page
     .replace('WHERE', where)
-    .replaceAll('rakt.page.Page<UI.State, UI.Msg>', 'rakt.page.LivePage<UI.State, UI.Msg, bs.far.Ask, str>')
+    .replaceAll('raktui.page.Page<UI.State, UI.Msg>', 'raktui.page.LivePage<UI.State, UI.Msg, bs.far.Ask, str>')
     .replace(
-      'rakt.page.Page.open(UI.TITLE, width, height, move t, move app)',
-      'rakt.page.LivePage.open(UI.TITLE, width, height, move t, move app, UI.Msg.Nothing_)',
+      'raktui.page.Page.open(UI.TITLE, width, height, move t, move app)',
+      'raktui.page.LivePage.open(UI.TITLE, width, height, move t, move app, UI.Msg.Nothing_)',
     )
-    .replace('provide { ui.WindowHost } { p.turn() }', 'provide { ui.WindowHost, rakt.page.Hands } { p.turn() }')
+    .replace('raktui.page.Fetched } { p.turn() }', 'raktui.page.Fetched, raktui.page.Hands } { p.turn() }')
     .replace(/\bp\.(?=asks|dress|refont|emoji|win\b)/g, 'p.page.');
   return live + readFileSync(join(ROOT, 'runtime/ui/worker.blood.in'), 'utf8');
 }
@@ -71,7 +114,7 @@ async function onPage() {
   writeFileSync(join(app, 'page.blood'), exported().replace(/\bUI\./g, `${name}.ui.`));
   generated();
   mkdirSync(out, { recursive: true });
-  run('python3', [join(rakt, 'web/build.py'), '--no-wasm', '--out', out], work, { PYTHONDONTWRITEBYTECODE: '1' });
+  run('python3', [join(dressed, 'web/build.py'), '--no-wasm', '--out', out], work, { PYTHONDONTWRITEBYTECODE: '1' });
   for (const x of readdirSync(out)) if (x.endsWith('.html')) rmSync(join(out, x));
   // The page's scripts are RaktUI's, but for the day, which a date picker begins at.
   const host = join(out, 'js/host.js');
@@ -87,7 +130,7 @@ async function onPage() {
   ).replace(/[<&]/g, (c) => ({ '<': '&lt;', '&': '&amp;' })[c]);
   writeFileSync(
     join(out, 'index.html'),
-    readFileSync(join(rakt, 'web/index.html'), 'utf8')
+    readFileSync(join(dressed, 'web/index.html'), 'utf8')
       .replace(/<title>.*<\/title>/, `<title>${title}</title>`)
       .replaceAll("'centre'", "'app'")
       .replace(/work: name === 'records' \? ('[^']+') : null/, asks ? 'work: $1' : 'work: null'),
@@ -137,15 +180,19 @@ for (const x of files) {
       : text,
   );
 }
+// RaktUI with BloodScript's own look among its looks, for an app that wears it. A checkout of RaktUI is never written to.
+const dressed = files.some((x) => x.endsWith('.ui.bs') && /\bbloodscript\b/.test(readFileSync(join(from, x), 'utf8')))
+  ? withOurLook()
+  : rakt;
 const net = '.Clock, .Fs, .Net, .Process, .Random, .Scheduler';
 const caps = asks ? `caps: [${net}, .Env, .Stdio]` : 'caps: [.Fs, .Env, .Stdio, .Clock]';
 const far = asks
-  ? `, Dep { name: "rakt.live", caps: [.Fs, .Scheduler] }, Dep { name: "http", source: .Blood, caps: [${net}] }${pictures ? ', Dep { name: "image", source: .Blood }' : ''}`
+  ? `, Dep { name: "raktui.live", caps: [.Fs, .Scheduler] }, Dep { name: "http", source: .Blood, caps: [${net}] }${pictures ? ', Dep { name: "image", source: .Blood }' : ''}`
   : '';
 const page = canvas
-  ? `${asks ? `, Dep { name: "rakt.page.http", caps: [${net}], allow_ffi: true }` : ''}, Dep { name: "rakt.page", caps: [.Fs, .Env, .Stdio], allow_ffi: true }`
+  ? `${asks ? `, Dep { name: "raktui.page.http", caps: [${net}], allow_ffi: true }` : ''}, Dep { name: "raktui.page", caps: [.Fs, .Env, .Stdio], allow_ffi: true }`
   : '';
-const deps = `deps: [Dep { name: "rakt", caps: [.Fs] }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.tokens" }${far}${page}]`;
+const deps = `deps: [Dep { name: "raktui", caps: [.Fs] }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.tokens" }${far}${page}]`;
 const start = canvas
   ? `ffi: Ffi { symbols: ["page_*"${asks ? ', "work_*"' : ''}], common: Link { ld_flags: ["--allow-undefined"] } }`
   : 'entry: "app.main"';
@@ -158,7 +205,7 @@ const grants =
   ', grants: [Grant { via: ["http", "schedule"], caps: [.Clock] }, Grant { via: ["http", "tls"], caps: [.Fs] }, Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }]';
 writeFileSync(
   join(work, 'workspace.blood'),
-  `Workspace { members: ["app", "rakt", "web/page", ${asks ? '"rakt/live", "web/page/http", ' : ''}"pkg/abi", "pkg/ui", "pkg/ui/**"]${asks ? grants : ''} }\n`,
+  `Workspace { toolchain: "0.0.22", members: ["app", "raktui", "web/page", ${asks ? '"raktui/live", "web/page/http", ' : ''}"pkg/abi", "pkg/ui", "pkg/ui/**"]${asks ? grants : ''} }\n`,
 );
 rmSync(join(work, 'package.lock'), { force: true });
 // HTTP comes from Blood's repository, at the version RaktUI is tried with.
@@ -197,10 +244,13 @@ writeFileSync(
 generated();
 mkdirSync(out, { recursive: true });
 run('blood', ['build', 'app.main', '-o', join(out, name)], work);
+// Where the program finds the looks and the letters: `./today --assets assets`.
+rmSync(join(out, 'assets'), { force: true });
+symlinkSync(join(dressed, 'assets'), join(out, 'assets'));
 console.log(out);
 const said = ['--size', '--do'].flatMap((x) => (at(x) ? [x, at(x)] : []));
 if (flags.includes('--say')) said.push('--say');
 if (at('--picture')) said.push('--picture', resolve(at('--picture')));
 if (at('--env')) process.env.APP_ENV = at('--env');
 if (at('--picture') || flags.includes('--say') || flags.includes('--run'))
-  run(join(out, name), ['--assets', join(rakt, 'assets'), ...said], out, {}, 'inherit');
+  run(join(out, name), ['--assets', join(dressed, 'assets'), ...said], out, {}, 'inherit');

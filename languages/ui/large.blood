@@ -40,7 +40,7 @@ fn Ui.paged(mut u: Ui, app: u64, state: Vec<bs.code.Local>) fails { bs.Problem }
         fail bs.code.wrong(at, "an app with pages has all that is drawn in one of them: beside a `page` stand a `group` of them, a `dialog`, a `drawer` or a `confirm`")
     }
     u.more.push(("page_", "str", bs.code.text_literal(u.pages[0].name)))
-    u.more.push(("shell_", "rakt.ShellState", "rakt.ShellState {}"))
+    u.more.push(("shell_", "raktui.ShellState", "raktui.ShellState {}"))
 }
 
 fn Ui.page(mut u: Ui, n: u64, under: str, state: Vec<bs.code.Local>) fails { bs.Problem } {
@@ -53,7 +53,7 @@ fn Ui.page(mut u: Ui, n: u64, under: str, state: Vec<bs.code.Local>) fails { bs.
     let item = [(x.0.clone(), x.1.clone()) for x in got if x.0 != "it.about"]
     item.push(("it.id", bs.code.text_literal(name)))
     item.push(("it.label", u.c.value(title, .Kept)))
-    u.pages.push(Page { name, title: u.c.value(title, .Kept), item: made_of("rakt.SideItem", "it", item), about: said_of(got, "it.about") ?? "\"\"", under: under.clone(), node: n })
+    u.pages.push(Page { name, title: u.c.value(title, .Kept), item: made_of("raktui.SideItem", "it", item), about: said_of(got, "it.about") ?? "\"\"", under: under.clone(), node: n })
 }
 
 fn page_rooms() -> Vec<Room> {
@@ -86,7 +86,7 @@ fn Ui.waits(mut u: Ui, shell: str, state: Vec<bs.code.Local>) -> str fails { bs.
     let first = ""
     if u.loads.find({ l => names(said, l.name) }) is .Some(l) {
         let field = bs.code.blood_name(l.name)
-        first = "    if s.${field}_at_.waiting() || s.${field}_at_.lost() {\n    v.col(\"page\", bs.ui.page(mut v, t_)) { v => rakt.remote(mut v, t_, \"waits\", s.${field}_at_, ${u.message("            s.${field}_for_ = \"\"\n", state, [])}, { _v, _ => }, .Lines, 3) }\n    } else "
+        first = "    if s.${field}_at_.waiting() || s.${field}_at_.lost() {\n    v.col(\"page\", bs.ui.page(mut v, t_)) { v => raktui.remote(mut v, t_, \"waits\", s.${field}_at_, ${u.message("            s.${field}_for_ = \"\"\n", state, [])}, { _v, _ => }, .Lines, 3) }\n    } else "
     }
     "${if first.is_empty() { "    " } else { first }}if ${u.c.when(e)} {\n$shell    } else {\n$other    }\n"
 }
@@ -97,23 +97,23 @@ fn Ui.shell(mut u: Ui, title: str, got: Vec<(str, str)>, first: u64, count: u64,
     for p in u.pages { if !p.under.is_empty() && !heads.contains(p.under) { heads.push(p.under.clone()) } }
     let items = std.text.join([p.item.clone() for p in u.pages if p.under.is_empty()], ", ")
     let sections: Vec<str> = []
-    for h in heads { sections.push("rakt.SideSection { id: ${bs.code.text_literal(h)}, label: ${bs.code.text_literal(h)}, items: [${std.text.join([p.item.clone() for p in u.pages if p.under == h], ", ")}] }") }
+    for h in heads { sections.push("raktui.SideSection { id: ${bs.code.text_literal(h)}, label: ${bs.code.text_literal(h)}, items: [${std.text.join([p.item.clone() for p in u.pages if p.under == h], ", ")}] }") }
     let names = std.text.join(["${bs.code.text_literal(p.name)} => ${p.title}" for p in u.pages], ", ")
-    let fields = "workspaces: [rakt.Workspace { id: \"app\", name: $title, plan: ${said_of(got, "description") ?? "\"\""} }], items: [$items], sections: [${std.text.join(sections, ", ")}], active: s.page_.clone()"
+    let fields = "workspaces: [raktui.Workspace { id: \"app\", name: $title, plan: ${said_of(got, "description") ?? "\"\""} }], items: [$items], sections: [${std.text.join(sections, ", ")}], active: s.page_.clone()"
     for x in got { if x.0 == "user" || x.0 == "user_line" { fields.push(", ${x.0}: ${x.1}") } }
-    u.fns.push("\n/// The way between the pages, and the way to the one that is open.\nfn shell_spec_(s: State) -> rakt.ShellSpec {\n    rakt.ShellSpec { window: true, trail: [rakt.Crumb { label: $title, still: true }, rakt.Crumb { label: match s.page_ { $names, _ => \"\" } }], sidebar: rakt.SidebarSpec { $fields } }\n}\n")
-    u.msgs.push(("Shell_ { ev_: rakt.ShellEvent }", "        .Shell_ { ev_ } => {\n            let spec_ = shell_spec_(s)\n            match s.shell_.take(spec_, ev_.clone()) {\n                .Some(.Side(.Page(to_))) => { s.page_ = to_.clone() }\n                .Some(.Main) => c.focus(rakt.shell_main(ui.Id.root(), \"shell\"))\n                _ => {}\n            }\n        }\n"))
+    u.fns.push("\n/// The way between the pages, and the way to the one that is open.\nfn shell_spec_(s: State) -> raktui.ShellSpec {\n    raktui.ShellSpec { window: true, trail: [raktui.Crumb { label: $title, still: true }, raktui.Crumb { label: match s.page_ { $names, _ => \"\" } }], sidebar: raktui.SidebarSpec { $fields } }\n}\n")
+    u.msgs.push(("Shell_ { ev_: raktui.ShellEvent }", "        .Shell_ { ev_ } => {\n            let spec_ = shell_spec_(s)\n            match s.shell_.take(spec_, ev_.clone()) {\n                .Some(.Side(.Page(to_))) => { s.page_ = to_.clone() }\n                .Some(.Main) => c.focus(raktui.shell_main(ui.Id.root(), \"shell\"))\n                _ => {}\n            }\n        }\n"))
     let arms = ""
     for p in u.pages.clone() {
         let .Nodes { first, count } = u.c.slot(p.node, 3) else { continue }
         let acts = u.c.slot(p.node, 4) is .Nodes { .. }
         let (held, inner) = u.guarded(state)?
-        let body = "${held}    rakt.page_head(mut v, t_, \"head\", rakt.PageHeadSpec { title: ${p.title}, about: ${p.about}, acted: $acts }) ${if u.c.slot(p.node, 4) is .Nodes { first: a, count: b } { u.headed("acts${p.node}", a, b, inner)? } else { "{ _v, _p => }" }}\n"
+        let body = "${held}    raktui.page_head(mut v, t_, \"head\", raktui.PageHeadSpec { title: ${p.title}, about: ${p.about}, acted: $acts }) ${if u.c.slot(p.node, 4) is .Nodes { first: a, count: b } { u.headed("acts${p.node}", a, b, inner)? } else { "{ _v, _p => }" }}\n"
         u.draw_all(mut body, first, count, inner, "    ", true)?
         u.fns.push("\n${u.c.mark(u.c.tree.nodes[p.node].word.a)}fn page_${p.name}_($TAKES) {\n$body}\n")
         arms.push("            ${bs.code.text_literal(p.name)} => page_${p.name}_($HANDS)\n")
     }
-    u.fns.push("\nfn shell_part_($TAKES, part_: rakt.ShellPart) {\n    if part_ != .Main { return }\n    v.col(\"page\", ui.Box { gap: t_.gap(.Section) }) { v =>\n        match s.page_ {\n$arms            _ => {}\n        }\n    }\n}\n")
+    u.fns.push("\nfn shell_part_($TAKES, part_: raktui.ShellPart) {\n    if part_ != .Main { return }\n    v.col(\"page\", ui.Box { gap: t_.gap(.Section) }) { v =>\n        match s.page_ {\n$arms            _ => {}\n        }\n    }\n}\n")
 }
 
 /// The same as `piece`, for what is also told which piece it is.
@@ -169,7 +169,7 @@ fn Ui.over(mut u: Ui, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
             said = "bs.ui.question($title).1"
             title = "bs.ui.question($title).0"
         }
-        call = "rakt.confirm(mut v, t_, \"over$n\", $title, $said, ${made_of("rakt.ConfirmSpec", "spec", got)}, $close, ${u.message("$body$shut", inner, [])})"
+        call = "raktui.confirm(mut v, t_, \"over$n\", $title, $said, ${made_of("raktui.ConfirmSpec", "spec", got)}, $close, ${u.message("$body$shut", inner, [])})"
     } else {
         let foot = "{ _v => }"
         if u.c.slot(n, 4) is .Nodes { first: a, count: b } {
@@ -177,7 +177,7 @@ fn Ui.over(mut u: Ui, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
             if w == "drawer" { got.push(("spec.footed", "true")) }
         }
         let body = u.apart(n, first, count, inner)?
-        call = if w == "dialog" { "rakt.dialog(mut v, t_, \"over$n\", $title, $said, ${made_of("rakt.ModalSpec", "spec", got)}, $close, $body, $foot)" } else { "rakt.drawer(mut v, t_, \"over$n\", $title, ${made_of("rakt.DrawerSpec", "spec", got)}, $close, { _v => }, $body, $foot)" }
+        call = if w == "dialog" { "raktui.dialog(mut v, t_, \"over$n\", $title, $said, ${made_of("raktui.ModalSpec", "spec", got)}, $close, $body, $foot)" } else { "raktui.drawer(mut v, t_, \"over$n\", $title, ${made_of("raktui.DrawerSpec", "spec", got)}, $close, { _v => }, $body, $foot)" }
     }
     u.alone(call, scope, n)?
     u.overs.push("${u.c.mark(at)}    if ${u.c.when(open)} {\n        $call\n    }\n")
@@ -359,7 +359,7 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
                     for x in said { if bs.code.listed(" it.sortable it.editable tone badge format ", x.0) { fail bs.code.wrong(where_, "`${last_of(x.0)}` is of what the column says, which stands after a `=`: `column \"Ref\" = ${r.item}.ref ${last_of(x.0)}`") } }
                     let col = [(x.0.clone(), x.1.clone()) for x in said if x.0.starts_with("it.")]
                     col.push(("it.label", u.owned(u.c.exp_slot(m, 0), around)?))
-                    columns.push("${if columns.is_empty() { "" } else { ", " }}${made_of("rakt.TableColumn", "it", col)}")
+                    columns.push("${if columns.is_empty() { "" } else { ", " }}${made_of("raktui.TableColumn", "it", col)}")
                     cells.push("        $many => .Own { w: ${said_of(col, "it.width") ?? "160.0"} }\n")
                     owns.push("                $many => {\n${u.inline(a, b, r.scope, "                    ")?}                }\n")
                     many += 1
@@ -382,11 +382,11 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
                 let col = [(x.0.clone(), x.1.clone()) for x in said if x.0.starts_with("it.")]
                 col.push(("it.label", u.owned(u.c.exp_slot(m, 0), around)?))
                 if number && said_of(col, "it.align").is_none() { col.push(("it.align", ".Right")) }
-                columns.push("${if columns.is_empty() { "" } else { ", " }}${made_of("rakt.TableColumn", "it", col)}")
+                columns.push("${if columns.is_empty() { "" } else { ", " }}${made_of("raktui.TableColumn", "it", col)}")
                 let words: str = if said_of(said, "format") is .Some(f) { if !number { fail bs.code.wrong(where_, "`format` says a number, and this column is ${u.c.ty_name(ty)}") } else { "$f(${u.c.give(e, bs.code.NUM, .Lent)})" } } else if u.spoken(e) { "bs.ui.spoken(${u.c.value(e, .Lent)})" } else if u.c.is_text(ty) { u.c.value(e, .Kept) } else if u.c.shown(ty) { u.c.as_text(e) } else { "\"\"" }
                 if maybe { words = "$there$words } else { \"\" })" }
                 let badge = said_of(said, "badge").is_some()
-                let tone = said_of(said, "tone") ?? "rakt.Tone.Neutral"
+                let tone = said_of(said, "tone") ?? "raktui.Tone.Neutral"
                 cells.push("        $many => ${if own { ".Own { w: ${said_of(col, "it.width") ?? "160.0"} }" } else if badge { ".Badge { said: $words, tone: $tone }" } else if said_of(said, "tone").is_some() { "bs.ui.told($words, $tone)" } else { ".Text($words)" }}\n")
                 values.push("        $many => $there${if number { ".Number(${u.c.give(e, bs.code.NUM, .Lent)})" } else if u.c.dated(ty) { ".Text(bs.time.iso(${u.c.value(e, .Lent)}))" } else if u.c.is_text(ty) { ".Text(${u.c.value(e, .Kept)})" } else { ".None" }}${if maybe { " } else { .None })" } else { "" }}\n")
                 if u.c.slot(m, 3) is .Nodes { first: a, count: b } { owns.push("                $many => {\n${u.inline(a, b, r.scope, "                    ")?}                }\n") }
@@ -411,7 +411,7 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
             "bulk" => if u.c.slot(m, 2) is .Nodes { first: a, count: b } {
                 let said = u.taken("bulk", u.marks(m, 1), [x.clone() for x in rooms("TableBulk", "it") if x.name() != "label"], around)?
                 said.push(("it.label", u.owned(u.c.exp_slot(m, 0), around)?))
-                bulks.push("${if bulks.is_empty() { "" } else { ", " }}${made_of("rakt.TableBulk", "it", said)}")
+                bulks.push("${if bulks.is_empty() { "" } else { ", " }}${made_of("raktui.TableBulk", "it", said)}")
                 bulk_msgs.push("        $bulked => ${u.does(a, b, r.scope)?}\n")
                 bulked += 1
             }
@@ -435,13 +435,13 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
         let e = u.c.exp_slot(m, 0)
         let said = u.taken("empty_state", u.marks(m, 1), [x.clone() for x in rooms("EmptyStateSpec", "it") if x.name() != "title"], around)?
         said.push(("it.title", u.owned(e, around)?))
-        none = made_of("rakt.EmptyStateSpec", "it", said)
+        none = made_of("raktui.EmptyStateSpec", "it", said)
     }
     if many == 0 { fail bs.code.wrong(at, "a table has at least one column: `column \"Ref\" = ${r.item}.ref`") }
     let one = "s: State, ${r.place}: ${r.ty}"
-    u.fns.push("\nfn columns${n}_(s: State) -> Vec<rakt.TableColumn> { [$columns] }\n")
-    u.fns.push("\nfn cell${n}_($one, col_: u64) -> rakt.TableCell {\n    match col_ {\n$cells        _ => .Text(\"\")\n    }\n}\n")
-    u.fns.push("\nfn value${n}_($one, col_: u64) -> rakt.TableValue {\n    match col_ {\n$values        _ => .None\n    }\n}\n")
+    u.fns.push("\nfn columns${n}_(s: State) -> Vec<raktui.TableColumn> { [$columns] }\n")
+    u.fns.push("\nfn cell${n}_($one, col_: u64) -> raktui.TableCell {\n    match col_ {\n$cells        _ => .Text(\"\")\n    }\n}\n")
+    u.fns.push("\nfn value${n}_($one, col_: u64) -> raktui.TableValue {\n    match col_ {\n$values        _ => .None\n    }\n}\n")
     if !open.is_empty() { got.push(("spec.pressable", "true")) }
     if !detail.is_empty() { got.push(("spec.expandable", "true")) }
     if !tools.is_empty() { got.push(("spec.tools", "true")) }
@@ -450,12 +450,12 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
     if !none.is_empty() { more.push(", empty: $none") }
     if !bulks.is_empty() { more.push(", bulk: [$bulks]") }
     if !menu.is_empty() {
-        u.fns.push("\nfn menu${n}_($one) -> (Vec<rakt.MenuItem>, Vec<Option<Msg>>) {\n$menu}\n")
+        u.fns.push("\nfn menu${n}_($one) -> (Vec<raktui.MenuItem>, Vec<Option<Msg>>) {\n$menu}\n")
         more.push(", acts: true, menu: if s.t${n}_.menu is .Some(.Row { row }) { menu_of${n}_(s, row) } else { [] }")
-        u.fns.push("\nfn menu_of${n}_(s: State, row_: u64) -> Vec<rakt.MenuItem> {\n    let all_ = all${n}_(s)\n    if row_ < all_.len() { menu${n}_(s, all_[row_]).0 } else { [] }\n}\n")
+        u.fns.push("\nfn menu_of${n}_(s: State, row_: u64) -> Vec<raktui.MenuItem> {\n    let all_ = all${n}_(s)\n    if row_ < all_.len() { menu${n}_(s, all_[row_]).0 } else { [] }\n}\n")
     }
-    let spec = made_of("rakt.TableSpec", "spec", got)
-    u.fns.push("\nfn spec${n}_(s: State) -> rakt.TableSpec { ${spec[0..spec.len() - 2]}$more } }\n")
+    let spec = made_of("raktui.TableSpec", "spec", got)
+    u.fns.push("\nfn spec${n}_(s: State) -> raktui.TableSpec { ${spec[0..spec.len() - 2]}$more } }\n")
     let asks = ""
     if !open.is_empty() {
         u.fns.push("\nfn open${n}_($one) -> Msg { $open }\n")
@@ -467,9 +467,9 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
         asks.push("                .Bulk { ix } => {\n                    for row_ in s.t${n}_.chosen() { if row_ < all_.len() { on_(mut s, mut t_, bulk${n}_(s, all_[row_], ix), mut c) } }\n                    s.t${n}_.picked = []\n                }\n")
     }
     if !edits.is_empty() { asks.push("                .Edit { row, col, said } => if row < all_.len() {\n                    let ${r.place} = all_[row].clone()\n                    let key_ = ${r.key}${if r.key_ty == "str" { ".clone()" } else { "" }}\n                    if ${r.list}.find_index({ ${r.place} => ${r.key} == key_ }) is .Some(at${n}_) {\n                        match col {\n$edits                            _ => {}\n                        }\n                    }\n                }\n") }
-    u.msgs.push(("Table${n}_ { ev_: rakt.TableEvent }", "        .Table${n}_ { ev_ } => {\n            let (all_, columns_, spec_) = (all${n}_(s), columns${n}_(s), spec${n}_(s))\n            match s.t${n}_.take(columns_, spec_, ev_.clone()) {\n$asks                _ => {}\n            }\n        }\n"))
-    u.more.push(("t${n}_", "rakt.TableState", "rakt.TableState {}"))
-    u.arranges.push("    {\n        let (all_, spec_) = (all${n}_(s), spec${n}_(s))\n        let kept_ = std.mem.replace(mut s.t${n}_, rakt.TableState {})\n        kept_.stale = true\n        kept_.arrange(t_, all_.len(), spec_, { row_, col_ => value${n}_(s, all_[row_], col_) }, { _ => \"\" })\n        s.t${n}_ = move kept_\n        let aim_ = s.t${n}_.aimed()\n        if !aim_.is_none() { t_.aim(aim_) }\n    }\n")
+    u.msgs.push(("Table${n}_ { ev_: raktui.TableEvent }", "        .Table${n}_ { ev_ } => {\n            let (all_, columns_, spec_) = (all${n}_(s), columns${n}_(s), spec${n}_(s))\n            match s.t${n}_.take(columns_, spec_, ev_.clone()) {\n$asks                _ => {}\n            }\n        }\n"))
+    u.more.push(("t${n}_", "raktui.TableState", "raktui.TableState {}"))
+    u.arranges.push("    {\n        let (all_, spec_) = (all${n}_(s), spec${n}_(s))\n        let kept_ = std.mem.replace(mut s.t${n}_, raktui.TableState {})\n        kept_.stale = true\n        kept_.arrange(t_, all_.len(), spec_, { row_, col_ => value${n}_(s, all_[row_], col_) }, { _ => \"\" })\n        s.t${n}_ = move kept_\n        let aim_ = s.t${n}_.aimed()\n        if !aim_.is_none() { t_.aim(aim_) }\n    }\n")
     let own = "{ _v, move _piece => }"
     if !owns.is_empty() || !detail.is_empty() || !tools.is_empty() {
         own = "{ v, move piece_ => own${n}_($HANDS, all${n}_l, piece_) }"
@@ -478,10 +478,10 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
         if !owns.is_empty() { arms.push("        .Cell { row, col } => if row < all_.len() {\n            $here\n            match col {\n$owns                _ => {}\n            }\n        }\n") }
         if !detail.is_empty() { arms.push("        .Extra { row } => if row < all_.len() {\n            $here\n$detail        }\n") }
         if !tools.is_empty() { arms.push("        .Tools => {\n$tools        }\n") }
-        u.fns.push("\nfn own${n}_($TAKES, all_: Vec<${r.ty}>, piece_: rakt.TablePiece) {\n    match piece_ {\n$arms        _ => {}\n    }\n}\n")
+        u.fns.push("\nfn own${n}_($TAKES, all_: Vec<${r.ty}>, piece_: raktui.TablePiece) {\n    match piece_ {\n$arms        _ => {}\n    }\n}\n")
     }
     u.alone(u.fns[from..u.fns.len()].clone(), around, n)?
-    out.push("${pad}let all${n}_l = all${n}_(s)\n${pad}rakt.data_table(mut v, t_, $key, columns${n}_(s), s.t${n}_, spec${n}_(s), { row_, col_ => cell${n}_(s, all${n}_l[row_], col_) }, { move ev_ => Msg.Table${n}_ { ev_: move ev_ } }, $own)\n")
+    out.push("${pad}let all${n}_l = all${n}_(s)\n${pad}raktui.data_table(mut v, t_, $key, columns${n}_(s), s.t${n}_, spec${n}_(s), { row_, col_ => cell${n}_(s, all${n}_l[row_], col_) }, { move ev_ => Msg.Table${n}_ { ev_: move ev_ } }, $own)\n")
 }
 
 fn once(said: str, what: str, at: u64) fails { bs.Problem } { if !said.is_empty() { fail bs.code.wrong(at, "a table has one `$what`") } }
@@ -514,7 +514,7 @@ fn Ui.board(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
             "card" => {
                 let said = u.taken("card", u.marks(m, 1), [x.clone() for x in rooms("BoardCard", "it") if x.name() != "title"], r.scope)?
                 said.push(("it.title", u.owned(u.c.exp_slot(m, 0), r.scope)?))
-                card = made_of("rakt.BoardCard", "it", said)
+                card = made_of("raktui.BoardCard", "it", said)
             }
             "lane" => {
                 let e = u.c.exp_slot(m, 0)
@@ -538,18 +538,18 @@ fn Ui.board(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
     if stays && said_of(got, "spec.read_only").is_none() { got.push(("spec.read_only", "true")) }
     if card.is_empty() { fail bs.code.wrong(at, "say what is on a card: `card ${r.item}.title`") }
     if !open.is_empty() { got.push(("spec.pressable", "true")) }
-    u.fns.push("\nfn lanes${n}_(s: State) -> Vec<rakt.BoardLane> { [${std.text.join([made_of("rakt.BoardLane", "it", x) for x in lanes], ", ")}] }\n")
-    u.fns.push("\nfn card${n}_(s: State, ${r.place}: ${r.ty}) -> rakt.BoardCard { $card }\n")
+    u.fns.push("\nfn lanes${n}_(s: State) -> Vec<raktui.BoardLane> { [${std.text.join([made_of("raktui.BoardLane", "it", x) for x in lanes], ", ")}] }\n")
+    u.fns.push("\nfn card${n}_(s: State, ${r.place}: ${r.ty}) -> raktui.BoardCard { $card }\n")
     if !open.is_empty() { u.fns.push("\nfn open${n}_(s: State, ${r.place}: ${r.ty}) -> Msg { $open }\n") }
     if !moved.is_empty() { u.fns.push("\nfn moved${n}_(s: State, ${r.place}: ${r.ty}) -> Msg { $moved }\n") }
     let then = if moved.is_empty() { "" } else { "\n                        let now${n}_ = ${r.list}[at${n}_].clone()\n                        on_(mut s, mut t_, moved${n}_(s, now${n}_), mut c)\n                   " }
     let all = "[${std.text.join([bs.code.text_literal(x) for x in few], ", ")}]"
     let ask = if open.is_empty() { "" } else { "                .Open { card } => if card < all_.len() { on_(mut s, mut t_, open${n}_(s, all_[card]), mut c) }\n" }
-    u.msgs.push(("Board${n}_ { ev_: rakt.BoardEvent }", "        .Board${n}_ { ev_ } => {\n            let all_ = all${n}_(s)\n            match s.b${n}_.state.take(ev_.clone()) {\n$ask                .Moved { card, to, .. } => if card < all_.len() {\n                    let lanes_: Vec<str> = $all\n                    let ${r.place} = all_[card].clone()\n                    let key_ = ${r.key}${if r.key_ty == "str" { ".clone()" } else { "" }}\n                    if ${r.list}.find_index({ ${r.place} => ${r.key} == key_ }) is .Some(at${n}_) { $place = lanes_[to].clone()$then }\n                }\n                _ => {}\n            }\n        }\n"))
+    u.msgs.push(("Board${n}_ { ev_: raktui.BoardEvent }", "        .Board${n}_ { ev_ } => {\n            let all_ = all${n}_(s)\n            match s.b${n}_.state.take(ev_.clone()) {\n$ask                .Moved { card, to, .. } => if card < all_.len() {\n                    let lanes_: Vec<str> = $all\n                    let ${r.place} = all_[card].clone()\n                    let key_ = ${r.key}${if r.key_ty == "str" { ".clone()" } else { "" }}\n                    if ${r.list}.find_index({ ${r.place} => ${r.key} == key_ }) is .Some(at${n}_) { $place = lanes_[to].clone()$then }\n                }\n                _ => {}\n            }\n        }\n"))
     u.more.push(("b${n}_", "bs.ui.Board", "bs.ui.Board {}"))
     u.arranges.push("    {\n        let all_ = all${n}_(s)\n        let lanes_: Vec<str> = $all\n        let kept_ = std.mem.replace(mut s.b${n}_, bs.ui.Board {})\n        kept_.arrange([\"$${${r.key}}\" for ${r.place} in all_], [bs.ui.place(lanes_[..], ${u.c.value(lane, .Lent)}) ?? 0 for ${r.place} in all_], ${few.len()})\n        s.b${n}_ = move kept_\n        let aim_ = s.b${n}_.state.aimed()\n        if !aim_.is_none() { t_.aim(aim_) }\n    }\n")
     u.alone(u.fns[from..u.fns.len()].clone(), around, n)?
-    out.push("${pad}rakt.kanban_board(mut v, t_, $key, lanes${n}_(s), [card${n}_(s, x_) for x_ in all${n}_(s)], s.b${n}_.state, ${made_of("rakt.BoardSpec", "spec", got)}, { _, _ => ${!stays} }, { move ev_ => Msg.Board${n}_ { ev_: move ev_ } }) { _v, move _piece => }\n")
+    out.push("${pad}raktui.kanban_board(mut v, t_, $key, lanes${n}_(s), [card${n}_(s, x_) for x_ in all${n}_(s)], s.b${n}_.state, ${made_of("raktui.BoardSpec", "spec", got)}, { _, _ => ${!stays} }, { move ev_ => Msg.Board${n}_ { ev_: move ev_ } }) { _v, move _piece => }\n")
 }
 
 // ── A chart ─────────────────────────────────────────────────────────────────
@@ -563,7 +563,7 @@ fn Ui.chart(mut u: Ui, mut out: str, n: u64, key: str, scope: Vec<bs.code.Local>
     let .Nodes { first, count } = u.c.slot(n, 6) else { return }
     let (pushes, series, references) = ("", "", "")
     let many: u64 = 0
-    out.push("${pad}let id${n}_ = v.scope_id().child($key)\n${pad}let kept${n}_ = bs.ui.kept(s.k${n}_, id${n}_, rakt.ChartState {})\n${pad}let labels${n}_: Vec<str> = []\n")
+    out.push("${pad}let id${n}_ = v.scope_id().child($key)\n${pad}let kept${n}_ = bs.ui.kept(s.k${n}_, id${n}_, raktui.ChartState {})\n${pad}let labels${n}_: Vec<str> = []\n")
     for i in 0..count {
         let m = u.c.tree.ids[first + i]
         let e = u.c.exp_slot(m, 1)
@@ -575,20 +575,20 @@ fn Ui.chart(mut u: Ui, mut out: str, n: u64, key: str, scope: Vec<bs.code.Local>
         said.push(("it.label", u.owned(u.c.exp_slot(m, 0), scope)?))
         if line {
             said.push(("it.value", u.c.give(e, bs.code.NUM, .Lent)))
-            references.push("${if references.is_empty() { "" } else { ", " }}${made_of("rakt.ChartReference", "it", said)}")
+            references.push("${if references.is_empty() { "" } else { ", " }}${made_of("raktui.ChartReference", "it", said)}")
             continue
         }
         out.push("${pad}let values${m}_: Vec<Option<f64>> = []\n")
         pushes.push("; values${m}_.push(${if !u.c.is_maybe(u.c.ty[e]) { ".Some(${u.c.give(e, bs.code.NUM, .Lent)})" } else if u.c.base(u.c.ty[e]) == bs.code.NUM { u.c.value(e, .Lent) } else { "if ${u.c.value(e, .Lent)} is .Some(n_) { .Some(n_.to_f64()) } else { .None }" }})")
-        let one = made_of("rakt.ChartSeries", "it", said)
+        let one = made_of("raktui.ChartSeries", "it", said)
         series.push("${if series.is_empty() { "" } else { ", " }}${one[0..one.len() - 2]}, values: move values${m}_ }")
         many += 1
     }
     if many == 0 { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "say what it shows: `series \"Sold\" = ${r.item}.sold`") }
     let push = "labels${n}_.push($label)$pushes"
     out.push("${pad}for ${r.place} in ${r.list} { ${if r.when.is_empty() { push } else { "if ${r.when} { $push }" }} }\n")
-    u.keeps.push((n, "rakt.ChartState"))
-    let spec = made_of("rakt.ChartSpec", "spec", got)
+    u.keeps.push((n, "raktui.ChartState"))
+    let spec = made_of("raktui.ChartSpec", "spec", got)
     if !references.is_empty() { spec = "${spec[0..spec.len() - 2]}${if got.is_empty() { "" } else { "," }} references: [$references] }" }
-    out.push("${pad}rakt.$w(mut v, t_, $key, $title, labels${n}_, [$series], kept${n}_, $spec, { ev_ => ${u.message(read_chart(n), scope, [("is_", "ui.Id", "id${n}_"), ("ev_", "rakt.ChartEvent", "ev_")])} })\n")
+    out.push("${pad}raktui.$w(mut v, t_, $key, $title, labels${n}_, [$series], kept${n}_, $spec, { ev_ => ${u.message(read_chart(n), scope, [("is_", "ui.Id", "id${n}_"), ("ev_", "raktui.ChartEvent", "ev_")])} })\n")
 }

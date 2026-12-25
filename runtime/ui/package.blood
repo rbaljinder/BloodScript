@@ -2,6 +2,6 @@
 Package {
     name: "bloodscript-ui-runtime"
     src: "."
-    deps: [Dep { name: "rakt", caps: [.Fs] }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.tokens" }]
+    deps: [Dep { name: "raktui", caps: [.Fs] }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.tokens" }]
     caps: [.Fs, .Env, .Stdio]
 }

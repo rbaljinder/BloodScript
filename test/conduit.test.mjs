@@ -346,7 +346,7 @@ for (const kind of ['SQLite', 'Postgres']) {
 }
 
 const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find(
-  (x) => x && existsSync(join(x, 'rakt/package.blood')),
+  (x) => x && existsSync(join(x, 'raktui/package.blood')),
 );
 
 test('its screens, over its API', { skip: !rakt && 'RAKTUI names no checkout of RaktUI' }, async () => {
@@ -359,7 +359,7 @@ test('its screens, over its API', { skip: !rakt && 'RAKTUI names no checkout of 
     ];
     const env = { ...process.env, CONDUIT_URL: `${app.at}/api` };
     const says = async (does) =>
-      (await run(join(dir, 'conduit'), ['--assets', join(rakt, 'assets'), '--size', '1240x1600', '--say', '--do', does], { env })).stdout;
+      (await run(join(dir, 'conduit'), ['--assets', join(dir, 'assets'), '--size', '1240x1600', '--say', '--do', does], { env })).stdout;
     const [ada] = [await app.join('ada'), await app.join('ben')];
     await ada('POST', '/articles', { article: { title: 'Bees', description: 'On a roof', body: '# Why\n\nThey hum.', tagList: ['farm'] } });
     const as = (who, password = 'correct horse') =>

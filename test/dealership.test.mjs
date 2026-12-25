@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -12,7 +12,7 @@ import { ROOT, work } from './fixtures.mjs';
 
 const run = promisify(execFile);
 const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find(
-  (x) => x && existsSync(join(x, 'rakt/package.blood')),
+  (x) => x && existsSync(join(x, 'raktui/package.blood')),
 );
 /** The first day from `n` days on that is a Sunday, or is none. */
 const from = (n, sunday) => {
@@ -273,7 +273,7 @@ test('a lot is filled, asked about and sold from', async (t) => {
   await window;
   const says = async (does) =>
     (
-      await run(join(ROOT, 'dist/ui/desk-desk/desk'), ['--assets', join(resolve(rakt), 'assets'), '--say', '--do', does], {
+      await run(join(ROOT, 'dist/ui/desk-desk/desk'), ['--assets', join(ROOT, 'dist/ui/desk-desk/assets'), '--say', '--do', does], {
         cwd: ROOT,
         env: { ...process.env, API_URL: `${site}/api`, API_KEY: key },
       })

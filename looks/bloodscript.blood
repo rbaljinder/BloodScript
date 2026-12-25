@@ -1,0 +1,145 @@
+/// BloodScript's own: the desktop of the nineties that `Floppy` is, after dark and in dried blood. Its panels are clotted
+/// browns with a hard bevel, the band over each window is arterial, and the desk behind it is the ground of bloodscript.dev.
+/// It has no day.
+namespace looks
+
+pub struct Bloodscript {}
+
+const CLOT: Case = Case { desk: 0x140206, panel: 0x2e1218, lit: 0x7d434d, dark: 0x070002, well: 0x170408, hush: 0x40191f, ink: 0xfdeceb, muted: 0xd8abb0, line: 0x643540, band: 0xb5091f, on_band: 0xffffff }
+
+impl raktui.Look for Bloodscript {
+    fn card(x: Bloodscript) -> raktui.LookCard {
+        raktui.LookCard { id: "bloodscript", label: "BloodScript", base: "lumen", hues: [raktui.Hue { name: "clot", like: "blood" }] }
+    }
+
+    fn tokens(x: Bloodscript, mut d: raktui.LookTokens) {
+        let c = CLOT
+        d.ground = 0x1a0308
+        d.surface = c.panel
+        d.raised = c.hush
+        d.field = c.well
+        d.ink = c.ink
+        d.muted = c.muted
+        d.subtle = c.muted
+        d.line = c.line
+        d.line_strong = c.line
+        d.line_control = c.line
+        d.rule = c.line
+        if d.palette == "clot" {
+            d.accent = 0xff5c6c
+            d.on_accent = 0x240006
+            d.accent_ink = 0xff9aa2
+            d.accent_soft = 0x641c29
+            d.focus = 0xffffff
+            d.charts = [0xff5c6c, 0xffd466, 0x4fbdb2, 0xff9d5c, 0xb99ae0, 0x86c97a, 0xe58fb4, 0xbfa3a6]
+        }
+        let own = d.palette == "clot"
+        d.primary = if own { c.band } else { d.accent }
+        d.on_primary = if own { c.on_band } else { d.on_accent }
+        d.link = d.accent_ink
+        d.good = 0x7fdc7f
+        d.warning = 0xf4d060
+        d.critical = 0xffab8f
+        d.info = 0xa4c4ff
+        d.ai = 0xd8b4ff
+        d.nav_ground = c.panel
+        d.nav_ink = c.ink
+        d.nav_muted = c.muted
+        d.nav_line = c.line
+        d.nav_accent = d.accent_ink
+        square_tokens(mut d)
+        d.ring = 1.0
+        d.ring_off = 0.0
+        d.text_title = 27.0
+        d.text_figure = 36.0
+        d.text_section = 18.0
+        d.text_heading = 18.0
+        d.track = 0.0
+        d.track_title = 0.0
+        d.track_label = 0.0
+        d.track_caps = 0.0
+        d.weights = raktui.Weights { regular: 400.0, medium: 400.0, strong: 700.0, bold: 700.0 }
+        d.families = raktui.Families { ui: "sys.helvetica", heading: "jersey", figures: "jersey", label: "sys.helvetica", data: "sys.helvetica", code: "sys.menlo", features: .Some("-") }
+        d.lift_card = .Some([])
+        d.lift_control = .Some([])
+        d.lift_pop = .Some([copied(0x000000, 2.0, 2.0)])
+        d.lift_panel = .Some([copied(0x000000, 3.0, 3.0)])
+        d.lift_modal = .Some([copied(0x000000, 4.0, 4.0)])
+    }
+
+    fn parts(x: Bloodscript, mut s: raktui.Dress) {
+        let c = CLOT
+        let (band, on_band) = (s.tokens.primary, s.tokens.on_primary)
+        let wrong = s.tokens.critical
+        let bad: u32 = 0x7a1a08
+        s.every { p, _ =>
+            p.radii = ui.CornerRadii {}
+            if typed_in(p, c.well) { let_in(mut p, c) }
+            // What lies over a page is a window as a card is.
+            else if outlined_box(p) && hex(p.bg ?? dye(0)) == c.panel && p.shadows.len() > 0 && !p.shadows[0].inset && p.shadows[0].x > 0.0 { stand_out(mut p, c.panel, c) }
+        }
+        keys(mut s) { p, kind, at =>
+            let face = match kind { 0 => band, 5 => bad, _ => c.panel }
+            let word: u32 = match kind { 0 => on_band, 5 => 0xffffff, 6 => wrong, _ => c.ink }
+            key_cap(mut p, face, c, at)
+            p.fg = dye(if at == .Held { raktui.over(face, word, 0.5) } else { word })
+        }
+        panels(mut s) { p => stand_out(mut p, c.panel, c) }
+        for id in [raktui.parts.layout.CARD_HEAD, raktui.parts.layout.CARD_HEAD_RULED, raktui.parts.overlays.DIALOG_HEAD] {
+            s.part(id) { p => { p.bg = paint(band); p.fg = dye(on_band); p.edge = ui.Insets.zero() } }
+        }
+        page_open(mut s, c.desk)
+        s.part(raktui.parts.shell.SHELL) { p => { p.pad = ui.Insets.all(6.0); p.gap = 6.0 } }
+        for id in RAILS { s.part(id) { p => stand_out(mut p, c.panel, c) } }
+        for id in BARS { s.part(id) { p => { stand_out(mut p, band, c); p.shadows = [] } } }
+        for id in SEARCHES { s.part(id) { p => { p.bg = paint(c.well); let_in(mut p, c) } } }
+        for id in WELLS { s.part(id) { p => { p.bg = paint(c.well); let_in(mut p, c) } } }
+        // One of several is chosen in a round hole, any of several in a square one.
+        for (first, many) in [(raktui.parts.choices.RADIO_OFF, 9u64), (raktui.parts.choices.CARD_DOT_OFF, 1)] {
+            s.run(first, many) { p =>
+                p.rule = .None
+                p.edge = ui.Insets.all(1.5)
+                p.ink = [paint(c.muted), paint(c.muted), paint(c.muted), paint(c.muted)]
+                p.radii = ui.CornerRadii.new(99.0, 99.0, 99.0, 99.0)
+            }
+        }
+        for id in [raktui.parts.choices.RADIO_DOT, raktui.parts.choices.RADIO_DOT_HELD, raktui.parts.choices.RADIO_DOT_LOST] { s.part(id) { p => p.radii = ui.CornerRadii.new(99.0, 99.0, 99.0, 99.0) } }
+        // Boxes to tick are let in, and what is chosen among others stays in as a key does.
+        s.every_on { p, _ => if p.present && p.w > 0.0 && p.w <= 24.0 && p.h == p.w && p.radii.tl <= 0.0 && outlined_box(p) && hex(p.bg ?? dye(0)) == c.panel { p.bg = paint(c.well); let_in(mut p, c) } }
+        // A switch that is off is a slot, not a shade of the panel.
+        for i in 0..4 { s.part(raktui.parts.choices.SWITCH_XS_OFF.plus(i * 2)) { p => p.bg = paint(c.line) } }
+        for size in 0..4 {
+            let set = raktui.parts.choices.SEGMENTS_XS.plus(size * 7)
+            s.part(set) { p => stand_out(mut p, c.panel, c) }
+            s.part(set.plus(2)) { p => { p.bg = paint(c.hush); p.shadows = []; bevelled(mut p, c.dark, c.lit) } }
+        }
+        rail_on(mut s) { p => { p.bg = paint(band); p.fg = dye(on_band); p.edge = ui.Insets.zero(); p.shadows = [] } }
+        // A window's name and what is large is in squares, everything that is read in a plain face.
+        // Its squares are an eighteenth of its size: at 18, 27 and 36 points they fall on whole dots of the screen.
+        for (id, size) in [(raktui.parts.shell.PAGE_TITLE, 36.0f32), (raktui.parts.shell.HEAD_TITLE, 27.0), (raktui.parts.display.HEADING_MD, 18.0), (raktui.parts.display.HEADING_LG, 27.0), (raktui.parts.display.HEADING_XL, 27.0), (raktui.parts.display.HEADING_2XL, 36.0), (raktui.parts.display.HEADING_DISPLAY, 54.0)] { set_in(mut s, id, "jersey", 400.0, size, 1.0) }
+        for id in [raktui.parts.overlays.DIALOG_TITLE, raktui.parts.overlays.MODAL_TITLE, raktui.parts.overlays.CONFIRM_TITLE, raktui.parts.overlays.DRAWER_TITLE, raktui.parts.layout.CARD_HEAD_TITLE] { set_in(mut s, id, "jersey", 400.0, 27.0, 1.0) }
+        // One step smaller the squares are lower than the words under them: a small heading is in the plain face, and bold.
+        s.every { p, cut => if cut.family == "jersey" && p.size > 0.0 && p.size < 27.0 {
+            cut.family = "sys.helvetica"
+            cut.weight = 700.0
+            p.size = 15.0
+            p.lead = std.f32.min(p.lead, 20.0)
+        } }
+        figures(mut s, "jersey", 400.0, 36.0)
+        set_in(mut s, raktui.parts.charts.GAUGE_VALUE, "jersey", 400.0, 27.0, 1.15)
+        plain_counts(mut s, "sys.helvetica")
+        starred(mut s, 0xffd400)
+        quiet_days(mut s)
+        settled(mut s)
+        easily_read(mut s)
+        // What stands on the desk itself, or in the band of the window, is white.
+        for id in ON_DESK { s.part(id) { p => p.fg = dye(0xffffff) } }
+        // So is what is said over a picture, which stands in the dark.
+        s.run(raktui.parts.media.BOX_FILTER, 2) { p => p.fg = dye(0xffffff) }
+        for id in BAR_WORDS { s.part(id) { p => { p.fg = dye(on_band); p.bg = .None } } }
+        for id in TOGGLES { s.part(id) { p => p.fg = dye(on_band) } }
+        for id in IN_BAND { s.part(id) { p => p.fg = dye(on_band) } }
+    }
+
+    fn manner(x: Bloodscript) -> raktui.Manner { raktui.Manner { band: 5.0, blocks: 8.0, bar_round: 0.0 } }
+}

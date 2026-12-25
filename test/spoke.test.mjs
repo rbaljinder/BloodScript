@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { cpSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { compiler } from '../bs.mjs';
@@ -11,7 +11,7 @@ import { ROOT, work } from './fixtures.mjs';
 
 const run = promisify(execFile);
 const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find(
-  (x) => x && existsSync(join(x, 'rakt/package.blood')),
+  (x) => x && existsSync(join(x, 'raktui/package.blood')),
 );
 const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 /** The first day from `n` days on that is a Sunday, or is none. */
@@ -155,7 +155,7 @@ test('a bike from booked to collected', async (t) => {
   const [, { key }] = await mo.api('POST', '/keys', { name: 'bench' });
   const says = async (does) =>
     (
-      await run(join(ROOT, 'dist/ui/bench-bench/bench'), ['--assets', join(resolve(rakt), 'assets'), '--say', '--do', does], {
+      await run(join(ROOT, 'dist/ui/bench-bench/bench'), ['--assets', join(ROOT, 'dist/ui/bench-bench/assets'), '--say', '--do', does], {
         cwd: ROOT,
         env: { ...process.env, API_URL: `${site}/api`, API_KEY: key },
       })

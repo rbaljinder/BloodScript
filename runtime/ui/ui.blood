@@ -6,8 +6,8 @@ namespace bs.ui
 
 /// The attributes of `row`, `col`, `stack` and `scroll`. Distances are RaktUI's own, by name.
 pub struct BoxSpec {
-    pub gap: Option<rakt.Gap> = .None
-    pub pad: rakt.Gap = .None
+    pub gap: Option<raktui.Gap> = .None
+    pub pad: raktui.Gap = .None
     pub width: Option<f32> = .None
     pub height: Option<f32> = .None
     pub align: Option<ui.Align> = .None
@@ -16,10 +16,10 @@ pub struct BoxSpec {
     pub grow: bool = false
     /// Only as wide as what it holds.
     pub hug: bool = false
-    pub ground: rakt.PlateGround = .None
+    pub ground: raktui.PlateGround = .None
 }
 
-fn held<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec, gap: rakt.Gap, align: ui.Align) -> ui.Box {
+fn held<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, s: BoxSpec, gap: raktui.Gap, align: ui.Align) -> ui.Box {
     let bg: Option<ui.Color> = match s.ground { .None => .None, .Surface => .Some(t.surface()), .Raised => .Some(t.raised()), .Lifted => .Some(t.raised()), .Inset => .Some(t.ground()) }
     ui.Box {
         style: v.style(ui.Style { bg })
@@ -32,21 +32,21 @@ fn held<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec, gap: rakt.Gap, alig
     }
 }
 
-pub fn row<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec) -> ui.Box { held(mut v, t, s, .Md, .Center) }
-pub fn col<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec) -> ui.Box { held(mut v, t, s, .Md, .Start) }
-pub fn stack<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec) -> ui.Box { held(mut v, t, s, .None, .Start) }
-pub fn scroll<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, s: BoxSpec) -> ui.Box { ui.Box { h: if s.height is .Some(pt) { ui.Sizing.Fixed { pt } } else { .Fill }, ..held(mut v, t, s, .Md, .Start) } }
+pub fn row<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, s: BoxSpec) -> ui.Box { held(mut v, t, s, .Md, .Center) }
+pub fn col<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, s: BoxSpec) -> ui.Box { held(mut v, t, s, .Md, .Start) }
+pub fn stack<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, s: BoxSpec) -> ui.Box { held(mut v, t, s, .None, .Start) }
+pub fn scroll<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, s: BoxSpec) -> ui.Box { ui.Box { h: if s.height is .Some(pt) { ui.Sizing.Fixed { pt } } else { .Fill }, ..held(mut v, t, s, .Md, .Start) } }
 
 /// The whole window, on the look's own ground, with the distance between its parts that a page has.
-pub fn page<Msg>(mut v: ui.View<Msg>, t: rakt.Theme) -> ui.Box {
+pub fn page<Msg>(mut v: ui.View<Msg>, t: raktui.Theme) -> ui.Box {
     ui.Box { style: v.style(ui.Style { bg: .Some(t.ground()) }), w: .Fill, h: .Fill, gap: t.gap(.Field), pad: ui.Insets.all(t.pad(.Lg)) }
 }
 
-pub struct ContainerSpec { pub width: rakt.PageWidth = .Lg, pub padded: bool = false }
-pub fn container<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, spec: ContainerSpec, body: |mut ui.View<Msg>| -> ()) { rakt.container(mut v, t, key, spec.width, spec.padded, body) }
+pub struct ContainerSpec { pub width: raktui.PageWidth = .Lg, pub padded: bool = false }
+pub fn container<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, spec: ContainerSpec, body: |mut ui.View<Msg>| -> ()) { raktui.container(mut v, t, key, spec.width, spec.padded, body) }
 
-pub fn form_section<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, spec: rakt.FormSectionSpec, fields: |mut ui.View<Msg>| -> ()) {
-    rakt.form_section(mut v, t, key, spec, false, { v => fields(mut v) }) { _ => }
+pub fn form_section<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, spec: raktui.FormSectionSpec, fields: |mut ui.View<Msg>| -> ()) {
+    raktui.form_section(mut v, t, key, spec, false, { v => fields(mut v) }) { _ => }
 }
 
 // ── What says something ─────────────────────────────────────────────────────
@@ -55,71 +55,71 @@ pub fn form_section<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, spec: rak
 pub enum Shade { Default, Secondary, Muted, Subtle }
 
 pub struct TextSpec {
-    pub size: rakt.TextSize = .Md
-    pub weight: rakt.WordWeight = .Plain
-    pub face: rakt.WordFace = .Sans
+    pub size: raktui.TextSize = .Md
+    pub weight: raktui.WordWeight = .Plain
+    pub face: raktui.WordFace = .Sans
     pub shade: Shade = .Default
-    pub tone: Option<rakt.Tone> = .None
+    pub tone: Option<raktui.Tone> = .None
     /// On one line, as wide as it is; else over as many as it takes.
-    pub fit: rakt.WordFit = .Line
+    pub fit: raktui.WordFit = .Line
 }
 
-pub fn text<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, said: str, spec: TextSpec) {
-    let ink: rakt.Ink = if spec.tone is .Some(x) { .Tone(x) } else { match spec.shade { .Default => .Default, .Secondary => .Secondary, .Muted => .Muted, .Subtle => .Subtle } }
-    rakt.words(mut v, t, key, said, rakt.WordsSpec { size: spec.size, weight: spec.weight, face: spec.face, ink, fit: spec.fit })
+pub fn text<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, said: str, spec: TextSpec) {
+    let ink: raktui.Ink = if spec.tone is .Some(x) { .Tone(x) } else { match spec.shade { .Default => .Default, .Secondary => .Secondary, .Muted => .Muted, .Subtle => .Subtle } }
+    raktui.words(mut v, t, key, said, raktui.WordsSpec { size: spec.size, weight: spec.weight, face: spec.face, ink, fit: spec.fit })
 }
 
-pub struct BoneSpec { pub width: Option<f32> = .None, pub height: f32 = 14.0, pub corner: rakt.BoneCorner = .Usual }
-pub fn skeleton<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, spec: BoneSpec) {
-    rakt.skeleton(mut v, t, key, rakt.SkeletonSpec { w: if spec.width is .Some(pt) { ui.Sizing.Fixed { pt } } else { .Fill }, h: spec.height, corner: spec.corner })
+pub struct BoneSpec { pub width: Option<f32> = .None, pub height: f32 = 14.0, pub corner: raktui.BoneCorner = .Usual }
+pub fn skeleton<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, spec: BoneSpec) {
+    raktui.skeleton(mut v, t, key, raktui.SkeletonSpec { w: if spec.width is .Some(pt) { ui.Sizing.Fixed { pt } } else { .Fill }, h: spec.height, corner: spec.corner })
 }
 
 // ── What is typed ───────────────────────────────────────────────────────────
 
 /// Shows what is typed only while its eye is pressed: that is the box's own, and nothing the app has to keep.
 pub struct PasswordState { pub shown: bool = false }
-pub fn password_input<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, label: str, value: str, state: PasswordState, spec: rakt.PasswordSpec, send: |move rakt.SecretEdit| -> Msg) {
-    rakt.password_input(mut v, t, key, label, value, rakt.PasswordSpec { shown: state.shown, ..spec.clone() }, send)
+pub fn password_input<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, label: str, value: str, state: PasswordState, spec: raktui.PasswordSpec, send: |move raktui.SecretEdit| -> Msg) {
+    raktui.password_input(mut v, t, key, label, value, raktui.PasswordSpec { shown: state.shown, ..spec.clone() }, send)
 }
 
 pub struct ColorsSpec { pub swatches: Vec<str> = [], pub alpha: bool = false, pub input: bool = true }
-pub fn color_picker<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, label: str, value: str, state: rakt.ColorState, spec: ColorsSpec, send: |move rakt.ColorPick| -> Msg) {
-    rakt.color_picker(mut v, t, key, label, value, state, rakt.ColorSpec { swatches: spec.swatches.clone(), alpha: spec.alpha, input: spec.input }, send)
+pub fn color_picker<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, label: str, value: str, state: raktui.ColorState, spec: ColorsSpec, send: |move raktui.ColorPick| -> Msg) {
+    raktui.color_picker(mut v, t, key, label, value, state, raktui.ColorSpec { swatches: spec.swatches.clone(), alpha: spec.alpha, input: spec.input }, send)
 }
 
 // ── What is made of items ───────────────────────────────────────────────────
 
-pub fn check_cards<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, cards: Vec<rakt.Choice>, on: |u64| -> bool, spec: rakt.CheckCardsSpec, toggle: |u64| -> Msg) {
-    rakt.check_cards(mut v, t, key, cards[..], on, spec, toggle)
+pub fn check_cards<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, cards: Vec<raktui.Choice>, on: |u64| -> bool, spec: raktui.CheckCardsSpec, toggle: |u64| -> Msg) {
+    raktui.check_cards(mut v, t, key, cards[..], on, spec, toggle)
 }
 
-pub fn facts<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, list: Vec<rakt.Fact>, spec: rakt.FactsSpec, on: |u64| -> Msg) {
-    rakt.facts(mut v, t, key, list, spec) { _, ix => on(ix) }
+pub fn facts<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, list: Vec<raktui.Fact>, spec: raktui.FactsSpec, on: |u64| -> Msg) {
+    raktui.facts(mut v, t, key, list, spec) { _, ix => on(ix) }
 }
 
-pub fn activity_feed<Msg: std.Clone>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, name: str, items: Vec<rakt.ActivityItem>, spec: rakt.FeedSpec, on: |u64| -> Msg) {
-    rakt.activity_feed(mut v, t, key, name, items[..], spec) { move ev => on(match ev { .Offer { item } => item, .React { item, .. } => item, .File { item, .. } => item }) }
+pub fn activity_feed<Msg: std.Clone>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, name: str, items: Vec<raktui.ActivityItem>, spec: raktui.FeedSpec, on: |u64| -> Msg) {
+    raktui.activity_feed(mut v, t, key, name, items, spec) { move ev => on(match ev { .Offer { item } => item, .React { item, .. } => item, .File { item, .. } => item }) }
 }
 
 /// Rows under one another, each pressed as a whole where it has something to do.
-pub fn item_list<Msg: std.Clone>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, list: Vec<rakt.Item>, spec: rakt.ItemsSpec, on: |u64| -> Msg, does: |u64| -> bool) {
+pub fn item_list<Msg: std.Clone>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, list: Vec<raktui.Item>, spec: raktui.ItemsSpec, on: |u64| -> Msg, does: |u64| -> bool) {
     let msgs: Vec<Option<Msg>> = []
     for i in 0..list.len() { msgs.push(if does(i) { .Some(on(i)) } else { .None }) }
     let n = list.len()
-    rakt.item_list(mut v, t, key, spec) { v =>
+    raktui.item_list(mut v, t, key, spec) { v =>
         for i in 0..n {
-            if msgs[i] is .Some(msg) { rakt.item_press(mut v, t, spec.at(i, n), list[i], msg.clone()) { _ => } } else { rakt.item_row(mut v, t, spec.at(i, n), list[i]) { _ => } }
+            if msgs[i] is .Some(msg) { raktui.item_press(mut v, t, spec.at(i, n), list[i], msg.clone()) { _ => } } else { raktui.item_row(mut v, t, spec.at(i, n), list[i]) { _ => } }
         }
     }
 }
 
-pub fn donut_chart<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, name: str, slices: Vec<rakt.Slice>, state: rakt.ChartState, spec: rakt.DonutSpec, send: |rakt.ChartEvent| -> Msg) {
-    rakt.donut_chart(mut v, t, key, name, slices, state.hover, spec, send)
+pub fn donut_chart<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, name: str, slices: Vec<raktui.Slice>, state: raktui.ChartState, spec: raktui.DonutSpec, send: |raktui.ChartEvent| -> Msg) {
+    raktui.donut_chart(mut v, t, key, name, slices, state.hover, spec, send)
 }
 
 pub struct ChecklistSpec { pub lead: str = "" }
-pub fn checklist<Msg>(mut v: ui.View<Msg>, t: rakt.Theme, key: str, title: str, spec: ChecklistSpec, steps: Vec<rakt.SetupStep>, state: rakt.ChecklistState, send: |rakt.ChecklistEvent| -> Msg) {
-    rakt.checklist(mut v, t, key, title, spec.lead, steps[..], state, send)
+pub fn checklist<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, title: str, spec: ChecklistSpec, steps: Vec<raktui.SetupStep>, state: raktui.ChecklistState, send: |raktui.ChecklistEvent| -> Msg) {
+    raktui.checklist(mut v, t, key, title, spec.lead, steps[..], state, send)
 }
 
 // ── What the code that is written here leans on ─────────────────────────────
@@ -197,7 +197,7 @@ pub fn choosing<Msg: std.Clone>(mut v: ui.View<Msg>, open: bool, nothing: Msg, b
     if open { for i in from..v.fields.len() { bind(mut v, v.fields[i].id, ITS_OWN, nothing.clone()) } }
 }
 
-/// `rakt.form`, less Enter where it chooses.
+/// `raktui.form`, less Enter where it chooses.
 pub fn form<Msg: std.Clone>(mut v: ui.View<Msg>, submit: Msg, body: |mut ui.View<Msg>| -> ()) {
     let from = v.fields.len()
     let marked = v.decl.marks.len()
@@ -225,7 +225,7 @@ fn bind<Msg>(mut v: ui.View<Msg>, owner: ui.Id, mods: ui.Mods, move msg: Msg) {
 }
 
 /// What a cell of a table says, with a tone where there is something to it.
-pub fn told(said: str, tone: rakt.Tone) -> rakt.TableCell { if tone == .Neutral { .Text(said.clone()) } else { .Status { said: said.clone(), tone } } }
+pub fn told(said: str, tone: raktui.Tone) -> raktui.TableCell { if tone == .Neutral { .Text(said.clone()) } else { .Status { said: said.clone(), tone } } }
 
 /// Today, as RaktUI's calendars have a day.
 pub fn today() -> str needs { std.sys.Clock } { bs.time.iso(bs.time.today()) }
@@ -238,7 +238,7 @@ pub fn day_after(n: i64) -> str { bs.time.iso(bs.time.Day { n }) }
 pub fn day(said: str) -> Option<bs.time.Day> { (try bs.time.parse_day(said)).ok() }
 
 /// A board, and by what each of its cards is known: the cards stay in the order they were put in however the list changes.
-pub struct Board { pub state: rakt.BoardState = rakt.BoardState {}, keys: Vec<str> = [] }
+pub struct Board { pub state: raktui.BoardState = raktui.BoardState {}, keys: Vec<str> = [] }
 
 /// Puts each card in its lane, where `lanes` says it is by now.
 pub fn Board.arrange(mut b: Board, keys: Vec<str>, lanes: Vec<u64>, count: u64) {
@@ -260,14 +260,14 @@ pub fn Board.arrange(mut b: Board, keys: Vec<str>, lanes: Vec<u64>, count: u64) 
 }
 
 /// The draft of a text area, for the text as the app has it: what was typed, unless the app has changed it since.
-pub fn draft(kept: rakt.Draft, now: str) -> rakt.Draft { if kept.text == now { kept.clone() } else { rakt.Draft.of(now) } }
+pub fn draft(kept: raktui.Draft, now: str) -> raktui.Draft { if kept.text == now { kept.clone() } else { raktui.Draft.of(now) } }
 
 /// How an app is dressed: RaktUI's looks and palettes, by name. A palette may be one color of one's own, `#2d4fd6`.
-pub struct ThemeSpec { pub look: str = "workshop", pub palette: str = "cobalt", pub dark: bool = false, pub density: rakt.Density = .Comfortable }
+pub struct ThemeSpec { pub look: str = "workshop", pub palette: str = "cobalt", pub dark: bool = false, pub density: raktui.Density = .Comfortable }
 
 /// Dresses the window anew where what it should wear has changed.
-pub fn wear(mut t: rakt.Theme, x: ThemeSpec) {
-    let mode: rakt.Mode = if x.dark { .Dark } else { .Light }
+pub fn wear(mut t: raktui.Theme, x: ThemeSpec) {
+    let mode: raktui.Mode = if x.dark { .Dark } else { .Light }
     if t.look != x.look || t.palette != x.palette || t.mode != mode { t.ask(x.look, x.palette, mode) }
     if t.density != x.density { t.density = x.density }
 }
@@ -301,19 +301,19 @@ pub fn asked() -> Asked needs { std.sys.Env } {
 /// Opens the window and is back when it is closed. `--picture FILE` draws it into a file instead, and `--say` says what is on it,
 /// a line each, as a screen reader is told. `--do` has what is done first: `--do "press New task,type Milk,key enter,wait 500"`,
 /// by what a control is called, by the second of that name, `press Remove #2`, or by where it is, `120 40`.
-pub fn run<S: rakt.App<Msg>, Msg: std.Clone>(title: str, wide: f64, high: f64, wears: ThemeSpec, move app: S, ready: |mut S, mut rakt.Theme| -> ()) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+pub fn run<S: raktui.App<Msg>, Msg: std.Clone>(title: str, wide: f64, high: f64, wears: ThemeSpec, move app: S, ready: |mut S, mut raktui.Theme| -> ()) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let a = asked()
     let (width, height) = (wide.to_f32(), high.to_f32())
     let .Some(t) = dressed(a, wears) else { return 1u8 }
     ready(mut app, mut t)
-    if a.picture.is_empty() && !a.say { return rakt.run(title, width, height, move t, move app) }
+    if a.picture.is_empty() && !a.say { return raktui.run(title, width, height, move t, move app) }
     without_window(title, width, height, a, move t, move app) { _, _ => [] }
 }
 
 /// The look an app begins in, or none, which is said.
-pub fn dressed(a: Asked, wears: ThemeSpec) -> Option<rakt.Theme> needs { std.sys.Fs, std.sys.Stdio } {
+pub fn dressed(a: Asked, wears: ThemeSpec) -> Option<raktui.Theme> needs { std.sys.Fs, std.sys.Stdio } {
     try {
-        let t = rakt.Theme.load(a.assets, wears.look, wears.palette, if wears.dark { .Dark } else { .Light })?
+        let t = raktui.Theme.load(a.assets, wears.look, wears.palette, if wears.dark { .Dark } else { .Light })?
         t.density = wears.density
         .Some(move t)
     } catch {
@@ -329,21 +329,21 @@ pub fn dressed(a: Asked, wears: ThemeSpec) -> Option<rakt.Theme> needs { std.sys
 }
 
 /// `between` is run whenever all is still, with the time there, and says what has come of it: the answers to what an app asked.
-pub fn without_window<S: rakt.App<Msg>, Msg: std.Clone>(title: str, wide: f32, high: f32, a: Asked, move t: rakt.Theme, move app: S, between: |mut rakt.Dressed<S>, u64| -> Vec<Msg>) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+pub fn without_window<S: raktui.App<Msg>, Msg: std.Clone>(title: str, wide: f32, high: f32, a: Asked, move t: raktui.Theme, move app: S, between: |mut raktui.Dressed<S>, u64| -> Vec<Msg>) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
     let (w, h) = a.size ?? (wide, high)
     // The same picture every time: signs of work stand still.
     t.motion = .Still
-    let o: rakt.Opened<S, Msg> = rakt.Opened.new(title, w, h, move t, move app, ui.SurfaceMode.Headless {})
+    let o: raktui.Opened<S, Msg> = raktui.Opened.new(title, w, h, move t, move app, ui.SurfaceMode.Headless {})
     if !o.sh.is_open() { return 3u8 }
     defer o.sh.close()
     let _ = o.app.theme.upload(mut o.sh)
     o.scene.prefer(.Instant)
-    let kind = rakt.settle(mut o.scene, mut o.sh, mut o.app)
+    let kind = raktui.settle(mut o.scene, mut o.sh, mut o.app)
     let now: u64 = 1
     o.scene.input(mut o.app, .Tick { now_ns: now })
     // What is asked for first, and what that asks for in its turn.
     for _ in 0..2 { for msg in between(mut o.app, now) { ui.dispatch(mut o.scene, mut o.app, msg.clone()) } }
-    kind = rakt.settle(mut o.scene, mut o.sh, mut o.app)
+    kind = raktui.settle(mut o.scene, mut o.sh, mut o.app)
     for step in a.moves {
         if step.starts_with("wait ") {
             // The clock is only told on: nobody waits.
@@ -352,7 +352,7 @@ pub fn without_window<S: rakt.App<Msg>, Msg: std.Clone>(title: str, wide: f32, h
                 o.scene.input(mut o.app, .Tick { now_ns: now })
                 for msg in between(mut o.app, now) { ui.dispatch(mut o.scene, mut o.app, msg.clone()) }
                 if o.app.theme.upload(mut o.sh) { o.scene.invalidate() }
-                kind = rakt.settle(mut o.scene, mut o.sh, mut o.app)
+                kind = raktui.settle(mut o.scene, mut o.sh, mut o.app)
             }
             continue
         }
@@ -370,7 +370,7 @@ pub fn without_window<S: rakt.App<Msg>, Msg: std.Clone>(title: str, wide: f32, h
             o.app.theme.change() ?? ()
             let _ = o.app.theme.follow(o.scene)
             o.scene.invalidate()
-            kind = rakt.settle(mut o.scene, mut o.sh, mut o.app)
+            kind = raktui.settle(mut o.scene, mut o.sh, mut o.app)
         }
     }
     if a.say { try { std.sys.Stdio.write_out("${std.text.join(told_of(o.scene), "\n")}\n")? } catch { std.sys.IoError { .. } => return 3u8 } }
@@ -380,14 +380,23 @@ pub fn without_window<S: rakt.App<Msg>, Msg: std.Clone>(title: str, wide: f32, h
     if o.sh.screenshot(a.picture) { 0u8 } else { 3u8 }
 }
 
-fn words_at(bytes: Vec<u8>, at: u32, len: u32) -> str { std.text.from_utf8_lossy(bytes[at.to_u64()..(at + len).to_u64()]) }
+fn words_at<Msg>(w: ui.Scene<Msg>, at: u32, len: u32) -> str {
+    let bytes = w.a11y.curr.name_bytes()
+    std.text.from_utf8_lossy(bytes[at.to_u64()..(at + len).to_u64()])
+}
+
+/// What a screen reader is told of, as it is on the screen.
+fn parts_of<Msg>(w: ui.Scene<Msg>) -> Vec<ui.engine.Sem> {
+    let out: Vec<ui.engine.Sem> = []
+    for id in w.slab.shown.id { if w.a11y.node(id) is .Some(n) { out.push(n) } }
+    out
+}
 
 /// What is on the screen, in the words a screen reader has: `button Add`, `text field New task = Milk`.
 fn told_of<Msg>(w: ui.Scene<Msg>) -> Vec<str> {
-    let tree = w.a11y.curr
     let out: Vec<str> = []
-    for n in tree.nodes {
-        let (label, value) = (words_at(tree.bytes, n.label_at, n.label_len), words_at(tree.bytes, n.value_at, n.value_len))
+    for n in parts_of(w) {
+        let (label, value) = (words_at(w, n.label_at, n.label_len), words_at(w, n.value_at, n.value_len))
         if label.is_empty() && value.is_empty() { continue }
         // A button says its name as its value.
         out.push("${n.role.name()} ${if label.is_empty() { value } else if value.is_empty() || value == label { label } else { "$label = $value" }}")
@@ -400,22 +409,22 @@ fn called<Msg>(w: ui.Scene<Msg>, name: str) -> Option<(f32, f32)> {
     let parts = name.split(" #")
     let says = parts[0].clone()
     let nth: u64 = if parts.len() == 2 { parts[1].parse_u64() ?? 1 } else { 1 }
-    let tree = w.a11y.curr
+    let all = parts_of(w)
     // A text of several lines is a group to a screen reader, and its label a text before it.
     for turn in 0..3u64 {
         let seen: u64 = 0
-        for n in tree.nodes {
+        for n in all {
             let kind: u64 = match n.role { .Group => 1, .Label | .Heading | .Grid | .List | .ScrollView | .Embed => 2, _ => 0 }
-            if kind != turn || words_at(tree.bytes, n.label_at, n.label_len) != says && words_at(tree.bytes, n.value_at, n.value_len) != says { continue }
+            if kind != turn || words_at(w, n.label_at, n.label_len) != says && words_at(w, n.value_at, n.value_len) != says { continue }
             seen += 1
             if seen < nth { continue }
             // Each lies within the one around it.
             let (x, y) = (n.bounds.x + n.bounds.w / 2.0, n.bounds.y + n.bounds.h / 2.0)
-            let around = tree.find(n.parent)
-            while around is .Some(i) {
-                x += tree.nodes[i].bounds.x
-                y += tree.nodes[i].bounds.y
-                around = tree.find(tree.nodes[i].parent)
+            let around = w.a11y.node(n.parent)
+            while around is .Some(one) {
+                x += one.bounds.x
+                y += one.bounds.y
+                around = w.a11y.node(one.parent)
             }
             return .Some((x, y))
         }

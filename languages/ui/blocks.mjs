@@ -45,7 +45,7 @@ const WORDS = {
   person_card: { or: { role: '""', email: '""', presence: '.None' } },
   person_link: {},
   callout: { at: ['spec.title'], more: ['dismiss'] },
-  empty_state: { fn: 'rakt.empty_state_with', without: 'rakt.empty_state', at: ['spec.title'] },
+  empty_state: { fn: 'raktui.empty_state_with', without: 'raktui.empty_state', at: ['spec.title'] },
   figure: { at: ['value'], or: { was: '""', note: '""', size: '.Md' } },
   media_card: { or: { width: '240.0' } },
   artwork: { or: { variant: '0', w: '240.0', h: '160.0' } },
@@ -71,7 +71,7 @@ const WORDS = {
   stat_action: { at: ['label', 'value'] },
   media_link: { or: { width: '240.0' } },
   // What is about something in the `state`.
-  switch: { fn: 'rakt.switch_', at: ['name', 'on'] },
+  switch: { fn: 'raktui.switch_', at: ['name', 'on'] },
   switch_row: { at: ['label', 'on'] },
   toggle: { at: ['label', 'on'] },
   icon_toggle: { at: ['label', 'on'] },
@@ -207,10 +207,10 @@ const read = (dir, from, all) => {
     }
     for (const m of text.matchAll(/^pub fn (\w+)(?:<[^(]*>)?\(/gm)) {
       const given = split(inside(text, m.index + m[0].length - 1), ',').map(typed);
-      if (given[0]?.ty === 'ui.View<Msg>' && given[1]?.ty === 'rakt.Theme') all.fns[`${from}.${m[1]}`] = given.slice(2);
+      if (given[0]?.ty === 'ui.View<Msg>' && given[1]?.ty === 'raktui.Theme') all.fns[`${from}.${m[1]}`] = given.slice(2);
     }
     if (file === 'icon_names.blood') for (const m of text.matchAll(/^pub const (\w+): str/gm)) all.icons.push(m[1].toLowerCase());
-    if (file === 'theme.blood' && from === 'rakt')
+    if (file === 'theme.blood' && from === 'raktui')
       for (const m of text.matchAll(/^pub const (LOOKS|PALETTES): \[str; \d+\] = \[([^\]]*)\]/gm))
         all.enums[m[1]] = m[2].replaceAll('"', '').split(', ');
   }
@@ -223,7 +223,13 @@ if (!source) {
   process.exit(2);
 }
 const all = { enums: {}, structs: {}, fns: {}, icons: [] };
-for (const x of ['', 'core', 'behaviors']) read(join(source, 'rakt', x), 'rakt', all);
+for (const x of ['', 'core', 'behaviors']) read(join(source, 'raktui', x), 'raktui', all);
+// The colors that only one look has, and BloodScript's own look with its one.
+for (const at of [join(source, 'looks'), join(HERE, '../../looks')])
+  for (const x of readdirSync(at).filter((x) => x.endsWith('.blood') && !x.endsWith('_tests.blood')))
+    for (const [, name] of readFileSync(join(at, x), 'utf8').matchAll(/name: "([a-z]+)", like: "[a-z]+"/g))
+      if (!all.enums.PALETTES.includes(name)) all.enums.PALETTES.push(name);
+all.enums.LOOKS.push('bloodscript');
 read(join(HERE, '../../runtime/ui'), 'bs.ui', all);
 Object.assign(all.enums, {
   Align: ['Start', 'Center', 'End', 'Baseline'],
@@ -246,7 +252,7 @@ all.enums.Keys = split(
 
 // ── Writing ─────────────────────────────────────────────────────────────────
 
-const bare = (ty) => ty.replace(/^(rakt|bs\.ui|ui)\./, '');
+const bare = (ty) => ty.replace(/^(raktui|bs\.ui|ui)\./, '');
 const GLYPHS = new Set(['icon', 'glyph', 'leading', 'trailing']);
 /** What a value of that type is given as, or nothing when it is not given by hand. */
 const kind = (x) => {
@@ -293,7 +299,7 @@ const spec = (name) => {
 const blocks = [];
 const rules = [];
 for (const [word, how] of Object.entries(WORDS)) {
-  const fn = how.fn ?? `rakt.${word}`;
+  const fn = how.fn ?? `raktui.${word}`;
   const given = all.fns[fn];
   if (!given) throw new Error(`RaktUI has no ${fn}`);
   const at = how.at ?? [given.find((x) => x.name !== 'key' && x.ty === 'str')?.name].filter(Boolean);
@@ -314,7 +320,7 @@ for (const [word, how] of Object.entries(WORDS)) {
       say('press');
       body = 'step';
     } else if (ty === 'Option<Msg>') say(`press?${more.shift() ?? ''}`);
-    else if (/^\[?(Vec<)?(rakt\.)?\w+[\]>]$/.test(ty) && all.structs[bare(ty.replace(/^(\[|Vec<)|[\]>]$/g, ''))]) {
+    else if (/^\[?(Vec<)?(raktui\.)?\w+[\]>]$/.test(ty) && all.structs[bare(ty.replace(/^(\[|Vec<)|[\]>]$/g, ''))]) {
       const of = bare(ty.replace(/^(\[|Vec<)|[\]>]$/g, ''));
       spec(of);
       say(`list:${of}`);
@@ -349,7 +355,7 @@ for (const [word, how] of Object.entries(WORDS)) {
   if (how.enter) body = 'step';
   // What is done once it has changed. Where it is given what there is to choose, that is either.
   const about = at.length === 2 && !how.free;
-  if (about && !body && out.some((x) => /=(send:rakt\.(Date|Time|Color)Pick|send:(str|f64|bool)|pick)$/.test(x))) body = 'step';
+  if (about && !body && out.some((x) => /=(send:raktui\.(Date|Time|Color)Pick|send:(str|f64|bool)|pick)$/.test(x))) body = 'step';
   if (about && body === 'node' && out.some((x) => /=(is:(Option|Vec)<u64>|among)$/.test(x))) body = 'choice';
   const own = body
     ? [

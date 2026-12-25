@@ -7,7 +7,7 @@ state { search: text = "" }
 
 load bikes = find(search)
 
-theme lumen teal
+theme bloodscript clot
 
 app "Spoke & Co" width=980 height=720 {
   row {

@@ -13,7 +13,7 @@ state {
   biscuits: int = 12
 }
 
-theme vein blood
+theme bloodscript clot
 
 fn mood(bags: int) -> "good" | "warning" | "critical" =
   bags > 3 ? "good" : bags > 1 ? "warning" : "critical"

@@ -7,8 +7,8 @@ source shop at config.api_url of "../api.route.bs" key config.api_key {
   do   set_state from post "/jobs/{id}/move"
   do   finish    from post "/jobs/{id}/finish"
 }
-state { search: text = ""  current_job: FullJob?  part: int?  quantity: int = 1  night: bool = false }
-theme lumen teal dark=night
+state { search: text = ""  current_job: FullJob?  part: int?  quantity: int = 1 }
+theme bloodscript clot
 
 load jobs = jobs()
 load stock = stock()
@@ -32,7 +32,7 @@ app "Spoke" description="The bench" width=1200 height=800 {
       } else { empty_state "No such part" }
       bar_chart "On the shelf" each p in stock at p.name height=160 { series "Left" = p.left }
     }
-  } actions { switch_row "Dark" night }
+  }
 
   drawer "{current_job.bike}" current_job {
     Fact title="Whose" { text current_job.rider.name }

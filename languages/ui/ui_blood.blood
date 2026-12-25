@@ -3,7 +3,7 @@
 namespace bs.raktui
 
 /// What every function that draws a piece is handed: where, the state, the look, and what tells this one from another like it.
-const TAKES: str = "mut v: ui.View<Msg>, s: State, t_: rakt.Theme, k_: str"
+const TAKES: str = "mut v: ui.View<Msg>, s: State, t_: raktui.Theme, k_: str"
 const HANDS: str = "mut v, s, t_, k_"
 
 /// What `app` takes by name beside what RaktUI's sidebar does.
@@ -11,7 +11,7 @@ const APP_TAKES: [str; 5] = ["width f64", "height f64", "user str", "user_line s
 
 fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     // What the Blood of a screen calls its own. A `fn` may take something of that name, which then has another there.
-    for x in ["s", "v", "c", "m", "ui", "rakt"] { u.c.roots.push(x.clone()) }
+    for x in ["s", "v", "c", "m", "ui", "raktui"] { u.c.roots.push(x.clone()) }
     u.c.functions()?
     u.c.bodies()?
     let state = u.tells()
@@ -95,18 +95,18 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
             screen = "    v.col(\"page\", bs.ui.page(mut v, t_)) { v =>\n$inner    }\n"
         } else {
             u.shell(title, got, first, count, state)?
-            screen = "    rakt.app_shell(mut v, t_, \"shell\", shell_spec_(s), s.shell_, { move ev_ => Msg.Shell_ { ev_: move ev_ } }) { v, part_ => shell_part_(mut v, s, t_, \"\", part_) }\n"
+            screen = "    raktui.app_shell(mut v, t_, \"shell\", shell_spec_(s), s.shell_, { move ev_ => Msg.Shell_ { ev_: move ev_ } }) { v, part_ => shell_part_(mut v, s, t_, \"\", part_) }\n"
             screen = u.waits(screen, state)?
             u.draw_overs(first, count, state)?
         }
         screen.push(u.overs)
     }
     if u.toasts {
-        u.more.push(("toasts_", "rakt.Toasts", "rakt.Toasts.new()"))
+        u.more.push(("toasts_", "raktui.Toasts", "raktui.Toasts.new()"))
         u.more.push(("ticking_", "bool", "false"))
         u.msgs.push(("Toast_ { id_: u64 }", "        .Toast_ { id_ } => { s.toasts_.drop(id_) }\n"))
         u.msgs.push(("Tick_", "        .Tick_ => {\n            s.ticking_ = false\n            let _ = s.toasts_.pass(250)\n        }\n"))
-        screen.push("    rakt.toast_region(mut v, t_, \"toasts\", s.toasts_) { id_, _act => Msg.Toast_ { id_ } }\n")
+        screen.push("    raktui.toast_region(mut v, t_, \"toasts\", s.toasts_) { id_, _act => Msg.Toast_ { id_ } }\n")
     }
     u.settle()?
     if cells.any({ x => x.start.contains("today_") }) || u.fns.contains("s.today_") || u.overs.contains("s.today_") || u.arranges.contains("s.today_") || screen.contains("s.today_") || loads.contains("s.today_") || u.more.any({ x => x.2.contains("today_") }) || u.msgs.any({ x => x.1.contains("s.today_") }) { u.today = true }
@@ -140,14 +140,14 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     out.push(u.fns)
     if app is .Some(_) { out.push(loads) }
     if app is .None { return out }
-    out.push("\n/// All that is on the screen.\npub fn draw_(s: State, t_: rakt.Theme, mut v: ui.View<Msg>) {\n    let k_ = \"\"\n$screen}\n")
-    out.push("\n/// Answers what was done.\npub fn on_(mut s: State, mut t_: rakt.Theme, move m: Msg, mut c: ui.Cmds<Msg>) {\n    match move m {\n        .Nothing_ => {}\n${if far { "        .Came_ { ask_, got_ } => { came_(mut s, mut t_, move ask_, move got_, mut c) }\n" } else { "" }}${std.text.join([x.1.clone() for x in u.msgs], "")}    }\n}\n")
-    out.push("\n/// Puts in order what follows from the state: the rows of a table, the cards of a board.\nfn arrange_(mut s: State, mut t_: rakt.Theme) {\n${u.arranges}}\n")
+    out.push("\n/// All that is on the screen.\npub fn draw_(s: State, t_: raktui.Theme, mut v: ui.View<Msg>) {\n    let k_ = \"\"\n$screen}\n")
+    out.push("\n/// Answers what was done.\npub fn on_(mut s: State, mut t_: raktui.Theme, move m: Msg, mut c: ui.Cmds<Msg>) {\n    match move m {\n        .Nothing_ => {}\n${if far { "        .Came_ { ask_, got_ } => { came_(mut s, mut t_, move ask_, move got_, mut c) }\n" } else { "" }}${std.text.join([x.1.clone() for x in u.msgs], "")}    }\n}\n")
+    out.push("\n/// Puts in order what follows from the state: the rows of a table, the cards of a board.\nfn arrange_(mut s: State, mut t_: raktui.Theme) {\n${u.arranges}}\n")
     out.push("""
 
-impl ${if far { "rakt.LiveApp<Msg, bs.far.Ask, str>" } else { "rakt.App<Msg>" }} for State {
-    fn draw(s: State, t: rakt.Theme, mut v: ui.View<Msg>) { draw_(s, t, mut v) }
-${if far { "    fn came(ask: bs.far.Ask, got: Result<str, str>) -> Msg { .Came_ { ask_: ask.clone(), got_: got.clone() } }\n" } else { "" }}    fn on(mut s: State, mut t: rakt.Theme, msg: Msg, mut cmds: ui.Cmds<Msg>${if far { ", mut wants: rakt.Wants<bs.far.Ask>" } else { "" }}) {
+impl ${if far { "raktui.LiveApp<Msg, bs.far.Ask, str>" } else { "raktui.App<Msg>" }} for State {
+    fn draw(s: State, t: raktui.Theme, mut v: ui.View<Msg>) { draw_(s, t, mut v) }
+${if far { "    fn came(ask: bs.far.Ask, got: Result<str, str>) -> Msg { .Came_ { ask_: ask.clone(), got_: got.clone() } }\n" } else { "" }}    fn on(mut s: State, mut t: raktui.Theme, msg: Msg, mut cmds: ui.Cmds<Msg>${if far { ", mut wants: raktui.Wants<bs.far.Ask>" } else { "" }}) {
         on_(mut s, mut t, msg.clone(), mut cmds)
 ${if far { "        loads_(mut s)\n        bs.far.hand(mut wants, std.mem.take(mut s.asks_))\n${if u.more.any({ x => x.0 == "sending_" }) { "        s.sending_ = !s.sent_.is_empty()\n" } else { "" }}" } else { "" }}        arrange_(mut s, mut t)
 ${if u.toasts { "        if s.toasts_.len() > 0 && !s.ticking_ {\n            s.ticking_ = true\n            cmds.after(std.time.millis(250), Msg.Tick_)\n        }\n" } else { "" }}        bs.ui.wear(mut t, wears_(s))
@@ -164,7 +164,7 @@ ${std.text.join(["    let is_${x.0} = try ${x.1}.load()\n    let ${x.0} = match 
 pub const TITLE: str = $title
 
 /// What a page begins with, on the day `today` there. It asks the page for the look it wears, and was made for one place, `where_`.
-pub fn begun(mut t: rakt.Theme, today: str, where_: str) -> State {
+pub fn begun(mut t: raktui.Theme, today: str, where_: str) -> State {
 ${std.text.join(["    let ${x.0} = ${x.1}.fixed(where_)\n" for x in u.told], "")}    let s = first_(${std.text.join([x.2.clone() for x in u.starts], ", ")})
     arrange_(mut s, mut t)
     bs.ui.wear(mut t, wears_(s))
@@ -413,17 +413,17 @@ fn Ui.card(mut u: Ui, mut out: str, n: u64, key: str, scope: Vec<bs.code.Local>,
 }
 
 fn Ui.card_of(mut u: Ui, mut out: str, n: u64, key: str, got: Vec<(str, str)>, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
-    let spec = made_of("rakt.CardSpec", "spec", got)
+    let spec = made_of("raktui.CardSpec", "spec", got)
     let .Nodes { first, count } = u.c.slot(n, 2) else { return }
     let (acts, foot) = (u.c.slot(n, 3), u.c.slot(n, 4))
     if !(acts is .Nodes { .. }) && !(foot is .Nodes { .. }) {
-        out.push("${pad}rakt.card(mut v, t_, $key, $spec) ${u.apart(n, first, count, scope)?}\n")
+        out.push("${pad}raktui.card(mut v, t_, $key, $spec) ${u.apart(n, first, count, scope)?}\n")
         return
     }
-    let body = "    rakt.card_head(mut v, t_, $spec, ${if acts is .Nodes { first: a, count: b } { u.piece("acts$n", a, b, scope)? } else { "{ _v => }" }})\n"
+    let body = "    raktui.card_head(mut v, t_, $spec, ${if acts is .Nodes { first: a, count: b } { u.piece("acts$n", a, b, scope)? } else { "{ _v => }" }})\n"
     body.push(u.under(first, count, scope, "    ", true)?)
-    if foot is .Nodes { first: a, count: b } { body.push("    v.col(\"foot_\", ui.Box { h: .Hug, pad: ui.Insets { left: 0.0, right: 0.0, top: t_.gap(.Md), bottom: 0.0 } }) { v => rakt.card_foot(mut v, t_, ${u.piece("foot$n", a, b, scope)?}) }\n") }
-    out.push("${pad}rakt.card_frame(mut v, t_, $key, $spec) ${u.closed("in$n", body, u.has_slot(first, count), scope)}\n")
+    if foot is .Nodes { first: a, count: b } { body.push("    v.col(\"foot_\", ui.Box { h: .Hug, pad: ui.Insets { left: 0.0, right: 0.0, top: t_.gap(.Md), bottom: 0.0 } }) { v => raktui.card_foot(mut v, t_, ${u.piece("foot$n", a, b, scope)?}) }\n") }
+    out.push("${pad}raktui.card_frame(mut v, t_, $key, $spec) ${u.closed("in$n", body, u.has_slot(first, count), scope)}\n")
 }
 
 /// What Enter does in a form that has no `send`: what its one `primary` button does, or the only button there is.
@@ -768,7 +768,7 @@ fn Ui.steps(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.code
                 let got = u.taken("toast", u.marks(n, 1), [r.clone() for r in rooms("Toast", "spec") if !bs.code.listed(" title action cancel ", r.name())], scope)?
                 got.push(("spec.title", u.owned(u.c.exp_slot(n, 0), scope)?))
                 u.toasts = true
-                out.push("${pad}let _ = s.toasts_.show(${made_of("rakt.Toast", "spec", got)})\n")
+                out.push("${pad}let _ = s.toasts_.show(${made_of("raktui.Toast", "spec", got)})\n")
             }
             "add" => {
                 let (list, r, name) = u.list(n, scope)?

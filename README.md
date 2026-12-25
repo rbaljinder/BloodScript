@@ -1354,7 +1354,7 @@ view Row(drop: action) {
 
 **RaktUI's components are the words.** 112 of them, each by the name RaktUI has for it, with what it takes by the names it has there: `badge "Late" critical`,
 `stat_card "Ready" 3 icon=check_circle good`, `date_picker "Ready by" due monday_first`. What a word takes, `bs check` says when it is given something else.
-[`examples/ui/gallery.ui.bs`](examples/ui/gallery.ui.bs) has every one.
+[`examples/ui/gallery.ui.bs`](examples/ui/gallery.ui.bs) has every one. [`examples/ui/hotel.ui.bs`](examples/ui/hotel.ui.bs) has the large ones at work, in a hotel for vampires.
 
 | | |
 |---|---|
@@ -1401,17 +1401,17 @@ An app with a `page` in it has RaktUI's shell around them, with the way between 
 - **A `form`** does on Enter what its button does, the `primary` one where there are more; one with none says it after itself, `form { … } send { … }`.
 - **`today()`** is the day the window was opened on, in a `state` as well: `on: date = today()`.
 - **What is done** is written as it is: `require name` ends it there, and after that `name` is there; `n = n + 1`, `it.done = true`, `add todos { … }`, `update todos { … } where …`, `delete todos where …`, `do keep(draft)`, `after 3s { … }`, `toast "Saved" good`. An item is not touched once its list was taken from: `bs check` says so.
-- **`theme`** is one of RaktUI's looks and palettes, and may change while the app runs: `theme look=look teal dark=night`. A palette may be a color of one's own, `palette="#2d4fd6"`.
+- **`theme`** is one of RaktUI's looks and palettes, and may change while the app runs: `theme look=look teal dark=night`. A palette may be a color of one's own, `palette="#2d4fd6"`. `theme bloodscript clot` is a look of our own, [`looks/bloodscript.blood`](looks/bloodscript.blood): a desktop of the nineties, after dark.
 
 ```sh
-export RAKTUI=~/RaktUI                    # git clone https://github.com/rbaljinder/RaktUI
+export RAKTUI=~/RaktUI                    # git clone https://github.com/rbaljinder/RaktUI, tried with its commit d7a9545
 node ui.mjs today.ui.bs --run             # a window
 node ui.mjs today.ui.bs --canvas          # a page that any web server serves, in the folder it says
 node ui.mjs today.ui.bs --picture a.png   # what it looks like, with no window
 node ui.mjs today.ui.bs --say --do "press New task,type Milk,key enter,wait 500"
 ```
 
-The last one uses the app by the names of what is on it, and says what is there afterwards, in the words a screen reader is told: `test/ui.test.mjs` tests the examples that way, with no browser and no window.
+RaktUI is written for Blood 0.0.22, which `blood` fetches by itself the first time; everything else here is built with 0.0.19. The last one uses the app by the names of what is on it, and says what is there afterwards, in the words a screen reader is told: `test/ui.test.mjs` tests the examples that way, with no browser and no window.
 
 **An app is as many files as it likes.** One that imports another has all of it, what it remembers, does and draws, as if it stood there itself:
 `import "basket.ui.bs"`.

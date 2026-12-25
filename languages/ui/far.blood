@@ -213,7 +213,7 @@ fn Ui.loaded(mut u: Ui, mut state: Vec<bs.code.Local>, mut cells: Vec<bs.code.Fi
         let empty = if u.c.tys[ty] is .List(_) { "[]" } else { ".None" }
         let field = bs.code.blood_name(name)
         cells.push(bs.code.Field { name: name.clone(), ty, start: empty.clone() })
-        u.more.push(("${field}_at_", "rakt.Remote<bool>", "rakt.Remote<bool> {}"))
+        u.more.push(("${field}_at_", "raktui.Remote<bool>", "raktui.Remote<bool> {}"))
         u.more.push(("${field}_for_", "str", "\"\""))
         state.push(bs.code.Local { name: name.clone(), ty, place: "s.$field" })
         u.loads.push(Load { name, what, when: if u.c.slot(n, 2) is .Exp(e) { .Some(e) } else { .None }, ask: k, empty })
@@ -285,7 +285,7 @@ fn Ui.loading(mut u: Ui, state: Vec<bs.code.Local>) -> str fails { bs.Problem } 
             u.c.check(e, scope)?
             u.c.condition(e)?
             scope = u.c.known(e, scope)
-            other = " else {\n        s.$field = ${l.empty}\n        s.${field}_for_ = \"\"\n        s.${field}_at_ = rakt.Remote<bool> {}\n    }"
+            other = " else {\n        s.$field = ${l.empty}\n        s.${field}_for_ = \"\"\n        s.${field}_at_ = raktui.Remote<bool> {}\n    }"
             out.push("    if ${u.c.when(e)} {\n")
         } else { out.push("    {\n") }
         let pad = "        "
@@ -319,7 +319,7 @@ fn Ui.came(u: Ui) -> str {
         let of = u.pictures_in(u.c.funcs[u.asks[l.ask].func].result, 0)
         if !of.is_empty() { pictures.push("    if ask_.key == \"${l.name}\" { if got_ is .Ok(b_) { bs.far.pictures(mut s.asks_, mut s.shown_, ask_, [${std.text.join(["\"$x\"" for x in of], ", ")}], b_) } }\n") }
     }
-    let out = "\n/// Takes what was answered to where it belongs.\nfn came_(mut s: State, mut t_: rakt.Theme, move ask_: bs.far.Ask, move got_: Result<str, str>, mut c: ui.Cmds<Msg>) {\n${if u.pictured { "    if bs.far.is_picture(ask_) {\n        if got_ is .Ok(b_) { bs.shown.keep(mut t_, bs.far.address(ask_), b_) } else { s.shown_ = [x_.clone() for x_ in s.shown_ if x_ != bs.far.address(ask_)] }\n        return\n    }\n$pictures" } else { "" }}    match ask_.key {\n"
+    let out = "\n/// Takes what was answered to where it belongs.\nfn came_(mut s: State, mut t_: raktui.Theme, move ask_: bs.far.Ask, move got_: Result<str, str>, mut c: ui.Cmds<Msg>) {\n${if u.pictured { "    if bs.far.is_picture(ask_) {\n        if got_ is .Ok(b_) { bs.shown.keep(mut t_, bs.far.address(ask_), b_) } else { s.shown_ = [x_.clone() for x_ in s.shown_ if x_ != bs.far.address(ask_)] }\n        return\n    }\n$pictures" } else { "" }}    match ask_.key {\n"
     for l in u.loads {
         let field = bs.code.blood_name(l.name)
         let f = u.c.funcs[u.asks[l.ask].func]
@@ -379,7 +379,7 @@ fn Ui.send(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     } else {
         // What nobody says anything of is still said: a press that did nothing looks like one that worked.
         u.toasts = true
-        body.push("                .Err(why_) => { let _ = s.toasts_.show(rakt.Toast { kind: .Error, title: why_.clone() }) }\n")
+        body.push("                .Err(why_) => { let _ = s.toasts_.show(raktui.Toast { kind: .Error, title: why_.clone() }) }\n")
     }
     body.push("            }\n")
     let msg = u.message_but(body, scope, if took == "_" { [] } else { [took.clone()] })
@@ -409,7 +409,7 @@ fn Ui.shows(mut u: Ui, mut out: str, n: u64, key: str, scope: Vec<bs.code.Local>
     u.c.check(what, scope)?
     let inner = scope.clone()
     let again = u.message("            s.${field}_for_ = \"\"\n", scope, [])
-    out.push("${pad}rakt.remote(mut v, t_, $key, s.${field}_at_, $again, { v, _ =>\n")
+    out.push("${pad}raktui.remote(mut v, t_, $key, s.${field}_at_, $again, { v, _ =>\n")
     let maybe = u.c.is_maybe(u.c.ty[what])
     if maybe {
         inner = u.c.known(what, scope)

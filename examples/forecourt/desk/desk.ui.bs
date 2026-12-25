@@ -4,7 +4,7 @@ import "leads.ui.bs"
 import "lot.ui.bs"
 import "figures.ui.bs"
 
-theme lumen cobalt dark=night
+theme look=ichor palette=ichor dark=night
 
 app "Forecourt" description="The desk" width=1360 height=860 {
   page today "Today" icon=house description="Who waits, and who comes." { Today }

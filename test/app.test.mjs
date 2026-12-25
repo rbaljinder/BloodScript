@@ -508,7 +508,7 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
   });
 
   const raktui = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui')].find(
-    (x) => x && existsSync(join(x, 'rakt/package.blood')),
+    (x) => x && existsSync(join(x, 'raktui/package.blood')),
   );
   // Both wait more than they work.
   describe('and side by side', { concurrency: true }, () => {

@@ -19,7 +19,7 @@ source forecourt at config.api_url of "../site.route.bs" key config.api_key {
   do   set_state    from post "/lot/{id}/state"
 }
 
-state { lead_id: int?  car_id: int?  night: bool = false }
+state { lead_id: int?  car_id: int?  night: bool = true }
 
 load leads = all_leads(none)
 load cars = all_cars()

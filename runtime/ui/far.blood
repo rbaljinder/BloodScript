@@ -1,4 +1,4 @@
-/// What an app drawn by RaktUI asks of an API: `rakt.live` with one kind of want, an `Ask`, and one of answer, JSON.
+/// What an app drawn by RaktUI asks of an API: `raktui.live` with one kind of want, an `Ask`, and one of answer, JSON.
 namespace bs.far
 
 /// What is asked. A read has the name of what is loaded in `key`, and only the newest under it is answered. What changes something
@@ -45,7 +45,7 @@ pub fn Ask.says(mut a: Ask, name: str, json: str) { a.body.push("${if a.body.is_
 pub fn Ask.same(a: Ask) -> str { "${a.by} ${a.base}${a.at} ${a.secret} ${a.way}${a.body}" }
 
 /// Hands on what is asked: the newest read of each name, and every change in its turn.
-pub fn hand(mut wants: rakt.Wants<Ask>, move all: Vec<Ask>) {
+pub fn hand(mut wants: raktui.Wants<Ask>, move all: Vec<Ask>) {
     for a in all {
         if a.no == 0 { wants.read(a.key, a.clone(), std.time.millis(a.wait_ms)) } else { wants.write(a.of, a.clone()) }
     }
@@ -182,7 +182,7 @@ fn worked(a: Ask) -> Result<str, str> needs { http.Call } {
 fn answer(a: Ask) -> Result<str, str> needs { http.Client } { provide { http.Call.FromClient } { work(a) } }
 
 /// Opens the window as `bs.ui.run` does, for an app that asks. With no window what is asked is answered before the next is done.
-pub fn run<S: rakt.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, wide: f64, high: f64, wears: bs.ui.ThemeSpec, move app: S, first: Msg, ready: |mut S, mut rakt.Theme| -> ()) -> u8 needs { ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Random } {
+pub fn run<S: raktui.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, wide: f64, high: f64, wears: bs.ui.ThemeSpec, move app: S, first: Msg, ready: |mut S, mut raktui.Theme| -> ()) -> u8 needs { ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Random } {
     let a = bs.ui.asked()
     let (width, height) = (wide.to_f32(), high.to_f32())
     let .Some(t) = bs.ui.dressed(a, wears) else { return 1u8 }
@@ -193,10 +193,10 @@ pub fn run<S: rakt.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, wide: f64
     provide { http.Client.Cookies(jar) } { opened(title, width, height, a, move t, move app, first) }
 }
 
-fn opened<S: rakt.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, width: f32, height: f32, a: bs.ui.Asked, move t: rakt.Theme, move app: S, first: Msg) -> u8 needs { ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
-    if a.picture.is_empty() && !a.say { return rakt.live.run(title, width, height, move t, move app, first.clone()) { want => answer(want) } }
+fn opened<S: raktui.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, width: f32, height: f32, a: bs.ui.Asked, move t: raktui.Theme, move app: S, first: Msg) -> u8 needs { ui.WindowHost, std.tasks.Tasks, http.Client, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    if a.picture.is_empty() && !a.say { return raktui.live.run(title, width, height, move t, move app, first.clone()) { want => answer(want) } }
     let begun = false
-    bs.ui.without_window(title, width, height, a, move t, rakt.Asking<S, Ask, str> { app: move app }) { mut app_, now =>
+    bs.ui.without_window(title, width, height, a, move t, raktui.Asking<S, Ask, str> { app: move app }) { mut app_, now =>
         let out: Vec<Msg> = []
         if !begun {
             begun = true
@@ -204,7 +204,7 @@ fn opened<S: rakt.LiveApp<Msg, Ask, str>, Msg: std.Clone>(title: str, width: f32
         }
         while app_.app.wants.start(now) is .Some(one) {
             let got = answer(one.want)
-            if app_.app.wants.answer(one.no) is .Some(want) { out.push(rakt.LiveApp.came<S>(want, got)) }
+            if app_.app.wants.answer(one.no) is .Some(want) { out.push(raktui.LiveApp.came<S>(want, got)) }
         }
         out
     }
