@@ -1,5 +1,5 @@
 table Plot { name: text unique  leases: [Lease] }
-table Lease { plot: Plot  who: text  since: date  until: date?  fault: text?  fine: bool = false  coming: int = 0 }
+table Lease { plot: Plot  who: text  since: date  until: date?  fault: text?  fine: bool = false  coming: int = 0  paid: bool? }
 
 type Held { name: text  held: int  last: date?  first: date? }
 type Now { name: text  now: [Brief] }
@@ -16,6 +16,16 @@ query named(like: text) -> [Now] {
   where contains(name, $like)
   sort name
 }
+
+// Who has not said yet, and who has said no: neither has paid.
+type Asked { unsaid: int  said: int  no: int  not: int  yes: int }
+query unsaid() -> int { from Lease  where paid == none  count() }
+query said() -> int { from Lease  where paid != none  count() }
+query no() -> int { from Lease  where paid == false  count() }
+query unpaid() -> int { from Lease  where !paid  count() }
+query paid() -> int { from Lease  where paid  count() }
+query all() -> [Lease] { from Lease }
+change pay(id: int, paid: bool?) { update Lease { paid } where id == $id }
 
 // Those who were there at the beginning of the month they came in, in another year.
 query there(year: int) -> [Brief] { from Lease  where !until || until >= date($year, month(since), 1)  sort id }

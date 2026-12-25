@@ -362,7 +362,7 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 Blood has those, and a `source` is not called `get`, `post` or `delete`. What a view takes is not called `children`, which is what stands in its block.
 
 **Values.** `text int number bool date time`, `[T]` a list, which no column of a table holds: what has several has a table for them, whose rows point back, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. What is missing is `none`: `update Bike { rider = none }`,
-`where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing, `a ?? b ?? 0` stands in for it, `x?.name` reads on, `x?.by.name` as far as you like, and it is there after `if x`, as `$x` is in what stands in that block, which holds for a 0 and an empty text too, `require x`, `check a: x else …` or, in rules, the line `when !x -> …`.
+`where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing (a `bool?` that is counts as false, so `!x` holds of both, and `x == none` of the one), `a ?? b ?? 0` stands in for it, `x?.name` reads on, `x?.by.name` as far as you like, and it is there after `if x`, as `$x` is in what stands in that block, which holds for a 0 and an empty text too, `require x`, `check a: x else …` or, in rules, the line `when !x -> …`.
 
 | | |
 |---|---|

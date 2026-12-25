@@ -117,6 +117,26 @@ app "A" {
   assert.match(app('if !name { code = "?" }'), /x\.ui\.bs:4:17: a text holds a text or a number, and this is text\?/);
 });
 
+test('a mistake in a query is said once, and not of the screen that asks for what it answers as well', () => {
+  const at = work('ui-once');
+  const put = (name, text) => writeFileSync(join(at, name), text);
+  put('package.blood', 'Package { name: "api"  entry: "app.main" }\n');
+  put(
+    'shop.model.bs',
+    'table Bike { name: text }\ntype Shown { id: int  long: int }\nquery bikes() -> [Shown] { from Bike  let long = mane == "x" ? 1 : 2 }\nchange add_one(name: text) -> int { add Bike { name } }\n',
+  );
+  put(
+    'api.route.bs',
+    'import "shop.model.bs"\napi "/v1" public {\n  get "/bikes" -> bikes()\n  post "/bikes" (name: text) -> do add_one(name)\n}\n',
+  );
+  put(
+    'a.ui.bs',
+    'source shop at "http://localhost/v1" of "api.route.bs" { read find from get "/bikes" }\nload all = find()\napp "A" { loaded all { each b in all by b.id { text "{b.long}" } } }\n',
+  );
+  const { stderr } = spawnSync(bs, ['check', 'shop.model.bs', 'api.route.bs', 'a.ui.bs'], { cwd: at, encoding: 'utf8' });
+  assert.deepEqual(stderr.match(/^\S+\.bs:.*$/gm), ['shop.model.bs:3:50: there is no `mane` here; did you mean name?']);
+});
+
 test('what an API of ours takes and answers is said by its routes', () => {
   const at = work('ui');
   mkdirSync(join(at, 'api'), { recursive: true });

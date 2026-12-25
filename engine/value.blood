@@ -86,7 +86,7 @@ priv fn Code.written(p: Code, e: u64, hold: Hold) -> str {
         .Not(of) => "!(${p.condition_of(of)})",
         .Do(of) => p.value(of, hold),
         .Minus(of) => "(-(${p.value(of, .Lent)}))",
-        .Pick { when, yes, no } => "(if ${p.when(when)} { ${p.give(yes, p.ty[e], .Kept)} } else { ${p.give(no, p.ty[e], .Kept)} })",
+        .Pick { when, yes, no } => "(if ${p.when(when)} { ${p.arm(yes, p.ty[e])} } else { ${p.arm(no, p.ty[e])} })",
         .Two { op, a, b } => p.two(e, op, a, b),
         .Named { of, .. } => p.value(of, hold),
         .Where { .. } => p.gathered(e, ""),
@@ -156,6 +156,13 @@ priv fn Code.later(p: Code, op: bs.Op, b: u64) -> str {
 fn blood_day(s: str) -> str { "bs.time.Day { n: ${written_day(s) ?? 0}i64 }" }
 
 /// A value where `want` is asked for: an int given as a number, a value given as one that may be missing.
+/// What one side of a choice gives. It says its type in full, as a `let` before it says none for it to go by.
+fn Code.arm(p: Code, e: u64, want: u64) -> str {
+    let have = p.ty[e]
+    if !p.is_maybe(want) || p.is_none(have) || p.is_maybe(have) { return p.give(e, want, .Kept) }
+    "${p.blood_ty(want)}.Some(${p.give(e, p.base(want), .Kept)})"
+}
+
 pub fn Code.give(p: Code, e: u64, want: u64, hold: Hold) -> str {
     let have = p.ty[e]
     if p.is_none(have) { return "Option<${p.blood_ty(p.base(want))}>.None" }

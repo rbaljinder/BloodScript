@@ -36,8 +36,8 @@ test('some of a list, a day that may be missing, one of a few or none, and a for
           headers: { accept: 'application/json', 'content-type': 'application/json' },
         });
         const text = await answer.text();
-        assert.equal(answer.status, 200, `${path}: ${answer.status} ${text} ${heard}`);
-        return JSON.parse(text);
+        assert.ok(answer.status < 300, `${path}: ${answer.status} ${text} ${heard}`);
+        return text ? JSON.parse(text) : null;
       };
       const send = async (path, fields) => {
         const answer = await fetch(`${site}${path}`, { method: 'POST', body: new URLSearchParams(fields), redirect: 'manual' });
@@ -73,10 +73,19 @@ test('some of a list, a day that may be missing, one of a few or none, and a for
         assert.deepEqual(await there(2023), ['Bo', 'Cy', 'Di']);
         assert.deepEqual(await there(2024), ['Cy', 'Di']);
 
+        // One that says no has said something: `== none` is of who has not, and `!paid` of both.
+        for (const [id, paid] of [
+          [1, true],
+          [2, false],
+          [3, false],
+        ])
+          assert.equal(await json(`/leases/${id}/paid`, { paid }), null);
+        for (const where of ['/asked', '/asked/here']) assert.deepEqual(await json(where), { unsaid: 1, said: 3, no: 2, not: 3, yes: 1 });
+
         const steps = (state) => json(`/steps?state=${state}`);
-        assert.deepEqual(await steps('planned'), { next: 'boarding', first: 'boarding' });
-        assert.deepEqual(await steps('boarding'), { next: 'away', first: null });
-        assert.deepEqual(await steps('away'), { next: null, first: null });
+        assert.deepEqual(await steps('planned'), { next: 'boarding', first: 'boarding', left: 10, day: null, many: 19 });
+        assert.deepEqual(await steps('boarding'), { next: 'away', first: null, left: null, day: '2024-02-29', many: 6 });
+        assert.deepEqual(await steps('away'), { next: null, first: null, left: null, day: '2024-03-01', many: 2 });
 
         for (const want of [303, 303]) assert.equal((await send('/come/1', {})).status, want, heard);
         const full = await send('/come/1', {});

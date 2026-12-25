@@ -1139,6 +1139,19 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                 let (x, y) = (p.path(a) == "none", p.path(b) == "none")
                 if x != y {
                     let of = if x { b } else { a }
+                    // One that says no is there, though it does not hold: a `bool?` is missing when it is neither.
+                    let seen = p.again(of, [])
+                    p.check(seen, scope)?
+                    if p.is_maybe(p.ty[seen]) && p.base(p.ty[seen]) == BOOL {
+                        let where_ = p.tree.exps[of].at
+                        let (yes, no) = (p.made(.Yes, where_), p.made(.No, where_))
+                        let held = if op == .Eq { bs.Op.Ne } else { bs.Op.Eq }
+                        let one = p.made(.Two { op: held, a: of, b: yes }, where_)
+                        let other = p.made(.Two { op: held, a: p.again(of, []), b: no }, where_)
+                        p.tree.exps[e].ex = .Two { op: if op == .Eq { .And } else { .Or }, a: one, b: other }
+                        p.check(e, scope)?
+                        return
+                    }
                     p.tree.exps[e].ex = .Not(if op == .Eq { of } else { p.made(.Not(of), p.tree.exps[of].at) })
                     p.check(e, scope)?
                     return

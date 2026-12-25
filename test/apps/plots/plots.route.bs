@@ -2,14 +2,30 @@ import "plots.model.bs"
 import "plots.page.bs"
 import "steps.rules.bs"
 
-type Steps { next: Step?  first: Step? }
+type Steps { next: Step?  first: Step?  left: int?  day: date?  many: int }
 
 api "/api" public {
   get "/plots" -> plots()
   get "/taken" -> taken()
   get "/named" (like: text) -> named(like)
   get "/there/{year: int}" -> there(year)
-  get "/steps" (state: Going) -> Steps { next = next_of(state)  first = first_of(state) }
+  get "/steps" (state: Going) {
+    let left = state == "planned" ? 10 : none
+    let day = when state { "planned" -> none  "boarding" -> date("2024-02-29")  else -> date("2024-03-01") }
+    reply Steps { next = next_of(state)  first = first_of(state)  left  day  many = left_of(state) }
+  }
+  get "/asked" -> Asked { unsaid = unsaid()  said = said()  no = no()  not = unpaid()  yes = paid() }
+  get "/asked/here" {
+    let rows = all()
+    reply Asked {
+      unsaid = count(rows where it.paid == none)
+      said = count(rows where it.paid != none)
+      no = count(rows where it.paid == false)
+      not = count(rows where !it.paid)
+      yes = count(rows where it.paid)
+    }
+  }
+  post "/leases/{id: int}/paid" (paid: bool?) { do pay(id, paid) }
   post "/plots" (name: text) -> do begin(name)
   post "/leases" (plot: int, who: text, since: date, until: date?, fine: bool) -> do let_to(plot, who, since, until, fine)
 }

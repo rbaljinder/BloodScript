@@ -2,4 +2,11 @@ type Going = "planned" | "boarding" | "away"
 type Step = "boarding" | "away"
 
 fn next_of(state: Going) -> Step? = when state { "planned" -> "boarding"  "boarding" -> "away"  else -> none }
+fn many_of(state: Going) -> int = when state { "planned" -> 1  else -> 2 }
+// A `let` that may be missing has nothing before it that says of what kind it is.
+rules left_of(state: Going) -> int {
+  let left = state == "planned" ? 10 : none
+  let next = when state { "planned" -> "boarding"  "boarding" -> "away"  else -> none }
+  else -> (left ?? 0) + len(next ?? "") + many_of(state)
+}
 fn first_of(state: Going) -> Step? = state == "planned" ? "boarding" : none

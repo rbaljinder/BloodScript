@@ -52,7 +52,7 @@ pub fn Hunt.lost(h: Hunt) -> Vec<str> {
 priv fn Hunt.about(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
     if h.missed.is_empty() { return false }
     // Which address went with what is lost is not known, as what it was made from is all that is.
-    if p.say.contains(" answers no `") { return true }
+    if p.say.contains(" answers no `") || p.say.contains(" answers /") && p.say.contains(", not to `") { return true }
     let names = names_in(p.say)
     if hit is .Some(n) {
         let s = t.span(n)

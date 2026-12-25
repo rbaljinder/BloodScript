@@ -212,6 +212,7 @@ export function page(seed, count, without = new Set()) {
       () => `t ${r.pick(['==', '!='])} ${text(0, item)}`,
       () => (d > 0 ? `(!b && ${bool(d - 1, item)})` : '!mt'),
       () => (d > 0 ? `(mb && !(mb && b) || ${bool(d - 1, item)})` : '!mb'),
+      () => r.pick(['mb == none', 'mb != none', '(mb == none || mb == b)', 'count(list where mb != none && it.on) > n']),
       () => (d > 0 ? `(mn || ${bool(d - 1, item)})` : 'b'),
     ])();
   // What is there or not stands by itself.
