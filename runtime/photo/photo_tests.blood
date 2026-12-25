@@ -1,0 +1,61 @@
+namespace bs.photo
+
+priv fn joined(all: Vec<Vec<u8>>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for x in all { for y in x { out.push(y) } }
+    out
+}
+
+priv fn said(s: str) -> Vec<u8> { std.slice.to_vec<u8>(std.bytes.of_str(s).view_of()) }
+
+priv fn inside(all: Vec<u8>, s: str) -> bool { std.bytes.find(all.view_of(), 0, all.len(), std.bytes.of_str(s).view_of()) < all.len() }
+
+/// A JPEG of 6 by 4 with all that a phone writes beside it, and something behind its end.
+priv fn from_a_phone(turn: u8) -> Vec<u8> {
+    joined([
+        [0xff, 0xd8, 0xff, 0xe1, 0, 44], said("Exif"), [0, 0], turning(turn), said("GPS 52.37N"),
+        [0xff, 0xe2, 0, 16], said("ICC_PROFILE"), [0, 1, 1], [0xff, 0xe2, 0, 6], said("MPF1"), [0xff, 0xfe, 0, 7], said("by me"),
+        [0xff, 0xc0, 0, 11, 8, 0, 4, 0, 6, 1, 1, 17, 0], [0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0], [1, 0xff, 0, 2, 0xff, 0xd0, 3], [0xff, 0xd9], said("a film, 52.37N"),
+    ])
+}
+
+test "a photo says no more where it was taken, and stays turned as it was" {
+    let b = from_a_phone(6)
+    assert inside(b, "52.37N")
+    let .Some(p) = clean(b) else { assert false; return }
+    assert p.ends == "jpg" && p.wide == 6 && p.high == 4 && p.turn == 6 && p.colors.len() == 18
+    for x in ["52.37N", "MPF", "by me", "film"] { assert !inside(p.bytes, x) }
+    assert inside(p.bytes, "ICC_PROFILE") && inside(p.bytes, "Exif")
+    // One that is clean is the same again, and goes by the same name.
+    let .Some(q) = clean(p.bytes) else { assert false; return }
+    assert q.bytes == p.bytes && q.turn == 6
+    let .Some(up) = clean(from_a_phone(1)) else { assert false; return }
+    assert up.turn == 1 && !inside(up.bytes, "Exif")
+}
+
+test "what is cut short or made up breaks nothing" {
+    let b = from_a_phone(3)
+    for i in 0..b.len() {
+        let _ = clean(b[0..i])
+        let c = b.clone()
+        c[i] = 0xff
+        let _ = clean(c)
+    }
+    assert clean(b[0..40]).is_none() && clean([]).is_none() && kind(said("<svg onload=x>")) == ""
+}
+
+test "a PNG, a GIF and a WebP lose their words" {
+    let png = joined([[0x89], said("PNG\r\n"), [0x1a, 10], [0, 0, 0, 13], said("IHDR"), [0, 0, 0, 3, 0, 0, 0, 2, 8, 2, 0, 0, 0, 1, 2, 3, 4], [0, 0, 0, 7], said("tEXtat homecccc"), [0, 0, 0, 1], said("IDATxcccc"), [0, 0, 0, 0], said("IENDcccc"), said("more")])
+    let .Some(p) = clean(png) else { assert false; return }
+    assert p.wide == 3 && p.high == 2 && !inside(p.bytes, "home") && !inside(p.bytes, "more") && inside(p.bytes, "IDATx") && inside(p.bytes, "IEND")
+
+    let gif = joined([said("GIF89a"), [3, 0, 2, 0, 0, 0, 0], [0x21, 0xfe, 4], said("home"), [0], [0x21, 0xff, 11], said("NETSCAPE2.0"), [3, 1, 0, 0, 0], [0x21, 0xff, 11], said("XMP DataXMP"), [2], said("me"), [0], [0x2c, 0, 0, 0, 0, 3, 0, 2, 0, 0, 2, 2, 7, 7, 0], [0x3b], said("more")])
+    let .Some(g) = clean(gif) else { assert false; return }
+    assert g.wide == 3 && g.high == 2 && !inside(g.bytes, "home") && !inside(g.bytes, "XMP") && !inside(g.bytes, "more") && inside(g.bytes, "NETSCAPE")
+
+    let web = joined([said("RIFF"), [0, 0, 0, 0], said("WEBPVP8X"), [10, 0, 0, 0, 12, 0, 0, 0, 2, 0, 0, 1, 0, 0], said("VP8L"), [5, 0, 0, 0, 0x2f, 2, 64, 0, 0, 0], said("EXIF"), [30, 0, 0, 0], turning(8), said("home"), said("XMP "), [4, 0, 0, 0], said("home")])
+    let .Some(w) = clean(web) else { assert false; return }
+    assert w.wide == 3 && w.high == 2 && w.turn == 8 && !inside(w.bytes, "home") && !inside(w.bytes, "XMP") && w.bytes[20] == 8 && w.bytes[4].to_u64() == w.bytes.len() - 8
+    let .Some(again) = clean(w.bytes) else { assert false; return }
+    assert again.bytes == w.bytes
+}

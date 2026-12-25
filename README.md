@@ -917,7 +917,11 @@ transaction open, so people who sign in keep nobody else's changes waiting: what
 ```bs
 form "/cars/{stock}/photos" "Photographs" (photos: [image]) allow desk require it = car(stock) -> Photos it=it {
   check photos: count(photos) <= 10 else "Ten at once are enough."
-  each p in photos { let new = do show(it.id, do store(p, "photos")) }
+  each p in photos {
+    let large = do store(resize(p, 1600), "photos")
+    let small = do store(resize(p, 480), "photos")
+    let new = do show(it.id, large, small)
+  }
   redirect "/cars/{stock}/photos"
 }
 files "photos" at "/photos"
@@ -929,7 +933,14 @@ that somebody typed is part of a path. The folder is written out, with at most a
 
 The form says `method="post" enctype="multipart/form-data"` and has an `input type="file" name="photos" multiple`; `bs check` says so when it does not. A program sends the same,
 `curl -F photos=@front.jpg`. One file is 10 MB at most and all of a request 32 MB; every other route goes on taking no more than 1 MB. What a browser would run, as HTML or SVG, is kept
-as `.bin`. Pictures are kept as they came: none is made smaller, and what a phone wrote in one, as where it was taken, is still there. Deleting the row leaves the file, since another row may have the same one.
+as `.bin`. Deleting the row leaves the file, since another row may have the same one.
+
+**An `image` says no more where it was taken.** What a phone wrote in it is gone before the route sees it: the place, the time, the phone, its small copy, and the film some set behind it.
+The picture itself is not touched, and how it is to be turned and what its colours mean stay. A `file` is kept to the byte, so ask for an `image` where one is meant.
+
+`resize(photo, 480)` is the picture with no side longer than 480 points, upright: a JPEG, or a PNG where it can be seen through. One that is no larger is as it was, and a GIF that moves
+stands still once it is made smaller. It is worked out by Blood's own package `image`, which `bs check` has you add to `package.blood`, with no transaction open and apart from
+other requests, as many at a time as half of what `run` works on at once. Ten photographs of 12 million points in two sizes each took 1.6 s, while pages went on being answered in 1 ms. A picture has at most 50 million points.
 
 `limit` counts how often this is asked, in a `get` as well, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
 answer is a 429 with `Retry-After`, on the form when there is one, and nothing after the `limit` is done. Whoever is signed in there is counted

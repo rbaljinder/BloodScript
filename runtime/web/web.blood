@@ -7,16 +7,19 @@ namespace bs.web
 pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value, token: str = "", key: str = "", page: bool = false, reads: bool = false, safe: bool = false, sheet: str = "", worked: Option<Vec<Worked>> = .None, files: Vec<(str, File)> = [] }
 
 /// What somebody sent from their own disk. It goes by the `name` it had there, which is only what they say, so that nothing is
-/// kept by it. `ends` is what a name for it ends with, by what is in it for a picture.
-pub struct File { name: str, size: i64, ends: str, bytes: Vec<u8> }
+/// kept by it. `ends` is what a name for it ends with, by what is in it for a picture, and `sum` is of what is in it. `made` has the
+/// smaller ones there are of a picture, and it `waits` for others where a transaction is open.
+pub struct File { name: str, size: i64, ends: str, bytes: Vec<u8>, sum: str = "", waits: bool = false, made: Vec<Worked> = [] }
 
 /// What is taken at most: a request where no file is asked for, one where some are, and one file of them.
 pub const USUAL: u64 = 1048576
 pub const LARGEST: u64 = 33554432
 const ONE: i64 = 10485760
+/// And how many points a picture has at most, for a small file can say that it has any number.
+pub const POINTS: u64 = 50000000
 
-/// What a password came to, worked out while nothing was held: `of` is what was asked.
-pub struct Worked { of: str, said: str }
+/// What a password came to, or a picture, worked out while nothing was held: `of` is what was asked.
+pub struct Worked { of: str, said: str, file: Option<File> = .None }
 
 /// A request this route cannot take, and why: `beside` as it is said beside the field itself.
 pub struct Bad { say: str, beside: str = "" }
@@ -180,7 +183,7 @@ priv fn parts(body: [u8], by: str, mut given: Vec<(str, str)>, mut files: Vec<(s
                     let last = called.clone()
                     for x in called.replace("\\", "/").split("/") { last = "$x" }
                     given.push((name.clone(), last.clone()))
-                    files.push((name, File { ends: ending(last, bytes), name: last, size: (end - start).to_i64(), bytes }))
+                    files.push((name, File { ends: ending(last, bytes), name: last, size: (end - start).to_i64(), sum: "", bytes }))
                 },
             }
         }
@@ -188,19 +191,9 @@ priv fn parts(body: [u8], by: str, mut given: Vec<(str, str)>, mut files: Vec<(s
     }
 }
 
-/// What a picture is by its first bytes, for a name says nothing. Of a drawing in SVG it is not said, since that may have a script in it.
-priv fn picture(b: Vec<u8>) -> str {
-    if b.len() < 12 { return "" }
-    if b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G' { return "png" }
-    if b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff { return "jpg" }
-    if b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8' { return "gif" }
-    if b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P' { return "webp" }
-    ""
-}
-
 /// What a name for it ends with. What a browser would run, were it asked for here, is called something else.
 priv fn ending(name: str, bytes: Vec<u8>) -> str {
-    let seen = picture(bytes)
+    let seen = bs.photo.kind(bytes)
     if !seen.is_empty() { return seen }
     let all: Vec<str> = ["$x" for x in std.text.ascii_lower_str(name).split(".")]
     let last = all[all.len() - 1].clone()
@@ -222,22 +215,35 @@ pub fn Ask.files(a: Ask, name: str) -> Option<Vec<File>> fails { Bad } {
 }
 
 pub fn Ask.images(a: Ask, name: str) -> Option<Vec<File>> fails { Bad } {
-    let all = a.files(name)?
-    for x in all ?? [] { if picture(x.bytes).is_empty() { fail Bad { say: "`$name` is a picture: a JPEG, PNG, WebP or GIF", beside: "${x.name} is no picture that can be shown here: send a JPEG, PNG, WebP or GIF." } } }
-    all
+    let .Some(all) = a.files(name)? else { return Option<Vec<File>>.None }
+    let out: Vec<File> = []
+    for x in all {
+        // Where it was taken is nobody's business here, so none of what the app has of it says so.
+        let .Some(p) = bs.photo.clean(x.bytes) else { fail Bad { say: "`$name` is a picture: a JPEG, PNG, WebP or GIF", beside: "${x.name} is no picture that can be shown here: send a JPEG, PNG, WebP or GIF." } }
+        if p.wide * p.high > POINTS { fail Bad { say: "`$name` has more than ${POINTS / 1000000} million points", beside: "${x.name} has more than ${POINTS / 1000000} million points." } }
+        let of = sum(p.bytes)
+        let made = [y.clone() for y in a.worked ?? [] if y.of.starts_with(PICTURE) && y.of.ends_with(of)]
+        out.push(File { name: x.name.clone(), size: p.bytes.len().to_i64(), ends: p.ends.clone(), waits: a.worked.is_some() && made.len() < RUNS, made, sum: of, bytes: p.bytes })
+    }
+    .Some(out)
 }
 
 pub fn Ask.file(a: Ask, name: str) -> Option<File> fails { Bad } { if a.files(name)? is .Some(all) { .Some(all[0].clone()) } else { Option<File>.None } }
 
 pub fn Ask.image(a: Ask, name: str) -> Option<File> fails { Bad } { if a.images(name)? is .Some(all) { .Some(all[0].clone()) } else { Option<File>.None } }
 
+/// What a file is called by, which no other has.
+pub fn sum(bytes: Vec<u8>) -> str {
+    let h = std.hash.Blake3.new()
+    h.update(bytes)
+    let all = h.finish()
+    std.text.to_hex([all[i] for i in 0..16])
+}
+
 /// Keeps a file in a folder and answers what it is called there, which goes by what is in it. So one that is kept twice is there
 /// once, a request may be tried again, and nothing that somebody typed is part of a path.
 pub fn store(one: File, folder: str) -> str needs { std.sys.Fs } fails { bs.route.Failed } {
-    let h = std.hash.Blake3.new()
-    h.update(one.bytes)
-    let sum = h.finish()
-    let name = "${std.text.to_hex([sum[i] for i in 0..16])}.${one.ends}"
+    let name = "${if one.sum.is_empty() { sum(one.bytes) } else { one.sum.clone() }}.${one.ends}"
     try {
         if !std.sys.Fs.exists("$folder/$name")? {
             std.sys.Fs.make_dir_all(folder)?
@@ -505,6 +511,8 @@ priv fn spelled(bytes: Vec<u8>) -> str { std.enc.base64_str(bytes.view_of(), .St
 /// How often one request starts again. One with more passwords than this in it does the rest with its transaction open.
 const RUNS: u64 = 20
 const WORK: str = "password "
+/// The same of a smaller picture, which `bs.resize` makes.
+pub const PICTURE: str = "picture "
 
 /// What is to be worked out. It has the password in it, and goes from here to `work` and nowhere else.
 @derive(std.Json)

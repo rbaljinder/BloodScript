@@ -1,0 +1,6 @@
+/// What is in a picture beside the picture. `bs` copies it into each app that uses it.
+Package {
+    name: "bloodscript-photo"
+    src: "."
+    caps: []
+}

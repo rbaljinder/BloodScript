@@ -8,7 +8,9 @@ namespace bs.bloodwork
 /// The language as the engine is told it.
 pub fn language() -> bs.Dsl {
     let runtime = bs.integration.runtimes()
-    runtime.push(bs.Runtime { name: "web", file: "web/web.blood", needs: ["route"] })
+    runtime.push(bs.Runtime { name: "web", file: "web/web.blood", needs: ["route", "photo"] })
+    runtime.push(bs.Runtime { name: "photo", file: "photo/photo.blood" })
+    runtime.push(bs.Runtime { name: "resize", file: "resize/resize.blood", needs: ["web"], asks: .Some(bs.Ask { has: "\"image\"", say: "bs: `resize` makes pictures smaller with Blood's own package for them: add `Dep { name: \"image\", source: .Blood }` to the `deps` of package.blood, then `blood pkg lock`." }) })
     runtime.push(bs.Runtime { name: "lane", file: "lane/lane.blood", needs: ["web"] })
     // The type is the one a model has: `hash(…)` makes what a column of it keeps.
     bs.Dsl { name: "web", under: "route", words: WORDS, compile: route_made, unfold: .Some(served), whole: .Some(whole), tells: .Some(tells), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }, sent_file(IMAGE), sent_file(FILE)], templates: [bs.Template { name: "route", text: ROUTE_WORDS }], runtime }
@@ -169,6 +171,8 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
     p.f.begin()?
     let file = p.f.c.own_type(FILE)
     p.f.c.funcs.push(bs.code.Func { name: "store", params: [bs.code.Field { name: "file", ty: file }, bs.code.Field { name: "folder", ty: bs.code.TEXT }], result: bs.code.TEXT, path: "bs.web.store", effect: .Changes, caller: "a route", mine: false })
+    let image = p.f.c.own_type(IMAGE)
+    p.f.c.funcs.push(bs.code.Func { name: "resize", params: [bs.code.Field { name: "photo", ty: image }, bs.code.Field { name: "side", ty: bs.code.INT }], result: image, path: "bs.resize.resize", effect: .Reaches, caller: "a route", mine: false })
     let tops = p.f.c.tree.top.clone()
     for x in p.f.c.pieces.clone() {
         if x.role != SESSION { continue }
@@ -316,6 +320,7 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
     for r in p.f.flows { if p.f.c.tys[r.of] is .Record(x) && r.loose && p.f.c.records[x].fields.any({ f => !files_in(p.f.c, f.ty).is_empty() }) { more.push("takes\t${r.name}") } }
     for x in p.asking({ f => f.keyed }) { more.push("far\t$x") }
     for x in p.asking({ f => f.path == "ask_.hash" || f.path == "ask_.matches" }) { more.push("slow\t$x") }
+    for x in p.asking({ f => f.path == "bs.resize.resize" }) { more.push("shrinks\t$x") }
     p.f.join(more)?
     let sheet = ""
     for q in p.f.parts {
@@ -1158,6 +1163,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     let names: Vec<str> = []
     let far: Vec<str> = []
     let slow: Vec<str> = []
+    let shrinks: Vec<str> = []
     let takes: Vec<str> = []
     let tally: Vec<str> = []
     let abroad: Vec<str> = []
@@ -1176,6 +1182,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
             if y[0] == "tally" { tally.push("${q.space}.${y[1]}") }
             if y[0] == "takes" { takes.push("${q.space}.${y[1]}") }
             if y[0] == "slow" { slow.push("${q.space}.${y[1]}") }
+            if y[0] == "shrinks" { shrinks.push("${q.space}.${y[1]}") }
         }
     }
     let needs = p.f.needs()
@@ -1212,7 +1219,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     }
 
     out.push(p.f.worker(if counts { "    bs.web.prepare()?\n" } else { "" }, if counts { "\n                bs.web.sweep()?" } else { "" }))
-    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, tally, takes, abroad, sheet, needs, names) })
+    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, shrinks, tally, takes, abroad, sheet, needs, names) })
     out
 }
 
@@ -1234,24 +1241,28 @@ fn placed(at: str) -> str {
     out
 }
 
-fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, tally: Vec<str>, takes: Vec<str>, abroad: Vec<str>, sheet: str, needs: str, names: Vec<str>) -> str {
+fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, shrinks: Vec<str>, tally: Vec<str>, takes: Vec<str>, abroad: Vec<str>, sheet: str, needs: str, names: Vec<str>) -> str {
+    // Each picture that is unpacked is far larger than it came, so only so many are at a time, whoever sends them.
+    let turns = if shrinks.is_empty() { "" } else { ", turns_: std.sync.Semaphore" }
     let adds = ""
     let runs = ""
     for i in 0..webs.len() {
         let (part, r) = webs[i].clone()
-        // One that may ask far is waited for apart from all that do not.
+        // One that may ask far is waited for apart from all that do not, and so is one that makes pictures smaller.
         // And where some take files, the others still take no more than they would.
         let most = if takes.is_empty() || takes.contains("$part.${r.name}") { "" } else { " max_bytes: .Some(bs.web.USUAL) " }
-        let plan = if far.contains("$part.${r.name}") { ", http.BodyPlan.Worker {$most}" } else if most.is_empty() { "" } else { ", http.BodyPlan.Buffer {$most}" }
+        let plan = if far.contains("$part.${r.name}") || shrinks.contains("$part.${r.name}") { ", http.BodyPlan.Worker {$most}" } else if most.is_empty() { "" } else { ", http.BodyPlan.Buffer {$most}" }
         adds.push("        b_.${if plan.is_empty() { "add" } else { "add_with_plan" }}(.${bs.upper(r.by)}, ${bs.code.text_literal(placed(r.at))}, $i$plan)?\n")
         let parts: Vec<str> = [bs.code.text_literal(x) for x in bs.integration.words(r.more)]
         let writes = r.by != "get" || tally.contains("$part.${r.name}")
-        let held = writes && slow.contains("$part.${r.name}")
-        let run = "${if part == space { "" } else { "$part." }}${r.name}_(bs.web.ask(req_, [${std.text.join(parts, ", ")}], ${bs.code.text_literal(sheet)}${if held { ", .Some(done_.clone())" } else { "" }})?, message_)?"
+        let small = shrinks.contains("$part.${r.name}")
+        let held = writes && (small || slow.contains("$part.${r.name}"))
+        let ask = "bs.web.ask(req_, [${std.text.join(parts, ", ")}], ${bs.code.text_literal(sheet)}${if held { ", .Some(done_.clone())" } else { "" }})?"
+        let run = "${if part == space { "" } else { "$part." }}${r.name}_($ask, message_)?"
         // What is drawn for one person is not kept for another.
         if !p.session_name().is_empty() { run = "bs.web.unkept($run)" }
         if writes { run = "sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${run} } })?" }
-        runs.push("        $i => ${if held { "{\n${HELD.replace("RUN", run)}        }" } else { run }},\n")
+        runs.push("        $i => ${if held { "{\n${HELD.replace("SMALLER", if small { "${SMALLER.replace("ASK", ask)}\n" } else { "" }).replace("RUN", run)}        }" } else { run }},\n")
     }
     for i in 0..serves.len() {
         let (at, dir) = serves[i].clone()
@@ -1259,12 +1270,12 @@ fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>
         adds.push("        b_.add(.Get, ${bs.code.text_literal("$at/*file")}, $k)?\n")
         runs.push("        $k => bs.web.file(${bs.code.text_literal(dir)}, req_.param(0) ?? \"\"),\n")
     }
-    let out = "\npriv fn respond_(mut req_: http.Request, message_: bs.route.Message) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    match req_.route_id() {\n$runs        _ => bs.web.plain(404, \"There is nothing here.\"),\n    }\n}\n"
-    out.push("\npriv layer Site_: http.App $needs {\n    fn routes(mut b_: http.RouterBuilder) fails { http.RouteConflict } {\n$adds    }\n")
+    let out = "\npriv fn respond_(mut req_: http.Request, message_: bs.route.Message$turns) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    match req_.route_id() {\n$runs        _ => bs.web.plain(404, \"There is nothing here.\"),\n    }\n}\n"
+    out.push("\npriv layer Site_${if turns.is_empty() { "" } else { "(move ${turns[2..turns.len()]})" }}: http.App $needs {\n    fn routes(mut b_: http.RouterBuilder) fails { http.RouteConflict } {\n$adds    }\n")
     let asks = p.f.far()
-    out.push(WEB.replace("RESPOND", if asks { "asked_" } else { "respond_" }).replace("ABROAD", if abroad.is_empty() { "false" } else { "bs.web.abroad(req_, [${std.text.join([bs.code.text_literal(x) for x in abroad], ", ")}])" }).replace("NAMES", "[${std.text.join([bs.code.text_literal(x) for x in names], ", ")}]"))
-    if asks { out.push(ASKED.replace("NEEDS", needs)) }
-    out.push(SERVE.replace("MOST", if takes.is_empty() { "" } else { ", bs.web.LARGEST" }).replace("SERVES", if far.is_empty() { "bs.web.serve" } else { "bs.lane.serve" }).replace("NEEDS", needs.replace(", std.sys.Net", "").replace(" }", ", std.sys.Net, std.sys.Poll, std.tasks.Tasks }")).replace("SPACE", space))
+    out.push(WEB.replace(" TURN", if turns.is_empty() { "" } else { ", turns_" }).replace("RESPOND", if asks { "asked_" } else { "respond_" }).replace("ABROAD", if abroad.is_empty() { "false" } else { "bs.web.abroad(req_, [${std.text.join([bs.code.text_literal(x) for x in abroad], ", ")}])" }).replace("NAMES", "[${std.text.join([bs.code.text_literal(x) for x in names], ", ")}]"))
+    if asks { out.push(ASKED.replace("NEEDS", needs).replace(" TURNS", turns).replace(" TURN", if turns.is_empty() { "" } else { ", turns_" })) }
+    out.push(SERVE.replace("TURNS", if turns.is_empty() { "" } else { "    let turns_ = std.sync.Semaphore.new(std.num.max(at_once / 2, 1))\n" }).replace("Site_ }", if turns.is_empty() { "Site_ }" } else { "Site_(move turns_) }" }).replace("MOST", if takes.is_empty() { "" } else { ", bs.web.LARGEST" }).replace("SERVES", if far.is_empty() && shrinks.is_empty() { "bs.web.serve" } else { "bs.lane.serve" }).replace("NEEDS", needs.replace(", std.sys.Net", "").replace(" }", ", std.sys.Net, std.sys.Poll, std.tasks.Tasks }")).replace("SPACE", space))
     out
 }
 
@@ -1275,7 +1286,7 @@ const WEB: str = """
         if abroad_ && req_.method() == http.Method.Options { return bs.web.may_ask() }
         if http.unmatched_response(req_) is .Some(r_) { return bs.web.sent(req_, message_.correlation, r_, abroad_) }
         if req_.method() != http.Method.Get && !abroad_ && !bs.web.own(req_) { return bs.web.sent(req_, message_.correlation, bs.web.plain(403, "This was sent from another site.")) }
-        let answer_ = try { RESPOND(mut req_, message_)? } catch {
+        let answer_ = try { RESPOND(mut req_, message_ TURN)? } catch {
             bs.web.Bad { say, .. } => bs.web.plain(400, say),
             bs.route.Failed { say, .. } => {
                 std.sys.Stdio.eprintln("$${message_.correlation}: $$say")
@@ -1291,29 +1302,35 @@ const WEB: str = """
 }
 """
 
-/// A request with a password in it: that is worked out between two tries at it, with no transaction open.
+/// A request with a password in it, or a picture to be made smaller: that is worked out between two tries at it, with no transaction open.
 const HELD: str = """
             let done_: Vec<bs.web.Worked> = []
             while true {
                 let of_: str = try { return RUN } catch {
                     bs.route.Failed { say, again, far } => {
-                        if !bs.web.is_work(far) { fail bs.route.Failed { say, again, far } }
+                        if !bs.web.is_work(far) && !far.starts_with(bs.web.PICTURE) { fail bs.route.Failed { say, again, far } }
                         far
                     },
                     e => fail e,
                 }
-                let said_ = bs.web.work(of_)?
+SMALLER                let said_ = bs.web.work(of_)?
                 done_.push(bs.web.Worked { of: of_, said: said_ })
             }
             bs.web.plain(500, "")
+"""
+const SMALLER: str = """
+                if bs.resize.is_work(of_) {
+                    for x_ in bs.resize.work(of_, ASK, turns_)? { done_.push(x_.clone()) }
+                    continue
+                }
 """
 
 /// A request that changes something is one transaction, and somebody else is asked between two tries at it.
 const ASKED: str = """
 
-priv fn asked_(mut req_: http.Request, message_: bs.route.Message) -> http.Response NEEDS fails { sql.Error, bs.route.Failed, bs.web.Bad } {
+priv fn asked_(mut req_: http.Request, message_: bs.route.Message TURNS) -> http.Response NEEDS fails { sql.Error, bs.route.Failed, bs.web.Bad } {
     for _ in 0..100 {
-        let asks_: str = try { return respond_(mut req_, message_)? } catch {
+        let asks_: str = try { return respond_(mut req_, message_ TURN)? } catch {
             bs.route.Failed { say, again, far } => {
                 if far.is_empty() { fail bs.route.Failed { say, again } }
                 far
@@ -1335,7 +1352,7 @@ pub fn run(port: u16, at_once: u64 = 1) NEEDS fails { sql.Error, bs.data.Unfit, 
     prepare()?
     let more_: std.sync.Channel<bool> = std.sync.Channel.new<bool>(1)
     defer std.sync.Channel.release(move more_)
-    let wrong_: Option<bs.route.Failed> = provide { Site_ } {
+TURNS    let wrong_: Option<bs.route.Failed> = provide { Site_ } {
         scope {
             let worker_ = fork { work(more_) }
             let wrong_ = SERVES(port, at_once, more_MOST)

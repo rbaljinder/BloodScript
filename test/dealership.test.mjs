@@ -151,7 +151,20 @@ test('a lot is filled, asked about and sold from', async (t) => {
 
   // The desk sends photographs of it: a picture is one by what is in it, the same one twice is there once, and nothing is kept by the name it came with.
   const picture = readFileSync(join(app, 'public/photos/hero.webp'));
-  const other = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), Buffer.from('\r\n--\r\n\r\nno end of it')]);
+  const chunk = (kind, inside) => {
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(inside.length);
+    return Buffer.concat([size, Buffer.from(kind), Buffer.from(inside), Buffer.alloc(4)]);
+  };
+  const other = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]),
+    chunk('IHDR', [0, 0, 0, 3, 0, 0, 0, 2, 8, 2, 0, 0, 0]),
+    chunk('IDAT', '\r\n--\r\n\r\nno end of it'),
+    chunk('IEND', ''),
+  ]);
+  // Taken at home, says the phone that took it, which was held upright.
+  const phone = readFileSync(join(ROOT, 'test/photos/from-a-phone.jpg'));
+  assert.ok(phone.includes('Acme Phone') && phone.includes('taken at home'));
   const photos = (called) => luis.send('/cars/FC-1025/photos', 'photos', called);
   assert.equal((await nora.send('/cars/FC-1025/photos', 'photos', [['a.png', picture]]))[0], 401);
   assert.match(
@@ -173,14 +186,28 @@ test('a lot is filled, asked about and sold from', async (t) => {
       ['../../a "b".html', picture],
       ['c.svg', other],
       ['a.webp', picture],
+      ['d.jpg', phone],
     ]),
     [303, '/cars/FC-1025/photos'],
   );
   const kept = readdirSync(join(app, 'photos'));
-  assert.deepEqual(kept.map((x) => x.replace(/^[0-9a-f]{32}/, '')).toSorted(), ['.png', '.webp']);
-  for (const x of kept) assert.ok((await see('/cars/FC-1025')).includes(`src="/photos/${x}"`));
+  // Each is there large and small, but for one that is no larger than the small ones are.
+  assert.deepEqual(kept.map((x) => x.replace(/^[0-9a-f]{32}/, '')).toSorted(), ['.jpg', '.jpg', '.jpg', '.png', '.webp']);
+  const shows = await see('/cars/FC-1025');
+  for (const x of kept) assert.ok(shows.includes(`"/photos/${x}"`));
+  const sizes = kept.map((x) => {
+    const b = readFileSync(join(app, 'photos', x));
+    for (const said of ['Acme', 'at home']) assert.ok(!b.includes(said), `${x} says ${said}`);
+    let at = 2;
+    while (x.endsWith('jpg') && !(b[at + 1] >= 0xc0 && b[at + 1] <= 0xc2)) at += 2 + b.readUInt16BE(at + 2);
+    return x.endsWith('jpg') ? `${b.readUInt16BE(at + 7)} by ${b.readUInt16BE(at + 5)}` : '';
+  });
+  // Upright once it is made anew, and lying as it was, with what says so, where it is not.
+  assert.deepEqual(sizes.filter(Boolean).toSorted(), ['1600 by 1200', '360 by 480', '480 by 210']);
   const shown = await fetch(`${site}/photos/${kept.find((x) => x.endsWith('png'))}`);
   assert.deepEqual([shown.headers.get('content-type'), Buffer.from(await shown.arrayBuffer())], ['image/png', other]);
+  assert.match((await photos([['e.jpg', phone.subarray(0, 600)]]))[1], /e\.jpg is no picture that can be shown here/);
+  assert.deepEqual(await photos([['f.jpg', phone.subarray(0, 3000)]]), [400, 'f.jpg cannot be read as a picture']);
   const second = /photos\/(\d+)\/first/.exec((await luis.web('GET', '/cars/FC-1025/photos'))[1])[1];
   assert.equal((await luis.web('POST', `/cars/FC-1025/photos/${second}/first`))[0], 303);
   assert.match((await lot()).find((x) => x.id === free.id).photo, /^[0-9a-f]{32}\.webp$/);

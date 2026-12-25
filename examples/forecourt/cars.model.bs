@@ -17,18 +17,19 @@ columns Told {
 table Car {
   ...Told
   dealer: Dealer  was: int?  state: State = "listed" indexed  listed: date = today()  left: date?
+  small: text                                          // its photo for the lists
   held: time?                                          // until when it is on hold
   extras: [Extra]  prices: [Price]  photos: [Photo]  saved: [Saved]
 }
 table Extra { car: Car cascade  name: text  unique car, name }
 table Price { car: Car cascade  price: int  on: date = today() }
-table Photo { car: Car cascade  name: text  unique car, name }
+table Photo { car: Car cascade  name: text  small: text  unique car, name }
 table Saved { car: Car cascade  who: Person cascade  at: time = now()  unique car, who }
 
 type Seller { id: int  name: text  city: text }
 type Card {
   id: int  stock: text  title: text  make: text  year: int  price: int  was: int?  miles: int
-  body: Body  fuel: Fuel  gears: text  photo: text  state: State  held: time?  listed: date  dealer: Seller
+  body: Body  fuel: Fuel  gears: text  photo: text  small: text  state: State  held: time?  listed: date  dealer: Seller
 }
 type Full {
   ...Card  model: text  trim: text  engine: text  drive: text  color: text  interior: text  doors: int  seats: int  owners: int
@@ -37,14 +38,13 @@ type Full {
 }
 type Trader { ...Seller  phone: text  email: text  rating: number  reviews: int }
 type Named { name: text }
-type Shot { id: int  name: text }
+type Shot { id: int  name: text  small: text }
 type Asked { price: int  on: date }
 
 type Arrival { ...Told }
 
 // Where a photo is. Those of the opening stock came with the app, and have no dot in their name.
 fn picture(photo: text) -> text = contains(photo, ".") ? "/photos/{photo}" : "/assets/photos/{photo}.webp"
-fn thumb(photo: text) -> text = contains(photo, ".") ? "/photos/{photo}" : "/assets/photos/{photo}-small.webp"
 fn dollars(n: int) -> text = "${group(n)}"
 
 // What somebody looks for, as the address of the page says it.
@@ -101,7 +101,7 @@ change open(name: text, city: text, phone: text, email: text, about: text, ratin
   add Dealer { name  city  phone  email  about  rating  reviews } else stop
 }
 change put_on(car: Arrival, dealer: int, was: int?, listed: date, extras: [text]) -> int? {
-  add Car as it { ...$car  dealer = $dealer  was  listed } else stop
+  add Car as it { ...$car  small = "{$car.photo}-small"  dealer = $dealer  was  listed } else stop
   each name in extras { add Extra { car = $it  name = $name } }
   add Price { car = $it  price = $car.price  on = $listed }
   reply it
@@ -118,9 +118,9 @@ change mark(id: int, state: State, on: date) -> bool {
 query lapsed() -> [Card] { from all()  where state == "reserved" && held && held < now() }
 change free(id: int) -> bool { update Car { state = "listed"  held = none } where id == $id && state == "reserved" && held < now() }
 
-// A photo is kept in the folder `photos` by the name `store` gave it, and the first of them is the one in every list.
-change show(car: int, name: text) -> bool { add Photo { car  name } else stop }
-change show_first(car: int, name: text) { update Car { photo = $name } where id == $car }
+// A photo is kept in the folder `photos` by the names `store` gave it large and small, and the first of them is the one in every list.
+change show(car: int, name: text, small: text) -> bool { add Photo { car  name  small } else stop }
+change show_first(car: int, name: text, small: text) { update Car { photo = $name  small = $small } where id == $car }
 change take_away(car: int, id: int) -> bool { delete Photo where id == $id && car.id == $car }
 change keep(car: int, who: int) -> bool { add Saved { car  who } else stop }
 change let_go(car: int, who: int) -> bool { delete Saved where car.id == $car && who.id == $who }

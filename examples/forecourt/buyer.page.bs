@@ -40,7 +40,7 @@ view Offering(me: Person?, it: Full, typed: fields, wrong: fields) {
     }
   }
 }
-view Which(it: Full) { a class="which" href="/cars/{it.stock}" { img src="/assets/photos/{it.photo}-small.webp" alt="" width=480 height=320  span { strong { = it.title }  " {dollars(it.price)}" } } }
+view Which(it: Full) { a class="which" href="/cars/{it.stock}" { img src=picture(it.small) alt="" width=480 height=320  span { strong { = it.title }  " {dollars(it.price)}" } } }
 view Who(me: Person?, typed: fields, wrong: fields) {
   div class="two" {
     Field name="name" label="Your name" value=(typed.name ?? me?.name) wrong=wrong.name

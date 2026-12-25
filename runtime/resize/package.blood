@@ -1,0 +1,5 @@
+/// Smaller pictures of one that was sent. `bs` copies it into each app that uses it.
+Package {
+    name: "bloodscript-resize"
+    src: "."
+}

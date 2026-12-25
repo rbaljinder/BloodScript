@@ -1,0 +1,232 @@
+/// What a picture says beside what it shows: a phone writes into it where it was taken, when, and by which phone, and sets a
+/// small copy and at times a film behind it. None of that is for whoever looks at it on a page, so all of it goes, and the
+/// picture itself is not touched. How it is to be turned, and what its colours mean, stay.
+namespace bs.photo
+
+/// `turn` is how it is to be turned, as EXIF counts: 1 is upright. `colors` is what says how its colours are meant, as it stands
+/// in a JPEG, where a picture made of this one can take it over.
+pub struct Photo { ends: str, wide: u64, high: u64, turn: u8 = 1, colors: Vec<u8> = [], bytes: Vec<u8> }
+
+/// What it is by its first bytes, for a name says nothing. Of a drawing in SVG it is not said, since that may have a script in it.
+pub fn kind(b: [u8]) -> str {
+    if b.len() < 12 { return "" }
+    if b[0] == 0x89 && has(b, 1, "PNG\r\n") { return "png" }
+    if b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff { return "jpg" }
+    if has(b, 0, "GIF8") { return "gif" }
+    if has(b, 0, "RIFF") && has(b, 8, "WEBP") { return "webp" }
+    ""
+}
+
+/// The picture and no more, or none when this is no picture.
+pub fn clean(b: [u8]) -> Option<Photo> {
+    match kind(b) {
+        "jpg" => jpeg(b),
+        "png" => png(b),
+        "gif" => gif(b),
+        "webp" => webp(b),
+        _ => Option<Photo>.None,
+    }
+}
+
+priv fn has(b: [u8], at: u64, s: str) -> bool {
+    if at + s.len() > b.len() { return false }
+    for i in 0..s.len() { if b[at + i] != s.byte(i) { return false } }
+    true
+}
+
+/// A number of `n` bytes, the greatest first, or last when `little`. What is not there is nought.
+priv fn number(b: [u8], at: u64, n: u64, little: bool = false) -> u64 {
+    if at + n > b.len() { return 0 }
+    let out: u64 = 0
+    for i in 0..n { out = out * 256 + b[if little { at + n - 1 - i } else { at + i }].to_u64() }
+    out
+}
+
+/// How EXIF says a picture is to be turned.
+priv fn turned(t: [u8]) -> u8 {
+    let little = has(t, 0, "II")
+    let at = number(t, 4, 4, little)
+    for i in 0..number(t, at, 2, little) {
+        let x = at + 2 + i * 12
+        if x + 12 > t.len() { break }
+        if number(t, x, 2, little) == 0x0112 {
+            let n = number(t, x + 8, 2, little)
+            return if n >= 1 && n <= 8 { n.to_u8() } else { 1 }
+        }
+    }
+    1
+}
+
+/// The EXIF that says how it is turned and nothing else.
+priv fn turning(turn: u8) -> Vec<u8> { [77, 77, 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0, 0, 0, 0, 0] }
+
+priv fn jpeg(b: [u8]) -> Option<Photo> {
+    let rest = std.bytes.Bytes.with_capacity(b.len())
+    let colors = std.bytes.Bytes.new()
+    let turn = 1u8
+    let wide: u64 = 0
+    let high: u64 = 0
+    let drawn = false
+    let at: u64 = 2
+    while at + 4 <= b.len() {
+        if b[at] != 0xff { return Option<Photo>.None }
+        let m = b[at + 1]
+        if m == 0xff { at += 1; continue }
+        // Behind its end stand the small copies and the films.
+        if m == 0xd9 { break }
+        if m == 1 || m >= 0xd0 && m <= 0xd7 { at += 2; continue }
+        let size = number(b, at + 2, 2)
+        let end = at + 2 + size
+        if size < 2 || end > b.len() { return Option<Photo>.None }
+        let color = m == 0xe2 && has(b, at + 4, "ICC_PROFILE")
+        if m == 0xe1 && has(b, at + 4, "Exif") && size > 8 && turn == 1 { turn = turned(b[at + 10..end]) }
+        if color { colors.push_bytes(b[at..end]) }
+        // What an app or a phone wrote is kept only where the colours cannot be told without it.
+        if m < 0xe0 || m > 0xef && m != 0xfe || color || m == 0xee && has(b, at + 4, "Adobe") || m == 0xe0 && size == 16 && has(b, at + 4, "JFIF") { rest.push_bytes(b[at..end]) }
+        if m >= 0xc0 && m <= 0xcf && m != 0xc4 && m != 0xc8 && m != 0xcc {
+            high = number(b, at + 5, 2)
+            wide = number(b, at + 7, 2)
+        }
+        at = end
+        if m != 0xda { continue }
+        drawn = true
+        while at < b.len() && !(b[at] == 0xff && (at + 1 == b.len() || !(b[at + 1] == 0 || b[at + 1] == 0xff || b[at + 1] >= 0xd0 && b[at + 1] <= 0xd7))) { at += 1 }
+        rest.push_bytes(b[end..at])
+    }
+    if !drawn || wide == 0 || high == 0 { return Option<Photo>.None }
+    let out = std.bytes.Bytes.with_capacity(rest.len() + 64)
+    out.push_bytes([0xffu8, 0xd8])
+    if turn != 1 {
+        out.push_bytes([0xffu8, 0xe1, 0, 34])
+        out.push_str("Exif")
+        out.push_bytes([0u8, 0])
+        out.push_bytes(turning(turn))
+    }
+    out.push_bytes(rest.view_of())
+    out.push_bytes([0xffu8, 0xd9])
+    .Some(Photo { ends: "jpg", wide, high, turn, colors: colors.into_vec(), bytes: out.into_vec() })
+}
+
+const PNG: str = " IHDR PLTE IDAT IEND tRNS gAMA cHRM sRGB iCCP cICP sBIT bKGD pHYs acTL fcTL fdAT "
+
+priv fn png(b: [u8]) -> Option<Photo> {
+    let out = std.bytes.Bytes.with_capacity(b.len())
+    out.push_bytes(b[0..8])
+    let drawn = false
+    let at: u64 = 8
+    while at + 12 <= b.len() {
+        let end = at + 12 + number(b, at, 4)
+        if end > b.len() { return Option<Photo>.None }
+        let name = std.bytes.to_str(b[at + 4..at + 8]) ?? ""
+        if name.len() == 4 && PNG.contains(" $name ") { out.push_bytes(b[at..end]) }
+        if name == "IDAT" { drawn = true }
+        at = end
+        if name == "IEND" { break }
+    }
+    let wide = number(b, 16, 4)
+    let high = number(b, 20, 4)
+    if !has(b, 12, "IHDR") || !drawn || wide == 0 || high == 0 { return Option<Photo>.None }
+    .Some(Photo { ends: "png", wide, high, bytes: out.into_vec() })
+}
+
+/// Past the pieces that something in a GIF is written in, each with its length before it, to behind the empty one at their end.
+priv fn past(b: [u8], from: u64) -> u64 {
+    let at = from
+    while at < b.len() && b[at] != 0 { at += 1 + b[at].to_u64() }
+    at + 1
+}
+
+/// How long a table of colours is, by the byte that says so.
+priv fn colors_in(x: u8) -> u64 {
+    if x < 128 { return 0 }
+    let out: u64 = 6
+    for _ in 0..x % 8 { out *= 2 }
+    out
+}
+
+priv fn gif(b: [u8]) -> Option<Photo> {
+    if b.len() < 14 { return Option<Photo>.None }
+    let at = 13 + colors_in(b[10])
+    if at > b.len() { return Option<Photo>.None }
+    let out = std.bytes.Bytes.with_capacity(b.len())
+    out.push_bytes(b[0..at])
+    let drawn = false
+    while at + 10 < b.len() || at < b.len() && b[at] == 0x3b {
+        if b[at] == 0x3b { break }
+        let end = at
+        if b[at] == 0x2c {
+            end = past(b, at + 11 + colors_in(b[at + 9]))
+            drawn = true
+        } else if b[at] == 0x21 { end = past(b, at + 2) } else { return Option<Photo>.None }
+        if end > b.len() { break }
+        // Of what is written beside the pictures, how long each stands and how often they go round is all that is of them.
+        let own = b[at] == 0x21 && (b[at + 1] == 0xfe || b[at + 1] == 0xff && !has(b, at + 3, "NETSCAPE") && !has(b, at + 3, "ANIMEXTS"))
+        if !own { out.push_bytes(b[at..end]) }
+        at = end
+    }
+    let wide = number(b, 6, 2, true)
+    let high = number(b, 8, 2, true)
+    if !drawn || wide == 0 || high == 0 { return Option<Photo>.None }
+    out.push_byte(0x3b)
+    .Some(Photo { ends: "gif", wide, high, bytes: out.into_vec() })
+}
+
+const WEBP: str = " VP8X ICCP ANIM ANMF ALPH VP8L "
+
+priv fn webp(b: [u8]) -> Option<Photo> {
+    let out = std.bytes.Bytes.with_capacity(b.len())
+    out.push_bytes(b[0..12])
+    let turn = 1u8
+    let wide: u64 = 0
+    let high: u64 = 0
+    let flags: u64 = 0
+    let drawn = false
+    let at: u64 = 12
+    while at + 8 <= b.len() {
+        let size = number(b, at + 4, 4, true)
+        let from = at + 8
+        let end = from + size
+        if end > b.len() { return Option<Photo>.None }
+        let name = std.bytes.to_str(b[at..from - 4]) ?? ""
+        if name == "VP8X" && size >= 10 {
+            wide = number(b, from + 4, 3, true) + 1
+            high = number(b, from + 7, 3, true) + 1
+            flags = out.len() + 8
+        }
+        if name == "VP8 " && wide == 0 {
+            wide = number(b, from + 6, 2, true) % 16384
+            high = number(b, from + 8, 2, true) % 16384
+        }
+        if name == "VP8L" && wide == 0 {
+            let bits = number(b, from + 1, 4, true)
+            wide = bits % 16384 + 1
+            high = bits / 16384 % 16384 + 1
+        }
+        if name == "EXIF" { turn = turned(b[if has(b, from, "Exif") && size > 6 { from + 6 } else { from }..end]) }
+        if name == "VP8 " || name == "VP8L" || name == "ANMF" { drawn = true }
+        if name == "VP8 " || name.len() == 4 && WEBP.contains(" $name ") {
+            out.push_bytes(b[at..end])
+            // One of an odd length has a byte behind it.
+            if size % 2 == 1 { out.push_byte(0) }
+        }
+        at = end + size % 2
+    }
+    if !drawn || wide == 0 || high == 0 { return Option<Photo>.None }
+    let all = out.into_vec()
+    // What is in it is said before, by a bit each: the EXIF is the fourth, and what is in XMP the third.
+    if flags > 0 {
+        let said = all[flags]
+        if said / 8 % 2 == 1 { said -= 8 }
+        if said / 4 % 2 == 1 { said -= 4 }
+        if turn != 1 { said += 8 }
+        all[flags] = said
+        if turn != 1 {
+            let more = turning(turn)
+            for x in [69u8, 88, 73, 70, more.len().to_u8(), 0, 0, 0] { all.push(x) }
+            for x in more { all.push(x) }
+        }
+    }
+    let left = all.len() - 8
+    for i in 4..8 { all[i] = (left % 256).to_u8(); left = left / 256 }
+    .Some(Photo { ends: "webp", wide, high, turn, bytes: all })
+}

@@ -404,6 +404,7 @@ const ROUTE = [
     '2:1: a file is asked for by itself, `(photo: image)`, and is no part of a type that is',
   ],
   ['post "/a" (photo: file) public { reply photo.length }', '1:46: `file` has no `length`'],
+  ['post "/a" (photo: file) public { reply do store(resize(photo, 80), "in") }', '1:56: expected image here, and this is file'],
   ['post "/a" (photo: image) public { reply store(photo, "in") }', '1:41: `store` changes something: `do store(…)`'],
   [
     'post "/a" (photo: image, to: text) public { reply do store(photo, "in/{to}") }',
