@@ -1,0 +1,74 @@
+// What there is in the clinic: test tubes, a leaflet and a biscuit.
+
+// A test tube. Each kind of test has a cap of its own colour, as in a real rack.
+view Vial(cap: int) {
+  svg class="vial cap-{cap}" viewBox="0 0 48 132" aria-hidden=true {
+    path class="glass" d="M9 26 L9 108 Q9 125 24 125 Q39 125 39 108 L39 26 Z" {}
+    path class="in" d="M12 58 L12 108 Q12 122 24 122 Q36 122 36 108 L36 58 Z" {}
+    path class="shine" d="M15 32 L15 104" {}
+    rect class="cap" x="5" y="4" width="38" height="26" rx="4" {}
+    path class="ribs" d="M12 9 v16 M18 9 v16 M24 9 v16 M30 9 v16 M36 9 v16" {}
+  }
+}
+
+view Leaflet {
+  div class="paper" {
+    div class="head" {
+      h2 { "Package leaflet: information for the user" }
+      p { b { "BloodScript" } " (small typed languages)" }
+      p { "Read all of this before you start. Keep it. You may want to blame it later." }
+    }
+    div class="folds" {
+      div {
+        h3 { "1. What it is for" }
+        p { "Apps with data, people who may do some things and not others, and something that has to happen by itself at six in the morning." }
+        h3 { "2. Do not take it if" }
+        ul {
+          li { "you need anything but Linux, or a Blood other than 0.0.19" }
+          li { "you are about to put real customers in it. It is new, and for trying" }
+          li { "you need pages sent while they are still being drawn. It cannot do that yet" }
+        }
+      }
+      div {
+        h3 { "3. How it was tested" }
+        ul {
+          li { b { "1,920" } " small resources, each asked by the wrong person. None that compiled left out who was asking" }
+          li { b { "6,200" } " sets of rules, held to every answer there is" }
+          li { b { "157" } " requests of RealWorld’s own tests for Conduit, on SQLite and on Postgres" }
+          li { "One payment, stopped at each of its steps, with the bank away. Nobody was charged twice" }
+        }
+      }
+      div {
+        h3 { "4. Possible side effects" }
+        ul {
+          li { b { "Very common:" } " fewer files" }
+          li { b { "Common:" } " a compiler that answers back" }
+          li { b { "Rare:" } " making up a language on a Sunday, for forms" }
+        }
+        h3 { "5. How to get it" }
+        p { "Not over the counter, for now. The source is still in the fridge, and will be let out when it is good and ready." }
+      }
+    }
+  }
+}
+
+view Biscuit {
+  button type="button" class="bite" id="bite" aria-label="Take a bite of the biscuit" {
+    svg viewBox="0 0 320 320" aria-hidden=true {
+      defs { mask id="bites" { rect width="320" height="320" fill="#ffffff" {}  g id="teeth" fill="#000000" {} } }
+      g mask="url(#bites)" {
+        path class="under-side" d="M160 26 C236 26 296 86 296 164 C296 242 236 302 160 302 C84 302 24 242 24 164 C24 86 84 26 160 26 Z" {}
+        circle class="top" cx="160" cy="156" r="134" {}
+        circle class="rim" cx="160" cy="156" r="118" {}
+        g class="holes" {
+          circle cx="112" cy="80" r="5" {}  circle cx="160" cy="68" r="5" {}  circle cx="208" cy="80" r="5" {}
+          circle cx="76" cy="118" r="5" {}  circle cx="244" cy="118" r="5" {}
+          circle cx="76" cy="196" r="5" {}  circle cx="244" cy="196" r="5" {}
+          circle cx="112" cy="234" r="5" {}  circle cx="160" cy="246" r="5" {}  circle cx="208" cy="234" r="5" {}
+        }
+        text x="160" y="150" text-anchor="middle" { "THANK" }
+        text x="160" y="192" text-anchor="middle" { "YOU" }
+      }
+    }
+  }
+}

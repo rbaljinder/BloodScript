@@ -65,6 +65,168 @@ try {
     }).join('\n'),
   );
 
+  // The front page: all of an app that Rakt serves but its rows, one of each language, and the app that is drawn on the page itself.
+  const bank = read(join(ROOT, 'examples/bloodbank/bloodbank.app.bs'));
+  const whole = bank.slice(0, bank.indexOf('\nseed {'));
+  put('bank.app', `1\n${whole.trim()}\n`);
+  put(
+    'count',
+    String(
+      whole
+        .trim()
+        .split('\n')
+        .filter((x) => x.trim()).length,
+    ),
+  );
+  // What it answered, and the pictures of it, are of `bank.mjs`, which needs Rakt: this build does not.
+  put(
+    'visits',
+    JSON.parse(read(join(HERE, 'bank.json')))
+      .map(({ who, about, answers }) => [`\t${who}\t${about}`, ...answers.map((x) => x.join('\t'))].join('\n'))
+      .join('\n'),
+  );
+  put('fridge.ui', `1\n${read(join(ROOT, 'examples/ui/fridge.ui.bs'))}`);
+  const TUBES = [
+    [
+      'model',
+      'orders/shop.model.bs',
+      'What you keep and what you ask of it. A query is a function with a type. A change happens whole or not at all.',
+      'query ',
+      '}',
+    ],
+    [
+      'page',
+      'orders/site.page.bs',
+      'HTML from a server, with props that are checked. Text is escaped, and a misspelt element is a mistake.',
+      'view ',
+      '}',
+    ],
+    [
+      'route',
+      'conduit/api/articles.route.bs',
+      'What programs ask. What goes for all of the calls about one article is said once, above them.',
+      'api "/articles/{slug}"',
+      '}',
+    ],
+    [
+      'ui',
+      'bikes/shop.ui.bs',
+      'Screens drawn by RaktUI: a window of its own, or a canvas on a page. 112 components are words here.',
+      'app ',
+      '}',
+    ],
+    [
+      'rules',
+      'orders/carrier.rules.bs',
+      'A decision, read from the top. A second function beside it says which line decided, and why.',
+      'rules ',
+      '}',
+    ],
+    [
+      'flow',
+      'orders/background.flow.bs',
+      'What happens when something arrives, a step for each arrow. What fails is tried again, then set aside for somebody to see.',
+      'flow ',
+      '',
+    ],
+    [
+      'resource',
+      'store/orders.resource.bs',
+      'What somebody else keeps, as if it were yours. Whoever reads a payment here cannot tell that a bank has it.',
+      'source ',
+      null,
+    ],
+    [
+      'config',
+      'store/store.config.bs',
+      'What is another where the app runs. Without a secret it was not given, the app does not start.',
+      'config',
+      null,
+    ],
+  ];
+  put(
+    'tubes',
+    TUBES.map(([name, path, about, start, end]) => {
+      const file = path.split('/').at(-1);
+      const known = PAIRS.find((x) => x[0] === name);
+      if (known) {
+        cpSync(join(samples, `${name}.source`), join(samples, `tube.${name}`));
+        return [name, file, known[2], about, 'both'].join('\t');
+      }
+      const all = read(join(ROOT, 'examples', path)).split('\n');
+      const from = all.findIndex((x) => x.startsWith(start));
+      const to = end === null ? all.length - 1 : all.findIndex((x, i) => i > from && x === end);
+      if (from < 0 || to < from) throw new Error(`${path} has no ${start}`);
+      const most = Math.min(to, from + 33);
+      put(`tube.${name}`, `${all.slice(from, most + 1).join('\n')}\n`);
+      return [name, file, from + 1, about, 'one'].join('\t');
+    }).join('\n'),
+  );
+  const size = (path) =>
+    `${
+      read(join(ROOT, 'examples', path))
+        .trim()
+        .split('\n').length
+    } lines`;
+  put(
+    'patients',
+    [
+      [
+        'Deals',
+        'deals/deals.app.bs',
+        'Who sells what to whom, with a dashboard that is 14 lines of it. Served by Rakt.',
+        'deals.webp',
+        'Deals: what is open, won and late, a bar for each month, and who is to be called',
+      ],
+      [
+        'Car lot',
+        'carlot/carlot.app.bs',
+        'Cars and their photos. A buyer never learns who the seller is. Served by Rakt.',
+        'carlot.webp',
+        'One car of the lot: from draft to offered to sold, its year and price, and a photo of it',
+      ],
+      [
+        'Helpdesk',
+        'helpdesk/helpdesk.app.bs',
+        'Tickets, and a nudge every weekday at eight to whoever has a late one. Served by Rakt.',
+        'helpdesk.webp',
+        'The helpdesk: tickets with who has them, their state and the day they are due',
+      ],
+      [
+        'Forecourt',
+        'forecourt',
+        'A dealer’s site, its desk, holds that run out, and photos that forget where they were taken.',
+        'forecourt-desk.webp',
+        'The desk of a car dealer: a board from new to won and lost',
+      ],
+      [
+        'Conduit',
+        'conduit',
+        'The app that frameworks are compared by, and then some more. It passes RealWorld’s own tests.',
+        'conduit.png',
+        'An article in Conduit about bees on a roof, with its comments',
+      ],
+      [
+        'Spoke & Co',
+        'bikes',
+        'A bike shop in a window, over an API of its own.',
+        'bikes.png',
+        'Four bikes on cards with their prices, and a basket beside them',
+      ],
+    ]
+      .map(([name, path, about, picture, shows]) =>
+        [
+          name,
+          path.endsWith('.bs') ? path.split('/').at(-1) : `examples/${path}`,
+          path.endsWith('.bs') ? size(path) : 'a few files',
+          about,
+          picture,
+          shows,
+        ].join('\t'),
+      )
+      .join('\n'),
+  );
+
   // A decision table, the reason one was given, and what is said of it with a row that says nothing, and with a case left out.
   const judge = read(join(ROOT, 'examples/workshop/judge.rules.bs')).split('\n');
   const row = judge.findIndex((x, i) => x.startsWith('rules ') && judge[i + 1].trim().startsWith('|'));
@@ -90,7 +252,13 @@ try {
   ];
   const REFUSED = [
     ['store', 'api.route.bs', 'api "/v1" auth {', 'api "/v1" {', 'Forget to say who may use it'],
-    ['store', 'api.route.bs', 'allow staff -> orders_to_ship()', 'allow staff -> do ship(1)', 'Change something when all they did was look'],
+    [
+      'store',
+      'api.route.bs',
+      'allow staff -> orders_to_ship()',
+      'allow staff -> do ship(1)',
+      'Change something when all they did was look',
+    ],
     [
       'store',
       'api.route.bs',
@@ -130,6 +298,8 @@ try {
   TABLE.forEach(slip('table'));
   SLIPS.forEach(slip('slip'));
   REFUSED.forEach(slip('refused'));
+  // The front page has six of them.
+  [SLIPS[1], REFUSED[0], SLIPS[0], REFUSED[2], SLIPS[4], SLIPS[2]].forEach(slip('front'));
 
   // The workshop's web and the store's payment, a piece at a time: from what a line starts with to the first that ends it.
   let lines = 0;
@@ -467,6 +637,7 @@ try {
   cpSync(join(HERE, 'public'), www, { recursive: true });
   for (const [page, file] of [
     ['home', 'index.html'],
+    ['tour', 'tour.html'],
     ['bloodwork', 'bloodwork.html'],
     ['sheet', 'sheet.html'],
     ['spoke', 'spoke.html'],

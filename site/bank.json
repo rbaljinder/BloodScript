@@ -1,0 +1,111 @@
+[
+  {
+    "who": "Nurse",
+    "about": "Takes it, tests it, puts it away. Using it is not a nurse’s to do",
+    "answers": [
+      [
+        "GET",
+        "/api/v1/bags/3",
+        "",
+        "200",
+        "{\"id\":3,\"blood\":\"O+\",\"donor_id\":3,\"donor\":\"Chen Li\",\"taken_on\":\"2026-11-25\",\"state\":\"cold\",\"patient\":null}"
+      ],
+      [
+        "GET",
+        "/api/v1/bags/11",
+        "",
+        "200",
+        "{\"id\":11,\"blood\":\"O-\",\"donor_id\":1,\"donor\":\"Ada Okafor\",\"taken_on\":\"2026-12-24\",\"state\":\"testing\",\"patient\":null}"
+      ],
+      [
+        "PATCH",
+        "/api/v1/bags/3",
+        "{\"taken_on\":\"2026-11-26\"}",
+        "200",
+        "{\"id\":3,\"blood\":\"O+\",\"donor_id\":3,\"donor\":\"Chen Li\",\"taken_on\":\"2026-11-26\",\"state\":\"cold\",\"patient\":null}"
+      ],
+      [
+        "POST",
+        "/api/v1/bags/3/use",
+        "{\"patient\":\"Ward 4\"}",
+        "403",
+        "{\"errors\":{\"request\":[\"Your role has no grant for \\\"Use it\\\".\"]}}"
+      ]
+    ]
+  },
+  {
+    "who": "Doctor",
+    "about": "May use what is safe, and never learns whose it was",
+    "answers": [
+      [
+        "GET",
+        "/api/v1/bags/3",
+        "",
+        "200",
+        "{\"id\":3,\"blood\":\"O+\",\"taken_on\":\"2026-11-26\",\"state\":\"cold\",\"patient\":null}"
+      ],
+      [
+        "GET",
+        "/api/v1/bags/11",
+        "",
+        "404",
+        "{\"errors\":{\"request\":[\"There is nothing here.\"]}}"
+      ],
+      [
+        "PATCH",
+        "/api/v1/bags/3",
+        "{\"taken_on\":\"2026-11-26\"}",
+        "403",
+        "{\"errors\":{\"request\":[\"This account's role does not write \\\"bag\\\".\"]}}"
+      ],
+      [
+        "POST",
+        "/api/v1/bags/3/use",
+        "{\"patient\":\"Ward 4\"}",
+        "200",
+        "{\"message\":\"For Ward 4.\"}"
+      ],
+      [
+        "POST",
+        "/api/v1/bags/3/use",
+        "{\"patient\":\"Ward 4\"}",
+        "409",
+        "{\"errors\":{\"request\":[\"state is used; needs to be cold\"]}}"
+      ]
+    ]
+  },
+  {
+    "who": "Nobody",
+    "about": "Somebody off the street, with no account",
+    "answers": [
+      [
+        "GET",
+        "/api/v1/bags/3",
+        "",
+        "401",
+        "{\"errors\":{\"request\":[\"Sign in first.\"]}}"
+      ],
+      [
+        "GET",
+        "/api/v1/bags/11",
+        "",
+        "401",
+        "{\"errors\":{\"request\":[\"Sign in first.\"]}}"
+      ],
+      [
+        "PATCH",
+        "/api/v1/bags/3",
+        "{\"taken_on\":\"2026-11-26\"}",
+        "401",
+        "{\"errors\":{\"request\":[\"Sign in first.\"]}}"
+      ],
+      [
+        "POST",
+        "/api/v1/bags/3/use",
+        "{\"patient\":\"Ward 4\"}",
+        "401",
+        "{\"errors\":{\"request\":[\"Sign in first.\"]}}"
+      ]
+    ]
+  }
+]

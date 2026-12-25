@@ -1,4 +1,4 @@
-/// Draws a page from the samples that `build.mjs` made, and writes it out whole: `site home`, `site bloodwork`, `site spoke` or `site sheet`.
+/// Draws a page from the samples that `build.mjs` made, and writes it out whole: `site home`, `site tour`, `site bloodwork`, `site spoke` or `site sheet`.
 namespace site_app
 
 pub fn main() -> u8 {
@@ -10,8 +10,10 @@ pub fn main() -> u8 {
                 std.sys.Stdio.write_out("${head("One app, in every language", "A bike workshop in BloodScript, all of it: data, rules, pages, an API, background work, its own small language, and a window for the bench.", "spoke.html", "icon.svg")}${spoke()?.to_str() ?? ""}${FOOT}")?
             } else if std.os.args()[0] == "sheet" {
                 std.sys.Stdio.write_out("${head("BloodScript on a page", "A whole app in ten short files, with nearly every word of its languages, and what is easily got wrong.", "sheet.html", "icon.svg")}${sheet()?.to_str() ?? ""}${FOOT}")?
+            } else if std.os.args()[0] == "tour" {
+                std.sys.Stdio.write_out("${head("The full work-up of BloodScript", "Each of its languages beside the Blood it becomes, a shop's whole API and what it answers, screens, settings, decisions, and how it gets into Blood.", "tour.html", "icon.svg")}${tour()?.to_str() ?? ""}${FOOT}")?
             } else {
-                std.sys.Stdio.write_out("${head("BloodScript for Blood", "Small typed languages for pages, screens, rules, models, flows and the web, and for your own words. They compile to Blood, into one native program.", "", "icon.svg")}${home_()?.to_str() ?? ""}${FOOT}")?
+                std.sys.Stdio.write_out("${head("BloodScript: a whole app in fifty-odd lines", "Small typed languages that compile to Blood. Say what your app keeps, who may touch it and what it shows, and get one native program. Biscuits included.", "", "icon.svg")}${home_()?.to_str() ?? ""}${FOOT}")?
             }
             0
         } catch {
@@ -23,12 +25,12 @@ pub fn main() -> u8 {
     }
 }
 
-fn home_() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    let pairs: Vec<home.page.Pair> = []
+fn tour() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let pairs: Vec<tour.page.Pair> = []
     for one in read("list")?.trim().split("\n") {
         // name, file, first line, language's use
         let p = one.split("\t")
-        pairs.push(home.page.Pair {
+        pairs.push(tour.page.Pair {
             name: "${p[0]}", file: "${p[1]}", about: "${p[3]}",
             source: paint.lines(read("${p[0]}.source")?, std.num.parse_i64(p[2]) ?? 1),
             blood: paint.lines(read("${p[0]}.written")?, std.num.parse_i64(p[2]) ?? 1),
@@ -41,7 +43,7 @@ fn home_() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.
     }
     let told: Vec<str> = ["$x" for x in read("why")?.split("\t")]
     let why: Vec<parts.page.Answer> = [parts.page.Answer { asked: told[0].clone(), sent: "", status: "", said: told[1].clone() }]
-    home.page.HomeProps {
+    tour.page.TourProps {
         pairs, slips: slips("slip", 5)?, answers,
         words: paint.lines(read("form.lang")?, 1),
         form: paint.lines(read("contact.form")?, 1),
@@ -52,6 +54,36 @@ fn home_() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.
         untold: "${read("untold")?.trim()}",
         unasked: "${read("unasked")?.trim()}",
         size: "${read("size")?.trim()}",
+    }.html()
+}
+
+fn home_() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let visits: Vec<home.page.Visit> = []
+    // Who asked, on a line that begins with nothing; then a line for each call.
+    for one in read("visits")?.split("\n") {
+        let p = one.split("\t")
+        if p[0].is_empty() { visits.push(home.page.Visit { who: "${p[1]}", about: "${p[2]}", answers: [] }) } else {
+            let last = visits.len() - 1
+            visits[last].answers.push(parts.page.Answer { asked: "${p[0]} ${p[1]}", sent: "${p[2]}", status: "${p[3]}", said: "${p[4]}" })
+        }
+    }
+    let tubes: Vec<home.page.Tube> = []
+    for one in read("tubes")?.split("\n") {
+        let p = one.split("\t")
+        let first = std.num.parse_i64(p[2]) ?? 1
+        tubes.push(home.page.Tube {
+            name: "${p[0]}", file: "${p[1]}", about: "${p[3]}", source: paint.lines(read("tube.${p[0]}")?, first),
+            blood: if p[4] == "both" { paint.lines(read("${p[0]}.written")?, first) } else { [] },
+        })
+    }
+    let patients: Vec<home.page.Patient> = []
+    for one in read("patients")?.split("\n") {
+        let p = one.split("\t")
+        patients.push(home.page.Patient { name: "${p[0]}", file: "${p[1]}", lines: "${p[2]}", about: "${p[3]}", picture: "${p[4]}", shows: "${p[5]}" })
+    }
+    home.page.HomeProps {
+        app: piece("bank.app")?, count: "${read("count")?.trim()}", visits, tubes, fridge: piece("fridge.ui")?, slips: slips("front", 6)?,
+        form: paint.lines(read("contact.form")?, 1), patients,
     }.html()
 }
 

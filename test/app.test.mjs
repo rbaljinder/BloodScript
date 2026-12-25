@@ -408,6 +408,7 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
     const then = (does) => (last = last.then(does));
     const make = (file) => then(() => run('node', ['app.mjs', `${file}.app.bs`], { cwd: ROOT }));
     made.newsroom = then(() => run('node', ['app.mjs', 'test/apps/newsroom/newsroom.app.bs', '--check'], { cwd: ROOT }));
+    if (routed) made.bloodbank = then(() => run('node', ['app.mjs', 'examples/bloodbank/bloodbank.app.bs', '--check'], { cwd: ROOT }));
     made.mailing = make('test/apps/mailing/mailing');
     made.clinic = make('test/apps/clinic/clinic');
     made.helpdesk = then(async () => {
@@ -445,6 +446,8 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
 
   test('one with roles, a board and rows that go with others is one Rakt finds nothing wrong with', async () => {
     await made.newsroom;
+    // The one on the front of the site, which has addresses of its own.
+    await made.bloodbank;
   });
 
   test("Tick answers all that Rakt's own does", async () => {

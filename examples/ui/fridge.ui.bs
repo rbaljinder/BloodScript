@@ -1,0 +1,52 @@
+// A blood bank's fridge. Everybody who gives gets a biscuit.
+type Blood = "O" | "A" | "B" | "AB"
+type Shelf { blood: Blood  bags: int }
+
+state {
+  fridge: [Shelf] = [
+    Shelf { blood = "O"   bags = 1 },
+    Shelf { blood = "A"   bags = 6 },
+    Shelf { blood = "B"   bags = 3 },
+    Shelf { blood = "AB"  bags = 4 },
+  ]
+  mine: Blood = "O"
+  biscuits: int = 12
+}
+
+theme vein blood
+
+fn mood(bags: int) -> "good" | "warning" | "critical" =
+  bags > 3 ? "good" : bags > 1 ? "warning" : "critical"
+fn word(bags: int) -> text =
+  bags > 3 ? "Fine" : bags > 1 ? "Going" : "Low"
+fn left(bags: int) -> text = bags == 1 ? "1 bag" : "{bags} bags"
+
+action give(blood: Blood) {
+  update fridge { bags = bags + 1 } where blood == $blood
+  if biscuits > 0 {
+    biscuits = biscuits - 1
+    toast "Thank you. Have a biscuit." good
+  } else { toast "Thank you. We are out of biscuits." warning }
+}
+
+app "The fridge" width=560 height=460 {
+  row { heading "The fridge"  space  badge "{biscuits} biscuits" }
+
+  each s in fridge by s.blood {
+    card { row {
+      heading s.blood
+      col { meter s.bags max=8 shown=left(s.bags) }
+      space
+      badge word(s.bags) tone=mood(s.bags)
+      button "Use one" outline sm disabled=(s.bags == 0) {
+        s.bags = s.bags - 1
+      }
+    } }
+  }
+
+  row {
+    segmented_control "Your type" mine
+    space
+    button "Give a pint" primary icon=plus { do give(mine) }
+  }
+}

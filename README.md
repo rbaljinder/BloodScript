@@ -1063,6 +1063,7 @@ node app.mjs tick.app.bs --serve                  # http://127.0.0.1:4800, with 
 - **`allow`** says who may do what. Where nobody signs in it is `allow public to edit`. With `type Role = "editor" | "writer"` it is by role, `allow writer to edit, flag if owner == me`, where `flag` is an action, and nothing is allowed that no line says.
 - **What a row points at** has its type, `technician: Technician?`. It cannot be deleted while something points at it, unless that says `cascade` or `set_null`.
 - **A mistake is told at its line here**, and `--check` asks Rakt for the rest: an icon it has not, a delete that nobody would be let to do.
+- [`examples/bloodbank`](examples/bloodbank/bloodbank.app.bs) has most of what this chapter tells of in 60 lines: roles, a hidden column, actions, a job, a mail, a dashboard and an API.
 - Rakt's own Tick, written this way, answers all that Rakt's contract asks of it as the one in Rakt does. Its Repairs differs only in how a day is spelled in what it says.
 
 **A screen of its own** is a `.ui.bs`, which asks the app by the names in it. What each takes and gives comes from the file, so a renamed column is a mistake in the screen at once
@@ -1774,7 +1775,8 @@ Each answer is three queries at least: the session, the person, and what was ask
 
 ## The site
 
-`node site/build.mjs` makes bloodscript.dev, a page written in BloodScript, into `site/www`, which any host of plain files can serve.
+`node site/build.mjs` makes bloodscript.dev, pages written in BloodScript, into `site/www`, which any host of plain files can serve.
+The pictures and answers of apps that Rakt serves are made by `site/bank.mjs`, and `site/public/live` is `node ui.mjs examples/ui/fridge.ui.bs --canvas` with only the files it asks for.
 Every sample and message on it is read from this repository when it is built, and a mistake that is no longer found stops the build.
 
 ## What is proven

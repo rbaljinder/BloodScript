@@ -1,0 +1,94 @@
+/// A blood bank: who gives, what is cold, and who may use it.
+type Role = "nurse" | "doctor" | "clock"
+type Blood = "O-" | "O+" | "A-" | "A+" | "B-" | "B+" | "AB-" | "AB+"
+
+app "Blood bank" {
+  theme mono accent="#b5091f"
+  home fridge
+  nav fridge, bags, donors
+  auth { users Donor by email }
+}
+
+table Donor {
+  name: text
+  email: text
+  blood: Blood
+  allow nurse to edit
+  allow clock to read
+}
+
+table Bag {
+  blood: Blood
+  donor: Donor
+  taken_on: date = today()
+  state: "testing" | "cold" | "used" | "binned" = "testing"
+  patient: text?
+  form blood, donor, taken_on
+
+  filter in_lab = state == "testing"
+  filter in_fridge = state == "cold"
+  filter safe = state in ["cold", "used"]
+  filter old = in_fridge && taken_on < today() - 42d
+  hide donor from doctor   // who gave it is private
+  allow nurse to edit
+  allow doctor to read, use if safe
+  allow clock to edit
+
+  action passed "Tests are fine" from "testing" to "cold"
+  action use "Use it" (patient: text) from "cold" to "used" {
+    patient = $patient
+    reply "For {$patient}."
+  }
+  action bin "Bin it" from "testing" | "cold" to "binned"
+}
+
+job tidy of Bag where old every day at 6:00 as clock do bin
+mail thanks to donor of Bag where state == "used" on change of state
+  "Your {blood} is in somebody today. Thank you."
+
+list bags of Bag {
+  show blood, state, taken_on, donor
+  tabs in_fridge, old
+  sort taken_on
+}
+list donors of Donor { show name, blood, email  sort name }
+page Bag { show blood, state, taken_on, donor, patient }
+page Donor {
+  show name, blood, email
+  related Bag "Given" { show state, taken_on  sort taken_on desc }
+}
+
+dashboard fridge "The fridge" {
+  metric cold "In the fridge" = count() of Bag where in_fridge to=bags
+  metric testing "In the lab" = count() of Bag where in_lab to=bags
+  metric used "Given" = count() of Bag where state == "used" to=bags
+  bar_chart stock "Stock" = count() of Bag where in_fridge by blood
+  list next "Use these first" of bags tab=in_fridge limit=5
+}
+
+api "/api/v1" { serve bags at "/bags" }
+
+seed {
+  add Donor as ada { name = "Ada Okafor"  email = "ada@example.com"  blood = "O-" }
+  add Donor as bram { name = "Bram Visser"  email = "bram@example.com"  blood = "A+" }
+  add Donor as chen { name = "Chen Li"  email = "chen@example.com"  blood = "O+" }
+  add Donor as dora { name = "Dora Marsh"  email = "dora@example.com"  blood = "AB-" }
+  add Donor as emil { name = "Emil Holt"  email = "emil@example.com"  blood = "B+" }
+  add Donor as fatou { name = "Fatou Diop"  email = "fatou@example.com"  blood = "O+" }
+  add Donor as gwen { name = "Gwen Pryce"  email = "gwen@example.com"  blood = "A-" }
+  add Donor as hugo { name = "Hugo Lamb"  email = "hugo@example.com"  blood = "A+" }
+  add Bag { blood = "O-"  donor = ada  taken_on = date("2026-11-17")  state = "cold" }
+  add Bag { blood = "A+"  donor = bram  taken_on = date("2026-12-13")  state = "cold" }
+  add Bag { blood = "O+"  donor = chen  taken_on = date("2026-11-25")  state = "cold" }
+  add Bag { blood = "AB-"  donor = dora  taken_on = date("2026-12-04")  state = "cold" }
+  add Bag { blood = "B+"  donor = emil  taken_on = date("2026-12-16")  state = "cold" }
+  add Bag { blood = "O+"  donor = fatou  taken_on = date("2026-12-20")  state = "cold" }
+  add Bag { blood = "A+"  donor = hugo  taken_on = date("2026-12-09")  state = "cold" }
+  add Bag { blood = "O+"  donor = chen  taken_on = date("2026-12-23")  state = "cold" }
+  add Bag { blood = "A+"  donor = hugo  taken_on = date("2026-12-21")  state = "cold" }
+  add Bag { blood = "B+"  donor = emil  taken_on = date("2026-11-30")  state = "cold" }
+  add Bag { blood = "O-"  donor = ada  taken_on = date("2026-12-24")  state = "testing" }
+  add Bag { blood = "A-"  donor = gwen  taken_on = date("2026-12-25")  state = "testing" }
+  add Bag { blood = "O+"  donor = fatou  taken_on = date("2026-11-15")  state = "used"  patient = "Ward 4" }
+  add Bag { blood = "A+"  donor = bram  taken_on = date("2026-11-20")  state = "used"  patient = "Ward 4" }
+}
