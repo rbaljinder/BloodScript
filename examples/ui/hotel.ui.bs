@@ -78,7 +78,7 @@ app "Rest in Suite" description="A hotel for vampires" user="Igor" user_line="Fr
     row align=start gap=md {
       col gap=md {
         card "The cellar" {
-          grid columns=3 {
+          grid columns=2 {
             each c in cellar by c.id {
               col gap=xs {
                 row { text c.name bold  space  if c.left < c.low { badge "Low" critical }  text "{c.left}" muted }
@@ -88,10 +88,10 @@ app "Rest in Suite" description="A hotel for vampires" user="Igor" user_line="Fr
           }
         }
         card "The lobby" description="Guests who are up, and guests who are bats, by the hour" {
-          area_chart "The lobby by the hour" each h in hours at h.name height=210 { series "Awake" = h.awake  series "Bats" = h.bats }
+          area_chart "The lobby by the hour" each h in hours at h.name height=190 { series "Awake" = h.awake  series "Bats" = h.bats }
         }
       }
-      col gap=md width=400 {
+      col gap=md width=320 {
         card "Waiting to be invited in" {
           item_list divided {
             each g in guests where g.stage == "at_the_door" { item g.name note="{g.age} years old" meta=g.coffin { opened = g } }
@@ -125,8 +125,10 @@ app "Rest in Suite" description="A hotel for vampires" user="Igor" user_line="Fr
   page complaints_page "Complaints" icon=megaphone count="{count(complaints where !it.sorry)}" description="Guests who are cross. Please do not say cross." {
     grid columns=2 {
       each c in complaints by c.id {
-        card c.said {
-          row { person c.who second=c.answer  space  if c.sorry { badge "Forgiven, for a century" good } else { button "Say sorry" outline sm { c.sorry = true  toast "{c.who} forgives you" description="For a century." good } } }
+        card c.who {
+          text c.said lg bold wrap
+          text c.answer muted wrap
+          if c.sorry { badge "Forgiven, for a century" good } else { button "Say sorry" outline sm { c.sorry = true  toast "{c.who} forgives you" description="For a century." good } }
         }
       }
     }

@@ -4,20 +4,25 @@
 
 import { painter } from './draw.js'
 import { letters } from './text.js'
-import { reader } from './reader.js'
+import { print } from './print.js'
+import { reader, theirs } from './reader.js'
 import { touches } from './touch.js'
 
 const decoder = new TextDecoder(), encoder = new TextEncoder()
-const EV = { tick: 1, resize: 2, move: 3, down: 4, up: 5, scroll: 6, key: 7, text: 8, blur: 12, focus: 13, preedit: 15, commit: 16, action: 17 }
+const EV = { tick: 1, resize: 2, move: 3, down: 4, up: 5, scroll: 6, key: 7, text: 8, blur: 12, focus: 13, preedit: 15, commit: 16, action: 17, files: 20 }
+const FILES = { over: 0, out: 1, dropped: 2, chosen: 3 }
 const MOD = { primary: 1, shift: 2, alt: 4, control: 8, repeat: 16 }
 const KEYS = {
   Tab: 9, Enter: 13, Escape: 27, ' ': 32, Backspace: 127, ArrowUp: 0xf700, ArrowDown: 0xf701, ArrowLeft: 0xf702, ArrowRight: 0xf703,
   Delete: 0xf728, Home: 0xf729, End: 0xf72b, PageUp: 0xf72c, PageDown: 0xf72d,
 }
+const F10 = 0xf70d
 // The keyboards of `ui.Keys`, in its order: the browser's word for each, whether sentences are begun with a capital in it,
 // and what its Enter says.
 const BOARDS = [['text', 1], ['text'], ['email'], ['url'], ['tel'], ['numeric'], ['decimal'], ['search', 0, 'search'], ['text']]
 const RIGHT = 1 << 16, MIDDLE = 2 << 16
+// A press of a finger, and of one that has rested where it is: raktui/core/taken.blood reads them.
+const FINGER = 1 << 18, RESTS = 1 << 19
 const CURSORS = ['default', 'pointer', 'text', 'ew-resize', 'ns-resize']
 // Triangles, a scale of its own, accessibility and input methods.
 const CAPS = 1n | 128n | 8192n | 16384n
@@ -26,10 +31,10 @@ const MAC = /Mac|iP(hone|ad|od)/.test(navigator.platform)
 
 // `embedded` is for an app that shares its page: the wheel is the page's until the app has the keyboard, and Escape, then
 // Tab, moves on out of it.
-export function host(canvas, { wake, quit = () => {}, embedded = false, hands = null, disk = null }) {
+export function host(canvas, { wake, quit = () => {}, embedded = false, keys = '', hands = null, disk = null }) {
   const paint = painter(canvas)
-  let memory = null, dpr = 1, cssW = 0, cssH = 0, queue = [], again = false, pictures = 1
-  let clipboard = '', preedit = '', commits = [], ime = null, pressed = [0, 0], field = null, tree = null, opened = 1
+  let memory = null, dpr = 1, cssW = 0, cssH = 0, queue = [], again = false, pictures = 1, lately = 0
+  let clipboard = '', storing = null, preedit = '', commits = [], ime = null, pressed = [0, 0], field = null, tree = null, opened = 1, brought = [], over = '', welcome = false
   const stats = { frames: 0, quads: 0, runs: 0, strips: 0, strokes: 0, tris: 0, images: 0 }, unmet = new Set()
   const text = letters((...strip) => paint.strip(...strip), () => wake('fonts'))
   // `ui` is the window's own scale, `dots` the screen's pixels to a point of it.
@@ -42,6 +47,13 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
   const said = (at, n) => decoder.decode(bytes(at, n))
   const words = (at, n) => (n ? new Uint32Array(memory.buffer, at >>> 0, n >>> 0) : new Uint32Array(0))
   const push = (kind, mods = 0, a = 0, b = 0) => { queue.push([kind, mods, a | 0, b | 0, now()]); wake() }
+  // Hands the app the reader's files once they can be read.
+  async function bring(how, list, at = [0, 0]) {
+    const given = await disk?.give([...list]).catch(e => { console.warn(e) })
+    if (!given?.length) return push(EV.files, FILES.out)
+    brought.push(given.map(one => `${one.size} ${one.path}\0`).join(''))
+    push(EV.files, how, ...at)
+  }
   const sixteenths = v => Math.max(-0x7fffffff, Math.min(0x7fffffff, Math.round(v * 16)))
   const milli = pt => Math.min(65535, Math.max(1, Math.round(pt * 64)))
   const resized = () => push(EV.resize, 0, sixteenths(cssW / main.ui), sixteenths(cssH / main.ui))
@@ -69,7 +81,8 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
 
   // What the toolkit asks for and a browser has. Everything else answers 0, as any host does that lacks a thing.
   const does = {
-    capabilities: () => CAPS,
+    // The last is RaktUI's own, for what is printed on the keys.
+    capabilities: () => MAC ? CAPS | 1n << 62n : CAPS,
     now_ns: now,
     open(w, h, _, n, kind) {
       if (!(kind & HIDDEN)) { resized(); return 1n }
@@ -89,7 +102,12 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
     set_theme: () => 1n,
     set_min_size: () => 1n,
     set_logical_size(handle, w, h) { const win = of(handle); if (win !== main) { win.w = Number(w); win.h = Number(h) } },
-    set_cursor(handle, kind) { if (of(handle) === main) canvas.style.cursor = CURSORS[kind] ?? 'default'; return 1n },
+    set_cursor(handle, kind) {
+      if (of(handle) !== main) return 1n
+      canvas.style.cursor = CURSORS[kind] ?? 'default'
+      if (tree) tree.style.cursor = canvas.style.cursor
+      return 1n
+    },
     set_overlay_hits: () => 1n,
     post_event(_, kind, mods, a, b) { push(Number(kind), Number(mods), Number(a), Number(b)); return 1n },
     poll: (_, wait, at, cap) => poll(at, cap),
@@ -135,6 +153,9 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
       if (!size || (n >>> 0) < size) return 0n
       const key = Number(id) || ++pictures
       pictures = Math.max(pictures, key)
+      // Bloodpanel's stage says only which part of its window is meant, which never has to leave the graphics card.
+      const [, x, y] = decoder.decode(bytes(at, Math.min(size, 40)).slice()).match(/^rakt:window (\d+) (\d+) /) ?? []
+      if (y) return paint.part(key, lately, +x, +y, Number(w), Number(h)) ? BigInt(key) : BigInt(id)
       paint.picture(key, bytes(at, size), Number(w), Number(h))
       return BigInt(key)
     },
@@ -147,6 +168,7 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
       const own = nc ? new Float32Array(memory.buffer, clips >>> 0, nc * 8) : new Float32Array(0)
       const set = win.voice.set(memory.buffer, runs >>> 0, nr, letters >>> 0, own, dots)
       paint.frame(win.id, ...pixels(win), { quads: words(quads, nq * 20), tris: words(tris, nt * 16), images: words(images, nim * 16), strokes: words(strokes, nst * 16), clips: set.clips, own: nc, text: set }, dots)
+      if (win !== main) lately = win.id
       if (win === main) Object.assign(stats, { frames: stats.frames + 1, quads: nq, runs: nr, strips: set.words.length / 11, strokes: nst, tris: nt, images: nim })
       return 1n
     },
@@ -157,9 +179,35 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
     },
     clipboard_write(_, at, n) {
       clipboard = said(at, n)
-      navigator.clipboard?.writeText(clipboard).catch(() => {})
+      // The browser takes a moment to have it; what is pasted before then is this.
+      const mine = storing = navigator.clipboard?.writeText(clipboard).catch(() => {}).finally(() => { if (storing === mine) storing = null })
       return 1n
     },
+    // The dialog opens only within a press: a browser wants to see that the reader asked for it.
+    choose_files(_, at, n, many) {
+      if (!disk) return 0n
+      const ask = Object.assign(document.createElement('input'), { type: 'file', multiple: !!(many & 1n) })
+      ask.accept = said(at, n).split('\n').filter(Boolean).map(e => `.${e}`).join()
+      ask.addEventListener('change', () => bring(FILES.chosen, ask.files))
+      ask.click()
+      return 1n
+    },
+    files_take(_, at, cap) {
+      const b = encoder.encode(brought[0] ?? '')
+      if (b.length <= cap >>> 0) { bytes(at, b.length).set(b); if (b.length) brought.shift() }
+      return BigInt(b.length)
+    },
+    files_welcome(_, yes) { welcome = !!yes; return 1n },
+    save_file(_, name, n, at, len) {
+      if (said(name, n).endsWith('.print.html')) return print(said(at, len), text.cut) ? 1n : 0n
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(new Blob([bytes(at, len).slice()]))
+      link.download = said(name, n)
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+      return 1n
+    },
+    open_address(_, at, n) { globalThis.open(said(at, n), '_blank', 'noopener'); return 1n },
     set_ime_cursor(handle, at, n) {
       const d = new DataView(memory.buffer, at >>> 0, 32), win = of(handle), f = o => d.getFloat32(o, true) * win.ui
       win.ime = n && d.getUint32(24, true) ? Object.assign([f(0), f(4), f(8), f(12)], { from: d.getUint32(16, true), board: d.getUint32(28, true) }) : null
@@ -250,7 +298,7 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
     field.style.height = `${Math.max(h, 1)}px`
     const [mode, capital, enter] = ime ? BOARDS[ime.board] ?? BOARDS[0] : ['none']
     field.inputMode = mode
-    field.autocapitalize = capital ? 'sentences' : 'off'
+    field.setAttribute('autocapitalize', capital ? 'sentences' : 'off') // WebKit has the property on phones only
     field.enterKeyHint = enter ?? ''
   }
 
@@ -294,11 +342,17 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
     tree = reader(into, field, (id, what) => push(EV.action, what, Number(id & 0xffffffffn), Number(id >> 32n)))
     let composing = false, held = null, leaving = false
     const place = (x, y) => [sixteenths(x / main.ui), sixteenths(y / main.ui)]
-    const board = () => canvas.style.touchAction = embedded && document.activeElement !== field ? 'pan-y pinch-zoom' : 'pinch-zoom'
-    fingers = touches(canvas, {
-      press(kind, x, y, right) {
+    const board = () => canvas.style.touchAction = tree.style.touchAction = embedded && document.activeElement !== field ? 'pan-y pinch-zoom' : 'pinch-zoom'
+    // The links of the hidden tree lie over the canvas, and what happens on them happens on it.
+    const link = e => e.target?.closest?.('a[data-id]'), ours = e => e.target === canvas || (into.contains(e.target) && !!link(e))
+    const on = (kind, then, how) => into.addEventListener(kind, e => { if (ours(e)) then(e) }, how)
+    // A press on a link that the browser is to answer: for another tab, or the menu of links where the app has none of its own.
+    const left = e => link(e) && (theirs(e) || (e.button === 2 && !app.finger?.(...inside(e).map(at => at / main.ui))?.menus))
+    const inside = e => { const box = canvas.getBoundingClientRect(); return [e.clientX - box.left, e.clientY - box.top] }
+    fingers = touches(canvas, on, left, {
+      press(kind, x, y, how) {
         if (kind === 'down') pressed = [x, y]
-        push(EV[kind], right ? RIGHT : 0, ...place(x, y))
+        push(EV[kind], how === 'right' ? RIGHT : FINGER | (how === 'rests' ? RESTS : 0), ...place(x, y))
       },
       drop: () => push(EV.blur),
       under(x, y) {
@@ -316,33 +370,37 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
       turn: () => app.turn?.(),
       tapped: type,
     })
-    canvas.addEventListener('mousedown', e => e.preventDefault())
-    canvas.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'touch' || e.button > 2) return
+    on('mousedown', e => { if (!left(e)) e.preventDefault() })
+    on('pointerdown', e => {
+      if (e.pointerType === 'touch' || e.button > 2 || left(e)) return
       e.preventDefault()
       phone = false
       field.focus({ preventScroll: true })
-      pressed = [e.offsetX, e.offsetY]
+      // Finding in the page takes the caret out of a field that keeps the focus, and Safari then has nowhere to put an ñ.
+      if (!composing) field.setSelectionRange(field.value.length, field.value.length)
+      pressed = inside(e)
       push(EV.move, mods(e), ...point(e))
       if (held !== null) return
       held = e.pointerId
       canvas.setPointerCapture(e.pointerId)
       push(EV.down, mods(e) | [0, MIDDLE, RIGHT][e.button], ...point(e))
     })
-    canvas.addEventListener('pointermove', e => {
+    on('pointermove', e => {
       if (e.pointerType === 'touch') return
       // One place a frame is enough: the last.
       if (queue.at(-1)?.[0] === EV.move) queue.pop()
       push(EV.move, mods(e), ...point(e))
     })
-    canvas.addEventListener('pointerup', e => {
+    on('pointerup', e => {
       if (e.pointerId !== held) return
       held = null
       push(EV.up, mods(e) | [0, MIDDLE, RIGHT][e.button], ...point(e))
     })
-    canvas.addEventListener('pointercancel', e => { if (e.pointerId === held) { held = null; push(EV.blur) } })
-    canvas.addEventListener('pointerleave', e => { if (held === null && e.pointerType !== 'touch') push(EV.move, 0, -16, -16) })
-    canvas.addEventListener('wheel', e => {
+    on('pointercancel', e => { if (e.pointerId === held) { held = null; push(EV.blur) } })
+    into.addEventListener('pointerout', e => {
+      if (ours(e) && !(e.relatedTarget && ours({ target: e.relatedTarget })) && held === null && e.pointerType !== 'touch') push(EV.move, 0, -16, -16)
+    })
+    on('wheel', e => {
       if (e.ctrlKey || (embedded && document.activeElement !== field)) return
       e.preventDefault()
       const by = e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? cssH : 1
@@ -351,9 +409,13 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
     }, { passive: false })
     const struck = e => {
       if (e.isComposing || composing) return
-      const m = mods(e) | (e.repeat ? MOD.repeat : 0), chord = m & (MOD.primary | MOD.control), code = KEYS[e.key]
+      // Both ask for a menu; F10 alone is the browser's.
+      const asks = e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)
+      const m = mods(e) | (e.repeat ? MOD.repeat : 0) | (asks ? MOD.shift : 0), chord = m & (MOD.primary | MOD.control), code = asks ? F10 : KEYS[e.key]
       if (code) {
         if (e.key === 'Tab' && (chord || leaving)) return
+        // Back and forward. On a Mac these keys walk words, and it has others.
+        if (!MAC && e.altKey && !chord && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return
         if (e.key !== 'Shift') leaving = embedded && e.key === 'Escape'
         e.preventDefault()
         // A typed space is text; the toolkit takes the key for it.
@@ -363,7 +425,8 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
       } else if (chord) {
         const key = e.key.toLowerCase()
         // Paste comes as an event of its own, with the text. Reload, new tab and the like stay the browser's.
-        if ((key === 'v' && m & MOD.primary) || 'rtnwl0+-='.includes(key)) return
+        // So do finding in the page and printing it, unless the app has said that they are its own.
+        if ((key === 'v' && m & MOD.primary) || 'rtnwl0+-='.includes(key) || (m & MOD.primary && 'fp'.includes(key) && !keys.includes(key))) return
         if (!(key === 'i' && e.shiftKey)) e.preventDefault()
         push(EV.key, m, key.codePointAt(0))
       } else {
@@ -378,9 +441,32 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
       field.focus({ preventScroll: true })
       struck(e)
     })
+    // Files dragged over the page. They are the app's from the first moment: a browser would open them in its place.
+    const carries = e => e.dataTransfer?.types.includes('Files')
+    addEventListener('dragover', e => {
+      if (!carries(e)) return
+      e.preventDefault()
+      const at = ours(e) ? point(e) : [-16, -16]
+      if (at.join() !== over) push(EV.files, FILES.over, ...at)
+      over = at.join()
+      e.dataTransfer.dropEffect = welcome ? 'copy' : 'none'
+    })
+    addEventListener('dragleave', e => {
+      if (!carries(e) || e.relatedTarget) return
+      over = ''
+      welcome = false
+      push(EV.files, FILES.out)
+    })
+    addEventListener('drop', e => {
+      if (!carries(e)) return
+      e.preventDefault()
+      over = ''
+      welcome = false
+      bring(FILES.dropped, e.dataTransfer.files, ours(e) ? point(e) : [-16, -16])
+    })
     field.addEventListener('paste', e => {
       e.preventDefault()
-      clipboard = e.clipboardData.getData('text/plain')
+      if (!storing) clipboard = e.clipboardData.getData('text/plain')
       if (clipboard) push(EV.key, MOD.primary, 'v'.codePointAt(0))
     })
     const commit = (t, composed) => { if (t) { commits.push(t); push(EV.commit, composed ? 1 : 0) } }
@@ -433,7 +519,7 @@ export function host(canvas, { wake, quit = () => {}, embedded = false, hands = 
     imports, listen, stats, push, text, mirror,
     get typing() { return !!ime },
     get touched() { return !!fingers?.busy },
-    corner: () => paint.corner(),
+    corner: done => paint.corner(done),
     set memory(m) { memory = m },
     get size() { return [cssW, cssH] },
     get unmet() { return [...unmet] },

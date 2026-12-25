@@ -90,7 +90,7 @@ pub fn color_picker<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, label: 
 // ── What is made of items ───────────────────────────────────────────────────
 
 pub fn check_cards<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, cards: Vec<raktui.Choice>, on: |u64| -> bool, spec: raktui.CheckCardsSpec, toggle: |u64| -> Msg) {
-    raktui.check_cards(mut v, t, key, cards[..], on, spec, toggle)
+    raktui.check_cards(mut v, t, key, cards, on, spec, toggle)
 }
 
 pub fn facts<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, list: Vec<raktui.Fact>, spec: raktui.FactsSpec, on: |u64| -> Msg) {
@@ -119,7 +119,7 @@ pub fn donut_chart<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, name: st
 
 pub struct ChecklistSpec { pub lead: str = "" }
 pub fn checklist<Msg>(mut v: ui.View<Msg>, t: raktui.Theme, key: str, title: str, spec: ChecklistSpec, steps: Vec<raktui.SetupStep>, state: raktui.ChecklistState, send: |raktui.ChecklistEvent| -> Msg) {
-    raktui.checklist(mut v, t, key, title, spec.lead, steps[..], state, send)
+    raktui.checklist(mut v, t, key, title, spec.lead, steps, state, send)
 }
 
 // ── What the code that is written here leans on ─────────────────────────────

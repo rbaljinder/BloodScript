@@ -253,8 +253,10 @@ footer a { color: #fff }
 .sample .out { min-width: 0 }
 
 .cold .sample { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
-.live { aspect-ratio: 560 / 460; background: #1a0308; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 24px 50px -24px #6d021459 }
-.sample .live img { border: 0; border-radius: 0; height: 100% }
+.live { aspect-ratio: 1440 / 900; margin: 0; background: #1a0308; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 24px 50px -24px #6d021459 }
+.live img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 0 0 }
+.live ~ .sample { margin-top: 56px }
+.live + .soft { margin-top: 14px }
 
 .slips ol li h3 { padding-right: 8px }
 .ward ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 44px 28px }
@@ -305,6 +307,7 @@ footer a { color: #fff }
   .path > li > div:last-child { margin-left: -58px; position: relative }
   .path .file { margin-left: 58px }
   .bag { max-height: 540px }
+  .live { aspect-ratio: 390 / 660 }
   nav .mark { flex-basis: 100% }
   nav { gap: 0 14px; font-size: 15px }
   [role=tab] { font-size: 19px; padding: 0 14px }

@@ -22,7 +22,7 @@ const from = (n, sunday) => {
 
 test('a bike from booked to collected', async (t) => {
   const app = work('spoke');
-  cpSync(join(ROOT, 'examples/spoke'), app, { recursive: true, filter: (x) => !/\/(gen|\.blood|bench|app\.db.*)$/.test(x) });
+  cpSync(join(ROOT, 'examples/spoke'), app, { recursive: true, filter: (x) => !/\/(gen|\.blood|app\.db.*)$/.test(x) });
   // The window is an app of its own, and is built beside this one.
   const window = rakt && run('node', ['ui.mjs', 'examples/spoke/bench/bench.ui.bs'], { cwd: ROOT });
   const built = await run(compiler(), ['build', '--dev', '-o', 'gen/app'], { cwd: app }).catch((e) => e);

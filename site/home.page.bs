@@ -13,13 +13,13 @@ type Visit { who: text  about: text  answers: [Answer] }
 // Another app that was made with it.
 type Patient { name: text  file: text  lines: text  about: text  picture: text  shows: text }
 
-view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], fridge: [Line], slips: [Slip], form: [Line], patients: [Patient]) {
+view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], fridge: [Line], rooms: text, slips: [Slip], form: [Line], patients: [Patient]) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { ScriptName }
       a href="#app" { "Give" }
       a href="#types" { "Types" }
-      a href="#fridge" { "Fridge" }
+      a href="#hotel" { "Hotel" }
       a href="#tests" { "Tests" }
       a href="#leaflet" { "Side effects" }
       a class="other" href="tour.html" { "Full work-up" }
@@ -103,16 +103,19 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], fridge: [Lin
       }
     }
 
-    section id="fridge" class="cold" {
+    section id="hotel" class="cold" {
       div class="lead" {
         h2 { "Go on, touch it" }
-        p { "This is not a picture and it is not HTML. It is a " a href="https://raktui.dev" { "RaktUI" } " app in Blood, compiled to WebAssembly and drawing itself. The same file is a native window on Linux. Please keep the biscuits topped up. RaktUI is open: " a href="https://github.com/rbaljinder/RaktUI" { "its repository" } "." }
+        p { "Rest in Suite is a hotel for vampires. This is not a picture of it, and it is not HTML: it is a " a href="https://raktui.dev" { "RaktUI" } " app in Blood, compiled to WebAssembly and drawing itself. The same file is a native window on Linux. Count Nigel has been on the step since dusk. Do ask him in." }
       }
+      figure class="live" id="live" { img src="hotel.webp" width=2000 height=1250 alt="Rest in Suite: hours until sunrise, what is in the cellar, how many guests are up and how many are bats, and four vampires waiting to be invited in" }
+      p class="soft" id="live-note" { "A picture, until the real one has risen." }
+      p class="under" { "One file, " a href="https://github.com/rbaljinder/BloodScript/blob/main/examples/ui/hotel.ui.bs" { "hotel.ui.bs" } ", {rooms} lines with every guest in it. RaktUI is open: " a href="https://github.com/rbaljinder/RaktUI" { "its repository" } "." }
       div class="sample" {
         div { p class="file" { "fridge.ui.bs" }  Code lines=fridge label="The fridge, fridge.ui.bs" }
         div class="out" {
-          figure class="live" id="live" { img src="fridge.webp" width=1120 height=920 alt="A fridge of blood: a card for each type with how many bags there are, and a button to give a pint" }
-          p class="soft" id="live-note" { "A picture, until the real one has warmed up." }
+          figure { img src="fridge.webp" width=1120 height=920 loading="lazy" alt="A fridge of blood: a card for each type with how many bags there are, and a button to give a pint" }
+          p class="soft" { "A smaller one, whole. Please keep the biscuits topped up." }
         }
       }
     }

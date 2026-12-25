@@ -99,9 +99,9 @@ fn Ui.block(mut u: Ui, mut out: str, n: u64, b: Block, key: str, scope: Vec<bs.c
         u.items(mut out, n, body, Listing { n, of: after(l.kind), part: b.has("parts") || b.has("body"), chooses: chosen, does }, scope, pad)?
         if l.kind.starts_with("labels:") {
             out.push("${pad}let labels${n}_: Vec<str> = [x_.title.clone() for x_ in items${n}_]\n")
-            got.push((l.name.clone(), "labels${n}_[..]"))
+            got.push((l.name.clone(), "labels${n}_"))
         } else { got.push((l.name.clone(), "items${n}_")) }
-        if l.kind.starts_with("list:") && b.takes_part() { got[got.len() - 1].1 = "items${n}_[..]" }
+        if l.kind.starts_with("list:") && b.takes_part() { got[got.len() - 1].1 = "items${n}_" }
     }
     if let_state(b) || cell.is_some() || b.has("press") && cell.is_some() { out.push("${pad}let id${n}_ = v.scope_id().child($key)\n") }
     let sent = u.sends(mut out, n, b, cell, about, scope, pad, mut got)?

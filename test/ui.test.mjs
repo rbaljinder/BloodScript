@@ -589,6 +589,20 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
     );
   });
 
+  test('every block there is, and a hotel in the look of its own', async () => {
+    const [gallery, hotel] = await Promise.all([app('examples/ui/gallery.ui.bs'), app('examples/ui/hotel.ui.bs')]);
+    const [held, before, after, dark] = await Promise.all([
+      gallery('press Holding'),
+      hotel('wait 100'),
+      hotel('press Count Nigel,wait 400,press Do come in,wait 400'),
+      hotel('press Coffins,wait 200,press Draw the curtains,wait 400'),
+    ]);
+    assert.ok(held.includes('How long does it take?'));
+    assert.ok(before.includes('Count Nigel') && !before.includes('Count Nigel is in'));
+    assert.ok(after.includes('Count Nigel is in') && !after.includes('611 years old'));
+    assert.ok(dark.includes('Dark again') && !dark.includes('There is a gap in the curtains of No. 9'));
+  });
+
   test('pages, a table, a form that is sent, and a look that is changed', async () => {
     const says = await app('examples/ui/workshop.ui.bs');
     const picture = join(work('ui'), 'workshop.png');

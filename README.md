@@ -1783,7 +1783,7 @@ Each answer is three queries at least: the session, the person, and what was ask
 ## The site
 
 `node site/build.mjs` makes bloodscript.dev, pages written in BloodScript, into `site/www`, which any host of plain files can serve.
-The pictures and answers of apps that Rakt serves are made by `site/bank.mjs`, and `site/public/live` is `node ui.mjs examples/ui/fridge.ui.bs --canvas` with only the files it asks for.
+The pictures and answers of apps that Rakt serves are made by `site/bank.mjs`, and `site/public/live` is `node ui.mjs examples/ui/hotel.ui.bs --canvas` with only the files it asks for.
 Every sample and message on it is read from this repository when it is built, and a mistake that is no longer found stops the build.
 
 ## What is proven

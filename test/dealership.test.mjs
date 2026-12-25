@@ -22,7 +22,7 @@ const from = (n, sunday) => {
 
 test('a lot is filled, asked about and sold from', async (t) => {
   const app = work('dealership');
-  cpSync(join(ROOT, 'examples/forecourt'), app, { recursive: true, filter: (x) => !/\/(gen|\.blood|desk|forecourt\.db.*)$/.test(x) });
+  cpSync(join(ROOT, 'examples/forecourt'), app, { recursive: true, filter: (x) => !/\/(gen|\.blood|forecourt\.db.*)$/.test(x) });
   const change = (file, from, to) => {
     const text = readFileSync(join(app, file), 'utf8');
     assert.ok(text.includes(from), from);

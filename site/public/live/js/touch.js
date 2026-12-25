@@ -1,38 +1,40 @@
 // Fingers on the canvas. A tap presses, a drag scrolls and glides on, a finger held still takes hold of what can be carried
-// or opens the menu the right button would. A slider or a line to resize by is dragged at once, the way it goes.
+// or opens the menu the right button would, or else takes the word it is on, and more words as it goes on. A slider or a line to
+// resize by is dragged at once, the way it goes.
 
 // How far a finger wanders while it still taps, how long until a button shows that it is under one, and until it is held.
 const SLOP = 8, SHOW = 90, HOLD = 450
 // How a scroll slows down once let go, and when it stands.
 const GLIDE = 400, REST = 0.03
 
-// `press(kind, x, y, right)` is one of 'move', 'down', 'up'; `under(x, y)` says what is there; `flick(x, y, dx, dy)` scrolls
-// that, and is false at its end, when `past(dx, dy)` may have it; `turn()` has the app answer now; `tapped()` comes after a tap,
-// still within its event, the only time a browser lets a page bring up the keyboard.
-export function touches(canvas, { press, drop, under, flick, past, turn, tapped }) {
+// `press(kind, x, y, how)` is one of 'move', 'down', 'up', by the 'right' button or of a finger that 'rests';
+// `under(x, y)` says what is there; `flick(x, y, dx, dy)` scrolls that, and is false at its end, when `past(dx, dy)` may have it; `turn()` has
+// the app answer now; `tapped()` comes after a tap, still within its event, the only time a browser lets a page bring up the keyboard.
+// `on(kind, then, how)` listens over the canvas, and `left(e)` is whether a press there is the browser's own.
+export function touches(canvas, on, left, { press, drop, under, flick, past, turn, tapped }) {
   let g = null, glide = 0
   const at = e => { const box = canvas.getBoundingClientRect(); return [e.clientX - box.left, e.clientY - box.top] }
   const leave = () => press('move', -1, -1)
-  const down = () => {
+  const down = how => {
     if (g.pressed) return
     g.pressed = true
     // What changes as the pointer comes over it has changed before it is pressed, as under a mouse.
     press('move', g.on.x, g.on.y)
     turn()
-    press('down', g.on.x, g.on.y)
+    press('down', g.on.x, g.on.y, how)
   }
   const still = () => { clearTimeout(g.show); clearTimeout(g.hold) }
   const menu = () => {
     if (g.pressed) drop()
     press('move', g.on.x, g.on.y)
-    press('down', g.on.x, g.on.y, true)
-    press('up', g.on.x, g.on.y, true)
+    press('down', g.on.x, g.on.y, 'right')
+    press('up', g.on.x, g.on.y, 'right')
     turn()
     leave()
   }
 
   function held() {
-    down()
+    down('rests')
     turn()
     if (under(g.x, g.y).taken) g.does = 'hold'
     else if (g.on.menus) {
@@ -58,8 +60,10 @@ export function touches(canvas, { press, drop, under, flick, past, turn, tapped 
       down()
       return
     }
-    if (on.plain) g.show = setTimeout(down, SHOW)
-    g.hold = setTimeout(held, HOLD)
+    if (on.plain) g.show = setTimeout(() => down(), SHOW)
+    // Moves that wait behind a slow frame come before this: a finger that is off already does not hold.
+    const mine = g
+    g.hold = setTimeout(() => requestAnimationFrame(() => { if (g === mine && g.does === 'wait') held() }), HOLD)
   }
 
   function move(e) {
@@ -78,7 +82,9 @@ export function touches(canvas, { press, drop, under, flick, past, turn, tapped 
         g.does = 'scroll'
         // A drag that is clearly the one way stays so.
         g.ways = Math.min(...far.map(Math.abs)) * 2 > Math.max(...far.map(Math.abs)) ? [1, 1] : aside ? [1, 0] : [0, 1]
-        g.was = [x, y]
+        // All but what it took to tell: behind a slow frame one move may be the whole of the drag.
+        const told = SLOP / Math.hypot(...far)
+        g.was = [g.x + far[0] * told, g.y + far[1] * told]
       }
     }
     if (g.does === 'drag' || g.does === 'hold') press('move', g.on.x + far[0], g.on.y + far[1])
@@ -138,12 +144,12 @@ export function touches(canvas, { press, drop, under, flick, past, turn, tapped 
   }
 
   const finger = then => e => { if (e.pointerType === 'touch') then(e) }
-  canvas.addEventListener('pointerdown', finger(begin))
-  canvas.addEventListener('pointermove', finger(move))
-  canvas.addEventListener('pointerup', finger(end))
-  canvas.addEventListener('pointercancel', finger(cancel))
+  on('pointerdown', finger(begin))
+  on('pointermove', finger(move))
+  on('pointerup', finger(end))
+  on('pointercancel', finger(cancel))
   // Nothing after a touch is a mouse's: no hover, no click, no focus taken from the field.
-  canvas.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault() }, { passive: false })
-  canvas.addEventListener('contextmenu', e => e.preventDefault())
+  on('touchend', e => { if (e.cancelable) e.preventDefault() }, { passive: false })
+  on('contextmenu', e => { if (!left(e)) e.preventDefault() })
   return { get busy() { return !!g || !!glide }, cancel }
 }

@@ -2,14 +2,40 @@
 // FreeType: the same font files, measured and drawn at the same size in pixels, on the same baselines. The unit here is a
 // strip, a line of one run, where it is a glyph there; the browser puts the letters in it on quarter pixels, as they do.
 
+import { where } from './where.js'
+
 const decoder = new TextDecoder()
+
+// A text runs the way its first letter with a direction does, as in parts_linux.h. What is drawn from right to left begins with the
+// mark that says so, which takes no room.
+const TURNED = /[\p{sc=Hebr}\p{sc=Arab}\p{sc=Syrc}\p{sc=Thaa}\p{sc=Nkoo}]/u, BACK = '\u200f'
+const way = text => TURNED.test(text) && (text[0] === BACK || TURNED.test(text.match(/\p{L}/u)?.[0] ?? '')) ? BACK : ''
 const ATLAS = 2048
-// The toolkit's own faces, which rakt names only where a look names none.
+// The toolkit's own faces, which raktui names only where a look names none.
 const OWN = ['400', '500', '600', '700', '400', '300', '400']
 const MONO = 'ui-monospace, "DejaVu Sans Mono", monospace', SANS = 'system-ui, sans-serif'
 const LINEAR = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4))
 
 const CLIP_INDEX = 64, BANDED = 8, TRIM_CAP = 4, ON_LIGHT = 16, ON_DARK = 32, RUN_OVERLAY = 128, NO_CLIP = 0xffffffff
+
+// A font with every letter `track` thousandths of an em further from the next.
+function spaced(file, track) {
+  if (!track) return file
+  const d = new DataView(file), at = {}
+  for (let i = 0; i < d.getUint16(4); i++) {
+    const o = 12 + i * 16
+    at[String.fromCharCode(...new Uint8Array(file, o, 4))] = { sum: o + 4, from: d.getUint32(o + 8), size: d.getUint32(o + 12) }
+  }
+  const add = Math.round(track * d.getUint16(at.head.from + 18) / 1000), { sum, from, size } = at.hmtx
+  for (let i = 0; i < d.getUint16(at.hhea.from + 34); i++) {
+    const wide = d.getUint16(from + i * 4)
+    if (wide) d.setUint16(from + i * 4, Math.max(0, wide + add))
+  }
+  let all = 0
+  for (let i = 0; i < size; i += 4) all = all + d.getUint32(from + i) >>> 0
+  d.setUint32(sum, all)
+  return file
+}
 
 // `strip(x, y, w, h, bytes, W, H)` puts coverage into the atlas; `arrived()` is called when a font asked for has come.
 // Every window has a voice of its own, the faces in its slots; the fonts, and the letters drawn with them, are shared.
@@ -20,25 +46,34 @@ export function letters(strip, arrived) {
   pen.canvas.width = 512
   pen.canvas.height = 64
 
-  const fetched = (path, as) => fetch(path).then(r => { if (!r.ok) throw Error(`${path}: ${r.status}`); return r[as]() })
+  const fetched = (path, as) => fetch(where(path)).then(r => { if (!r.ok) throw Error(`${path}: ${r.status}`); return r[as]() })
   const came = () => { for (const v of voices) v.sizes.clear(); arrived() }
 
   // One font's letters: the file most text is made of, and another with the rest, fetched once a letter in it is wanted.
-  function shape(folder, all, name, more) {
+  // `far` is what else its family has, one file for all its cuts, and `track` how far apart, in thousandths, this one sets them.
+  function shape(folder, all, name, more, far, track) {
     let s = shapes.get(name)
     if (s) return s
     const family = `rakt-${shapes.size}`
-    const load = async (file, letters) => {
-      const face = new FontFace(family, await fetched(folder + file, 'arrayBuffer'), letters ? { unicodeRange: letters } : {})
+    // Every weight is asked of it: it is drawn as it is, and a letter it lacks comes from the browser's own font in that weight.
+    const load = async (file, letters, apart = 0) => {
+      const face = new FontFace(family, spaced(await fetched(folder + file, 'arrayBuffer'), apart), { weight: '1 1000', ...letters && { unicodeRange: letters } })
       document.fonts.add(await face.load())
     }
+    // What is to come once a letter of it is wanted.
+    const parts = []
+    if (more >= 0) parts.push([among(all.more[more]), name.replace('.', '-more.'), all.more[more], 0])
+    if (far >= 0) parts.push([among(all.more[all.far[far][1]]), 'more/' + all.far[far][0], all.more[all.far[far][1]], track])
     shapes.set(name, s = {
-      family, lacks: more < 0 ? null : among(all.more[more]), late: false,
+      family, late: 0,
       first: load(name, more < 0 ? '' : all.core),
-      rest() {
-        s.lacks = null
-        s.late = true
-        load(name.replace('.', '-more.'), all.more[more]).catch(error => failed.push(String(error))).finally(() => { s.late = false; widths.clear(); lines.clear(); forget(); came() })
+      wants(text) {
+        for (let i = parts.length; i-- > 0;) {
+          if (!parts[i][0].test(text)) continue
+          const [[, ...part]] = parts.splice(i, 1)
+          s.late++
+          load(...part).catch(error => failed.push(String(error))).finally(() => { s.late--; widths.clear(); lines.clear(); forget(); came() })
+        }
       },
     })
     return s
@@ -52,11 +87,14 @@ export function letters(strip, arrived) {
     files.set(path, f = { family: SANS, weight: '400', absent: true })
     const cut = path.lastIndexOf('/') + 1, folder = path.slice(0, cut), name = path.slice(cut).replace(/\.ttf$/, '')
     index ??= fetched(folder + 'index.json', 'json')
+    f.weight = +name.split('_')[1] || '400'
     index.then(all => {
       if (!all.fonts[name]) throw Error(`There is no font ${name}`)
-      const [file, more, asc, desc, line, above, below, cap, installed] = all.fonts[name]
-      f.heights = { asc, desc, line, above, below, cap, installed }
-      f.shape = shape(folder, all, file, more)
+      const [file, more, asc, desc, line, above, below, cap, installed, far] = all.fonts[name]
+      // The line a cut is named for, in thousandths: the file's own is whole units, rounded up. Of our cuts whose line is left
+      // to the font only Liberation Sans had a gap.
+      f.heights = { asc, desc, line, told: +(name.split('_')[4] ?? 0) / 1000, gap: name.startsWith('sys-helvetica_') ? 0.0327 : 0, above, below, cap, installed }
+      f.shape = shape(folder, all, file, more, far ?? -1, +(name.split('_')[3] ?? 0))
       return f.shape.first
     }).then(() => { f.family = `"${f.shape.family}", ${SANS}` }).catch(error => failed.push(String(error))).finally(() => { f.absent = false; came() })
     return f
@@ -84,6 +122,15 @@ export function letters(strip, arrived) {
     s.above = Math.round(h.above * px)
     s.below = Math.round(h.below * px)
     if (h.installed && s.below < h.below * px && s.above >= 1) { s.below++; s.above-- }
+    // As text_linux.c has it: cut off to a sixty-fourth of a pixel, or whole pixels where it is left to the font.
+    if (h.told) {
+      s.line = Math.floor(h.told * px * 64 + 0.01) / 64
+      s.desc = s.line - s.asc
+    } else if (h.told === 0) {
+      s.asc = s.above
+      s.desc = s.below
+      s.line = s.above + s.below + Math.round(h.gap * px)
+    }
     voice.sizes.set(key, s)
     return s
   }
@@ -97,7 +144,7 @@ export function letters(strip, arrived) {
 
   function width(s, text) {
     if (!text) return 0
-    if (s.shape?.lacks?.test(text)) s.shape.rest()
+    s.shape?.wants(text)
     const key = s.font + text
     let w = widths.get(key)
     if (w === undefined) {
@@ -130,6 +177,7 @@ export function letters(strip, arrived) {
     out = []
     const most = room + 0.02
     for (const paragraph of text.split('\n')) {
+      const turned = way(paragraph)
       let from = 0
       do {
         let end = paragraph.length, next = end
@@ -144,7 +192,7 @@ export function letters(strip, arrived) {
           if (to > from) { end = to; next = to + 1 }
           else end = next = from + Math.max(fit(s, paragraph.slice(from), most).length, 1)
         }
-        out.push(paragraph.slice(from, end))
+        out.push(turned + paragraph.slice(from, end))
         from = next
       } while (from < paragraph.length)
     }
@@ -161,6 +209,8 @@ export function letters(strip, arrived) {
     let c = strips.get(key)
     if (c !== undefined) return c
     use(s)
+    const face = () => { pen.textAlign = 'left'; pen.direction = text[0] === BACK ? 'rtl' : 'ltr' }
+    face()
     const m = pen.measureText(text)
     const left = Math.max(0, Math.ceil(m.actualBoundingBoxLeft)) + 2, up = Math.ceil(m.actualBoundingBoxAscent) + 2
     const w = Math.min(left + Math.ceil(m.actualBoundingBoxRight) + 3, ATLAS - 2), h = up + Math.ceil(m.actualBoundingBoxDescent) + 2
@@ -172,6 +222,7 @@ export function letters(strip, arrived) {
       pen.canvas.height = Math.max(pen.canvas.height, h)
       pen.font = s.font
       pen.textRendering = 'geometricPrecision'
+      face()
     }
     pen.clearRect(0, 0, w, h)
     pen.fillStyle = INK
@@ -223,7 +274,7 @@ export function letters(strip, arrived) {
         y0 = held[1]; y1 = held[1] + held[3]
       }
       clips.push(x0, y0, x1 - x0, y1 - y0, ...(held ? corners(held, radii, x0, y0, x1, y1) : [0, 0, 0, 0]))
-      clip = (clip | (align & ON_LIGHT ? 1 : align & ON_DARK ? 2 : 0) << 30) >>> 0
+      clip = (clip | ((align & ON_LIGHT ? 1 : 0) | (align & ON_DARK ? 2 : 0)) << 30) >>> 0
 
       const s = sized(voice, slot, size, scale), said = decoder.decode(new Uint8Array(memory, text + d.getUint32(o + 32, true), bytes))
       const a = alpha / 255, ink = [LINEAR[d.getUint8(o + 44)] * a, LINEAR[d.getUint8(o + 45)] * a, LINEAR[d.getUint8(o + 46)] * a, a]
@@ -235,12 +286,13 @@ export function letters(strip, arrived) {
         if (!c) return
         list.push(px - c.left + shiftX * scale + loose * (left - px - part / 16), row - c.up + shiftY * scale + loose * (base - row), c.w, c.h, c.x, c.y, ...ink, clip)
       }
-      const lead = tall => Math.floor((tall - s.above - s.below) * 0.5)
+      const lead = tall => Math.floor((tall - s.above - s.below) * 0.5 + 0.002)
       if (!(align & TRIM_CAP) && h > size / 64 * 2.2) {
         let base = y * scale + lead(s.line) + s.above
         for (const words of wrap(s, said, w * scale)) {
           if (base + s.desc > (y + h) * scale + 0.5) break
-          line(words, x * scale, base)
+          const side = align & 3, own = side ? width(s, words.trimEnd()) : 0
+          line(words, x * scale + (side && own < w * scale ? (w * scale - own) * (side === 1 ? 0.5 : 1) : 0), base)
           base += s.line
         }
         continue
@@ -253,7 +305,7 @@ export function letters(strip, arrived) {
       let left = x * scale
       const side = align & 3
       if (side && tw < w * scale) left += (w * scale - tw) * (side === 1 ? 0.5 : 1)
-      line(words, left, align & TRIM_CAP && s.cap > 0 ? y * scale + (h * scale + s.cap) * 0.5 : y * scale + lead(h * scale) + s.above)
+      line(way(said) + words, left, align & TRIM_CAP && s.cap > 0 ? y * scale + (h * scale + s.cap) * 0.5 : y * scale + lead(h * scale) + s.above)
     }
     const spans = new Map(), words = []
     let first = 0
@@ -297,6 +349,10 @@ export function letters(strip, arrived) {
   return {
     voice, forget,
     get failed() { return failed },
+    // What a page calls the cut in the file `name`.
+    cut(name) {
+      for (const [path, f] of files) if (path.endsWith(`/${name}.ttf`)) return { family: f.family, weight: f.weight, waits: !!(f.absent || f.shape?.late) }
+    },
     get fonts() { return shapes.size },
   }
 }

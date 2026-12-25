@@ -1,3 +1,5 @@
+import { where } from './where.js'
+
 // What this browser lacks to show an app, in words for whoever is looking; empty where it lacks nothing.
 export function lacks() {
   if (typeof WebAssembly !== 'object' || !WebAssembly.compileStreaming) return 'This browser cannot run WebAssembly, which this app is built as.'
@@ -8,7 +10,7 @@ export function lacks() {
 
 // The module at `at`, or an error that says why there is none.
 export async function module(at) {
-  const r = await fetch(at)
+  const r = await fetch(where(at))
   if (!r.ok) throw Error(`${at} could not be fetched: ${r.status}`)
   try {
     return await WebAssembly.compileStreaming(r)

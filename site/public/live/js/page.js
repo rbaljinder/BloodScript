@@ -1,9 +1,10 @@
-// Opens an app of rakt's in a canvas.
+// Opens an app of raktui's in a canvas.
 //
 //     const app = await open(canvas, { wasm: 'centre.wasm', assets: 'assets', look: 'lumen', palette: 'blood', dark: false })
 //     app.dress({ look: 'lumen', palette: 'teal', dark: true })
 //
-// An app of many places, as the showcase is, says by a link where it stands: `button/play?look=lumen&palette=teal&mode=dark`.
+// An app of many places says by a link where it stands, if it has the exports `page_link` and `page_go`: `donors`. The showcase's says its
+// look too, so it is given none: `button/play?look=lumen&palette=teal&mode=dark`.
 //
 //     const app = await open(canvas, { wasm: 'showcase.wasm', assets: 'assets', link, onlink: link => { location.hash = link } })
 //     // onlink's second argument is false where the app only puts right a link it was given.
@@ -13,20 +14,34 @@
 //
 // `onground` is told the colour the app has at its corner, as `rgb(...)`, for the page around it.
 //
-// `work` is the address of a worker that does what the app wants done outside its window: see hands.js.
+// `keys` holds the letters whose Ctrl or Cmd is the app's and not the browser's, where the browser has a use for them: 'f' to find in the
+// page, 'p' to print it.
+//
+// `work` is the address of a worker that does what the app wants done outside its window: see hands.js. `hands` has the page do it
+// itself: a function that is given `answered({ no, answer })` and returns what `hands` in hands.js does.
+//
+//     app.tell('order', JSON.stringify(order))
+//
+// tells the app what nobody in it asked for, as when a server sends a change: its export `page_told` is given both.
+//
+// `where` says from which address a file is fetched, given its path: `path => names[path] ?? path`.
 
 import { lacks, module as compiled } from './able.js'
 import { files } from './files.js'
 import { host } from './host.js'
 import { formatTrap } from './trap.js'
+import { placed, where as from } from './where.js'
 
 const DENSITIES = ['compact', 'comfortable', 'spacious']
 const encoder = new TextEncoder(), decoder = new TextDecoder()
 
-export async function open(canvas, { wasm, assets, look, palette, dark = false, density = 'comfortable', embedded = false, link = null, work = null, onlook = () => {}, onground = null, onlink = () => {}, onfail = e => { throw e } }) {
+export async function open(canvas, { wasm, assets, look, palette, dark = false, density = 'comfortable', embedded = false, keys = '', link = null, work = null, hands: own = null, where = null, onlook = () => {}, onground = null, onlink = () => {}, onfail = e => { throw e } }) {
   const lack = lacks()
   if (lack) throw Error(lack)
-  let page = 0n, place = link, went = true, frame = 0, timer = 0, dead = false, e = null, fonts = false, ready
+  if (where) placed(where)
+  // Whether the link says what the app wears.
+  const dressed = link !== null && look === undefined
+  let page = 0n, place = link, went = true, frame = 0, timer = 0, spoken = '', dead = false, e = null, fonts = false, ready
   const shown = new Promise(done => { ready = done })
   const times = []
   const wake = why => {
@@ -34,20 +49,27 @@ export async function open(canvas, { wasm, assets, look, palette, dark = false, 
     if (!frame && !dead && page) frame = requestAnimationFrame(turn)
   }
   const disk = files(assets, () => wake('fonts'))
-  if (link !== null) {
+  if (dressed) {
     look = link.match(/look=([\w-]+)/)?.[1] ?? look ?? 'workshop'
+    // One made on the spot has no file: it is worked out from this one.
+    if (look === 'mine') look = 'lumen'
     dark = /mode=dark/.test(link)
   }
-  const answers = [], hands = work && (await import('./hands.js')).hands(work, data => { answers.push(data); wake() })
-  const view = host(canvas, { wake, embedded, hands, disk, quit: () => { dead = true } })
+  // What is to be told the app: never while it runs, nor kept until a page that is out of sight is looked at again.
+  const news = []
+  let inside = false
+  const hear = (...one) => { news.push(one); if (document.hidden && !inside) deliver(); wake() }
+  const answered = ({ no, answer }) => hear('page_answer', [no], [answer])
+  const hands = own ? own(answered) : work && (await import('./hands.js')).hands(work, answered)
+  const view = host(canvas, { wake, embedded, keys, hands, disk, quit: () => { dead = true } })
 
   const [{ module, instance }, first] = await Promise.all([
     compiled(wasm).then(async module => ({ module, instance: await WebAssembly.instantiate(module, view.imports(module)) })),
     disk.look(look, dark),
-    link === null ? null : disk.cells(),
+    dressed ? disk.cells() : null,
   ])
   e = instance.exports
-  hands?.ready({ module, assets: new URL(`${assets}/`, location).href })
+  hands?.ready?.({ module, assets: new URL(`${assets}/`, location).href })
   view.memory = e.memory
   e.__wasm_call_ctors?.()
 
@@ -69,12 +91,16 @@ export async function open(canvas, { wasm, assets, look, palette, dark = false, 
     }
   }
 
+  function deliver() {
+    while (news.length && page && !dead) { const [name, before, strings] = news.shift(); call(name, [page, ...before], strings) }
+  }
+
   // The few words an export has to say.
   const said = (name, ...before) => {
-    const at = e.blood_alloc(256, 16) >>> 0
-    const n = e[name](page, ...before, at, 256)
+    const at = e.blood_alloc(1024, 16) >>> 0
+    const n = e[name](page, ...before, at, 1024)
     const words = n ? decoder.decode(new Uint8Array(e.memory.buffer, at, n)) : ''
-    e.blood_free(at, 256)
+    e.blood_free(at, 1024)
     return words
   }
 
@@ -84,9 +110,10 @@ export async function open(canvas, { wasm, assets, look, palette, dark = false, 
     if (dead) return
     clearTimeout(timer)
     const t0 = performance.now()
+    inside = true
     try {
       if (fonts) { fonts = false; call('page_refont', [page], []) }
-      while (answers.length) { const { no, answer } = answers.shift(); call('page_answer', [page, no], [answer]) }
+      deliver()
       view.tick()
       let due = call('page_turn', [page], [])
       if (reveal && [...view.size].join() !== reveal) {
@@ -95,23 +122,26 @@ export async function open(canvas, { wasm, assets, look, palette, dark = false, 
         due = 0
       }
       view.mirror()
-      if (link === null) {
+      if (!dressed) {
         const want = said('page_asks')
         if (want) {
           const [look, palette, mode] = want.split(' ')
           dress({ look, palette, dark: mode === 'dark' })
         }
-      } else {
+      }
+      if (link !== null && e.page_link) {
         const now = said('page_link')
         if (now !== place) onlink(place = now, !went)
         went = false
       }
-      const more = view.moving() || view.queued || answers.length || due === 0
+      // For assistive technology, and for the letters Chinese and Japanese share but draw apart.
+      const tongue = e.page_tongue ? said('page_tongue') : ''
+      if (tongue !== spoken) canvas.parentElement.lang = spoken = tongue
+      const more = view.moving() || view.queued || news.length || due === 0
       // What the browser shows beside the app, round a notch or under its own bars, goes on in the app's colour.
       if (onground && !more && view.stats.frames !== coloured) {
         coloured = view.stats.frames
-        const now = view.corner()
-        if (now !== ground) onground(ground = now)
+        view.corner(now => { if (!dead && now !== ground) onground(ground = now) })
       }
       if (more) wake()
       else if (due > 0) timer = setTimeout(wake, Math.min(due, 1e9))
@@ -119,7 +149,7 @@ export async function open(canvas, { wasm, assets, look, palette, dark = false, 
       dead = true
       onfail(error)
       return
-    }
+    } finally { inside = false }
     times.push(performance.now() - t0)
     if (times.length > 600) times.shift()
     if (view.stats.frames) ready()
@@ -166,34 +196,41 @@ export async function open(canvas, { wasm, assets, look, palette, dark = false, 
   }
 
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  // Tells the app of `what`, and what is `said` of it: words or bytes.
+  function tell(what, said = '') {
+    if (!e.page_told) throw Error(`${wasm} has no page_told to be told with`)
+    hear('page_told', [], [what, said])
+  }
+
   // Shows the place `to` names.
   function go(to) {
-    if (dead || to === place) return
+    if (dead || to === place || !e.page_go) return
     place = to
     went = true
     call('page_go', [page], [to])
     wake()
   }
 
-  page = link === null ? call('page_open', [...view.size, dark ? 1 : 0, DENSITIES.indexOf(density), still ? 1 : 0], [assets, look, palette, first])
-    : call('page_open', [dark ? 1 : 0, still ? 1 : 0], [assets, look, link])
+  page = dressed ? call('page_open', [dark ? 1 : 0, still ? 1 : 0], [assets, look, link])
+    : call('page_open', [...view.size, dark ? 1 : 0, DENSITIES.indexOf(density), still ? 1 : 0], [assets, look, palette, first])
   if (!page) throw Error(`${wasm} does not open`)
+  if (!dressed && link && e.page_go) call('page_go', [page], [link])
   view.listen(stage, { finger, flick, turn })
   wake()
   shown.then(async () => {
     disk.shown()
-    if (link !== null) return
-    const r = await fetch(`${assets}/emoji.rgba`)
+    if (dressed) return
+    const r = await fetch(from(`${assets}/emoji.rgba`))
     if (!r.ok || dead) return
     call('page_emoji', [page], [new Uint8Array(await r.arrayBuffer())])
     wake()
   }).catch(console.warn)
   return {
-    dress, go, shown, view, times,
+    dress, go, shown, tell, view, times,
     get worn() { return { ...worn } },
     // Whether anything moves still, by itself or by a finger.
     get busy() { return !!frame || view.touched },
     get memory() { return e.memory.buffer.byteLength },
-    close() { dead = true; seen?.removeEventListener('resize', fit); hands?.end(); cancelAnimationFrame(frame); clearTimeout(timer) },
+    close() { dead = true; seen?.removeEventListener('resize', fit); hands?.end?.(); cancelAnimationFrame(frame); clearTimeout(timer) },
   }
 }

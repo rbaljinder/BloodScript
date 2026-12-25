@@ -86,6 +86,14 @@ try {
       .join('\n'),
   );
   put('fridge.ui', `1\n${read(join(ROOT, 'examples/ui/fridge.ui.bs'))}`);
+  put(
+    'rooms',
+    String(
+      read(join(ROOT, 'examples/ui/hotel.ui.bs'))
+        .split('\n')
+        .filter((x) => x.trim()).length,
+    ),
+  );
   const TUBES = [
     [
       'model',

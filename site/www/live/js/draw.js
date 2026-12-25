@@ -1,5 +1,5 @@
 // Draws a frame with WebGL 2: pkg/ui/linux/shaders.wgsl.inc in GLSL, instance for instance, for the quads, triangles,
-// pictures and strokes rakt declares, and the strips of text js/text.js rasterises. Glass, vibrancy and glow, which rakt
+// pictures and strokes raktui declares, and the strips of text js/text.js rasterises. Glass, vibrancy and glow, which raktui
 // draws nowhere, are left out. Colours are linear and premultiplied, and blend in an sRGB target as they do natively.
 
 const COMMON = `#version 300 es
@@ -63,7 +63,21 @@ void main() {
     rect = a_rect; clip = a_clip; radii = a_radii; border = a_border; fill = a_fill; ink = a_ink; shadow = a_shadow; info = a_info;
 }`
 
-const QUAD_FS = COMMON + CLIPS + `
+const SDF = `
+float sdf(vec2 p, vec2 half_size, float r, bool squircle) {
+    float min_half = min(half_size.x, half_size.y), rad = min(r, min_half);
+    vec2 q = abs(p) - (half_size - rad), qp = max(q, 0.0);
+    float outer = length(qp);
+    if (squircle && rad > 1.5 && rad < min_half * 0.95 && qp.x > 0.0 && qp.y > 0.0) {
+        float e = mix(2.7, 2.0, smoothstep(0.55, 0.95, rad / max(min_half, 1e-4)));
+        vec2 n = qp / rad;
+        outer = pow(pow(n.x, e) + pow(n.y, e), 1.0 / e) * rad;
+    }
+    return outer + min(max(q.x, q.y), 0.0) - rad;
+}
+`
+
+const QUAD_FS = COMMON + CLIPS + SDF + `
 in vec2 pt;
 flat in vec4 rect, clip, radii, border, fill, ink, shadow;
 flat in uvec2 info;
@@ -91,17 +105,6 @@ float shadow_box(vec2 p, vec2 half_size, float r, float sigma, bool sharp) {
     else if (q.y > 0.0) w = clamp(0.5 + q.x * (0.5 / s), 0.0, 1.0);
     else if (q.x > 0.0) w = clamp(0.5 + q.y * (0.5 / s), 0.0, 1.0);
     return clamp(mix(base, arc, w), 0.0, 1.0);
-}
-float sdf(vec2 p, vec2 half_size, float r, bool squircle) {
-    float min_half = min(half_size.x, half_size.y), rad = min(r, min_half);
-    vec2 q = abs(p) - (half_size - rad), qp = max(q, 0.0);
-    float outer = length(qp);
-    if (squircle && rad > 1.5 && rad < min_half * 0.95 && qp.x > 0.0 && qp.y > 0.0) {
-        float e = mix(2.7, 2.0, smoothstep(0.55, 0.95, rad / max(min_half, 1e-4)));
-        vec2 n = qp / rad;
-        outer = pow(pow(n.x, e) + pow(n.y, e), 1.0 / e) * rad;
-    }
-    return outer + min(max(q.x, q.y), 0.0) - rad;
 }
 void main() {
     float aa = 0.5 / max(scale, 1.0), clip_cov = 1.0;
@@ -404,11 +407,53 @@ void main() {
     if (cov <= 0.002) discard;
     float lum = clamp(dot(ink.rgb / max(ink.a, 1e-6), vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0), lum_s = encode(lum);
     uint ground = clip >> 30;
-    float a = ground == 1u ? against(cov, lum, lum_s, 0.94) : ground == 2u ? against(cov, lum, lum_s, 0.06)
+    float a = ground == 1u ? against(cov, lum, lum_s, 0.94) : ground == 2u ? against(cov, lum, lum_s, 0.06) : ground == 3u ? against(cov, lum, lum_s, 0.5)
         : mix(against(cov, lum, lum_s, 0.94), against(cov, lum, lum_s, 0.06), smoothstep(0.35, 0.65, lum_s));
     a *= held;
     if (a <= 0.002) discard;
     colour = ink * a;
+}`
+
+// What lies under a scrim, out of focus as `backdrop-filter: blur(4px)` has it: blurred at half the size, across and then down, in the
+// colours as they are written, not in light, for that is how a browser does it. And then laid under each box that asks for it.
+const BLUR_FS = `#version 300 es
+precision highp float;
+uniform highp sampler2D drawn;
+uniform vec2 along;
+uniform float spread;
+uniform bool first;
+out vec4 colour;
+vec3 written(vec3 c) { return first ? mix(1.055 * pow(max(c, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055, c * 12.92, lessThanEqual(c, vec3(0.0031308))) : c; }
+void main() {
+    vec2 at = gl_FragCoord.xy * (first ? 2.0 : 1.0) / vec2(textureSize(drawn, 0));
+    vec3 sum = written(texture(drawn, at).rgb);
+    float all = 1.0;
+    for (float i = 1.0; i <= ceil(spread * 3.0); i++) {
+        float w = exp(-i * i / (2.0 * spread * spread));
+        sum += w * (written(texture(drawn, at + along * i).rgb) + written(texture(drawn, at - along * i).rgb));
+        all += 2.0 * w;
+    }
+    colour = vec4(sum / all, 1.0);
+}`
+
+const FROST_FS = COMMON + CLIPS + SDF + `
+in vec2 pt;
+flat in vec4 rect, clip, radii, border, fill, ink, shadow;
+flat in uvec2 info;
+uniform sampler2D drawn;
+uniform vec2 size;
+out vec4 colour;
+void main() {
+    float aa = 0.5 / max(scale, 1.0), cov = 1.0;
+    if ((info.y & 32u) != 0u) cov = clip_coverage(int(info.y >> 16), pt, aa);
+    else if (clipped(clip, pt)) discard;
+    vec2 half_size = rect.zw * 0.5, p = pt - (rect.xy + half_size);
+    vec2 side = p.x > 0.0 ? radii.yz : radii.xw;
+    cov *= clamp(0.5 - sdf(p, half_size, max(p.y > 0.0 ? side.y : side.x, 0.0), (info.y & 1u) != 0u) / (2.0 * aa), 0.0, 1.0) * border.w;
+    if (cov <= 0.0005) discard;
+    vec3 c = texture(drawn, gl_FragCoord.xy / size).rgb;
+    c = mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
+    colour = vec4(dithered(gl_FragCoord.xy, vec4(c, 1.0)) * cov, cov);
 }`
 
 const SHOW_VS = `#version 300 es
@@ -468,6 +513,16 @@ function sort(kind, words, n, clips) {
   return { words: out, spans, n: at }
 }
 
+const FROST = 16, SOFT = 4
+const calm = globalThis.matchMedia?.('(prefers-reduced-transparency: reduce)')
+
+// The boxes over the page that blur it, if any.
+function frosted(quads) {
+  const out = []
+  if (!calm?.matches) for (let i = 0; i < quads.length; i += 20) if ((quads[i + 9] & (FROST | OVERLAY)) === (FROST | OVERLAY)) out.push(...quads.subarray(i, i + 20))
+  return out.length ? new Uint32Array(out) : null
+}
+
 export function painter(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false })
   if (!gl) throw Error('This browser has no WebGL 2')
@@ -499,7 +554,7 @@ export function painter(canvas) {
     return t
   }
   const pictures = new Map()
-  let kinds, show, clipTex, clipRows, atlas, atlasW, atlasH, targets = new Map()
+  let kinds, show, blur, clipTex, clipRows, atlas, atlasW, atlasH, targets = new Map()
 
   function begin() {
     kinds = {}
@@ -510,6 +565,7 @@ export function painter(canvas) {
       kinds[name] = { ...KINDS[name], ...program(...sources[name]), vao, buffer }
     }
     show = { ...program(SHOW_VS, SHOW_FS), vao: gl.createVertexArray() }
+    blur = null
     clipTex = texture(gl.CLAMP_TO_EDGE, gl.NEAREST)
     clipRows = 0
     atlas = texture(gl.CLAMP_TO_EDGE, gl.NEAREST)
@@ -537,6 +593,53 @@ export function painter(canvas) {
     gl.deleteTexture(t.tex)
     gl.deleteFramebuffer(t.frame)
     targets.delete(id)
+  }
+
+  // Blurs what is drawn in `t` so far and lays it under the boxes in `words`. Made at the first of them: most pages have none.
+  function lay(t, words, scale, uniforms) {
+    if (!blur) {
+      const vao = gl.createVertexArray()
+      gl.bindVertexArray(vao)
+      for (const [loc] of KINDS.quad.layout) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1) }
+      blur = { ...program(SHOW_VS, BLUR_FS), box: { ...KINDS.quad, ...program(QUAD_VS, FROST_FS), vao, buffer: gl.createBuffer() }, w: 0, h: 0, on: [] }
+    }
+    const w = t.w + 1 >> 1, h = t.h + 1 >> 1
+    if (blur.w !== w || blur.h !== h) {
+      for (const o of blur.on) { gl.deleteTexture(o.tex); gl.deleteFramebuffer(o.frame) }
+      blur.on = [0, 1].map(() => {
+        const o = { tex: texture(gl.CLAMP_TO_EDGE, gl.LINEAR), frame: gl.createFramebuffer() }
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, o.frame)
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o.tex, 0)
+        return o
+      })
+      blur.w = w
+      blur.h = h
+    }
+    gl.disable(gl.BLEND)
+    gl.viewport(0, 0, w, h)
+    gl.useProgram(blur.p)
+    gl.uniform1i(blur.at.drawn, 3)
+    gl.uniform1f(blur.at.spread, SOFT * scale / 2)
+    gl.bindVertexArray(show.vao)
+    gl.activeTexture(gl.TEXTURE3)
+    for (const first of [true, false]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, blur.on[first ? 0 : 1].frame)
+      gl.bindTexture(gl.TEXTURE_2D, first ? t.tex : blur.on[0].tex)
+      if (first) for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR)
+      gl.uniform1i(blur.at.first, first)
+      gl.uniform2f(blur.at.along, first ? 2 / t.w : 0, first ? 0 : 1 / h)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    }
+    gl.bindTexture(gl.TEXTURE_2D, blur.on[1].tex)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.frame)
+    gl.viewport(0, 0, t.w, t.h)
+    gl.enable(gl.BLEND)
+    put(blur.box, words)
+    uniforms(blur.box)
+    gl.uniform1i(blur.box.at.drawn, 3)
+    gl.uniform2f(blur.box.at.size, t.w, t.h)
+    draw(blur.box, 0, words.length / 20)
   }
 
   function put(kind, words) {
@@ -577,23 +680,57 @@ export function painter(canvas) {
   return {
     gl,
     // A context that comes back has lost everything; the pictures are put in it again.
-    restore() { begin(); for (const p of pictures.values()) upload(p) },
+    restore() { begin(); for (const [id, p] of pictures) p.rgba ? upload(p) : pictures.delete(id) },
     picture(id, rgba, pw, ph) {
       const p = { rgba: rgba.slice(), w: pw, h: ph, tex: null }
       gl.deleteTexture(pictures.get(id)?.tex ?? null)
       pictures.set(id, p)
       upload(p)
     },
+    // The part of window `from` at `x`, `y` as a picture; false where nothing was drawn yet.
+    part(id, from, x, y, w, h) {
+      const t = targets.get(from)
+      let p = pictures.get(id)
+      if (!t || x + w > t.w || y + h > t.h) return false
+      if (!p || p.rgba || p.w !== w || p.h !== h) {
+        gl.deleteTexture(p?.tex ?? null)
+        pictures.set(id, p = { rgba: null, w, h, tex: texture(gl.CLAMP_TO_EDGE, gl.LINEAR) })
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.SRGB8_ALPHA8, w, h)
+      }
+      gl.activeTexture(gl.TEXTURE3)
+      gl.bindTexture(gl.TEXTURE_2D, p.tex)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.frame)
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, x, y, w, h)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      return true
+    },
     drop(id) { gl.deleteTexture(pictures.get(id)?.tex ?? null); pictures.delete(id) },
     release,
-    // Window `id`'s picture, blue first and from the top down, as every host gives it; false where nothing was drawn yet.
-    // The colour at the canvas's corner, right after a frame.
-    corner() {
-      const px = new Uint8Array(4)
+    // Tells `done` the colour at the canvas's corner. Asked right after a frame, and answered once the frame is drawn: to wait
+    // for that here would hold up the page.
+    corner(done) {
+      const t = targets.get(1), into = gl.createBuffer(), px = new Uint8Array(4)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t?.frame ?? null)
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, into)
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, 4, gl.STREAM_READ)
+      gl.readPixels(0, t ? 0 : canvas.height - 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, 0)
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-      gl.readPixels(0, canvas.height - 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
-      return `rgb(${px[0]} ${px[1]} ${px[2]})`
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+      const drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      gl.flush()
+      const look = () => {
+        if (gl.isContextLost()) return
+        if (gl.getSyncParameter(drawn, gl.SYNC_STATUS) !== gl.SIGNALED) return void setTimeout(look, 30)
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, into)
+        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px)
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+        gl.deleteSync(drawn)
+        gl.deleteBuffer(into)
+        done(`rgb(${px[0]} ${px[1]} ${px[2]})`)
+      }
+      setTimeout(look, 30)
     },
+    // Window `id`'s picture, blue first and from the top down, as every host gives it; false where nothing was drawn yet.
     read(id, out) {
       const t = targets.get(id)
       if (!t || out.length < t.w * t.h * 4) return false
@@ -640,7 +777,7 @@ export function painter(canvas) {
       gl.clear(gl.COLOR_BUFFER_BIT)
       gl.enable(gl.BLEND)
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-      for (const k of Object.values(kinds)) {
+      const uniforms = k => {
         gl.useProgram(k.p)
         gl.uniform2f(k.at.viewport, w / scale, h / scale)
         gl.uniform1f(k.at.scale, scale)
@@ -649,9 +786,12 @@ export function painter(canvas) {
         if (k.at.atlas) gl.uniform1i(k.at.atlas, 1)
         if (k.at.picture) gl.uniform1i(k.at.picture, 2)
       }
+      for (const k of Object.values(kinds)) uniforms(k)
       gl.activeTexture(gl.TEXTURE1)
       gl.bindTexture(gl.TEXTURE_2D, atlas)
+      let under = frosted(f.quads)
       for (const key of [...bands].sort((a, b) => a - b)) {
+        if (under && key > 255) { lay(t, under, scale, uniforms); under = null }
         const span = name => sorted[name].spans.get(key)
         if (span('quad')) draw(kinds.quad, ...span('quad'))
         if (span('tri')) draw(kinds.tri, ...span('tri'))
