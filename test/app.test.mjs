@@ -693,10 +693,10 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
         assert.equal(await status(seller, 'PATCH', '/cars/999', { price: 1 }), 403);
         assert.deepEqual([(await ask(seller, 'DELETE', '/cars/1')).allow, await status(seller, 'GET', '/none')], ['GET, PATCH', 404]);
 
-        assert.deepEqual(
-          (await ask(buyer, 'GET', '/cars/1/photos')).said.map((x) => Object.keys(x)),
-          [['photo', 'caption']],
-        );
+        // The seller of the test before may have sent in another by now.
+        const photos = (await ask(buyer, 'GET', '/cars/1/photos')).said;
+        assert.ok(photos.some((x) => x.caption === 'From the front'));
+        for (const x of photos) assert.deepEqual(Object.keys(x), ['photo', 'caption']);
         const names = async (query) => (await ask(buyer, 'GET', `/search${query}`)).said.map((x) => x.name);
         assert.deepEqual(await names('?max=32000&since=2022'), ['BMW 3 Series']);
         assert.deepEqual(await names('?max=32000'), ['BMW 3 Series', 'Mini Cooper']);
