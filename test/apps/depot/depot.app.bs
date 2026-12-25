@@ -1,0 +1,63 @@
+// Rakt's own Depot as far as its files go, which its contract holds to mistri's: who may send, read, change and remove one.
+type Role = "admin" | "keeper" | "clerk" | "shelver" | "guest"
+
+app "Depot" { shell search=false }
+
+table Supplier {
+  name: text
+  contact: text?
+  hide contact from keeper || guest
+  allow admin to edit
+  allow keeper || guest to read
+}
+
+table Part {
+  code: text
+  name: text?
+  serial: int?
+  price: number?
+  cost: number?
+  keeper: text
+  bought_on: date?
+  active: bool = true
+  supplier: Supplier?
+  hide cost from keeper
+  hide serial, cost, keeper, bought_on, active, supplier from clerk
+  hide code, serial, cost, keeper, bought_on, active, supplier from shelver
+  allow admin || shelver to edit
+  allow keeper to edit if keeper == me
+  allow clerk to read if active
+}
+
+table Offer { part: Part  amount: number  allow admin to edit }
+
+table Photo {
+  part: Part
+  data: file max=60000 name=file_name type=content_type size=byte_size thumbnail=thumbnail
+  caption: text?
+  added_by: text? = me
+  added_at: time? = now()
+  hide content_type, byte_size, caption, added_by, added_at from clerk
+  allow admin to edit, delete
+  allow keeper to edit, delete if part.keeper == me
+  allow clerk to read if part.active
+}
+
+table Paper {
+  part: Part
+  title: text
+  body: file? name=title
+  about: text?
+  hide body, about from clerk
+  allow admin to edit
+  allow keeper to read if part.keeper == me
+  allow clerk to read if part.active
+}
+
+list parts of Part { show code, name, price, bought_on, supplier }
+page Part columns=1 {
+  show code, name, serial, price, keeper, bought_on, active, supplier
+  related Photo "Photos"
+  related Paper "Papers" { show title, about }
+  history
+}

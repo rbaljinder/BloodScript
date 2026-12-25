@@ -136,6 +136,75 @@ list items of Item
   assert.equal(asked(app).status, 0);
 });
 
+test('and what is wrong with a file', () => {
+  const app = (car, mark, photo, top = '') => `type Role = "boss" | "guest"
+app "T" {}
+table Car { name: text  state: "new" | "on sale" = "new"  allow boss to edit
+  ${car} }
+table Photo { car: Car cascade  photo: file${mark}  note: text?  by: text? = me  allow boss to edit
+  ${photo} }
+list cars of Car
+${top}
+`;
+  const shown = (x) => `examples { add Car as a { name = "A" }\n add Photo { car = a${x} } }`;
+  const wrong = [
+    [['', '', 'other: file'], 'a row holds one file, and `photo` is it'],
+    [['', ' = "x"', ''], 'a file is sent by somebody'],
+    [['', ' max="40 MB"', ''], '25 MB at the most'],
+    [['', ' sise=x', ''], 'did you mean size?'],
+    [['size: int max=3', '', ''], '`max=` is of a `file`'],
+    [['', '', 'action put (photo: file) { note = "x" }'], 'a button asks for none'],
+    [['', '', 'action put { photo = "x" }'], 'nothing here writes'],
+    [['', '', '', 'job j of Car every day at 8:00 as guest { add Photo { car = it } }'], 'nothing adds one here'],
+    [['on: date = me', '', ''], '`me` is text, and `on` is date'],
+    [['x: text = file("a.png")', '', ''], 'a column starts from a plain value'],
+    [['', '', '', shown('')], 'nothing adds one here'],
+    [['', '', '', shown('  photo = "a.png"')], 'one that stands beside the app'],
+    [['', '', '', shown('  photo = file("../a.png")')], 'stands beside the app'],
+    [['', '', 'filter nice = car.nice'], 'Car has no `nice`; did you mean name?'],
+    [['action sell from "new" to "on sale"', '', ''], 'write "on_sale"'],
+    [['allow guest to delete', '', ''], 'nobody deletes a Car, as `Photo.car` points at it'],
+  ];
+  for (const [parts, why] of wrong) {
+    const { status, stderr, stdout } = asked(app(...parts));
+    assert.equal(status, 1, `${parts} is let through`);
+    assert.ok((stderr + stdout).includes(why), `${parts}: ${stderr}${stdout}`);
+  }
+  assert.equal(asked(app('', ' max="4 MB"', '', shown('  photo = file("a.png")'))).status, 0);
+});
+
+test('a filter of a row that is pointed at holds for what points there', () => {
+  const app = (test) => `app "T"
+table Car { name: text  sold: bool = false  year: int  allow public to edit
+  filter old = year < 2000  filter kept = old && !sold }
+table Photo { car: Car  title: text  allow public to edit
+  filter f = ${test} }
+list cars of Car
+`;
+  const same = [
+    ['car.old', '(car_id.year < 2000)'],
+    ['car.kept', '((car_id.year < 2000) and car_id.sold = false)'],
+    ['!car.kept', 'not ((car_id.year < 2000) and car_id.sold = false)'],
+    ['car.old && title == "x"', '(car_id.year < 2000) and title = \\"x\\"'],
+  ];
+  for (const [written, query] of same) {
+    const { stdout, stderr } = asked(app(written));
+    assert.ok(stdout.includes(`.{ name: "f", query: "${query}" }`), `${written}: ${stderr}${stdout.match(/name: "f".*/)?.[0]}`);
+  }
+});
+
+test('a window says what is wrong in the app it asks', () => {
+  const at = work('app-asked');
+  writeFileSync(join(at, 'x.app.bs'), 'app "T"\ntable Car { name: text  allow public to edit  filter f = nme == "x" }\nlist cars of Car\n');
+  writeFileSync(
+    join(at, 'y.ui.bs'),
+    'source t at "http://127.0.0.1:1" of "x.app.bs" { read cars from list cars }\nload all = cars()\napp "T" { each c in all { text c.name } }\n',
+  );
+  const { status, stderr, stdout } = spawnSync(bs, ['blood', join(at, 'y.ui.bs')], { encoding: 'utf8' });
+  assert.equal(status, 1);
+  assert.match(stderr + stdout, /x\.app\.bs:2:\d+: there is no `nme` here/);
+});
+
 test('a condition is asked in the words Rakt has for it', () => {
   const same = [
     ['done', 'done = true'],
@@ -256,6 +325,10 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
     made.clinic = make('test/apps/clinic/clinic');
     made.helpdesk = then(async () => {
       up.helpdesk = await attended('helpdesk', 'clock', { NODE_ENV: 'test', MISTRI_AS_OF: '2026-12-28T10:00' });
+    });
+    made.depot = make('test/apps/depot/depot');
+    made.carlot = then(async () => {
+      up.carlot = await attended('carlot', 'buyer');
     });
     // Whoever waits for one is told why there is none.
     for (const x of Object.values(made)) x.catch(() => {});
@@ -382,6 +455,50 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
       });
     });
 
+    test("the Depot's files are sent, kept, seen and changed as those of Rakt's own are", async () => {
+      await made.depot;
+      const { stdout } = await run('node', [join(rakt, 'contract/file.mjs'), 'check', join(ROOT, 'dist/app/depot'), 'depot'], {
+        maxBuffer: 1 << 26,
+      });
+      assert.match(stdout, /284 of 284 answers hold/);
+    });
+
+    test('a photo is seen by whom its car is, and sent by whom the car is of', async () => {
+      await made.carlot;
+      const { url } = up.carlot;
+      const come = async (who) => {
+        const r = await fetch(`${url}/api/auth/sign-in/email`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: `${who}@example.com`, password: PASSWORD }),
+        });
+        const headers = { 'content-type': 'application/json', cookie: r.headers.getSetCookie()[0].split(';')[0] };
+        return {
+          see: (id) =>
+            fetch(`${url}/api/file?app=car-lot&table=photo&key=${encodeURIComponent(`{"id":${id}}`)}&inline=1&w=960`, { headers }),
+          send: (car, file) =>
+            fetch(`${url}/api/file/upload`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ app: 'car-lot', table: 'photo', values: {}, file, parent: { table: 'car', key: { id: car } } }),
+            }),
+        };
+      };
+      const [seller, buyer] = [await come('seller'), await come('buyer')];
+      const mini = readFileSync(join(ROOT, 'examples/carlot/photos/mini.webp'));
+      const seen = await buyer.see(1);
+      assert.equal(seen.headers.get('content-type'), 'image/webp');
+      assert.deepEqual(Buffer.from(await seen.arrayBuffer()), mini);
+      // The Ranger is a draft, which only its seller sees.
+      assert.deepEqual([(await buyer.see(4)).status, (await seller.see(4)).status], [404, 200]);
+      const photo = { name: 'side.webp', type: 'image/webp', data: mini.toString('base64') };
+      assert.equal((await buyer.send(1, photo)).status, 403);
+      const { applied } = await (await seller.send(1, photo)).json();
+      assert.deepEqual([applied.photo_name, applied.sent_by], ['side.webp', 'seller@example.com']);
+      const large = { ...photo, data: Buffer.alloc(4 * 1024 * 1024 + 1, 1).toString('base64') };
+      assert.notEqual((await seller.send(1, large)).status, 200);
+    });
+
     describe('and drawn by RaktUI', { skip: !raktui && 'RAKTUI names no checkout of RaktUI', concurrency: true }, () => {
       const window = async (name) => {
         const at = join(work('app-ui'), name);
@@ -424,6 +541,17 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
         assert.match(await use(`${enter('manager', PASSWORD)},${leave}`), /Deleted/);
         const gone = await use(`${enter('manager', PASSWORD)},press Sign out`);
         assert.ok(gone.includes('Password') && !gone.includes('Pipeline'), gone);
+      });
+
+      test('the car lot: each sees the photos that are theirs to see', async () => {
+        await made.carlot;
+        const use = await window('carlot');
+        const as = (who) => use(`press Email,type ${who}@example.com,press Password,type ${PASSWORD},key enter,wait 2500`);
+        // A picture has a name once it is there; what stands in for it has none.
+        const [seller, buyer] = [await as('seller'), await as('buyer')];
+        assert.match(seller, /group Ford Ranger[^]*group Mini Cooper/);
+        assert.match(buyer, /group Mini Cooper/);
+        assert.doesNotMatch(buyer, /Ford Ranger/);
       });
 
       test('Repairs: one is found, finished, and what Rakt refuses is said', async () => {

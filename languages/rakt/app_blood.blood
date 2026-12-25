@@ -38,7 +38,7 @@ fn App.actions(mut a: App, t: u64) fails { bs.Problem } {
         for x in acts {
             let (c, e) = a.gives(t, x, a.scope(t))?
             if a.stamped(t, a.tables[t].cols[c]) is .Some(state) { fail bs.code.wrong(a.c.tree.nodes[x].word.a, "`${a.tables[t].cols[c].name}` is written by itself when a ${a.tables[t].name} becomes \"$state\", as it is called after it: leave it out") }
-            set.push("${a.tables[t].cols[c].sql} = ${a.query(t, e, 2)?}")
+            set.push("${a.tables[t].cols[c].sql} = ${a.query(t, e, 2)?.replace(COLUMN, "")}")
         }
         a.offers_set(t, n, name, [m.to.clone() for m in moves])
         if moves.is_empty() {
@@ -89,6 +89,8 @@ fn App.goes(mut a: App, t: u64, n: u64, name: str, says: str) -> Vec<Move> fails
     if a.tables[t].state is .Some(s) && s != of[0] { fail bs.code.wrong(at, "`${a.tables[t].cols[s].name}` is what actions of ${a.tables[t].name} go by already, and a row goes from state to state by one column") }
     let c = a.tables[t].cols[of[0]].clone()
     if c.start is .None { fail bs.code.wrong(at, "say where every row starts: `${c.name}: … = \"${(a.c.few_of(c.ty) ?? old)[0]}\"`") }
+    // What a state is called stands in addresses and in what others are told of it.
+    for x in a.c.few_of(c.ty) ?? [] { if !is_state(x) { fail bs.code.wrong(at, "a row is in a state by a word, letters, digits, `_` and `-`, and `${a.tables[t].cols[of[0]].name}` may be \"$x\": write \"${x.trim().replace(" ", "_")}\"") } }
     a.tables[t].state = .Some(of[0])
     let out: Vec<Move> = []
     for to in new { for from in old { out.push(Move { name: name.clone(), says: says.clone(), from: from.clone(), to: to.clone(), set: "", when: "" }) } }
@@ -109,6 +111,7 @@ fn App.gives(mut a: App, t: u64, x: u64, scope: Vec<bs.code.Local>) -> (u64, u64
         let .Some(i) = bs.code.find(scope, "$$$name") else { fail bs.code.wrong(s.a, "nothing that is asked for or has a `let` here is called `$name`: say what it is, `$name = …`") }
         a.c.meant.push((same, scope[i].clone()))
     }
+    if a.tables[t].cols[c].bytes { fail bs.code.wrong(s.a, "`$name` is a file, which somebody sends and nothing here writes") }
     let e = a.c.exp_slot(x, 0)
     a.c.check(e, scope)?
     let ty = a.tables[t].cols[c].ty
@@ -173,7 +176,7 @@ fn App.command(mut a: App, t: u64, n: u64, name: str, says: str, when: str, move
         }
     }
     let scope: Vec<bs.code.Local> = [bs.code.Local { name: "it", ty: a.c.intern(.Record(table.record)), place: "it_" }]
-    for c in table.cols { scope.push(bs.code.Local { name: c.name.clone(), ty: c.ty, place: "it_.${bs.code.blood_name(c.sql)}" }) }
+    for c in table.cols { if !c.bytes { scope.push(bs.code.Local { name: c.name.clone(), ty: c.ty, place: "it_.${bs.code.blood_name(c.sql)}" }) } }
     scope.push(bs.code.Local { name: "id", ty: bs.code.INT, place: "it_.id" })
     let near_ = a.pointed(mut d, acts, mut scope)
     let asks = ""
@@ -308,6 +311,7 @@ fn App.taken(mut a: App, mut d: Doing, name: str, f: bs.code.Field, at: u64) -> 
         return (opt(maybe, "rakt.Ref<${a.tables[to].name}>"), if maybe { "match $from { .Some(x_) => Option<${a.c.blood_ty(base)}>.Some($seen($find(x_.id)? ?? $none)), _ => Option<${a.c.blood_ty(base)}>.None }" } else { "$seen($find($from.id)? ?? $none)" })
     }
     if base == bs.code.DAY { return (opt(maybe, "std.time.Date"), if maybe { "bs.rakt.day_maybe($from)" } else { "bs.time.day_of($from)" }) }
+    if a.c.own(base) == FILE { fail bs.code.wrong(at, "`${f.name}` is a file, and a button asks for none: a file is sent on the page of what it belongs to, under `related`") }
     if base == bs.code.TIME {
         if a.zoned() { fail bs.code.wrong(at, "`${f.name}` asks for a time, which is read by Greenwich's clock, and the app has a `timezone`: ask for a day") }
         return (opt(maybe, "str"), if maybe { "match $from { .Some(x_) => Option<bs.time.Time>.Some(bs.rakt.moment(x_, ${lit(f.name)})?), _ => Option<bs.time.Time>.None }" } else { "bs.rakt.moment($from, ${lit(f.name)})?" })
@@ -412,7 +416,10 @@ fn App.adds(mut a: App, mut d: Doing, mut out: str, n: u64, scope: Vec<bs.code.L
 fn App.filled(mut a: App, t: u64, sets: Vec<u64>, scope: Vec<bs.code.Local>, at: u64) -> Vec<str> fails { bs.Problem } {
     let out: Vec<str> = []
     let given: Vec<u64> = []
+    let file = a.example_of(t, sets, scope.all({ x => x.place != "it_" }))?
+    if file is .None && a.tables[t].file is .Some(f) && !f.maybe { fail bs.code.wrong(at, "a ${a.tables[t].name} is made by somebody who sends its `${f.content}`, so nothing adds one here") }
     for x in sets {
+        if a.tables[t].cols.any({ c => c.bytes && c.name == a.c.tree.text(a.c.tree.nodes[x].word) }) { continue }
         let (c, e) = a.gives(t, x, scope)?
         if given.contains(c) { fail bs.code.wrong(a.c.tree.nodes[x].word.a, "`${a.tables[t].cols[c].name}` is given twice") }
         given.push(c)
@@ -425,10 +432,50 @@ fn App.filled(mut a: App, t: u64, sets: Vec<u64>, scope: Vec<bs.code.Local>, at:
     for i in 0..a.tables[t].cols.len() {
         if given.contains(i) { continue }
         let c = a.tables[t].cols[i]
+        if a.brought(t, c, file ?? "") is .Some(v) { out.push("${bs.code.blood_name(c.sql)}: $v"); continue }
         if a.c.is_maybe(c.ty) { out.push("${bs.code.blood_name(c.sql)}: .None"); continue }
         if c.start.is_none() { fail bs.code.wrong(at, "say what `${c.name}` of the new ${a.tables[t].name} is: it may not be missing and starts from nothing") }
     }
     out
+}
+
+/// The file of an example, `photo = file("front.jpg")`, as the path of one that stands beside the app.
+fn App.example_of(a: App, t: u64, sets: Vec<u64>, example: bool) -> Option<str> fails { bs.Problem } {
+    let .Some(f) = a.tables[t].file else { return .None }
+    for x in sets {
+        if a.c.tree.text(a.c.tree.nodes[x].word) != f.content { continue }
+        let .Exp(e) = a.c.slot(x, 0) else { continue }
+        let at = a.c.tree.exps[e].at.a
+        if !example { fail bs.code.wrong(at, "`${f.content}` is a file, which somebody sends and nothing here writes") }
+        if a.c.tree.exps[e].ex is .Call { first, count } && count == 1 && a.c.tree.text(a.c.tree.exps[e].at) == "file" && a.c.tree.exps[a.c.tree.ids[first]].ex is .Lit {
+            let path = a.c.literal(a.c.tree.ids[first])
+            if path.is_empty() || path.starts_with("/") || path.contains("..") { fail bs.code.wrong(at, "the file of an example stands beside the app: `file(\"photos/front.jpg\")`") }
+            return .Some(path)
+        }
+        fail bs.code.wrong(at, "the file of an example is one that stands beside the app: `${f.content} = file(\"photos/front.jpg\")`")
+    }
+    .None
+}
+
+/// What a column has of the file at `path`, where it has something of one. Its bytes are put in by whoever builds the app.
+fn App.brought(a: App, t: u64, c: Col, path: str) -> Option<str> {
+    let .Some(f) = a.tables[t].file else { return .None }
+    let bytes = "bs.rakt.sent(${lit("@file:$path")})"
+    if path.is_empty() { return .None }
+    if c.sql == f.content { return .Some(if f.maybe { "Option<rakt.Bytes>.Some($bytes)" } else { bytes }) }
+    let .Some(h) = f.has.find({ h => h.1 == c.sql }) else { return .None }
+    let v = match h.0 {
+        "name" => lit(path[(path.rfind("/") ?? 0) + (if path.contains("/") { 1 } else { 0 })..path.len()].clone()),
+        "type" => lit(kind_of_file(path)),
+        "size" => "$bytes.bytes.len().to_i64()",
+        _ => return .None,
+    }
+    .Some(if a.c.is_maybe(c.ty) { ".Some($v)" } else { v })
+}
+fn kind_of_file(path: str) -> str {
+    let low = std.text.ascii_lower_str(path)
+    for (end, kind) in [(".jpg", "image/jpeg"), (".jpeg", "image/jpeg"), (".png", "image/png"), (".webp", "image/webp"), (".gif", "image/gif"), (".pdf", "application/pdf"), (".txt", "text/plain")] { if low.ends_with(end) { return kind.clone() } }
+    "application/octet-stream"
 }
 
 // ── The app ─────────────────────────────────────────────────────────────────
@@ -436,7 +483,7 @@ fn App.filled(mut a: App, t: u64, sets: Vec<u64>, scope: Vec<bs.code.Local>, at:
 /// How Blood has the column of a table that Rakt keeps.
 fn App.rakt_ty(a: App, c: Col) -> str {
     let base = a.c.base(c.ty)
-    let own = if c.to is .Some(to) { "rakt.Ref<${a.tables[to].name}>" } else if base == bs.code.DAY { "std.time.Date" } else if base == bs.code.TIME { "std.time.Timestamp" } else { a.c.blood_ty(base) }
+    let own = if c.bytes { "rakt.Bytes" } else if c.to is .Some(to) { "rakt.Ref<${a.tables[to].name}>" } else if base == bs.code.DAY { "std.time.Date" } else if base == bs.code.TIME { "std.time.Timestamp" } else { a.c.blood_ty(base) }
     if a.c.is_maybe(c.ty) { "Option<$own>" } else { own }
 }
 
@@ -457,8 +504,8 @@ fn App.written(mut a: App, file: str) -> str fails { bs.Problem } {
     for t in a.read {
         let x = a.tables[t]
         out.push("\n/// A row of ${x.name} as an action has it.\npub struct ${x.name}_ {\n    pub id: i64,\n")
-        for c in x.cols { out.push(bs.code.blood_field(c.sql, a.c.blood_ty(c.ty))) }
-        out.push("}\nfn seen_${x.sql}_(r: ${x.name}) -> ${x.name}_ {\n    ${x.name}_ { id: r.id, ${std.text.join(["${bs.code.blood_name(c.sql)}: ${a.seen(c, "r.${bs.code.blood_name(c.sql)}")}" for c in x.cols], ", ")} }\n}\n")
+        for c in x.cols { if !c.bytes { out.push(bs.code.blood_field(c.sql, a.c.blood_ty(c.ty))) } }
+        out.push("}\nfn seen_${x.sql}_(r: ${x.name}) -> ${x.name}_ {\n    ${x.name}_ { id: r.id, ${std.text.join(["${bs.code.blood_name(c.sql)}: ${a.seen(c, "r.${bs.code.blood_name(c.sql)}")}" for c in x.cols if !c.bytes], ", ")} }\n}\n")
     }
     out.push(a.does)
     out.push("\npub fn app() -> rakt.App {\n$app}\n")
@@ -631,6 +678,7 @@ fn App.pages(mut a: App) -> str fails { bs.Problem } {
         }
         let related = ""
         for p in a.nodes(n, 2) {
+            if a.c.word(p) == "history" { out.push("                history: true\n"); continue }
             if a.c.word(p) == "show" { out.push("                fields: ${lits(a.cols(t, a.marks(p, 0))?)}\n"); continue }
             let .Name(r) = a.c.slot(p, 0) else { continue }
             let from = a.table_at(r)?
@@ -650,6 +698,8 @@ fn App.pages(mut a: App) -> str fails { bs.Problem } {
                     x => fail bs.code.wrong(a.c.tree.nodes[q].word.a, "what is related has `show`, `sort` and `limit`, and no `$x`"),
                 }
             }
+            // Files are drawn as the pictures they are, unless their columns are asked for.
+            if a.tables[from].file is .Some(_) && !a.nodes(p, 4).any({ q => a.c.word(q) == "show" }) { related.push(", gallery: true") }
             related.push(" }\n")
         }
         if !related.is_empty() { out.push("                related: [\n$related                ]\n") }
@@ -778,13 +828,25 @@ fn App.resource(a: App, t: Table) -> str {
     let pad = "                "
     if t.rules.any({ r => r.edits }) { out.push("${pad}access: .Write\n") }
     if t.rules.any({ r => r.removes }) { out.push("${pad}delete: true\n") }
+    if t.file is .Some(f) {
+        let row = "${t.name}.f()"
+        let name = f.has.find({ h => h.0 == "name" })
+        let beside: Vec<str> = ["${h.0}: $row.${bs.code.blood_name(h.1)}" for h in f.has if h.0 != "name"]
+        beside.push("max_bytes: ${f.most}")
+        let stamps: Vec<str> = ["$row.${bs.code.blood_name(c.sql)}.to_${c.stamp}()" for c in t.cols if !c.stamp.is_empty()]
+        if !stamps.is_empty() { beside.push("stamps: ${stamps[0]}${std.text.join([".and($x)" for x in stamps[1..stamps.len()]], "")}") }
+        out.push("${pad}file: .Some(rakt.file($row.${bs.code.blood_name(f.content)}, $row.${bs.code.blood_name((name ?? ("name", "id")).1)}, ${std.text.join(beside, ", ")}))\n")
+    }
     if !t.filters.is_empty() { out.push("${pad}segments: [\n${std.text.join(["$pad    .{ name: ${lit(f.name)}, query: ${lit(f.text)}${labelled(f.says)} }\n" for f in t.filters], "")}$pad]\n") }
     if !t.worked.is_empty() { out.push("${pad}computed: [${std.text.join([".{ name: ${lit(w.name)}, query: ${lit(w.text)}${if w.number { ", number: true" } else { "" }} }" for w in t.worked], ", ")}]\n") }
     if t.rules.any({ r => r.edits }) {
         let long: Vec<str> = [c.sql.clone() for c in t.cols if c.long]
-        let show = if t.form.is_empty() { [c.sql.clone() for c in t.cols] } else { t.form.clone() }
+        let show = if t.form.is_empty() { a.asks_for(t) } else { t.form.clone() }
+        // What is written by itself: of a file with the file, and else with the form.
+        let set: Vec<str> = if t.file is .Some(_) { [] } else { ["${c.sql} = ${c.stamp}" for c in t.cols if !c.stamp.is_empty()] }
         let more = if long.is_empty() { "" } else { ", fields: [${std.text.join([".{ column: ${lit(x)}, lines: .Several }" for x in long], ", ")}]" }
-        if !t.form.is_empty() || !long.is_empty() { out.push("${pad}form: .{ show: ${lits(show)}$more }\n") }
+        let sets = if set.is_empty() { "" } else { ", set: ${lit(std.text.join(set, ", "))}" }
+        if !t.form.is_empty() || !long.is_empty() || !set.is_empty() { out.push("${pad}form: .{ show: ${lits(show)}$sets$more }\n") }
     }
     if !t.acts.is_empty() { out.push("${pad}actions: [\n${std.text.join(["$pad    .{ name: ${lit(x.name)}, set: ${lit(x.set)}${if x.when.is_empty() { "" } else { ", when: ${lit(x.when)}" }}${labelled(x.says)} }\n" for x in t.acts], "")}$pad]\n") }
     if t.state is .Some(s) {
@@ -847,4 +909,12 @@ fn App.granted(a: App) -> str fails { bs.Problem } {
         out.push("            .{ name: ${lit(role)}, grants: [\n$grants                ], commands: ${lits(does)} }\n")
     }
     out
+}
+
+fn is_state(x: str) -> bool {
+    for i in 0..x.len() {
+        let c = x.byte(i)
+        if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || i > 0 && (c == '_' || c == '-')) { return false }
+    }
+    !x.is_empty()
 }

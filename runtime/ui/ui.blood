@@ -351,6 +351,7 @@ pub fn without_window<S: rakt.App<Msg>, Msg: std.Clone>(title: str, wide: f32, h
                 now += 50000000
                 o.scene.input(mut o.app, .Tick { now_ns: now })
                 for msg in between(mut o.app, now) { ui.dispatch(mut o.scene, mut o.app, msg.clone()) }
+                if o.app.theme.upload(mut o.sh) { o.scene.invalidate() }
                 kind = rakt.settle(mut o.scene, mut o.sh, mut o.app)
             }
             continue

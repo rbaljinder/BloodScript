@@ -51,6 +51,43 @@ pub fn hand(mut wants: rakt.Wants<Ask>, move all: Vec<Ask>) {
     }
 }
 
+const PICTURE: str = "picture "
+/// Whether a picture is asked for, and at which address, as a row has it.
+pub fn is_picture(a: Ask) -> bool { a.key.starts_with(PICTURE) }
+pub fn address(a: Ask) -> str { a.key[PICTURE.len()..a.key.len()].clone() }
+
+/// Asks for the pictures of what was answered, each once: `fields` are those that have the address of one, a path where it was asked or
+/// a whole one. What comes after a `#` tells one from another that was there before it, and is not sent.
+pub fn pictures(mut asks: Vec<Ask>, mut shown: Vec<str>, a: Ask, fields: Vec<str>, said: str) {
+    let all: Vec<str> = []
+    addresses(mut all, fields, (try std.json.Value.parse(said)).ok() ?? .Null)
+    for x in all {
+        let far = x.starts_with("http://") || x.starts_with("https://")
+        if !far && !x.starts_with("/") || shown.contains(x) { continue }
+        shown.push(x.clone())
+        let own = !far || x.starts_with("${a.base}/")
+        asks.push(Ask { of: a.of.clone(), base: if far { "" } else { a.base.clone() }, by: "GET", at: x[0..x.find("#") ?? x.len()].clone(), secret: if own { a.secret.clone() } else { "" }, key: "$PICTURE$x" })
+    }
+}
+fn addresses(mut all: Vec<str>, fields: Vec<str>, v: std.json.Value) {
+    match v {
+        .Object { keys, values } => for i in 0..keys.len() {
+            if fields.contains(keys[i]) && values[i].as_str() is .Some(x) { if !all.contains(x) { all.push(x.clone()) } } else { addresses(mut all, fields, values[i]) }
+        },
+        _ => for i in 0..v.len() { if (try v.at(i)).ok() is .Some(x) { addresses(mut all, fields, x) } }
+    }
+}
+
+/// A picture, as base64: what is answered is a text.
+fn seen(a: Ask) -> Result<str, str> needs { http.Call } {
+    let ready = try {
+        let r = http.ClientRequest.new(.Get, "${a.base}${a.at}").with_header("Accept", "image/*")?
+        if a.secret.is_empty() { r } else { r.with_bearer(a.secret)? }
+    } catch { _ => return .Err("${a.of} cannot be asked with that key.") }
+    let got = http.Call.execute(ready) catch { _ => return .Err(silent(a.of)) }
+    if got.is_ok() { .Ok(std.enc.base64_str(got.body.view_of(), .Standard)) } else { .Err("${a.of} answered ${got.status}.") }
+}
+
 /// What was answered, as what the file says it is.
 pub fn read<T: std.Json>(of: str, got: Result<str, str>) -> Result<T, str> {
     match got {
@@ -97,6 +134,7 @@ fn Ask.whole(a: Ask) -> str {
 
 /// Asks, and waits for the answer: this is done beside the window, or in the worker of a page.
 pub fn work(a: Ask) -> Result<str, str> needs { http.Call } {
+    if is_picture(a) { return seen(a) }
     if !a.way.is_empty() { return worked(a) }
     if a.nowhere { return if a.by == "GET" && a.may_miss { .Ok("null") } else { .Err("${a.of} has nothing by that name.") } }
     let r = http.ClientRequest.new(match a.by {
@@ -136,6 +174,8 @@ pub struct Way {
     take: str = "", one: bool = false
     /// The columns that come as 0 and 1 and are a yes or a no, and those that go by another name here, `person_id.name=person`.
     yes: Vec<str> = [], names: Vec<str> = []
+    /// What is a picture, and the path it is at: `photo=/api/file?…<<id>>…`, with the values of the row in it.
+    pictures: Vec<str> = []
     /// What is one of a few words and is sent with `_` for a space.
     snake: Vec<str> = []
     /// Several asked at once, `<<parts>>`, each of which is a field of the answer.
@@ -145,7 +185,7 @@ pub struct Way {
 
 /// One of them: a `figure`, `points` or `cells` of a chart, the `steps` of a funnel, or `rows`.
 @derive(std.Json)
-pub struct Part { name: str, kind: str, qs: Vec<str>, labels: Vec<str> = [], yes: Vec<str> = [], names: Vec<str> = [] }
+pub struct Part { name: str, kind: str, qs: Vec<str>, labels: Vec<str> = [], yes: Vec<str> = [], names: Vec<str> = [], pictures: Vec<str> = [] }
 
 fn given(a: Ask) -> std.json.Value { std.json.Value.parse(if a.body.is_empty() { "{}" } else { "${a.body}}" }) catch { _ => .Null } }
 fn value_of(all: std.json.Value, name: str) -> Option<std.json.Value> { (try all.get(name)).ok() }
@@ -220,9 +260,20 @@ fn row_of(w: Way, row: std.json.Value) -> str {
             let one = values[i].as_str() ?? ""
             v = "[${std.text.join([std.json.encode(x.trim().clone()) for x in one.split(",") if !x.trim().is_empty()], ",")}]"
         }
+        if v != "null" { for x in w.pictures { if x.starts_with("${keys[i]}=") {
+            let path = x[keys[i].len() + 1..x.len()].clone()
+            for j in 0..keys.len() { path = path.replace("<<${keys[j]}>>", percent(values[j].as_str() ?? values[j].encode())) }
+            v = std.json.encode(path)
+        } } }
         parts.push("${std.json.encode(name)}:$v")
     }
     "{${std.text.join(parts, ",")}}"
+}
+
+fn percent(text: str) -> str {
+    let out = ""
+    std.enc.push_percent(mut out, text, .Component)
+    out
 }
 
 fn meant(w: Way, said: str) -> str {
@@ -258,7 +309,7 @@ fn together(of: str, w: Way, said: str) -> Result<str, str> {
         out.push("${std.json.encode(p.name)}:${match p.kind {
             "figure" => "{\"value\":${first_of(all[0])}${if all.len() > 1 { ",\"before\":${first_of(all[1])}" } else { "" }}}",
             "steps" => "[${std.text.join(["{\"name\":${std.json.encode(p.labels[i])},\"value\":${first_of(all[i])}}" for i in 0..all.len()], ",")}]",
-            "rows" => meant(Way { at: "", body: "", take: "rows", yes: p.yes.clone(), names: p.names.clone() }, "{\"rows\":${all[0].encode()}}"),
+            "rows" => meant(Way { at: "", body: "", take: "rows", yes: p.yes.clone(), names: p.names.clone(), pictures: p.pictures.clone() }, "{\"rows\":${all[0].encode()}}"),
             _ => "[${std.text.join([point_of(p.kind == "cells", all[0], i) for i in 0..all[0].len()], ",")}]",
         }}")
     }

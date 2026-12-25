@@ -1164,7 +1164,51 @@ mail overdue to agent of Ticket where late on change of nudged_on "{title} was d
 
 Rakt's own Clinic and Errands, written this way, pass everything its contracts ask of jobs and mail.
 
-What is not there yet: Rakt's tenants, files and rollups, a second factor, signing up, and a screen on a page instead of in a window, which Rakt answers only from its own address.
+### Files and pictures
+
+A column of the type `file` holds one, and whoever sends it does so on the page of what it belongs to.
+[`carlot.app.bs`](examples/carlot/carlot.app.bs):
+
+```
+table Photo {
+  car: Car cascade
+  photo: file max="4 MB"                       // its name is kept beside it, in photo_name
+  caption: text?
+  sent_by: text? = me                          // written by the server, whatever a request says
+  sent_on: date? = today()
+
+  allow manager to edit, delete
+  allow seller to edit, delete if car.mine     // a filter of Car holds for what points at one
+  allow buyer to read if car.for_sale
+}
+
+page Car { show name, year, price, state  related Photo "Photos" }       // a gallery, and a place to drop files
+
+examples { add Photo { car = mini  photo = file("photos/mini.webp")  caption = "From the front" } }
+```
+
+- A file is 10 MB at the most where no `max` is said, and 25 MB whatever is said.
+- `data: file name=file_name type=content_type size=byte_size thumbnail=small` keeps more of it, each in a column of that name.
+- A file is as visible as its row. Whoever is not shown one of its columns, or who sent it, is not given the file either: that is Rakt's rule.
+- PNG, JPEG, GIF, WebP and AVIF are drawn, by what their bytes are. Anything else may be sent as well, and is a download.
+- Rakt makes smaller copies of JPEG and PNG for a screen. What was sent is kept as it came, with the place where a phone says it was taken.
+
+In a window it is a `picture`, asked for as whoever signed in ([`carlot.ui.bs`](examples/carlot/carlot.ui.bs)):
+
+```
+view Shot(it: Photo) {
+  card it.car said=(it.caption ?? "") {
+    picture it.car it.photo height=190         // what it shows, for whoever cannot see it, and where it is
+  }
+}
+```
+
+Of any other API a field says so by its type, `type Car { name: text  photo: picture? }`: a path there, or a whole address. A window cannot
+send a file yet, as RaktUI has no way to choose one.
+
+Rakt's own Depot, written this way, gives all 284 answers its contract asks of files.
+
+What is not there yet: Rakt's tenants and rollups, a second factor, signing up, and a screen on a page instead of in a window, which Rakt answers only from its own address.
 
 ## An interface, drawn by RaktUI
 

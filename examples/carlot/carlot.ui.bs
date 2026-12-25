@@ -1,0 +1,48 @@
+// The car lot in a window drawn by RaktUI: the photos are asked for from Rakt, as whoever signed in.
+source lot at "http://127.0.0.1:4803" of "carlot.app.bs" {
+  read me       from session me
+  do   sign_in  from session sign_in
+  do   sign_out from session sign_out
+  read photos   from list photos
+}
+
+state { email: text = ""  password: text = ""  wrong: text = "" }
+
+load who = me()
+load all = photos() if who
+
+theme lumen teal
+
+app "Car lot" about="What is for sale" width=1100 height=760 {
+  require who else {
+    row justify=center {
+      card "Sign in" said="With the account you were given" width=360 {
+        form {
+          text_field "Email" email required
+          field "Password" { password_input "Password" password framed }
+          if wrong != "" { callout wrong critical }
+          form_actions {
+            button "Sign in" primary disabled=(email == "" || password == "" || sending) {
+              do sign_in(trim(email), password) { password = ""  wrong = "" } catch why { wrong = why }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  page photos "Photos" icon=car {
+    loaded all lines=8 {
+      grid columns=3 { each p in all { Shot it=p } }
+    } else { empty_state "No photos yet" said="They are sent in on the page of a car." icon=car }
+  } actions {
+    badge who.email
+    button "Sign out" outline { do sign_out() }
+  }
+}
+
+view Shot(it: Photo) {
+  card it.car said=(it.caption ?? "") {
+    picture it.car it.photo height=190
+  }
+}

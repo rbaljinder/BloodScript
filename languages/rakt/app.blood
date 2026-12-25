@@ -10,7 +10,7 @@ namespace bs.rakt
 pub fn language() -> bs.Dsl {
     bs.Dsl {
         name: "app", words: WORDS, compile: made, joins: true, tells: .Some(tells)
-        types: [bs.Own { name: LONG, blood: "str" }]
+        types: [bs.Own { name: LONG, blood: "str" }, bs.Own { name: FILE, blood: "rakt.Bytes" }]
         always: ["app", "main", "check", "Checked"]
         runtime: [bs.Runtime {
             name: "rakt", file: "rakt/rakt.blood", needs: ["time"]
@@ -21,6 +21,8 @@ pub fn language() -> bs.Dsl {
 
 /// A text of several lines, which a form gives the room for.
 const LONG: str = "longtext"
+/// What somebody sends from their own disk, a photo or a paper, kept in the row.
+const FILE: str = "file"
 
 const WORDS: str = """
     // What the app is called, how it looks and where one is first. All of it but the name may be left out.
@@ -47,7 +49,10 @@ const WORDS: str = """
 
     // A column: a text, a longtext, an int, number, bool, date or time, one of a few texts, or another table, for a row it points
     // at. What is pointed at stays as long as it is; with `cascade` a row goes when it does, and with `set_null` it points at none.
-    column _ = ":" of:type ["=" start:expr] [cascade:flag] [set_null:flag]
+    // One that starts from `me`, `today()` or `now()` is written as a row is made, whatever was sent: `sent_by: text = me`.
+    // In a `file`, `photo: file`, is what somebody sends, and such a row is made by sending one. What it was called is in `photo_name`, or in the
+    // column that `name=` says; `type=` `size=` and `thumbnail=` keep those as well, and `max=\"4 MB\"` is how large one may be, 10 MB if nothing is said.
+    column _ = ":" of:type ["=" start:expr] [cascade:flag] [set_null:flag] with:attrs
 
     // What is worked out of the rest of the row, each time it is read: `let late = due_on < today() && !done`.
     column let = name:name "=" value:expr
@@ -105,6 +110,8 @@ const WORDS: str = """
     piece show = cols:marks
     // `same contact` instead is of those that have the same there as this row: `related Deal "More for them" same contact`.
     piece related = of:name [says:text] [by via:name] [same as:marks] [body:{part}]
+    // What was done to it, by whom and when, from what to what.
+    piece history =
     part limit = rows:expr
 
     // Figures, charts and short lists on one page. Each has a name, by which a screen of its own reads it, and says of which rows it is:
@@ -180,9 +187,11 @@ const WORDS: str = """
     """
 
 /// `to` is the table a column points at, by its place among the tables; `sql` is what the database calls it.
-struct Col { name: str, sql: str, ty: u64, to: Option<u64> = .None, start: Option<u64> = .None, goes: bool = false, lost: bool = false, long: bool = false, at: u64 }
+struct Col { name: str, sql: str, ty: u64, to: Option<u64> = .None, start: Option<u64> = .None, goes: bool = false, lost: bool = false, long: bool = false, at: u64, stamp: str = "", bytes: bool = false }
 /// What has a name in a condition and is no column.
-struct Named { name: str, says: str = "", text: str, number: bool = false }
+/// `held` is what a filter holds with each column marked, so that a row which points at one of these may ask it as well.
+struct Named { name: str, says: str = "", text: str, number: bool = false, held: str = "" }
+const COLUMN: str = "\u{1}"
 /// One step of a table from one text of a column to another.
 struct Move { name: str, says: str, from: str, to: str, set: str, when: str }
 /// What is done to a row and needs no more than Rakt's own words, or as Blood by its name in `commands`.
@@ -191,8 +200,11 @@ struct Rule { roles: Vec<str>, edits: bool, removes: bool, does: Vec<str> = [], 
 /// `record` is a row as an action has it, `row` as a condition sees it, with the rows it points at.
 struct Table {
     name: str, sql: str, node: u64, record: u64, row: u64, cols: Vec<Col> = []
-    worked: Vec<Named> = [], filters: Vec<Named> = [], acts: Vec<Act> = [], moves: Vec<Move> = [], state: Option<u64> = .None, rules: Vec<Rule> = [], hidden: Vec<(str, Vec<str>)> = [], form: Vec<str> = []
+    worked: Vec<Named> = [], filters: Vec<Named> = [], acts: Vec<Act> = [], moves: Vec<Move> = [], state: Option<u64> = .None, rules: Vec<Rule> = [], hidden: Vec<(str, Vec<str>)> = [], file: Option<Kept> = .None, form: Vec<str> = []
 }
+
+/// What a table keeps of a file: which column has what of it, `("name", "photo_name")`, and how large one may be.
+struct Kept { content: str, has: Vec<(str, str)>, most: u64, maybe: bool }
 
 struct Listed { name: str, t: u64, tabs: Vec<str>, sort: str }
 
@@ -306,6 +318,9 @@ fn App.columns(mut a: App, t: u64) fails { bs.Problem } {
         let (ty, long) = a.short(a.c.type_of(of)?)
         let base = a.c.base(ty)
         let start = if a.c.slot(n, 1) is .Exp(e) { Option<u64>.Some(e) } else { Option<u64>.None }
+        if a.c.own(base) == FILE { a.filed(t, n, name, ty)?; continue }
+        for m in a.marks(n, 4) { fail bs.code.wrong(m.name.a, "`${a.c.tree.text(m.name)}=` is of a `file`: `photo: file max=\"4 MB\"`") }
+        // One that a file is said to have, `size=byte_size`, may stand in the table by itself, for its place there.
         let goes = a.c.slot(n, 2) is .Set
         let lost = a.c.slot(n, 3) is .Set
         if a.c.tys[base] is .Record(_) {
@@ -325,8 +340,16 @@ fn App.columns(mut a: App, t: u64) fails { bs.Problem } {
         }
         if a.c.tys[base] is .List(_) { fail bs.code.wrong(s.a, "a column holds one value: what are many are rows of a table of their own, which point here") }
         if goes || lost { fail bs.code.wrong(s.a, "`${if goes { "cascade" } else { "set_null" }}` is of a column that points at a row") }
+        if start is .Some(e) && a.stamp_of(e) is .Some((word, of)) {
+            if base != of { fail bs.code.wrong(a.c.tree.exps[e].at.a, "`${if word == "me" { word.clone() } else { "$word()" }}` is ${a.c.ty_name(of)}, and `$name` is ${a.c.ty_name(ty)}") }
+            if word == "me" && a.roles().is_empty() { fail bs.code.wrong(a.c.tree.exps[e].at.a, "nobody signs in here, so there is no `me`") }
+            a.c.records[record].fields.push(bs.code.Field { name: name.clone(), ty })
+            a.c.records[row].fields.push(bs.code.Field { name: name.clone(), ty })
+            a.tables[t].cols.push(Col { name: name.clone(), sql: name, ty, at: s.a, stamp: word })
+            continue
+        }
         if start is .Some(e) {
-            if !(a.c.tree.exps[e].ex is .Yes | .No | .Int | .Lit) { fail bs.code.wrong(a.c.tree.exps[e].at.a, "a column starts from a plain value: a text, an int, true or false") }
+            if !(a.c.tree.exps[e].ex is .Yes | .No | .Int | .Lit) { fail bs.code.wrong(a.c.tree.exps[e].at.a, "a column starts from a plain value, a text, an int, true or false, or from `me`, `today()` or `now()`") }
             if a.c.is_maybe(ty) { fail bs.code.wrong(a.c.tree.exps[e].at.a, "what may be missing starts as missing") }
             a.c.check(e, [])?
             a.c.fits(e, ty)?
@@ -336,6 +359,70 @@ fn App.columns(mut a: App, t: u64) fails { bs.Problem } {
         a.tables[t].cols.push(Col { name: name.clone(), sql: name, ty, start, goes, long, at: s.a })
     }
     if a.tables[t].cols.is_empty() { fail bs.code.wrong(a.c.tree.nodes[a.tables[t].node].word.a, "a table has a column: `title: text`") }
+}
+
+/// What is written as a row is made: `me`, `today()` and `now()`, as Rakt has them, and what they are.
+fn App.stamp_of(a: App, e: u64) -> Option<(str, u64)> {
+    let said = a.c.tree.text(a.c.tree.exps[e].at)
+    match a.c.tree.exps[e].ex {
+        .Name if said == "me" => .Some(("me", bs.code.TEXT)),
+        .Call { count, .. } if count == 0 && said == "today" => .Some(("today", bs.code.DAY)),
+        .Call { count, .. } if count == 0 && said == "now" => .Some(("now", bs.code.TIME)),
+        _ => .None,
+    }
+}
+
+/// `"4 MB"`, `"500 KB"`, or so many bytes.
+fn how_large(said: str) -> u64 {
+    let text = std.text.ascii_lower_str(said.replace(" ", ""))
+    let (digits, each) = if text.ends_with("mb") { (text[0..text.len() - 2].clone(), 1048576u64) } else if text.ends_with("kb") { (text[0..text.len() - 2].clone(), 1024u64) } else { (text.clone(), 1u64) }
+    (std.num.parse_u64(digits) ?? 0) * each
+}
+
+/// A column that holds a file, and beside it what else is kept of one.
+fn App.filed(mut a: App, t: u64, n: u64, name: str, ty: u64) fails { bs.Problem } {
+    let at = a.c.tree.nodes[n].word.a
+    if a.tables[t].file is .Some(f) { fail bs.code.wrong(at, "a row holds one file, and `${f.content}` is it: for more, a table of their own points here with one in each row") }
+    if a.c.slot(n, 1) is .Exp(_) || a.c.slot(n, 2) is .Set || a.c.slot(n, 3) is .Set { fail bs.code.wrong(at, "a file is sent by somebody, and starts from nothing: `$name: file`, or `$name: file?` where there may be none") }
+    let kept = Kept { content: name.clone(), has: [], most: 10485760, maybe: a.c.is_maybe(ty) }
+    let all = a.marks(n, 4)
+    if !all.any({ m => a.c.tree.text(m.name) == "name" }) { kept.has.push(("name", "${name}_name")) }
+    for m in all {
+        let word = a.c.tree.text(m.name)
+        let said = a.c.tree.text(a.c.tree.exps[m.value].at)
+        if word == "max" {
+            if a.c.tree.exps[m.value].ex is .Lit { said = a.c.literal(m.value) }
+            kept.most = how_large(said)
+            if kept.most == 0 || kept.most > 26214400 { fail bs.code.wrong(a.c.tree.exps[m.value].at.a, "how large a file may be is said as `max=\"4 MB\"`, and is 25 MB at the most") }
+            continue
+        }
+        if !(word is "name" | "type" | "size" | "thumbnail") { fail bs.code.wrong(m.name.a, "of a file its `name`, `type`, `size` and `thumbnail` are kept, and it has a `max`: there is no `$word`${bs.near(word, ["name", "type", "size", "thumbnail", "max"])}") }
+        if !(a.c.tree.exps[m.value].ex is .Name) { fail bs.code.wrong(a.c.tree.exps[m.value].at.a, "say which column it is in: `$word=${name}_$word`") }
+        kept.has.push((word, said))
+    }
+    a.tables[t].cols.push(Col { name: name.clone(), sql: name.clone(), ty, at, bytes: true })
+    a.c.records[a.tables[t].row].fields.push(bs.code.Field { name: name.clone(), ty })
+    // Those that stand in the table by themselves have their place there.
+    let own: Vec<str> = [a.c.tree.text(a.c.tree.nodes[x].word) for x in a.nodes(a.tables[t].node, 1) if a.c.word(x) == "_"]
+    for (word, col) in kept.has {
+        let bytes = word == "thumbnail"
+        let plain = if word == "size" { bs.code.INT } else { bs.code.TEXT }
+        if own.contains(col) {
+            let is = a.nodes(a.tables[t].node, 1).find({ x => a.c.word(x) == "_" && a.c.tree.text(a.c.tree.nodes[x].word) == col })
+            if is is .Some(x) && a.c.slot(x, 0) is .Type(of) && (bytes || a.c.base(a.c.type_of(of)?) != plain) { fail bs.code.wrong(a.c.tree.nodes[x].word.a, "the $word of a file is ${if bytes { "made with it: leave `$col` out" } else { a.c.ty_name(plain) }}") }
+            continue
+        }
+        let ty = if bytes { a.c.intern(.Maybe(a.c.own_type(FILE))) } else { plain }
+        a.c.records[a.tables[t].row].fields.push(bs.code.Field { name: col.clone(), ty })
+        if !bytes { a.c.records[a.tables[t].record].fields.push(bs.code.Field { name: col.clone(), ty }) }
+        a.tables[t].cols.push(Col { name: col.clone(), sql: col.clone(), ty, at, bytes })
+    }
+    a.tables[t].file = .Some(kept)
+}
+
+/// The columns somebody fills in: all but what a file brings with it and what is written by itself.
+fn App.asks_for(a: App, t: Table) -> Vec<str> {
+    [c.sql.clone() for c in t.cols if !c.bytes && c.stamp.is_empty() && !(t.file is .Some(f) && f.has.any({ h => h.1 == c.sql }))]
 }
 
 /// A longtext is a text, and whoever asks for one gives it more room.
@@ -350,11 +437,26 @@ fn App.scope(a: App, t: u64) -> Vec<bs.code.Local> {
     for f in a.c.records[a.tables[t].row].fields { out.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: "#${f.name}" }) }
     for x in a.tables[t].worked { out.push(bs.code.Local { name: x.name.clone(), ty: if x.number { bs.code.NUM } else { bs.code.BOOL }, place: "#${x.name}" }) }
     for x in a.tables[t].filters { out.push(bs.code.Local { name: x.name.clone(), ty: bs.code.BOOL, place: "#${x.name}" }) }
+    // `car.for_sale`: what is said of a car holds for what is of one.
+    for c in a.tables[t].cols { if c.to is .Some(to) { for x in a.tables[to].filters {
+        out.push(bs.code.Local { name: "${c.name}.${x.name}", ty: bs.code.BOOL, place: "#${c.name}.${x.name}" })
+    } } }
     out
 }
 
 /// A condition about a row of `t`, as Rakt's own words ask it.
-fn App.asked(mut a: App, t: u64, e: u64) -> str fails { bs.Problem } {
+fn App.asked(mut a: App, t: u64, e: u64) -> str fails { bs.Problem } { a.asked_with(t, e)?.replace(COLUMN, "") }
+
+/// The filter that `path` is through a column of `t`, written out: Rakt knows one by its name on its own table alone.
+fn App.through(a: App, t: u64, path: str) -> Option<str> {
+    let dot = path.find(".") ?? return .None
+    let c = a.tables[t].cols.find({ c => c.name == path[0..dot] }) ?? return .None
+    let to = c.to ?? return .None
+    let x = a.tables[to].filters.find({ x => x.name == path[dot + 1..path.len()] }) ?? return .None
+    .Some("(${x.held.replace(COLUMN, "$COLUMN${c.sql}.")})")
+}
+
+fn App.asked_with(mut a: App, t: u64, e: u64) -> str fails { bs.Problem } {
     let scope = a.scope(t)
     a.asks_none(t, e)?
     a.c.check(e, scope)?
@@ -377,7 +479,7 @@ fn App.asks_none(mut a: App, t: u64, e: u64) fails { bs.Problem } {
             let of = if a.c.path(r) == "none" { l } else { r }
             let path = a.c.path(of)
             if path.is_empty() || a.tables[t].cols.find({ c => c.name == path }).is_none() { return }
-            a.gone.push((e, "${a.path_of(t, path, a.c.tree.exps[of].at.a, false)?} is ${if op == .Eq { "" } else { "not " }}empty"))
+            a.gone.push((e, "${a.col(t, path, a.c.tree.exps[of].at.a, false)?} is ${if op == .Eq { "" } else { "not " }}empty"))
             a.c.tree.exps[e].ex = .Yes
         }
         _ => {}
@@ -388,7 +490,7 @@ fn App.asks_none(mut a: App, t: u64, e: u64) fails { bs.Problem } {
 fn App.holds(a: App, t: u64, e: u64, deep: u64) -> str fails { bs.Problem } {
     let path = a.c.path(e)
     if a.gone.any({ x => x.0 == e }) || path.is_empty() || !a.c.is_maybe(a.c.ty[e]) || a.c.base(a.c.ty[e]) == bs.code.BOOL { return a.query(t, e, deep)? }
-    "${a.path_of(t, path, a.c.tree.exps[e].at.a, true)?} is not empty"
+    "${a.col(t, path, a.c.tree.exps[e].at.a, true)?} is not empty"
 }
 
 fn App.named(mut a: App, t: u64) fails { bs.Problem } {
@@ -401,8 +503,11 @@ fn App.named(mut a: App, t: u64) fails { bs.Problem } {
         a.c.plain_name(name, s.a)?
         if a.c.records[a.tables[t].row].fields.any({ f => f.name == name }) || a.tables[t].worked.any({ x => x.name == name }) || a.tables[t].filters.any({ x => x.name == name }) { fail bs.code.wrong(s.a, "`$name` is already here") }
         if word == "filter" {
-            let text = a.asked(t, a.c.exp_slot(n, 2))?
-            a.tables[t].filters.push(Named { name, says: a.says(n, 1), text })
+            let held = a.asked_with(t, a.c.exp_slot(n, 2))?
+            let text = held.replace(COLUMN, "")
+            // One that goes by another of its table is written out where it is asked from elsewhere.
+            for x in a.tables[t].filters { held = held.replace("$COLUMN${x.name}$COLUMN", "(${x.held})") }
+            a.tables[t].filters.push(Named { name, says: a.says(n, 1), text, held })
             continue
         }
         let e = a.c.exp_slot(n, 1)
@@ -412,7 +517,7 @@ fn App.named(mut a: App, t: u64) fails { bs.Problem } {
         let ty = a.c.base(a.c.ty[e])
         if ty != bs.code.BOOL && ty != bs.code.INT && ty != bs.code.NUM { fail bs.code.wrong(a.c.tree.exps[e].at.a, "what is worked out of a row is a bool, `due < today()`, or a number, `hours * rate`, and this is ${a.c.ty_name(a.c.ty[e])}") }
         a.valued = true
-        let text = a.query(t, e, 0)?
+        let text = a.query(t, e, 0)?.replace(COLUMN, "")
         a.valued = false
         a.tables[t].worked.push(Named { name, text, number: ty != bs.code.BOOL })
     }
@@ -452,6 +557,10 @@ fn App.allow(mut a: App, t: u64, n: u64) fails { bs.Problem } {
         if rule.roles.is_empty() { fail bs.code.wrong(a.c.tree.exps[e].at.a, "where nobody signs in, all of them may the same with every row") }
         rule.rows = a.asked(t, e)?
     }
+    if rule.removes && !rule.roles.is_empty() { for x in a.tables { for c in x.cols {
+        // Rakt's own rule: what a delete does about a row somebody may not see would tell of it.
+        if c.to is .Some(to) && to == t { fail bs.code.wrong(at, "nobody deletes a ${a.tables[t].name}, as `${x.name}.${c.name}` points at it, maybe from a row they may not see: leave `delete` out, and give it a state for one that is gone") }
+    } } }
     a.tables[t].rules.push(rule)
 }
 
@@ -481,6 +590,8 @@ fn App.roles_in(a: App, e: u64) -> Vec<str> fails { bs.Problem } {
 
 /// A column of `t`, or of a row it points at, by the names the database has: `technician.name` is `technician_id.name`.
 fn App.path(a: App, t: u64, s: bs.Span) -> str fails { bs.Problem } { a.path_of(t, a.c.tree.text(s), s.a, false)? }
+
+fn App.col(a: App, t: u64, path: str, at: u64, named: bool) -> str fails { bs.Problem } { "$COLUMN${a.path_of(t, path, at, named)?}" }
 
 fn App.path_of(a: App, t: u64, path: str, at: u64, named: bool) -> str fails { bs.Problem } {
     let out: Vec<str> = []
@@ -515,8 +626,10 @@ fn App.query(a: App, t: u64, e: u64, deep: u64) -> str fails { bs.Problem } {
             let path = a.c.path(e)
             if path == "me" { return "me" }
             if path.is_empty() { fail bs.code.wrong(at, "a condition reads the columns of a row, and of the rows it points at") }
-            let name = a.path_of(t, path, at, true)?
-            if a.c.base(a.c.ty[e]) != bs.code.BOOL || a.tables[t].filters.any({ f => f.name == path }) { return name }
+            if a.through(t, path) is .Some(held) { return held.clone() }
+            if a.tables[t].filters.any({ f => f.name == path }) { return "$COLUMN$path$COLUMN" }
+            let name = a.col(t, path, at, true)?
+            if a.c.base(a.c.ty[e]) != bs.code.BOOL { return name }
             "$name = true"
         }
         .Yes => "true",
@@ -526,12 +639,13 @@ fn App.query(a: App, t: u64, e: u64, deep: u64) -> str fails { bs.Problem } {
         .Minus(of) => "-${a.query(t, of, 2)?}",
         .Not(of) => {
             let path = a.c.path(of)
+            if a.through(t, path) is .Some(held) { return "not $held" }
             if a.is_bool_name(of) && !a.tables[t].filters.any({ f => f.name == path }) {
                 // What is worked out of a row is a value and has `not x`; a filter is a condition, and has `x = false`.
-                let name = a.path_of(t, path, at, true)?
+                let name = a.col(t, path, at, true)?
                 return if a.valued { "not $name" } else { "$name = false" }
             }
-            if !path.is_empty() && a.c.is_maybe(a.c.ty[of]) { return "${a.path_of(t, path, at, true)?} is empty" }
+            if !path.is_empty() && a.c.is_maybe(a.c.ty[of]) { return "${a.col(t, path, at, true)?} is empty" }
             let held = a.holds(t, of, 2)?
             // `!(stage in ["won", "lost"])`, as one says it.
             if a.c.tree.exps[of].ex is .Call { .. } && held.contains(" in (") { return held.replace(" in (", " not in (") }
@@ -589,5 +703,5 @@ fn App.compared(a: App, t: u64, op: bs.Op, l: u64, r: u64) -> str fails { bs.Pro
 fn App.bare_path(a: App, t: u64, e: u64) -> str fails { bs.Problem } {
     let path = a.c.path(e)
     if path.is_empty() || path == "me" { return a.query(t, e, 2)? }
-    a.path_of(t, path, a.c.tree.exps[e].at.a, false)?
+    a.col(t, path, a.c.tree.exps[e].at.a, false)?
 }

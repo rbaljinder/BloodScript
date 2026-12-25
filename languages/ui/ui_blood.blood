@@ -49,6 +49,8 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
             state.push(bs.code.Local { name: "sending", ty: bs.code.BOOL, place: "s.sending_" })
         }
     }
+    u.pictured = u.loads.any({ l => !u.pictures_in(u.c.funcs[u.asks[l.ask].func].result, 0).is_empty() })
+    if u.pictured { u.more.push(("shown_", "Vec<str>", "[]")) }
     if app is .Some(n) { u.paged(n, state)? }
     for n in u.c.tree.top.clone() {
         if u.c.word(n) == VIEW { u.meet(n, "", state)? }
@@ -336,6 +338,14 @@ fn Ui.draw(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str,
             out.push("$pad}\n")
         }
         "each" => u.each(mut out, n, scope, pad)?,
+        "picture" => {
+            let of = u.c.exp_slot(n, 1)
+            u.c.check(of, scope)?
+            if u.c.own(u.c.base(u.c.ty[of])) != PICTURE { fail bs.code.wrong(u.c.tree.exps[of].at.a, "what is drawn is a `picture` that a `source` answers with, `photo: picture`, and this is ${u.c.ty_name(u.c.ty[of])}") }
+            let got = u.taken("picture", u.marks(n, 2), [Room { path: "width", kind: "f32" }, Room { path: "height", kind: "f32" }], scope)?
+            let (address, or) = if u.c.is_maybe(u.c.ty[of]) { (u.c.value(of, .Kept), " ?? \"\"") } else { (u.c.value(of, .Kept), "") }
+            out.push("${pad}bs.shown.picture(mut v, t_, $key, ${u.owned(u.c.exp_slot(n, 0), scope)?}, $address$or, ${if said_of(got, "width") is .Some(w) { ".Some($w)" } else { ".None" }}, ${said_of(got, "height") ?? "200.0"})\n")
+        }
         "loaded" => u.shows(mut out, n, key, scope, pad)?,
         "row" | "col" | "stack" | "scroll" => {
             let got = u.taken(w, u.marks(n, 0), rooms("BoxSpec", "spec"), scope)?

@@ -20,3 +20,6 @@ pub fn moment(text: str, field: str) -> bs.time.Time fails { rakt.Refuse } {
     if said.len() == 16 { said.push(":00") }
     bs.time.at(std.time.parse_rfc3339("${said}Z") catch { _ => fail rakt.Refuse { message: "Say when as 2030-05-06 09:00.", field: field.clone() } })
 }
+
+/// The file of an example, which stands in the app as base64.
+pub fn sent(text: str) -> rakt.Bytes { rakt.Bytes { bytes: std.enc.base64_decode_vec(std.bytes.of_str(text), .Standard) ?? [] } }

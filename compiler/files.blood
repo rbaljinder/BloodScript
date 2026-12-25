@@ -49,7 +49,8 @@ pub struct Files { done: Vec<bs.code.Brought> = [], open: Vec<str> = [], bad: Ve
 struct Half { path: str, made: bs.code.Brought, lost: Vec<str>, src: str }
 
 /// What the files that one imports have wrong, and lost by it.
-struct Lean { say: str = "", lost: Vec<str> = [] }
+/// `other` is what is wrong in a file that is asked over HTTP: it may be of another app, whose files nobody reads here.
+struct Lean { say: str = "", lost: Vec<str> = [], other: Vec<(str, str)> = [] }
 
 /// A file as it was found, before what it says is read.
 struct Source { path: str, name: str, src: str, here: Option<u64>, words: Words, lang: Language }
@@ -234,6 +235,7 @@ pub fn Files.read(mut f: Files, all: Vec<Dsl>, path: str) -> u64 needs { std.sys
         Problem { at, say } => {
             let said = f.mistakes(all, one, Problem { at, say }, lean.lost)
             if !said.say.is_empty() { f.own.push((path.clone(), said.say.clone())) }
+            for x in lean.other { f.own.push(x.clone()) }
             let whole = std.text.join([x.clone() for x in [lean.say.clone(), said.say.clone()] if !x.is_empty()], "\n\n")
             f.bad.push((path.clone(), whole.clone()))
             let _ = (try f.open.pop()).ok()
@@ -242,6 +244,7 @@ pub fn Files.read(mut f: Files, all: Vec<Dsl>, path: str) -> u64 needs { std.sys
         Wrong { say } => fail Wrong { say },
     }
     let _ = (try f.open.pop()).ok()
+    for x in lean.other { f.own.push(x.clone()) }
     if !lean.say.is_empty() {
         f.bad.push((path.clone(), lean.say.clone()))
         f.half.push(Half { path: path.clone(), made: move made, lost: lean.lost.clone(), src: one.src.clone() })
@@ -262,7 +265,7 @@ pub fn Files.together(mut f: Files, all: Vec<Dsl>, paths: Vec<str>) -> Vec<str> 
             }
         }
     }
-    for x in f.own { said.push(x.1.clone()) }
+    for x in f.own { if !said.contains(x.1) { said.push(x.1.clone()) } }
     if !said.is_empty() { return said }
     for d in all {
         let .Some(whole) = d.whole else { continue }
@@ -371,7 +374,10 @@ fn told_to(all: Vec<Dsl>, word: str, lang: Language, tree: Tree, by: str, at: Op
         let read = try other.read(all, to)
         let got = match read {
             .Ok(k) => other.done[k].clone(),
-            .Err(wrong) => other.without(to, wrong, mut lean)?.made.clone(),
+            .Err(wrong) => {
+                lean.other.push((to.clone(), wrong.say.clone()))
+                other.without(to, wrong, mut lean)?.made.clone()
+            }
         }
         // What a file is written as may be of several languages, and any of them answers.
         let parts: Vec<bs.code.Brought> = [got.clone()]

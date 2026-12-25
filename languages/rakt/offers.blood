@@ -9,7 +9,7 @@ fn tells(x: bs.code.Brought, path: str) -> str { x.code.offers.replace("of \"@\"
 
 /// A `Way` of the runtime of a screen, as JSON.
 @derive(std.Json)
-struct Way { at: str, body: str, q: str = "", first: str = "", asks: str = "", seen: str = "", take: str = "", one: bool = false, yes: Vec<str> = [], names: Vec<str> = [], snake: Vec<str> = [], parts: Vec<Part> = [], get: bool = false }
+struct Way { at: str, body: str, q: str = "", first: str = "", asks: str = "", seen: str = "", take: str = "", one: bool = false, yes: Vec<str> = [], names: Vec<str> = [], pictures: Vec<str> = [], snake: Vec<str> = [], parts: Vec<Part> = [], get: bool = false }
 
 /// Who is there, and how one comes in and goes, of an app that has roles.
 fn App.offers_session(mut a: App) {
@@ -29,7 +29,16 @@ fn App.offer(mut a: App, by: str, name: str, takes: Vec<str>, gives: str, way: W
 }
 
 /// The name the app goes by at its own address.
-fn App.id(a: App) -> str { snake(a.says(a.c.tree.top.find({ n => a.c.word(n) == "app" }) ?? 0, 0).replace(" ", "_")) }
+fn App.id(a: App) -> str {
+    // As Rakt makes it of the name: `Car lot` is `car-lot`.
+    let said = std.text.lower(a.says(a.c.tree.top.find({ n => a.c.word(n) == "app" }) ?? 0, 0))
+    let out = ""
+    for i in 0..said.len() {
+        let c = said.byte(i)
+        if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' { out.push_byte(c) } else if !out.ends_with("-") { out.push("-") }
+    }
+    out
+}
 
 /// How a screen has a value of `ty`.
 fn App.offered_ty(a: App, ty: u64) -> str {
@@ -47,11 +56,20 @@ fn App.called(a: App, t: u64) -> str {
 fn App.brings(a: App, t: u64) -> str {
     let all: Vec<str> = ["id"]
     for c in a.tables[t].cols {
+        // Of a file only whether there is one is asked, and its picture by itself.
+        if c.bytes && !a.is_content(t, c) { continue }
         all.push(c.sql.clone())
         if c.to is .Some(to) && !a.called(to).is_empty() { all.push("${c.sql}.${a.called(to)}") }
     }
     for w in a.tables[t].worked { all.push(w.name.clone()) }
     std.text.join(all, ", ")
+}
+
+fn App.is_content(a: App, t: u64, c: Col) -> bool { a.tables[t].file is .Some(f) && f.content == c.sql }
+/// Where the file of a row is, no wider than a screen has room for. Its name stands behind it, as a new row may have the id of one that is gone.
+fn App.picture_at(a: App, t: u64, c: Col) -> str {
+    let name = if a.tables[t].file is .Some(f) && f.has.find({ h => h.0 == "name" }) is .Some(h) { h.1.clone() } else { "id" }
+    "${c.sql}=/api/file?app=${a.id()}&table=${a.tables[t].sql}&key=%7B%22id%22%3A<<id>>%7D&inline=1&w=960&f=fallback#<<$name>>"
 }
 
 fn App.rows(a: App, t: u64, q: str) -> Way {
@@ -60,6 +78,7 @@ fn App.rows(a: App, t: u64, q: str) -> Way {
     for w in x.worked { if !w.number { yes.push(w.name.clone()) } }
     Way {
         at: "/api/run", body: "{\"app\":${bs.quoted(a.id())},\"q\":<<q>>,\"limit\":500,\"offset\":0}", q: "$q show ${a.brings(t)}", take: "rows", yes
+        pictures: [a.picture_at(t, c) for c in x.cols if a.is_content(t, c)]
         names: ["${c.sql}.${a.called(c.to ?? 0)}=${c.name}" for c in x.cols if c.to is .Some(to) && !a.called(to).is_empty()]
     }
 }
@@ -69,6 +88,8 @@ fn App.offers_of(mut a: App, t: u64) {
     let x = a.tables[t].clone()
     let fields: Vec<str> = ["id: int"]
     for c in x.cols {
+        if a.is_content(t, c) { fields.push("${c.sql}: picture${if a.c.is_maybe(c.ty) { "?" } else { "" }}") }
+        if c.bytes { continue }
         if c.to is .Some(to) {
             fields.push("${c.sql}: ${a.offered_ty(c.ty)}")
             if !a.called(to).is_empty() { fields.push("${c.name}: text${if a.c.is_maybe(c.ty) { "?" } else { "" }}") }
@@ -81,10 +102,12 @@ fn App.offers_of(mut a: App, t: u64) {
     a.offer("row", x.name, ["id: int"], "${x.name}?", one)
     a.offer("table", x.name, [], "[${x.name}]", a.rows(t, x.sql))
     let head = "{\"app\":${bs.quoted(a.id())},\"table\":${bs.quoted(x.sql)}"
-    let mine: Vec<Col> = [c.clone() for c in x.cols if x.form.is_empty() || x.form.contains(c.sql)]
+    let mine: Vec<Col> = [c.clone() for c in x.cols if if x.form.is_empty() { a.asks_for(x).contains(c.sql) } else { x.form.contains(c.sql) }]
     if x.rules.any({ r => r.edits }) {
+        // One that holds a file is made by sending it.
+        let sent = x.file is .Some(f) && !f.maybe
         let adds = ["${c.sql}: ${a.offered_ty(c.ty)}${if c.start.is_some() { "?" } else { "" }}" for c in mine if !(x.state is .Some(s) && x.cols[s].name == c.name)]
-        a.offer("add", x.name, adds, "int", Way { at: "/api/insert", body: "$head,\"values\":<<all>>}", take: "key.id" })
+        if !sent { a.offer("add", x.name, adds, "int", Way { at: "/api/insert", body: "$head,\"values\":<<all>>}", take: "key.id" }) }
         let all: Vec<str> = ["id: int"]
         for c in mine { if !(x.state is .Some(s) && x.cols[s].name == c.name) { all.push("${c.sql}: ${a.offered_ty(c.ty)}") } }
         a.offer("edit", x.name, all, "", Way { at: "/api/update", body: "$head,\"key\":{\"id\":<<id>>},\"values\":<<each>>}" })

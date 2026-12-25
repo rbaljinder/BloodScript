@@ -18,14 +18,19 @@ pub fn language() -> bs.Dsl {
         }, bs.Runtime {
             name: "far", file: "ui/far.blood", needs: ["ui"]
             asks: .Some(bs.Ask { has: "\"rakt.live\"", say: "bs: an app that asks a `source` needs `Dep { name: \"rakt.live\", caps: [.Fs, .Scheduler] }` and `Dep { name: \"http\", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }` in `deps` in package.blood. `node ui.mjs` does all of it" })
-        }]
-        types: [bs.Own { name: ACTION, blood: "Msg" }]
+        }, bs.Runtime {
+            name: "shown", file: "ui/shown.blood", needs: ["far", "picture"]
+            asks: .Some(bs.Ask { has: "\"image\"", say: "bs: an app that shows a `picture` needs Blood's own package `image`: add `Dep { name: \"image\", source: .Blood }` to the deps of package.blood" })
+        }, bs.Runtime { name: "picture", file: "picture/picture.blood", needs: ["photo"] }, bs.Runtime { name: "photo", file: "photo/photo.blood" }]
+        types: [bs.Own { name: ACTION, blood: "Msg" }, bs.Own { name: PICTURE, blood: "str" }]
         always: ["State", "Msg", "draw_", "on_", "first_", "run", "arrange_", "wears_", "loads_", "came_"]
     }
 }
 
 /// What is done when something is pressed, for a view that leaves it to whoever draws it.
 const ACTION: str = "action"
+/// What an API has a photo at: a text to it, and here what `picture` draws.
+const PICTURE: str = "picture"
 const VIEW: str = "view"
 
 const WORDS: str = """
@@ -50,6 +55,10 @@ const WORDS: str = """
 
     // What such a file says of itself, which is written out from its routes and never by hand.
     top answers = by:name path:expr params:params ["->" result:type] of file:text [in under:name] [way how:text]
+
+    // A photo that a `source` has, in a field of its own type: `photo: picture`. It is asked for as soon as the row is there.
+    // `picture "The front" car.photo height=200`, as wide as its place, or as a `width` says.
+    node picture = says:expr of:expr attrs:marks
 
     // What is loaded, and asked for again whenever what it is asked by is another, or something was changed there. It is a value
     // in the state, empty until it is there: `load bikes = find(search)`, or `load mine = orders(token) if token != ""`.
@@ -229,7 +238,7 @@ const HINTS: str = """
     instead dropdown, picker: "write `select \\"Size\\" size`, where `size` is one of a few texts, or `select \\"Who\\" who \\{ each p in staff \\{ item p.name = p.id } }`"
     instead submit: "write `button \\"Send\\" primary \\{ … }` in the `form`"
     instead return, exit: "write `stop`, which ends what is done here"
-    instead image, img, picture: "write `artwork \\"Otter\\" height=90`"
+    instead image, img, photo: "write `picture \\"The front\\" car.photo height=200`, where `photo: picture` is of what a `source` answers, or `artwork \\"Otter\\" height=90` for one that is drawn"
     instead link, a: "write `button \\"Open\\" ghost \\{ go jobs }`"
     instead option: "write `item \\"Paid\\" = \\"paid\\"`"
     """
@@ -292,6 +301,8 @@ struct Ui {
     given: Vec<(str, str, str)> = []
     toasts: bool = false
     today: bool = false
+    /// Whether something that is loaded has a picture in it.
+    pictured: bool = false
     apis: Vec<Api> = []
     asks: Vec<Asks> = []
     loads: Vec<Load> = []

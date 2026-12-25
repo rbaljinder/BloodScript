@@ -1,0 +1,50 @@
+/// The cars on a lot and their photos: a seller sends in the photos of their own cars, and a buyer sees those of what is for sale.
+type Role = "manager" | "seller" | "buyer"
+
+app "Car lot" { theme lumen accent="#0f766e"  nav cars }
+
+table Car {
+  name: text
+  year: int
+  price: int
+  seller: text = me
+  state: "draft" | "offered" | "sold" = "draft"
+
+  filter for_sale = state == "offered"
+  filter mine = seller == me
+  hide seller from buyer
+  allow manager to edit
+  allow seller to edit if mine
+  allow buyer to read if for_sale
+  form name, year, price
+
+  action offer from "draft" to "offered"
+  action sell from "offered" to "sold"
+}
+
+table Photo {
+  car: Car cascade
+  photo: file max="4 MB"
+  caption: text?
+  sent_by: text? = me
+  sent_on: date? = today()
+
+  allow manager to edit, delete
+  allow seller to edit, delete if car.mine
+  allow buyer to read if car.for_sale
+}
+
+list cars of Car { show name, year, price, state  tabs for_sale  sort name }
+list photos of Photo { show car, photo, caption }
+page Car { show name, year, price, state  related Photo "Photos" }
+
+examples {
+  add Car as mini { name = "Mini Cooper"  seller = "seller@example.com"  year = 2021  price = 17900  state = "offered" }
+  add Car as bmw { name = "BMW 3 Series"  seller = "seller@example.com"  year = 2022  price = 31500  state = "offered" }
+  add Car as tesla { name = "Tesla Model 3"  seller = "seller@example.com"  year = 2023  price = 34900  state = "offered" }
+  add Car as ranger { name = "Ford Ranger"  seller = "seller@example.com"  year = 2020  price = 26400 }
+  add Photo { car = mini  photo = file("photos/mini.webp")  caption = "From the front" }
+  add Photo { car = bmw  photo = file("photos/bmw.webp")  caption = "New tyres" }
+  add Photo { car = tesla  photo = file("photos/tesla.webp")  caption = "One owner" }
+  add Photo { car = ranger  photo = file("photos/ranger.webp")  caption = "Before the wash" }
+}

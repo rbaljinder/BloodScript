@@ -116,11 +116,14 @@ mkdirSync(app, { recursive: true });
 // The app is the file and all that it imports, itself or through another.
 const files = [basename(file)];
 let asks = false;
+let pictures = false;
 for (const x of files) {
   if (relative(from, join(from, x)).startsWith('..'))
     stop(`${x} is outside of the folder of ${file}: what an app imports stands beside it or below`);
   const text = readFileSync(join(from, x), 'utf8');
   asks ||= x.endsWith('.ui.bs') && /^\s*source\s+\w+\s+at\b/m.test(text);
+  // One that shows a photo an API has unpacks it, with Blood's own package for that.
+  pictures ||= x.endsWith('.ui.bs') && /\bpicture\b/.test(text);
   for (const [, to] of text.matchAll(/^\s*import\s+"([^"]+)"/gm)) {
     const one = join(dirname(x), to);
     if (!files.includes(one)) files.push(one);
@@ -136,7 +139,9 @@ for (const x of files) {
 }
 const net = '.Clock, .Fs, .Net, .Process, .Random, .Scheduler';
 const caps = asks ? `caps: [${net}, .Env, .Stdio]` : 'caps: [.Fs, .Env, .Stdio, .Clock]';
-const far = asks ? `, Dep { name: "rakt.live", caps: [.Fs, .Scheduler] }, Dep { name: "http", source: .Blood, caps: [${net}] }` : '';
+const far = asks
+  ? `, Dep { name: "rakt.live", caps: [.Fs, .Scheduler] }, Dep { name: "http", source: .Blood, caps: [${net}] }${pictures ? ', Dep { name: "image", source: .Blood }' : ''}`
+  : '';
 const page = canvas
   ? `${asks ? `, Dep { name: "rakt.page.http", caps: [${net}], allow_ffi: true }` : ''}, Dep { name: "rakt.page", caps: [.Fs, .Env, .Stdio], allow_ffi: true }`
   : '';

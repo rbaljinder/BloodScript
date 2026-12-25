@@ -297,9 +297,29 @@ fn Ui.loading(mut u: Ui, state: Vec<bs.code.Local>) -> str fails { bs.Problem } 
     out
 }
 
+/// The fields in `ty`, and in what is in it, that are pictures.
+fn Ui.pictures_in(u: Ui, ty: u64, deep: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    if deep > 8 { return out }
+    match u.c.tys[ty] {
+        .Maybe(of) | .List(of) => return u.pictures_in(of, deep + 1),
+        .Record(r) => for f in u.c.records[r].fields {
+            let more: Vec<str> = if u.c.own(u.c.base(f.ty)) == PICTURE { [f.name.clone()] } else { u.pictures_in(f.ty, deep + 1) }
+            for x in more { if !out.contains(x) { out.push(x.clone()) } }
+        },
+        _ => {}
+    }
+    out
+}
+
 /// What becomes of an answer: of what was loaded, its value; of what was sent, what stands after it.
 fn Ui.came(u: Ui) -> str {
-    let out = "\n/// Takes what was answered to where it belongs.\nfn came_(mut s: State, mut t_: rakt.Theme, move ask_: bs.far.Ask, move got_: Result<str, str>, mut c: ui.Cmds<Msg>) {\n    match ask_.key {\n"
+    let pictures = ""
+    for l in u.loads {
+        let of = u.pictures_in(u.c.funcs[u.asks[l.ask].func].result, 0)
+        if !of.is_empty() { pictures.push("    if ask_.key == \"${l.name}\" { if got_ is .Ok(b_) { bs.far.pictures(mut s.asks_, mut s.shown_, ask_, [${std.text.join(["\"$x\"" for x in of], ", ")}], b_) } }\n") }
+    }
+    let out = "\n/// Takes what was answered to where it belongs.\nfn came_(mut s: State, mut t_: rakt.Theme, move ask_: bs.far.Ask, move got_: Result<str, str>, mut c: ui.Cmds<Msg>) {\n${if u.pictured { "    if bs.far.is_picture(ask_) {\n        if got_ is .Ok(b_) { bs.shown.keep(mut t_, bs.far.address(ask_), b_) } else { s.shown_ = [x_.clone() for x_ in s.shown_ if x_ != bs.far.address(ask_)] }\n        return\n    }\n$pictures" } else { "" }}    match ask_.key {\n"
     for l in u.loads {
         let field = bs.code.blood_name(l.name)
         let f = u.c.funcs[u.asks[l.ask].func]

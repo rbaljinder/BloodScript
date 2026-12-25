@@ -1,0 +1,43 @@
+/// A picture as points, upright and no larger than is asked for, by Blood's own package `image`.
+namespace bs.picture
+
+/// What `image` takes at once. Of a larger JPEG it reads every second point.
+const AT_ONCE: u64 = 32000000
+
+/// With no side longer than `most`. One of more than `points` is not unpacked.
+pub fn smaller(p: bs.photo.Photo, most: u64, points: u64) -> image.Image fails { image.Error } {
+    let caps = image.Caps { max_pixels: points }
+    let large = p.wide * p.high > AT_ONCE
+    let src = if p.ends == "jpg" { image.jpeg_decode_with(p.bytes, caps, image.JpegOptions { scale: if large { 4 } else { 8 } })? } else { image.decode(p.bytes, caps)? }
+    let longest = std.num.max(src.w, src.h).to_u64()
+    if longest <= most { return upright(move src, p.turn) }
+    let w = std.num.max((src.w.to_u64() * most + longest / 2) / longest, 1)
+    let h = std.num.max((src.h.to_u64() * most + longest / 2) / longest, 1)
+    upright(image.resample(src, w.to_u32(), h.to_u32(), .Lanczos)?, p.turn)
+}
+
+/// Turned as its owner held the camera, for what is made of it says no more how to.
+priv fn upright(move src: image.Image, turn: u8) -> image.Image {
+    if turn < 2 || turn > 8 { return src }
+    let across = turn > 4
+    let sw = src.w.to_u64()
+    let sh = src.h.to_u64()
+    let w = if across { sh } else { sw }
+    let h = if across { sw } else { sh }
+    let pixels = Vec<u8>.filled(src.pixels.len(), 0u8)
+    for y in 0..h {
+        for x in 0..w {
+            let (sx, sy) = match turn {
+                2 => (sw - 1 - x, y),
+                3 => (sw - 1 - x, sh - 1 - y),
+                4 => (x, sh - 1 - y),
+                5 => (y, x),
+                6 => (y, sh - 1 - x),
+                7 => (sw - 1 - y, sh - 1 - x),
+                _ => (sw - 1 - y, x),
+            }
+            for i in 0..4 { pixels[(y * w + x) * 4 + i] = src.pixels[(sy * sw + sx) * 4 + i] }
+        }
+    }
+    image.Image { w: w.to_u32(), h: h.to_u32(), pixels }
+}

@@ -67,7 +67,8 @@ test('what is wrong is said by what to write', () => {
     ['stat "Sold" 6', 'write `stat_card "Sold" 66`'],
     ['timeline "x" { }', 'write `activity_feed'],
     ['date_input "x" n', 'write `date_picker "Day" when`'],
-    ['image "x"', 'write `artwork "Otter" height=90`'],
+    ['image "x"', 'write `picture "The front" car.photo height=200`'],
+    ['picture "x" "a.png" height=90', 'what is drawn is a `picture` that a `source` answers with, `photo: picture`, and this is text'],
   ];
   for (const [body, why] of wrong) {
     const { status, stdout, stderr } = said(body);

@@ -10,7 +10,8 @@ pub fn language() -> bs.Dsl {
     let runtime = bs.integration.runtimes()
     runtime.push(bs.Runtime { name: "web", file: "web/web.blood", needs: ["route", "photo"] })
     runtime.push(bs.Runtime { name: "photo", file: "photo/photo.blood" })
-    runtime.push(bs.Runtime { name: "resize", file: "resize/resize.blood", needs: ["web"], asks: .Some(bs.Ask { has: "\"image\"", say: "bs: `resize` makes pictures smaller with Blood's own package for them: add `Dep { name: \"image\", source: .Blood }` to the `deps` of package.blood, then `blood pkg lock`." }) })
+    runtime.push(bs.Runtime { name: "resize", file: "resize/resize.blood", needs: ["web", "picture"], asks: .Some(bs.Ask { has: "\"image\"", say: "bs: `resize` makes pictures smaller with Blood's own package for them: add `Dep { name: \"image\", source: .Blood }` to the `deps` of package.blood, then `blood pkg lock`." }) })
+    runtime.push(bs.Runtime { name: "picture", file: "picture/picture.blood", needs: ["photo"] })
     runtime.push(bs.Runtime { name: "lane", file: "lane/lane.blood", needs: ["web"] })
     // The type is the one a model has: `hash(…)` makes what a column of it keeps.
     bs.Dsl { name: "web", under: "route", words: WORDS, compile: route_made, unfold: .Some(served), whole: .Some(whole), tells: .Some(tells), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }, sent_file(IMAGE), sent_file(FILE)], templates: [bs.Template { name: "route", text: ROUTE_WORDS }], runtime }

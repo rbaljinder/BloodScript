@@ -6,8 +6,6 @@ namespace bs.resize
 
 /// How good a JPEG is that is made here: one can no longer be told from what it was made of, and is a fraction of it.
 const QUALITY: u32 = 82
-/// What `image` takes at once. Of a larger JPEG it reads every second point.
-const AT_ONCE: u64 = 32000000
 
 /// The picture with no side longer than `side` points, upright. One that is no larger is as it was.
 pub fn resize(one: bs.web.File, side: i64) -> bs.web.File fails { bs.web.Bad, bs.route.Failed } {
@@ -51,13 +49,7 @@ priv fn made(one: bs.web.File, side: i64) -> bs.web.File fails { bs.web.Bad, bs.
 priv fn unread(one: bs.web.File) -> bs.web.Bad { bs.web.Bad { say: "${one.name} cannot be read as a picture", beside: "${one.name} cannot be read as a picture." } }
 
 priv fn smaller(p: bs.photo.Photo, most: u64) -> Vec<u8> fails { image.Error } {
-    let caps = image.Caps { max_pixels: bs.web.POINTS }
-    let large = p.wide * p.high > AT_ONCE
-    let src = if p.ends == "jpg" { image.jpeg_decode_with(p.bytes, caps, image.JpegOptions { scale: if large { 4 } else { 8 } })? } else { image.decode(p.bytes, caps)? }
-    let longest = std.num.max(src.w, src.h).to_u64()
-    let w = std.num.max((src.w.to_u64() * most + longest / 2) / longest, 1)
-    let h = std.num.max((src.h.to_u64() * most + longest / 2) / longest, 1)
-    let small = upright(image.resample(src, w.to_u32(), h.to_u32(), .Lanczos)?, p.turn)
+    let small = bs.picture.smaller(p, most, bs.web.POINTS)?
     // What can be seen through stays so, which no JPEG has.
     let clear = false
     for i in 0..small.pixels.len() / 4 { if small.pixels[i * 4 + 3] != 255 { clear = true } }
@@ -69,30 +61,4 @@ priv fn smaller(p: bs.photo.Photo, most: u64) -> Vec<u8> fails { image.Error } {
     all.push_bytes(p.colors)
     all.push_bytes(out[2..out.len()])
     all.into_vec()
-}
-
-/// Turned as its owner held the camera, for what is made of it says no more how to.
-priv fn upright(move src: image.Image, turn: u8) -> image.Image {
-    if turn < 2 || turn > 8 { return src }
-    let across = turn > 4
-    let sw = src.w.to_u64()
-    let sh = src.h.to_u64()
-    let w = if across { sh } else { sw }
-    let h = if across { sw } else { sh }
-    let pixels = Vec<u8>.filled(src.pixels.len(), 0u8)
-    for y in 0..h {
-        for x in 0..w {
-            let (sx, sy) = match turn {
-                2 => (sw - 1 - x, y),
-                3 => (sw - 1 - x, sh - 1 - y),
-                4 => (x, sh - 1 - y),
-                5 => (y, x),
-                6 => (y, sh - 1 - x),
-                7 => (sw - 1 - y, sh - 1 - x),
-                _ => (sw - 1 - y, x),
-            }
-            for i in 0..4 { pixels[(y * w + x) * 4 + i] = src.pixels[(sy * sw + sx) * 4 + i] }
-        }
-    }
-    image.Image { w: w.to_u32(), h: h.to_u32(), pixels }
 }

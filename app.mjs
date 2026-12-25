@@ -77,6 +77,16 @@ writeFileSync(
   `Workspace {\n    members: ["${name}", "rakt", "picture"]\n    grants: [\n        Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }\n        Grant { via: ["http", "schedule"], caps: [.Clock] }\n    ]\n}\n`,
 );
 run(compiler(), ['gen'], app);
+// The files its examples have stand beside it, and in the program from here on: there is nothing in Blood that puts one there.
+const generated = join(app, 'gen', `${name}.app.blood`);
+writeFileSync(
+  generated,
+  readFileSync(generated, 'utf8').replace(/"@file:([^"]+)"/g, (_, path) => {
+    const at = join(from, path);
+    if (!existsSync(at)) stop(`${file} has an example with ${path}, and there is no such file beside it`);
+    return `"${readFileSync(at).toString('base64')}"`;
+  }),
+);
 run('blood', ['pkg', 'lock'], work);
 if (flags.includes('--test')) {
   run('blood', ['test', name], work);
@@ -138,7 +148,11 @@ if (flags.includes('--serve')) {
       if (!entered) await new Promise((done) => setTimeout(done, 50));
     }
     const cookie = entered.headers.getSetCookie()[0].split(';')[0];
-    const id = name.replaceAll('-', '_');
+    // As Rakt makes it of what the app is called.
+    const id = text
+      .match(/pub fn app\(\) -> rakt\.App \{\s*\.\{\s*name: "([^"]*)"/)[1]
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, '-');
     for (const [, role] of roles) {
       const made = await post(
         `/api/accounts?app=${id}`,
