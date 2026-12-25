@@ -5,10 +5,10 @@ table Order { bike: Bike  name: text  made: time = now() }
 query bikes(like: text) -> [Bike] { from Bike  where contains(lower(name), lower($like))  sort price }
 query bike(id: int) -> Bike? { from Bike  where id == $id }
 
-change stock(name: text, price: int, left: int, about: text) { add Bike { name  price  left  about } }
+change add_bike(name: text, price: int, left: int, about: text) { add Bike { name  price  left  about } }
 
 // Nothing of it is done when the last one is gone, however many ask at once.
-change place(which: int, who: text) -> bool {
-  update Bike { left = left - 1 } where id == $which && left > 0 else stop
+change place_order(which: int, who: text) -> bool {
+  update Bike { left = left - 1 } where id == $which && left > 0 else rollback
   add Order { bike = $which  name = $who }
 }

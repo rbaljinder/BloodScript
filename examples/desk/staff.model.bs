@@ -9,9 +9,9 @@ table Person {
 query person(id: int) -> Person? { from Person  where id == $id }
 query by_email(email: text) -> Person? { from Person  where email == $email }
 query people() -> [Person] { from Person  sort name }
-query how_many() -> int { from Person  count() }
+query person_count() -> int { from Person  count() }
 
-change hire(email: text, name: text, lead: bool, secret: secret) -> int {
+change add_person(email: text, name: text, lead: bool, secret: secret) -> int {
   add Person { email  name  lead  secret }
 }
-change set_secret(id: int, secret: secret) { update Person { secret } where id == $id }
+change set_password(id: int, secret: secret) { update Person { secret } where id == $id }

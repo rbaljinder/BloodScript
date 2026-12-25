@@ -7,25 +7,25 @@ state {
   name: text = ""
 }
 
-action take(bike: Bike) {
+action buy(bike: Bike) {
   if count(basket where it.id == bike.id) == 0 {
     add basket { id = bike.id  name = bike.name  price = bike.price  left = bike.left  about = bike.about }
   }
 }
 
 view Basket {
-  card "Basket" said="{count(basket)} chosen" {
+  card "Basket" description="{count(basket)} chosen" {
     each b in basket by b.id {
       row {
         text b.name
         space
-        text kroner(b.price) muted
+        text price_text(b.price) muted
         button "Order {b.name}" sm primary disabled=(name == "" || sending) {
           do order(b.id, name) as bought {
             delete basket where id == $bought.id
             toast "{bought.name} is yours" good
           } catch why {
-            toast "Not ordered" error said=why
+            toast "Not ordered" error description=why
           }
         }
       }

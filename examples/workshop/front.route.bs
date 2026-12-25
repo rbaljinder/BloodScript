@@ -2,7 +2,7 @@
 import "bench.route.bs"
 import "api.route.bs"
 import "flows.flow.bs"
-import "who.route.bs"
+import "auth.route.bs"
 import "shop.model.bs"
 import "judge.rules.bs"
 import "site.page.bs"
@@ -10,11 +10,11 @@ import "site.page.bs"
 files "public" at "/assets"
 style "/assets/site.css"
 
-form "/" "Book a repair" (name: text, phone: text, bike: text, fault: text) public -> Book {
+form "/" "Book a repair" (name: text, phone: text, bike: text, fault: text) public -> BookingForm {
   check phone: len(trim(phone)) > 5 else "We need a number we can text."
   let known = customer(phone)
-  let who = known ? known.id : do meet(phone, name)
-  to queue "booked" with do book(who, bike, fault, urgent(fault))
+  let who = known ? known.id : do add_customer(phone, name)
+  to queue "booked" with do book_job(who, bike, fault, urgent(fault))
   redirect "/thanks"
 }
 page "/thanks" "It is booked" public -> Thanks

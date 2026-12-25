@@ -1,38 +1,38 @@
 // What is written, and what is liked, kept and said of it.
-import "who.route.bs"
+import "auth.route.bs"
 import "articles.model.bs"
-import "talk.model.bs"
+import "comments.model.bs"
 import "people.route.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 
-type Page { articles: [Card]  articlesCount: int }
-type Opened { article: Full }
-type Topics { tags: [text] }
-type Said { comment: Remark }
-type Talk { comments: [Remark] }
+type ArticlesResponse { articles: [ArticleCard]  articlesCount: int }
+type ArticleResponse { article: FullArticle }
+type TagsResponse { tags: [text] }
+type CommentResponse { comment: CommentView }
+type CommentsResponse { comments: [CommentView] }
 
 // In `writing.blood`: an address made of a title, tags each once, and how long reading takes.
 use slug(title: text) -> text from "writing.slug"
 use tidy(tags: [text]) -> [text] from "writing.tidy"
 use minutes(body: text) -> int from "writing.minutes"
 
-api extends ours {
-  get "/tags" public -> Topics { tags = topics().name }
+api extends app_api {
+  get "/tags" public -> TagsResponse { tags = tag_counts().name }
 
   get "/articles" (tag: text?, author: text?, favorited: text?, like: text?, limit: int = 20, offset: int = 0) public {
     let some = min(max(limit, 0), 100)
-    reply Page {
+    reply ArticlesResponse {
       articles = articles(me?.id, tag, author, favorited, false, false, like, some, max(offset, 0))
       articlesCount = total(articles(me?.id, tag, author, favorited, false, false, like))
     }
   }
   get "/articles/feed" (limit: int = 20, offset: int = 0) {
-    reply Page {
+    reply ArticlesResponse {
       articles = articles(me.id, followed = true, limit = min(max(limit, 0), 100), offset = max(offset, 0))
       articlesCount = total(articles(me.id, followed = true))
     }
   }
-  get "/articles/{slug}" public require article = full(slug, me?.id) -> Opened { article }
+  get "/articles/{slug}" public require article = full_article(slug, me?.id) -> ArticleResponse { article }
 
   post "/articles" (title: text = "", description: text = "", body: text = "", tagList: [text] = []) in article {
     limit 60 per 1h by me.id on title
@@ -40,17 +40,17 @@ api extends ours {
     check description: description != "" else "can't be blank"
     check body: body != "" else "can't be blank"
     let at = article(slug(title), me.id) ? "{slug(title)}-{uuid()}" : slug(title)
-    let id = do write(me.id, at, title, description, body, minutes(body), "published", none, tidy(tagList))
+    let id = do add_article(me.id, at, title, description, body, minutes(body), "published", none, tidy(tagList))
     check title: id else "is being written by somebody else just now"
     to topic "published" with id
-    require article = full(at, me.id)
-    created Opened { article }
+    require article = full_article(at, me.id)
+    created ArticleResponse { article }
   }
-  get "/articles/{slug}/comments" public require article = article(slug, me?.id) -> Talk { comments = remarks(article.id, me?.id) }
+  get "/articles/{slug}/comments" public require article = article(slug, me?.id) -> CommentsResponse { comments = article_comments(article.id, me?.id) }
 }
 
 // One of them, as whoever signed in may see it.
-api "/articles/{slug}" extends ours require article = article(slug, me.id) {
+api "/articles/{slug}" extends app_api require article = article(slug, me.id) {
   // For whoever wrote it.
   api allow article: article.author.id == me.id else "forbidden" {
     put (title: text?, description: text?, body: text?, tagList: [text]?) in article {
@@ -62,31 +62,31 @@ api "/articles/{slug}" extends ours require article = article(slug, me.id) {
       check body: new_body != "" else "can't be blank"
       check tagList: !sent.tagList || tagList else "can't be blank"
       let at = new_title == article.title ? article.slug : article(slug(new_title), me.id) ? "{slug(new_title)}-{uuid()}" : slug(new_title)
-      check title: do rewrite(article.id, at, new_title, new_description, new_body, minutes(new_body), tidy(tagList ?? article.tagList)) else "is being written by somebody else just now"
-      require changed = full(at, me.id)
-      reply Opened { article = changed }
+      check title: do update_article(article.id, at, new_title, new_description, new_body, minutes(new_body), tidy(tagList ?? article.tagList)) else "is being written by somebody else just now"
+      require changed = full_article(at, me.id)
+      reply ArticleResponse { article = changed }
     }
-    delete -> do discard(article.id)
+    delete -> do delete_article(article.id)
   }
 
   post "/favorite" {
-    if do like(article.id, me.id) { to topic "liked" with Liked { article = article.id  author = article.author.id  who = me.id } }
-    require liked = full(slug, me.id)
-    reply Opened { article = liked }
+    if do like(article.id, me.id) { to topic "liked" with LikeEvent { article = article.id  author = article.author.id  who = me.id } }
+    require liked = full_article(slug, me.id)
+    reply ArticleResponse { article = liked }
   }
   delete "/favorite" {
     do unlike(article.id, me.id)
-    require unliked = full(slug, me.id)
-    reply Opened { article = unliked }
+    require unliked = full_article(slug, me.id)
+    reply ArticleResponse { article = unliked }
   }
 
   post "/comments" (body: text = "") in comment {
     limit 30 per 10m by me.id on body
     check body: body != "" else "can't be blank"
-    let id = do say(article.id, me.id, body, none)
+    let id = do add_comment(article.id, me.id, body, none)
     to topic "commented" with id
-    require comment = remark(id, me.id)
-    created Said { comment }
+    require comment = comment_view(id, me.id)
+    created CommentResponse { comment }
   }
-  delete "/comments/{id: int}" require comment = comment(id, article.id) allow comment: comment.author.id == me.id else "forbidden" -> do unsay(id)
+  delete "/comments/{id: int}" require comment = comment(id, article.id) allow comment: comment.author.id == me.id else "forbidden" -> do delete_comment(id)
 }

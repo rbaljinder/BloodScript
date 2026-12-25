@@ -471,7 +471,7 @@ fn Files.along(f: Files, one: Source, imports: Vec<str>, name: str) -> bool need
     false
 }
 
-/// `fine_why` is what `rules fine` answers, with its reason.
+/// `fine_explain` is what `rules fine` answers, with its reason.
 fn asked_of(said: str) -> str {
     let name: str = said.split("(")[0].clone()
     if name.ends_with("_why") { name[0..name.len() - 4].clone() } else { name }

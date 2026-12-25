@@ -26,8 +26,8 @@ pub fn main() -> u8 {
 fn serve(config: conduit.config.Config, cores: u64) needs { std.sys.Host, std.tasks.Tasks, http.Client, sql.Db } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
     people.model.prepare()?
     articles.model.prepare()?
-    talk.model.prepare()?
-    if people.model.how_many()? == 0 { first(config)? }
+    comments.model.prepare()?
+    if people.model.person_count()? == 0 { first(config)? }
     provide { conduit.config.With(config.clone()) } { conduit.route.run(config.port.to_u16(), cores)? }
 }
 
@@ -35,7 +35,7 @@ fn serve(config: conduit.config.Config, cores: u64) needs { std.sys.Host, std.ta
 fn first(config: conduit.config.Config) needs { sql.Db, std.sys.Clock, std.sys.Random } fails { sql.Error, bs.route.Failed } {
     let .Some(email) = config.staff_email else { return }
     let .Some(password) = config.staff_password else { return }
-    let _ = people.model.join("staff", email, bs.web.hash(password)?, true)?
+    let _ = people.model.create_account("staff", email, bs.web.hash(password)?, true)?
 }
 
 fn gone(say: str) -> u8 needs { std.sys.Stdio } {

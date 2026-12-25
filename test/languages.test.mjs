@@ -172,12 +172,12 @@ const MODEL = [
   ],
   // One change in another.
   [
-    'change b(id: int) -> bool { delete Order where id == $id else stop }\nchange a(id: int) -> bool { do b(id) else stop  let x = do b(id)  require !x }',
+    'change b(id: int) -> bool { delete Order where id == $id else rollback }\nchange a(id: int) -> bool { do b(id) else rollback  let x = do b(id)  require !x }',
     '',
   ],
   [
-    'change b(id: int) { delete Order where id == $id }\nchange a(id: int) -> bool { do b(id) else stop }',
-    '4:29: `b` does not say whether it changed anything, as `-> bool` would: `else stop` has nothing to stop for',
+    'change b(id: int) { delete Order where id == $id }\nchange a(id: int) -> bool { do b(id) else rollback }',
+    '4:29: `b` does not say whether it changed anything, as `-> bool` would: `else rollback` has nothing to stop for',
   ],
   [
     'change b(id: int) { delete Order where id == $id }\nchange a(id: int) { b(id) }',
@@ -208,7 +208,7 @@ const MODEL = [
   ['change a() { add Order { customer = 1  totl = 1 } }', '3:40: Order has no column `totl`; did you mean total?'],
   [
     'change a() { update Order { total = 1 } }',
-    '3:41: expected `where` here, and there is `}`: it goes `update table {…} where test [else stop]`',
+    '3:41: expected `where` here, and there is `}`: it goes `update table {…} where test [else rollback]`',
   ],
   ['fn b(n: int) -> int = n\nquery a() -> [Order] { where b(total) > 1 }', ''],
   ['table A { b: B }\ntable B { a: A }', '3:7: A and B point at each other, so neither can be made first'],
@@ -387,7 +387,7 @@ const ROUTE = [
   [`${IN}page "/x" "X" public -> Inn`, '5:25: there is no page view `Inn`; did you mean In?'],
   [
     `${IN}form "/x" "X" (id: int) public -> Bare { redirect "/" }`,
-    '5:35: when something is wrong `Bare` is shown again, with what was typed and what is wrong with it: have it take `typed: fields, wrong: fields`, and draw `typed.id` and `wrong.id`',
+    '5:35: when something is wrong `Bare` is shown again, with what was typed and what is wrong with it: have it take `values: fields, errors: fields`, and draw `values.id` and `errors.id`',
   ],
   [
     'get "/a" (photo: image) public -> photo.name',
@@ -420,7 +420,7 @@ const ROUTE = [
   ],
   [
     `${IN}form "/x" "X" (id: image) public -> Again { redirect "/" }`,
-    '5:37: `Again` draws `typed.id`, and that is a file, which has to be chosen again: `wrong.id` says what is wrong with it',
+    '5:37: `Again` draws `values.id`, and that is a file, which has to be chosen again: `errors.id` says what is wrong with it',
   ],
   [`${IN}style "/a.css"\nstyle "/b.css"`, '5:1: every page of an app has the same `style`, and these files say two: /a.css and /b.css'],
 ];
@@ -432,7 +432,7 @@ test('routes', () => {
   );
   writeFileSync(
     join(dir, 'in.page.bs'),
-    'view In(typed: fields, wrong: fields) { p { = wrong.id ?? "in" } }\nview Again(typed: fields, wrong: fields) { p { = typed.id ?? wrong.id ?? "in" } }\nview Bare { p { "in" } }\n',
+    'view In(values: fields, errors: fields) { p { = errors.id ?? "in" } }\nview Again(values: fields, errors: fields) { p { = values.id ?? errors.id ?? "in" } }\nview Bare { p { "in" } }\n',
   );
   assert.deepEqual(
     ROUTE.map(([source]) => say('bad.route.bs', source)),

@@ -1,15 +1,15 @@
 // The list. All of it is one form, so its address says what it shows, and it works with no script.
-import "look.page.bs"
+import "layout.page.bs"
 import "cars.model.bs"
 
-view Cars(me: Person?, find: Find, by: Order, page: int, cars: [Card], total: int, makes: [Of], bodies: [Of], fuels: [Of]) {
+view Cars(me: Person?, find: Search, by: Order, page: int, cars: [CarCard], total: int, makes: [Facet], bodies: [Facet], fuels: [Facet]) {
   Shell me=me {
     form action="/cars" class="list" {
       aside {
         label { span { "Search" }  input type="search" name="like" value=find.like placeholder="Mustang, blue, FC-1042" }
-        Pick name="make" label="Make" all=makes chosen=find.make
-        Pick name="body" label="Body" all=bodies chosen=find.body
-        Pick name="fuel" label="Fuel" all=fuels chosen=find.fuel
+        FilterSelect name="make" label="Make" all=makes chosen=find.make
+        FilterSelect name="body" label="Body" all=bodies chosen=find.body
+        FilterSelect name="fuel" label="Fuel" all=fuels chosen=find.fuel
         label { span { "Price up to" }  input type="number" name="upto" min=0 step=500 value=find.upto placeholder="25000" }
         label { span { "Miles up to" }  input type="number" name="miles" min=0 step=5000 value=find.miles placeholder="60000" }
         button { "Show" }
@@ -18,7 +18,7 @@ view Cars(me: Person?, find: Find, by: Order, page: int, cars: [Card], total: in
       div {
         div class="head" {
           h1 { = total == 1 ? "1 car" : "{total} cars" }
-          label { span { "Sort by" }  select name="by" { each o in Order { option value=o selected=(o == by) { = order(o) } } } }
+          label { span { "Sort by" }  select name="by" { each o in Order { option value=o selected=(o == by) { = order_text(o) } } } }
         }
         if total == 0 { p class="lead" { "Nothing like that is here today. Try a higher price, or fewer words." } }
         Cards cars=cars
@@ -29,12 +29,12 @@ view Cars(me: Person?, find: Find, by: Order, page: int, cars: [Card], total: in
     }
   }
 }
-view Pick(name: text, label: text, all: [Of], chosen: text?) {
+view FilterSelect(name: text, label: text, all: [Facet], chosen: text?) {
   label { span { = label }  select name=name {
     option value="" { "Any" }
     each o in all by o.name { option value=o.name selected=(o.name == chosen) { "{o.name} ({o.cars})" } }
   } }
 }
-fn order(o: Order) -> text = when o {
+fn order_text(o: Order) -> text = when o {
   "newest" -> "Newest here"  "lowest" -> "Lowest price"  "highest" -> "Highest price"  "miles" -> "Fewest miles"  "year" -> "Latest model"
 }

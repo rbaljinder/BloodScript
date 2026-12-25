@@ -1,6 +1,6 @@
 import "shop.model.bs"
 import "customers.resource.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 
 auth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/v1/orders" }
 

@@ -1,31 +1,31 @@
 // The dealer's desk, over RaktUI: a window of its own, or a canvas on a page.
 import "today.ui.bs"
-import "asks.ui.bs"
+import "leads.ui.bs"
 import "lot.ui.bs"
 import "figures.ui.bs"
 
 theme lumen cobalt dark=night
 
-app "Forecourt" about="The desk" width=1360 height=860 {
-  page today "Today" icon=house about="Who waits, and who comes." { Today }
+app "Forecourt" description="The desk" width=1360 height=860 {
+  page today "Today" icon=house description="Who waits, and who comes." { Today }
   group "Work" {
-    page board "Asks" icon=kanban count="{count(asks where it.stage == "new")}" about="Drag one on as it goes." { Board }
+    page board "Leads" icon=kanban count="{count(leads where it.stage == "new")}" description="Drag one on as it goes." { Board }
     page lot "The lot" icon=car count="{count(cars where it.state != "sold")}" { Cars }
   }
   group "How it goes" {
-    page figures "Figures" icon=chart_bar { HowItGoes } actions { switch_row "Dark" night }
+    page figures "Figures" icon=chart_bar { Performance } actions { switch_row "Dark" night }
   }
 
-  drawer "{one.name}: {one.car.title}" one { Opened it=one } footer {
-    button "Close" outline { asked = none }
-    if one.stage != "won" && one.stage != "lost" { button "Sold" primary icon=handshake disabled=sending { selling = one.id } }
+  drawer "{current.name}: {current.car.title}" current { LeadDetail it=current } footer {
+    button "Close" outline { lead_id = none }
+    if current.stage != "won" && current.stage != "lost" { button "Sold" primary icon=handshake disabled=sending { selling = current.id } }
   }
-  drawer "{car.title}" car { OneCar it=car } footer {
-    button "Close" outline { shown = none }
-    if car.state == "listed" { button "Hold it" disabled=sending { do mark(car.id, "reserved") { toast "On hold" good said="For two days" } } }
-    if car.state == "reserved" { button "Free again" disabled=sending { do mark(car.id, "listed") { toast "Listed" good } } }
+  drawer "{car.title}" car { CarPage it=car } footer {
+    button "Close" outline { car_id = none }
+    if car.state == "listed" { button "Hold it" disabled=sending { do set_state(car.id, "reserved") { toast "On hold" good description="For two days" } } }
+    if car.state == "reserved" { button "Free again" disabled=sending { do set_state(car.id, "listed") { toast "Listed" good } } }
   }
-  confirm "Sold?" selling ok="Sold" said="The car leaves the lot, and whoever else asked for it is told so." {
-    do move(selling, "won") { asked = none  toast "Sold" good }
+  confirm "Sold?" selling ok="Sold" description="The car leaves the lot, and whoever else asked for it is told so." {
+    do move(selling, "won") { lead_id = none  toast "Sold" good }
   }
 }

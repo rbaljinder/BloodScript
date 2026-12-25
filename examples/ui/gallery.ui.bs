@@ -11,7 +11,7 @@ state {
   few: int = 3
   code: text = ""
   secret: text = ""
-  words: text = "Two lines,\nthe second one here."
+  typography: text = "Two lines,\nthe second one here."
   tint: text = "#0f766e"
   loud: number = 40
   stars: number?
@@ -34,24 +34,24 @@ state {
   slide: int = 1
   stage: int = 2
   shown: bool = true
-  said: text = ""
+  title: text = ""
   sales: [Sale] = [Sale { id = 1  name = "Mon"  sold = 12  aim = 10 }, Sale { id = 2  name = "Tue"  sold = 9  aim = 10 }, Sale { id = 3  name = "Wed"  sold = 15  aim = 12 }, Sale { id = 4  name = "Thu"  sold = 11  aim = 12 }, Sale { id = 5  name = "Fri"  sold = 19  aim = 14 }]
 }
 
 theme lumen violet
 
-fn whole(n: number) -> text = "{round(n)}"
+fn round_text(n: number) -> text = "{round(n)}"
 
-app "Gallery" about="Every block" width=1360 height=900 {
-  page words "Words" icon=book_open { Words }
+app "Gallery" description="Every block" width=1360 height=900 {
+  page typography "Words" icon=book_open { Typography }
   page fields "Fields" icon=pencil_simple { Fields }
-  page choosing "Choosing" icon=check_circle { Choosing }
+  page choices "Choosing" icon=check_circle { Choices }
   page lists "Lists" icon=list { Lists }
-  page holding "Holding" icon=squares_four { Holding }
+  page containers "Holding" icon=squares_four { Containers }
   page charts "Charts" icon=chart_bar { Charts }
 }
 
-view Words {
+view Typography {
   grid columns=3 {
     card "Text" {
       eyebrow "Chapter one"
@@ -71,15 +71,15 @@ view Words {
       row { status_dot "Online" good  tone_mark "Careful" warning  counted_label "Unread" 7 accent }
       row { avatar "Amina Yusuf"  avatar_group staff.name max=2  person "Devon Park" second="Front desk" }
       person_card "Mia Larsen" role="Buyer" email="mia@example.com"
-      person_link "Karl Weiss" { said = "Karl" }
+      person_link "Karl Weiss" { title = "Karl" }
       row { figure "£240" was="£300" note="this week"  diff_count 12 3 }
       row { separator_tall  text "after a line" }
       separator
-      text said
+      text title
     }
     card "Notices" {
-      callout "Saved" good said="Everybody can see it." dismiss { said = "gone" }
-      empty_state "Nothing here" said="Add the first one." icon=package compact { button "Add" sm { said = "added" } }
+      callout "Saved" good description="Everybody can see it." dismiss { title = "gone" }
+      empty_state "Nothing here" description="Add the first one." icon=package compact { button "Add" sm { title = "added" } }
       if shown { waiting "Loading the list" lines=2 }
       skeleton width=120 height=14
       skeleton_text lines=2
@@ -87,21 +87,21 @@ view Words {
     }
     card "Pictures" {
       media_card "Heron 3" width=260 subtitle="City bike" value="£540"
-      media_link "Swift GT" width=260 { said = "Swift" }
+      media_link "Swift GT" width=260 { title = "Swift" }
       artwork "Otter" width=260 height=90
     }
     card "Measures" {
       stat_card "Sold" 66 delta="8%" up
-      stat_action "Waiting" 3 { said = "waiting" }
+      stat_action "Waiting" 3 { title = "waiting" }
       meter 30 max=45 good shown="30 of 45"
       progress_bar 3 5 label="Three of five"
       radial_gauge 72 max=100 label="72%" half
       strength_meter 3
     }
     card "Buttons" {
-      row { button "Save" primary { said = "saved" }  button "Delete" danger leading=trash { said = "deleted" } }
-      row { icon_button "Edit" pencil_simple ghost { said = "edit" }  chip "Bikes" on count="4" { said = "chip" }  ghost_trigger "More" { said = "more" } }
-      dropdown_menu "Do" { item "Rename" icon=pencil_simple { said = "rename" }  item "Remove" danger { said = "remove" } }
+      row { button "Save" primary { title = "saved" }  button "Delete" danger leading=trash { title = "deleted" } }
+      row { icon_button "Edit" pencil_simple ghost { title = "edit" }  chip "Bikes" on count="4" { title = "chip" }  ghost_trigger "More" { title = "more" } }
+      dropdown_menu "Do" { item "Rename" icon=pencil_simple { title = "rename" }  item "Remove" danger { title = "remove" } }
     }
   }
 }
@@ -115,7 +115,7 @@ view Fields {
     field "Whole ones" { number_input "Whole ones" few framed }
     field "The code we sent" { otp_input "The code we sent" code length=6 gap_after=3 }
     field "Password" { password_input "Password" secret framed strength }
-    text_area "Notes" words rows=3
+    text_area "Notes" typography rows=3
     field "Colour" { color_picker "Colour" tint input }
     slider "Loudness" loud min=0 max=100
     rating "How was it?" stars max=5
@@ -130,7 +130,7 @@ view Fields {
   }
 }
 
-view Choosing {
+view Choices {
   grid columns=3 {
     card "One of a few" {
       segmented_control "Size" size
@@ -157,36 +157,36 @@ view Choosing {
 }
 
 view Lists {
-  breadcrumbs { item "Home" { said = "home" }  item "Shop" { said = "shop" }  item "Heron 3" }
-  kpi_strip { item "Sold" = "66"  item "Late" = "2" critical  item "Ready" = "5" { said = "ready" } }
+  breadcrumbs { item "Home" { title = "home" }  item "Shop" { title = "shop" }  item "Heron 3" }
+  kpi_strip { item "Sold" = "66"  item "Late" = "2" critical  item "Ready" = "5" { title = "ready" } }
   grid columns=2 {
     facts columns=2 { item "Reference" = "J-118"  item "Due" = "Friday" }
     stepper "Order" stage { item "Basket"  item "Address"  item "Pay" }
     activity_feed "What happened" { item "Amina" = "2 min ago" did="closed" target="J-118" good  item "Devon" = "1 h ago" did="opened" target="J-124" }
-    item_list divided { item "Heron 3" note="City bike" meta="£540" { said = "heron" }  item "Swift GT" note="Racer" }
+    item_list divided { item "Heron 3" note="City bike" meta="£540" { title = "heron" }  item "Swift GT" note="Racer" }
     icon_rows { item "Free collection" icon=truck  item "Two years' warranty" icon=check_circle }
-    checklist "Getting started" lead="Three things" { item "Add a bike" done  item "Ask someone in" action="Invite" { said = "invite" } }
+    checklist "Getting started" lead="Three things" { item "Add a bike" done  item "Ask someone in" action="Invite" { title = "invite" } }
     breakdown_list "Takings" percent { item "Repairs" = 5200  item "Sales" = 8100 }
     pagination "Pages" at pages=9
   }
 }
 
-view Holding {
+view Containers {
   tab_list "Which" which { item "All" = "all"  item "Mine" = "mine" }
   tabs "About" { part "History" { text "Since 1998." }  part "People" icon=user { text "Three of us." } }
-  accordion { part "How long does it take?" { text "A week." }  part "What does it cost?" said="Roughly" { text "Ask us." } }
+  accordion { part "How long does it take?" { text "A week." }  part "What does it cost?" description="Roughly" { text "Ask us." } }
   collapsible "More" { text "What is more." }
   carousel "Pictures" slide { part "One" { artwork "One" width=300 height=80 }  part "Two" { artwork "Two" width=300 height=80 } }
   plate raised pad=md { text "On a plate" }
   container md {
-    form_section "Who you are" said="We only need a name." {
+    form_section "Who you are" description="We only need a name." {
       text_field "Name" name
-      form_actions { button "Save" primary { said = "saved" } }
+      form_actions { button "Save" primary { title = "saved" } }
     }
   }
-  toolbar "Tools" { toolbar_group { icon_button "Bold" pencil_simple ghost sm { said = "b" } }  toolbar_group { why_not "Nothing is chosen" { button "Send" sm disabled { said = "" } } } }
-  bulk_action_bar "Chosen" count=2 { button "Archive" sm { said = "archived" } } clear { said = "" }
-  navigation_group "Shelves" { button "Bikes" ghost { said = "bikes" } }
+  toolbar "Tools" { toolbar_group { icon_button "Bold" pencil_simple ghost sm { title = "b" } }  toolbar_group { why_not "Nothing is chosen" { button "Send" sm disabled { title = "" } } } }
+  bulk_action_bar "Chosen" count=2 { button "Archive" sm { title = "archived" } } clear { title = "" }
+  navigation_group "Shelves" { button "Bikes" ghost { title = "bikes" } }
   flow sm { each s in sales { badge s.name } }
   scroll height=60 { each s in sales { text s.name } }
   stack { text "under" }
@@ -195,7 +195,7 @@ view Holding {
 view Charts {
   grid columns=2 {
     card "Lines" { line_chart "Sold" each s in sales at s.name height=160 { series "Sold" = s.sold  series "Aim" = s.aim  reference "Break even" = 10 } }
-    card "Bars" { bar_chart "Sold" each s in sales at s.name height=160 format=whole { series "Sold" = s.sold  series "Aim" = s.aim } }
+    card "Bars" { bar_chart "Sold" each s in sales at s.name height=160 format=round_text { series "Sold" = s.sold  series "Aim" = s.aim } }
     card "On top" { stacked_bar_chart "Sold" each s in sales at s.name height=160 { series "Sold" = s.sold  series "Aim" = s.aim } }
     card "Areas" { area_chart "Sold" each s in sales where s.sold > 10 at s.name height=160 { series "Sold" = s.sold } }
     card "Round" { donut_chart "By day" size=120 { each s in sales { item s.name = s.sold } } }

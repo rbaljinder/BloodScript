@@ -2,31 +2,31 @@
 import "bench.config.bs"
 
 source shop at config.api_url of "../api.route.bs" key config.api_key {
-  read jobs   from get "/jobs"
-  read stock  from get "/parts"
-  do   move   from post "/jobs/{id}/move"
-  do   finish from post "/jobs/{id}/finish"
+  read jobs      from get "/jobs"
+  read stock     from get "/parts"
+  do   set_state from post "/jobs/{id}/move"
+  do   finish    from post "/jobs/{id}/finish"
 }
-state { looking: text = ""  opened: Full?  part: int?  many: int = 1  night: bool = false }
+state { search: text = ""  current_job: FullJob?  part: int?  quantity: int = 1  night: bool = false }
 theme lumen teal dark=night
 
 load jobs = jobs()
 load stock = stock()
 
-app "Spoke" about="The bench" width=1200 height=800 {
+app "Spoke" description="The bench" width=1200 height=800 {
   page board "Board" icon=wrench count="{count(jobs where it.state == "waiting")}" {
     kpi_strip { each s in State { item s = "{count(jobs where it.state == s)}" } }
     board "Jobs" each j in jobs by j.id lane j.state {
-      card j.bike code="{format(j.due, "ddd D MMM")}" said=j.rider.name
+      card j.bike code="{format(j.due, "ddd D MMM")}" description=j.rider.name
       lane ready good
-      open { opened = j }
-      moved { do move(j.id, j.state) }
+      open { current_job = j }
+      moved { do set_state(j.id, j.state) }
     }
   }
   page parts "Parts" icon=package {
-    input "Search" looking leading=magnifying_glass clearable framed
+    input "Search" search leading=magnifying_glass clearable framed
     loaded stock {
-      table "Parts" each p in stock where contains(lower(p.name), lower(looking)) by p.id {
+      table "Parts" each p in stock where contains(lower(p.name), lower(search)) by p.id {
         column "Part" = p.name sortable
         column "Left" = p.left sortable badge tone=(p.left > 3 ? good : critical)
       } else { empty_state "No such part" }
@@ -34,21 +34,21 @@ app "Spoke" about="The bench" width=1200 height=800 {
     }
   } actions { switch_row "Dark" night }
 
-  drawer "{opened.bike}" opened {
-    Fact title="Whose" { text opened.rider.name }
-    Fact title="By" { text "{format(opened.due, "dddd D MMMM")}" }
-    table "Used" each l in opened.used by l.part.name {
+  drawer "{current_job.bike}" current_job {
+    Fact title="Whose" { text current_job.rider.name }
+    Fact title="By" { text "{format(current_job.due, "dddd D MMMM")}" }
+    table "Used" each l in current_job.used by l.part.name {
       column "Part" = l.part.name
       column "Count" = l.count
     } else { empty_state "Nothing yet" }
     field "One more part" { select "Part" part framed { each p in stock where p.left > 0 { item "{p.name} ({p.left} left)" = p.id } } }
-    field "How many" { number_input "How many" many min=1 max=10 framed }
+    field "How many" { number_input "How many" quantity min=1 max=10 framed }
   } footer {
     button "Ready" primary icon=check disabled=(!part || sending) {
       if part {
-        do finish(opened.id, [Want { part  count = many }]) as it {
-          toast "Ready" good said=it.bike
-          opened = none
+        do finish(current_job.id, [PartCount { part  count = quantity }]) as it {
+          toast "Ready" good description=it.bike
+          current_job = none
           load jobs
         }
       }

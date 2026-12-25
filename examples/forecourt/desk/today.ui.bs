@@ -1,11 +1,11 @@
 // What the day has: who waits for an answer, and who comes to drive.
 import "api.ui.bs"
 
-load drives = drives_on(today())
+load drives = test_drives(today())
 
 view Today {
-  let waiting = asks where it.stage == "new"
-  let offers = asks where it.stage == "offer"
+  let waiting = leads where it.stage == "new"
+  let offers = leads where it.stage == "offer"
   grid columns=4 {
     stat_card "Wait for an answer" count(waiting) icon=chat_circle
     stat_card "Offers" count(offers) icon=handshake hint=usd(sum(offers.offer))
@@ -13,14 +13,14 @@ view Today {
     stat_card "On the lot" count(cars where it.state != "sold") icon=storefront hint=usd(sum(cars.price where it.state != "sold"))
   }
   row align=start gap=lg {
-    card "Answer these first" said="The newest on top" {
-      loaded asks {
-        item_list { each a in waiting by a.id { item a.name said="{a.topic}: {a.car.title}" meta=format(a.made, "ddd HH:mm") { asked = a.id } } }
+    card "Answer these first" description="The newest on top" {
+      loaded leads {
+        item_list { each a in waiting by a.id { item a.name description="{a.topic}: {a.car.title}" meta=format(a.made, "ddd HH:mm") { lead_id = a.id } } }
       } else { empty_state "Nobody has asked yet" icon=chat_circle }
     }
     card "Coming to drive" width=420 {
       loaded drives {
-        item_list { each d in drives by d.id { item d.name said=d.car.title meta=(d.drive ? format(d.drive, "HH:mm") : "") { asked = d.id } } }
+        item_list { each d in drives by d.id { item d.name description=d.car.title meta=(d.drive ? format(d.drive, "HH:mm") : "") { lead_id = d.id } } }
       } else { empty_state "Nobody today" icon=calendar_blank }
     }
   }

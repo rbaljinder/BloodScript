@@ -1,38 +1,38 @@
 // Each address: who may use it, and what it shows or does.
-import "who.route.bs"
+import "auth.route.bs"
 import "api.route.bs"
 import "shop.model.bs"
 import "price.rules.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 import "ready.letter.bs"
 import "shop.page.bs"
 
 files "public" at "/assets"
 style "/assets/site.css"
 
-page "/" "Spoke" public -> Front me=me
-page "/mine" "My bikes" (page: int = 1) auth -> Mine me=me jobs=of_rider(me.id, page)
+page "/" "Spoke" public -> HomePage me=me
+page "/mine" "My bikes" (page: int = 1) auth -> MyJobs me=me jobs=jobs_of_rider(me.id, page)
 page "/jobs/{code}" "{it.bike}" public require it = by_code(code)
-  let told = why(price(it.cost, count(of_rider(it.rider.id)), it.due))
-  -> One job=it cost=told.answer because=told.because
-page "/year" "The year" (of: int?) allow owner let year = of ?? year(today()) -> Year year=year months=months(year)
+  let bill = explain(price(it.cost, count(jobs_of_rider(it.rider.id)), it.due))
+  -> JobPage job=it cost=bill.result because=bill.reason
+page "/year" "The year" (of: int?) allow owner let year = of ?? year(today()) -> YearReport year=year months=months(year)
 
-form "/join" "Join" (email: text, name: text, password: text) public -> Join {
+form "/join" "Join" (email: text, name: text, password: text) public -> SignUp {
   limit 5 per 1h by email else "Too many tries. Wait an hour."
   check email: contains(email, "@") && !by_email(email) else "That address will not do, or somebody has it."
   check password: len(password) > 7 else "At least eight characters."
-  login do join(email, name, hash(password))
+  login do create_account(email, name, hash(password))
   redirect "/mine"
 }
-form "/book" "Bring a bike" (bike: text, kind: Kind, due: date) auth -> Book today=today() {
-  check due: may_book(due, today(), kind, busy(due))
-  let id = do book(me.id, bike, kind, due)
+form "/book" "Bring a bike" (bike: text, kind: Kind, due: date) auth -> BookingForm today=today() {
+  check due: can_book(due, today(), kind, jobs_due(due))
+  let id = do book_job(me.id, bike, kind, due)
   check due: id else "Somebody was before you: that day is full now."
   require made = job(id)
-  to queue "booked" with Booked { id  code = made.code }
+  to queue "booked" with BookingEvent { id  code = made.code }
   redirect "/mine"
 }
 post "/jobs/{id: int}/collect" allow mechanic || owner {
-  if do move(id, "collected") { to topic "collected" with id }
+  if do set_state(id, "collected") { to topic "collected" with id }
   redirect "/"
 }

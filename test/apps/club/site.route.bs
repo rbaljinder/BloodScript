@@ -1,9 +1,9 @@
-import "who.route.bs"
+import "auth.route.bs"
 import "api.route.bs"
 import "club.config.bs"
 import "club.model.bs"
 import "play.rules.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 import "site.page.bs"
 
 page "/" "The table" (season: int?) public

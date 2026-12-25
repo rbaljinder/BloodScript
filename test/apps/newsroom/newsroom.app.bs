@@ -67,14 +67,14 @@ page Story article {
   related Note "Said of it" { show body, at  sort at desc  limit 5 }
 }
 
-examples {
+seed {
   add Section as sport { name = "Sport" }
   add Story as cup { headline = "Cup final"  body = "Two late goals."  section = sport  owner = "ana@example.com"  words = 640  rate = 0.5  due = date("2026-12-28") }
   add Note { story = cup  body = "Check the score."  at = date("2026-12-24") }
 }
 
 dashboard desk "The desk" {
-  about "How much is written, and by whom."
+  description "How much is written, and by whom."
   allow editor to read
   period: "last 30 days" | "last 12 months"
   filters section

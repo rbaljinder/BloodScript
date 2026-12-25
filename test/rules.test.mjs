@@ -167,7 +167,7 @@ test('a table answers as its rows say, in Blood', async () => {
   }
   writeFileSync(join(dir, 'some.rules.bs'), tables.map((x, i) => written(`t${i}`, x.rows, x.all)).join('\n'));
   const lines = tables.map((x, i) => {
-    const why = `some.rules.t${i}_why(n, b, t, o)`;
+    const why = `some.rules.t${i}_explain(n, b, t, o)`;
     return `    out.push("$\{some.rules.t${i}(n, b, t, o)} $\{${x.all ? `[w.rule for w in ${why}]` : `${why}.rule`}};")`;
   });
   writeFileSync(
@@ -234,19 +234,19 @@ rules last(total: int, today: date) -> text {
     join(dir, 'a.bs'),
     `import "approve.rules.bs"
 let on = bs.time.Day { n: 20810 }
-say(std.json.encode(approve.rules.approve_why(0, .None, on)))
-say(std.json.encode(approve.rules.approve_why(1, .None, on)))
-say(std.json.encode(approve.rules.approve_why(60000, .None, on)))
-say(std.json.encode(approve.rules.last_why(7, on)))
+say(std.json.encode(approve.rules.approve_explain(0, .None, on)))
+say(std.json.encode(approve.rules.approve_explain(1, .None, on)))
+say(std.json.encode(approve.rules.approve_explain(60000, .None, on)))
+say(std.json.encode(approve.rules.last_explain(7, on)))
 say(approve.rules.last(7, on))
 `,
   );
   const said = (await run(['a.bs'], dir)).trim().split('\n');
   assert.deepEqual(said, [
-    '{"answer":"nothing","rule":1,"because":"","path":[]}',
-    '{"answer":"yes","rule":2,"because":"","path":["risk: rule 4"]}',
-    '{"answer":"1: ring them","rule":3,"because":"a risk of odd","path":["risk: rule 2","notes: it is a risk of odd","notes: it is a risk of odd"]}',
-    '{"answer":"2: ring them!","rule":2,"because":"","path":["risk: too much is owed already","notes: rule 1","notes: it is a risk of high","notes: it is a risk of odd","approve: a risk of high"]}',
+    '{"result":"nothing","rule":1,"reason":"","path":[]}',
+    '{"result":"yes","rule":2,"reason":"","path":["risk: rule 4"]}',
+    '{"result":"1: ring them","rule":3,"reason":"a risk of odd","path":["risk: rule 2","notes: it is a risk of odd","notes: it is a risk of odd"]}',
+    '{"result":"2: ring them!","rule":2,"reason":"","path":["risk: too much is owed already","notes: rule 1","notes: it is a risk of high","notes: it is a risk of odd","approve: a risk of high"]}',
     '2: ring them!',
   ]);
   // What imports it has a table as it has any function.
@@ -254,11 +254,11 @@ say(approve.rules.last(7, on))
     'one.page.bs': 'view One(n: int) { p { = join(notes("odd"), ", ") } }',
     'late.flow.bs':
       'flow late from queue "late" as n: int -> require approve(n, owes(n), date(now())) == "yes" -> log "{count(notes("odd"))}"',
-    'web.route.bs': 'api "/v1" { get "/why/{n: int}" (on: date) -> why(approve(n, owes(n), on)) }',
+    'web.route.bs': 'api "/v1" { get "/why/{n: int}" (on: date) -> explain(approve(n, owes(n), on)) }',
   };
   for (const [name, source] of Object.entries(uses)) {
     writeFileSync(join(dir, name), `import "risk.rules.bs"\nimport "approve.rules.bs"\n${source}\n`);
-    assert.match(await run(['blood', name], dir), /(risk\.rules\.notes|approve\.rules\.approve_why)\(/);
+    assert.match(await run(['blood', name], dir), /(risk\.rules\.notes|approve\.rules\.approve_explain)\(/);
   }
 });
 
@@ -334,7 +334,7 @@ say(late.rules.late(.None, on, .None))
 say(late.rules.late(.Some(d("2026-12-30")), on, .None))
 say(late.rules.late(.Some(d("2026-12-20")), on, .None))
 say(late.rules.late(.Some(d("2026-12-20")), on, .Some(1)))
-say(late.rules.late_why(.Some(d("2026-12-20")), on, .Some(1)).answer)
+say(late.rules.late_explain(.Some(d("2026-12-20")), on, .Some(1)).result)
 say(late.rules.kind("day", .Some("ring")))
 say(late.rules.kind("week", .Some("ring")))
 say(late.rules.kind("week", .None))
@@ -368,8 +368,8 @@ rules fee(kilos: number, saturday: bool, extra: int?) -> int sum {
 }
 rules kept(n: int, least: int) -> int sum {
   always n * 10 because "Ten each."
-  never under least because "At least {least}."
-  never over 90
+  min least because "At least {least}."
+  max 90
 }
 rules share(n: int) -> number sum {
   | 1..=3 | 0.5 because "Few."
@@ -382,20 +382,20 @@ rules owed(n: int) -> text { when fee(n, true, none) > 6000 -> "much" else -> "l
   writeFileSync(
     join(dir, 'a.bs'),
     `import "fee.rules.bs"
-for x in [fee.rules.fee_why(41.0, true, .Some(7)), fee.rules.fee_why(2.0, true, .None), fee.rules.fee_why(2.0, false, .None)] { say(std.json.encode(x)) }
+for x in [fee.rules.fee_explain(41.0, true, .Some(7)), fee.rules.fee_explain(2.0, true, .None), fee.rules.fee_explain(2.0, false, .None)] { say(std.json.encode(x)) }
 say("$\{fee.rules.fee(41.0, true, .Some(7))} $\{fee.rules.share(1)} $\{fee.rules.share(3)} $\{fee.rules.share(4)} $\{fee.rules.owed(50)}")
-say(std.json.encode(fee.rules.share_why(3)))
-say(std.json.encode(fee.rules.owed_why(50)))
-say("$\{fee.rules.kept(1, 30)} $\{fee.rules.kept(4, 30)} $\{fee.rules.kept(12, 30)} $\{fee.rules.kept_why(1, 30).because} $\{fee.rules.kept_why(12, 30).because}")
+say(std.json.encode(fee.rules.share_explain(3)))
+say(std.json.encode(fee.rules.owed_explain(50)))
+say("$\{fee.rules.kept(1, 30)} $\{fee.rules.kept(4, 30)} $\{fee.rules.kept(12, 30)} $\{fee.rules.kept_explain(1, 30).reason} $\{fee.rules.kept_explain(12, 30).reason}")
 `,
   );
   assert.deepEqual((await run(['a.bs'], dir)).trim().split('\n'), [
-    '{"answer":6508,"rule":4,"because":"The visit. Over forty kilos. 7 more.","path":["base: A large one."]}',
-    '{"answer":5001,"rule":3,"because":"The visit. On a Saturday.","path":["base: rule 2"]}',
-    '{"answer":4000,"rule":1,"because":"The visit.","path":["base: rule 2"]}',
+    '{"result":6508,"rule":4,"reason":"The visit. Over forty kilos. 7 more.","path":["base: A large one."]}',
+    '{"result":5001,"rule":3,"reason":"The visit. On a Saturday.","path":["base: rule 2"]}',
+    '{"result":4000,"rule":1,"reason":"The visit.","path":["base: rule 2"]}',
     '6508 1.0 2.25 2.25 much',
-    '{"answer":2.25,"rule":3,"because":"Few. Always.","path":[]}',
-    '{"answer":"much","rule":1,"because":"","path":[]}',
+    '{"result":2.25,"rule":3,"reason":"Few. Always.","path":[]}',
+    '{"result":"much","rule":1,"reason":"","path":[]}',
     '30 40 90 Ten each. At least 30. Ten each.',
   ]);
 });

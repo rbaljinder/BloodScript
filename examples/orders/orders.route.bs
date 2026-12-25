@@ -1,12 +1,12 @@
 import "shop.model.bs"
 import "site.page.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 
 files "public" at "/assets"
 style "/assets/site.css"
 
 page "/" "Orders" -> Orders orders=orders()
-page "/orders/{id: int}" "Order {id}" require found = order(id) -> One order=found
+page "/orders/{id: int}" "Order {id}" require found = order(id) -> OrderPage order=found
 
 post "/orders/{id: int}/pay" {
   if do pay(id) { to topic "paid" with id }

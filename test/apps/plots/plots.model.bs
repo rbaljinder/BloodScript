@@ -32,5 +32,5 @@ query there(year: int) -> [Brief] { from Lease  where !until || until >= date($y
 
 change begin(name: text) -> int { add Plot { name } }
 change let_to(plot: int, who: text, since: date, until: date?, fine: bool) -> int { add Lease { plot = $plot  who = $who  since = $since  until = $until  fine = $fine } }
-change come(id: int) -> bool { update Lease { coming = coming + 1 } where id == $id && coming < 2 else stop }
+change come(id: int) -> bool { update Lease { coming = coming + 1 } where id == $id && coming < 2 else rollback }
 change say(id: int, fine: bool, wrong: text?) { update Lease { fine = $fine  fault = $wrong } where id == $id }

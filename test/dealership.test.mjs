@@ -29,7 +29,7 @@ test('a lot is filled, asked about and sold from', async (t) => {
     writeFileSync(join(app, file), text.replace(from, to));
   };
   // Nobody waits here for minutes. And a file that is no picture, which the app itself has no use for.
-  change('after.flow.bs', 'every 5m', 'every 1s');
+  change('background.flow.bs', 'every 5m', 'every 1s');
   change(
     'photos.route.bs',
     'post "',
@@ -244,28 +244,28 @@ test('a lot is filled, asked about and sold from', async (t) => {
   await until(() => letters.some((x) => x.to === 'nora@x.test' && x.title === '2022 Toyota RAV4 XLE is $18,000 now'));
 
   // The desk is for who works there. One who buys closes it for whoever else asked, and the car leaves the lot.
-  assert.equal((await somebody().api('GET', '/api/asks'))[0], 401);
-  assert.equal((await nora.api('GET', '/api/asks'))[0], 403);
+  assert.equal((await somebody().api('GET', '/api/leads'))[0], 401);
+  assert.equal((await nora.api('GET', '/api/leads'))[0], 403);
   assert.equal((await luis.api('POST', '/api/people', { email: 'nora@x.test', role: 'desk' }))[0], 403);
-  const asks = async () => (await luis.api('GET', '/api/asks'))[1];
-  const [low, high] = (await asks()).filter((x) => x.car.stock === 'FC-1025').toSorted((a, b) => a.offer - b.offer);
-  const heat = (await luis.api('GET', `/api/asks/${high.id}/heat`))[1];
-  assert.deepEqual([heat.answer, heat.because], [75, 'Asked. Made an offer. Is close to the price.']);
-  assert.equal((await luis.api('POST', `/api/asks/${high.id}/answer`, { says: 'It is ready for you.' }))[0], 204);
+  const leads = async () => (await luis.api('GET', '/api/leads'))[1];
+  const [low, high] = (await leads()).filter((x) => x.car.stock === 'FC-1025').toSorted((a, b) => a.offer - b.offer);
+  const score = (await luis.api('GET', `/api/leads/${high.id}/score`))[1];
+  assert.deepEqual([score.result, score.reason], [75, 'Asked. Made an offer. Is close to the price.']);
+  assert.equal((await luis.api('POST', `/api/leads/${high.id}/answer`, { body: 'It is ready for you.' }))[0], 204);
   await until(() => letters.some((x) => x.say === `Luis Ortega has answered you: ${site}${mine}`));
-  assert.equal((await luis.api('POST', `/api/asks/${high.id}/note`, { says: 'Pays cash.' }))[0], 204);
+  assert.equal((await luis.api('POST', `/api/leads/${high.id}/note`, { body: 'Pays cash.' }))[0], 204);
   assert.match(await see(mine), /It is ready for you\./);
   assert.doesNotMatch(await see(mine), /Pays cash/);
-  assert.equal((await luis.api('POST', `/api/asks/${high.id}/move`, { stage: 'won' }))[0], 204);
-  const after = await asks();
+  assert.equal((await luis.api('POST', `/api/leads/${high.id}/move`, { stage: 'won' }))[0], 204);
+  const after = await leads();
   assert.deepEqual(
     [high, low].map((x) => after.find((y) => y.id === x.id).stage),
     ['won', 'lost'],
   );
-  assert.equal((await luis.api('GET', `/api/asks/${low.id}`))[1].reason, 'sold to another');
+  assert.equal((await luis.api('GET', `/api/leads/${low.id}`))[1].reason, 'sold to another');
   assert.match(await see('/'), /53 used cars/);
   const figures = (await maya.api('GET', '/api/figures'))[1];
-  assert.equal(figures.hands.find((x) => x.name === 'Luis Ortega').won, 1);
+  assert.equal(figures.staff_stats.find((x) => x.name === 'Luis Ortega').won, 1);
   assert.equal(figures.sold.at(-1).month, `${new Date().toISOString().slice(0, 7)}-01`);
 
   if (!rakt) return;
@@ -280,12 +280,12 @@ test('a lot is filled, asked about and sold from', async (t) => {
     ).stdout;
   const [today, board, one] = await Promise.all([
     says('wait 600'),
-    says('wait 600,press Asks,wait 400,press Priya Shah,key enter,wait 600,press Your answer,type It is.,wait 100,press Send,wait 800'),
+    says('wait 600,press Leads,wait 400,press Priya Shah,key enter,wait 600,press Your answer,type It is.,wait 100,press Send,wait 800'),
     says('wait 600,press The lot,wait 400,press FC-1002,wait 700'),
   ]);
   assert.match(today, /Alex Morgan/);
   assert.match(board, /Priya Shah: 2020 Ford F-150/);
   assert.match(one, /Others go for \$18,000 to \$25,000/);
-  assert.deepEqual((await luis.api('GET', '/api/asks/1'))[1].said.map((x) => [x.kind, x.says]).at(-1), ['reply', 'It is.']);
-  assert.equal((await luis.api('GET', '/api/asks/1'))[1].stage, 'talking');
+  assert.deepEqual((await luis.api('GET', '/api/leads/1'))[1].messages.map((x) => [x.kind, x.body]).at(-1), ['reply', 'It is.']);
+  assert.equal((await luis.api('GET', '/api/leads/1'))[1].stage, 'talking');
 });

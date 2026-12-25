@@ -1,19 +1,19 @@
 // Who one is here, and what every call of the API has in common.
 import "people.model.bs"
-import "who.page.bs"
+import "auth.page.bs"
 
 auth me = person {
   login "/sign-in"
   logout "/sign-out"
   home "/saved"
 }
-base ours = "/api" auth
+base app_api = "/api" auth
 
-form "/join" "Join" (name: text, email: text, password: text) public -> Join {
+form "/join" "Join" (name: text, email: text, password: text) public -> SignUp {
   limit 5 per 1h by email else "Too many tries. Wait an hour."
   check email: contains(email, "@") && !by_email(email) else "That address will not do, or somebody has it."
   check password: len(password) > 7 else "At least eight characters."
-  login do join(email, name, hash(password))
+  login do create_account(email, name, hash(password))
   redirect "/saved"
 }
 form "/sign-in" "Sign in" (email: text, password: text) public -> SignIn {

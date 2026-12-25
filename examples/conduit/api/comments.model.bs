@@ -1,0 +1,88 @@
+// What is said under an article, what is told of it, and what should not be here.
+import "articles.model.bs"
+
+type NoticeKind = "follow" | "favorite" | "comment" | "reply" | "published"
+// One line for somebody of what others did.
+table Notice {
+  who: Person cascade  from: Person cascade  article: Article? cascade
+  kind: NoticeKind
+  at: time = now()  seen: bool = false
+}
+table Report {
+  article: Article cascade  by: Person cascade  why: text  at: time = now()
+  outcome: "open" | "kept" | "hidden" = "open" indexed
+  unique article, by
+}
+
+type CommentView { id: int  createdAt: time  updatedAt: time  body: text  author: Profile }
+
+query article_comments(article: int, me: int?) -> [CommentView] {
+  from Comment
+  where article.id == $article
+  let author.following = count(author.followers where who.id == $me) > 0
+  sort createdAt desc
+  sort id desc
+}
+query comment_view(id: int, me: int?) -> CommentView? {
+  from Comment
+  where id == $id
+  let author.following = count(author.followers where who.id == $me) > 0
+}
+query comment(id: int, article: int) -> Comment? { from Comment  where id == $id && article.id == $article }
+
+// The same with what was answered under each.
+type Thread { id: int  createdAt: time  body: text  author: AuthorName  replies: [Reply] }
+type Reply { id: int  createdAt: time  body: text  author: AuthorName }
+query threads(article: int) -> [Thread] { from Comment  where article.id == $article && to == none  sort createdAt desc  sort id desc }
+
+change add_comment(article: int, author: int, body: text, to: int?) -> int { add Comment { article  author  body  to } }
+change delete_comment(id: int) { delete Comment where id == $id }
+
+// ── What one is told ──
+
+type NoticeItem { id: int  kind: NoticeKind  at: time  seen: bool  from: AuthorName  article: ArticleLink? }
+type ArticleLink { slug: text  title: text }
+query notices(who: int) -> [NoticeItem] { from Notice  where who.id == $who  sort at desc  sort id desc  limit 100 }
+query unseen_count(who: int) -> int { from Notice  where who.id == $who && !seen  count() }
+change mark_notices_seen(who: int) { update Notice { seen = true } where who.id == $who && !seen }
+
+change add_notice(who: int, from: int, kind: NoticeKind, article: int?) { add Notice { who  from  kind  article } }
+change notify_followers(article: int, author: int) {
+  each f in followers_of(author) { add Notice { who = $f.who.id  from = $author  kind = "published"  article } }
+}
+query followers_of(whom: int) -> [Follow] { from Follow  where whom.id == $whom }
+
+type CommentDetail { id: int  article: ParentArticle  author: AuthorRef  to: ParentComment? }
+type ParentArticle { id: int  author: AuthorRef }
+type ParentComment { id: int  author: AuthorRef }
+query comment_detail(id: int) -> CommentDetail? { from Comment  where id == $id }
+// Whoever is answered, and whoever wrote the article: each once, and nobody of what they said themselves.
+change notify_comment(id: int) {
+  let it = comment_detail(id)
+  if it {
+    let answered = it.to?.author.id
+    let writer = it.article.author.id
+    if answered && answered != it.author.id { do add_notice(answered, it.author.id, "reply", it.article.id) }
+    if writer != it.author.id && writer != answered { do add_notice(writer, it.author.id, "comment", it.article.id) }
+  }
+}
+
+// ── What should not be here ──
+
+type OpenReport { id: int  article: ReportedArticle  by: AuthorName  why: text  at: time }
+type ReportedArticle { slug: text  title: text  state: State  author: AuthorName }
+query open_reports() -> [OpenReport] { from Report  where outcome == "open"  sort at  limit 200 }
+query open_report(id: int) -> Report? { from Report  where id == $id && outcome == "open" }
+query reports(article: int) -> int { from Report  where article.id == $article && outcome == "open"  count() }
+
+change add_report(article: int, by: int, why: text) -> bool { add Report { article  by  why } else rollback }
+change hide_article(article: int) { update Article { state = "hidden" } where id == $article }
+// One answer for everybody who said something about the same article.
+change resolve_report(article: int, hidden: bool) {
+  update Report { outcome = $hidden ? "hidden" : "kept" } where article.id == $article && outcome == "open"
+  update Article { state = $hidden ? "hidden" : "published" } where id == $article
+}
+
+// ── The weekly letter ──
+
+query newsletter_readers() -> [Person] { from Person  where newsletter && !blocked && count(follows) > 0 }

@@ -6,7 +6,7 @@ api "/v1" public {
   post "/orders"     (id: int, name: text) {
     check name: len(trim(name)) > 0 else "Say whose it is."
     require wanted = bike(id)
-    check id: do place(id, name) else "The last {wanted.name} is gone."
+    check id: do place_order(id, name) else "The last {wanted.name} is gone."
     created wanted
   }
 }

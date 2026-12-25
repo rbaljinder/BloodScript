@@ -6,9 +6,9 @@ source bank at config.payments_url key config.payments_key
 
 type Payment { order: int  cents: int  settled: bool }
 
-resource orders of Full {
-  read  orders_of(who: int, state: text?) -> [Brief]  from orders(who, state)
-  read  order_of(id: int, who: int) -> Full?          from order(id, who)
+resource orders of FullOrder {
+  read  orders_of(who: int, state: text?) -> [OrderSummary]  from orders(who, state)
+  read  order_of(id: int, who: int) -> FullOrder?          from order(id, who)
   read  payment(id: int) -> Payment?                  from bank.get "/charges/{id}"
 }
 

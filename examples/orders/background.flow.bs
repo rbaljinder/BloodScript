@@ -12,16 +12,16 @@ flow incoming from queue "incoming" as order: Incoming retry 3 after 1s
   -> require order.total > 0
   -> let by = carrier(Parcel { country = order.country  total = order.total })
   -> let known = customer(order.email)
-  -> let who = known ? known.id : do register(order.name, order.email)
-  -> let id = do place(who, order.country, order.total, by, order.lines)
+  -> let who = known ? known.id : do add_customer(order.name, order.email)
+  -> let id = do add_order(who, order.country, order.total, by, order.lines)
   -> log "order {id} from {header("source") ?? "the api"}, by {by}"
   -> each line in order.lines { to queue "stock" with line }
   -> to files "outbox/{by}" with id
   catch -> to files "dead"
 
-flow stock from queue "stock" as line: Item
-  -> if stock(line.sku) { } else { do stocked(line.sku) }
-  -> do take(line.sku, line.count)
+flow stock_of from queue "stock" as line: Item
+  -> if stock_of(line.sku) { } else { do add_stock(line.sku) }
+  -> do take_stock(line.sku, line.count)
 
 // Each of these has every payment for itself.
 flow receipt from topic "paid" as id: int

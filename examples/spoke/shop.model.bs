@@ -14,35 +14,35 @@ table Job {
   due: date
   state: State = "waiting"
   code: text = uuid() unique
-  used: [Used]
+  used: [JobPart]
 }
-table Used { job: Job cascade  part: Part  count: int  unique job, part }
+table JobPart { job: Job cascade  part: Part  count: int  unique job, part }
 
-type Named { id: int  name: text  email: text }
-type Brief { id: int  bike: text  kind: Kind  due: date  state: State  rider: Named }
-type Full  { ...Brief  code: text  used: [Line]  cost: int }
-type Line  { count: int  part: Priced }
-type Priced { name: text  price: int }
+type Rider { id: int  name: text  email: text }
+type JobSummary { id: int  bike: text  kind: Kind  due: date  state: State  rider: Rider }
+type FullJob  { ...JobSummary  code: text  used: [PartUsed]  cost: int }
+type PartUsed  { count: int  part: PartPrice }
+type PartPrice { name: text  price: int }
 type Month { month: date  jobs: int  done: int }
-type Want  { part: int  count: int }
+type PartCount  { part: int  count: int }
 
 query by_email(email: text) -> Person? { from Person  where email == $email }
-query how_many() -> int { from Person  count() }
+query person_count() -> int { from Person  count() }
 query person(id: int) -> Person? { from Person  where id == $id }
 query parts(like: text?) -> [Part] { from Part  where contains(name, $like) if $like  sort name }
 query part(name: text) -> Part? { from Part  where name == $name }
 
-query jobs(state: State?) -> [Full] {
+query jobs(state: State?) -> [FullJob] {
   from Job
   where state == $state if $state
   let cost = sum(used.count * used.part.price)
   sort due
 }
 // One query asks more of another.
-query job(id: int) -> Full? { from jobs(none)  where id == $id }
-query by_code(code: text) -> Full? { from jobs(none)  where code == $code }
-query of_rider(who: int, page: int = 1) -> [Full] { from jobs(none)  where rider.id == $who  skip ($page - 1) * 20  limit 20 }
-query busy(on: date) -> int { from Job  where due == $on && state in ["waiting", "on the stand"]  count() }
+query job(id: int) -> FullJob? { from jobs(none)  where id == $id }
+query by_code(code: text) -> FullJob? { from jobs(none)  where code == $code }
+query jobs_of_rider(who: int, page: int = 1) -> [FullJob] { from jobs(none)  where rider.id == $who  skip ($page - 1) * 20  limit 20 }
+query jobs_due(on: date) -> int { from Job  where due == $on && state in ["waiting", "on the stand"]  count() }
 query months(year: int) -> [Month] {
   from Job
   where year(due) == $year
@@ -52,26 +52,26 @@ query months(year: int) -> [Month] {
   sort month
 }
 
-change join(email: text, name: text, secret: secret) -> int {
-  let first = how_many() == 0                               // whoever joins first owns the shop
+change create_account(email: text, name: text, secret: secret) -> int {
+  let first = person_count() == 0                               // whoever joins first owns the shop
   add Person { email  name  secret  role = $first ? "owner" : "rider" }
 }
-change hire(email: text, role: Person.role) -> bool { update Person { role } where email == $email }
-change stock_up(name: text, price: int, count: int) -> bool {
-  if part(name) { update Part { price  left = left + $count } where name == $name } else { add Part { name  price  left = $count } else stop }
+change set_role(email: text, role: Person.role) -> bool { update Person { role } where email == $email }
+change add_stock(name: text, price: int, count: int) -> bool {
+  if part(name) { update Part { price  left = left + $count } where name == $name } else { add Part { name  price  left = $count } else rollback }
 }
-change book(who: int, bike: text, kind: Kind, due: date) -> int? {
-  require busy(due) < 8                                    // asked and written with nobody in between
+change book_job(who: int, bike: text, kind: Kind, due: date) -> int? {
+  require jobs_due(due) < 8                                    // asked and written with nobody in between
   add Job { rider = $who  bike  kind  due }
 }
-change fit(job: int, wants: [Want]) -> bool {
+change use_parts(job: int, wants: [PartCount]) -> bool {
   each w in wants where w.count > 0 {
-    update Part { left = left - $w.count } where id == $w.part && left >= $w.count else stop
-    add Used { job = $job  part = $w.part  count = $w.count } else stop
+    update Part { left = left - $w.count } where id == $w.part && left >= $w.count else rollback
+    add JobPart { job = $job  part = $w.part  count = $w.count } else rollback
   }
 }
-change move(id: int, state: State) -> bool { update Job { state } where id == $id && state != $state }
-change finish(id: int, wants: [Want]) -> bool {
-  do fit(id, wants) else stop                              // all of it, or nothing
-  do move(id, "ready") else stop
+change set_state(id: int, state: State) -> bool { update Job { state } where id == $id && state != $state }
+change finish(id: int, wants: [PartCount]) -> bool {
+  do use_parts(id, wants) else rollback                              // all of it, or nothing
+  do set_state(id, "ready") else rollback
 }

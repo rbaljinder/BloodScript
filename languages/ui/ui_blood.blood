@@ -7,7 +7,7 @@ const TAKES: str = "mut v: ui.View<Msg>, s: State, t_: rakt.Theme, k_: str"
 const HANDS: str = "mut v, s, t_, k_"
 
 /// What `app` takes by name beside what RaktUI's sidebar does.
-const APP_TAKES: [str; 5] = ["width f64", "height f64", "user str", "user_line str", "about str"]
+const APP_TAKES: [str; 5] = ["width f64", "height f64", "user str", "user_line str", "description str"]
 
 fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     // What the Blood of a screen calls its own. A `fn` may take something of that name, which then has another there.

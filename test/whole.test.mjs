@@ -11,8 +11,8 @@ const bs = compiler();
 const dir = work('whole');
 const files = {
   'front.route.bs': `import "site.page.bs"
-import "after.flow.bs"
-elsewhere "/blog"
+import "background.flow.bs"
+external "/blog"
 files "public" at "/assets"
 page "/" "Home" (kind: text?) -> Home kind=kind
 page "/jobs/{id: int}" "Job" -> Job id=id
@@ -35,7 +35,7 @@ post "/jobs/{id: int}/done" {
 view Entry(name: text, label: text) { label { = label  input name=name } }
 view Act(to: text, says: text) { form method="post" action=to { button { = says } } }
 view Job(id: int) { Act to="/jobs/{id}/done" says="Done" }
-view Ask(typed: fields, wrong: fields) {
+view Ask(values: fields, errors: fields) {
   form method="post" action="/ask" {
     Entry name="name" label="Name"
     Entry name="phone" label="Phone"
@@ -45,7 +45,7 @@ view Ask(typed: fields, wrong: fields) {
 }
 view Told(why: fields) { strong { = why.begin } }
 `,
-  'after.flow.bs': `type Asked { name: text  phone: text }
+  'background.flow.bs': `type Asked { name: text  phone: text }
 flow asked from queue "asked" as it: Asked -> log it.name
 flow done from topic "done" as id: int -> log "{id}"
 `,
@@ -111,13 +111,13 @@ for (const [file, from, to, ...want] of [
   [
     'site.page.bs',
     '    textarea name="note"',
-    '    textarea name="note" { = typed.nte }',
-    'front.route.bs:7:61: `Ask` draws `typed.nte`, and that is not asked here; did you mean note?',
+    '    textarea name="note" { = values.nte }',
+    'front.route.bs:7:61: `Ask` draws `values.nte`, and that is not asked here; did you mean note?',
   ],
   [
     'site.page.bs',
     '    textarea name="note"',
-    '    Told why=wrong  textarea name="note"',
+    '    Told why=errors  textarea name="note"',
     'site.page.bs:19:41: nothing asks for `begin` where `Ask` is shown, so there is never a `why.begin`',
   ],
   // A button may send the form to an address of its own.
@@ -142,30 +142,30 @@ for (const [file, from, to, ...want] of [
     'front.route.bs:9:13: nothing answers at `/jbs/7`; did you mean /jobs/{id}?',
   ],
   [
-    'after.flow.bs',
+    'background.flow.bs',
     'topic "done"',
     'queue "done"',
-    'after.flow.bs:3:23: "done" is a topic, in front.route, and this reads a queue: `from topic "done"`',
+    'background.flow.bs:3:23: "done" is a topic, in front.route, and this reads a queue: `from topic "done"`',
   ],
   [
-    'after.flow.bs',
+    'background.flow.bs',
     'topic "done"',
     'topic "dome"',
     'front.route.bs:12:13: nothing reads the topic "done"; did you mean dome?',
-    'after.flow.bs:3:23: nothing is sent to the topic "dome"; did you mean done?',
+    'background.flow.bs:3:23: nothing is sent to the topic "dome"; did you mean done?',
   ],
   [
     'front.route.bs',
     'queue "asked"',
     'queue "aksed"',
     'front.route.bs:8:13: nothing takes what is put in the queue "aksed"; did you mean asked?',
-    'after.flow.bs:2:24: nothing is sent to the queue "asked"; did you mean aksed?',
+    'background.flow.bs:2:24: nothing is sent to the queue "asked"; did you mean aksed?',
   ],
   [
-    'after.flow.bs',
+    'background.flow.bs',
     'as id: int',
     'as id: text',
-    'front.route.bs:12:13: the flow that reads "done", in after.flow, takes text, and this is int',
+    'front.route.bs:12:13: the flow that reads "done", in background.flow, takes text, and this is int',
   ],
 ]) {
   test(`${from} written ${to || 'not at all'}`, () => assert.deepEqual(said(file, from, to), want));

@@ -1,8 +1,8 @@
 // What an earlier app called `customer`, with other names in it. The test says what the database was like.
-table Person was Customer {
+table Person renamed_from Customer {
   full: text from "{first} {last}"
-  mail: text unique was email
-  boss: Person? was manager
+  mail: text unique renamed_from email
+  boss: Person? renamed_from manager
   years: int = 18 indexed
   note: text?
   drop first: text

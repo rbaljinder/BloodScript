@@ -1,8 +1,8 @@
 // The front page, and the dealers.
-import "look.page.bs"
+import "layout.page.bs"
 import "cars.model.bs"
 
-view Home(me: Person?, picks: [Card], makes: [Of], bodies: [Of], here: int) {
+view Home(me: Person?, featured_cars: [CarCard], makes: [Facet], bodies: [Facet], here: int) {
   Shell me=me {
     section class="hero" {
       img src="/assets/photos/hero.webp" alt="A blue Ford Mustang in an open lot under a clear sky" width=1600 height=700
@@ -16,7 +16,7 @@ view Home(me: Person?, picks: [Card], makes: [Of], bodies: [Of], here: int) {
         }
       }
     }
-    section { h2 { "What the dealers would pick" }  Cards cars=picks }
+    section { h2 { "What the dealers would pick" }  Cards cars=featured_cars }
     section class="how" {
       h2 { "How it goes" }
       dl {
@@ -28,7 +28,7 @@ view Home(me: Person?, picks: [Card], makes: [Of], bodies: [Of], here: int) {
   }
 }
 
-view Dealers(me: Person?, dealers: [Lot]) {
+view Dealers(me: Person?, dealers: [DealerInfo]) {
   Shell me=me {
     h1 { "Dealers" }
     ul class="lots" { each d in dealers by d.id { li {
@@ -38,7 +38,7 @@ view Dealers(me: Person?, dealers: [Lot]) {
     } } }
   }
 }
-view OneDealer(me: Person?, d: Lot, cars: [Card]) {
+view DealerPage(me: Person?, d: DealerInfo, cars: [CarCard]) {
   Shell me=me {
     h1 { = d.name }
     p class="lead" { = d.about }

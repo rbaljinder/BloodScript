@@ -1,0 +1,39 @@
+// What happens by itself, after somebody has done something or by the clock.
+import "cars.model.bs"
+import "leads.model.bs"
+import "services.resource.bs"
+import "forecourt.config.bs"
+
+flow on_lead from queue "asked" as id: int retry 5 after 1m
+  -> require it = lead(id)
+  -> require car = car_by_id(it.car.id)
+  -> do email_buyer(id, "We have your question about the {it.car.title}. {car.dealer.name} will answer you here:")
+  -> do send_email(car.dealer.email, "{it.name} asks about {it.car.stock}", "{first(it.messages)?.body ?? ""}\n\n{it.name}, {it.email}")
+  catch why -> to files "not-sent" with "{id}: {why}"
+
+flow on_answer from queue "answered" as id: int retry 5 after 1m -> require it = lead(id) -> do email_buyer(id, "{it.owner?.name ?? "The desk"} has answered you:")
+
+// Whoever keeps a car hears when it gets cheaper.
+flow on_price_drop from topic "cheaper" as id: int
+  -> require it = car_by_id(id)
+  -> each s in saved_by(id) { do send_email(s.who.email, "{it.title} is {dollars(it.price)} now", "It was {dollars(it.was ?? it.price)}. {config.site}/cars/{it.stock}") }
+
+flow remind_drives every day at 7:30
+  -> each it in drives(today() + 1d) { do email_buyer(it.id, "See you tomorrow at {format(it.drive ?? now(), "HH:mm")}. Bring your license.") }
+
+flow remind_unanswered every 1h -> each it in waiting(now() - 25h, now() - 24h) { do add_message(it.id, "note", "Forecourt", "Nobody has answered this for a day.") }
+
+// Two days, and whoever else asked for it hears that it is free again.
+flow release_holds every 5m
+  -> each it in expired_holds() {
+       require do release_hold(it.id)
+       each a in leads_about(it.id) {
+         do add_message(a.id, "step", "Forecourt", "The hold is over.")
+         do email_buyer(a.id, "The {it.title} is no longer on hold, and goes to whoever comes first.")
+       }
+     }
+
+flow monthly_report every month at 6:00 -> to files "months" with sold_by_month(add_months(month_start(today()), -1))
+
+// A step of the ones above.
+flow email_buyer(id: int, say: text) -> require it = lead(id) -> do send_email(it.email, "The {it.car.title}", "{say} {config.site}/leads/{it.code}")

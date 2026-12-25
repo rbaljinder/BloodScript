@@ -2,46 +2,46 @@
 import "shop.model.bs"
 import "site.page.bs"
 
-flow booked from queue "booked" as id: int
-  -> require job = card(id)
-  -> to files "texts/{job.bike.customer.phone}" with "We have your {job.bike.what}. A price follows."
+flow text_booked from queue "booked" as id: int
+  -> require job = job_card(id)
+  -> to files "texts/{job.bike.customer.phone}" with "We have your {job.bike.model}. A price follows."
 
-flow price from queue "quoted" as id: int
-  -> require job = card(id)
+flow send_quote from queue "quoted" as id: int
+  -> require job = job_card(id)
   -> let total = parts_cost(id) + job.labour - job.taken_off
   -> to files "texts/{job.bike.customer.phone}"
-     with "Your {job.bike.what} comes to {show(total)}. Call us to agree."
+     with "Your {job.bike.model} comes to {show(total)}. Call us to agree."
 
-flow ready from topic "finished" as id: int retry 5 after 1m
-  -> require job = card(id)
-  -> to files "texts/{job.bike.customer.phone}" with "Your {job.bike.what} is ready."
+flow text_ready from topic "finished" as id: int retry 5 after 1m
+  -> require job = job_card(id)
+  -> to files "texts/{job.bike.customer.phone}" with "Your {job.bike.model} is ready."
   catch -> to files "look-at-these" with id
 
-flow bill from topic "finished" as id: int
-  -> to files "invoices" with card(id)
+flow write_invoice from topic "finished" as id: int
+  -> to files "invoices" with job_card(id)
 
 flow report from topic "finished" as id: int
   -> batch 20 or 1d as ids
   -> to files "reports" with ids
 
 // The bank may tell us of one payment more than once.
-flow paid from files "payments" as it: Payment
+flow on_payment from files "payments" as it: Payment
   -> once by it.reference for 90d
   -> require !do pay(it.job)
   -> to files "look-at-these" with it
 
-flow restock every 1h
-  -> each part in running_out() {
-    to files "orders" with Wanted { sku = part.sku  count = part.least * 3 }
-    do ordered(part.id)
+flow order_parts every 1h
+  -> each part in low_stock() {
+    to files "orders" with DeliveryLine { sku = part.sku  count = part.min_left * 3 }
+    do mark_ordered(part.id)
   }
 
 // What the bench starts the day with, by the clock in UTC.
-flow morning every day at 7:30
+flow morning_list every day at 7:30
   -> to files "today" with board()
 
-flow delivery from files "deliveries" as box: [Wanted]
-  -> each it in box { if !do stock(it.sku, it.count) { to files "look-at-these" with it } }
+flow delivery from files "deliveries" as box: [DeliveryLine]
+  -> each it in box { if !do add_stock(it.sku, it.count) { to files "look-at-these" with it } }
 
 type Payment { reference: text  job: int }
-type Wanted { sku: text  count: int }
+type DeliveryLine { sku: text  count: int }

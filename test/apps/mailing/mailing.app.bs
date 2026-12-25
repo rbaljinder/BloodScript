@@ -1,7 +1,7 @@
 // Rakt's own Errands, whose mail its contract sends to a server of its own: who is sent what, and who is not.
 type Role = "admin" | "member" | "guest"
 
-app "Errands" { people Person by email }
+app "Errands" { auth { users Person by email } }
 
 table Person {
   name: text

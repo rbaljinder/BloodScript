@@ -196,10 +196,10 @@ test('what an API of ours takes and answers is said by its routes', () => {
     'api/lend.rules.bs',
     'type Size = "s" | "m"\nrules lend(days: int) -> bool {\n  when days > 9 -> false because "That is long."\n  else -> true\n}\nfn long(d: int) -> bool = d > 9\n',
   );
-  put('api/lend.route.bs', 'import "lend.rules.bs"\napi "/v1" public { get "/lend" (days: int, size: Size) -> why(lend(days)) }\n');
+  put('api/lend.route.bs', 'import "lend.rules.bs"\napi "/v1" public { get "/lend" (days: int, size: Size) -> explain(lend(days)) }\n');
   put(
     'b.ui.bs',
-    'import "api/lend.rules.bs"\nsource shop at "http://localhost/v1" of "api/lend.route.bs" { read may from get "/lend" }\nstate { size: Size = "s" }\nload one = may(3, size)\napp "A" { loaded one { text one.because  if long(3) { text one.answer ? "yes" : "no" } } }\n',
+    'import "api/lend.rules.bs"\nsource shop at "http://localhost/v1" of "api/lend.route.bs" { read may from get "/lend" }\nstate { size: Size = "s" }\nload one = may(3, size)\napp "A" { loaded one { text one.reason  if long(3) { text one.result ? "yes" : "no" } } }\n',
   );
   const two = () => spawnSync(bs, ['check', join(at, 'b.ui.bs')], { encoding: 'utf8' });
   assert.equal(two().stdout + two().stderr, '');
@@ -209,10 +209,10 @@ test('what an API of ours takes and answers is said by its routes', () => {
     'b.ui.bs',
     readFileSync(join(at, 'b.ui.bs'), 'utf8').replace(
       'import "api/lend.rules.bs"',
-      'type LendWhy { answer: int }\nfn long(d: int) -> bool = d > 9',
+      'type LendExplanation { result: int }\nfn long(d: int) -> bool = d > 9',
     ),
   );
-  assert.match(two().stdout + two().stderr, /there is already a type `LendWhy`/);
+  assert.match(two().stdout + two().stderr, /there is already a type `LendExplanation`/);
   // So is one whose few texts have no name of their own.
   put('api/more.model.bs', 'table Extra { name: text  charged: "night" | "once" = "once" }\nquery extras() -> [Extra] { from Extra }\n');
   put('api/more.rules.bs', 'import "more.model.bs"\nfn costs(charged: Extra.charged) -> int = charged == "night" ? 2 : 1\n');
@@ -298,9 +298,12 @@ test('a bare name in a where', () => {
     of('select "Kind" kind { whom = 1\n item "A" = "a" }'),
     /what there is to choose stands first, and what is done once it is chosen after it/,
   );
-  // The smaller words are `said` wherever there are any.
-  assert.equal(of('stat_card "Sold" 66 said="of 100"\n person "Ada" said="Baker"\n item_list { item "Heron" said="City" }'), '');
-  assert.match(of('stat_card "Sold" 66 sayd="of 100"'), /`stat_card` takes no `sayd`; did you mean said\?/);
+  // The smaller words are `description` wherever there are any.
+  assert.equal(
+    of('stat_card "Sold" 66 description="of 100"\n person "Ada" description="Baker"\n item_list { item "Heron" description="City" }'),
+    '',
+  );
+  assert.match(of('stat_card "Sold" 66 descripton="of 100"'), /`stat_card` takes no `descripton`; did you mean description\?/);
   assert.match(of('text_area "Kind" kind { whom = 1 }'), /./);
   // Where there are none, whatever is written is drawn, and what it reads by one `?.` is there after `if`.
   assert.equal(of('item_list { each r in rows { item r.kind } else { text "None yet." } }'), '');
@@ -415,13 +418,13 @@ state {
   name: text = ""  words: text = ""  secret: text = ""  price: text = ""  clock: text = ""  draft: text = ""
   n: number = 1  step: int = 1  stars: number?  when: date?  who: int?  on: bool = false  size: Size = "s"
   staff: [Row] = []  months: [Row] = []  sums: [Row] = []  todos: [Row] = []
-  asking: bool = false  opened: Open?  leaving: Row?  part: int?
+  asking: bool = false  current: Open?  leaving: Row?  part: int?
 }
 source shop at "/v1" { read find() -> [Row] from get "/a"  do order(id: int) -> int from post "/a" }
 load cakes = find()
 action save(id: int) { n = 2 }
 app "A" { page orders "Orders" {
-${drawn.map((x) => (x.startsWith('table') ? `if opened { ${filled(x)} }` : filled(x)) + (/^(grid|card|scroll|form_columns) /.test(x) ? ' { }' : '')).join('\n')}
+${drawn.map((x) => (x.startsWith('table') ? `if current { ${filled(x)} }` : filled(x)) + (/^(grid|card|scroll|form_columns) /.test(x) ? ' { }' : '')).join('\n')}
 ${over.map(filled).join('\n')}
 ${steps
   .map((x) =>

@@ -33,19 +33,21 @@ const WORDS: str = """
     look logo = icon:text
     // Where the menu is, how wide a page is and what stands over it: `shell top narrow search=false`.
     look shell = attrs:marks
-    // Whether what is typed in a record is saved as one leaves the field, `save blur`, or by a button.
-    look save = how:name
+    // What is typed in a record is saved as one leaves the field, and not by a button.
+    look autosave =
     look home = at:name
     // What is in the menu, in this order. Left out it is every list, as they stand here.
     look nav = names:marks
     // Pages follow what others change.
     look live =
-    // Which table people are rows of, by the address they sign in with: `people Person by email`. A column that points there may say who mail is to.
-    look people = of:name by column:name
-    // Whoever proves an address by a mail has an account, and is what this says: `sign_up as reader`. Without it an admin makes them.
-    look sign_up = as role:name
+    // How people sign in: `auth \\{ users Person by email  sign_up as reader  two_factor }`, as much of it as there is.
+    look auth = body:{way}
+    // Which table they are rows of, by the address they sign in with. A column that points there may say who mail is to.
+    way users = of:name by column:name
+    // Whoever proves an address by a mail has an account, and is what this says. Without it an admin makes them.
+    way sign_up = as role:name
     // Each may have a code asked of them after their password, from an app on their phone.
-    look two_factor =
+    way two_factor =
     look timezone = zone:text
 
     // A table. Every row has an `id`, an int, by itself.
@@ -121,7 +123,7 @@ const WORDS: str = """
     // Figures, charts and short lists on one page. Each has a name, by which a screen of its own reads it, and says of which rows it is:
     // `metric won "Won" = sum(amount) of Deal where won over closed_on`.
     top dashboard = name:name [says:text] attrs:marks body:{section}
-    section about = text:text
+    section description = text:text
     section icon = icon:text
     // Which days it is of, for whoever looks to choose: `period: "last 30 days" | "last 90 days" = "last 90 days"`. A section follows it that
     // says by which column, `over closed_on`.
@@ -166,7 +168,7 @@ const WORDS: str = """
     top mail = name:name to who:name of table:name [where test:expr] on event:name [of column:name] says:expr
 
     // Rows to begin with, for whoever tries it: `add Person as ana \\{ name = "Ana" }`, and then `owner = ana`.
-    top examples = body:{put}
+    top seed = body:{put}
     put add = table:name [as id:name] body:{set}
 
     // What is written here for words that other ways to say this have.
@@ -175,7 +177,7 @@ const WORDS: str = """
     instead command, mutation, method: "what is done to a row is an `action` of its table: `action finish if !done \\{ done = true }`"
     instead segment, scope: "write `filter open = !done`"
     instead column, columns, fields: "write `show title, done`"
-    instead seed, fixtures, sample: "write `examples \\{ add Task \\{ title = \\"Plan the week\\" } }`"
+    instead examples, fixtures, sample: "write `seed \\{ add Task \\{ title = \\"Plan the week\\" } }`"
     instead return, say, message: "what whoever pressed it is told is `reply \\"Booked.\\"`"
     instead fail, throw, refuse: "write `require left > 0 else \\"None is left.\\"`, or `check on: $$on >= today() else \\"…\\"` for what was asked"
     instead validate, assert: "write `check on: $$on >= today() else \\"Say a day to come.\\"`"
@@ -184,12 +186,14 @@ const WORDS: str = """
     instead widget, panel, tile, kpi: "a figure is `metric won \\"Won\\" = sum(amount) of Deal where won`"
     instead chart: "write `bar_chart months \\"By month\\" = count() of Deal by month(made_on)`, or `line_chart`, `donut_chart`, `heatmap`"
     instead report: "write `dashboard sales \\{ metric open = count() of Deal where open }`"
-    instead register, signup, self_signup, registration: "write `sign_up as reader` in the `app`"
-    instead mfa, totp, otp, second_factor: "write `two_factor` in the `app`"
+    instead register, signup, self_signup, registration: "write `auth \\{ sign_up as reader }` in the `app`"
+    instead sign_up, two_factor, people, users, accounts, login, session: "how people sign in stands in the `app`: `auth \\{ users Person by email  sign_up as reader  two_factor }`"
+    instead save: "write `autosave`"
+    instead mfa, totp, otp, second_factor: "write `auth \\{ two_factor }` in the `app`"
     instead cron, schedule, timer, task: "write `job close of Deal where is_late every day at 8:00 \\{ … }`"
     instead email, notify, notification: "write `mail yours to owner of Deal on change of owner \\"\\{name} is yours\\"`"
     once app: "a file is one app"
-    once examples: "all of them stand together"
+    once seed: "all of them stand together"
     """
 
 /// `to` is the table a column points at, by its place among the tables; `sql` is what the database calls it.
@@ -312,7 +316,7 @@ fn App.read_all(mut a: App) fails { bs.Problem } {
     a.c.bodies()?
     for t in 0..a.tables.len() { a.named(t)? }
     for t in 0..a.tables.len() { a.actions(t)? }
-    for n in tops { if a.c.word(n) == "app" { a.people(n)?; a.accounts(n)? } }
+    for n in tops { if a.c.word(n) == "app" { a.accounts(n)? } }
     for n in tops { if a.c.word(n) == "job" { a.job(n)? } }
 }
 

@@ -154,7 +154,7 @@ test('a repair goes from booked to billed', async () => {
 
     // A bike that came in without a job, and from then on the two are not numbered alike: what is told is told of the job.
     const db = new DatabaseSync(join(app, 'app.db'));
-    db.exec("pragma busy_timeout=5000; insert into bike (customer_id, what) select customer_id, 'Spare' from bike limit 1");
+    db.exec("pragma busy_timeout=5000; insert into bike (customer_id, model) select customer_id, 'Spare' from bike limit 1");
     db.close();
     const before = texts().length;
     assert.equal((await post('/', { ...booking, bike: 'Gazelle' })).to, '/thanks');

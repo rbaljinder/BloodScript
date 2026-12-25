@@ -2,30 +2,30 @@
 import "desk.config.bs"
 
 source forecourt at config.api_url of "../site.route.bs" key config.api_key {
-  read all_asks   from get "/asks"
-  read one_ask    from get "/asks/{id}"
-  read how_hot    from get "/asks/{id}/heat"
-  read drives_on  from get "/drives"
-  read numbers    from get "/figures"
-  read all_cars   from get "/lot"
-  read one_car    from get "/lot/{id}"
-  read goes_for   from get "/lot/{id}/worth"
-  do   answer     from post "/asks/{id}/answer"
-  do   note       from post "/asks/{id}/note"
-  do   book_drive from post "/asks/{id}/drive"
-  do   move       from post "/asks/{id}/move"
-  do   lose       from post "/asks/{id}/lost"
-  do   reprice    from post "/lot/{id}/price"
-  do   mark       from post "/lot/{id}/state"
+  read all_leads    from get "/leads"
+  read get_lead     from get "/leads/{id}"
+  read get_score    from get "/leads/{id}/score"
+  read test_drives  from get "/drives"
+  read stats        from get "/figures"
+  read all_cars     from get "/lot"
+  read get_car      from get "/lot/{id}"
+  read market_price from get "/lot/{id}/worth"
+  do   answer       from post "/leads/{id}/answer"
+  do   add_note     from post "/leads/{id}/note"
+  do   book_drive   from post "/leads/{id}/drive"
+  do   move         from post "/leads/{id}/move"
+  do   mark_lost    from post "/leads/{id}/lost"
+  do   reprice      from post "/lot/{id}/price"
+  do   set_state    from post "/lot/{id}/state"
 }
 
-state { asked: int?  shown: int?  night: bool = false }
+state { lead_id: int?  car_id: int?  night: bool = false }
 
-load asks = all_asks(none)
+load leads = all_leads(none)
 load cars = all_cars()
 
 type Tone = "neutral" | "info" | "good" | "warning" | "critical"
 fn stage_tone(s: Stage) -> Tone = when s { "new" -> "warning"  "won" -> "good"  "lost" -> "neutral"  else -> "info" }
 fn state_tone(s: State) -> Tone = when s { "listed" -> "good"  "reserved" -> "warning"  "sold" -> "neutral" }
 fn usd(n: number) -> text = "${group(round(n))}"
-fn mi(n: number) -> text = group(round(n))
+fn miles_text(n: number) -> text = group(round(n))

@@ -25,7 +25,7 @@ write form as model {
 }
 
 write form as page {
-  view ${Name}Form(action: text, typed: fields, wrong: fields) {
+  view ${Name}Form(action: text, values: fields, errors: fields) {
     form class="ask" method="post" action=action {
       h2 { = $title }
       $body
@@ -44,10 +44,10 @@ write form as page {
 write field as page {
   label {
     $label
-    $if of == int { input type="number" name="$name" required value=typed.$name }
-    $else $if of == text? { input name="$name" value=typed.$name }
-    $else { input name="$name" required value=typed.$name }
-    if wrong.$name { strong class="wrong" { = wrong.$name } }
+    $if of == int { input type="number" name="$name" required value=values.$name }
+    $else $if of == text? { input name="$name" value=values.$name }
+    $else { input name="$name" required value=values.$name }
+    if errors.$name { strong class="error" { = errors.$name } }
   }
 }
 

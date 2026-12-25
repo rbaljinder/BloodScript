@@ -368,7 +368,7 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         let .Name(s) = p.c.slot(n, 0) else { continue }
         p.c.no_brackets(n, 1, "view")?
         let (first, count) = if p.c.slot(n, 1) is .Params { first, count } { (first, count) } else { (0u64, 0u64) }
-        // `typed: fields` is a text for each name that is asked of it here.
+        // `values: fields` is a text for each name that is asked of it here.
         p.c.open = true
         let params = p.c.fields_of(first, count)?
         p.c.open = false

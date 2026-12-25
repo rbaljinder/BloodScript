@@ -1,0 +1,34 @@
+// What was asked, and what the desk does about it.
+import "auth.route.bs"
+import "leads.model.bs"
+import "desk.rules.bs"
+import "background.flow.bs"
+
+type Figures { sold: [Month]  topics: [TopicStats]  staff_stats: [StaffStats] }
+
+api extends app_api allow desk || owner {
+  get "/leads" (stage: Stage?) -> leads(stage)
+  get "/drives" (on: date?) -> drives(on ?? today())
+  get "/figures" -> Figures { sold = sold_by_month(add_months(month_start(today()), -5))  topics = topic_stats()  staff_stats = staff_stats() }
+
+  api "/leads/{id: int}" require it = lead(id) {
+    get -> it
+    get  "/score" -> explain(lead_score(it.topic, it.stage, it.car.price, it.offer, hours(it.made, now())))
+    post "/answer" (body: text) {
+      check body: len(trim(body)) > 0 else "Say something first."
+      do answer(id, me.id, me.name, body)
+      to queue "answered" with id
+    }
+    post "/note" (body: text) -> do add_message(id, "note", me.name, body)
+    post "/drive" (at: time) {
+      check at: can_book_drive(at, now(), drives_at(it.car.id, at))
+      check at: do book_drive(id, me.name, at) else "It is closed, or somebody else drives it then."
+      to queue "answered" with id
+    }
+    post "/move" (stage: Stage) {
+      check stage: stage != "lost" else "Say why, with `lost`."
+      check stage: (stage == "won" ? do mark_won(id, me.name) : do move(id, me.name, stage)) else "It is closed, or {stage} already, or the car is sold."
+    }
+    post "/lost" (reason: Reason) { check reason: do mark_lost(id, me.name, reason) else "It is closed already." }
+  }
+}

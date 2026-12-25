@@ -1,4 +1,4 @@
-type Todo { id: int  said: text  done: bool }
+type Todo { id: int  title: text  done: bool }
 type Shown = "all" | "open" | "done"
 
 state {
@@ -10,11 +10,11 @@ state {
 
 theme lumen teal dark=night
 
-fn belongs(it: Todo, shown: Shown) -> bool = shown == "all" || it.done == (shown == "done")
+fn is_shown(it: Todo, shown: Shown) -> bool = shown == "all" || it.done == (shown == "done")
 
-action keep(said: text) {
-  if trim(said) != "" {
-    add todos { said = trim(said)  done = false }
+action add_todo(title: text) {
+  if trim(title) != "" {
+    add todos { title = trim(title)  done = false }
     draft = ""
   }
 }
@@ -24,20 +24,20 @@ app "Today" width=460 height=620 {
   form {
     row {
       input "New task" draft placeholder="What needs doing?" framed
-      button "Add" primary disabled=(trim(draft) == "") { do keep(draft) }
+      button "Add" primary disabled=(trim(draft) == "") { do add_todo(draft) }
     }
-  } send { do keep(draft) }
+  } send { do add_todo(draft) }
   segmented_control "Which ones" shown
   scroll {
-    each it in todos where belongs(it, shown) by it.id {
-      Row drop=do forget(it.id) { check_field it.said it.done }
+    each it in todos where is_shown(it, shown) by it.id {
+      Row drop=do remove(it.id) { check_field it.title it.done }
     } else {
-      empty_state "Nothing here" said="Go outside." icon=sun
+      empty_state "Nothing here" description="Go outside." icon=sun
     }
   }
 }
 
-action forget(gone: int) { delete todos where id == $gone }
+action remove(gone: int) { delete todos where id == $gone }
 
 // Whatever stands in its braces, and a button that asks once more before it does what it was handed.
 view Row(drop: action) {

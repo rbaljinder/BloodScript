@@ -1,4 +1,4 @@
 // Whoever has signed in, by the token that `post "/users/login"` gave them, and where all of the API is.
 import "people.model.bs"
 auth me = person { login "/login" find by_email }
-base ours = "/api" cors auth else "is missing"
+base app_api = "/api" cors auth else "is missing"

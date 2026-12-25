@@ -1,15 +1,15 @@
 // How a bike is shown. What one is, the API says.
 import "api.ui.bs"
 
-fn kroner(n: number) -> text = "{n} kr"
+fn price_text(n: number) -> text = "{n} kr"
 
-view BikeCard(bike: Bike, take: action) {
-  card bike.name said=bike.about {
+view BikeCard(bike: Bike, buy: action) {
+  card bike.name description=bike.about {
     row {
-      value kroner(bike.price)
+      value price_text(bike.price)
       space
       if bike.left == 0 { badge "None left" critical } else { badge "{bike.left} left" good }
     }
-    button "Put in the basket" primary disabled=(bike.left == 0) { do take }
+    button "Put in the basket" primary disabled=(bike.left == 0) { do buy }
   }
 }

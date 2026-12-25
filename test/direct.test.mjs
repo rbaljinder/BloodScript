@@ -87,7 +87,7 @@ pub fn main() -> u8 {
       'carrier.rules.bs',
       'site.page.bs',
       'orders.route.bs',
-      'after.flow.bs',
+      'background.flow.bs',
     ])
       cpSync(join(from, name), join(app, name));
     draws(app);
@@ -102,8 +102,8 @@ pub fn main() -> u8 {
     assert.match((await run(app, join(app, 'app'), ['--once'])).all, /order 1 from files, by post/);
     assert.equal(readdirSync(join(app, 'outbox/post')).length, 1);
 
-    const routes = readFileSync(join(app, 'after.flow.bs'), 'utf8');
-    writeFileSync(join(app, 'after.flow.bs'), routes.replace('let by = carrier(', 'let by = carier('));
+    const routes = readFileSync(join(app, 'background.flow.bs'), 'utf8');
+    writeFileSync(join(app, 'background.flow.bs'), routes.replace('let by = carrier(', 'let by = carier('));
     assert.match((await run(app, blood, ['check'])).all, /after\.flow\.bs:\d+:\d+: there is no function `carier`; did you mean carrier\?/);
   });
 

@@ -10,12 +10,12 @@ pub const ROUTE_WORDS: str = """
     // Who is signed in: a query that has them by their id, and the address where they sign in, which whoever has not is
     // sent to. With `find`, a query that has them by their e-mail address, the page there is written too; without it that is
     // a `form` of the app's own. A `post` to the address of `logout` signs them out, `home` is where they are once in, and it
-    // `lasts` 30 days if nothing is said.
-    top auth = me:name "=" by:name "\\{" login at:expr [find mail:name] [logout out:expr] [home home:expr] [lasts long:expr] "}"
+    // `expires` after 30 days if nothing is said.
+    top auth = me:name "=" by:name "\\{" login at:expr [find mail:name] [logout out:expr] [home home:expr] [expires long:expr] "}"
 
     // Keys for programs, which act as whoever made them: `Authorization: Bearer key_…`. A post of a `name` makes one and tells
     // it once, a get lists them, and a delete of `/ID` ends one.
-    top keys = at:expr held:*{need}
+    top api_keys = at:expr held:*{need}
 
     // Who may, once people sign in: anybody, whoever has signed in, or of those the ones who are something, `allow staff || baker`, or of whom
     // something holds, `allow it.by.id == me.id`. A name by itself is a column of theirs that is a bool, or one of what their `role` may be.
@@ -35,8 +35,8 @@ pub const ROUTE_WORDS: str = """
     // The files of a folder, served as they are.
     top files = folder:expr at at:expr
 
-    // What is under this address is answered by something beside this app, so a link there is no mistake: `elsewhere "/blog"`.
-    top elsewhere = at:expr
+    // What is under this address is answered by something beside this app, so a link there is no mistake: `external "/blog"`.
+    top external = at:expr
 
     // The style sheet of every page, said once in an app.
     top style = sheet:expr
@@ -79,7 +79,7 @@ pub const ROUTE_WORDS: str = """
 
     // What was asked has to hold, or the words are told beside it. Checks that stand together are all tried. One may be a
     // change, `check code: do admit(code) else …`, and when one fails whatever was done before it is undone. One that asks a
-    // set of `rules`, `check on: may_book(on)`, tells their `because` when it says nothing itself.
+    // set of `rules`, `check on: may_book(on)`, tells their reason when it says nothing itself.
     // `status 409` is for one that says more than that something was not right. In an `api` it may then be about anything.
     step check = field:name ":" test:expr ["else" say:expr] [status code:expr]
     // How often one may ask, `by` what they say or who they are, or all of them together. It is told beside what it goes `by`,
@@ -121,6 +121,7 @@ pub const ROUTE_WORDS: str = """
     once auth: "one table of people signs everybody in, with a column for what each is, `role: \\"guest\\" | \\"staff\\"`, and `allow staff` says who may"
     instead signin: "who signs in is said once, `auth me = person \\{ login \\"/sign-in\\" find by_email }`, and a step of your own does it by `login found.id`"
     instead for: "who may is `public`, `auth` or `allow staff`, and each of a list is gone through by `each job in jobs \\{ … }`"
+    instead keys, tokens: "write `api_keys \\"/keys\\" auth`"
     instead signout: "write `logout`"
     instead guard, authorize, only, permit: "who may stands in the line: `page \\"/bench\\" \\"Bench\\" allow staff -> Bench`"
     instead validate, assert, ensure: "write `check name: len(name) > 0 else \\"Say who you are.\\"`"
@@ -140,12 +141,12 @@ pub const ROUTE_WORDS: str = """
 
     write auth as page {
       $$if mail {
-        view SignIn(wrong: text?) {
+        view SignIn(error: text?) {
           form class="card" method="post" action=$$at {
             h1 { "Sign in" }
             label { "E-mail" input name="email" type="email" required }
             label { "Password" input name="password" type="password" required }
-            if wrong { p class="wrong" { = wrong } }
+            if error { p class="error" { = error } }
             button { "Sign in" }
           }
         }
@@ -165,7 +166,7 @@ pub const ROUTE_WORDS: str = """
           let found = $$mail(email)
           check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
           check password: found else "That is not the address and password of anybody here."
-          wrong { answer SignIn wrong=wrong.password titled "Sign in" }
+          wrong { answer SignIn error=errors.password titled "Sign in" }
           login found.id
           $$if home { redirect $$home } $$else { redirect "/" }
         }
@@ -175,7 +176,7 @@ pub const ROUTE_WORDS: str = """
     }
 
 
-    write keys as web {
+    write api_keys as web {
       type KeyMade { key: text  name: text }
       route keys$${at} { from get $$at  auth  $$held  reply keys_of(who_.id) }
       route key_made$${at} {
@@ -188,7 +189,7 @@ pub const ROUTE_WORDS: str = """
     }
 
     write files as web { files $$folder at $$at }
-    write elsewhere as web { elsewhere $$at }
+    write external as web { external $$at }
     write style as web { style $$sheet }
 
     write page as web {
@@ -210,7 +211,7 @@ pub const ROUTE_WORDS: str = """
         $$held
         wrong {
           $$held
-          answer $$show $$props typed=typed wrong=wrong titled $$title
+          answer $$show $$props values=values errors=errors titled $$title
         }
         $$body
       }

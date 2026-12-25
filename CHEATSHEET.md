@@ -14,19 +14,19 @@ table Line   { order: Order  cake: Cake  count: int  unique order, cake }
 
 // A query answers with a type of your own, and reads what that has: columns, rows it points at, lists of rows, or a `let`.
 // In a query, and in what a change does to a row or puts in a new one, a name is a column, and `$name` what was passed in.
-type Short { id: int  on: date  state: State }
-type Card  { ...Short  code: text  by: Buyer  lines: [Part]  cakes: int }   // all that Short has, and more
+type OrderSummary { id: int  on: date  state: State }
+type OrderCard  { ...OrderSummary  code: text  by: Buyer  lines: [LineInfo]  cakes: int }   // all that OrderSummary has, and more
 type Buyer { name: text  email: text }
-type Part  { count: int  cake: Kind }
-type Kind  { name: text  kind: Cake.kind }
+type LineInfo  { count: int  cake: CakeInfo }
+type CakeInfo  { name: text  kind: Cake.kind }
 type Month { month: date  orders: int  paid: int }
-type Want  { cake: int  count: int }
+type CakeCount  { cake: int  count: int }
 
 query cakes(kind: Cake.kind?) -> [Cake] { from Cake  where kind == $kind if $kind  sort name }
 query cake(id: int) -> Cake? { from Cake  where id == $id }
 query person(id: int) -> Person? { from Person  where id == $id }
 query by_email(email: text) -> Person? { from Person  where email == $email }
-query orders(who: int, page: int = 1) -> [Card] {
+query orders(who: int, page: int = 1) -> [OrderCard] {
   from Order
   where by.id == $who && state != "fetched"
   let cakes = sum(lines.count where cake.kind == "sweet")
@@ -36,10 +36,10 @@ query orders(who: int, page: int = 1) -> [Card] {
   limit 20
 }
 // A query may ask more of the rows that another has, with an order and a `limit` of its own.
-query all() -> [Card] { from Order  let cakes = sum(lines.count) }
-query on_day(on: date) -> [Card] { from all()  where on == $on  sort made }
-query order(code: text) -> Card? { from all()  where code == $code }
-query how_many(who: int) -> int { from Order  where by.id == $who  count() }
+query all() -> [OrderCard] { from Order  let cakes = sum(lines.count) }
+query on_day(on: date) -> [OrderCard] { from all()  where on == $on  sort made }
+query order(code: text) -> OrderCard? { from all()  where code == $code }
+query order_count(who: int) -> int { from Order  where by.id == $who  count() }
 query months(year: int) -> [Month] {
   from Order
   where year(on) == $year
@@ -49,25 +49,25 @@ query months(year: int) -> [Month] {
   sort month desc
 }
 
-change join(email: text, name: text, secret: secret) -> int { add Person { email  name  secret } }
+change create_account(email: text, name: text, secret: secret) -> int { add Person { email  name  secret } }
 change pay(id: int) -> bool { update Order { state = "paid" } where id == $id && state == "new" }
-// All of it or nothing: `else stop` undoes what came before, so the answer may be missing.
-change order_cakes(who: int, on: date, wants: [Want]) -> int? {
-  each w in wants { update Cake { left = left - $w.count } where id == $w.cake && left >= $w.count else stop }
+// All of it or nothing: `else rollback` undoes what came before, so the answer may be missing.
+change order_cakes(who: int, on: date, wants: [CakeCount]) -> int? {
+  each w in wants { update Cake { left = left - $w.count } where id == $w.cake && left >= $w.count else rollback }
   add Order as it { by = $who  on }
-  each w in wants { add Line { order = $it  cake = $w.cake  count = $w.count } else stop }
+  each w in wants { add Line { order = $it  cake = $w.cake  count = $w.count } else rollback }
 }
 // A change may do another, which is then part of it: this pays for the order at once, or does neither.
-change order_paid(who: int, on: date, wants: [Want]) -> bool {
+change order_paid(who: int, on: date, wants: [CakeCount]) -> bool {
   let it = do order_cakes(who, on, wants)
   require it
-  do pay(it) else stop
+  do pay(it) else rollback
 }
 ```
 
 ```
 // price.rules.bs : a decision, the first line that holds.
-rules off(total: int, orders: int) -> int {
+rules discount(total: int, orders: int) -> int {
   when total >= 10000 -> round(total * 10 / 100) because "a tenth off a large order"
   when orders > 9     -> 200                     because "you come here often"
   else -> 0
@@ -85,9 +85,9 @@ rules delivery(kilos: number, on: date) -> int sum {
   always 400 because "We drive in town for 4 euros."
   when boxes > 1        -> (boxes - 1) * 200 because "{boxes} boxes, and each after the first is 2 more."
   when weekday(on) == 6 -> 150               because "Saturdays are 1.50 more."
-  never over 1500 because "It is never more than 15."
+  max 1500 because "It is never more than 15."
 }
-rules may_order(on: date, today: date, staff: bool) -> bool {
+rules can_order(on: date, today: date, staff: bool) -> bool {
   when staff            -> true
   when on < today       -> false because "That day is over."
   when weekday(on) == 7 -> false because "We are closed on Sundays."
@@ -96,7 +96,7 @@ rules may_order(on: date, today: date, staff: bool) -> bool {
 ```
 
 ```
-// who.route.bs : one table of people signs everybody in, once in an app, in a file that the others import.
+// auth.route.bs : one table of people signs everybody in, once in an app, in a file that the others import.
 import "bakery.model.bs"
 auth me = person {
   login "/sign-in" find by_email
@@ -107,30 +107,30 @@ auth me = person {
 
 ```
 // front.route.bs : each address, who may use it, and what it shows or does.
-import "who.route.bs"
+import "auth.route.bs"
 import "bakery.model.bs"
 import "price.rules.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 import "shop.page.bs"
 
 page "/" "Cakes" (kind: Cake.kind?) public -> Shop cakes=cakes(kind) kind=kind
-page "/mine" "My orders" auth -> Mine me=me orders=orders(me.id)
-page "/orders/{code}" "Order {it.id}" public require it = order(code) require it.state != "fetched" -> One order=it
-page "/today" "Today" allow staff -> Day orders=on_day(today()) months=months(year(today()))
+page "/mine" "My orders" auth -> MyOrders me=me orders=orders(me.id)
+page "/orders/{code}" "Order {it.id}" public require it = order(code) require it.state != "fetched" -> OrderView order=it
+page "/today" "Today" allow staff -> DayOrders orders=on_day(today()) months=months(year(today()))
 
-form "/join" "Join us" (email: text, name: text, password: text) public -> Join {
+form "/join" "Join us" (email: text, name: text, password: text) public -> SignUp {
   limit 5 per 1h by email else "Too many tries. Wait an hour."
   check email: contains(email, "@") && !by_email(email) else "That address will not do, or somebody has it."
   check password: len(password) > 7 else "At least eight characters."
-  login do join(email, name, hash(password))
+  login do create_account(email, name, hash(password))
   redirect "/mine"
 }
-form "/order/{id: int}" "Order" (on: date, count: int) auth require cake = cake(id) -> Ask cake=cake today=today() {
+form "/order/{id: int}" "Order" (on: date, count: int) auth require cake = cake(id) -> OrderForm cake=cake today=today() {
   let ahead = days_ahead(count, cake.kind)
-  check on: may_order(on, today(), me.staff)
+  check on: can_order(on, today(), me.staff)
   check on: on >= today() + ahead * 1d else "We need {ahead} days for that."
   check count: count > 0 else "One, or more."
-  let made = do order_cakes(me.id, on, [Want { cake = id  count }])
+  let made = do order_cakes(me.id, on, [CakeCount { cake = id  count }])
   check count: made else "There are {cake.left} left."
   to queue "ordered" with made
   redirect "/mine"
@@ -142,11 +142,11 @@ post "/orders/{id: int}/pay" allow staff {
 
 page "/cakes" "Cakes" public redirect "/"
 
-keys "/api/keys" auth
+api_keys "/api/keys" auth
 api "/api" auth {
   get  "/cakes" (kind: Cake.kind?) public -> cakes(kind)
-  get  "/off" (total: int) -> why(off(total, how_many(me.id)))
-  post "/orders" (on: date, wants: [Want]) {
+  get  "/off" (total: int) -> explain(discount(total, order_count(me.id)))
+  post "/orders" (on: date, wants: [CakeCount]) {
     limit 30 per 1h by me.id on wants
     let id = do order_cakes(me.id, on, wants)
     check wants: id else "We have not got all of that."
@@ -154,7 +154,7 @@ api "/api" auth {
   }
   // One inside another has its address, who it is for, and what it requires.
   api "/desk" allow staff {
-    post "/orders" (on: date, wants: [Want]) {
+    post "/orders" (on: date, wants: [CakeCount]) {
       check wants: do order_paid(me.id, on, wants) else "We have not got all of that."
     }
     api "/orders/{code}" require it = order(code) {
@@ -176,48 +176,48 @@ view Shop(cakes: [Cake], kind: Cake.kind?) {
     li class=(gone ? "gone" : "here") { a href="/order/{c.id}" { = c.name }  " {euros(c.price)}" }
   } }
 }
-view Mine(me: Person, orders: [Card]) { h1 { "Hello {me.name}" }  each o in orders by o.id { One order=o } }
-view One(order: Card) {
+view MyOrders(me: Person, orders: [OrderCard]) { h1 { "Hello {me.name}" }  each o in orders by o.id { OrderView order=o } }
+view OrderView(order: OrderCard) {
   article { h2 { "{order.cakes} cakes for {order.on}, {order.state}" }
     each l in order.lines { p { "{l.count} × {l.cake.name}" } } }
 }
-view Day(orders: [Card], months: [Month]) {
-  each o in orders by o.id { One order=o  if o.state == "new" { form method="post" action="/orders/{o.id}/pay" { button { "Paid" } } } }
+view DayOrders(orders: [OrderCard], months: [Month]) {
+  each o in orders by o.id { OrderView order=o  if o.state == "new" { form method="post" action="/orders/{o.id}/pay" { button { "Paid" } } } }
   each m in months by m.month { p { "{format(m.month, "MMMM")}: {m.orders}, {m.paid} of them paid" } }
 }
-// What a `form` line shows takes `typed: fields, wrong: fields` as well: what was typed, and what is wrong with it, by the names it asks for.
-view Join(typed: fields, wrong: fields) { form method="post" action="/join" {
-  Field name="email" label="E-mail" value=typed.email wrong=wrong.email
-  Field name="name" label="Name" value=typed.name wrong=wrong.name
-  Field name="password" label="Password" type="password" wrong=wrong.password
+// What a `form` line shows takes `values: fields, errors: fields` as well: what was typed, and what is wrong with it, by the names it asks for.
+view SignUp(values: fields, errors: fields) { form method="post" action="/join" {
+  Field name="email" label="E-mail" value=values.email error=errors.email
+  Field name="name" label="Name" value=values.name error=errors.name
+  Field name="password" label="Password" type="password" error=errors.password
   button { "Join" }
 } }
-view Ask(cake: Cake, today: date, typed: fields, wrong: fields) { form method="post" action="/order/{cake.id}" {
-  Field name="on" label="For" type="date" value=(typed.on ?? "{format(today, "YYYY-MM-DD")}") wrong=wrong.on
-  Field name="count" label="How many" type="number" value=typed.count wrong=wrong.count
+view OrderForm(cake: Cake, today: date, values: fields, errors: fields) { form method="post" action="/order/{cake.id}" {
+  Field name="on" label="For" type="date" value=(values.on ?? "{format(today, "YYYY-MM-DD")}") error=errors.on
+  Field name="count" label="How many" type="number" value=values.count error=errors.count
   button { "Order {cake.name}" }
 } }
-view Field(name: text, label: text, type: text = "text", value: text?, wrong: text?) {
-  label { = label  input name=name type=type value=value required  if wrong { strong { = wrong } } }
+view Field(name: text, label: text, type: text = "text", value: text?, error: text?) {
+  label { = label  input name=name type=type value=value required  if error { strong { = error } } }
 }
 fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"
 ```
 
 ```
-// after.flow.bs : what happens by itself. It starts where something arrives or by the clock, and takes a step for each arrow.
+// background.flow.bs : what happens by itself. It starts where something arrives or by the clock, and takes a step for each arrow.
 import "bakery.model.bs"
-import "outside.resource.bs"
+import "services.resource.bs"
 import "bakery.config.bs"
 
-flow tell from queue "ordered" as id: int retry 5 after 1m
+flow on_ordered from queue "ordered" as id: int retry 5 after 1m
   -> log "order {id}"
   catch why -> to files "look-at-these" with "{id}: {why}"
-flow thank from topic "paid" as id: int -> log "order {id} is paid"
-flow remind every day at 7:30 -> each o in on_day(today() + 1d) where o.state == "new" { do write_to(o, "Tomorrow") }
+flow on_paid from topic "paid" as id: int -> log "order {id} is paid"
+flow remind every day at 7:30 -> each o in on_day(today() + 1d) where o.state == "new" { do email_buyer(o, "Tomorrow") }
 // One that takes something is a step of others, here or in a file that imports this one.
-flow write_to(o: Card, when: text)
+flow email_buyer(o: OrderCard, when: text)
   -> require contains(o.by.email, "@")
-  -> do mail(o.by.email, "{when}: {o.cakes} cakes, {config.site}/orders/{o.code}")
+  -> do send_email(o.by.email, "{when}: {o.cakes} cakes, {config.site}/orders/{o.code}")
 flow report every month at 6:00 -> let last = add_months(month_start(today()), -1) -> to files "months" with months(year(last))
 ```
 
@@ -228,40 +228,40 @@ type State = "new" | "baked" | "gone"
 
 state {
   orders: [Order] = []
-  looking: text = ""
-  opened: Order?
+  search: text = ""
+  current: Order?
   by: text = ""
   cakes: int = 1
   night: bool = false
 }
 theme lumen teal dark=night
 
-action take(who: text) {
+action add_order(who: text) {
   add orders { by = who  cakes  state = "new"  on = today() }
-  toast "Taken" good said=who
+  toast "Taken" good description=who
   go all
 }
 
-app "Bakery" about="Orders" width=1200 height=800 {
+app "Bakery" description="Orders" width=1200 height=800 {
   page all "Orders" icon=package count="{count(orders)}" {
-    input "Search" looking leading=magnifying_glass clearable framed
-    table "Orders" each o in orders where contains(lower(o.by), lower(looking)) by o.id choose {
+    input "Search" search leading=magnifying_glass clearable framed
+    table "Orders" each o in orders where contains(lower(o.by), lower(search)) by o.id choose_columns {
       column "By" = o.by sortable { person o.by sm }
       column "State" = o.state badge tone=(o.state == "baked" ? good : neutral)
-      open { opened = o }
+      open { current = o }
       bulk "Baked" icon=check { o.state = "baked" }
-    } else { empty_state "No orders" said="Take one first." }
+    } else { empty_state "No orders" description="Take one first." }
   }
   page new "New order" icon=plus {
     card { form {
       text_field "Who for" by required
       number_input "Cakes" cakes framed
-      form_actions { button "Take it" primary disabled=(by == "") { do take(by) } }
+      form_actions { button "Take it" primary disabled=(by == "") { do add_order(by) } }
     } }
   }
-  drawer "Order" opened {
-    Line title="By" { text opened.by }
-  } footer { button "Close" outline { opened = none } }
+  drawer "Order" current {
+    Line title="By" { text current.by }
+  } footer { button "Close" outline { current = none } }
 }
 
 view Line(title: text) { row { text title muted  space  slot } }
@@ -288,18 +288,18 @@ source bakery at config.orders_url of "front.route.bs" key config.orders_key {
   read find  from get "/cakes"
   do   order from post "/orders"
 }
-state { looking: text = "" }
+state { search: text = "" }
 load cakes = find()
 
 app "Counter" {
-  input "Search" looking
+  input "Search" search
   loaded cakes {
-    each c in cakes where contains(lower(c.name), lower(looking)) by c.id {
+    each c in cakes where contains(lower(c.name), lower(search)) by c.id {
       row {
         text c.name
         space
         button "One for today" disabled=sending {
-          do order(today(), [Want { cake = c.id  count = 1 }]) { toast "Ordered" good }
+          do order(today(), [CakeCount { cake = c.id  count = 1 }]) { toast "Ordered" good }
         }
       }
     } else { text "No such cake" }
@@ -308,18 +308,18 @@ app "Counter" {
 ```
 
 ```
-// outside.resource.bs : what somebody else has or does, as if it were ours: `do mail(…)` in a flow, `flour()` in a route.
+// services.resource.bs : what somebody else has or does, as if it were the app's own: `do send_email(…)` in a flow, `flour()` in a route.
 source mill at "https://mill.example/v1"
 source sender at "https://mail.example/v1"
 
 type Flour { kind: text  sacks: int }
 
-resource mill_store {
+resource mill_service {
   read flour() -> [Flour]                from mill.get "/flour"
   do   refill(kind: text, sacks: int)    from mill.post "/orders"
 }
-resource letters {
-  do   mail(to: text, say: text)         from sender.post "/letters"
+resource email_service {
+  do   send_email(to: text, say: text)         from sender.post "/letters"
 }
 ```
 
@@ -329,11 +329,11 @@ resource letters {
 only for what lets the app in somewhere. A setting is a `text`, `url`, `int`, `number`, `bool`, `date` (`opens: date = date("2026-05-01")`), `secret`, one of a few texts, `[text]` or `[int]`. A page, a view and a rule are handed what they need of it, `-> Front sizes=config.sizes`.
 
 **An API** that is somebody else's says itself what it takes: `source wire at "https://api.wire.example" { read rate(from: text) -> Rate? from get "/rates/{from}" }`. A `load` stands at the top, with a condition if it
-has one, `load one = find(id) if opened`, and is asked for again when what it is asked by changes, and after a `do` that sends something. `loaded one { … } else { … }` draws it, and is where it is there: anywhere else one thing is still `T?`, and a list is empty. An app whose pages wait for something says it before the first of them, `require who else { … }`: the block is the whole window until then, a form to sign in with, and in the pages `who` is there.
+has one, `load one = find(id) if current`, and is asked for again when what it is asked by changes, and after a `do` that sends something. `loaded one { … } else { … }` draws it, and is where it is there: anywhere else one thing is still `T?`, and a list is empty. An app whose pages wait for something says it before the first of them, `require who else { … }`: the block is the whole window until then, a form to sign in with, and in the pages `who` is there.
 What stands after the `else` is said when there is none, or none in the list, and an `each` has one too, on a page as on a screen. The types come with the routes: a screen may import a `.rules.bs` of the server for its `fn`s, and a type that both know is one.
 
 **In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. A word of RaktUI's stands by itself, with no quotes, `badge "Late" critical` `theme lumen teal`, and
-has its name before it where that tells what it is for, `icon=check`, or where it is worked out, `tone=(late ? critical : neutral)`. The smaller words under the first are `said=`, wherever there are any. A control changes what it is about in the `state`; a `button` says what it does. A view may have a `state` of its own, one for each place it is drawn in (with a `table` or a `board` about it, it is drawn in one place), draws its block at `slot`,
+has its name before it where that tells what it is for, `icon=check`, or where it is worked out, `tone=(late ? critical : neutral)`. The smaller words under the first are `description=`, wherever there are any. A control changes what it is about in the `state`; a `button` says what it does. A view may have a `state` of its own, one for each place it is drawn in (with a `table` or a `board` about it, it is drawn in one place), draws its block at `slot`,
 and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. `on fill { … }`, given nothing, is `do fill`. `dialog` `drawer` and `confirm` stand in the `app` or a `page`, never in a view, and are open while what they are about
 is there, or `true`: in their title and their block it is there, with no `if` and no `?.` to ask it. Enter in a `form` does what its button does, the `primary` one where there are more, or that of the `dialog` it is in. In a button's `disabled=sending`, `sending` is true from a `do` that asks an API until it has answered.
 
@@ -345,14 +345,14 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 | yes or no | `check_field "Keep me in" on` `switch_row "News" on description="Once a month."`. With a block, `switch_row "News" on { n = on ? 1 : 0 }`, that is done once it has changed, as after any of these: `select "Size" size { n = 1 }`, and after what is typed when Enter is pressed |
 | one of a few texts | `segmented_control "Size" size` `select "Size" size framed`, either with `clearable` where it may be `none` `radio_group "Size" size`, with nothing more when `size` is of a `type` of a few texts |
 | one of a list | `select "Who" who framed { each p in staff { item p.name = p.id } }`, and `combobox` for a long one. What is read stands first, and after the `=` what `who` becomes. Several: `multi_select` `checkbox_group` about a list. What is done once it is chosen stands after the items, in the same block |
-| marks | `heading "A"` `text "b" muted sm` `eyebrow "C"` `badge "Late" critical` `avatar "Amina"` `person "Amina" said="Baker"` `callout "Saved" good said="…"` `empty_state "None" said="Add one." icon=package` |
-| figures | `stat_card "Sold" 66 said="of 100" delta="8%" up` `meter 30 max=45 shown="30 of 45"` `progress_bar 3 5 label="Three of five"` `radial_gauge 72 max=100` `kpi_strip { item "Sold" = "66" }` |
-| lists | `facts { item "Due" = "Friday" }` `item_list { item "Heron" said="City" meta="£5" { … } }`, whose block is what a press on it does, as an `item`'s is anywhere: nothing is drawn in it `activity_feed "Lately" { item "Amina" = "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
-| a board | `board "Jobs" each j in jobs by j.id lane j.state { card j.name said=j.note  lane new "To do"  lane done good  open { who = j.id } }`, about a list in the `state` or a `load`: dragging one into a lane gives it that state. `open` is a press on a card; on one that can be dragged it is Enter alone, for now. What a `load` brought stays where it is, unless the board says what to send: `moved { do move(j.id, j.state) }` |
-| a table | `table "Parts" each p in opened.parts where p.left > 0 by p.id { column "Name" = p.name sortable  column "By" { person p.by sm }  open { part = p.id } } else { empty_state "None" }`, of any list that the `state` or a `load` leads to, or a `let` before it, or what its view is handed: `view Parts(job: Job) { table "Parts" each p in job.parts by p.id { … } }`, drawn in one place. A `column` is drawn by its block, and one that is `sortable` says what by after its `=`. Only what is in the `state` itself can be `editable`, or changed by its steps. `choose` ticks rows for the `bulk` steps, which are done for each. In an `each` stands an `item_list`, and no table |
+| marks | `heading "A"` `text "b" muted sm` `eyebrow "C"` `badge "Late" critical` `avatar "Amina"` `person "Amina" description="Baker"` `callout "Saved" good description="…"` `empty_state "None" description="Add one." icon=package` |
+| figures | `stat_card "Sold" 66 description="of 100" delta="8%" up` `meter 30 max=45 shown="30 of 45"` `progress_bar 3 5 label="Three of five"` `radial_gauge 72 max=100` `kpi_strip { item "Sold" = "66" }` |
+| lists | `facts { item "Due" = "Friday" }` `item_list { item "Heron" description="City" meta="£5" { … } }`, whose block is what a press on it does, as an `item`'s is anywhere: nothing is drawn in it `activity_feed "Lately" { item "Amina" = "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
+| a board | `board "Jobs" each j in jobs by j.id lane j.state { card j.name description=j.note  lane new "To do"  lane done good  open { who = j.id } }`, about a list in the `state` or a `load`: dragging one into a lane gives it that state. `open` is a press on a card; on one that can be dragged it is Enter alone, for now. What a `load` brought stays where it is, unless the board says what to send: `moved { do move(j.id, j.state) }` |
+| a table | `table "Parts" each p in current.parts where p.left > 0 by p.id { column "Name" = p.name sortable  column "By" { person p.by sm }  open { part = p.id } } else { empty_state "None" }`, of any list that the `state` or a `load` leads to, or a `let` before it, or what its view is handed: `view Parts(job: Job) { table "Parts" each p in job.parts by p.id { … } }`, drawn in one place. A `column` is drawn by its block, and one that is `sortable` says what by after its `=`. Only what is in the `state` itself can be `editable`, or changed by its steps. with a `bulk` step rows can be ticked, and it is done for each of them; `choose_columns` lets the reader hide and move columns. In an `each` stands an `item_list`, and no table |
 | charts | `bar_chart "Sold" each m in months at m.name height=160 { series "Cakes" = m.sold  series "Aim" = m.aim }`, `line_chart` `area_chart` `stacked_bar_chart` alike, and `donut_chart "By kind" { each s in sums { item s.name = s.sold } }` |
 | does something | `button "Save" primary icon=check { … }`, or `secondary` `outline` `ghost` `danger`; `icon_button "Edit" pencil_simple ghost { … }` `dropdown_menu "More" { item "Remove" danger { … } }` |
-| over the rest | `dialog "New" asking { … } footer { … }` `drawer "Order" opened { … }` `confirm "Really? It cannot be had back." leaving danger ok="Take it off" { … }`, whose block is what is done after a yes, when it closes by itself, and `toast "Saved" good`, or `info` `warning` `error` |
+| over the rest | `dialog "New" asking { … } footer { … }` `drawer "Order" current { … }` `confirm "Really? It cannot be had back." leaving danger ok="Take it off" { … }`, whose block is what is done after a yes, when it closes by itself, and `toast "Saved" good`, or `info` `warning` `error` |
 | what is done | `n = n + 1` `it.done = true` `add todos { said = draft }` `update todos { done = true } where late` `delete todos where done` `do save(it.id)` `go orders` `load cakes` `do order(…) as id { … } catch why { … }`, by a name of your own for what it answered; without that last part a toast says why it was refused, `after 3s { … }` `toast "Saved" good` `if x { … } else { … }` `let y = …` `require when` |
 | tones | `neutral` `info` `good` `warning` `critical` `accent`. One that is worked out is of a type: `type Tone = "good" | "critical"`, `fn tone(left: int) -> Tone = left > 3 ? "good" : "critical"` |
 | palettes | `crimson` `safety` `amber` `moss` `fern` `emerald` `teal` `sky` `cobalt` `violet` `plum` `rose` `slate` `ink` `blood`, or a color, `palette="#2d4fd6"` |
@@ -366,7 +366,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 
 | | |
 |---|---|
-| texts and lists | `len(x)`, how many characters a text has, `count(all)`, how many a list has, `contains(text, part)` `starts_with(x, "a")` `trim(x)` `lower(x)` `upper(x)` `join(all.name, ", ")` `split("a, b", ",")` `first(all)`. `all.name` is a list too, of what each has: `do told(all.name)` |
+| texts and lists | `len(x)`, how many characters a text has, `count(all)`, how many a list has, `contains(text, part)` `starts_with(x, "a")` `trim(x)` `lower(x)` `upper(x)` `join(all.name, ", ")` `split("a, b", ",")` `first(all)`. `all.name` is a list too, of what each has: `do state_text(all.name)` |
 | numbers | `7 / 2` is 3.5, and `7 % 2` is 1. `round` `floor` `ceil` `min(a, b)` `max(a, b)` `fixed(n, 2)` for a text with two places |
 | of a table | a query may end in `count()`, `sum(cost)`, `avg(cost)`, `max(cost)` or `min(cost)`; the last three are `-> number?` or `-> int?`, as there may be no row. What is missing adds nothing to a `sum`, `max`, `min` or `avg`, wherever it stands; and what `where` asks for is there: `sum(days(made, done) where done)` |
 | of a list | `count(all where it.paid)` `sum(all.cost where it.paid)`, and `max(all.cost)` `min(all.cost)` `avg(all.cost)`, which may be missing: `max(all.cost) ?? 0`. Each of them is `it` after `where`, and any other name is what stands around: `first(all where it.month == month)`. **Some of a list are a list**, wherever a value stands: `let late = loans where it.due < today()`, `-> Desk late=(loans where it.due < today())`. What has a name goes by that, `each l in loans where l.late { … }`. A `query` writes it the same way, by columns, as everywhere in it: `let open = tasks where !done`, on one line, `let best = max(games.left where won && on < $day)` |
@@ -382,44 +382,44 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | a column, and what is passed in | where a row is asked for or written, a bare name is a column, and `$name` is what is passed in, a `let`, an `as` or the item of an `each`. That is in every `where`, and after every `=` of an `add` and an `update`: `where kind == $kind if $kind`, `update Cake { left = left - $by }`, `add Line { cake = $w.cake  count = $n  says = "{$n} in all" }`. A name with no `=` is short for its own: `add Order { on  note }` is `on = $on  note = $note`. What is asked of another query has it as well, `from cakes($kind)`. In an `if`, a `require`, a `let`, an `each` or a `do` of a change there is no row, so names go bare: `if free { … }` |
 | the order of a query | `from`, `let` and `where`, `group`, `sort`, then `limit` and `skip`, or `count()`, `sum(x)`, `avg(x)`, `max(x)`, `min(x)`. A `let` is there by its name for the lines after it |
 | one of several | `state in ["new", "paid"]`, `!in`, `id in $ids`, of any list, wherever a condition stands, and between two: `stars in 1..=5`, `on in $from..=$to`; `contains` is of a text |
-| no two at the same time | ask first, in the same change: `require clash(room, from, to) == 0`. Of changes that ask how many there are, or which, one is done after another, so that still holds when it writes. What a row itself has to say is asked where it is changed: `update Cake { left = left - 1 } where id == $id && left > 0 else stop` |
-| `change … -> int` | the id of the first row it adds; of another where it says so last: `add Job as job { … }` and then `reply job`, as what comes after `as` is the id of the new row. With an `else stop` or a `require` in it `-> int?`, or `-> bool` for whether anything was changed |
-| `add … else stop` | stops where there is one already of what is `unique`, by itself, `unique code`, or together, `unique order, cake` |
-| an `update` that finds no row | changes nothing, and the change goes on: `else stop` where that is not what is meant |
+| no two at the same time | ask first, in the same change: `require clash(room, from, to) == 0`. Of changes that ask how many there are, or which, one is done after another, so that still holds when it writes. What a row itself has to say is asked where it is changed: `update Cake { left = left - 1 } where id == $id && left > 0 else rollback` |
+| `change … -> int` | the id of the first row it adds; of another where it says so last: `add Job as job { … }` and then `reply job`, as what comes after `as` is the id of the new row. With an `else rollback` or a `require` in it `-> int?`, or `-> bool` for whether anything was changed |
+| `add … else rollback` | stops where there is one already of what is `unique`, by itself, `unique code`, or together, `unique order, cake` |
+| an `update` that finds no row | changes nothing, and the change goes on: `else rollback` where that is not what is meant |
 | so many times | `each n in 1..=seats { … }`: from 1 up to `seats`. Without the `=` what stands last is not in it: `today()..today() + 7d` is a week of days, and `count(1..5)` is 4. It is a list like any other: `-> Front days=today()..=config.last_day`, `count(from..=to where weekday(it) == 7)` |
 | each of a few | `type Kind = "sweet" | "savoury"` goes by its name as a list too: `each k in Kind { … }`, `count(Kind)` |
 | A `type` cannot hold a table's rows | say which columns: `type Buyer { name: text }`, and `by: Buyer`. The rows of one within another are in the order they were added. A query, or a view, may take the table itself, whose rows know of what they point at only which it is: `order.by.id`, and never `order.by.name` |
 | `do` | before every change, in a route, a flow or another change, and every `use` that does something; a query or a rule has none |
-| a `do` that may not be done | a change that answers `bool` or `T?` has to be asked whether it was: `check id: do pay(id) else "It is paid already."`, `require do pay(id)`, `if do pay(id) { … }`, or `do pay(id) else stop` in a change; on a screen `do pay(id) as paid { if !paid { … } }`, unless the route has answered for it. Where it is all the same, `let done = do pay(id)` |
-| `require x = order(id)` | not found when there is none; in a flow, nothing more is done, and in a change nothing at all. `require do take(id)` the same, where nothing was changed |
-| `why(off(…))` | what `off(…)` answers, with its reason: `.answer` and `.because`, a text, of a `sum` all of them one after another, and `check on: may_order(on)` with no `else` tells the `because` by itself |
+| a `do` that may not be done | a change that answers `bool` or `T?` has to be asked whether it was: `check id: do pay(id) else "It is paid already."`, `require do pay(id)`, `if do pay(id) { … }`, or `do pay(id) else rollback` in a change; on a screen `do pay(id) as paid { if !paid { … } }`, unless the route has answered for it. Where it is all the same, `let done = do pay(id)` |
+| `require x = order(id)` | not found when there is none; in a flow, nothing more is done, and in a change nothing at all. `require do add_order(id)` the same, where nothing was changed |
+| `explain(discount(…))` | what `discount(…)` answers, with its reason: `.result` and `.reason`, a text, of a `sum` all of them one after another, and `check on: can_order(on)` with no `else` tells the reason by itself |
 | what a call of an `api` answers | `-> cakes(kind)` on its line; with a block, `created id` for something new, which is a 201, or `reply total`, and `reply total status 202` for another. A call that only does something says nothing more, and is a 204: `-> do forget(id)` on its line, or a block with no `reply`. Its name on a screen takes what is in the address, and then what is in the brackets: `post "/orders/{id: int}/lines" (sku: text)` is `line(id, sku)` |
 | one thing or another | `if x { … } else if y { … } else { … }`, and as a value `x ? "a" : "b"`, which holds less than `&&` and `\|\|`: `a && b ? 1 : 2`. A `let next = free ? "sure" : "waiting"` is one of those two wherever a state is wanted |
 | for each of several cases | `when kind { "sweet" -> "Cake"  "savoury" -> "Pie" }`: a value anywhere, in a query as well, and steps where steps go, `"paid" -> do ship(id)` or `"new" -> { … }`. A case is `"a", "b"`, `1..10`, `< 5` or `none`, and `else -> …` is whatever is left: with none, and a few texts, each has to have its case. What is not about one thing asks by itself: `when { n > 9 -> "many"  n > 0 -> "some"  else -> "none" }` |
 | the same with something changed | `it.apply { state = "paid"  n = it.n + 1 }`, of the type it was; `Line { ...it  kept = true }` of another, where all that has the same name is taken over |
 | something done with what is told | `created do write(title) also { to topic "written" with it }`: `it` is what is answered, or whatever `also as id { … }` calls it |
-| a price of several parts | `rules price(…) -> int sum { always 500  when late -> 100 }` adds up all that holds, and may end with `never under 3000` or `never over 9000`; without the `sum` the first that holds is all there is |
+| a price of several parts | `rules price(…) -> int sum { always 500  when late -> 100 }` adds up all that holds, and may end with `min 3000` or `max 9000`; without the `sum` the first that holds is all there is |
 | a rule that is never reached | is refused, `else` as well: rules that hold for everything between them need none. `5..20` is up to 20 and not 20 itself, `5..=20` has it |
 | an address | what changes in it is `{id}`, a text, or `{id: int}`; never `:id` |
 | a flow that fails | is tried again from its start, with all it changed undone: `retry 5 after 1m` says how often, after a queue or a clock. What it was answered by a resource is kept, so nobody is charged twice; a `use` of your own is done again. After that its `catch why -> …` is done, which knows what the flow began with, and `why` as a text, and no `let` of a step |
 | a function of your own Blood | `use rate(of: text) -> int from "money.rate" fails`, where `rate` is in `money.blood` beside these files; `fails` when it may. `bs check` says how that begins while it is not there. A letter needs none: it goes by a `resource`, over the API of whoever sends them for you |
 | `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in. A screen has `today()` anywhere, and no `now()` |
 | who asks | `me` is the row of who signed in; where it is `public` it may be missing: `me?.id`, and `me != none` says whether somebody is |
-| `typed.x`, `wrong.x` | are of what the form that shows the view asks for, and of what is in its address, `check id: …` and `wrong.id`; a view with one button and nothing to fill in takes `wrong: fields` alone. It is `x` and all: a name it does not ask for is refused, also where the view hands them on, `Told why=wrong` |
+| `values.x`, `errors.x` | are of what the form that shows the view asks for, and of what is in its address, `check id: …` and `errors.id`; a view with one button and nothing to fill in takes `errors: fields` alone. It is `x` and all: a name it does not ask for is refused, also where the view hands them on, `Told why=wrong` |
 | what a form sends | a field left empty is `none` where it may be, `phone: text?`, and `option value="" { "Any" }` is that too. A box, `input type="checkbox" name="mends"`, is `true` when ticked and `false` when not |
 | a photo or a file somebody sends | `form "/photos" "Photos" (photo: image) auth -> Send { let name = do store(photo, "photos")  … }`, where `name` is a text to keep, and `files "photos" at "/photos"` shows it. `file` is one that need be no picture, `[image]` many. The form is `form method="post" enctype="multipart/form-data"` with `input type="file" name="photo"`. `photo.name` and `photo.size` are there for a `check`. `resize(photo, 480)` is one no longer than that on any side, to `store` beside it. Where it was taken is never kept |
-| the first of those who work there | whoever joins first: `do join(email, name, how_many() == 0, hash(password))`, with `query how_many() -> int { from Person  count() }`; or a form of its own, `public require how_many() == 0` |
+| the first of those who work there | whoever joins first: `do create_account(email, name, order_count() == 0, hash(password))`, with `query order_count() -> int { from Person  count() }`; or a form of its own, `public require order_count() == 0` |
 | only for whose it is | `allow it.owner.id == me.id` tells others 403, and `require it.owner.id == me.id` that there is none; both stand on the line of a `page`, a `form`, a `post` or a call of an `api`: `page "/pets/{id: int}" "{it.name}" auth require it = pet(id) require it.owner.id == me.id -> Pet it=it` |
 | a `check` that fails | undoes whatever was done before it in the same route. In a `form` the page comes back with it said beside the field; in a `post` of its own, or an `api`, whoever asked is told, with a 422 |
 | several `.ui.bs` files | one has the `app`, and imports the others: their `state`, `load`s and views are there as its own |
-| a value a page needs twice | `page "/year" "A year" (of: int?) allow staff let y = of ?? year(today()) -> Year y=y months=months(y)`. A `form` has that too, and what it finds is there for the page and for the checks: `form … let cost = price(size) -> Ask cost=cost { check … }` |
+| a value a page needs twice | `page "/year" "A year" (of: int?) allow staff let y = of ?? year(today()) -> Year y=y months=months(y)`. A `form` has that too, and what it finds is there for the page and for the checks: `form … let cost = price(size) -> OrderForm cost=cost { check … }` |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | an API as others wrote it down | `api "/api" cors auth else "is missing" { post "/users" (email: text = "", tags: [text] = []) in user public { … } }`: `in user` when it all stands in `{"user": {…}}`, `cors` when pages of other sites ask, and what whoever has not signed in is told. `login id as token` answers with one instead of a cookie, `token()` is the one that was sent, and `sent.email` whether that was sent at all |
 | a status of its own | `check email: !by_email(email) else "is taken" status 409`, from 400 to 499; with one, a `check` may be about any name |
 | what goes with something | `table Comment { article: Article cascade }`: deleting the article deletes it. Without that word the article cannot be deleted |
 | the names of its tags | `let tags = tags.name`, a `[text]`; and `let author.following = …` for a column of what `author` is answered with |
 | how many in all, beside a page of them | a query with a `limit`, `articles(tag, limit)`, has `total(articles(tag))` by itself |
-| what several have in common | an `api` stands in another; or `base ours = "/api" auth` says it once, and any file that imports that has `api "/bikes" extends ours { … }`. `type Full { ...Card  note: text }`. `columns Stamps { made: time = now() }` and then `table Order { ...Stamps  … }`; a `type` takes them as well, and `add Order { ...$told  by = $who }` puts in all that `told` brings. `query late() -> [Card] { from orders()  where due < $on }`: a base has `where`, `let` and `sort`, and no `limit`. `flow tell(who: int) -> …` is a step, `-> do tell(it.by)`, and `require` in it ends only that step |
+| what several have in common | an `api` stands in another; or `base v1 = "/api" auth` says it once, and any file that imports that has `api "/bikes" extends v1 { … }`. `type Full { ...OrderCard  note: text }`. `columns Stamps { made: time = now() }` and then `table Order { ...Stamps  … }`; a `type` takes them as well, and `add Order { ...$state_text  by = $who }` puts in all that `state_text` brings. `query late() -> [OrderCard] { from orders()  where due < $on }`: a base has `where`, `let` and `sort`, and no `limit`. `flow on_ordered(who: int) -> …` is a step, `-> do on_ordered(it.by)`, and `require` in it ends only that step |
 | in larger apps | in a flow `-> batch 20 or 1d as ids`, many messages as one list, and `-> once by it.id for 90d`, for what may arrive twice; `resource orders of Full { … }` answers with rows of the type `Full`, and `serve orders at "/orders"` in an `api` is each of its calls as a route; `use … needs "post.Mailer"`, Blood that `main.blood` provides |
 | several `.config.bs` files | one for each app that stands in the folder, as the server and its screens; each imports its own |
 | `to queue` and `to topic` | a queue has one flow that takes from it, and a topic as many as like |

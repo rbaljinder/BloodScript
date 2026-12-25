@@ -4,8 +4,10 @@ type Role = "manager" | "seller" | "buyer"
 app "Car lot" {
   theme lumen accent="#0f766e"
   nav cars
-  sign_up as buyer          // whoever proves an address by a mail has an account, and buys
-  two_factor                // and may have a code from their phone asked of them
+  auth {
+    sign_up as buyer        // whoever confirms their address by mail gets an account, as a buyer
+    two_factor              // each may have a code from their phone asked for as well
+  }
 }
 
 table Car {
@@ -43,7 +45,7 @@ list cars of Car { show name, year, price, state  tabs for_sale  sort name }
 list photos of Photo { show car, photo, caption }
 page Car { show name, year, price, state  related Photo "Photos" }
 
-examples {
+seed {
   add Car as mini { name = "Mini Cooper"  seller = "seller@example.com"  year = 2021  price = 17900  state = "offered" }
   add Car as bmw { name = "BMW 3 Series"  seller = "seller@example.com"  year = 2022  price = 31500  state = "offered" }
   add Car as tesla { name = "Tesla Model 3"  seller = "seller@example.com"  year = 2023  price = 34900  state = "offered" }

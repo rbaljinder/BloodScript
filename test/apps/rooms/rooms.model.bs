@@ -53,14 +53,14 @@ type End { first: date  last: date  said: text }
 // The row is only there once, whoever asks.
 change book(room: int, day: date, who: text) -> int? {
   require it = room(room)
-  add Booking as id { room = $it.id  day  who  cost = $it.price } else stop
+  add Booking as id { room = $it.id  day  who  cost = $it.price } else rollback
   add Note { booking = $id  says = "{$who} asked for {$it.name}" }
   reply id
 }
 
 change settle(id: int, yes: bool, extra: int?) -> bool {
   if yes {
-    update Booking { state = "sure" } where id == $id && state == "asked" else stop
+    update Booking { state = "sure" } where id == $id && state == "asked" else rollback
     if extra { update Booking { cost = cost + $extra } where id == $id }
     add Note { booking = $id  says = "sure"  about = 1 }
   } else {
@@ -78,6 +78,6 @@ change tidy(room: int, on: date) -> bool {
 change move(ids: [int], to: date) -> bool {
   each id in ids {
     require id !in [7, 8]
-    update Booking { day = $to + 1d } where id == $id else stop
+    update Booking { day = $to + 1d } where id == $id else rollback
   }
 }

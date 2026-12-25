@@ -5,38 +5,38 @@ state {
   editing: text?
   title: text = ""
   about: text = ""
-  words: text = ""
-  labels: text = ""
-  out_on: date?
-  leaving: text?
-  looking_back: text?
+  body_text: text = ""
+  tag_text: text = ""
+  publish_on: date?
+  deleting: text?
+  version_slug: text?
 }
 
-load written = works(none) if token
-load figures = numbers() if token
-load in_hand = opened(looking_back) if looking_back
-load before = history(looking_back) if looking_back
+load my_articles = own_articles(none) if token
+load figures = account_stats() if token
+load old_version = read_article(version_slug) if version_slug
+load versions = history(version_slug) if version_slug
 
-action change_it {
-  if in_hand {
-    editing = in_hand.article.slug
-    title = in_hand.article.title
-    about = in_hand.article.description
-    words = in_hand.article.body
-    labels = join(in_hand.article.tagList, ", ")
-    looking_back = none
+action edit_article {
+  if old_version {
+    editing = old_version.article.slug
+    title = old_version.article.title
+    about = old_version.article.description
+    body_text = old_version.article.body
+    tag_text = join(old_version.article.tagList, ", ")
+    version_slug = none
   }
 }
-action start { editing = none  title = ""  about = ""  words = ""  labels = ""  out_on = none }
+action new_article { editing = none  title = ""  about = ""  body_text = ""  tag_text = ""  publish_on = none }
 
-fn tone_of(state: State) -> Tone = when state { "published" -> "good"  "hidden" -> "critical"  "due" -> "info"  else -> "neutral" }
+fn state_tone(state: State) -> Tone = when state { "published" -> "good"  "hidden" -> "critical"  "due" -> "info"  else -> "neutral" }
 type Tone = "good" | "critical" | "info" | "neutral"
 
 view Desk {
   if !token { empty_state "Sign in to write" icon=pencil_simple } else {
     row align=start gap=lg {
       col grow { Editor }
-      col width=520 { Works  Figures }
+      col width=520 { MyArticles  StatsPanel }
     }
   }
 }
@@ -45,32 +45,32 @@ view Editor {
   card (editing ? "Change it" : "Something new") { form {
     text_field "Title" title required
     text_field "What it is about" about
-    text_area "The article" words rows=14 hint="# a heading, > a quote, - one of a list, ``` around code"
-    text_field "Tags" labels placeholder="bees, farming"
-    if !editing { field "Comes out by itself, at 8 in the morning" { date_picker "Comes out by itself, at 8 in the morning" out_on clearable framed } }
+    text_area "The article" body_text rows=14 hint="# a heading, > a quote, - one of a list, ``` around code"
+    text_field "Tags" tag_text placeholder="bees, farming"
+    if !editing { field "Comes out by itself, at 8 in the morning" { date_picker "Comes out by itself, at 8 in the morning" publish_on clearable framed } }
     form_actions {
-      button "Start over" ghost { do start }
+      button "Start over" ghost { do new_article }
       button "Save" primary disabled=(trim(title) == "" || sending) {
-        if editing { do rewrite(editing, title, about, words, split(labels, ",")) { toast "Saved" good  do start } }
-        else { do draft(title, about, words, split(labels, ","), out_on ? out_on + 8h : none) { toast "Saved as a draft" good  do start } }
+        if editing { do update_article(editing, title, about, body_text, split(tag_text, ",")) { toast "Saved" good  do new_article } }
+        else { do save_draft(title, about, body_text, split(tag_text, ","), publish_on ? publish_on + 8h : none) { toast "Saved as a draft" good  do new_article } }
       }
     }
   } }
 }
 
-view Works {
-  loaded written {
-    table "What I wrote" each w in written by w.slug {
+view MyArticles {
+  loaded my_articles {
+    table "What I wrote" each w in my_articles by w.slug {
       column "Title" = w.title sortable
-      column "State" = w.state badge tone=tone_of(w.state)
+      column "State" = w.state badge tone=state_tone(w.state)
       column "Likes" = w.favorites sortable
       column "Comments" = w.comments sortable
-      open { looking_back = w.slug }
-    } else { empty_state "Nothing yet" said="What you write is a draft until you say so." }
+      open { version_slug = w.slug }
+    } else { empty_state "Nothing yet" description="What you write is a draft until you say so." }
   }
 }
 
-view Figures {
+view StatsPanel {
   loaded figures {
     row { stat_card "Followers" figures.followers  stat_card "Likes this year" sum(figures.months.favorites) }
     if count(figures.months) > 1 { line_chart "Likes" each m in figures.months at format(m.month, "MMM") height=160 { series "Likes" = m.favorites } }

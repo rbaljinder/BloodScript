@@ -33,7 +33,7 @@ app "Tick" width=520 height=700 {
     loaded shown lines=4 {
       each t in shown by t.id { TaskRow it=t }
     } else {
-      empty_state "Nothing here" said="Go outside." icon=sun
+      empty_state "Nothing here" description="Go outside." icon=sun
     }
   }
 }

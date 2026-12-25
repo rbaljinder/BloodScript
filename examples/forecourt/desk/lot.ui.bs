@@ -1,33 +1,33 @@
 // The lot: every car, what it costs, and how long it has stood here.
 import "api.ui.bs"
 
-state { looking: text = ""  only: State?  price: int = 0  selling: int? }
+state { search: text = ""  only_state: State?  price: int = 0  selling: int? }
 
-load car = one_car(shown) if shown
-load worth = goes_for(shown) if shown
+load car = get_car(car_id) if car_id
+load market_price = market_price(car_id) if car_id
 
 view Cars {
   row {
-    input "Search" looking leading=magnifying_glass placeholder="Make, model or stock number" clearable framed
-    select "State" only placeholder="Every state" clearable framed
+    input "Search" search leading=magnifying_glass placeholder="Make, model or stock number" clearable framed
+    select "State" only_state placeholder="Every state" clearable framed
     space
-    text "{count(cars where (!only || it.state == only) && contains(lower("{it.stock} {it.title}"), lower(looking)))} shown" muted
+    text "{count(cars where (!only_state || it.state == only_state) && contains(lower("{it.stock} {it.title}"), lower(search)))} shown" muted
   }
   loaded cars {
-    table "Cars" each c in cars where (!only || c.state == only) && contains(lower("{c.stock} {c.title}"), lower(looking)) by c.id page_size=14 {
+    table "Cars" each c in cars where (!only_state || c.state == only_state) && contains(lower("{c.stock} {c.title}"), lower(search)) by c.id page_size=14 {
       column "Stock" = c.stock mono sortable width=100
       column "Car" = c.title sortable
       column "Price" = c.price sortable format=usd
-      column "Miles" = c.miles sortable format=mi
+      column "Miles" = c.miles sortable format=miles_text
       column "Days here" = days(c.listed, today()) sortable tone=(days(c.listed, today()) > 30 ? warning : neutral)
       column "Dealer" = c.dealer.name sortable
       column "State" = c.state sortable badge tone=state_tone(c.state)
-      open { shown = c.id  price = c.price }
-    } else { empty_state "No such car" said="Try another word, or every state." icon=car }
+      open { car_id = c.id  price = c.price }
+    } else { empty_state "No such car" description="Try another word, or every state." icon=car }
   }
 }
 
-view OneCar(it: Full) {
+view CarPage(it: FullCar) {
   row { badge it.state tone=state_tone(it.state)  text "{it.stock}, {it.dealer.name}" muted }
   facts columns=2 {
     item "Price" = usd(it.price)
@@ -38,10 +38,10 @@ view OneCar(it: Full) {
     item "Color" = it.color
     if it.held { item "On hold until" = format(it.held, "ddd D MMMM, HH:mm") }
   }
-  if worth { meter (it.price - worth.low) max=(worth.high - worth.low) shown="Others go for {usd(worth.low)} to {usd(worth.high)}" }
+  if market_price { meter (it.price - market_price.low) max=(market_price.high - market_price.low) shown="Others go for {usd(market_price.low)} to {usd(market_price.high)}" }
   if count(it.prices) > 1 { line_chart "Its price" each p in it.prices at format(p.on, "D MMM") height=140 format=usd { series "Price" = p.price } }
-  if it.state != "sold" { card "Another price" said="Whoever keeps it hears when it is cheaper." { form {
+  if it.state != "sold" { card "Another price" description="Whoever keeps it hears when it is cheaper." { form {
     money_field "Price" price symbol="$"
-    form_actions { button "Set it" primary disabled=(price == it.price || price <= 0 || sending) { do reprice(it.id, price) { toast "Set" good said=usd(price) } } }
+    form_actions { button "Set it" primary disabled=(price == it.price || price <= 0 || sending) { do reprice(it.id, price) { toast "Set" good description=usd(price) } } }
   } } }
 }

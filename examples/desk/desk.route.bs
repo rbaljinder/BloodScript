@@ -2,7 +2,7 @@ import "contact.form.bs"
 import "callback.form.bs"
 import "staff.model.bs"
 import "rooms.page.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 
 files "public" at "/assets"
 style "/assets/site.css"
@@ -45,15 +45,15 @@ post "/sign-out" public {
 page "/inbox" "Inbox" auth -> Inbox me=me rows=contact_all()
 
 // The first to come leads, and once there is somebody this is no longer here.
-form "/start" "Start" (email: text, name: text, password: text) public require how_many() == 0 -> Hire title="Who leads this desk?" to="/start" {
+form "/start" "Start" (email: text, name: text, password: text) public require person_count() == 0 -> PersonForm title="Who leads this desk?" to="/start" {
   check password: len(password) > 7 else "At least eight characters."
-  login do hire(email, name, true, hash(password))
+  login do add_person(email, name, true, hash(password))
   redirect "/inbox"
 }
 
 form "/people" "People" (email: text, name: text, password: text) allow lead -> People me=me rows=people() {
   check email: !by_email(email) else "Somebody here has that address."
   check password: len(password) > 7 else "At least eight characters."
-  do hire(email, name, false, hash(password))
+  do add_person(email, name, false, hash(password))
   redirect "/people"
 }

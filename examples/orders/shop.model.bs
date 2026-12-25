@@ -22,18 +22,18 @@ table Stock { sku: text unique  left: int = 100 }
 // An order as a page shows it. Its fields are what is read, and nothing else.
 type Buyer { name: text  email: text }
 type Item { sku: text  count: int }
-type Card { id: int  country: text  total: int  paid: bool  carrier: text?  customer: Buyer  lines: [Item] }
+type OrderCard { id: int  country: text  total: int  paid: bool  carrier: text?  customer: Buyer  lines: [Item] }
 
-query orders() -> [Card] { from Order  sort id desc  limit 50 }
-query order(id: int) -> Card? { from Order  where id == $id }
+query orders() -> [OrderCard] { from Order  sort id desc  limit 50 }
+query order(id: int) -> OrderCard? { from Order  where id == $id }
 query customer(email: text) -> Customer? { where email == $email }
-query stock(sku: text) -> Stock? { where sku == $sku }
+query stock_of(sku: text) -> Stock? { where sku == $sku }
 
-change place(who: int, country: text, total: int, carrier: text, items: [Item]) -> int {
+change add_order(who: int, country: text, total: int, carrier: text, items: [Item]) -> int {
   add Order as placed { customer = $who  country  total  carrier }
   each item in items { add Line { order = $placed  sku = $item.sku  count = $item.count } }
 }
-change register(name: text, email: text) -> int { add Customer { name  email } }
+change add_customer(name: text, email: text) -> int { add Customer { name  email } }
 change pay(id: int) -> bool { update Order { paid = true } where id == $id && !paid }
-change stocked(sku: text) { add Stock { sku } }
-change take(sku: text, count: int) { update Stock { left = left - $count } where sku == $sku }
+change add_stock(sku: text) { add Stock { sku } }
+change take_stock(sku: text, count: int) { update Stock { left = left - $count } where sku == $sku }

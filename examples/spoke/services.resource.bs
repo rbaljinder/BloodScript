@@ -7,8 +7,8 @@ source maker at "https://bikes.example/v2"
 
 type Recall { model: text  why: text }
 
-resource letters {
-  do mail(to: text, title: text, say: text) from sender.post "/letters"
+resource email_service {
+  do send_email(to: text, title: text, say: text) from sender.post "/letters"
 }
 resource bench {
   read recalls(model: text) -> [Recall]     from maker.get "/recalls" cache 1h

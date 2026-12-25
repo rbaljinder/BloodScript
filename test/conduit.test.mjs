@@ -22,8 +22,8 @@ const at = work('conduit');
 cpSync(join(ROOT, 'examples/conduit/api'), at, { recursive: true, filter: (from) => !/\/(gen|\.blood|conduit\.db.*)$/.test(from) });
 // What is by the clock is soon, and who sends the letters is on this machine, for once.
 for (const [name, was, is] of [
-  ['after.flow.bs', 'every 1m', 'every 1s'],
-  ['after.flow.bs', 'every monday at 7:00', 'every 2s'],
+  ['background.flow.bs', 'every 1m', 'every 1s'],
+  ['background.flow.bs', 'every monday at 7:00', 'every 2s'],
   ['main.blood', 'ClientFetchConfig {}', 'ClientFetchConfig { allow_http: true, allow_private_ips: true }'],
 ]) {
   const text = readFileSync(join(at, name), 'utf8');
@@ -152,7 +152,7 @@ for (const kind of ['SQLite', 'Postgres']) {
         { kind: 'item', text: 'slowly' },
         { kind: 'code', text: 'turn  the\n  wheel' },
       ]);
-      assert.deepEqual(read.extra, { minutes: 1, kept: false, comments: 0 });
+      assert.deepEqual(read.stats, { minutes: 1, bookmarked: false, comments: 0 });
 
       // What was there before can be had back.
       const [, past] = await ada('GET', '/articles/what-mills-are-for/history');
@@ -178,10 +178,10 @@ for (const kind of ['SQLite', 'Postgres']) {
 
       await ben('POST', '/articles/what-mills-are-for/favorite');
       await ben('POST', '/articles/what-mills-are-for/bookmark');
-      const [, numbers] = await ada('GET', '/me/numbers');
-      assert.deepEqual([numbers.followers, numbers.months.map((x) => x.favorites)], [1, [1]]);
+      const [, stats] = await ada('GET', '/me/stats');
+      assert.deepEqual([stats.followers, stats.months.map((x) => x.favorites)], [1, [1]]);
       assert.deepEqual(
-        numbers.works.filter((x) => x.state === 'published').map((x) => [x.favorites, x.kept]),
+        stats.articles.filter((x) => x.state === 'published').map((x) => [x.favorites, x.bookmarked]),
         [[1, 1]],
       );
       assert.deepEqual(
@@ -213,7 +213,7 @@ for (const kind of ['SQLite', 'Postgres']) {
         ['boats', 'bees'],
       );
       assert.deepEqual(
-        (await cat('GET', '/articles/hives/read'))[1].alike.map((x) => x.slug),
+        (await cat('GET', '/articles/hives/read'))[1].similar.map((x) => x.slug),
         ['boats', 'bees'],
       );
       await cat('POST', '/articles/bees/favorite');
@@ -273,9 +273,9 @@ for (const kind of ['SQLite', 'Postgres']) {
       assert.deepEqual([(await staff('GET', '/desk'))[1], (await ada('GET', '/articles/boats'))[0]], [[], 200]);
 
       // Whoever is barred is out at once.
-      assert.equal((await staff('POST', '/desk/people/dan', { barred: true }))[0], 204);
+      assert.equal((await staff('POST', '/desk/people/dan', { blocked: true }))[0], 204);
       assert.deepEqual(await dan('GET', '/me'), [401, { errors: { token: ['is missing'] } }]);
-      assert.equal((await staff('POST', '/desk/people/staff', { barred: true }))[0], 409);
+      assert.equal((await staff('POST', '/desk/people/staff', { blocked: true }))[0], 409);
 
       // Other sites may ask, by a token, and other programs may read along.
       const asked = await fetch(`${app.at}/api/articles`, {
@@ -324,7 +324,7 @@ for (const kind of ['SQLite', 'Postgres']) {
     try {
       const [ada, ben, cat] = await Promise.all(['ada', 'ben', 'cat'].map((x) => app.join(x)));
       for (const who of [ben, cat]) await who('POST', '/profiles/ada/follow');
-      assert.equal((await cat('PUT', '/me/letters', { on: false }))[0], 204);
+      assert.equal((await cat('PUT', '/me/newsletter', { on: false }))[0], 204);
       const due = new Date(Date.now() + 1500).toISOString();
       assert.equal((await ada('POST', '/drafts', { title: 'By itself', description: 'd', body: 'b', due }))[0], 201);
       assert.equal((await ben('GET', '/articles/by-itself'))[0], 404);

@@ -1,24 +1,24 @@
 // One car: its photograph, what it costs, what it has, and the three ways to go on.
-import "look.page.bs"
+import "layout.page.bs"
 import "cars.model.bs"
 import "money.rules.bs"
 
-view OneCar(me: Person?, it: Full, kept: bool, down: int, months: int, rate: number, monthly: int, alike: [Card]) {
+view CarPage(me: Person?, it: FullCar, saved: bool, down: int, months: int, rate: number, monthly: int, similar: [CarCard]) {
   Shell me=me {
     article class="one" {
       figure {
-        img src=picture(it.photo) alt="{it.color} {it.make} {it.model}" width=1120 height=746
-        if count(it.photos) > 0 { ul class="shots" { each p in it.photos by p.id { li { a href=picture(p.name) { img src=picture(p.small) alt="Another photograph of it" loading="lazy" } } } } }
+        img src=photo_url(it.photo) alt="{it.color} {it.make} {it.model}" width=1120 height=746
+        if count(it.photos) > 0 { ul class="shots" { each p in it.photos by p.id { li { a href=photo_url(p.name) { img src=photo_url(p.small) alt="Another photograph of it" loading="lazy" } } } } }
       }
       aside {
         h1 { = it.title }
-        p class="price big" { Money n=it.price  if it.was { " " s { = dollars(it.was) } } }
+        p class="price big" { Dollars n=it.price  if it.was { " " s { = dollars(it.was) } } }
         when it.state {
           "listed" -> nav class="ways" { a href="/cars/{it.stock}/ask" { "Ask about it" }  a href="/cars/{it.stock}/drive" { "Book a test drive" }  a href="/cars/{it.stock}/offer" { "Make an offer" } }
           "reserved" -> p class="lead" { "On hold for somebody" if it.held { " until {format(it.held, "ddd D MMMM, HH:mm")}" } ". "  a href="/cars/{it.stock}/ask" { "Ask to be next" } }
           "sold" -> p class="lead" { "Sold" if it.left { " on {format(it.left, "D MMMM")}" } "." }
         }
-        if me { form method="post" action="/cars/{it.stock}/keep" { button class="quiet" { = kept ? "Kept. Let it go" : "Keep it, and hear when it gets cheaper" } } }
+        if me { form method="post" action="/cars/{it.stock}/keep" { button class="quiet" { = saved ? "Kept. Let it go" : "Keep it, and hear when it gets cheaper" } } }
         else { p { a href="/sign-in" { "Sign in" }  " to keep it, and hear when it gets cheaper." } }
         if me && me.role != "buyer" { p { a href="/cars/{it.stock}/photos" { "Its photographs" } } }
         p class="where" { a href="/dealers/{it.dealer.id}" { = it.dealer.name }  ", {it.dealer.city}. "  a href="tel:{it.dealer.phone}" { = it.dealer.phone } }
@@ -51,22 +51,22 @@ view OneCar(me: Person?, it: Full, kept: bool, down: int, months: int, rate: num
       }
       p class="lead" { strong { "{dollars(monthly)} a month" }  " at {fixed(rate, 1)}%, before tax and registration." }
     }
-    if count(alike) > 0 { section { h2 { "Others like it" }  Cards cars=alike } }
+    if count(similar) > 0 { section { h2 { "Others like it" }  Cards cars=similar } }
   }
 }
 // Where the desk puts photographs of it: as many at once as there are, from a phone in front of the car or from a disk.
-view Photos(me: Person?, it: Full, wrong: fields) {
+view Photos(me: Person?, it: FullCar, errors: fields) {
   Shell me=me {
     h1 { "Photographs of the {it.title}" }
     form method="post" enctype="multipart/form-data" class="tall" {
       label { span { "Add some" }  input type="file" name="photos" accept="image/*" multiple required
         small { "JPEG, PNG, WebP or GIF, up to 10 MB each and ten at once." }
-        if wrong.photos { strong { = wrong.photos } }
+        if errors.photos { strong { = errors.photos } }
       }
       button { "Send them" }
     }
     ul class="cars" { each p in it.photos by p.id { li {
-      img src=picture(p.small) alt="{it.title}, from another side" loading="lazy"
+      img src=photo_url(p.small) alt="{it.title}, from another side" loading="lazy"
       div class="side_by_side" {
         if p.name == it.photo { p { "The one in every list" } } else {
           form method="post" action="/cars/{it.stock}/photos/{p.id}/first" { button class="quiet" { "Show it first" } }

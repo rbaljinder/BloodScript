@@ -1,69 +1,69 @@
 // What a buyer fills in, and the page where the answer comes.
-import "look.page.bs"
+import "layout.page.bs"
 import "cars.model.bs"
-import "asks.model.bs"
+import "leads.model.bs"
 
-view Asking(me: Person?, it: Full, typed: fields, wrong: fields) {
+view QuestionForm(me: Person?, it: FullCar, values: fields, errors: fields) {
   Shell me=me slim=true {
-    Which it=it
+    CarBanner it=it
     form method="post" class="tall" {
       h1 { "Ask about it" }
-      label { span { "What about" }  select name="topic" { each t in Topic where t != "test drive" { option value=t selected=(typed.topic == t) { = topic(t) } } } }
-      Words name="says" label="Your question" value=typed.says wrong=wrong.says
-      Who me=me typed=typed wrong=wrong
+      label { span { "What about" }  select name="topic" { each t in Topic where t != "test drive" { option value=t selected=(values.topic == t) { = topic_text(t) } } } }
+      TextBox name="body" label="Your question" value=values.body error=errors.body
+      ContactFields me=me values=values errors=errors
       button { "Send it" }
     }
   }
 }
-view Driving(me: Person?, it: Full, today: date, typed: fields, wrong: fields) {
+view TestDriveForm(me: Person?, it: FullCar, today: date, values: fields, errors: fields) {
   Shell me=me slim=true {
-    Which it=it
+    CarBanner it=it
     form method="post" class="tall" {
       h1 { "Drive it" }
       div class="two" {
-        Field name="on" label="Day" type="date" value=(typed.on ?? format(today + 1d, "YYYY-MM-DD")) wrong=wrong.on
-        label { span { "Hour" }  select name="hour" { each h in 9..18 { option value=h selected=(typed.hour == "{h}") { "{h}:00" } } } }
+        Field name="on" label="Day" type="date" value=(values.on ?? format(today + 1d, "YYYY-MM-DD")) error=errors.on
+        label { span { "Hour" }  select name="hour" { each h in 9..18 { option value=h selected=(values.hour == "{h}") { "{h}:00" } } } }
       }
-      Who me=me typed=typed wrong=wrong
+      ContactFields me=me values=values errors=errors
       button { "Book it" }
     }
   }
 }
-view Offering(me: Person?, it: Full, typed: fields, wrong: fields) {
+view OfferForm(me: Person?, it: FullCar, values: fields, errors: fields) {
   Shell me=me slim=true {
-    Which it=it
+    CarBanner it=it
     form method="post" class="tall" {
       h1 { "Make an offer" }
-      Field name="offer" label="Your price in dollars" type="number" value=typed.offer wrong=wrong.offer hint="We ask {dollars(it.price)}. You have an answer at once."
-      Who me=me typed=typed wrong=wrong
+      Field name="offer" label="Your price in dollars" type="number" value=values.offer error=errors.offer hint="We ask {dollars(it.price)}. You have an answer at once."
+      ContactFields me=me values=values errors=errors
       button { "Offer it" }
     }
   }
 }
-view Which(it: Full) { a class="which" href="/cars/{it.stock}" { img src=picture(it.small) alt="" width=480 height=320  span { strong { = it.title }  " {dollars(it.price)}" } } }
-view Who(me: Person?, typed: fields, wrong: fields) {
+view CarBanner(it: FullCar) { a class="which" href="/cars/{it.stock}" { img src=photo_url(it.small) alt="" width=480 height=320  span { strong { = it.title }  " {dollars(it.price)}" } } }
+view ContactFields(me: Person?, values: fields, errors: fields) {
   div class="two" {
-    Field name="name" label="Your name" value=(typed.name ?? me?.name) wrong=wrong.name
-    Field name="phone" label="Phone" type="tel" value=typed.phone need=false hint="Only if we may call."
+    Field name="name" label="Your name" value=(values.name ?? me?.name) error=errors.name
+    Field name="phone" label="Phone" type="tel" value=values.phone need=false hint="Only if we may call."
   }
-  Field name="email" label="E-mail" type="email" value=(typed.email ?? me?.email) wrong=wrong.email
+  Field name="email" label="E-mail" type="email" value=(values.email ?? me?.email) error=errors.email
 }
 
 // Whoever has the address of it has the page: nobody can guess one.
-view Talk(me: Person?, it: Thread, typed: fields, wrong: fields) {
+view Conversation(me: Person?, it: FullLead, values: fields, errors: fields) {
   Shell me=me slim=true {
     h1 { a href="/cars/{it.car.stock}" { = it.car.title } }
-    p class="lead" { = where_it_is(it) }
-    ol class="talk" { each w in it.said where w.kind != "note" by w.id {
-      li class=w.kind { if w.kind != "step" { strong { = w.by }  " " }  time { = format(w.at, "D MMMM, HH:mm") }  p { = w.says } }
+    p class="lead" { = stage_text(it) }
+    ol class="talk" { each w in it.messages where w.kind != "note" by w.id {
+      li class=w.kind { if w.kind != "step" { strong { = w.by }  " " }  time { = format(w.at, "D MMMM, HH:mm") }  p { = w.body } }
     } }
     if it.stage != "won" && it.stage != "lost" { form method="post" class="tall" {
-      Words name="says" label="Say something" value=typed.says wrong=wrong.says
+      TextBox name="body" label="Say something" value=values.body error=errors.body
       button { "Send it" }
     } }
   }
 }
-view Kept(me: Person, cars: [Card], asks: [Lead]) {
+view SavedCars(me: Person, cars: [CarCard], leads: [LeadSummary]) {
   Shell me=me {
     h1 { "Kept by {me.name}" }
     if count(cars) > 0 {
@@ -75,14 +75,14 @@ view Kept(me: Person, cars: [Card], asks: [Lead]) {
       } }
       p { "The one with the fewest miles has {group(min(cars.miles) ?? 0)}. You hear when one of them gets cheaper." }
     } else { p class="lead" { "Nothing yet. "  a href="/cars" { "Look at the cars" }  " and keep what you like." } }
-    if count(asks) > 0 { h2 { "What you asked" }  ul class="asks" { each a in asks by a.id { li { a href="/asks/{a.code}" { = a.car.title }  " · {topic(a.topic)}, {format(a.made, "D MMMM")}" } } } }
+    if count(leads) > 0 { h2 { "What you asked" }  ul class="asks" { each a in leads by a.id { li { a href="/leads/{a.code}" { = a.car.title }  " · {topic_text(a.topic)}, {format(a.made, "D MMMM")}" } } } }
     form method="post" action="/sign-out" { button class="quiet" { "Sign out" } }
   }
 }
-fn topic(t: Topic) -> text = when t {
+fn topic_text(t: Topic) -> text = when t {
   "availability" -> "Whether it is still here"  "test drive" -> "Driving it"  "trade-in" -> "Trading mine in"  "financing" -> "Paying by the month"  "price" -> "The price"
 }
-fn where_it_is(it: Thread) -> text = when it.stage {
+fn stage_text(it: FullLead) -> text = when it.stage {
   "new" -> "We have your question. The answer comes on this page, and by letter."
   "talking" -> "{it.owner?.name ?? "The desk"} looks after you."
   "test drive" -> it.drive ? "You drive it on {format(it.drive, "dddd D MMMM")} at {format(it.drive, "HH:mm")}. Bring your license." : "You drive it."

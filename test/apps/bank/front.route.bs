@@ -1,6 +1,6 @@
 import "bank.resource.bs"
 import "till.model.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 
 api "/api" {
   get  "/cards/{id}" -> card(id)

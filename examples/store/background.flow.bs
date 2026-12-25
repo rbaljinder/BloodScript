@@ -7,21 +7,21 @@ use tell(to: text, say: text) from "post.tell" needs "post.Mailer" fails
 type Charge { order: int  card: text  cents: int }
 
 // The bank is given the same key with each try, so it takes the money once. What it never takes is for somebody to look at.
-flow collect from queue "charge" as it: Charge retry 5 after 30s
+flow charge_card from queue "charge" as it: Charge retry 5 after 30s
   -> do charge(it.order, it.card, it.cents)
-  -> require do paid(it.order)
+  -> require do mark_paid(it.order)
   -> to topic "paid" with it.order
-  catch -> let undone = do unpaid(it.order) -> to files "look-at-these" with it
+  catch -> let undone = do reopen_order(it.order) -> to files "look-at-these" with it
 
 flow receipt from topic "paid" as id: int
-  -> require order = sold(id)
+  -> require order = order_buyer(id)
   -> do tell(order.by.email, "Order {id} is paid.")
 
-flow sent from topic "shipped" as id: int
-  -> require order = sold(id)
+flow on_shipped from topic "shipped" as id: int
+  -> require order = order_buyer(id)
   -> do tell(order.by.email, "Order {id} is on its way.")
 
 // Once a day, or sooner when there are many.
-flow daily from topic "paid" as id: int
+flow daily_export from topic "paid" as id: int
   -> batch 100 or 1d as ids
   -> to files "reports" with ids

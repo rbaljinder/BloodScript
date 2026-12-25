@@ -33,7 +33,7 @@ fn over(path: str, port: u16) needs { std.sys.Host, std.tasks.Tasks, http.Client
                 open = true
                 people.model.prepare()?
                 cars.model.prepare()?
-                asks.model.prepare()?
+                leads.model.prepare()?
                 site.route.run(port, cores)?
             }
             return

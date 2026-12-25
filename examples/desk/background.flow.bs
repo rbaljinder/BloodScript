@@ -1,3 +1,3 @@
 // What nobody waits for.
-flow told from queue "sent" as id: int
+flow on_sent from queue "sent" as id: int
   -> log "message {id} is waiting for an answer"

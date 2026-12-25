@@ -19,7 +19,7 @@ app "Spoke & Co" width=980 height=720 {
     col grow {
       loaded bikes lines=6 {
         grid columns=2 {
-          each b in bikes by b.id { BikeCard bike=b take=do take(b) }
+          each b in bikes by b.id { BikeCard bike=b buy=do buy(b) }
         }
         if count(bikes) == 0 { empty_state "No such bike" icon=bicycle }
       }

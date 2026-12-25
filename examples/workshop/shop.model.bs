@@ -4,7 +4,7 @@ table Person { email: text unique  name: text  lead: bool = false  secret: secre
 
 table Customer { phone: text unique  name: text  bikes: [Bike] }
 
-table Bike { customer: Customer  what: text  jobs: [Job] }
+table Bike { customer: Customer  model: text  jobs: [Job] }
 
 table Job {
   bike: Bike
@@ -20,29 +20,29 @@ table Job {
 
 table Line { job: Job  part: Part  count: int  cost: int }
 
-table Part { sku: text unique  name: text  price: int  left: int = 0  least: int = 2  coming: bool = false
+table Part { sku: text unique  name: text  price: int  left: int = 0  min_left: int = 2  on_order: bool = false
   lines: [Line] }
 
 // ── As pages, messages and other programs see them ──
 
-type Owner { id: int  name: text  phone: text }
-type Ridden { what: text  customer: Owner }
-type Piece { sku: text  name: text }
-type Used { id: int  count: int  cost: int  part: Piece }
-type Card { id: int  fault: text  urgent: bool  state: Job.state  labour: int  taken_off: int  reason: text  paid: bool
-  bike: Ridden  lines: [Used] }
+type CustomerInfo { id: int  name: text  phone: text }
+type BikeInfo { model: text  customer: CustomerInfo }
+type PartInfo { sku: text  name: text }
+type LineInfo { id: int  count: int  cost: int  part: PartInfo }
+type JobCard { id: int  fault: text  urgent: bool  state: Job.state  labour: int  taken_off: int  reason: text  paid: bool
+  bike: BikeInfo  lines: [LineInfo] }
 
 query person(id: int) -> Person? { from Person  where id == $id }
 query by_email(email: text) -> Person? { from Person  where email == $email }
 query people() -> [Person] { from Person  sort name }
 
 query customer(phone: text) -> Customer? { from Customer  where phone == $phone }
-query card(id: int) -> Card? { from Job  where id == $id }
+query job_card(id: int) -> JobCard? { from Job  where id == $id }
 query parts_cost(which: int) -> int { from Line  where job.id == $which  sum(cost) }
 query visits(who: int) -> int { from Job  where bike.customer.id == $who && state == "done"  count() }
 
 // What is still to do, the urgent first, or all in one state when that is asked.
-query board(only: Job.state?) -> [Card] {
+query board(only: Job.state?) -> [JobCard] {
   from Job
   where $only ? state == $only : state != "done" && state != "declined"
   sort urgent desc
@@ -51,21 +51,21 @@ query board(only: Job.state?) -> [Card] {
 
 query parts() -> [Part] { from Part  sort name }
 query part(sku: text) -> Part? { from Part  where sku == $sku }
-type Worn { name: text  used: int  sold: int }
-query worn() -> [Worn] { from Part  let used = sum(lines.count)  let sold = sum(lines.cost)  sort sum(lines.count) desc  limit 20 }
-query running_out() -> [Part] { from Part  where left < least && !coming }
+type PartUsage { name: text  used: int  sold: int }
+query part_usage() -> [PartUsage] { from Part  let used = sum(lines.count)  let sold = sum(lines.cost)  sort sum(lines.count) desc  limit 20 }
+query low_stock() -> [Part] { from Part  where left < min_left && !on_order }
 
-change meet(phone: text, name: text) -> int { add Customer { phone  name } }
+change add_customer(phone: text, name: text) -> int { add Customer { phone  name } }
 
-change book(who: int, what: text, fault: text, urgent: bool) -> int {
-  add Bike as it { customer = $who  what }
+change book_job(who: int, model: text, fault: text, urgent: bool) -> int {
+  add Bike as it { customer = $who  model }
   add Job as job { bike = $it  fault  urgent }
   reply job
 }
 
 // Nothing of it is done when there are not so many left.
 change use_part(job: int, piece: int, count: int, each: int) -> bool {
-  update Part { left = left - $count } where id == $piece && left >= $count else stop
+  update Part { left = left - $count } where id == $piece && left >= $count else rollback
   add Line { job  part = $piece  count  cost = $each * $count }
 }
 
@@ -74,9 +74,9 @@ change quote(id: int, labour: int, taken_off: int, reason: text) -> bool {
 }
 
 // What was taken for one that is declined goes back on the shelf.
-change answered(id: int, says: "agreed" | "declined") -> bool {
-  update Job { state = $says } where id == $id && state == "quoted" else stop
-  let job = card(id)
+change record_answer(id: int, says: "agreed" | "declined") -> bool {
+  update Job { state = $says } where id == $id && state == "quoted" else rollback
+  let job = job_card(id)
   if job && says == "declined" {
     each x in job.lines { update Part { left = left + $x.count } where sku == $x.part.sku }
   }
@@ -84,11 +84,11 @@ change answered(id: int, says: "agreed" | "declined") -> bool {
 
 change finish(id: int) -> bool { update Job { state = "done" } where id == $id && state == "agreed" }
 
-change sell(sku: text, name: text, price: int) -> int { add Part { sku  name  price } }
+change add_part(sku: text, name: text, price: int) -> int { add Part { sku  name  price } }
 change pay(id: int) -> bool { update Job { paid = true } where id == $id && state == "done" }
-change ordered(id: int) { update Part { coming = true } where id == $id }
-change stock(sku: text, count: int) -> bool { update Part { left = left + $count  coming = false } where sku == $sku }
+change mark_ordered(id: int) { update Part { on_order = true } where id == $id }
+change add_stock(sku: text, count: int) -> bool { update Part { left = left + $count  on_order = false } where sku == $sku }
 
-change hire(email: text, name: text, secret: secret, lead: bool) -> int {
+change add_person(email: text, name: text, secret: secret, lead: bool) -> int {
   add Person { email  name  lead  secret }
 }

@@ -1,9 +1,9 @@
-import "who.route.bs"
+import "auth.route.bs"
 import "club.model.bs"
 import "play.rules.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 
-keys "/api/keys" allow runs
+api_keys "/api/keys" allow runs
 
 api "/api" allow runs {
   get  "/seasons" -> seasons()

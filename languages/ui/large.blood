@@ -99,7 +99,7 @@ fn Ui.shell(mut u: Ui, title: str, got: Vec<(str, str)>, first: u64, count: u64,
     let sections: Vec<str> = []
     for h in heads { sections.push("rakt.SideSection { id: ${bs.code.text_literal(h)}, label: ${bs.code.text_literal(h)}, items: [${std.text.join([p.item.clone() for p in u.pages if p.under == h], ", ")}] }") }
     let names = std.text.join(["${bs.code.text_literal(p.name)} => ${p.title}" for p in u.pages], ", ")
-    let fields = "workspaces: [rakt.Workspace { id: \"app\", name: $title, plan: ${said_of(got, "about") ?? "\"\""} }], items: [$items], sections: [${std.text.join(sections, ", ")}], active: s.page_.clone()"
+    let fields = "workspaces: [rakt.Workspace { id: \"app\", name: $title, plan: ${said_of(got, "description") ?? "\"\""} }], items: [$items], sections: [${std.text.join(sections, ", ")}], active: s.page_.clone()"
     for x in got { if x.0 == "user" || x.0 == "user_line" { fields.push(", ${x.0}: ${x.1}") } }
     u.fns.push("\n/// The way between the pages, and the way to the one that is open.\nfn shell_spec_(s: State) -> rakt.ShellSpec {\n    rakt.ShellSpec { window: true, trail: [rakt.Crumb { label: $title, still: true }, rakt.Crumb { label: match s.page_ { $names, _ => \"\" } }], sidebar: rakt.SidebarSpec { $fields } }\n}\n")
     u.msgs.push(("Shell_ { ev_: rakt.ShellEvent }", "        .Shell_ { ev_ } => {\n            let spec_ = shell_spec_(s)\n            match s.shell_.take(spec_, ev_.clone()) {\n                .Some(.Side(.Page(to_))) => { s.page_ = to_.clone() }\n                .Some(.Main) => c.focus(rakt.shell_main(ui.Id.root(), \"shell\"))\n                _ => {}\n            }\n        }\n"))

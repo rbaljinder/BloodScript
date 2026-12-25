@@ -84,7 +84,7 @@ view List(cars: [Car]) {
   assert.deepEqual(
     said(
       dir,
-      'after.flow.bs',
+      'background.flow.bs',
       'type Order { code: text  total: int }\n\nflow big from topic "sold" as it: Order\n  -> require it.totl > 100\n  -> to queue "big" with it\n\nflow small from topic "sold" as order: Order\n  -> require ordr.total < 10\n  -> to queue "small" with order\n',
     ),
     ['4: Order has no `totl`; did you mean total?', '8: there is no `ordr` here; did you mean order?'],
@@ -159,7 +159,7 @@ query slow(at: time) -> [Car] { from Car  where minutes(sold, $at) > 5 }
     ],
   );
   writeFileSync(join(dir, 'fee.rules.bs'), 'rules fee(n: int) -> int { when n > 3 -> 0 because "Many."  else -> 1 because "Few." }\n');
-  assert.deepEqual(said(dir, 'pay.route.bs', 'api { get "/{n: int}" { reply why(fee(n)).because } }\n'), [
+  assert.deepEqual(said(dir, 'pay.route.bs', 'api { get "/{n: int}" { reply explain(fee(n)).reason } }\n'), [
     '1: there is no function `fee` here, and fee.rules.bs has it: `import "fee.rules.bs"`',
   ]);
 });

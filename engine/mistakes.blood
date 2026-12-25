@@ -198,8 +198,10 @@ priv fn Hunt.stands(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
     for g in h.gone {
         // What went for want of something else, as a `group` by a column that is misspelt, was right, and what is after it counts on it.
         if g.silent && g.at.a >= whole.a && g.at.b <= p.at { return false }
+        // What there is none of may be what is gone.
+        if p.say.contains(", and there are none") { return false }
         // It may have been where a value was seen to be there.
-        if g.at.a >= whole.a && g.at.b <= p.at && p.say.contains("may be missing") { return false }
+        if g.at.a >= whole.a && g.at.b <= p.at && (p.say.contains("may be missing") || p.say.contains(": say what stands in with ")) { return false }
         // Or where rows were put in groups, without which there is no list to add up.
         if g.at.a >= whole.a && g.at.b <= whole.b && (p.say.contains(" adds up a list of numbers") || p.say.starts_with("nothing goes by `") || p.say.starts_with("nothing stands after this to use `") || p.say.contains(" stands in the `")) { return false }
         // A component without its `slot` takes no block, and a task that is lost has no effect.
@@ -298,19 +300,22 @@ priv fn follows(lang: Language, src: str, p: Problem, q: Problem) -> bool {
     // What was given the name of something else is missing under its own.
     if renames(p.say) && lacks(q.say) || renames(q.say) && lacks(p.say) { return true }
     if shape_of(p.say) == shape_of(q.say) && (meant_by(p.say).is_empty() || meant_by(q.say).is_empty()) { return true }
-    if nowhere(p.say) && nowhere(q.say) { return true }
+    if nowhere(p.say) && nowhere(q.say) || signless(p.say) && (signless(q.say) || nowhere(q.say)) || signless(q.say) && nowhere(p.say) { return true }
     let a = about(lang, src, p)
     let b = about(lang, src, q)
     a.any({ x => b.any({ y => x == y || words_of(x) == words_of(y) || x == "${y}_id" || y == "${x}_id" }) }) || marked_in(q.say).contains(meant_by(p.say)) || marked_in(p.say).contains(meant_by(q.say))
 }
 
-/// Whether a type or a function is said to be nowhere, and like none that is. That `State` is near to `date` says nothing: a type of
+/// Whether a type or a function is said to be nowhere, and like none that is but by chance. That `State` is near to `date` says nothing: a type of
 /// one's own has a capital.
 priv fn nowhere(say: str) -> bool {
     let meant = meant_by(say)
     let type_ = "there is no type `"
-    say.starts_with("there is no function `") && meant.is_empty() || say.starts_with(type_) && (meant.is_empty() || meant.byte(0) >= 'a' && say.byte(type_.len()) < 'a')
+    say.starts_with("there is no function `") && !slip(say) || say.starts_with(type_) && (meant.is_empty() || meant.byte(0) >= 'a' && say.byte(type_.len()) < 'a')
 }
+
+/// Whether nobody is said to sign in, which each place that needs somebody says in its own way.
+priv fn signless(say: str) -> bool { say.starts_with("nobody signs in here") || say.starts_with("nothing says who signs in here") }
 
 /// Whether `q` says that a text is none of a few and near to one that `p` has among them.
 priv fn one_of_few(p: Problem, q: Problem) -> bool {
@@ -480,7 +485,10 @@ priv fn Hunt.mend_top(mut h: Hunt, s: Span, wrong: Problem) {
         if at.a == s.a || !even(was[at.a..at.b]) { break }
         if !lines.is_empty() {
             let last = lines[lines.len() - 1]
-            if at.a <= last.b || was[last.b..at.a].trim().is_empty() { break }
+            if at.a <= last.b { break }
+            // A comment between the two is as good as nothing.
+            let between = was[last.b..at.a].clone()
+            if between.split("\n").all({ x => bare(x).trim().is_empty() }) { break }
             if h.said.len() < MOST_SAID { h.say(p, []) }
         }
         lines.push(at)

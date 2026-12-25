@@ -146,29 +146,28 @@ fn App.may_see(a: App, job: str, role: str, all: Vec<u64>, at: u64) fails { bs.P
     }
 }
 
-/// Whose rows people are, `people Person by email`, so that a column may point at who somebody is.
-fn App.people(mut a: App, top: u64) fails { bs.Problem } {
-    for x in a.nodes(top, 1) {
-        if a.c.word(x) != "people" { continue }
-        let (.Name(of), .Name(by)) = (a.c.slot(x, 0), a.c.slot(x, 1)) else { continue }
-        if a.roles().is_empty() { fail bs.code.wrong(of.a, "nobody signs in here: say what they may be, `type Role = \"admin\" | \"member\"`") }
-        let t = a.table_at(of)?
-        let c = a.own_col(t, by)?
-        if c.ty != bs.code.TEXT { fail bs.code.wrong(by.a, "who somebody is goes by the address they sign in with, a text, and `${c.name}` is ${a.c.ty_name(c.ty)}") }
-        a.known = .Some((t, c.sql))
-    }
-}
-
-/// How accounts come to be, and what is asked of who has one: `sign_up as reader`, `two_factor`.
+/// How people sign in, `auth { users Person by email  sign_up as reader  two_factor }`: whose rows they are, so that a column may point at who
+/// somebody is, how accounts come to be, and what is asked of who has one.
 fn App.accounts(mut a: App, top: u64) fails { bs.Problem } {
+    let roles = a.roles()
+    let ways: Vec<u64> = []
     for x in a.nodes(top, 1) {
+        if a.c.word(x) != "auth" { continue }
+        if roles.is_empty() { fail bs.code.wrong(a.c.tree.nodes[x].word.a, "nobody signs in here: say what they may be, `type Role = \"admin\" | \"member\"`") }
+        for y in a.nodes(x, 0) { ways.push(y) }
+    }
+    for x in ways {
         let word = a.c.word(x)
-        if word != "sign_up" && word != "two_factor" { continue }
-        let at = a.c.tree.nodes[x].word.a
-        let roles = a.roles()
-        if roles.is_empty() { fail bs.code.wrong(at, "nobody signs in here: say what they may be, `type Role = \"admin\" | \"member\"`") }
         if word == "two_factor" { a.asks_code = true; continue }
         let .Name(s) = a.c.slot(x, 0) else { continue }
+        if word == "users" {
+            let .Name(by) = a.c.slot(x, 1) else { continue }
+            let t = a.table_at(s)?
+            let c = a.own_col(t, by)?
+            if c.ty != bs.code.TEXT { fail bs.code.wrong(by.a, "who somebody is goes by the address they sign in with, a text, and `${c.name}` is ${a.c.ty_name(c.ty)}") }
+            a.known = .Some((t, c.sql))
+            continue
+        }
         let role = a.c.tree.text(s)
         if role == "admin" { fail bs.code.wrong(s.a, "anybody may sign up, and would be an admin: say another role, and an admin makes admins") }
         if !roles.contains(role) { fail bs.code.wrong(s.a, "there is no role `$role`${bs.near(role, roles)}") }
@@ -205,7 +204,7 @@ fn App.mails(mut a: App) -> str fails { bs.Problem } {
         let to = a.own_col(t, who)?
         let people = if a.known is .Some(k) { Option<u64>.Some(k.0) } else { Option<u64>.None }
         if to.to is .Some(x) {
-            if people != .Some(x) { fail bs.code.wrong(who.a, "`${to.name}` points at a ${a.tables[x].name}, and the app does not say what address those sign in with: `people ${a.tables[x].name} by email` in the `app`") }
+            if people != .Some(x) { fail bs.code.wrong(who.a, "`${to.name}` points at a ${a.tables[x].name}, and the app does not say what address those sign in with: `auth { users ${a.tables[x].name} by email }` in the `app`") }
         } else if !a.c.is_text(a.c.base(to.ty)) { fail bs.code.wrong(who.a, "it goes to whom a column names, by the address they sign in with, and `${to.name}` is ${a.c.ty_name(to.ty)}") }
         let row = a.tables[t].name.clone()
         let column = a.event(t, n, 4)?

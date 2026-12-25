@@ -1,17 +1,17 @@
 // What is sold and what is to be, in a window drawn by RaktUI. Rakt serves it, and one signs in as in a browser.
 source desk at "http://127.0.0.1:4802" of "deals.app.bs" {
-  read me        from session me
-  do   sign_in   from session sign_in
-  do   sign_out  from session sign_out
-  read pipeline  from dashboard pipeline
-  read accounts  from table Account
-  read deals     from list deals
-  do   remove    from delete Deal
-  read year      from dashboard review
+  read me       from session me
+  do   sign_in  from session sign_in
+  do   sign_out from session sign_out
+  read pipeline from dashboard pipeline
+  read accounts from table Account
+  read deals    from list deals
+  do   remove   from delete Deal
+  read year     from dashboard review
 }
 
 state {
-  email: text = ""  password: text = ""  wrong: text = ""
+  email: text = ""  password: text = ""  problem: text = ""
   period: PipelinePeriod = "last 90 days"
   account: int?
   tab: DealsTab = "open"
@@ -28,17 +28,17 @@ theme lumen teal
 
 fn money(n: number) -> text = "£{round(n)}"
 
-app "Deals" about="Who buys, and what" width=1180 height=900 {
+app "Deals" description="Who buys, and what" width=1180 height=900 {
   require who else {
     row justify=center {
-      card "Sign in" said="With the account you were given" width=360 {
+      card "Sign in" description="With the account you were given" width=360 {
         form {
           text_field "Email" email required
           field "Password" { password_input "Password" password framed }
-          if wrong != "" { callout wrong critical }
+          if problem != "" { callout problem critical }
           form_actions {
             button "Sign in" primary disabled=(email == "" || password == "" || sending) {
-              do sign_in(trim(email), password) { password = ""  wrong = "" } catch why { wrong = why }
+              do sign_in(trim(email), password) { password = ""  problem = "" } catch why { problem = why }
             }
           }
         }
@@ -83,15 +83,15 @@ app "Deals" about="Who buys, and what" width=1180 height=900 {
 
 view Figures(it: PipelineDashboard) {
   grid columns=3 {
-    stat_card "Won" money(it.won.value) said="{money(it.won.before ?? 0)} in the days before"
+    stat_card "Won" money(it.won.value) description="{money(it.won.before ?? 0)} in the days before"
     stat_card "Open" money(it.open.value)
-    stat_card "Late" it.late.value said="past the day they were to close"
+    stat_card "Late" it.late.value description="past the day they were to close"
   }
   grid columns=2 {
     card "Won by month" { bar_chart "Won by month" each m in it.months at m.name height=220 { series "Won" = m.value } }
     card "By stage" { donut_chart "By stage" { each s in it.stages { item s.name = s.value } } }
     card "Open by account" { item_list { each a in it.accounts { item a.name meta=money(a.value) { account = a.id } } } }
-    card "To call" { item_list { each c in it.to_call { item c.name said=c.account meta=(c.email ?? "") } } }
+    card "To call" { item_list { each c in it.to_call { item c.name description=c.account meta=(c.email ?? "") } } }
   }
 }
 
@@ -103,5 +103,5 @@ view DealTable {
     column "Closes" = d.close_on == none ? "" : format(d.close_on, "D MMM YYYY")
     column "" { button "Delete" ghost sm { leaving = d } }
     column "Stage" { badge d.stage tone=(d.stage == "won" ? good : d.is_late ? critical : neutral) }
-  } else { empty_state "None here" said="Another tab has the rest." icon=briefcase }
+  } else { empty_state "None here" description="Another tab has the rest." icon=briefcase }
 }

@@ -1,56 +1,56 @@
 // What a buyer does. Nobody has to join to ask, to drive or to offer.
-import "who.route.bs"
+import "auth.route.bs"
 import "cars.model.bs"
-import "asks.model.bs"
+import "leads.model.bs"
 import "money.rules.bs"
 import "desk.rules.bs"
 import "buyer.page.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 
-form "/cars/{stock}/ask" "Ask about the {it.title}" (topic: Topic, says: text, name: text, email: text, phone: text?) public require it = car(stock) -> Asking me=me it=it {
+form "/cars/{stock}/ask" "Ask about the {it.title}" (topic: Topic, body: text, name: text, email: text, phone: text?) public require it = car(stock) -> QuestionForm me=me it=it {
   limit 10 per 1h by email else "That is a lot of questions. Try again in an hour."
   check email: contains(email, "@") else "Where can we reach you?"
-  check says: len(trim(says)) > 0 else "What would you like to know?"
-  let id = do ask(it.id, me?.id, name, email, phone, topic, says, none)
+  check body: len(trim(body)) > 0 else "What would you like to know?"
+  let id = do add_lead(it.id, me?.id, name, email, phone, topic, body, none)
   to queue "asked" with id
   require made = lead(id)
-  redirect "/asks/{made.code}"
+  redirect "/leads/{made.code}"
 }
-form "/cars/{stock}/drive" "Drive the {it.title}" (on: date, hour: int, name: text, email: text, phone: text?) public require it = car(stock) -> Driving me=me it=it today=today() {
+form "/cars/{stock}/drive" "Drive the {it.title}" (on: date, hour: int, name: text, email: text, phone: text?) public require it = car(stock) -> TestDriveForm me=me it=it today=today() {
   limit 10 per 1h by email else "That is a lot of drives. Try again in an hour."
   check email: contains(email, "@") else "Where can we reach you?"
   check on: it.state == "listed" else "It is on hold, or sold."
   let at = on + hour * 1h
-  check on: may_drive(at, now(), taken(it.id, at))
-  let id = do ask(it.id, me?.id, name, email, phone, "test drive", "I would like to drive it on {format(at, "ddd D MMMM")} at {format(at, "HH:mm")}.", at)
+  check on: can_book_drive(at, now(), drives_at(it.id, at))
+  let id = do add_lead(it.id, me?.id, name, email, phone, "test drive", "I would like to drive it on {format(at, "ddd D MMMM")} at {format(at, "HH:mm")}.", at)
   to queue "asked" with id
   require made = lead(id)
-  redirect "/asks/{made.code}"
+  redirect "/leads/{made.code}"
 }
-form "/cars/{stock}/offer" "An offer for the {it.title}" (offer: int, name: text, email: text, phone: text?) public require it = car(stock) -> Offering me=me it=it {
+form "/cars/{stock}/offer" "An offer for the {it.title}" (offer: int, name: text, email: text, phone: text?) public require it = car(stock) -> OfferForm me=me it=it {
   limit 5 per 1h by email else "Five offers are enough for an hour."
   check email: contains(email, "@") else "Where can we reach you?"
   check offer: it.state == "listed" else "It is on hold, or sold."
   check offer: offer > 0 else "What would you pay?"
-  let said = why(bargain(it.price, offer, days(it.listed, today())))
-  let id = do ask(it.id, me?.id, name, email, phone, "price", "I offer {dollars(offer)}.", none)
-  check offer: do bid(id, name, offer) else "That one is closed."
-  do say(id, "reply", it.dealer.name, said.because)
-  if said.answer == "yes" { require do mark(it.id, "reserved", today()) }
+  let decision = explain(judge_offer(it.price, offer, days(it.listed, today())))
+  let id = do add_lead(it.id, me?.id, name, email, phone, "price", "I offer {dollars(offer)}.", none)
+  check offer: do make_offer(id, name, offer) else "That one is closed."
+  do add_message(id, "reply", it.dealer.name, decision.reason)
+  if decision.result == "yes" { require do set_state(it.id, "reserved", today()) }
   to queue "asked" with id
   require made = lead(id)
-  redirect "/asks/{made.code}"
+  redirect "/leads/{made.code}"
 }
-form "/asks/{code}" "{it.car.title}" (says: text) public require it = by_code(code) -> Talk me=me it=it {
+form "/leads/{code}" "{it.car.title}" (body: text) public require it = lead_by_code(code) -> Conversation me=me it=it {
   limit 30 per 1h by code else "Give us a moment to answer."
-  check says: len(trim(says)) > 0 else "Say something first."
-  do say(it.id, "buyer", it.name, says)
-  redirect "/asks/{code}"
+  check body: len(trim(body)) > 0 else "Say something first."
+  do add_message(it.id, "buyer", it.name, body)
+  redirect "/leads/{code}"
 }
 
 post "/cars/{stock}/keep" auth {
   require it = car(stock)
-  let done = keeps(it.id, me.id) > 0 ? do let_go(it.id, me.id) : do keep(it.id, me.id)
+  let done = saved_count(it.id, me.id) > 0 ? do unsave_car(it.id, me.id) : do save_car(it.id, me.id)
   redirect "/cars/{stock}"
 }
-page "/saved" "Kept" auth -> Kept me=me cars=saved(me.id) asks=of_person(me.id)
+page "/saved" "Kept" auth -> SavedCars me=me cars=saved(me.id) leads=leads_of(me.id)

@@ -1,7 +1,7 @@
 // When a car can be driven, and which question to answer first.
-import "asks.model.bs"
+import "leads.model.bs"
 
-rules may_drive(at: time, now: time, busy: int) -> bool {
+rules can_book_drive(at: time, now: time, busy: int) -> bool {
   when at < now + 2h       -> false because "We need two hours to get it ready."
   when at > now + 30d      -> false because "That is more than a month away."
   when weekday(at) == 7    -> false because "We are closed on Sundays."
@@ -11,12 +11,12 @@ rules may_drive(at: time, now: time, busy: int) -> bool {
 }
 
 // Every line that holds counts: how hot a question is, out of a hundred, and what makes it so.
-rules heat(topic: Topic, stage: Stage, price: int, offer: int?, waited: int) -> int sum {
+rules lead_score(topic: Topic, stage: Stage, price: int, offer: int?, waited: int) -> int sum {
   always 20 because "Asked."
   when stage == "offer"      -> 40 because "Made an offer."
   when topic == "test drive" -> 25 because "Wants to drive it."
   when topic == "financing"  -> 15 because "Asks how to pay."
   when offer && offer * 100 >= price * 95 -> 15 because "Is close to the price."
   when stage == "new" && waited > 24 -> 20 because "Has waited more than a day."
-  never over 100
+  max 100
 }

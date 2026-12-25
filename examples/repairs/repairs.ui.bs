@@ -26,7 +26,7 @@ theme lumen teal
 fn tone_of(status: text) -> Tone = when status { "reported" -> "warning"  "scheduled" -> "info"  "done" -> "good"  else -> "neutral" }
 type Tone = "neutral" | "info" | "good" | "warning" | "critical"
 
-app "Repairs" about="What is broken, and who goes" width=1120 height=720 {
+app "Repairs" description="What is broken, and who goes" width=1120 height=720 {
   page desk "The desk" icon=wrench count="{count(all where it.status == "reported")}" {
     input "Look for one" looking icon=magnifying_glass placeholder="A tap, a boiler" clearable framed
     loaded all {

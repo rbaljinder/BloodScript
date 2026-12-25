@@ -124,12 +124,7 @@ const CASES = [
     '"upp" is none of "up" | "down"; did you mean up?',
   ],
   ['page', 'view A { <b>"x"</b> }', '1:10', 'an element is its name and a block: `li { = plan.name }`'],
-  [
-    'page',
-    'view A(typed: fields?) { p }',
-    '1:15',
-    '`fields` is never missing: each text in it may be, so write `fields`, and `typed.name`',
-  ],
+  ['page', 'view A(values: fields?) { p }', '1:16', '`fields` is never missing: each text in it may be, so write `fields`'],
   ['model', 'table A { x: int = uuid() }', '1:20', 'expected int here, and this is text'],
   [
     'rules',
@@ -503,21 +498,21 @@ const CASES = [
   ['rules', 'fn a() -> [int] = [1 2]', '1:22', 'a `,` stands between two of a list, `[a, b]`, or each has a line of its own'],
   [
     'rules',
-    'rules a(n: int) -> int { when n > 1 -> 1\n  never under 3 }',
+    'rules a(n: int) -> int { when n > 1 -> 1\n  min 3 }',
     '2:3',
-    '`never` is for rules that are added up, `rules price(…) -> int sum { … }`: where the first that holds answers, a rule above the others says it',
+    '`min` is for rules that are added up, `rules price(…) -> int sum { … }`: where the first that holds answers, a rule above the others says it',
   ],
   [
     'rules',
-    'rules a(n: int) -> int sum { never under 3\n  always n }',
+    'rules a(n: int) -> int sum { min 3\n  always n }',
     '1:30',
-    '`never` is held to what all the rules come to, so it stands after them',
+    '`min` is held to what all the rules come to, so it stands after them',
   ],
   [
     'rules',
     'rules a(n: int) -> int sum { always n\n  never because "x" }',
     '2:3',
-    'say which of the two: `never under 3000`, or `never over 9000`',
+    'there is no `never` here: write `min 3000` or `max 9000`, after the rules that are added up',
   ],
   [
     'model',

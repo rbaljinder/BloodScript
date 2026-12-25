@@ -58,7 +58,7 @@ fn Whole.routes(mut w: Whole, one_: bs.code.Brought) {
     for n in c.tree.top {
         let word = c.word(n)
         if word == "files" { w.folders.push(c.literal(c.exp_slot(n, 1))) }
-        if word == "elsewhere" { w.folders.push(c.literal(c.exp_slot(n, 0))) }
+        if word == "external" { w.folders.push(c.literal(c.exp_slot(n, 0))) }
         if word != "route" { continue }
         let .Nodes { first, count } = c.slot(n, 1) else { continue }
         for i in 0..count {
@@ -432,7 +432,7 @@ fn Whole.back(mut w: Whole, x: bs.code.Brought, name: str, to: str, deep: u64) {
 /// A component that is shown again with what was typed, and everything that is asked by whoever shows it.
 struct Again { x: bs.code.Brought, view: str, asks: Vec<str>, sure: bool = true }
 
-/// Holds what a page says was typed, `typed.name`, and what is wrong with it, to what is asked by the routes that show it. A page may
+/// Holds what a page says was typed, `values.name`, and what is wrong with it, to what is asked by the routes that show it. A page may
 /// have the forms of several, so it is all of theirs that is meant, which only the app knows.
 fn Whole.typed(mut w: Whole) {
     let all: Vec<Again> = []
@@ -463,7 +463,7 @@ fn Whole.typed(mut w: Whole) {
     }
     for a in all {
         if !a.sure { continue }
-        for part in ["typed", "wrong"] { w.unasked(a.x, a.view, part, a, 0) }
+        for part in ["values", "errors"] { w.unasked(a.x, a.view, part, a, 0) }
     }
 }
 

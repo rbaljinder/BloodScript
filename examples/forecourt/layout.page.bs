@@ -1,7 +1,7 @@
 // What every page has: the top, the bottom, a car as a card, a field of a form.
 import "people.model.bs"
 import "cars.model.bs"
-import "asks.model.bs"
+import "leads.model.bs"
 
 view Shell(me: Person?, slim: bool = false) {
   header class="top" {
@@ -12,29 +12,29 @@ view Shell(me: Person?, slim: bool = false) {
   footer { p { "The dealers, the cars and their prices are made up. The photographs are in the public domain." } }
 }
 
-view Cards(cars: [Card]) { ul class="cars" { each c in cars by c.id { li { Tile c=c } } } }
+view Cards(cars: [CarCard]) { ul class="cars" { each c in cars by c.id { li { CarTile c=c } } } }
 
-view Tile(c: Card) {
+view CarTile(c: CarCard) {
   a class="car" href="/cars/{c.stock}" {
-    img src=picture(c.small) alt="" width=480 height=320 loading="lazy"
+    img src=photo_url(c.small) alt="" width=480 height=320 loading="lazy"
     div class="said" {
       h3 { = c.title }
-      p class="price" { Money n=c.price  if c.was { " " s { = dollars(c.was) } } }
+      p class="price" { Dollars n=c.price  if c.was { " " s { = dollars(c.was) } } }
       p { "{group(c.miles)} mi · {c.fuel} · {c.gears}" }
       p class="where" { = c.dealer.city  if c.state == "reserved" { strong { "On hold" } } }
     }
   }
 }
-view Money(n: int) { data value=n { = dollars(n) } }
+view Dollars(n: int) { data value=n { = dollars(n) } }
 
-view Field(name: text, label: text, type: text = "text", value: text?, wrong: text?, need: bool = true, hint: text?) {
+view Field(name: text, label: text, type: text = "text", value: text?, error: text?, need: bool = true, hint: text?) {
   label {
     span { = label }
     input name=name type=type value=value required=need
     if hint { small { = hint } }
-    if wrong { strong { = wrong } }
+    if error { strong { = error } }
   }
 }
-view Words(name: text, label: text, value: text?, wrong: text?) {
-  label { span { = label }  textarea name=name rows=4 required { = value ?? "" }  if wrong { strong { = wrong } } }
+view TextBox(name: text, label: text, value: text?, error: text?) {
+  label { span { = label }  textarea name=name rows=4 required { = value ?? "" }  if error { strong { = error } } }
 }

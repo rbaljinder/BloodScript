@@ -4,21 +4,21 @@ use show(cents: int) -> text from "money.show"
 
 // ── For whoever has a bike ──
 
-view Ask(label: text, name: text, type: text?, value: text?, wrong: text?) {
+view Field(label: text, name: text, type: text?, value: text?, error: text?) {
   label {
     = label
     input name=name type=(type ?? "text") value=value required
-    if wrong { strong class="wrong" { = wrong } }
+    if error { strong class="error" { = error } }
   }
 }
 
-view Book(typed: fields, wrong: fields) {
+view BookingForm(values: fields, errors: fields) {
   form class="card" method="post" action="/" {
     h1 { "Book a repair" }
-    Ask label="Your name" name="name" value=typed.name wrong=wrong.name
-    Ask label="Phone" name="phone" type="tel" value=typed.phone wrong=wrong.phone
-    Ask label="Your bike" name="bike" value=typed.bike wrong=wrong.bike
-    Ask label="What is wrong with it?" name="fault" value=typed.fault wrong=wrong.fault
+    Field label="Your name" name="name" value=values.name error=errors.name
+    Field label="Phone" name="phone" type="tel" value=values.phone error=errors.phone
+    Field label="Your bike" name="bike" value=values.bike error=errors.bike
+    Field label="What is wrong with it?" name="fault" value=values.fault error=errors.fault
     button { "Book" }
   }
 }
@@ -27,7 +27,7 @@ view Thanks { section class="card" { h1 { "It is booked" }  p { "We text you a p
 
 // ── For whoever works here ──
 
-view Room(me: Person) {
+view Layout(me: Person) {
   nav {
     a href="/bench" { "Bench" }
     a href="/parts" { "Parts" }
@@ -41,8 +41,8 @@ view Tab(state: Job.state, only: Job.state?) {
   a href="/bench?only={state}" aria-current=((only ?? "") == state ? "page" : "false") { = state }
 }
 
-view Bench(me: Person, jobs: [Card], only: Job.state?) {
-  Room me=me {
+view Bench(me: Person, jobs: [JobCard], only: Job.state?) {
+  Layout me=me {
     h1 { "{count(jobs)} on the bench" }
     p class="tabs" {
       Tab state="new" only=only
@@ -53,7 +53,7 @@ view Bench(me: Person, jobs: [Card], only: Job.state?) {
     ul class="jobs" {
       each job in jobs by job.id {
         li class=(job.urgent ? "urgent" : "") {
-          a href="/jobs/{job.id}" { = job.bike.what }
+          a href="/jobs/{job.id}" { = job.bike.model }
           span { = job.fault }
           em { = job.state }
         }
@@ -62,9 +62,9 @@ view Bench(me: Person, jobs: [Card], only: Job.state?) {
   }
 }
 
-view Work(me: Person, job: Card, parts: [Part]) {
-  Room me=me {
-    h1 { = job.bike.what }
+view JobPage(me: Person, job: JobCard, parts: [Part]) {
+  Layout me=me {
+    h1 { = job.bike.model }
     p { "For {job.bike.customer.name}, {job.bike.customer.phone}: {job.fault}" }
     ul { each line in job.lines by line.id { li { "{line.count} × {line.part.name}: {show(line.cost)}" } } }
     if job.taken_off > 0 { p { "{show(job.taken_off)} off: {job.reason}." } }
@@ -93,7 +93,7 @@ view Work(me: Person, job: Card, parts: [Part]) {
 }
 
 view Parts(me: Person, parts: [Part]) {
-  Room me=me {
+  Layout me=me {
     h1 { "Parts" }
     table {
       thead { tr { th { "Part" }  th { "Price" }  th { "Left" } } }
@@ -102,7 +102,7 @@ view Parts(me: Person, parts: [Part]) {
           tr {
             td { = part.name }
             td { = show(part.price) }
-            td { "{part.left}"  if part.coming { " (more are coming)" } }
+            td { "{part.left}"  if part.on_order { " (more are coming)" } }
           }
         }
       }
@@ -110,14 +110,14 @@ view Parts(me: Person, parts: [Part]) {
   }
 }
 
-view People(me: Person, rows: [Person], typed: fields, wrong: fields) {
-  Room me=me {
+view People(me: Person, rows: [Person], values: fields, errors: fields) {
+  Layout me=me {
     h1 { "People" }
     ul { each one in rows by one.id { li { = one.name  if one.lead { " (lead)" } } } }
     form method="post" action="/people" {
-      Ask label="E-mail" name="email" type="email" value=typed.email wrong=wrong.email
-      Ask label="Name" name="name" value=typed.name wrong=wrong.name
-      Ask label="Password" name="password" type="password" wrong=wrong.password
+      Field label="E-mail" name="email" type="email" value=values.email error=errors.email
+      Field label="Name" name="name" value=values.name error=errors.name
+      Field label="Password" name="password" type="password" error=errors.password
       button { "Add" }
     }
   }

@@ -3,36 +3,36 @@ import "contact.form.bs"
 
 // `typed` is what somebody typed in one of these, and `wrong` what is wrong with it.
 
-view Ask(label: text, name: text, type: text, value: text?, wrong: text?) {
+view Field(label: text, name: text, type: text, value: text?, error: text?) {
   label {
     = label
     input name=name type=type value=value required
-    if wrong { strong class="wrong" { = wrong } }
+    if error { strong class="error" { = error } }
   }
 }
 
 view Thanks { p { "Thank you. We answer within a day." } }
 
-view SignIn(typed: fields, wrong: fields) {
+view SignIn(values: fields, errors: fields) {
   form method="post" action="/sign-in" {
     h2 { "Sign in" }
-    Ask label="E-mail" name="email" type="email" value=typed.email wrong=wrong.email
-    Ask label="Password" name="password" type="password" wrong=wrong.password
+    Field label="E-mail" name="email" type="email" value=values.email error=errors.email
+    Field label="Password" name="password" type="password" error=errors.password
     button { "Sign in" }
   }
 }
 
-view Hire(title: text, to: text, typed: fields, wrong: fields) {
+view PersonForm(title: text, to: text, values: fields, errors: fields) {
   form method="post" action=to {
     h2 { = title }
-    Ask label="E-mail" name="email" type="email" value=typed.email wrong=wrong.email
-    Ask label="Name" name="name" type="text" value=typed.name wrong=wrong.name
-    Ask label="Password" name="password" type="password" wrong=wrong.password
+    Field label="E-mail" name="email" type="email" value=values.email error=errors.email
+    Field label="Name" name="name" type="text" value=values.name error=errors.name
+    Field label="Password" name="password" type="password" error=errors.password
     button { "Add" }
   }
 }
 
-view Room(me: Person) {
+view Layout(me: Person) {
   nav {
     a href="/inbox" { "Inbox" }
     if me.lead { a href="/people" { "People" } }
@@ -41,11 +41,11 @@ view Room(me: Person) {
   slot
 }
 
-view Inbox(me: Person, rows: [Contact]) { Room me=me { ContactList rows=rows } }
+view Inbox(me: Person, rows: [Contact]) { Layout me=me { ContactList rows=rows } }
 
-view People(me: Person, rows: [Person], typed: fields, wrong: fields) {
-  Room me=me {
+view People(me: Person, rows: [Person], values: fields, errors: fields) {
+  Layout me=me {
     ul { each one in rows by one.id { li { = one.name  if one.lead { " (lead)" } } } }
-    Hire title="Add somebody" to="/people" typed=typed wrong=wrong
+    PersonForm title="Add somebody" to="/people" values=values errors=errors
   }
 }

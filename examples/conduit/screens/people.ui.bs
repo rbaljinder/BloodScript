@@ -10,10 +10,10 @@ state {
   image: text = ""
 }
 
-load news = notices() if token
-load reported = cases() if me?.staff
+load my_notices = notices() if token
+load reports = open_reports() if me?.staff
 
-action sign_out { token = none  password = ""  go reading }
+action sign_out { token = none  password = ""  go read_page }
 
 view SignIn {
   card (new_here ? "Join Conduit" : "Sign in") width=420 { form {
@@ -23,33 +23,33 @@ view SignIn {
     form_actions {
       button (new_here ? "I am here already" : "I am new here") ghost { new_here = !new_here }
       button (new_here ? "Join" : "Sign in") primary disabled=(email == "" || password == "" || sending) {
-        if new_here { do sign_up(username, email, password) as it { token = it.user.token  password = ""  go reading } }
-        else { do sign_in(email, password) as it { token = it.user.token  password = ""  go reading } catch why { toast "Not signed in" error said=(contains(why, "nvalid") ? "Nobody has that address and password together." : why) } }
+        if new_here { do sign_up(username, email, password) as it { token = it.user.token  password = ""  go read_page } }
+        else { do sign_in(email, password) as it { token = it.user.token  password = ""  go read_page } catch why { toast "Not signed in" error description=(contains(why, "nvalid") ? "Nobody has that address and password together." : why) } }
       }
     }
   } }
 }
 
-view Me {
+view AccountPage {
   if !token { SignIn } else { loaded me {
     card "What others see" { form {
-      person me.username said=me.email
+      person me.username description=me.email
       text_area "About you" bio rows=4 placeholder=(me.bio ?? "Who you are, in a line or two")
       text_field "A picture" image placeholder=(me.image ?? "https://…")
       form_actions {
         button "Sign out" ghost { do sign_out }
         button "Save" primary disabled=(bio == "" && image == "" || sending) {
-          do save_me(me.email, me.username, none, bio == "" ? me.bio : bio, image == "" ? me.image : image) { bio = ""  image = ""  toast "Saved" good }
+          do update_account(me.email, me.username, none, bio == "" ? me.bio : bio, image == "" ? me.image : image) { bio = ""  image = ""  toast "Saved" good }
         }
       }
     } }
-    card "Letters" said="On Mondays, what those you follow wrote." {
-      button (me.letters ? "Send me none" : "Send me one") outline disabled=sending { do letters(!me.letters) }
+    card "Letters" description="On Mondays, what those you follow wrote." {
+      button (me.newsletter ? "Send me none" : "Send me one") outline disabled=sending { do set_newsletter(!me.newsletter) }
     }
   } }
 }
 
-fn said_of(kind: Happened) -> text = when kind {
+fn notice_text(kind: NoticeKind) -> text = when kind {
   "follow" -> "follows you"
   "favorite" -> "likes"
   "comment" -> "said something about"
@@ -57,24 +57,24 @@ fn said_of(kind: Happened) -> text = when kind {
   "published" -> "wrote"
 }
 
-view Lately {
-  loaded news {
-    row { space  button "I have seen them" outline sm disabled=(news.unseen == 0 || sending) { do seen() } }
-    activity_feed "News" { each n in news.notices by n.id { item n.from.username = format(n.at, "D MMMM, HH:mm") did=said_of(n.kind) target=(n.article?.title ?? "") } }
-    if count(news.notices) == 0 { empty_state "Nothing yet" icon=bell }
+view Notifications {
+  loaded my_notices {
+    row { space  button "I have seen them" outline sm disabled=(my_notices.unseen == 0 || sending) { do mark_notices_seen() } }
+    activity_feed "News" { each n in my_notices.notices by n.id { item n.from.username = format(n.at, "D MMMM, HH:mm") did=notice_text(n.kind) target=(n.article?.title ?? "") } }
+    if count(my_notices.notices) == 0 { empty_state "Nothing yet" icon=bell }
   }
 }
 
-view Cases {
-  loaded reported {
-    each c in reported by c.id {
-      card c.article.title said="{c.article.author.username} wrote it, and it is {c.article.state}" {
+view Reports {
+  loaded reports {
+    each c in reports by c.id {
+      card c.article.title description="{c.article.author.username} wrote it, and it is {c.article.state}" {
         text c.why wrap
         row {
           text "{c.by.username}, {format(c.at, "D MMMM")}" muted sm
           space
-          button "Leave it" outline sm disabled=sending { do settle(c.id, false) }
-          button "Hide it" danger sm disabled=sending { do settle(c.id, true) }
+          button "Leave it" outline sm disabled=sending { do resolve_report(c.id, false) }
+          button "Hide it" danger sm disabled=sending { do resolve_report(c.id, true) }
         }
       }
     } else { empty_state "Nothing to look at" icon=shield_check }

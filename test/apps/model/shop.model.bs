@@ -82,11 +82,11 @@ query labels(after: int) -> [Label] {
 }
 
 // Another change inside one: all that both do, or none of it.
-change take(id: int, many: int) -> bool { update Order { total = total - $many } where id == $id && total >= $many else stop }
+change take(id: int, many: int) -> bool { update Order { total = total - $many } where id == $id && total >= $many else rollback }
 change hand_over(who: int, one: int, other: int, many: int) -> bool {
   let made = do place(who, [], 0)
   update Order { total = total + $many  note = "moved" } where id == $other && id != $made
-  do take(one, many) else stop
+  do take(one, many) else rollback
 }
 
 type Half { id: int  half: number  says: text }

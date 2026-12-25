@@ -8,7 +8,12 @@ struct Block { word: str, call: str, pars: Vec<Par> }
 
 /// Something that may be given by name: where it goes, `spec.frame.hint`, and what it is.
 struct Room { path: str, kind: str }
-fn Room.name(r: Room) -> str { last_of(r.path) }
+/// `description` is what everybody calls the smaller words under a title; RaktUI has `said` for it, and `about` on a page.
+/// A table's `choose` is for its columns, and says so.
+fn Room.name(r: Room) -> str {
+    let own = last_of(r.path)
+    if own == "said" || own == "about" { "description" } else if own == "choose" && r.kind == "bool" { "choose_columns" } else { own }
+}
 
 /// One given: `tone=good`, or `good` alone.
 struct Mark { name: str, at: u64, e: u64, alone: bool }
@@ -156,7 +161,7 @@ fn Ui.taken(mut u: Ui, word: str, marks: Vec<Mark>, may: Vec<Room>, scope: Vec<b
 }
 
 /// What RaktUI calls the smaller words below the first, each part of it by its own name.
-const SMALLER: [str; 5] = ["said", "caption", "second", "note", "description"]
+const SMALLER: [str; 4] = ["description", "caption", "second", "note"]
 
 /// What RaktUI calls one thing in one place and another in the next goes by either name in both: an `icon` where only one that
 /// leads is taken, and `critical` for the `danger` of a button.
@@ -182,7 +187,7 @@ fn Ui.near_mark(u: Ui, name: str, may: Vec<Room>, alone: bool = false) -> str {
         let few: Vec<str> = if alone && r.kind.starts_with(":") && variants(few_name(r.kind)).len() < 9 { [snake(x) for x in variants(few_name(r.kind))] } else { [] }
         if few.is_empty() { few.push(r.name()) }
         for x in few { if !names.contains(x) { names.push(x.clone()) } }
-        if !alone && SMALLER.any({ x => x == r.name() }) && !names.contains("said") { names.push("said") }
+        if !alone && SMALLER.any({ x => x == r.name() }) && !names.contains("description") { names.push("description") }
     }
     let near = bs.near(name, names)
     if !near.is_empty() || names.is_empty() { return if names.is_empty() { ": it takes nothing by name" } else { near } }

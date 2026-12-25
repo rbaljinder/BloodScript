@@ -170,9 +170,9 @@ test('a few texts with a name are the same few in every file that has it', () =>
       'type Role = "owner" | "vet"\ntable Person { name: text  role: Role = "vet" }\nquery staff(role: Role) -> [Person] { from Person  where role == $role }\n',
     'pay.rules.bs': 'import "base.model.bs"\nrules rate(role: Role) -> int {\n  when role == "owner" -> 3\n  when role == "vet" -> 1\n}\n',
     'staff.page.bs': 'import "base.model.bs"\nimport "pay.rules.bs"\nview Staff(all: [Person], only: Role?) { p { = rate("owner") } }\n',
-    'who.route.bs': 'import "base.model.bs"\napi "/v1" public { get "/staff" (role: Role) -> staff(role) }\n',
+    'auth.route.bs': 'import "base.model.bs"\napi "/v1" public { get "/staff" (role: Role) -> staff(role) }\n',
   });
-  const files = ['base.model.bs', 'pay.rules.bs', 'staff.page.bs', 'who.route.bs'];
+  const files = ['base.model.bs', 'pay.rules.bs', 'staff.page.bs', 'auth.route.bs'];
   assert.deepEqual(said(dir, 'check', ...files), { status: 0, all: '' });
   put(dir, {
     'pay.rules.bs': 'import "base.model.bs"\nfn bad(role: Role) -> bool = role == "nurse"\n',
@@ -221,7 +221,7 @@ query years(year: int, cents: int) -> [Year] { from Bill  where year > $year  gr
 query person(name: text) -> Person? { from Person  where name == $name }
 change join(name: text) -> int { add Person { name = "{$name}!" } }
 change bill(who: int, year: int, cents: int, kind: Kind) -> int { add Bill { year  who = $who  cents = $cents + 0  kind } }
-change came(id: int, left: int?) -> bool { if $left { update Person { left = left - $left  came = $left > 2 } where id == $id && left >= $left else stop } }
+change came(id: int, left: int?) -> bool { if $left { update Person { left = left - $left  came = $left > 2 } where id == $id && left >= $left else rollback } }
 `,
     // Of a row that has only which one it is, that is read as it is of the whole. What is always there needs no `??`, and may have one.
     'which.rules.bs': 'type Line { order_id: int  note: text }\nfn which(l: Line) -> text = "{l.order.id} {l.note ?? "-"}"\n',

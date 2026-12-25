@@ -8,10 +8,10 @@ pub fn main() -> u8 {
             provide { sql.sqlite.Open(config.database, sql.sqlite.OpenOptions { trusted: true, readers: 4 }) } {
                 shop.model.prepare()?
                 if shop.model.bikes("")?.is_empty() {
-                    shop.model.stock("Otter 20", 420, 6, "For somebody of six or so.")?
-                    shop.model.stock("Tern", 900, 2, "Folds in ten seconds.")?
-                    shop.model.stock("Roadster", 1200, 1, "Upright, with a basket.")?
-                    shop.model.stock("Cargo Mule", 3900, 0, "Two children, or a sofa.")?
+                    shop.model.add_bike("Otter 20", 420, 6, "For somebody of six or so.")?
+                    shop.model.add_bike("Tern", 900, 2, "Folds in ten seconds.")?
+                    shop.model.add_bike("Roadster", 1200, 1, "Upright, with a basket.")?
+                    shop.model.add_bike("Cargo Mule", 3900, 0, "Two children, or a sofa.")?
                 }
                 api.route.run(config.port.to_u16(), std.tasks.Tasks.width())?
             }

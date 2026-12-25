@@ -38,8 +38,8 @@ state {
     Part { id = 6  name = "Inner tube 700"    maker = "Roundel"    price = 7   left = 41  low = 15 },
   ]
 
-  looking: text = ""
-  only: Stage?
+  search: text = ""
+  only_stage: Stage?
   opened: Job?
   leaving: Job?
 
@@ -58,17 +58,17 @@ state {
 theme look=look teal dark=night
 
 fn pounds(n: number) -> text = "£{n}"
-fn found(j: Job, looking: text) -> bool = contains(lower("{j.ref} {j.bike} {j.owner}"), lower(looking))
+fn matches(j: Job, search: text) -> bool = contains(lower("{j.ref} {j.bike} {j.owner}"), lower(search))
 
-action book(whose: text) {
-  add jobs { ref = "J-{124 + count(jobs) - 7}"  bike = new_bike  owner = whose  stage = "waiting"  urgency  quoted = quote  spent = 0  due = (due ?? date("2026-12-31"))  note }
+action book(owner: text) {
+  add jobs { ref = "J-{124 + count(jobs) - 7}"  bike = new_bike  owner = owner  stage = "waiting"  urgency  quoted = quote  spent = 0  due = (due ?? date("2026-12-31"))  note }
   new_bike = ""  new_owner = ""  note = ""  due = none
-  toast "Booked in" good said="{whose} is on the board."
+  toast "Booked in" good description="{owner} is on the board."
   go board
 }
 
-app "Spoke & Co" about="Bike workshop, Harbour Street" user="Rosa Medina" user_line="Workshop manager" width=1360 height=880 {
-  page today "Today" icon=chart_bar about="What the workshop is doing, and what it is owed." {
+app "Spoke & Co" description="Bike workshop, Harbour Street" user="Rosa Medina" user_line="Workshop manager" width=1360 height=880 {
+  page today "Today" icon=chart_bar description="What the workshop is doing, and what it is owed." {
     grid columns=4 {
       stat_card "In the workshop" count(jobs where it.stage == "in_repair") icon=wrench hint="on the stands now"
       stat_card "Ready to collect" count(jobs where it.stage == "ready") icon=check_circle good hint="waiting for their owners"
@@ -76,7 +76,7 @@ app "Spoke & Co" about="Bike workshop, Harbour Street" user="Rosa Medina" user_l
       stat_card "Over the quote" count(jobs where it.spent > it.quoted) critical icon=warning hint="ring before going on"
     }
     row align=start gap=lg {
-      card "Takings" said="Repairs and sales, against last year" {
+      card "Takings" description="Repairs and sales, against last year" {
         area_chart "Takings by month" each m in months at m.name height=260 format=pounds {
           series "Repairs" = m.repairs
           series "Sales" = m.sales
@@ -96,18 +96,18 @@ app "Spoke & Co" about="Bike workshop, Harbour Street" user="Rosa Medina" user_l
   }
 
   group "Work" {
-    page jobs "Jobs" icon=wrench count="{count(jobs)}" about="Every bike that is here or was." {
+    page jobs "Jobs" icon=wrench count="{count(jobs)}" description="Every bike that is here or was." {
       Jobs
     }
-    page board "Board" icon=kanban about="Drag a bike on as it moves through the workshop." {
+    page board "Board" icon=kanban description="Drag a bike on as it moves through the workshop." {
       board "Jobs by stage" each j in jobs by j.id lane j.stage {
-        card j.bike code=j.ref said=j.note who=j.owner due="{j.due}" overdue=(j.spent > j.quoted) priority=(when j.urgency { "high" -> high  "low" -> low  else -> medium })
+        card j.bike code=j.ref description=j.note who=j.owner due="{j.due}" overdue=(j.spent > j.quoted) priority=(when j.urgency { "high" -> high  "low" -> low  else -> medium })
         lane in_repair "On the stand" info limit=4
         lane ready good
         open { opened = j }
       }
     }
-    page booking "Book in" icon=calendar_check about="A bike comes in: whose it is, what is wrong with it, and by when." { Booking }
+    page booking "Book in" icon=calendar_check description="A bike comes in: whose it is, what is wrong with it, and by when." { Booking }
   }
 
   group "Shop" {
@@ -128,7 +128,7 @@ app "Spoke & Co" about="Bike workshop, Harbour Street" user="Rosa Medina" user_l
       item "Quoted" = pounds(opened.quoted)
       item "Spent so far" = pounds(opened.spent) tone=(opened.spent > opened.quoted ? critical : good)
     }
-    if opened.spent > opened.quoted { callout "Over the quote" warning said="By {pounds(opened.spent - opened.quoted)}. Ring {opened.owner} before going on." }
+    if opened.spent > opened.quoted { callout "Over the quote" warning description="By {pounds(opened.spent - opened.quoted)}. Ring {opened.owner} before going on." }
     progress_bar opened.spent opened.quoted label="Spent of the quote"
     text opened.note muted wrap
   } footer {
@@ -136,7 +136,7 @@ app "Spoke & Co" about="Bike workshop, Harbour Street" user="Rosa Medina" user_l
     button "Ready to collect" primary { update jobs { stage = "ready" } where id == $opened.id  opened = none  toast "Marked ready" good }
   }
 
-  confirm "Take this job off the books?" leaving danger ok="Take it off" said="{leaving.ref}, {leaving.bike}. This cannot be taken back." {
+  confirm "Take this job off the books?" leaving danger ok="Take it off" description="{leaving.ref}, {leaving.bike}. This cannot be taken back." {
     delete jobs where id == $leaving.id
     toast "Taken off" info
   }
@@ -144,12 +144,12 @@ app "Spoke & Co" about="Bike workshop, Harbour Street" user="Rosa Medina" user_l
 
 view Jobs {
   row {
-    input "Search jobs" looking leading=magnifying_glass placeholder="Bike, owner or reference" clearable framed
-    select "Stage" only placeholder="Every stage" framed
+    input "Search jobs" search leading=magnifying_glass placeholder="Bike, owner or reference" clearable framed
+    select "Stage" only_stage placeholder="Every stage" framed
     space
-    text "{count(jobs where (!only || it.stage == only) && contains(lower("{it.ref} {it.bike} {it.owner}"), lower(looking)))} shown" muted
+    text "{count(jobs where (!only_stage || it.stage == only_stage) && contains(lower("{it.ref} {it.bike} {it.owner}"), lower(search)))} shown" muted
   }
-  table "Jobs" each j in jobs where (!only || j.stage == only) && found(j, looking) by j.id page_size=10 choose {
+  table "Jobs" each j in jobs where (!only_stage || j.stage == only_stage) && matches(j, search) by j.id page_size=10 choose_columns {
     column "Ref" = j.ref mono sortable width=90
     column "Bike" = j.bike sortable editable
     column "Owner" = j.owner sortable { person j.owner sm }
@@ -164,7 +164,7 @@ view Jobs {
       item "Take off the books" icon=trash danger { leaving = j }
     }
     bulk "Mark ready" icon=check { j.stage = "ready" }
-  } else { empty_state "No such job" said="Try another word, or every stage." icon=magnifying_glass }
+  } else { empty_state "No such job" description="Try another word, or every stage." icon=magnifying_glass }
 }
 
 view Booking {
@@ -198,7 +198,7 @@ view Booking {
 view Stock {
   grid columns=3 {
     each p in parts by p.id {
-      card p.name said=p.maker {
+      card p.name description=p.maker {
         row {
           value pounds(p.price)
           space
@@ -208,7 +208,7 @@ view Stock {
         }
         meter p.left max=45 tone=(p.left < p.low ? warning : good)
       } footer {
-        button "Order ten" outline sm leading=truck { p.left = p.left + 10  toast "Ordered ten" good said=p.name }
+        button "Order ten" outline sm leading=truck { p.left = p.left + 10  toast "Ordered ten" good description=p.name }
       }
     }
   }

@@ -5,14 +5,14 @@ of its own, or a canvas on a page, drawn by [RaktUI](https://github.com/rbaljind
 
 | | |
 |---|---|
-| [`cars.model.bs`](cars.model.bs) [`asks.model.bs`](asks.model.bs) [`people.model.bs`](people.model.bs) | what is kept, what is asked of it, and what is done with it |
+| [`cars.model.bs`](cars.model.bs) [`leads.model.bs`](leads.model.bs) [`people.model.bs`](people.model.bs) | what is kept, what is asked of it, and what is done with it |
 | [`money.rules.bs`](money.rules.bs) [`desk.rules.bs`](desk.rules.bs) | what a loan costs, what an offer is worth, when a car can be driven, which question is hot, each with its reason |
 | [`site.route.bs`](site.route.bs) [`buyer.route.bs`](buyer.route.bs) | the pages, and the forms to ask, to drive and to offer. Nobody has to join for those |
 | [`photos.route.bs`](photos.route.bs) | the photographs of a car, sent by who works here: `/cars/FC-1003/photos` once signed in. They are kept in `photos/` |
-| [`cars.route.bs`](cars.route.bs) [`asks.route.bs`](asks.route.bs) | the calls of the desk and of other programs. [`who.route.bs`](who.route.bs) says who anybody is |
+| [`cars.route.bs`](cars.route.bs) [`leads.route.bs`](leads.route.bs) | the calls of the desk and of other programs. [`auth.route.bs`](auth.route.bs) says who anybody is |
 | `look` `home` `cars` `car` `buyer` `who` `.page.bs` | the HTML, with [`site.css`](public/site.css) |
-| [`after.flow.bs`](after.flow.bs) | letters, whoever keeps a car hears when it gets cheaper, a hold ends after two days and whoever asked is told, a note on what nobody has answered, the month's figures |
-| [`outside.resource.bs`](outside.resource.bs) | what others do: who sends the letters, and who knows what cars go for |
+| [`background.flow.bs`](background.flow.bs) | letters, whoever keeps a car hears when it gets cheaper, a hold ends after two days and whoever asked is told, a note on what nobody has answered, the month's figures |
+| [`services.resource.bs`](services.resource.bs) | what others do: who sends the letters, and who knows what cars go for |
 | [`forecourt.config.bs`](forecourt.config.bs) | what is another where it runs |
 | [`finance.blood`](finance.blood) | the arithmetic of a loan, in Blood |
 | [`desk/`](desk) | the desk: a file for each screen, and [`desk.ui.bs`](desk/desk.ui.bs) that has them all |

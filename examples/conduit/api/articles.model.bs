@@ -24,16 +24,16 @@ table Comment {
 // ── As others see it ──
 
 // One in a list, and one that is opened.
-type Card {
+type ArticleCard {
   slug: text  title: text  description: text  tagList: [text]  createdAt: time  updatedAt: time
   favorited: bool  favoritesCount: int  author: Profile
 }
-type Full { ...Card  body: text }
-type Line { slug: text  title: text  author: Byline  createdAt: time  minutes: int  favorites: int  comments: int }
-type Byline { username: text  image: text? }
+type FullArticle { ...ArticleCard  body: text }
+type ArticleSummary { slug: text  title: text  author: AuthorName  createdAt: time  minutes: int  favorites: int  comments: int }
+type AuthorName { username: text  image: text? }
 
 // All that is out, the newest first. What follows asks more of these.
-query published(tag: text?, author: text?) -> [Line] {
+query published(tag: text?, author: text?) -> [ArticleSummary] {
   from Article
   where state == "published"
   where count(tags where name == $tag) > 0 if $tag
@@ -45,11 +45,11 @@ query published(tag: text?, author: text?) -> [Line] {
 }
 
 // Of a tag, of somebody, what somebody likes, of whom I follow, what I keep, or with some words in it.
-query articles(me: int?, tag: text?, author: text?, favorited: text?, followed: bool = false, kept: bool = false, like: text?, limit: int = 20, offset: int = 0) -> [Card] {
+query articles(me: int?, tag: text?, author: text?, favorited: text?, followed: bool = false, bookmarked: bool = false, like: text?, limit: int = 20, offset: int = 0) -> [ArticleCard] {
   from published($tag, $author)
   where count(favorites where who.username == $favorited) > 0 if $favorited
   where !$followed || count(author.followers where who.id == $me) > 0
-  where !$kept || count(bookmarks where who.id == $me) > 0
+  where !$bookmarked || count(bookmarks where who.id == $me) > 0
   where contains(lower(title), lower($like)) || contains(lower(description), lower($like)) || contains(lower(body), lower($like)) if $like
   let tagList = tags.name
   let favorited = count(favorites where who.id == $me) > 0
@@ -60,9 +60,9 @@ query articles(me: int?, tag: text?, author: text?, favorited: text?, followed: 
 }
 
 // By the address it has or once had. What is not out yet is there for its author alone, and what is hidden for nobody.
-type Mine { id: int  slug: text  title: text  description: text  body: text  state: State  due: time?  author: Writer  tagList: [text] }
-type Writer { id: int  username: text }
-query article(slug: text, me: int?) -> Mine? {
+type ArticleDetail { id: int  slug: text  title: text  description: text  body: text  state: State  due: time?  author: AuthorRef  tagList: [text] }
+type AuthorRef { id: int  username: text }
+query article(slug: text, me: int?) -> ArticleDetail? {
   from Article
   where slug == $slug || count(earlier where slug == $slug) > 0
   where state == "published" || state != "hidden" && author.id == $me
@@ -70,15 +70,15 @@ query article(slug: text, me: int?) -> Mine? {
   sort slug == $slug desc
 }
 // The same, as whoever asks sees it.
-query full(slug: text, me: int?) -> Full? {
+query full_article(slug: text, me: int?) -> FullArticle? {
   from article($slug, $me)
   let favorited = count(favorites where who.id == $me) > 0
   let favoritesCount = count(favorites)
   let author.following = count(author.followers where who.id == $me) > 0
 }
 
-type Topic { name: text  articles: int }
-query topics() -> [Topic] {
+type TagCount { name: text  articles: int }
+query tag_counts() -> [TagCount] {
   from Tag
   where article.state == "published"
   group name
@@ -88,44 +88,44 @@ query topics() -> [Topic] {
   limit 100
 }
 
-query as_it_is(id: int) -> Article? { from Article  where id == $id }
+query article_by_id(id: int) -> Article? { from Article  where id == $id }
 
 // ── For whoever wrote it ──
 
-type Work { slug: text  title: text  state: State  due: time?  createdAt: time  minutes: int  favorites: int  comments: int  kept: int }
-query works(who: int, state: State?) -> [Work] {
+type OwnArticle { slug: text  title: text  state: State  due: time?  createdAt: time  minutes: int  favorites: int  comments: int  bookmarked: int }
+query own_articles(who: int, state: State?) -> [OwnArticle] {
   from Article
   where author.id == $who
   where state == $state if $state
   let favorites = count(favorites)
   let comments = count(comments)
-  let kept = count(bookmarks)
+  let bookmarked = count(bookmarks)
   sort createdAt desc
   limit 200
 }
-type Month { month: date  favorites: int }
-query liked_by_month(who: int, since: time) -> [Month] {
+type MonthLikes { month: date  favorites: int }
+query likes_by_month(who: int, since: time) -> [MonthLikes] {
   from Favorite
   where article.author.id == $who && at >= $since
   group month = month_start(at)
   let favorites = count()
   sort month
 }
-type Past { id: int  slug: text  title: text  description: text  body: text  at: time }
-query history(article: int) -> [Past] { from Revision  where article.id == $article  sort at desc  sort id desc }
-query past(id: int, article: int) -> Past? { from Revision  where id == $id && article.id == $article }
+type Version { id: int  slug: text  title: text  description: text  body: text  at: time }
+query history(article: int) -> [Version] { from Revision  where article.id == $article  sort at desc  sort id desc }
+query version_of(id: int, article: int) -> Version? { from Revision  where id == $id && article.id == $article }
 
 // ── For whoever reads ──
 
-type Extra { minutes: int  kept: bool  comments: int }
-query extra(article: int, me: int?) -> Extra? {
+type ArticleStats { minutes: int  bookmarked: bool  comments: int }
+query article_stats(article: int, me: int?) -> ArticleStats? {
   from Article
   where id == $article
-  let kept = count(bookmarks where who.id == $me) > 0
+  let bookmarked = count(bookmarks where who.id == $me) > 0
   let comments = count(comments)
 }
 // What is new and liked and talked about, each day that passes making it less so.
-query trending(since: time, now: time) -> [Line] {
+query trending(since: time, now: time) -> [ArticleSummary] {
   from published()
   where createdAt >= $since
   sort (favorites * 3 + comments * 2 + 1) / (days(createdAt, $now) + 2) desc
@@ -133,13 +133,13 @@ query trending(since: time, now: time) -> [Line] {
   limit 10
 }
 // Others with a tag of this one.
-query alike(article: int, tags: [text]) -> [Line] {
+query similar(article: int, tags: [text]) -> [ArticleSummary] {
   from published()
   where id != $article && count(tags where name in $tags) > 0
   limit 5
 }
 // What whom I follow wrote.
-query written_for(who: int, since: time) -> [Line] {
+query newsletter_articles(who: int, since: time) -> [ArticleSummary] {
   from published()
   where createdAt >= $since && count(author.followers where who.id == $who) > 0
   sort favorites desc
@@ -161,14 +161,14 @@ query feed(home: text, tag: text?, author: text?) -> [Item] {
 // ── What is done to it ──
 
 // Nothing, where somebody has the address already.
-change write(author: int, slug: text, title: text, description: text, body: text, minutes: int, state: State, due: time?, tags: [text]) -> int? {
-  add Article as it { author  slug  title  description  body  minutes  state  due } else stop
+change add_article(author: int, slug: text, title: text, description: text, body: text, minutes: int, state: State, due: time?, tags: [text]) -> int? {
+  add Article as it { author  slug  title  description  body  minutes  state  due } else rollback
   each t in tags { add Tag { article = $it  name = $t } }
 }
-change rewrite(id: int, slug: text, title: text, description: text, body: text, minutes: int, tags: [text]) -> bool {
-  require was = as_it_is(id)
+change update_article(id: int, slug: text, title: text, description: text, body: text, minutes: int, tags: [text]) -> bool {
+  require was = article_by_id(id)
   add Revision { article = $id  slug = $was.slug  title = $was.title  description = $was.description  body = $was.body }
-  update Article { slug  title  description  body  minutes  updatedAt = now() } where id == $id else stop
+  update Article { slug  title  description  body  minutes  updatedAt = now() } where id == $id else rollback
   delete Tag where article.id == $id
   each t in tags { add Tag { article = $id  name = $t } }
 }
@@ -176,12 +176,12 @@ change rewrite(id: int, slug: text, title: text, description: text, body: text, 
 change publish(id: int, due: time?) -> bool {
   update Article { state = $due ? "due" : "published"  due  createdAt = $due ?? now() } where id == $id && (state == "draft" || state == "due")
 }
-change withdraw(id: int) -> bool { update Article { state = "draft"  due = none } where id == $id && (state == "published" || state == "due") }
-type Due { id: int }
-query come_due() -> [Due] { from Article  where state == "due" && due <= now()  sort due }
-change discard(id: int) { delete Article where id == $id }
+change unpublish(id: int) -> bool { update Article { state = "draft"  due = none } where id == $id && (state == "published" || state == "due") }
+type DueArticle { id: int }
+query due_articles() -> [DueArticle] { from Article  where state == "due" && due <= now()  sort due }
+change delete_article(id: int) { delete Article where id == $id }
 
-change like(article: int, who: int) -> bool { add Favorite { article  who } else stop }
+change like(article: int, who: int) -> bool { add Favorite { article  who } else rollback }
 change unlike(article: int, who: int) { delete Favorite where article.id == $article && who.id == $who }
-change keep(article: int, who: int) -> bool { add Bookmark { article  who } else stop }
-change let_go(article: int, who: int) { delete Bookmark where article.id == $article && who.id == $who }
+change add_bookmark(article: int, who: int) -> bool { add Bookmark { article  who } else rollback }
+change remove_bookmark(article: int, who: int) { delete Bookmark where article.id == $article && who.id == $who }

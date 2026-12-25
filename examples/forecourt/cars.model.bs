@@ -8,14 +8,14 @@ type Order = "newest" | "lowest" | "highest" | "miles" | "year"
 
 table Dealer { name: text unique  city: text  phone: text  email: text  about: text  rating: number  reviews: int  cars: [Car] }
 // All that is said of a car by whoever puts it on the lot.
-columns Told {
+columns CarImport {
   stock: text unique  make: text indexed  model: text  trim: text  engine: text  year: int  price: int  miles: int
   body: Body  fuel: Fuel  gears: "Manual" | "Automatic"  drive: "FWD" | "RWD" | "AWD"  color: text  interior: text
   doors: int  seats: int  owners: int  power: int  city: int?  highway: int?  range: int?  battery: int?
   about: text  photo: text  featured: bool = false
 }
 table Car {
-  ...Told
+  ...CarImport
   dealer: Dealer  was: int?  state: State = "listed" indexed  listed: date = today()  left: date?
   small: text                                          // its photo for the lists
   held: time?                                          // until when it is on hold
@@ -27,32 +27,32 @@ table Photo { car: Car cascade  name: text  small: text  unique car, name }
 table Saved { car: Car cascade  who: Person cascade  at: time = now()  unique car, who }
 
 type Seller { id: int  name: text  city: text }
-type Card {
+type CarCard {
   id: int  stock: text  title: text  make: text  year: int  price: int  was: int?  miles: int
   body: Body  fuel: Fuel  gears: text  photo: text  small: text  state: State  held: time?  listed: date  dealer: Seller
 }
-type Full {
-  ...Card  model: text  trim: text  engine: text  drive: text  color: text  interior: text  doors: int  seats: int  owners: int
+type FullCar {
+  ...CarCard  model: text  trim: text  engine: text  drive: text  color: text  interior: text  doors: int  seats: int  owners: int
   power: int  city: int?  highway: int?  range: int?  battery: int?  about: text  left: date?
-  dealer: Trader  extras: [Named]  prices: [Asked]  photos: [Shot]
+  dealer: DealerContact  extras: [Named]  prices: [PricePoint]  photos: [PhotoInfo]
 }
-type Trader { ...Seller  phone: text  email: text  rating: number  reviews: int }
+type DealerContact { ...Seller  phone: text  email: text  rating: number  reviews: int }
 type Named { name: text }
-type Shot { id: int  name: text  small: text }
-type Asked { price: int  on: date }
+type PhotoInfo { id: int  name: text  small: text }
+type PricePoint { price: int  on: date }
 
-type Arrival { ...Told }
+type CarDetails { ...CarImport }
 
 // Where a photo is. Those of the opening stock came with the app, and have no dot in their name.
-fn picture(photo: text) -> text = contains(photo, ".") ? "/photos/{photo}" : "/assets/photos/{photo}.webp"
+fn photo_url(photo: text) -> text = contains(photo, ".") ? "/photos/{photo}" : "/assets/photos/{photo}.webp"
 fn dollars(n: int) -> text = "${group(n)}"
 
 // What somebody looks for, as the address of the page says it.
-type Find { like: text?  make: text?  body: Body?  fuel: Fuel?  upto: int?  miles: int? }
+type Search { like: text?  make: text?  body: Body?  fuel: Fuel?  upto: int?  miles: int? }
 
-query all() -> [Card] { from Car  let title = "{year} {make} {model} {trim}" }
-query found(f: Find) -> [Card] {
-  from all()
+query all_cars() -> [CarCard] { from Car  let title = "{year} {make} {model} {trim}" }
+query matching_cars(f: Search) -> [CarCard] {
+  from all_cars()
   where state != "sold"
   where contains(lower("{year} {make} {model} {trim} {color} {stock}"), lower($f.like)) if $f.like
   where make == $f.make if $f.make
@@ -61,66 +61,66 @@ query found(f: Find) -> [Card] {
   where price <= $f.upto if $f.upto
   where miles <= $f.miles if $f.miles
 }
-query cars(f: Find, by: Order = "newest", page: int = 1) -> [Card] {
-  from found($f)
+query cars(f: Search, by: Order = "newest", page: int = 1) -> [CarCard] {
+  from matching_cars($f)
   sort when $by { "lowest" -> price  "highest" -> -price  "miles" -> miles  "year" -> -year  "newest" -> 0 }
   sort listed desc
   sort id
   skip ($page - 1) * 12
   limit 12
 }
-query lot() -> [Card] { from all()  sort listed desc }
+query lot() -> [CarCard] { from all_cars()  sort listed desc }
 
 // How many there are of each, beside a filter.
-type Of { name: text  cars: int }
-query makes(f: Find) -> [Of]  { from found($f)  group name = make  let cars = count()  sort name }
-query bodies(f: Find) -> [Of] { from found($f)  group name = body  let cars = count()  sort count() desc }
-query fuels(f: Find) -> [Of]  { from found($f)  group name = fuel  let cars = count()  sort count() desc }
+type Facet { name: text  cars: int }
+query makes(f: Search) -> [Facet]  { from matching_cars($f)  group name = make  let cars = count()  sort name }
+query bodies(f: Search) -> [Facet] { from matching_cars($f)  group name = body  let cars = count()  sort count() desc }
+query fuels(f: Search) -> [Facet]  { from matching_cars($f)  group name = fuel  let cars = count()  sort count() desc }
 
-query picks() -> [Card] { from all()  where featured && state == "listed"  sort listed desc  limit 6 }
-query alike(id: int, body: Body, price: int) -> [Card] {
-  from all()
+query featured_cars() -> [CarCard] { from all_cars()  where featured && state == "listed"  sort listed desc  limit 6 }
+query similar(id: int, body: Body, price: int) -> [CarCard] {
+  from all_cars()
   where id != $id && body == $body && state != "sold" && price in $price * 3 / 4..=$price * 5 / 4
   sort max(price - $price, $price - price)
   limit 4
 }
-query car(stock: text) -> Full? { from Car  where stock == $stock  let title = "{year} {make} {model} {trim}" }
-query by_id(id: int) -> Full?   { from Car  where id == $id        let title = "{year} {make} {model} {trim}" }
+query car(stock: text) -> FullCar? { from Car  where stock == $stock  let title = "{year} {make} {model} {trim}" }
+query car_by_id(id: int) -> FullCar?   { from Car  where id == $id        let title = "{year} {make} {model} {trim}" }
 
-type Lot { id: int  name: text  city: text  phone: text  about: text  rating: number  reviews: int  here: int }
-query dealers() -> [Lot] { from Dealer  let here = count(cars where state != "sold")  sort name }
-query dealer(id: int) -> Lot? { from dealers()  where id == $id }
-query sold_by(dealer: int) -> [Card] { from all()  where dealer.id == $dealer && state != "sold"  sort listed desc }
+type DealerInfo { id: int  name: text  city: text  phone: text  about: text  rating: number  reviews: int  here: int }
+query dealers() -> [DealerInfo] { from Dealer  let here = count(cars where state != "sold")  sort name }
+query dealer(id: int) -> DealerInfo? { from dealers()  where id == $id }
+query cars_of_dealer(dealer: int) -> [CarCard] { from all_cars()  where dealer.id == $dealer && state != "sold"  sort listed desc }
 
-query saved(who: int) -> [Card] { from all()  where count(saved where who.id == $who) > 0  sort price }
-query keeps(car: int, who: int?) -> int { from Saved  where car.id == $car && who.id == $who  count() }
-query savers(car: int) -> [Saver] { from Saved  where car.id == $car }
-type Saver { who: Colleague }
+query saved(who: int) -> [CarCard] { from all_cars()  where count(saved where who.id == $who) > 0  sort price }
+query saved_count(car: int, who: int?) -> int { from Saved  where car.id == $car && who.id == $who  count() }
+query saved_by(car: int) -> [SavedBy] { from Saved  where car.id == $car }
+type SavedBy { who: Staff }
 
-change open(name: text, city: text, phone: text, email: text, about: text, rating: number, reviews: int) -> int? {
-  add Dealer { name  city  phone  email  about  rating  reviews } else stop
+change add_dealer(name: text, city: text, phone: text, email: text, about: text, rating: number, reviews: int) -> int? {
+  add Dealer { name  city  phone  email  about  rating  reviews } else rollback
 }
-change put_on(car: Arrival, dealer: int, was: int?, listed: date, extras: [text]) -> int? {
-  add Car as it { ...$car  small = "{$car.photo}-small"  dealer = $dealer  was  listed } else stop
+change add_car(car: CarDetails, dealer: int, was: int?, listed: date, extras: [text]) -> int? {
+  add Car as it { ...$car  small = "{$car.photo}-small"  dealer = $dealer  was  listed } else rollback
   each name in extras { add Extra { car = $it  name = $name } }
   add Price { car = $it  price = $car.price  on = $listed }
   reply it
 }
 // Whether it is cheaper now than it was.
 change reprice(id: int, price: int) -> bool {
-  update Car { was = price > $price ? price : none  price = $price } where id == $id && price != $price && state != "sold" else stop
+  update Car { was = price > $price ? price : none  price = $price } where id == $id && price != $price && state != "sold" else rollback
   add Price { car = $id  price }
 }
-change mark(id: int, state: State, on: date) -> bool {
+change set_state(id: int, state: State, on: date) -> bool {
   update Car { state  left = $state == "sold" ? $on : none  held = $state == "reserved" ? now() + 2d : none } where id == $id && state != $state
 }
 // A hold ends by itself, unless the car was sold or let go before.
-query lapsed() -> [Card] { from all()  where state == "reserved" && held && held < now() }
-change free(id: int) -> bool { update Car { state = "listed"  held = none } where id == $id && state == "reserved" && held < now() }
+query expired_holds() -> [CarCard] { from all_cars()  where state == "reserved" && held && held < now() }
+change release_hold(id: int) -> bool { update Car { state = "listed"  held = none } where id == $id && state == "reserved" && held < now() }
 
 // A photo is kept in the folder `photos` by the names `store` gave it large and small, and the first of them is the one in every list.
-change show(car: int, name: text, small: text) -> bool { add Photo { car  name  small } else stop }
-change show_first(car: int, name: text, small: text) { update Car { photo = $name  small = $small } where id == $car }
-change take_away(car: int, id: int) -> bool { delete Photo where id == $id && car.id == $car }
-change keep(car: int, who: int) -> bool { add Saved { car  who } else stop }
-change let_go(car: int, who: int) -> bool { delete Saved where car.id == $car && who.id == $who }
+change add_photo(car: int, name: text, small: text) -> bool { add Photo { car  name  small } else rollback }
+change set_main_photo(car: int, name: text, small: text) { update Car { photo = $name  small = $small } where id == $car }
+change remove_photo(car: int, id: int) -> bool { delete Photo where id == $id && car.id == $car }
+change save_car(car: int, who: int) -> bool { add Saved { car  who } else rollback }
+change unsave_car(car: int, who: int) -> bool { delete Saved where car.id == $car && who.id == $who }

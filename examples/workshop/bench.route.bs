@@ -1,5 +1,5 @@
 // For whoever works here.
-import "who.route.bs"
+import "auth.route.bs"
 import "shop.model.bs"
 import "judge.rules.bs"
 import "site.page.bs"
@@ -7,30 +7,30 @@ import "site.page.bs"
 page "/bench" "The bench" (only: Job.state?) auth -> Bench me=me jobs=board(only) only=only
 page "/parts" "Parts"                   auth -> Parts me=me parts=parts()
 
-page "/jobs/{id: int}" "{job.bike.what}" auth require job = card(id) -> Work me=me job=job parts=parts()
+page "/jobs/{id: int}" "{job.bike.model}" auth require job = job_card(id) -> JobPage me=me job=job parts=parts()
 
 form "/people" "People" (email: text, name: text, password: text) allow lead -> People me=me rows=people() {
   check email: !by_email(email) else "Somebody here has that address."
   check password: len(password) > 7 else "At least eight characters."
-  do hire(email, name, hash(password), lead=false)
+  do add_person(email, name, hash(password), lead=false)
   redirect "/people"
 }
 
-post "/jobs/{id: int}/parts" (sku: text, count: int) auth require job = card(id) require found = part(sku) {
+post "/jobs/{id: int}/parts" (sku: text, count: int) auth require job = job_card(id) require found = part(sku) {
   check id: job.state == "new" else "The price of this is out already."
   check count: count > 0 else "One, or more."
   check count: do use_part(id, found.id, count, found.price) else "There are {found.left} left."
   redirect "/jobs/{id}"
 }
 
-post "/jobs/{id: int}/quote" (labour: int) auth require job = card(id) {
-  let off = why(discount(parts_cost(id), labour, visits(job.bike.customer.id)))
-  if do quote(id, labour, off.answer, off.because) { to queue "quoted" with id }
+post "/jobs/{id: int}/quote" (labour: int) auth require job = job_card(id) {
+  let off = explain(discount(parts_cost(id), labour, visits(job.bike.customer.id)))
+  if do quote(id, labour, off.result, off.reason) { to queue "quoted" with id }
   redirect "/bench"
 }
 
 post "/jobs/{id: int}/answer" (says: "agreed" | "declined") auth {
-  check says: do answered(id, says) else "This is answered already."
+  check says: do record_answer(id, says) else "This is answered already."
   redirect "/jobs/{id}"
 }
 

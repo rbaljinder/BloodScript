@@ -44,8 +44,8 @@ struct Model {
 }
 
 pub const MODEL: str = """
-    // A table. Every row has an `id`, an int the database gives it. `was` is the name it had before.
-    top table = name:name [was old:name] body:{column}
+    // A table. Every row has an `id`, an int the database gives it. `renamed_from` is the name it had before.
+    top table = name:name [renamed_from old:name] body:{column}
 
     // Columns that several tables have: `columns Stamps { made: time = now()  changed: time = now() }`, and `...Stamps` in each.
     top columns = name:name body:{column}
@@ -55,9 +55,9 @@ pub const MODEL: str = """
     top drop = table:name
 
     // A column: a text, int, number or bool; another table, for a row it points at; or a list of a table whose rows
-    // point here, `by` which of its columns when several do. `was` is the name it had before, and `from` what is put in
+    // point here, `by` which of its columns when several do. `renamed_from` is the name it had before, and `from` what is put in
     // the rows already there when it is new.
-    column _ = ":" of:type ["=" start:expr] [by back:name] [unique:flag] [indexed:flag] [was old:name] [from how:expr] [cascade:flag]
+    column _ = ":" of:type ["=" start:expr] [by back:name] [unique:flag] [indexed:flag] [renamed_from old:name] [from how:expr] [cascade:flag]
 
     // No two rows have the same in all of these: `unique room, day`.
     column unique = a:name ["," b:name ["," c:name]]
@@ -98,18 +98,18 @@ pub const MODEL: str = """
     // with a `bool`, whether it changed anything.
     top change = name:name params:params ["->" result:type] body:{act}
 
-    // Adds a row; `as` names its id for what follows. With `else stop` a row that cannot be, as what is `unique` in it is
+    // Adds a row; `as` names its id for what follows. With `else rollback` a row that cannot be, as what is `unique` in it is
     // there already, stops the change.
-    act add = table:name [as id:name] body:{set} [else stop:flag]
+    act add = table:name [as id:name] body:{set} [else rollback:flag]
 
-    // Another change, as part of this one: what it did is undone when this one stops. With `else stop` this one stops when
+    // Another change, as part of this one: what it did is undone when this one stops. With `else rollback` this one stops when
     // that one did, or changed nothing.
-    act do = what:expr [else stop:flag]
+    act do = what:expr [else rollback:flag]
 
-    // With `else stop` nothing is changed at all when there is no such row, whatever was done before it and for however many
+    // With `else rollback` nothing is changed at all when there is no such row, whatever was done before it and for however many
     // of a list. The answer is then `false`, or missing where that is an `int?`.
-    act update = table:name body:{set} where test:expr [else stop:flag]
-    act delete = table:name where test:expr [else stop:flag]
+    act update = table:name body:{set} where test:expr [else rollback:flag]
+    act delete = table:name where test:expr [else rollback:flag]
 
     // The changes inside, for every item of a list.
     act each = item:name in list:expr [where test:expr] body:{act}
@@ -121,7 +121,7 @@ pub const MODEL: str = """
     act if = test:expr body:{act} [else other:{act}]
 
     // What the rest needs, `require job = card(id)` or `require job.open`: when it is not there, or does not hold, the change stops,
-    // as after `else stop`.
+    // as after `else rollback`.
     act require = [name:name "="] value:expr
 
     // Which row's id the change answers with, where it adds several: `add Job as job { … }`, and last `reply job`.
@@ -138,7 +138,7 @@ pub const MODEL: str = """
     instead asc, ascending, up: "`sort title` puts the least first"
     instead order, orderby: "write `sort title`, or `sort title desc` for the greatest first"
     instead select: "what is read is the fields of what the query answers with: `query books() -> [Book] { from Book }`"
-    instead stop, fail, abort, rollback, throw: "in a change write `require left > 0`: when it does not hold nothing is changed at all, and it answers `false`. A query has none: what it answers with is the rows its `where` leaves"
+    instead stop, fail, abort, throw: "in a change write `require left > 0`: when it does not hold nothing is changed at all, and it answers `false`. A query has none: what it answers with is the rows its `where` leaves"
     instead return, answer: "in a change that adds several write `reply job`, last in it. A query answers with the rows its `where` leaves"
     instead insert, create, into: "write `add Book { title  sold = false }`"
     instead remove, destroy: "write `delete Book where id == $$id`"
@@ -1800,10 +1800,10 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             let says = if p.c.quiet(e) { bs.code.TEXT } else { p.c.ty[e] }
             let went = if says == bs.code.BOOL { "did${n}_" } else if p.c.is_maybe(says) { "did${n}_.is_some()" } else { "true" }
             out.push("${pad}let ${if went == "true" { "_" } else { "did${n}_" }} = ${p.c.value(e, .Kept)}\n")
-            if !p.stopping(n) { p.c.heeded(e, "`DO else stop`, or `if DO { … }`")? }
+            if !p.stopping(n) { p.c.heeded(e, "`DO else rollback`, or `if DO { … }`")? }
             if p.stopping(n) {
                 if stop.is_empty() { fail p.untold(at) }
-                if went == "true" { fail bs.code.wrong(at, "`${p.c.tree.text(p.c.tree.exps[e].at)}` ${if says == bs.code.INT { "always adds its row" } else { "does not say whether it changed anything, as `-> bool` would" }}: `else stop` has nothing to stop for") }
+                if went == "true" { fail bs.code.wrong(at, "`${p.c.tree.text(p.c.tree.exps[e].at)}` ${if says == bs.code.INT { "always adds its row" } else { "does not say whether it changed anything, as `-> bool` would" }}: `else rollback` has nothing to stop for") }
                 out.push("${pad}if !$went { $stop }\n")
             }
             if p.counting { out.push(if went == "true" || p.stopping(n) { "${pad}count_ += 1\n" } else { "${pad}if $went { count_ += 1 }\n" }) }
@@ -1877,7 +1877,7 @@ fn Model.acts(mut p: Model, mut out: str, first: u64, count: u64, answer: Option
             if answer == .Some(n) { id = "done_" }
             if p.stopping(n) {
                 if stop.is_empty() { fail p.untold(at) }
-                if p.tables[t].alone.is_empty() && !p.tables[t].cols.any({ x => x.unique }) { fail bs.code.wrong(at, "there is always room for one more ${p.tables[t].name}, as nothing in it is `unique`: `else stop` has nothing to stop for") }
+                if p.tables[t].alone.is_empty() && !p.tables[t].cols.any({ x => x.unique }) { fail bs.code.wrong(at, "there is always room for one more ${p.tables[t].name}, as nothing in it is `unique`: `else rollback` has nothing to stop for") }
                 out.push("${pad}let .Some(new${n}_) = bs.data.fresh(${told(says.replace(" RETURNING ", " ON CONFLICT DO NOTHING RETURNING "))}, ${q.given()})? else { $stop }\n${pad}$id = new${n}_\n")
             } else { out.push("${pad}$id = bs.data.added(${told(says)}, ${q.given()})?\n") }
             if p.counting { out.push("${pad}count_ += 1\n") }
@@ -2108,7 +2108,7 @@ fn Model.blood(mut p: Model, space: str, file: str) -> str fails { bs.Problem } 
         p.c.may = .None
         let result = if gives { " -> ${p.c.blood_ty(result_)}" } else { "" }
         let names: Vec<str> = [p.c.local(x.name) for x in p.c.funcs[f].params]
-        // One that got past its `else stop`, or that adds a row, has changed something.
+        // One that got past its `else rollback`, or that adds a row, has changed something.
         let last = if !gives { "" } else if result_ == bs.code.INT { "    done_\n" } else if result_ != bs.code.BOOL { "    Option<i64>.Some(done_)\n" } else if !p.counting { "    true\n" } else { "    count_ > 0\n" }
         let brings = p.brings(p.words(n))
         body.push("$head($params)$result${db(acts, brings)} {\n    sql.tx_write({ t_ => provide { sql.InTx(t_.id()) } { ${p.c.funcs[f].name}_in_(${std.text.join(names, ", ")})? } })?\n}\n")

@@ -1,12 +1,12 @@
 import "shop.model.bs"
 
-view Frame(title: text) {
+view Layout(title: text) {
   header { a href="/" { "Orders" } }
   main { h1 { = title } slot }
 }
 
-view Orders(orders: [Card]) {
-  Frame title="{count(orders)} orders" {
+view Orders(orders: [OrderCard]) {
+  Layout title="{count(orders)} orders" {
     table {
       thead { tr { th { "Order" } th { "For" } th { "Total" } th { "By" } } }
       tbody {
@@ -23,8 +23,8 @@ view Orders(orders: [Card]) {
   }
 }
 
-view One(order: Card) {
-  Frame title="Order {order.id}" {
+view OrderPage(order: OrderCard) {
+  Layout title="Order {order.id}" {
     p { "For {order.customer.name}, to {order.country}, by {order.carrier ?? "nobody yet"}." }
     ul { each line in order.lines by line.sku { li { "{line.count} × {line.sku}" } } }
     if order.paid { p class="paid" { "Paid" } } else {

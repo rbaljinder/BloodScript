@@ -1,12 +1,12 @@
 // A shop, for other programs: its catalogue, customers, orders, payment and stock.
-import "who.route.bs"
+import "auth.route.bs"
 import "shop.model.bs"
 import "price.rules.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 import "orders.resource.bs"
 
 // Programs come with a key somebody made: `Authorization: Bearer key_…`
-keys "/v1/keys" auth
+api_keys "/v1/keys" auth
 
 api "/v1" auth {
   // The catalogue is for anyone: ?like=lamp&under=5000&page=2
@@ -16,23 +16,23 @@ api "/v1" auth {
   post "/people" (email: text, name: text, password: text) public {
     check email: contains(email, "@") && !by_email(email) else "That address will not do, or somebody has it."
     check password: len(password) > 7 else "At least eight characters."
-    created do join_in(email, name, false, hash(password))
+    created do add_person(email, name, false, hash(password))
   }
 
   // Staff keep it. A crate list is one body, and all of it is put away or none.
   post "/products" (sku: text, name: text, price: int) allow staff {
     check sku: !product(sku) else "There is a product with that number."
     check price: price > 0 else "A price is in cents, from 1."
-    created do list(sku, name, price)
+    created do add_product(sku, name, price)
   }
-  post "/deliveries" (crates: [Crate]) allow staff -> do unpack(crates)
+  post "/deliveries" (crates: [Crate]) allow staff -> do receive_stock(crates)
 
   // Orders, one of them, and what was paid for it: ?state=paid. Everybody has their own, and somebody else's is not there.
   serve orders at "/orders" who=me.id
 
   post "/orders"      (ship_to: text) {
     check ship_to: len(trim(ship_to)) > 9 else "Where does it go?"
-    let id = do open(me.id, ship_to)
+    let id = do open_order(me.id, ship_to)
     created order(id, me.id)
   }
 
@@ -43,7 +43,7 @@ api "/v1" auth {
     check id: mine.state == "open" else "This order is {mine.state}."
     check sku: found else "There is no such product."
     check count: count > 0 && count <= left else "There are {left} left."
-    check count: do put(id, found.id, count, found.price * count) else "Somebody was before you: there are too few left."
+    check count: do add_line(id, found.id, count, found.price * count) else "Somebody was before you: there are too few left."
     reply order(id, me.id)
   }
 
@@ -51,9 +51,9 @@ api "/v1" auth {
     limit 5 per 1h by me.id on card else "That is too many tries. Wait an hour."
     require mine = order(id, me.id)
     check id: mine.state == "open" && count(mine.lines) > 0 else "There is nothing to pay."
-    let sum = costs(id)
-    let due = sum - discount(sum, paid_before(me.id))
-    if do pay(id, due) { to queue "charge" with Charge { order = id  card  cents = due } }
+    let sum = order_total(id)
+    let due = sum - discount(sum, paid_orders(me.id))
+    if do start_payment(id, due) { to queue "charge" with Charge { order = id  card  cents = due } }
     reply order(id, me.id)
   }
 
@@ -61,16 +61,16 @@ api "/v1" auth {
   get    "/wishes"       -> wishes(me.id)
   post   "/wishes"       (sku: text) {
     require it = product(sku)
-    let wished = do wish(me.id, it.id)
+    let added = do add_wish(me.id, it.id)
     reply wishes(me.id)
   }
-  delete "/wishes/{sku}" { require do unwish(me.id, sku)  reply wishes(me.id) }
+  delete "/wishes/{sku}" { require do remove_wish(me.id, sku)  reply wishes(me.id) }
 
   // For the warehouse, and the office.
-  get  "/waiting"          allow staff -> waiting()
-  get  "/takings/{year: int}" allow staff -> takings(year)
+  get  "/waiting"          allow staff -> orders_to_ship()
+  get  "/takings/{year: int}" allow staff -> revenue(year)
   post "/orders/{id: int}/ship" allow staff {
-    if do ship(id) { to topic "shipped" with id }
-    reply waiting()
+    if do mark_shipped(id) { to topic "shipped" with id }
+    reply orders_to_ship()
   }
 }

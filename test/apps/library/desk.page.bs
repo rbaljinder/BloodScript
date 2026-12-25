@@ -15,14 +15,14 @@ view Desk(loans: [Loan], today: date, now: time) {
 }
 
 // `until` is a `<input type="date">`, whose own text is how a day is written.
-view Lend(typed: LendTyped?, wrong: LendWrong?, today: date) {
+view Lend(values: LendValues?, errors: LendErrors?, today: date) {
   form method="post" action="/lend" {
-    input name="who" value=(typed ? typed.who : "")
-    input name="until" type="date" min=today value=(typed ? typed.until : format(today + 21d, "YYYY-MM-DD"))
-    if wrong?.until { p class="wrong" { = wrong?.until } }
+    input name="who" value=(values ? values.who : "")
+    input name="until" type="date" min=today value=(values ? values.until : format(today + 21d, "YYYY-MM-DD"))
+    if errors?.until { p class="error" { = errors?.until } }
     input name="since" type="datetime-local"
     button { "Lend" }
   }
 }
-type LendTyped { who: text  until: text }
-type LendWrong { until: text? }
+type LendValues { who: text  until: text }
+type LendErrors { until: text? }

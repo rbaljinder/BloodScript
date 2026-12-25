@@ -104,7 +104,7 @@ test('what the sheet says is an app that runs', async () => {
       [3, 22],
     );
     const off = (await ask('GET', '/api/off?total=20000', undefined, true))[1];
-    assert.deepEqual([off.answer, off.because], [2000, 'a tenth off a large order']);
+    assert.deepEqual([off.result, off.reason], [2000, 'a tenth off a large order']);
 
     assert.equal((await ask('POST', '/orders/2/pay'))[0], 403);
     db.exec(`UPDATE "person" SET "staff" = 1`);

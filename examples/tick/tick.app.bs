@@ -3,7 +3,7 @@ app "Tick" {
   logo "list-checks"
   theme workshop accent="#0f766e"
   shell top narrow search=false heading=false breadcrumbs=false header=content gutter=comfortable
-  save blur
+  autosave
 }
 
 table Task {
@@ -35,7 +35,7 @@ list tasks of Task quick_add open=modal filter_bar=none {
 
 page Task article columns=1
 
-examples {
+seed {
   add Task { name = "Plan the week"  due_on = date("2026-09-07")  position = 1024 }
   add Task { name = "Water the plants"  position = 2048 }
   add Task { name = "Return the library book"  due_on = date("2026-09-10")  position = 3072 }

@@ -70,7 +70,7 @@ fn field_of(said: str) -> str {
         if said.byte(i) == '"' { quoted = !quoted }
         if quoted || said.byte(i) != ' ' && said.byte(i) != '\n' { continue }
         let rest = said[i..said.len()].trim()
-        if rest.starts_with("= ") || ["unique", "indexed", "was", "from", "cascade"].any({ x => rest == x || rest.starts_with("$x ") }) { return said[0..i].clone() }
+        if rest.starts_with("= ") || ["unique", "indexed", "renamed_from", "from", "cascade"].any({ x => rest == x || rest.starts_with("$x ") }) { return said[0..i].clone() }
     }
     said.clone()
 }

@@ -1,5 +1,5 @@
 // The photographs of a car, which whoever works here sends from a phone or a disk. Each is kept large for its page and small for every list.
-import "who.route.bs"
+import "auth.route.bs"
 import "cars.model.bs"
 import "car.page.bs"
 
@@ -9,18 +9,18 @@ form "/cars/{stock}/photos" "Photographs" (photos: [image]) allow desk || owner 
   each p in photos {
     let large = do store(resize(p, 1600), "photos")
     let small = do store(resize(p, 480), "photos")
-    let new = do show(it.id, large, small)       // one that is there already stays once
+    let new = do add_photo(it.id, large, small)       // one that is there already stays once
   }
   redirect "/cars/{stock}/photos"
 }
 post "/cars/{stock}/photos/{id: int}/first" allow desk || owner {
   require it = car(stock)
   require p = first(it.photos where it.id == id)
-  do show_first(it.id, p.name, p.small)
+  do set_main_photo(it.id, p.name, p.small)
   redirect "/cars/{stock}/photos"
 }
 post "/cars/{stock}/photos/{id: int}/away" allow desk || owner {
   require it = car(stock)
-  require do take_away(it.id, id)
+  require do remove_photo(it.id, id)
   redirect "/cars/{stock}/photos"
 }

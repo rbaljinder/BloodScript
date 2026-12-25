@@ -14,7 +14,7 @@ button { cursor: pointer; justify-self: start; }
 .jobs { list-style: none; padding: 0; }
 .jobs li { display: grid; grid-template-columns: 1fr 1.5fr auto; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--line); }
 .urgent a::before { content: "Today: "; color: var(--mark); font-weight: 600; }
-.wrong { color: var(--mark); }
+.error { color: var(--mark); }
 .tabs a[aria-current=page] { font-weight: 600; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: .4rem 0; border-top: 1px solid var(--line); }

@@ -8,5 +8,5 @@ part say = what:expr
 write letter as flow {
   flow $name from topic $on as id: int retry 5 after 1m
     -> require job = job(id)
-    -> do mail(job.rider.email, $title, join([$each say in body with ", " { $what }], "\n"))
+    -> do send_email(job.rider.email, $title, join([$each say in body with ", " { $what }], "\n"))
 }

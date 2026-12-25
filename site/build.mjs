@@ -33,7 +33,7 @@ try {
   const PAIRS = [
     [
       'flow',
-      'after.flow',
+      'background.flow',
       11,
       20,
       'What arrives, a step for each arrow, and where it goes. An order that fails is tried again, then set aside.',
@@ -71,8 +71,8 @@ try {
   put('table', `${row + 1}\n${judge.slice(row, judge.indexOf('}', row) + 1).join('\n')}\n`);
   const why = app('workshop');
   const facts = [12000, 4000, 7];
-  writeFileSync(join(why, 'why.bs'), `import "judge.rules.bs"\nsay(std.json.encode(judge.rules.discount_why(${facts.join(', ')})))\n`);
-  put('why', `why(discount(${facts.join(', ')}))\t${execFileSync(BS, ['why.bs'], { cwd: why, encoding: 'utf8' }).trim()}`);
+  writeFileSync(join(why, 'why.bs'), `import "judge.rules.bs"\nsay(std.json.encode(judge.rules.discount_explain(${facts.join(', ')})))\n`);
+  put('why', `explain(discount(${facts.join(', ')}))\t${execFileSync(BS, ['why.bs'], { cwd: why, encoding: 'utf8' }).trim()}`);
 
   // Mistakes, made on purpose. One that is no longer found stops the build.
   const SLIPS = [
@@ -90,7 +90,7 @@ try {
   ];
   const REFUSED = [
     ['store', 'api.route.bs', 'api "/v1" auth {', 'api "/v1" {', 'Forget to say who may use it'],
-    ['store', 'api.route.bs', 'allow staff -> waiting()', 'allow staff -> do ship(1)', 'Change something when all they did was look'],
+    ['store', 'api.route.bs', 'allow staff -> orders_to_ship()', 'allow staff -> do ship(1)', 'Change something when all they did was look'],
     [
       'store',
       'api.route.bs',
@@ -134,11 +134,11 @@ try {
   // The workshop's web and the store's payment, a piece at a time: from what a line starts with to the first that ends it.
   let lines = 0;
   const webs = {};
-  for (const x of ['front', 'who', 'bench', 'api', 'flows']) {
+  for (const x of ['front', 'auth', 'bench', 'api', 'flows']) {
     webs[x] = read(join(ROOT, `examples/workshop/${x}.${x === 'flows' ? 'flow' : 'route'}.bs`)).split('\n');
     lines += webs[x].length - 1;
   }
-  const shops = { api: 'api.route.bs', after: 'after.flow.bs', price: 'price.rules.bs', test: 'after_tests.blood' };
+  const shops = { api: 'api.route.bs', after: 'background.flow.bs', price: 'price.rules.bs', test: 'background_tests.blood' };
   for (const x of Object.keys(shops)) webs[x] = read(join(ROOT, 'examples/store', shops[x])).split('\n');
   const piece = (name, file, start, end) => {
     const web = webs[file];
@@ -149,10 +149,10 @@ try {
   };
   piece('form', 'front', 'form "/"', 'page "/thanks"');
   piece('quote', 'bench', 'post "/jobs/{id: int}/quote"', '}');
-  piece('later', 'flows', 'flow price');
+  piece('later', 'flows', 'flow send_quote');
   piece('pay', 'api', '  post "/orders/{id: int}/pay"', '  }');
   piece('sums', 'price', 'rules', '}');
-  piece('collect', 'after', 'flow collect', '  catch');
+  piece('collect', 'after', 'flow charge_card', '  catch');
   piece('receipt', 'after', 'flow receipt', '  -> do tell');
   piece('tested', 'test', 'test ', '}');
   put('bank', `1\n${read(join(ROOT, 'examples/store/orders.resource.bs'))}`);
@@ -162,7 +162,7 @@ try {
   // A line of either app for each thing Bloodwork has words for. One that no app has any more stops the build.
   const all = Object.values(webs)
     .flat()
-    .concat(read(join(ROOT, 'examples/store/who.route.bs')).split('\n'));
+    .concat(read(join(ROOT, 'examples/store/auth.route.bs')).split('\n'));
   const USES = [
     ['page "/bench"', 'A page, given what it draws'],
     ['form "/"', 'A page that asks, and keeps what was typed until it is right'],
@@ -171,7 +171,7 @@ try {
     ['  serve orders', 'Everything an order has, in one line: a list, one of them, and its payment'],
     ['  post "/deliveries"', 'A whole body of JSON, checked by its type'],
     ['auth ', 'A session, and the page that asks for it'],
-    ['keys ', 'Keys for programs, which act as whoever made them'],
+    ['api_keys ', 'Keys for programs, which act as whoever made them'],
     ['files ', 'Files as they are'],
   ];
   put(
@@ -326,7 +326,7 @@ try {
   };
   conduit('api/people.route.bs', 'login', 'post "/users/login"', '  }');
   // What all of it has in common, and the calls about one article, each without what is done in it.
-  const shared = read(join(ROOT, 'examples/conduit/api/who.route.bs'))
+  const shared = read(join(ROOT, 'examples/conduit/api/auth.route.bs'))
     .split('\n')
     .find((x) => x.startsWith('base '));
   const about = read(join(ROOT, 'examples/conduit/api/articles.route.bs')).split('\n');
@@ -341,7 +341,7 @@ try {
     if (long) i = about.indexOf(`${indent}}`, i);
   }
   put('nested', `1\n${[shared, '', ...heads].join('\n')}\n`);
-  conduit('screens/people.ui.bs', 'cases', 'fn said_of(', '}');
+  conduit('screens/people.ui.bs', 'cases', 'fn notice_text(', '}');
   conduit('api/articles.model.bs', 'published', 'query published(', '}');
   conduit('api/articles.model.bs', 'listed', 'query articles(', '}');
 
@@ -364,7 +364,7 @@ try {
       'What people see',
       'Each address says who may use it, what it asks and what it shows. A form that is not right comes back as it was typed.',
       [
-        ['who.route.bs', 'Who anybody is. Every other file of routes imports this one.'],
+        ['auth.route.bs', 'Who anybody is. Every other file of routes imports this one.'],
         ['front.route.bs', 'The pages and forms.'],
         ['shop.page.bs', 'Their HTML. A view takes what it draws, and has nothing else.'],
       ],
@@ -380,8 +380,8 @@ try {
       'What happens by itself',
       'A flow starts where something arrives, or by the clock, and takes a step for each arrow.',
       [
-        ['after.flow.bs', 'Tried again when it fails, and set aside with the reason when it goes on failing.'],
-        ['outside.resource.bs', 'What others do for the shop, as functions with types.'],
+        ['background.flow.bs', 'Tried again when it fails, and set aside with the reason when it goes on failing.'],
+        ['services.resource.bs', 'What others do for the shop, as functions with types.'],
         ['shop.config.bs', 'What is another where it runs. Without its `secret` the app does not start.'],
       ],
     ],

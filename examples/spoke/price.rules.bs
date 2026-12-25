@@ -9,7 +9,7 @@ rules days_needed(busy: int, kind: Kind) -> int {
   | _    | _          | 1
 }
 // The first line that holds, and why.
-rules may_book(due: date, today: date, kind: Kind, busy: int) -> bool {
+rules can_book(due: date, today: date, kind: Kind, busy: int) -> bool {
   let need = days_needed(busy, kind)
   when due < today + need * 1d -> false because "We need {need} days for that."
   when weekday(due) == 7       -> false because "We are closed on Sundays."
@@ -22,6 +22,6 @@ rules price(parts: int, times: int, on: date) -> int sum {
   always parts + work                             because "Parts, and {euros(work)} for the work."
   when times > 5      -> -round(work * 10 / 100)  because "A tenth off the work: you come here often."
   when weekday(on) > 5 -> 500                     because "Saturdays are 5 euros more."
-  never under 2000 because "It is never less than 20 euros."
+  min 2000 because "It is never less than 20 euros."
 }
 fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"

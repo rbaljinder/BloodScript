@@ -175,7 +175,7 @@ table, `bs_message`, in the app's own database, holds what arrived, what waits, 
 - **A worker has a message for a minute.** If it dies the message is due again. If it is only slow, another takes over, and the
   first cannot finish: marking done asks that the count of tries is still its own.
 - **Three workers in a process**: taking in, handling, delivering. A broker that does not answer holds up neither of the others.
-- **A form that is not right is answered by a function of its own.** `typed` and `wrong` are types made from the type that is asked, so
+- **A form that is not right is answered by a function of its own.** `values` and `errors` are types made from the type that is asked, so
   a misspelt field is an error, and each goes to a component whose type has the same names. Whatever cannot be read is told first,
   all at once, since a check needs values to look at.
 - **A password is worked out with nothing held.** Argon2id takes tens of milliseconds by design, and SQLite lets one change at a time, so a sign-in
@@ -261,10 +261,10 @@ does the language somebody writes tomorrow.
 
 ## Rules
 
-A set of rules is a pure function: facts in, a decision out, and `why(carrier(…))` says which rule decided and why. It compiles to an `if`
+A set of rules is a pure function: facts in, a decision out, and `explain(carrier(…))` says which rule decided and why. It compiles to an `if`
 for each. It is a decision table, not Drools: rules do not write facts that set off other rules, so what a set decides can be read
 from top to bottom, and it always ends. One decision goes on from another by calling it, in a `let` whose name the rules after it use:
-the order is the one it is written in, and `why(approve(…))` tells the way that was taken.
+the order is the one it is written in, and `explain(approve(…))` tells the way that was taken.
 
 Rows are the same with the tests in columns, and become the same `if`s. They stand under the word `rules` too: `table` was a word for them
 once, and everybody who read it beside a model took it for the other kind. What it gains is that a cell can say little: how a value stands
@@ -299,7 +299,7 @@ has no `due`; the third is made a no before it is turned, so what a query answer
 
 ## Pages
 
-`typed` and `wrong` are `fields`: a type that has what is asked of it. What a form's page draws is then its whole declaration. It is looked up
+`values` and `errors` are `fields`: a type that has what is asked of it. What a form's page draws is then its whole declaration. It is looked up
 when a route hands them over, so a name that no form has is still found, and nothing that a form asks for is written a second time to be typed.
 
 A page is written twice, as Blood that draws HTML into a buffer and as a React component that takes it over. React can only do so if

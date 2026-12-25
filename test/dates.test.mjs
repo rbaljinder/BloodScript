@@ -353,11 +353,11 @@ async function library(app, port, db) {
     assert.ok(blank.includes(`<input type="date" min="${today}" name="until" value="${later(21)}"/>`), blank);
     const none = await post({ who: 'Gus', until: '', since: '' });
     assert.equal(none.status, 422);
-    assert.match(await none.text(), /<p class="wrong">This is needed\.<\/p>/);
+    assert.match(await none.text(), /<p class="error">This is needed\.<\/p>/);
     const odd = await (await post({ who: 'Gus', until: '2026-02-30', since: '' })).text();
-    assert.match(odd, /name="until" value="2026-02-30"\/><p class="wrong">This is a day, as 2026-12-23\.<\/p>/);
+    assert.match(odd, /name="until" value="2026-02-30"\/><p class="error">This is a day, as 2026-12-23\.<\/p>/);
     const old = await (await post({ who: 'Gus', until: '2024-01-01', since: '' })).text();
-    assert.match(old, new RegExp(`<p class="wrong">A day after ${Number(today.slice(8))} [A-Z][a-z]+ ${today.slice(0, 4)}\\.</p>`));
+    assert.match(old, new RegExp(`<p class="error">A day after ${Number(today.slice(8))} [A-Z][a-z]+ ${today.slice(0, 4)}\\.</p>`));
     assert.equal((await post({ who: 'Gus', until: later(1), since: '2024-05-31T10:15' })).status, 303);
     const [, [gus]] = await ask('GET', '/loans?on=2024-05-31');
     assert.deepEqual([gus.who, gus.out, gus.due], ['Gus', '2024-05-31T10:15:00.000Z', later(1)]);

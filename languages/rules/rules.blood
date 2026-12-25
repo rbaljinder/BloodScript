@@ -31,8 +31,9 @@ const WORDS: str = """
     // In rules that are added up, what counts whatever is asked.
     rule always = answer:expr [because why:expr]
 
-    // And what the sum never is, last of all: `never under 3000 because "…"`, `never over 9000`.
-    rule never = [under least:expr] [over most:expr] [because why:expr]
+    // And the least and the most the sum may be, last of all: `min 3000 because "…"`, `max 9000`.
+    rule min = least:expr [because why:expr]
+    rule max = most:expr [because why:expr]
 
     // A value the rules after it may ask of and answer with, worked out once.
     rule let = name:name "=" value:expr
@@ -44,11 +45,12 @@ const WORDS: str = """
 
     instead if, case, switch, match: "write `when total > 100 -> 5`, and `else -> 0` last"
     instead const, var, val: "what has a name is a `fn`, `fn twice(n: int) -> int = n * 2`, or in `rules` a `let`"
+    instead never, at_least, at_most: "write `min 3000` or `max 9000`, after the rules that are added up"
     instead table, decision, decide, row: "a decision table is `rules` with rows in it: `rules fee(total: int, country: text) -> int \\{ | > 100 | \\"IN\\" | 5 }`"
     """
 
-/// `carrier_why` answers with a `CarrierWhy`.
-fn why_type(name: str) -> str { "${bs.upper(name)}Why" }
+/// `carrier_explain` answers with a `CarrierExplanation`.
+fn why_type(name: str) -> str { "${bs.upper(name)}Explanation" }
 
 /// Whether these are written as the rows of a table.
 fn rows(p: bs.code.Code, n: u64) -> bool {
@@ -83,10 +85,10 @@ fn read(mut p: bs.code.Code) -> Vec<(u64, Vec<Column>)> fails { bs.Problem } {
         p.add_func(s, bs.code.Func { name: name.clone(), params: params.clone(), result, written: true })?
         for r in p.records { if r.name == why_type(name) { fail bs.code.wrong(s.a, "`${r.name}` is what says why `$name` decided, and is already a type") } }
         let texts = p.intern(.List(bs.code.TEXT))
-        p.records.push(bs.code.Record { name: why_type(name), path: "", at: s.a, fields: [bs.code.Field { name: "answer", ty: of }, bs.code.Field { name: "rule", ty: bs.code.INT }, bs.code.Field { name: "because", ty: bs.code.TEXT }, bs.code.Field { name: "path", ty: texts }] })
+        p.records.push(bs.code.Record { name: why_type(name), path: "", at: s.a, fields: [bs.code.Field { name: "result", ty: of }, bs.code.Field { name: "rule", ty: bs.code.INT }, bs.code.Field { name: "reason", ty: bs.code.TEXT }, bs.code.Field { name: "path", ty: texts }] })
         let why = p.intern(.Record(p.records.len() - 1))
         if all { why = p.intern(.List(why)) }
-        p.add_func(s, bs.code.Func { name: "${name}_why", asked: "why", params, result: why, written: true })?
+        p.add_func(s, bs.code.Func { name: "${name}_explain", asked: "explain", params, result: why, written: true })?
     }
     p.bodies()?
     let looked: Vec<(u64, Vec<Column>)> = []
@@ -135,14 +137,14 @@ fn rules(mut p: bs.code.Code, n: u64, s: bs.Span, given: Vec<bs.code.Local>, of:
             // What it asks again is still there for what it answers.
             inner = p.known(test_, scope)
             from = 1
-        } else if p.word(r) == "never" {
-            if p.slot(n, 4) is .Missing { fail bs.code.wrong(at, "`never` is for rules that are added up, `rules price(…) -> int sum { … }`: where the first that holds answers, a rule above the others says it") }
-            if (p.slot(r, 0) is .Missing) == (p.slot(r, 1) is .Missing) { fail bs.code.wrong(at, "say which of the two: `never under 3000`, or `never over 9000`") }
-            for k in i + 1..count { if p.word(p.tree.ids[first + k]) != "never" { fail bs.code.wrong(at, "`never` is held to what all the rules come to, so it stands after them") } }
-            let e = p.exp_slot(r, if p.slot(r, 0) is .Missing { 1 } else { 0 })
+        } else if p.word(r) is "min" | "max" {
+            let word = p.word(r)
+            if p.slot(n, 4) is .Missing { fail bs.code.wrong(at, "`$word` is for rules that are added up, `rules price(…) -> int sum { … }`: where the first that holds answers, a rule above the others says it") }
+            for k in i + 1..count { if !(p.word(p.tree.ids[first + k]) is "min" | "max") { fail bs.code.wrong(at, "`$word` is held to what all the rules come to, so it stands after them") } }
+            let e = p.exp_slot(r, 0)
             p.check(e, scope)?
             p.fits(e, of)?
-            if p.slot(r, 2) is .Exp(why) {
+            if p.slot(r, 1) is .Exp(why) {
                 p.check(why, scope)?
                 p.fits(why, bs.code.TEXT)?
             }
@@ -252,11 +254,11 @@ fn Writer.set(mut w: Writer, n: u64, f: u64, columns: Vec<Column>) {
             w.out.push("    let ${let_place(w.p.tree.text(x))}: ${w.p.blood_ty(w.p.ty[e])} = ${w.p.value(e, .Kept)}\n")
             continue
         }
-        if w.p.word(r) == "never" {
-            let under = !(w.p.slot(r, 0) is .Missing)
+        if w.p.word(r) is "min" | "max" {
+            let under = w.p.word(r) == "min"
             let held = "held${r}_"
-            w.out.push("    let $held: ${w.p.blood_ty(of)} = ${w.p.give(w.p.exp_slot(r, if under { 0 } else { 1 }), of, .Kept)}\n    if sum_ ${if under { "<" } else { ">" }} $held {\n        sum_ = $held\n")
-            if w.why && w.p.slot(r, 2) is .Exp(x) { w.out.push("        whys_.push(${w.p.value(x, .Kept)})\n") }
+            w.out.push("    let $held: ${w.p.blood_ty(of)} = ${w.p.give(w.p.exp_slot(r, 0), of, .Kept)}\n    if sum_ ${if under { "<" } else { ">" }} $held {\n        sum_ = $held\n")
+            if w.why && w.p.slot(r, 1) is .Exp(x) { w.out.push("        whys_.push(${w.p.value(x, .Kept)})\n") }
             w.out.push("    }\n")
             continue
         }
@@ -276,7 +278,7 @@ fn Writer.set(mut w: Writer, n: u64, f: u64, columns: Vec<Column>) {
         let said = w.p.give(e, of, .Kept)
         if w.why {
             let because = if w.p.slot(r, from + 1) is .Exp(x) { w.p.value(x, .Kept) } else { "\"\"" }
-            said = "${why_type(name)} { answer: $said, rule: ${nth}i64, because: $because, path: ${if path.is_empty() { "[]" } else { "$path.clone()" }} }"
+            said = "${why_type(name)} { result: $said, rule: ${nth}i64, reason: $because, path: ${if path.is_empty() { "[]" } else { "$path.clone()" }} }"
         }
         if sum && w.why {
             let because = if w.p.slot(r, from + 1) is .Exp(x) { "${pad}whys_.push(${w.p.value(x, .Kept)})\n" } else { "" }
@@ -289,7 +291,7 @@ fn Writer.set(mut w: Writer, n: u64, f: u64, columns: Vec<Column>) {
         }
     }
     if all { w.out.push("    all_\n") }
-    if sum { w.out.push(if w.why { "    ${why_type(name)} { answer: sum_, rule: held_, because: std.text.join(whys_, \" \"), path: paths_ }\n" } else { "    sum_\n" }) }
+    if sum { w.out.push(if w.why { "    ${why_type(name)} { result: sum_, rule: held_, reason: std.text.join(whys_, \" \"), path: paths_ }\n" } else { "    sum_\n" }) }
     w.out.push("}\n")
 }
 
@@ -303,18 +305,18 @@ fn Writer.trace(mut w: Writer, e: u64, pad: str, path: str) {
         }
         let .Call { first, count } = w.p.tree.exps[x].ex else { continue }
         let name = w.p.tree.text(w.p.tree.exps[x].at)
-        let .Some(f) = w.p.func("${name}_why") else { continue }
+        let .Some(f) = w.p.func("${name}_explain") else { continue }
         let args: Vec<str> = [w.p.give(w.p.tree.ids[first + i], w.p.funcs[f].params[i].ty, .Lent) for i in 0..count]
-        let called = if w.p.funcs[f].path.is_empty() { bs.code.blood_name("${name}_why") } else { w.p.funcs[f].path.clone() }
+        let called = if w.p.funcs[f].path.is_empty() { bs.code.blood_name("${name}_explain") } else { w.p.funcs[f].path.clone() }
         w.out.push("${pad}let why${x}_ = $called(${std.text.join(args, ", ")})\n")
-        let told = "for on_ in ONE.path { $path.push(on_.clone()) }; $path.push(\"$name: $${if ONE.because.is_empty() { \"rule $${ONE.rule}\" } else { ONE.because.clone() }}\")"
+        let told = "for on_ in ONE.path { $path.push(on_.clone()) }; $path.push(\"$name: $${if ONE.reason.is_empty() { \"rule $${ONE.rule}\" } else { ONE.reason.clone() }}\")"
         if w.p.tys[w.p.funcs[f].result] is .List(_) {
             w.out.push("${pad}for one_ in why${x}_ { ${told.replace("ONE", "one_")} }\n")
-            w.out.push("${pad}let was${x}_: ${w.p.blood_ty(w.p.ty[x])} = [one_.answer.clone() for one_ in why${x}_]\n")
+            w.out.push("${pad}let was${x}_: ${w.p.blood_ty(w.p.ty[x])} = [one_.result.clone() for one_ in why${x}_]\n")
             w.p.place[x] = "was${x}_"
         } else {
             w.out.push("$pad${told.replace("ONE", "why${x}_")}\n")
-            w.p.place[x] = "why${x}_.answer"
+            w.p.place[x] = "why${x}_.result"
         }
         w.p.tree.exps[x].ex = .Name
     }
@@ -343,9 +345,9 @@ fn decided_in(p: bs.code.Code, e: u64) -> Vec<u64> {
 
 /// Whether this function is a set of rules, here or in a file that is imported.
 fn decides(p: bs.code.Code, name: str) -> bool {
-    let .Some(f) = p.func("${name}_why") else { return false }
+    let .Some(f) = p.func("${name}_explain") else { return false }
     let of = p.funcs[f].result
     if p.tys[of] is .List(x) { of = x }
     let .Record(r) = p.tys[of] else { return false }
-    [x.name.clone() for x in p.records[r].fields] == ["answer", "rule", "because", "path"] && p.records[r].name == why_type(name)
+    [x.name.clone() for x in p.records[r].fields] == ["result", "rule", "reason", "path"] && p.records[r].name == why_type(name)
 }

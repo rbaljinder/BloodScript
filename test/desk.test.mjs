@@ -64,12 +64,12 @@ test('a form asks, keeps and shows, from what it says it asks', async () => {
     };
     const unread = await back('/', { name: 'Bo "B"', order: 'seven', phone: '123' });
     assert.match(unread, /name="name" value="Bo &quot;B&quot;"\/><\/label>/);
-    assert.match(unread, /name="order" value="seven"\/><strong class="wrong">This is a whole number\.<\/strong>/);
-    assert.match(unread, /name="message" value=""\/><strong class="wrong">This is needed\.<\/strong>/);
+    assert.match(unread, /name="order" value="seven"\/><strong class="error">This is a whole number\.<\/strong>/);
+    assert.match(unread, /name="message" value=""\/><strong class="error">This is needed\.<\/strong>/);
     assert.match(unread, /name="phone" value="123"\/><\/label>/);
     const refused = await back('/', { name: '  ', order: '0', message: 'x' });
-    assert.match(refused, /Say who you are\.<\/strong>.*value="0"\/><strong class="wrong">Order numbers start at 1\./);
-    assert.match(await back('/call', { phone: '12' }), /value="12"\/><strong class="wrong">A number we can call/);
+    assert.match(refused, /Say who you are\.<\/strong>.*value="0"\/><strong class="error">Order numbers start at 1\./);
+    assert.match(await back('/call', { phone: '12' }), /value="12"\/><strong class="error">A number we can call/);
     assert.doesNotMatch(await (await get('/inbox', ada)).text(), /Bo|<td>0</);
 
     // Who may use what: somebody who leads, somebody who does not, and somebody who only says so.
@@ -110,7 +110,7 @@ test('a form asks, keeps and shows, from what it says it asks', async () => {
     const late = await post('/sign-in', bo);
     assert.equal(late.status, 429);
     assert.ok(Number(late.headers.get('retry-after')) > 800 && Number(late.headers.get('retry-after')) <= 900);
-    assert.match(await late.text(), /value="bo@x"\/>.*<strong class="wrong">That is too many tries\./);
+    assert.match(await late.text(), /value="bo@x"\/>.*<strong class="error">That is too many tries\./);
     assert.equal(late.headers.get('set-cookie'), null);
     // Who gets in starts from nothing, so ten wrong in a year are not held against them.
     for (let i = 0; i < 3; i++) {

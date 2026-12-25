@@ -96,12 +96,12 @@ query winners(year: int) -> [Winner] {
 
 change join_club(email: text, name: text, born: date?, runs: bool, secret: secret) -> int { add Person { email  name  born  runs  secret } }
 change plan(name: text, starts: date, ends: date) -> int { add Season { name  starts  ends } }
-change enter(season: int, who: int, pool: Pool) -> bool { add Entry { season  who  pool } else stop }
+change enter(season: int, who: int, pool: Pool) -> bool { add Entry { season  who  pool } else rollback }
 // Each with each other, in rounds a week apart: nobody plays twice in one.
 fn round_of(i: int, j: int, turn: int) -> int = (j == turn ? 2 * i : i + j) % turn + 1
 change start(season: int) -> bool {
   require it = season(season)
-  update Season { state = "playing" } where id == $season && state == "open" else stop
+  update Season { state = "playing" } where id == $season && state == "open" else rollback
   let all = standings(season, none)
   each a in all {
     let size = count(all where it.pool == a.pool)

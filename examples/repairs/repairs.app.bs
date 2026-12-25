@@ -45,7 +45,7 @@ list notes of Note { show repair, body, written_on }
 
 page Repair { related Note { show body, written_on } }
 
-examples {
+seed {
   add Technician as priya { name = "Priya" }
   add Technician { name = "Marek" }
   add Repair { title = "Smoke alarm chirping" }

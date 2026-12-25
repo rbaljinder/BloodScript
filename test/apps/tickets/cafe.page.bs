@@ -2,6 +2,6 @@ view Frame(title: text, wide: bool = false, least: int = -1, mark: text = "$ \"x
   section class=(wide ? "wide" : "slim") { h1 { "{title} {least} {mark}" }  slot }
 }
 // One that has a `slot` and is drawn by itself, with nothing in it.
-view Open(typed: fields, wrong: fields) {
-  Frame title="Open" wide=true mark="!" { p { "Named {typed.name ?? "nothing"}: {wrong.name ?? "fine"}" }  slot }
+view Open(values: fields, errors: fields) {
+  Frame title="Open" wide=true mark="!" { p { "Named {values.name ?? "nothing"}: {errors.name ?? "fine"}" }  slot }
 }

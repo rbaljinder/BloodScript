@@ -4,4 +4,4 @@ auth me = person {
   logout "/sign-out"
   home "/mine"
 }
-base ours = "/api" auth
+base app_api = "/api" auth

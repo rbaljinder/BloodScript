@@ -1,17 +1,17 @@
 // For other programs.
-import "who.route.bs"
+import "auth.route.bs"
 import "shop.model.bs"
 
 api "/api" auth {
   get   "/jobs"      (only: Job.state?)  -> board(only)
-  get   "/jobs/{id: int}"      -> card(id)
+  get   "/jobs/{id: int}"      -> job_card(id)
   get   "/parts"                    -> parts()
-  get   "/parts/worn"               -> worn()
+  get   "/parts/worn"               -> part_usage()
   get   "/parts/{sku}"  -> part(sku)
   post  "/parts"       (sku: text, name: text, price: int) allow lead {
     check sku: !part(sku) else "There is a part with that number."
     check price: price > 0 else "A price is in cents, from 1."
-    created do sell(sku, name, price)
+    created do add_part(sku, name, price)
   }
-  patch "/parts/{sku}" (more: int) allow lead -> do stock(sku, more)
+  patch "/parts/{sku}" (more: int) allow lead -> do add_stock(sku, more)
 }

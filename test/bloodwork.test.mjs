@@ -64,8 +64,8 @@ api "/api" {
 });
 
 test('keys are for whoever is signed in', () => {
-  assert.match(blood('keys.route.bs', `${HEAD}keys "/keys" auth`), /bs\.web\.new_key\(me_v_\.id, name\)\?/);
-  assert.match(blood('keys.route.bs', 'import "people.model.bs"\nkeys "/keys" auth'), /^keys\.route\.bs:2:\d+: /);
+  assert.match(blood('keys.route.bs', `${HEAD}api_keys "/keys" auth`), /bs\.web\.new_key\(me_v_\.id, name\)\?/);
+  assert.match(blood('keys.route.bs', 'import "people.model.bs"\napi_keys "/keys" auth'), /^keys\.route\.bs:2:\d+: /);
   // What makes one changes something, so nobody gets one by being sent to an address.
   assert.match(
     blood('mint.route.bs', `${HEAD}api "/api" auth { get "/mint" -> do new_key(me.id, "x") }`),

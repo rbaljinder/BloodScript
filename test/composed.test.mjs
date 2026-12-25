@@ -39,7 +39,7 @@ auth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/v1
 base ours = "/v1" cors auth
 `;
 const ROUTE = `import "a.model.bs"
-import "who.route.bs"
+import "auth.route.bs"
 import "tell.flow.bs"
 api "/shops" extends ours {
   get -> theirs(me.id)
@@ -51,7 +51,7 @@ api "/shops" extends ours {
   }
 }
 `;
-const FILES = { 'a.model.bs': MODEL, 'tell.flow.bs': FLOW, 'who.route.bs': WHO, 'a.route.bs': ROUTE };
+const FILES = { 'a.model.bs': MODEL, 'tell.flow.bs': FLOW, 'auth.route.bs': WHO, 'a.route.bs': ROUTE };
 const put = (files) => {
   for (const [name, text] of Object.entries({ ...FILES, ...files })) writeFileSync(join(dir, name), text);
 };
@@ -79,7 +79,7 @@ test('an api in an api has the address, the people and the needs of what it stan
 test('who may is asked in turn, about `me` first, and `public` ends what stands around it', () => {
   put({
     'a.route.bs': `import "a.model.bs"
-import "who.route.bs"
+import "auth.route.bs"
 api "/shops/{id: int}" extends ours require shop = shop(id, me.id) {
   get allow shop: me.name == shop.owner else "Not yours." allow staff -> shop
 }

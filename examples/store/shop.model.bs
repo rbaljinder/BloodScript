@@ -8,13 +8,13 @@ table Wish    { who: Person  product: Product  unique who, product }
 
 // What a caller sees. A query reads these fields and no others.
 type Item  { sku: text  name: text  price: int  left: int }
-type Of    { sku: text  name: text }
-type Bit   { count: int  cost: int  product: Of }
+type ProductRef    { sku: text  name: text }
+type OrderLine   { count: int  cost: int  product: ProductRef }
 type Buyer { name: text  email: text }
-type Sold  { id: int  by: Buyer }
-type Full  { id: int  state: text  ship_to: text  total: int  by: Buyer  lines: [Bit] }
-type Brief { id: int  state: text  total: int }
-type Wished { product: Item }
+type OrderBuyer  { id: int  by: Buyer }
+type FullOrder  { id: int  state: text  ship_to: text  total: int  by: Buyer  lines: [OrderLine] }
+type OrderSummary { id: int  state: text  total: int }
+type WishItem { product: Item }
 type Month { month: date  orders: int  total: int }
 type Crate { sku: text  count: int }
 
@@ -32,19 +32,19 @@ query products(like: text, under: int?, page: int) -> [Item] {
 }
 query product(sku: text) -> Product? { from Product  where sku == $sku }
 
-query orders(who: int, only: text?) -> [Brief] {
+query orders(who: int, only: text?) -> [OrderSummary] {
   from Order
   where by.id == $who
   where state == $only if $only
   sort id desc
   limit 50
 }
-query order(id: int, who: int) -> Full? { from Order  where id == $id && by.id == $who }
-query sold(id: int) -> Sold? { from Order  where id == $id }
-query costs(which: int) -> int { from Line  where order.id == $which  sum(cost) }
-query paid_before(who: int) -> int { from Order  where by.id == $who && state == "paid"  count() }
-query wishes(who: int) -> [Wished] { from Wish  where who.id == $who }
-query takings(year: int) -> [Month] {
+query order(id: int, who: int) -> FullOrder? { from Order  where id == $id && by.id == $who }
+query order_buyer(id: int) -> OrderBuyer? { from Order  where id == $id }
+query order_total(which: int) -> int { from Line  where order.id == $which  sum(cost) }
+query paid_orders(who: int) -> int { from Order  where by.id == $who && state == "paid"  count() }
+query wishes(who: int) -> [WishItem] { from Wish  where who.id == $who }
+query revenue(year: int) -> [Month] {
   from Order
   where state == "paid" || state == "shipped"
   where year(made) == $year
@@ -52,21 +52,21 @@ query takings(year: int) -> [Month] {
   let orders = count()
   let total = sum(total)
 }
-query waiting() -> [Full] { from Order  where state == "paid"  sort id  limit 100 }
+query orders_to_ship() -> [FullOrder] { from Order  where state == "paid"  sort id  limit 100 }
 
-change join_in(email: text, name: text, staff: bool, secret: secret) -> int { add Person { email  name  staff  secret } }
-change list(sku: text, name: text, price: int) -> int { add Product { sku  name  price } }
-change unpack(crates: [Crate]) { each c in crates { update Product { left = left + $c.count } where sku == $c.sku } }
-change wish(who: int, product: int) -> bool { add Wish { who  product } else stop }
-change unwish(who: int, sku: text) -> bool { delete Wish where who.id == $who && product.sku == $sku }
-change open(by: int, ship_to: text) -> int { add Order { by  ship_to } }
+change add_person(email: text, name: text, staff: bool, secret: secret) -> int { add Person { email  name  staff  secret } }
+change add_product(sku: text, name: text, price: int) -> int { add Product { sku  name  price } }
+change receive_stock(crates: [Crate]) { each c in crates { update Product { left = left + $c.count } where sku == $c.sku } }
+change add_wish(who: int, product: int) -> bool { add Wish { who  product } else rollback }
+change remove_wish(who: int, sku: text) -> bool { delete Wish where who.id == $who && product.sku == $sku }
+change open_order(by: int, ship_to: text) -> int { add Order { by  ship_to } }
 // Nothing of it is done when there are not so many left, however many ask at once.
-change put(id: int, what: int, count: int, cost: int) -> bool {
-  update Product { left = left - $count } where id == $what && left >= $count else stop
+change add_line(id: int, what: int, count: int, cost: int) -> bool {
+  update Product { left = left - $count } where id == $what && left >= $count else rollback
   add Line { order = $id  product = $what  count  cost }
 }
 // An order is open, then paying until the bank has answered, then paid, or open again.
-change pay(id: int, total: int) -> bool { update Order { state = "paying"  total } where id == $id && state == "open" }
-change paid(id: int) -> bool { update Order { state = "paid" } where id == $id && state == "paying" }
-change unpaid(id: int) -> bool { update Order { state = "open" } where id == $id && state == "paying" }
-change ship(id: int) -> bool { update Order { state = "shipped" } where id == $id && state == "paid" }
+change start_payment(id: int, total: int) -> bool { update Order { state = "paying"  total } where id == $id && state == "open" }
+change mark_paid(id: int) -> bool { update Order { state = "paid" } where id == $id && state == "paying" }
+change reopen_order(id: int) -> bool { update Order { state = "open" } where id == $id && state == "paying" }
+change mark_shipped(id: int) -> bool { update Order { state = "shipped" } where id == $id && state == "paid" }

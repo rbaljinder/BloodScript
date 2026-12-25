@@ -1,19 +1,19 @@
 // Who one is, and whom one follows.
 import "conduit.config.bs"
-import "who.route.bs"
+import "auth.route.bs"
 import "people.model.bs"
-import "said.rules.bs"
-import "after.flow.bs"
+import "moderation.rules.bs"
+import "background.flow.bs"
 
 use address(said: text) -> bool from "writing.address"
 
 type User { email: text  token: text  username: text  bio: text?  image: text? }
-type Signed { user: User }
-type Seen { profile: Profile }
+type UserResponse { user: User }
+type ProfileResponse { profile: Profile }
 
-fn user(p: Person, token: text) -> Signed = Signed { user = User { email = p.email  token  username = p.username  bio = p.bio  image = p.image } }
+fn user(p: Person, token: text) -> UserResponse = UserResponse { user = User { email = p.email  token  username = p.username  bio = p.bio  image = p.image } }
 
-api extends ours {
+api extends app_api {
   post "/users" (username: text = "", email: text = "", password: text = "") in user public {
     limit 20 per 1h by email
     check username: username != "" else "can't be blank"
@@ -23,7 +23,7 @@ api extends ours {
     check email: email_taken(email) == 0 else "has already been taken" status 409
     check password: password != "" else "can't be blank"
     check password: len(password) > 7 else "is too short (minimum is 8 characters)"
-    let id = do join(username, email, hash(password))
+    let id = do create_account(username, email, hash(password))
     require it = person(id)
     login id as token
     created user(it, token)
@@ -54,19 +54,19 @@ api extends ours {
     check username: name == me.username || !by_name(name) else "has already been taken" status 409
     check password: !sent.password || (password ?? "") != "" else "can't be blank"
     check password: len(password ?? "enough of it") > 7 else "is too short (minimum is 8 characters)"
-    do edit(me.id, name, mail, sent.bio ? unless_empty(bio) : me.bio, sent.image ? unless_empty(image) : me.image)
-    if password { do lock(me.id, hash(password)) }
+    do update_account(me.id, name, mail, sent.bio ? none_if_empty(bio) : me.bio, sent.image ? none_if_empty(image) : me.image)
+    if password { do set_password(me.id, hash(password)) }
     require now = person(me.id)
     reply user(now, token() ?? "")
   }
 
-  get    "/profiles/{username}" public require profile = profile(username, me?.id) -> Seen { profile }
+  get    "/profiles/{username}" public require profile = profile(username, me?.id) -> ProfileResponse { profile }
   post   "/profiles/{username}/follow" require profile = profile(username, me.id) require who = by_name(username) {
-    if do follow(me.id, who.id) { to topic "followed" with Followed { who = me.id  whom = who.id } }
-    reply Seen { profile = profile(username, me.id) ?? profile }
+    if do follow(me.id, who.id) { to topic "followed" with FollowEvent { who = me.id  whom = who.id } }
+    reply ProfileResponse { profile = profile(username, me.id) ?? profile }
   }
   delete "/profiles/{username}/follow" require profile = profile(username, me.id) require who = by_name(username) {
     do unfollow(me.id, who.id)
-    reply Seen { profile = profile(username, me.id) ?? profile }
+    reply ProfileResponse { profile = profile(username, me.id) ?? profile }
   }
 }

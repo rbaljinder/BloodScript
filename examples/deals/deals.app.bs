@@ -53,7 +53,7 @@ list accounts of Account { show name, city, parent  sort name }
 list contacts of Contact { show name, email, account  sort account.name, name }
 
 dashboard pipeline {
-  about "What is open, what was won and who is to be called."
+  description "What is open, what was won and who is to be called."
   icon "list-checks"
   period: "last 30 days" | "last 90 days" | "last 12 months" = "last 90 days"
   filters account
@@ -109,7 +109,7 @@ page Deal {
   related Contact "People at this account" same account { show name, email  sort name }
 }
 
-examples {
+seed {
   add Account as harbour { name = "Harbour Coffee"  city = "Leeds" }
   add Account as roastery { name = "Harbour Roastery"  city = "York"  parent = harbour }
   add Account as kiln { name = "Kiln & Sons"  city = "Leeds" }

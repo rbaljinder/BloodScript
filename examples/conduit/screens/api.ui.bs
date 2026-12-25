@@ -6,49 +6,49 @@ state {
   // Which article is open, by its address, and which tag or whose articles are looked at.
   slug: text?
   tag: text?
-  whose: text?
+  author_name: text?
 }
 
 source conduit at config.conduit_url of "../api/conduit.route.bs" key token {
-  do   sign_in  from post "/users/login"
-  do   sign_up  from post "/users"
-  read account  from get "/me"
-  do   save_me  from put "/user"
-  do   letters  from put "/me/letters"
+  do   sign_in        from post "/users/login"
+  do   sign_up        from post "/users"
+  read my_account     from get "/me"
+  do   update_account from put "/user"
+  do   set_newsletter from put "/me/newsletter"
 
-  read listed   from get "/articles"
-  read followed from get "/articles/feed"
-  read trending from get "/trending"
-  read topics   from get "/tags"
-  read kept     from get "/bookmarks"
-  read opened   from get "/articles/{slug}/read"
-  read profile  from get "/profiles/{username}"
+  read list_articles  from get "/articles"
+  read following_feed from get "/articles/feed"
+  read trending       from get "/trending"
+  read list_tags      from get "/tags"
+  read list_bookmarks from get "/bookmarks"
+  read read_article   from get "/articles/{slug}/read"
+  read profile        from get "/profiles/{username}"
 
-  do   like     from post "/articles/{slug}/favorite"
-  do   unlike   from delete "/articles/{slug}/favorite"
-  do   keep     from post "/articles/{slug}/bookmark"
-  do   let_go   from delete "/articles/{slug}/bookmark"
-  do   follow   from post "/profiles/{username}/follow"
-  do   unfollow from delete "/profiles/{username}/follow"
-  do   comment  from post "/articles/{slug}/comments"
-  do   answer   from post "/articles/{slug}/comments/{id}/replies"
-  do   report   from post "/articles/{slug}/reports"
+  do like            from post "/articles/{slug}/favorite"
+  do unlike          from delete "/articles/{slug}/favorite"
+  do add_bookmark    from post "/articles/{slug}/bookmark"
+  do remove_bookmark from delete "/articles/{slug}/bookmark"
+  do follow          from post "/profiles/{username}/follow"
+  do unfollow        from delete "/profiles/{username}/follow"
+  do add_comment     from post "/articles/{slug}/comments"
+  do reply_to        from post "/articles/{slug}/comments/{id}/replies"
+  do report          from post "/articles/{slug}/reports"
 
-  read works    from get "/me/articles"
-  read numbers  from get "/me/numbers"
-  read history  from get "/articles/{slug}/history"
-  do   draft    from post "/drafts"
-  do   rewrite  from put "/articles/{slug}"
-  do   publish  from post "/articles/{slug}/publish"
-  do   withdraw from post "/articles/{slug}/withdraw"
-  do   discard  from delete "/articles/{slug}"
-  do   go_back  from post "/articles/{slug}/history/{id}"
+  read own_articles    from get "/me/articles"
+  read account_stats   from get "/me/stats"
+  read history         from get "/articles/{slug}/history"
+  do   save_draft      from post "/drafts"
+  do   update_article  from put "/articles/{slug}"
+  do   publish         from post "/articles/{slug}/publish"
+  do   unpublish       from post "/articles/{slug}/withdraw"
+  do   delete_article  from delete "/articles/{slug}"
+  do   restore_version from post "/articles/{slug}/history/{id}"
 
-  read notices  from get "/notices"
-  do   seen     from post "/notices/seen"
-  read cases    from get "/desk"
-  do   settle   from post "/desk/{id}"
+  read notices           from get "/notices"
+  do   mark_notices_seen from post "/notices/seen"
+  read open_reports      from get "/desk"
+  do   resolve_report    from post "/desk/{id}"
 }
 
 // Who is signed in, once that is known.
-load me = account() if token
+load me = my_account() if token

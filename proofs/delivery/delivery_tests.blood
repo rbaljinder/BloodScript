@@ -14,14 +14,14 @@ fn answers() -> http.ClientStubConfig {
 fn run(plan: Plan) -> (str, i64) needs { sql.Db, http.Client, World, bank.config.Settings, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
     try {
         till.model.prepare()?
-        after.flow.prepare()?
+        background.flow.prepare()?
         let id = till.model.owe(100)?
         if plan.warm { let _ = (try bank.resource.rate("", id)).ok() }
         let out = bs.route.Sending { id: "test", correlation: "test" }
         sql.tx_write({ t => provide { sql.InTx(t.id()) } { bs.route.send(mut out, "queue", "pay", "$id", [], 0)? } })?
         for _ in 0..TURNS {
             World.dead(false)
-            provide { Machine, Wire } { let _ = (try after.flow.once()).ok() }
+            provide { Machine, Wire } { let _ = (try background.flow.once()).ok() }
             World.pass(61000)
             if plan.moves { till.model.raise(id)? }
         }

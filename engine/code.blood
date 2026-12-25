@@ -107,7 +107,7 @@ pub struct Func {
     /// What its Blood is given first, wherever it is called: what its language has there of its own.
     passes: str = ""
     /// It tells more of a call to another function, whose name it has with this word after it: `why(price(…))` is a call of
-    /// `price_why`, whose word is `why`. It takes what that one does, or some of it.
+    /// `price_explain`, whose word is `explain`. It takes what that one does, or some of it.
     asked: str = ""
 }
 
@@ -434,7 +434,7 @@ pub fn Code.type_of(mut p: Code, id: u64) -> u64 fails { bs.Problem } {
         }
         .Maybe(of) => {
             let t = p.type_of(of)?
-            if p.tys[t] is .Record(r) && p.records[r].open && p.tree.types[of] is .Named(s) && p.tree.text(s) == "fields" { fail wrong(s.a, "`fields` is never missing: each text in it may be, so write `fields`, and `typed.name`") }
+            if p.tys[t] is .Record(r) && p.records[r].open && p.tree.types[of] is .Named(s) && p.tree.text(s) == "fields" { fail wrong(s.a, "`fields` is never missing: each text in it may be, so write `fields`") }
             p.intern(.Maybe(t))
         }
     }
@@ -1695,7 +1695,7 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
     }
     if p.func(name).is_none() && count == 1 && p.funcs.any({ x => x.asked == name }) { return p.more_of(e, name, p.tree.ids[first], scope, doing)? }
     let .Some(f) = p.func(name) else {
-        // `why(fee(n))`, where nothing here is asked why as `fee` itself is not here: that is what is missing.
+        // `explain(fee(n))`, where nothing here is asked why as `fee` itself is not here: that is what is missing.
         for i in 0..count {
             let one = p.tree.ids[first + i]
             if p.tree.exps[one].ex is .Call { .. } && !is_builtin(p.tree.text(p.tree.exps[one].at)) && p.func(p.tree.text(p.tree.exps[one].at)).is_none() { fail p.no_function(p.tree.exps[one].at.a, p.tree.text(p.tree.exps[one].at)) }
@@ -1719,7 +1719,7 @@ priv fn Code.check_call(mut p: Code, e: u64, first: u64, count: u64, scope: Vec<
     p.funcs[f].result
 }
 
-/// `why(price(cart))`: what is asked of a call to another function, `one`.
+/// `explain(price(cart))`: what is asked of a call to another function, `one`.
 priv fn Code.more_of(mut p: Code, e: u64, word: str, one: u64, scope: Vec<Local>, doing: bool) -> u64 fails { bs.Problem } {
     let of = p.tree.exps[one].at
     let name = p.tree.text(of)

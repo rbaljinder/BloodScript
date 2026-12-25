@@ -3,4 +3,4 @@ import "conduit.config.bs"
 
 source mailer at config.mail_url key config.mail_key
 
-resource letters { do letter(to: text, subject: text, lines: [text])  from mailer.post "/letters" }
+resource newsletter { do send_email(to: text, subject: text, lines: [text])  from mailer.post "/letters" }

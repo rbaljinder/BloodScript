@@ -45,8 +45,8 @@ RealWorld has tests for a browser too. They look for the elements of its HTML, w
 
 ## Where to look
 
-- [`who.route.bs`](api/who.route.bs) and [`people.route.bs`](api/people.route.bs): what all of the API has in common, said once, and calls nested in it.
+- [`auth.route.bs`](api/auth.route.bs) and [`people.route.bs`](api/people.route.bs): what all of the API has in common, said once, and calls nested in it.
 - [`people.route.bs`](api/people.route.bs): signing in with a token, the errors as RealWorld words them, and `sent.bio`, for what was left out and what was sent empty.
 - [`articles.model.bs`](api/articles.model.bs): a query that five others go on from, columns that tables share, `total(…)`, which comes by itself, and `cascade`.
-- [`after.flow.bs`](api/after.flow.bs): all that happens by itself.
+- [`background.flow.bs`](api/background.flow.bs): all that happens by itself.
 - [`read.ui.bs`](screens/read.ui.bs): the reading screen.

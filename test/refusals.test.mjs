@@ -89,10 +89,10 @@ test('a model that says what it was', () => {
     return stderr.split('\n')[0].replace(`${model}:`, '');
   };
   for (const [columns, says, more] of [
-    ['a: text was b', ''],
-    ['a: text unique was b\nc: int from n * 2\ndrop n: int', ''],
-    ['a: text was b\nb: text', '2:1: there is a column `b` here still'],
-    ['a: text was b from "x"', '2:1: `a` is what `b` was, or worked out from the rest: not both'],
+    ['a: text renamed_from b', ''],
+    ['a: text unique renamed_from b\nc: int from n * 2\ndrop n: int', ''],
+    ['a: text renamed_from b\nb: text', '2:1: there is a column `b` here still'],
+    ['a: text renamed_from b from "x"', '2:1: `a` is what `b` was, or worked out from the rest: not both'],
     ['a: int from b', '2:13: there is no `b` here'],
     ['a: int from a', '2:13: there is no `a` here'],
     ['a: int from b\ndrop b: text', '2:13: expected int here, and this is text'],
@@ -103,11 +103,11 @@ test('a model that says what it was', () => {
     ['a: text\ndrop a: text', '3:6: `a` is a column here still'],
     ['a: text\ndrop b: text\ndrop b: text', '4:6: `b` is dropped twice'],
     ['a: text', '5:6: there is a table `T` here still', '\ndrop T'],
-    ['a: text', '5:13: there is a table `T` here still', '\ntable U was T { a: text }'],
-    ['of: U? was u', '', '\ntable U { a: text }'],
+    ['a: text', '5:22: there is a table `T` here still', '\ntable U renamed_from T { a: text }'],
+    ['of: U? renamed_from u', '', '\ntable U { a: text }'],
     ['of: U\nb: text from of.a', '3:14: a column is worked out from its own row', '\ntable U { a: text }'],
-    ['us: [U] was vs', '2:1: `us` is rows', '\ntable U { t: T }'],
-    ['id: int was key', '2:1: '],
+    ['us: [U] renamed_from vs', '2:1: `us` is rows', '\ntable U { t: T }'],
+    ['id: int renamed_from key', '2:1: '],
   ]) {
     const got = table(columns, more);
     if (says) assert.ok(got.startsWith(says), `${columns}${more ?? ''}\n  says ${got}\n  not  ${says}`);

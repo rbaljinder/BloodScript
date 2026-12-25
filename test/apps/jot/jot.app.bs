@@ -3,8 +3,10 @@ type Role = "writer" | "editor" | "reader" | "nobody"
 
 app "Jot" {
   shell search=false
-  sign_up as writer
-  two_factor
+  auth {
+    sign_up as writer
+    two_factor
+  }
 }
 
 table Folder {

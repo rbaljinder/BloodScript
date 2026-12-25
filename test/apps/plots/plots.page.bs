@@ -1,18 +1,18 @@
 import "plots.model.bs"
 
 // One button, and nothing that is typed.
-view Come(it: Lease, wrong: fields) {
+view Come(it: Lease, errors: fields) {
   p { "{it.coming} times" }
-  form method="post" { button { "I come" }  if wrong.id { strong { = wrong.id } } }
+  form method="post" { button { "I come" }  if errors.id { strong { = errors.id } } }
 }
 
 // What is asked may be called what it is.
-view Say(it: Lease, typed: fields, wrong: fields) {
+view Say(it: Lease, values: fields, errors: fields) {
   p { = it.fault ?? "nothing is wrong" }
   form method="post" {
     input type="checkbox" name="fine"
-    input name="wrong" value=typed.wrong
-    if wrong.wrong { strong { = wrong.wrong } }
+    input name="wrong" value=values.wrong
+    if errors.wrong { strong { = errors.wrong } }
     button { "Say so" }
   }
 }

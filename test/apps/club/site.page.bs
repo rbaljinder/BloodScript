@@ -1,7 +1,7 @@
 import "club.model.bs"
 
-view Field(name: text, label: text, type: text = "text", value: text?, wrong: text?, must: bool = true) {
-  label { = label  input name=name type=type value=value required=must  if wrong { strong { = wrong } } }
+view Field(name: text, label: text, type: text = "text", value: text?, error: text?, must: bool = true) {
+  label { = label  input name=name type=type value=value required=must  if error { strong { = error } } }
 }
 view Seasons(seasons: [Season]) {
   nav { each s in seasons by s.id { a href="?season={s.id}" { = s.name } " " } }
@@ -34,11 +34,11 @@ view Pair(g: Match) {
   if g.on { ", {format(g.on, "D MMMM")}" }
 }
 
-view Welcome(typed: fields, wrong: fields) { form method="post" action="/welcome" {
-  Field name="email" label="E-mail" type="email" value=typed.email wrong=wrong.email
-  Field name="name" label="Name" value=typed.name wrong=wrong.name
-  Field name="born" label="Birthday, if you like" type="date" value=typed.born wrong=wrong.born must=false
-  Field name="password" label="Password" type="password" wrong=wrong.password
+view Welcome(values: fields, errors: fields) { form method="post" action="/welcome" {
+  Field name="email" label="E-mail" type="email" value=values.email error=errors.email
+  Field name="name" label="Name" value=values.name error=errors.name
+  Field name="born" label="Birthday, if you like" type="date" value=values.born error=errors.born must=false
+  Field name="password" label="Password" type="password" error=errors.password
   button { "Join the club" }
 } }
 
@@ -51,33 +51,33 @@ view Mine(me: Person, games: [Fixture], seasons: [Season]) {
   } } }
 }
 
-view Join(it: Season, typed: fields, wrong: fields) { form method="post" action="/seasons/{it.id}/join" {
+view Join(it: Season, values: fields, errors: fields) { form method="post" action="/seasons/{it.id}/join" {
   h1 { "Join {it.name}" }
-  label { "Group"  select name="pool" { each p in Pool { option value=p selected=(typed.pool == p) { = p } } } }
-  if wrong.pool { strong { = wrong.pool } }
+  label { "Group"  select name="pool" { each p in Pool { option value=p selected=(values.pool == p) { = p } } } }
+  if errors.pool { strong { = errors.pool } }
   button { "Join" }
 } }
 
-view Keep(it: Fixture, boards: int, typed: fields, wrong: fields) { form method="post" action="/games/{it.code}/board" {
+view Keep(it: Fixture, boards: int, values: fields, errors: fields) { form method="post" action="/games/{it.code}/board" {
   h1 { "A board for {it.white.who.name} - {it.black.who.name}" }
-  Field name="on" label="Day" type="date" value=typed.on wrong=wrong.on
-  Field name="from_hour" label="From what hour" type="number" value=typed.from_hour wrong=wrong.from_hour
-  Field name="hours" label="For how many hours" type="number" value=(typed.hours ?? "2") wrong=wrong.hours
-  Field name="board" label="Board, 1 to {boards}" type="number" value=typed.board wrong=wrong.board
+  Field name="on" label="Day" type="date" value=values.on error=errors.on
+  Field name="from_hour" label="From what hour" type="number" value=values.from_hour error=errors.from_hour
+  Field name="hours" label="For how many hours" type="number" value=(values.hours ?? "2") error=errors.hours
+  Field name="board" label="Board, 1 to {boards}" type="number" value=values.board error=errors.board
   button { "Keep it" }
 } }
 
-view Report(it: Fixture, remarks: [Said], typed: fields, wrong: fields) {
+view Report(it: Fixture, remarks: [Said], values: fields, errors: fields) {
   h1 { "{it.white.who.name} - {it.black.who.name}" }
   if it.result { p { "{it.result}, {it.moves ?? 0} moves. {it.shift} points of rating: {it.reason}." } }
   each r in remarks by r.id { p { "{r.by.name}, {format(r.at, "D MMMM HH:mm")}: {r.say}" } }
   form method="post" action="/games/{it.code}" {
     if !it.result {
-      label { "Who won?"  select name="result" { option value="" { "Not yet" }  each r in Result { option value=r selected=(typed.result == r) { = r } } } }
-      Field name="moves" label="Moves" type="number" value=typed.moves wrong=wrong.moves must=false
+      label { "Who won?"  select name="result" { option value="" { "Not yet" }  each r in Result { option value=r selected=(values.result == r) { = r } } } }
+      Field name="moves" label="Moves" type="number" value=values.moves error=errors.moves must=false
     }
-    if wrong.result { strong { = wrong.result } }
-    Field name="say" label="Say something" value=typed.say wrong=wrong.say must=false
+    if errors.result { strong { = errors.result } }
+    Field name="say" label="Say something" value=values.say error=errors.say must=false
     button { "Send" }
   }
 }

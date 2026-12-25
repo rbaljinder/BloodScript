@@ -3,23 +3,23 @@ import "articles.model.bs"
 
 type Block { kind: "heading" | "text" | "quote" | "code" | "item"  text: text }
 
-view Front(articles: [Card], tag: text?, tags: [Topic]) {
+view HomePage(articles: [ArticleCard], tag: text?, tags: [TagCount]) {
   header { h1 { a href="/" { "conduit" } }  p { "A place to share your knowledge." } }
   nav { each t in tags by t.name { a href="/?tag={t.name}" class=(t.name == tag ? "here" : "") { = t.name } " " } }
   each a in articles by a.slug {
     article {
       h2 { a href="/article/{a.slug}" { = a.title } }
       p { = a.description }
-      Written author=a.author.username on=date(a.createdAt)
+      Byline author=a.author.username on=date(a.createdAt)
     }
   } else { p { "Nothing here yet." } }
 }
 
-view Read(article: Full, blocks: [Block], minutes: int) {
+view ArticlePage(article: FullArticle, blocks: [Block], minutes: int) {
   header { a href="/" { "conduit" } }
   article {
     h1 { = article.title }
-    Written author=article.author.username on=date(article.createdAt)
+    Byline author=article.author.username on=date(article.createdAt)
     p { "{minutes} min read" }
     each b, i in blocks by i { Part b=b }
     footer { each t in article.tagList by t { a href="/?tag={t}" { = t } " " } }
@@ -34,4 +34,4 @@ view Part(b: Block) {
     "text" -> p { = b.text }
   }
 }
-view Written(author: text, on: date) { p { small { "{author}, {format(on, "D MMMM YYYY")}" } } }
+view Byline(author: text, on: date) { p { small { "{author}, {format(on, "D MMMM YYYY")}" } } }

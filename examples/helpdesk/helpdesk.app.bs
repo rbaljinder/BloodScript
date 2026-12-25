@@ -3,7 +3,7 @@ type Role = "lead" | "agent" | "clock"
 
 app "Helpdesk" {
   theme lumen accent="#1d4ed8"
-  people Agent by email
+  auth { users Agent by email }
   nav tickets, agents
 }
 
@@ -54,7 +54,7 @@ list tickets of Ticket { show title, customer, agent, state, due  tabs waiting, 
 list agents of Agent { show name, email }
 page Ticket { show title, customer, agent, state, due, solved_on  related Note { show body, on } }
 
-examples {
+seed {
   add Agent as lena { name = "Lena"  email = "lead@example.com" }
   add Agent as amir { name = "Amir"  email = "agent@example.com" }
   add Ticket { title = "Printer on fire"  customer = "Harbour Coffee"  agent = amir  state = "open"  due = date("2026-01-05") }

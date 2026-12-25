@@ -1,5 +1,5 @@
 import "shop.model.bs"
-import "outside.resource.bs"
+import "services.resource.bs"
 letter tell_ready "ready" "Your bike is ready" {
   say "Hello {job.rider.name},"
   say "Your {job.bike} is ready. Come and get it before six."

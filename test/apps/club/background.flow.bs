@@ -19,8 +19,8 @@ flow rated from topic "result" as id: int
   -> require it = match(id)
   -> let up = it.result == "black" ? it.black.who : it.white.who
   -> let down = it.result == "black" ? it.white.who : it.black.who
-  -> let why = why(gain(up.rating - down.rating, it.result == "draw"))
-  -> do rate(id, up.id, down.id, why.answer, why.because)
+  -> let why = explain(gain(up.rating - down.rating, it.result == "draw"))
+  -> do rate(id, up.id, down.id, why.result, why.reason)
 
 flow tomorrow every day at 9:00
   -> each g in to_play_on(today() + 1d) {

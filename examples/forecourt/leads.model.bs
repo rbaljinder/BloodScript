@@ -1,0 +1,105 @@
+// What people ask about a car, and the road from there to a sale.
+import "people.model.bs"
+import "cars.model.bs"
+
+type Stage  = "new" | "talking" | "test drive" | "offer" | "won" | "lost"
+type Topic  = "availability" | "test drive" | "trade-in" | "financing" | "price"
+type Reason = "bought elsewhere" | "price" | "financing" | "no answer" | "sold to another"
+
+table Lead {
+  code: text = uuid() unique  car: Car  name: text  email: text  phone: text?  topic: Topic  stage: Stage = "new" indexed
+  // Whoever was signed in when asking. An address alone proves nothing: anybody can type one.
+  who: Person?
+  owner: Person?  offer: int?  drive: time?  reason: Reason?  made: time = now()  touched: time = now()  closed: date?
+  messages: [Message]
+}
+// The buyer's words, ours, a note among us, and a step that was taken.
+table Message { lead: Lead cascade  kind: "buyer" | "reply" | "note" | "step"  by: text  body: text  at: time = now() }
+
+type CarRef { id: int  stock: text  title: text  price: int  state: State }
+type LeadSummary {
+  id: int  code: text  name: text  topic: Topic  stage: Stage  owner: Staff?  offer: int?  drive: time?
+  made: time  touched: time  car: CarRef  unread: bool
+}
+type FullLead { ...LeadSummary  email: text  phone: text?  reason: Reason?  closed: date?  messages: [MessageInfo] }
+type MessageInfo { id: int  kind: Message.kind  by: text  body: text  at: time }
+
+query leads(stage: Stage?) -> [LeadSummary] {
+  from Lead
+  where stage == $stage if $stage
+  let car.title = "{car.year} {car.make} {car.model}"
+  let unread = stage == "new"
+  sort touched desc
+}
+query lead(id: int) -> FullLead? { from leads(none)  where id == $id }
+query lead_by_code(code: text) -> FullLead? { from leads(none)  where code == $code }
+query drives(on: date) -> [LeadSummary] { from leads(none)  where stage == "test drive" && drive && date(drive) == $on  sort drive }
+query waiting(from: time, to: time) -> [LeadSummary] { from leads("new")  where made >= $from && made < $to  sort made }
+query leads_about(car: int) -> [LeadSummary] { from leads(none)  where car.id == $car && stage !in ["won", "lost"] }
+query leads_of(who: int) -> [LeadSummary] { from leads(none)  where who.id == $who }
+// One car is driven by one person at a time, an hour each.
+query drives_at(car: int, at: time) -> int { from Lead  where car.id == $car && stage == "test drive" && drive > $at - 1h && drive < $at + 1h  count() }
+
+type TopicStats   { topic: Topic  leads: int  won: int }
+type Month { month: date  cars: int  sales: int }
+type StaffStats  { name: text  open: int  won: int  lost: int }
+query topic_stats() -> [TopicStats] { from Lead  group topic  let leads = count()  let won = count(where stage == "won")  sort leads desc }
+query sold_by_month(since: date) -> [Month] {
+  from Car
+  where state == "sold" && left >= $since
+  group month = month_start(left)
+  let cars = count()
+  let sales = sum(price)
+  sort month
+}
+query staff_stats() -> [StaffStats] {
+  from Lead
+  where owner != none
+  group name = owner.name
+  let open = count(where stage !in ["won", "lost"])
+  let won = count(where stage == "won")
+  let lost = count(where stage == "lost")
+  sort won desc
+}
+
+change add_lead(car: int, who: int?, name: text, email: text, phone: text?, topic: Topic, body: text, drive: time?) -> int {
+  add Lead as it { car  who  name  email  phone  topic  drive  stage = $drive ? "test drive" : "new" }
+  add Message { lead = $it  kind = "buyer"  by = $name  body }
+  reply it
+}
+change add_message(lead: int, kind: Message.kind, by: text, body: text) {
+  add Message { lead  kind  by  body }
+  update Lead { touched = now() } where id == $lead
+}
+// Whoever answers first has it from then on.
+change answer(id: int, who: int, by: text, body: text) {
+  do add_message(id, "reply", by, body)
+  update Lead { stage = "talking" } where id == $id && stage == "new"
+  update Lead { owner = $who } where id == $id && owner == none
+}
+change make_offer(id: int, by: text, offer: int) -> bool {
+  update Lead { offer  stage = "offer" } where id == $id && stage !in ["won", "lost"] else rollback
+  do add_message(id, "step", by, "Offers {dollars(offer)}")
+}
+change book_drive(id: int, by: text, at: time) -> bool {
+  require it = lead(id)
+  require drives_at(it.car.id, at) == 0
+  update Lead { drive = $at  stage = "test drive" } where id == $id && stage !in ["won", "lost"] else rollback
+  do add_message(id, "step", by, "A test drive, {format(at, "ddd D MMMM, HH:mm")}")
+}
+change mark_lost(id: int, by: text, reason: Reason) -> bool {
+  update Lead { stage = "lost"  reason  closed = today() } where id == $id && stage !in ["won", "lost"] else rollback
+  do add_message(id, "step", by, "Lost: {reason}")
+}
+// Selling it takes the car off the lot, and tells everybody else who asked for it that it is gone.
+change mark_won(id: int, by: text) -> bool {
+  require it = lead(id)
+  do set_state(it.car.id, "sold", today()) else rollback
+  update Lead { stage = "won"  closed = today() } where id == $id && stage !in ["won", "lost"] else rollback
+  do add_message(id, "step", by, "Sold")
+  each other in leads(none) where other.car.id == it.car.id && other.stage != "won" && other.stage != "lost" { do mark_lost(other.id, by, "sold to another") else rollback }
+}
+change move(id: int, by: text, stage: Stage) -> bool {
+  update Lead { stage } where id == $id && stage != $stage && stage !in ["won", "lost"] else rollback
+  do add_message(id, "step", by, "Now: {stage}")
+}

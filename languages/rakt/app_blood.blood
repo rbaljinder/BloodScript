@@ -725,7 +725,7 @@ fn App.looks(a: App, n: u64, own: Vec<str>, more: Vec<str>) -> str fails { bs.Pr
             }
             "logo" => ui.push("logo: ${lit(a.says(x, 0))}"),
             "timezone" => ui.push("timezone: ${lit(a.says(x, 0))}"),
-            "save" => { let .Name(s) = a.c.slot(x, 0) else { continue }; ui.push("save: ${a.one_of(s, ["blur", "explicit"], "`save`")?}") }
+            "autosave" => ui.push("save: .Blur"),
             "live" => out.push("        live: true\n"),
             "home" => { let .Name(s) = a.c.slot(x, 0) else { continue }; out.push("        home: ${lit(a.listed_name(s, lists)?)}\n") }
             "nav" => nav = [a.listed_name(m.name, lists)? for m in a.marks(x, 0)],
@@ -765,7 +765,7 @@ fn App.examples(mut a: App) -> str fails { bs.Problem } {
     let rows: Vec<Vec<str>> = [[] for _ in a.tables]
     let scope: Vec<bs.code.Local> = []
     for n in a.c.tree.top.clone() {
-        if a.c.word(n) != "examples" { continue }
+        if a.c.word(n) != "seed" { continue }
         for x in a.nodes(n, 0) {
             let .Name(s) = a.c.slot(x, 0) else { continue }
             let t = a.table_at(s)?

@@ -50,7 +50,7 @@ rules carrier(parcel: Parcel) -> text {
 **`site.page.bs`**: what is drawn.
 
 ```
-view One(order: Card) {
+view OrderView(order: Card) {
   Frame title="Order {order.id}" {
     p { "For {order.customer.name}, to {order.country}, by {order.carrier ?? "nobody yet"}." }
     ul { each line in order.lines by line.sku { li { "{line.count} × {line.sku}" } } }
@@ -63,10 +63,10 @@ view One(order: Card) {
 ```
 import "shop.model.bs"
 import "site.page.bs"
-import "after.flow.bs"
+import "background.flow.bs"
 
 page "/" "Orders" -> Orders orders=orders()
-page "/orders/{id: int}" "Order {id}" require found = order(id) -> One order=found
+page "/orders/{id: int}" "Order {id}" require found = order(id) -> OrderView order=found
 
 post "/orders/{id: int}/pay" {
   if do pay(id) { to topic "paid" with id }
@@ -74,7 +74,7 @@ post "/orders/{id: int}/pay" {
 }
 ```
 
-**`after.flow.bs`**: what nobody waits for.
+**`background.flow.bs`**: what nobody waits for.
 
 ```
 flow incoming from queue "incoming" as order: Incoming retry 3 after 1s
@@ -157,7 +157,7 @@ door, so `bs` is the way to start.
 ```
 type State = "new" | "paid" | "sent"
 
-fn told(state: State) -> text = when state {
+fn state_text(state: State) -> text = when state {
   "new" -> "We have your order"
   "paid", "sent" -> "It is on its way"
 }
@@ -238,12 +238,12 @@ rules delivery(kilos: number, on: date) -> int sum {
   always 400 because "We drive in town for 4 euros."
   when kilos > 10       -> 200 because "Over ten kilos is 2 more."
   when weekday(on) == 6 -> 150 because "Saturdays are 1.50 more."
-  never over 700 because "It is never more than 7."
+  max 700 because "It is never more than 7."
 }
 ```
 
 - **`let`** works something out once, for the rules after it. That is how one decision goes on from another.
-- **Why** is `why(fee(…))` and `why(approve(…))`: the `answer`, the `rule` or row that gave it, counted from 1, its `because`, and the
+- **Why** is `explain(fee(…))` and `explain(approve(…))`: the `result`, the `rule` or row that gave it, counted from 1, its `reason`, and the
   `path`, what each decision said that it went by:
 
 ```
@@ -251,7 +251,7 @@ rules delivery(kilos: number, on: date) -> int sum {
 ```
 
 A set of rules is a function, so a page, a flow, a route and other rules `import` its file and call it. Of a `let off =
-why(discount(…))` they use `off.answer` and `off.because`.
+explain(discount(…))` they use `off.result` and `off.reason`.
 
 ## Models
 
@@ -264,14 +264,14 @@ why(discount(…))` they use `off.answer` and `off.because`.
 
   ```
   change put(id: int, what: int, count: int, cost: int) -> bool {
-    update Product { left = left - $count } where id == $what && left >= $count else stop
+    update Product { left = left - $count } where id == $what && left >= $count else rollback
     add Line { order = $id  product = $what  count  cost }
   }
   ```
-  `else stop` may stand further on, and in an `each`, too: what was done before it is undone, so a list is sold whole or not at all.
-- **A change may do another**, of its own file or of one it imports: `do take(id, count) else stop`, or `let it = do open(name)`. That one is then a
+  `else rollback` may stand further on, and in an `each`, too: what was done before it is undone, so a list is sold whole or not at all.
+- **A change may do another**, of its own file or of one it imports: `do take(id, count) else rollback`, or `let it = do open(name)`. That one is then a
   part of it, and is undone with it. One that answers `bool` or `T?` may not be done, and **what may not be done has to be asked whether it was**:
-  `else stop` here, `check id: do pay(id) else "It is paid already."` or `require do pay(id)` in a route, `if do pay(id) { … }` anywhere, and where it is
+  `else rollback` here, `check id: do pay(id) else "It is paid already."` or `require do pay(id)` in a route, `if do pay(id) { … }` anywhere, and where it is
   all the same, `let done = do pay(id)`. Left alone it does not compile: nobody is told "It is yours" when it is not. What is asked of somebody outside cannot be undone, so that is for a flow, once the change is kept.
 - **A query goes in one order**: `from`, then `let` and `where`, `group`, `sort`, and `limit` and `skip` last, or a `count()`, `sum(…)`, `max(…)`, `min(…)` or `avg(…)` in their
   place. What a `let` works out goes by its name in the lines after it, and one that is only for them needs no place in the answer.
@@ -283,18 +283,18 @@ why(discount(…))` they use `off.answer` and `off.because`.
 
   change book(room: int, day: date, who: text) -> int? {
     require it = room(room)
-    add Booking as id { room = $it.id  day  who  cost = $it.price } else stop
+    add Booking as id { room = $it.id  day  who  cost = $it.price } else rollback
     if it.price > 100 { add Note { booking = $id  says = "{$who} pays before the day" } }
   }
   ```
 
   What it asked still holds when it writes: of changes that ask how many there are, or which, one is done after another, so of two who want a room for
   nights that overlap one finds it taken. On Postgres that is a turn the second waits for; SQLite has one that writes at a time anyway. A change that asks for one row
-  waits for nobody, so what that row has to say is asked where it is changed: `update Room { left = left - 1 } where id == $id && left > 0 else stop`.
+  waits for nobody, so what that row has to say is asked where it is changed: `update Room { left = left - 1 } where id == $id && left > 0 else rollback`.
 - **`cascade`** says that a row goes when what it points at does: `table Comment { article: Article cascade  body: text }`. Without it, what something
   points at cannot be deleted. The database does it, so it holds for a table that is already there as well, on Postgres; on SQLite, where that would take
   making the table anew, the start stops and says so.
-- **`unique room, day`**, of two columns or three, is kept by the database, so of two people who book at once one has it. `else stop` after
+- **`unique room, day`**, of two columns or three, is kept by the database, so of two people who book at once one has it. `else rollback` after
   an `add` is for that one that cannot be. Without it a row that is there already is an error, as it is for a single `unique` column.
 - **A `where` with an `if`** is asked only when that holds: `where price < $under if $under` leaves out nothing when `under` is not given.
   `where state in $states` is for one of a list, `on in $from..=$to` between two, `!in` for none of it, and a `fn` of the file may be asked: `fn late(due: date, on: date) -> bool = due < on`,
@@ -388,9 +388,9 @@ why(discount(…))` they use `off.answer` and `off.because`.
 **When a model changes**, tables, columns and indexes that are new are made. Anything that could lose something is said in the model:
 
 ```
-table Person was Customer {
+table Person renamed_from Customer {
   full: text from "{first} {last}"      // worked out from the rest of the row, for the rows already there
-  mail: text unique was email           // the same column by another name
+  mail: text unique renamed_from email           // the same column by another name
   drop first: text                      // what is in it is given up
   drop last: text
 }
@@ -471,7 +471,7 @@ flow receipt from topic "paid" as id: int
 A message of a batch is in the database until the rest have come, and a key is known for as long as you say, so neither is lost with a
 worker. There is no circuit breaker, throttle or resequencer yet.
 
-An app may be flows and nothing else: `after.flow.run()` goes on, and `after.flow.once()` handles what is waiting and returns. Or a `route` file
+An app may be flows and nothing else: `background.flow.run()` goes on, and `background.flow.once()` handles what is waiting and returns. Or a `route` file
 imports them, and they run beside its pages.
 
 **What it promises.** Everything goes through a table in the app's own database. A message is handled in one transaction with
@@ -671,7 +671,7 @@ auth me = person {
   logout "/sign-out"
   home "/v1/orders"
 }
-keys "/v1/keys" auth
+api_keys "/v1/keys" auth
 
 api "/v1" auth {
   get  "/products"    (like: text?, under: int?, page: int?) public -> products(like ?? "", under, page ?? 1)
@@ -681,7 +681,7 @@ api "/v1" auth {
     check price: price > 0 else "A price is in cents, from 1."
     created do list(sku, name, price)
   }
-  post "/deliveries"  (crates: [Crate]) allow staff -> do unpack(crates)
+  post "/deliveries"  (crates: [Crate]) allow staff -> do receive_stock(crates)
 }
 ```
 
@@ -694,7 +694,7 @@ api "/v1" auth {
 | `serve orders at "/orders" who=me.id` | in an `api`, all that a [resource](#resources) has |
 | `auth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/" }` | a session, the page that asks for it, and signing out |
 | `auth me = person { login "/sign-in" }` | the same, where the form for signing in is your own |
-| `keys "/v1/keys" auth` | keys for programs, which act as whoever made them |
+| `api_keys "/v1/keys" auth` | keys for programs, which act as whoever made them |
 | `form … (photo: image) …`, `post … (papers: [file]) …` | what somebody [sends from their own disk](#files-that-are-sent) |
 | `files "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
 
@@ -716,7 +716,7 @@ site.page.bs:58:31: `/pitches/{id}` asks for no `fone`; did you mean phone?
 front.route.bs:26:7: nothing answers at `/thank`; did you mean /thanks?
 ```
 
-Addresses that something else answers, a proxy or Blood of your own, are said once: `elsewhere "/blog"`. `bs check a.page.bs a.route.bs` does this for some files
+Addresses that something else answers, a proxy or Blood of your own, are said once: `external "/blog"`. `bs check a.page.bs a.route.bs` does this for some files
 alone. The [compiler that reads `.bs` itself](#direct) goes a file at a time, and does not.
 
 **What an API answers.** 200, or 201 for `created`, or what `status` says; 204 for a call that does something and has nothing to tell, with no `reply`, and 404 for something that
@@ -760,9 +760,9 @@ api "/api" cors auth else "is missing" {
 `cors`, unless it says another. What an address holds is typed where it stands, and is there for all that is inside:
 
 ```
-base ours = "/v1" cors auth                             // in who.route.bs, for every file that imports it
+base v1 = "/v1" cors auth                             // in auth.route.bs, for every file that imports it
 
-api "/shops" extends ours {
+api "/shops" extends v1 {
   get -> shops(me.id)
   api "/{id: int}" require shop = shop(id, me.id) {       // not found, for all of these, when it is not theirs
     get -> shop
@@ -790,10 +790,10 @@ pub fn tell(to: str, say: str) needs { Mailer } fails { bs.route.Failed } { … 
 Whoever calls it says what it needs, and nothing else does:
 
 ```
-use tell(to: text, say: text) from "post.tell" needs "post.Mailer" fails    // after.flow.bs
+use tell(to: text, say: text) from "post.tell" needs "post.Mailer" fails    // background.flow.bs
 
 flow receipt from topic "paid" as id: int
-  -> require order = sold(id)
+  -> require order = order_buyer(id)
   -> do tell(order.by.email, "Order {id} is paid.")
 ```
 
@@ -803,7 +803,7 @@ The need goes up through every file that has this one, to the app's `run`. `main
 provide { …, post.Folder("receipts") } { … api.route.run(port, cores)? }
 ```
 
-A test provides another, which keeps the letters to be read: [`examples/store/after_tests.blood`](examples/store/after_tests.blood), run with
+A test provides another, which keeps the letters to be read: [`examples/store/background_tests.blood`](examples/store/background_tests.blood), run with
 `bs test`. One that `fails` is tried again as the rest of its flow is; one that always answers leaves that out,
 `use rate(of: text) -> number? from "post.rate" needs "post.Rates"`. Either takes several services, with commas between. What a request asks of
 somebody far away, others wait for: hand it to a `queue`, and let a flow do it.
@@ -812,7 +812,7 @@ somebody far away, others wait for: hand it to a `queue`, and let a flow do it.
 pages, its API and its flows, whatever it imports itself included:
 
 ```
-import "who.route.bs"     // the session, which every file imports that says who may use what is in it
+import "auth.route.bs"     // the session, which every file imports that says who may use what is in it
 import "bench.route.bs"
 import "api.route.bs"
 import "flows.flow.bs"
@@ -834,8 +834,8 @@ form "/" "Write to us" (name: text, order: int, message: text, phone: text?) pub
 }
 ```
 
-The page is given `typed` and `wrong` beside what the line gives it: `typed.name` is what was typed and `wrong.name` what is wrong with it, if
-anything. It takes them as `fields`, `view ContactForm(action: text, typed: fields, wrong: fields)`: whatever name is asked of one is there, as a
+The page is given `values` and `errors` beside what the line gives it: `values.name` is what was typed and `errors.name` what is wrong with it, if
+anything. It takes them as `fields`, `view ContactForm(action: text, values: fields, errors: fields)`: whatever name is asked of one is there, as a
 `text?`, and one that no form of the page asks for is a mistake, in whatever view of it that is drawn. All checks that stand
 together are tried, those of one field until one fails, and after `check phone: phone else "…"` the phone is there.
 One that asks a set of `rules` may leave the words to them: `check on: may_book(on, me.staff)` tells the `because` of the rule that said no.
@@ -852,7 +852,7 @@ form "/events/{id: int}" "{event.title}" (name: text, many: int) public
 ```
 
 What the address names is there for the page, for what is typed again and for what is wrong with it. A page with one button and nothing to fill in takes
-`wrong: fields` alone, and draws `wrong.id`. [`examples/desk`](examples/desk) has several such forms.
+`errors: fields` alone, and draws `errors.id`. [`examples/desk`](examples/desk) has several such forms.
 
 **Who may use what** is part of the line. Once a file has an `auth`, or imports one, everything in it says who may use it, or it does not
 compile:
@@ -1013,7 +1013,7 @@ A `.app.bs` file is an app for the people of a business: its tables, who may do 
 [`examples/tick/tick.app.bs`](examples/tick/tick.app.bs) is all of one:
 
 ```
-app "Tick" { logo "list-checks"  theme workshop accent="#0f766e"  save blur }
+app "Tick" { logo "list-checks"  theme workshop accent="#0f766e"  autosave }
 
 table Task {
   name: text
@@ -1075,7 +1075,7 @@ source desk at "http://127.0.0.1:4801" of "repairs.app.bs" {
   do   schedule    from action schedule         // schedule(id, technician, visit_on) -> text
 }
 
-load all = repairs(like = looking)
+load all = repairs(like = search)
 ```
 
 There is `list`, `table`, `row` and `dashboard` to read, and `add`, `edit`, `delete` and `action` to do, each only where the app allows it.
@@ -1134,7 +1134,7 @@ A `job` is an action that nobody presses, and a `mail` tells somebody of what wa
 ```
 type Role = "lead" | "agent" | "clock"
 
-app "Helpdesk" { people Agent by email }        // a column that points at an Agent says who mail is to
+app "Helpdesk" { auth { users Agent by email } }   // a column that points at an Agent says who mail is to
 
 job nudge of Ticket where late && agent != none every weekday at 8:00 as clock {
   nudged_on = today()
@@ -1185,7 +1185,7 @@ table Photo {
 
 page Car { show name, year, price, state  related Photo "Photos" }       // a gallery, and a place to drop files
 
-examples { add Photo { car = mini  photo = file("photos/mini.webp")  caption = "From the front" } }
+seed { add Photo { car = mini  photo = file("photos/mini.webp")  caption = "From the front" } }
 ```
 
 - A file is 10 MB at the most where no `max` is said, and 25 MB whatever is said.
@@ -1198,7 +1198,7 @@ In a window it is a `picture`, asked for as whoever signed in ([`carlot.ui.bs`](
 
 ```
 view Shot(it: Photo) {
-  card it.car said=(it.caption ?? "") {
+  card it.car description=(it.caption ?? "") {
     picture it.car it.photo height=190         // what it shows, for whoever cannot see it, and where it is
   }
 }
@@ -1211,14 +1211,16 @@ Rakt's own Depot, written this way, gives all 284 answers its contract asks of f
 
 ### Signing up, and a second factor
 
-An admin makes the accounts, unless the app says that people make their own. Each is a line in it:
+How people sign in stands in the `auth` of the app. An admin makes the accounts, unless it says that people make their own:
 
 ```
 type Role = "manager" | "seller" | "buyer"
 
 app "Car lot" {
-  sign_up as buyer          // whoever proves an address by a mail has an account, and is this
-  two_factor                // each may have a code from their phone asked for after their password
+  auth {
+    sign_up as buyer        // whoever confirms their address by mail gets an account, as a buyer
+    two_factor              // each may have a code from their phone asked for after their password
+  }
 }
 ```
 
@@ -1237,7 +1239,7 @@ source lot at "http://127.0.0.1:4803" of "carlot.app.bs" {
   do sign_up    from session sign_up          // sign_up(name, email, password)
 }
 
-do sign_in(email, password) as needs_code { step = needs_code ? "code" : "sign in" } catch why { wrong = why }
+do sign_in(email, password) as needs_code { step = needs_code ? "code" : "sign in" } catch why { problem = why }
 ```
 
 Rakt's own Jot, written this way, passes all 320 checks of its contract of second factors, and all 220 of that of signing up.
@@ -1253,7 +1255,7 @@ A `.ui.bs` file is an app's screens, written over [RaktUI](https://raktui.dev), 
 its own, or a canvas on a page. There is no HTML and no CSS in it. [`examples/ui/today.ui.bs`](examples/ui/today.ui.bs):
 
 ```
-type Todo { id: int  said: text  done: bool }
+type Todo { id: int  title: text  done: bool }
 type Shown = "all" | "open" | "done"
 
 state {
@@ -1265,11 +1267,11 @@ state {
 
 theme lumen teal dark=night
 
-fn belongs(it: Todo, shown: Shown) -> bool = shown == "all" || it.done == (shown == "done")
+fn is_shown(it: Todo, shown: Shown) -> bool = shown == "all" || it.done == (shown == "done")
 
-action keep(said: text) {
-  if trim(said) != "" {
-    add todos { said = trim(said)  done = false }
+action add_todo(title: text) {
+  if trim(title) != "" {
+    add todos { title = trim(title)  done = false }
     draft = ""
   }
 }
@@ -1279,20 +1281,20 @@ app "Today" width=460 height=620 {
   form {
     row {
       input "New task" draft placeholder="What needs doing?" framed
-      button "Add" primary disabled=(trim(draft) == "") { do keep(draft) }
+      button "Add" primary disabled=(trim(draft) == "") { do add_todo(draft) }
     }
-  } send { do keep(draft) }
+  } send { do add_todo(draft) }
   segmented_control "Which ones" shown
   scroll {
-    each it in todos where belongs(it, shown) by it.id {
-      Row drop=do forget(it.id) { check_field it.said it.done }
+    each it in todos where is_shown(it, shown) by it.id {
+      Row drop=do remove(it.id) { check_field it.title it.done }
     } else {
-      empty_state "Nothing here" said="Go outside." icon=sun
+      empty_state "Nothing here" description="Go outside." icon=sun
     }
   }
 }
 
-action forget(gone: int) { delete todos where id == $gone }
+action remove(id: int) { delete todos where id == $id }
 
 // Whatever stands in its braces, and a button that asks once more before it does what it was handed.
 view Row(drop: action) {
@@ -1323,17 +1325,17 @@ view Row(drop: action) {
 **The large ones are a few lines.** A table that is sorted, searched, paged, ticked and edited, and a board whose cards are dragged, from [`examples/ui/workshop.ui.bs`](examples/ui/workshop.ui.bs):
 
 ```
-table "Jobs" each j in jobs where found(j, looking) by j.id page_size=10 choose {
+table "Jobs" each j in jobs where matches(j, search) by j.id page_size=10 choose_columns {
   column "Bike" = j.bike sortable editable
   column "Owner" = j.owner sortable { person j.owner sm }
   column "Spent" = j.spent sortable format=pounds tone=(j.spent > j.quoted ? critical : neutral)
   open { opened = j }
   menu { item "Take off the books" icon=trash danger { leaving = j } }
   bulk "Mark ready" icon=check { j.stage = "ready" }
-} else { empty_state "No such job" said="Try another word." }
+} else { empty_state "No such job" description="Try another word." }
 
 board "Jobs by stage" each j in jobs by j.id lane j.stage {
-  card j.bike code=j.ref said=j.note who=j.owner
+  card j.bike code=j.ref description=j.note who=j.owner
   lane in_repair "On the stand" info limit=4
   open { opened = j }
 }
@@ -1394,7 +1396,7 @@ app "Spoke & Co" {
   loaded bikes lines=6 { each b in bikes by b.id { BikeCard bike=b take=do take(b) } }
   …
   button "Order" disabled=sending {
-    do order(b.id, name) as bought { toast "{bought.name} is yours" good } catch why { toast "Not ordered" error said=why }
+    do order(b.id, name) as bought { toast "{bought.name} is yours" good } catch why { toast "Not ordered" error description=why }
   }
 }
 ```

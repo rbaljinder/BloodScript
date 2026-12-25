@@ -129,7 +129,7 @@ fn App.dashboard(mut a: App, n: u64, places: Vec<str>) -> str fails { bs.Problem
     for x in sections {
         let at = a.c.tree.nodes[x].word.a
         match a.c.word(x) {
-            "about" => out.push("${pad}description: ${lit(a.says(x, 0))}\n"),
+            "description" => out.push("${pad}description: ${lit(a.says(x, 0))}\n"),
             "icon" => out.push("${pad}icon: ${lit(a.says(x, 0))}\n"),
             "allow" => {
                 if a.c.slot(x, 1) is .Name(r) && a.c.tree.text(r) != "read" { fail bs.code.wrong(r.a, "a dashboard is looked at: `allow manager to read`") }

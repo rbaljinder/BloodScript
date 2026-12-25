@@ -1,0 +1,42 @@
+// What happens by itself, after somebody has done something or by the clock.
+import "people.model.bs"
+import "articles.model.bs"
+import "comments.model.bs"
+import "moderation.rules.bs"
+import "services.resource.bs"
+
+type FollowEvent { who: int  whom: int }
+type LikeEvent { article: int  author: int  who: int }
+
+// Nobody is told of what they did themselves. A step of the two after it.
+flow notify(whom: int, who: int, what: NoticeItem.kind, article: int?) -> require whom != who -> do add_notice(whom, who, what, article)
+
+flow on_follow from topic "followed" as it: FollowEvent -> do notify(it.whom, it.who, "follow", none)
+flow on_like from topic "liked" as it: LikeEvent -> do notify(it.author, it.who, "favorite", it.article)
+flow on_comment from topic "commented" as id: int -> do notify_comment(id)
+
+flow on_article_published from topic "published" as id: int
+  -> require it = article_by_id(id)
+  -> do notify_followers(id, it.author.id)
+
+// What was written for later comes out.
+flow publish_scheduled every 1m
+  -> each it in due_articles() {
+    if do publish(it.id, none) { to topic "published" with it.id }
+  }
+
+flow review_report from topic "reported" as id: int
+  -> require it = article_stats(id, none)
+  -> require should_hide(reports(id), 0)
+  -> do hide_article(id)
+
+// On Mondays, what those whom one follows wrote in the last week.
+flow weekly_newsletter every monday at 7:00
+  -> each p in newsletter_readers() { to queue "newsletter" with p.id }
+
+flow send_newsletter from queue "newsletter" as who: int retry 5 after 10m
+  -> require p = person(who)
+  -> let all = newsletter_articles(who, now() - 7d)
+  -> require count(all) > 0
+  -> do send_email(p.email, "What you follow, this week", all.title)
+  catch -> to files "newsletter-not-sent" with who

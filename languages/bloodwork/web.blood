@@ -86,7 +86,7 @@ const WORDS: str = """
     need require = [name:name "="] value:expr
 
     // What is under this address is answered by something else, which is beside this app: a link there is no mistake.
-    top elsewhere = at:expr
+    top external = at:expr
 
     // What is under this address may be asked by a page of any other site.
     top cors = at:expr
@@ -117,8 +117,8 @@ const WORDS: str = """
     step logout = [everywhere:flag]
 
     // What each thing asked has to be, and the words when it is not. Checks that stand together
-    // are all tried, those of one field until one fails. `wrong` answers when any does, or when what came
-    // cannot be read: `typed.name` is what was typed, and `wrong.name` what is wrong with it, if anything. One that is a
+    // are all tried, those of one field until one fails. `errors` answers when any does, or when what came
+    // cannot be read: `values.name` is what was typed, and `errors.name` what is wrong with it, if anything. One that is a
     // change, `check code: do admit(code)`, is tried by itself. One that asks a set of `rules` need not say why: they do. Whatever was done before one that fails is undone.
     step check = field:name ":" test:expr ["else" say:expr] [status code:expr]
     step wrong = body:{step}
@@ -188,7 +188,7 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
             let at = p.f.written(p.f.c.exp_slot(n, 1), "an address")?
             if !at.starts_with("/") || at.len() < 2 || at.ends_with("/") { fail bs.code.wrong(p.f.c.tree.exps[p.f.c.exp_slot(n, 1)].at.a, "files are served at an address such as \"/assets\"") }
         }
-        if p.f.c.word(n) == "elsewhere" { if !p.f.written(p.f.c.exp_slot(n, 0), "an address")?.starts_with("/") { fail bs.code.wrong(p.f.c.tree.exps[p.f.c.exp_slot(n, 0)].at.a, "an address of this site starts with /, as \"/blog\"") } }
+        if p.f.c.word(n) == "external" { if !p.f.written(p.f.c.exp_slot(n, 0), "an address")?.starts_with("/") { fail bs.code.wrong(p.f.c.tree.exps[p.f.c.exp_slot(n, 0)].at.a, "an address of this site starts with /, as \"/blog\"") } }
         if p.f.c.word(n) == "cors" { let _ = p.pattern(p.f.c.exp_slot(n, 0))? }
         if p.f.c.word(n) == "style" { let _ = p.f.written(p.f.c.exp_slot(n, 0), "a style sheet")? }
         if p.f.c.word(n) == "route" { p.route(n)? }
@@ -804,7 +804,7 @@ fn Routes.changes(p: Routes, e: u64) -> bool {
     }
 }
 
-/// Whether a name holds what was asked, which `wrong` has as `typed`, since it may not be of its type.
+/// Whether a name holds what was asked, which `errors` has as `values`, since it may not be of its type.
 fn Routes.of_asked(p: Routes, r: bs.integration.Flow, name: str) -> bool {
     if r.loose && p.f.c.tys[r.of] is .Record(x) { return p.f.c.records[x].fields.any({ f => f.name == name }) }
     name == r.message
@@ -826,9 +826,9 @@ fn Routes.wrongs(mut p: Routes, n: u64, given: Vec<bs.code.Local>, r: u64) fails
     let .Nodes { first, count } = p.f.c.slot(n, 0) else { return }
     let maybe = p.f.c.intern(.Maybe(bs.code.TEXT))
     let scope = given.clone()
-    for part in [("typed", bs.code.TEXT), ("wrong", maybe)] {
+    for part in [("values", bs.code.TEXT), ("errors", maybe)] {
         // A browser never puts a file back that was chosen, so there is nothing of it that was typed.
-        let fields: Vec<bs.code.Field> = [bs.code.Field { name: f.name.clone(), ty: part.1 } for f in p.f.c.records[x].fields if part.0 == "wrong" || files_in(p.f.c, f.ty).is_empty()]
+        let fields: Vec<bs.code.Field> = [bs.code.Field { name: f.name.clone(), ty: part.1 } for f in p.f.c.records[x].fields if part.0 == "errors" || files_in(p.f.c, f.ty).is_empty()]
         p.f.c.records.push(bs.code.Record { name: wrongs_type(route.name, part.0), path: "", fields, at, loose: true })
         let ty = p.f.c.intern(.Record(p.f.c.records.len() - 1))
         scope.push(bs.code.Local { name: part.0.clone(), ty, place: p.f.c.local(part.0) })
@@ -836,8 +836,8 @@ fn Routes.wrongs(mut p: Routes, n: u64, given: Vec<bs.code.Local>, r: u64) fails
     if !p.steps(first, count, scope, r, .Wrong)? { fail bs.code.wrong(at, "`wrong` may end without an answer: end it with `reply`, `redirect` or `not_found`") }
 }
 
-/// The type of `typed` or `wrong` in one route.
-fn wrongs_type(route: str, part: str) -> str { "${if part == "typed" { "Typed" } else { "Wrong" }}_${route}" }
+/// The type of `values` or `errors` in one route.
+fn wrongs_type(route: str, part: str) -> str { "${if part == "values" { "Values" } else { "Errors" }}_${route}" }
 
 /// Holds a page that asks to taking what was typed, and what is wrong with it: without them it could only be shown empty.
 fn Routes.shown_again(p: Routes, name: str, at: u64, given: bs.Value, scope: Vec<bs.code.Local>) fails { bs.Problem } {
@@ -846,12 +846,12 @@ fn Routes.shown_again(p: Routes, name: str, at: u64, given: bs.Value, scope: Vec
     for k in 0..count {
         let a = p.f.c.tree.attrs[first + k]
         let said = p.f.c.tree.text(a.name)
-        if said != "typed" && said != "wrong" || p.f.c.path(a.value) != said { continue }
+        if said != "values" && said != "errors" || p.f.c.path(a.value) != said { continue }
         let .Some(l) = scope.find({ x => x.name == said }) else { continue }
         let .Record(r) = p.f.c.tys[l.ty] else { continue }
         let mine: Vec<str> = if p.f.c.pieces[i].params.find({ x => x.name == said }) is .Some(x) && p.f.c.tys[p.f.c.base(x.ty)] is .Record(w) { [f.name.clone() for f in p.f.c.records[w].fields] } else { [] }
-        if said == "typed" && p.f.flows.find({ f => wrongs_type(f.name, said) == p.f.c.records[r].name }) is .Some(f) && p.f.c.tys[f.of] is .Record(all) && p.f.c.records[all].fields.find({ g => mine.contains(g.name) && !files_in(p.f.c, g.ty).is_empty() }) is .Some(g) {
-            fail bs.code.wrong(at, "`$name` draws `typed.${g.name}`, and that is a file, which has to be chosen again: `wrong.${g.name}` says what is wrong with it")
+        if said == "values" && p.f.flows.find({ f => wrongs_type(f.name, said) == p.f.c.records[r].name }) is .Some(f) && p.f.c.tys[f.of] is .Record(all) && p.f.c.records[all].fields.find({ g => mine.contains(g.name) && !files_in(p.f.c, g.ty).is_empty() }) is .Some(g) {
+            fail bs.code.wrong(at, "`$name` draws `values.${g.name}`, and that is a file, which has to be chosen again: `errors.${g.name}` says what is wrong with it")
         }
         // One that nobody asks for may be another form's; one that is nearly what is asked is misspelt.
         let asked: Vec<str> = [g.name.clone() for g in p.f.c.records[r].fields if !mine.contains(g.name)]
@@ -864,10 +864,10 @@ fn Routes.shown_again(p: Routes, name: str, at: u64, given: bs.Value, scope: Vec
         // With one button and nothing to fill in, nothing was typed that could be lost.
         let at_ = if p.f.flows.find({ f => wrongs_type(f.name, said) == p.f.c.records[r].name }) is .Some(f) { f.at.clone() } else { "" }
         let filled = p.f.c.records[r].fields.find({ f => !at_.contains("{${f.name}}") })
-        if said == "typed" && filled.is_none() { continue }
+        if said == "values" && filled.is_none() { continue }
         let first_ = if filled is .Some(f) { f.name.clone() } else { p.f.c.records[r].fields[0].name.clone() }
-        if filled.is_none() { fail bs.code.wrong(at, "when something is wrong `$name` is shown again, with what is wrong: have it take `wrong: fields`, and draw `wrong.$first_`") }
-        fail bs.code.wrong(at, "when something is wrong `$name` is shown again, with what was typed and what is wrong with it: have it take `typed: fields, wrong: fields`, and draw `typed.${first_}` and `wrong.${first_}`")
+        if filled.is_none() { fail bs.code.wrong(at, "when something is wrong `$name` is shown again, with what is wrong: have it take `errors: fields`, and draw `errors.$first_`") }
+        fail bs.code.wrong(at, "when something is wrong `$name` is shown again, with what was typed and what is wrong with it: have it take `values: fields, errors: fields`, and draw `values.${first_}` and `errors.${first_}`")
     }
 }
 
@@ -875,8 +875,8 @@ fn Routes.shown_again(p: Routes, name: str, at: u64, given: bs.Value, scope: Vec
 fn Routes.leave_typed(mut p: Routes, n: u64, name: str) {
     let .Attrs { first, count } = p.f.c.slot(n, 1) else { return }
     let .Some(i) = p.f.c.piece(ANSWERS, name) else { return }
-    if p.f.c.pieces[i].params.any({ x => x.name == "typed" }) { return }
-    let .Some(k) = [j for j in 0..count].find({ k => p.f.c.tree.text(p.f.c.tree.attrs[first + k].name) == "typed" && p.f.c.path(p.f.c.tree.attrs[first + k].value) == "typed" }) else { return }
+    if p.f.c.pieces[i].params.any({ x => x.name == "values" }) { return }
+    let .Some(k) = [j for j in 0..count].find({ k => p.f.c.tree.text(p.f.c.tree.attrs[first + k].name) == "values" && p.f.c.path(p.f.c.tree.attrs[first + k].value) == "values" }) else { return }
     for j in first + k..first + count - 1 { p.f.c.tree.attrs[j] = p.f.c.tree.attrs[j + 1] }
     p.f.c.tree.slots[p.f.c.tree.nodes[n].first + 1] = .Attrs { first, count: count - 1 }
 }
@@ -1043,10 +1043,10 @@ fn Routes.says(p: Routes, n: u64) -> str {
     if p.f.c.slot(n, 2) is .Exp(e) { return p.f.c.value(e, .Kept) }
     let e = p.f.c.exp_slot(n, 1)
     let .Call { first, count } = p.f.c.tree.exps[e].ex else { return "\"\"" }
-    let .Some(f) = p.f.c.func("${p.f.c.tree.text(p.f.c.tree.exps[e].at)}_why") else { return "\"\"" }
+    let .Some(f) = p.f.c.func("${p.f.c.tree.text(p.f.c.tree.exps[e].at)}_explain") else { return "\"\"" }
     let why = p.f.c.funcs[f]
     let args: Vec<str> = [p.f.c.give(p.f.c.tree.ids[first + i], why.params[i].ty, .Lent) for i in 0..count]
-    "bs.web.because(${if why.path.is_empty() { bs.code.blood_name(why.name) } else { why.path.clone() }}(${std.text.join(args, ", ")}).because)"
+    "bs.web.because(${if why.path.is_empty() { bs.code.blood_name(why.name) } else { why.path.clone() }}(${std.text.join(args, ", ")}).reason)"
 }
 
 /// Types what a check asks and says.
@@ -1055,9 +1055,9 @@ fn Routes.told(mut p: Routes, n: u64, scope: Vec<bs.code.Local>) fails { bs.Prob
     if p.f.c.slot(n, 2) is .Exp(e) { return p.f.c.check(e, scope)? }
     let e = p.f.c.exp_slot(n, 1)
     let name = if p.f.c.tree.exps[e].ex is .Call { .. } { p.f.c.tree.text(p.f.c.tree.exps[e].at) } else { "" }
-    let why = if name.is_empty() { Option<u64>.None } else { p.f.c.func("${name}_why") }
+    let why = if name.is_empty() { Option<u64>.None } else { p.f.c.func("${name}_explain") }
     let of = if why is .Some(f) && p.f.c.tys[p.f.c.funcs[f].result] is .Record(r) { [x.name.clone() for x in p.f.c.records[r].fields] } else { [] }
-    if !of.contains("because") || !of.contains("rule") { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "say what is told when this does not hold: `else \"…\"`. Only what asks a set of `rules`, `check on: may_book(on)`, may leave it to their `because`") }
+    if !of.contains("reason") || !of.contains("rule") { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "say what is told when this does not hold: `else \"…\"`. Only what asks a set of `rules`, `check on: may_book(on)`, may leave it to their `because`") }
 }
 
 /// Who is signed in, as one more thing to pass on.
@@ -1127,7 +1127,7 @@ fn Routes.write_wrong(p: Routes, r: bs.integration.Flow, n: u64, needs: str) -> 
         me = ", ${p.f.c.local(who.name)}: ${if open { "Option<${p.f.c.blood_ty(who.of)}>" } else { p.f.c.blood_ty(who.of) }}"
     }
     let out = "\n${p.f.c.mark(p.f.c.tree.nodes[n].word.a)}priv fn ${r.name}_wrong_(ask_: bs.web.Ask, bad_: Vec<bs.web.Wrong>, message_: bs.route.Message, code_: i64$me) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n"
-    out.push("$parts    let ${p.f.c.local("typed")} = ${wrongs_type(r.name, "typed")} { ${std.text.join(said, ", ")} }\n    let ${p.f.c.local("wrong")} = ${wrongs_type(r.name, "wrong")} { ${std.text.join(why, ", ")} }\n${if w.out.contains(bs.integration.NEXT) { "    let out_ = message_.sending()\n" } else { "" }}${w.out}}\n")
+    out.push("$parts    let ${p.f.c.local("values")} = ${wrongs_type(r.name, "values")} { ${std.text.join(said, ", ")} }\n    let ${p.f.c.local("errors")} = ${wrongs_type(r.name, "errors")} { ${std.text.join(why, ", ")} }\n${if w.out.contains(bs.integration.NEXT) { "    let out_ = message_.sending()\n" } else { "" }}${w.out}}\n")
     out
 }
 

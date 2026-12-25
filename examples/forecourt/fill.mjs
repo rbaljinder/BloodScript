@@ -57,22 +57,22 @@ const ask = async (stock, how, name, fields) => {
 };
 const priya = await ask('FC-1003', 'ask', 'Priya Shah', {
   topic: 'availability',
-  says: 'Is it still here on Saturday? I would drive over from Salem.',
+  body: 'Is it still here on Saturday? I would drive over from Salem.',
 });
-const tom = await ask('FC-1011', 'ask', 'Tom Hughes', { topic: 'trade-in', says: 'Would you take my 2015 Civic in part exchange?' });
-await ask('FC-1024', 'ask', 'Alex Morgan', { topic: 'financing', says: 'What would it be a month with 3,000 down?' });
+const tom = await ask('FC-1011', 'ask', 'Tom Hughes', { topic: 'trade-in', body: 'Would you take my 2015 Civic in part exchange?' });
+await ask('FC-1024', 'ask', 'Alex Morgan', { topic: 'financing', body: 'What would it be a month with 3,000 down?' });
 await ask('FC-1019', 'drive', 'Olivia Garcia', { on: open(2), hour: 11 });
 await ask('FC-1014', 'drive', 'Marcus Reed', { on: open(3), hour: 15 });
 const ethan = await ask('FC-1005', 'offer', 'Ethan Park', { offer: Math.round(cars[4].price * 0.93) });
 await ask('FC-1010', 'offer', 'Grace Kim', { offer: cars[9].price });
-const zoe = await ask('FC-1022', 'ask', 'Zoe Diaz', { topic: 'price', says: 'Is there any room on the price? I pay cash.' });
-await luis.post(`/asks/${tom}/answer`, { says: 'We would. Bring it by for twenty minutes, and we will put a figure on it.' });
-await luis.post(`/asks/${tom}/note`, { says: 'Clean in the photographs. The title is in his name.' });
-await owner.post(`/asks/${zoe}/answer`, { says: 'A little, for cash. When can you come in?' });
-await owner.post(`/asks/${zoe}/move`, { stage: 'won' });
-await luis.post(`/asks/${ethan}/answer`, { says: 'Can you meet us half way?' });
+const zoe = await ask('FC-1022', 'ask', 'Zoe Diaz', { topic: 'price', body: 'Is there any room on the price? I pay cash.' });
+await luis.post(`/leads/${tom}/answer`, { body: 'We would. Bring it by for twenty minutes, and we will put a figure on it.' });
+await luis.post(`/leads/${tom}/note`, { body: 'Clean in the photographs. The title is in his name.' });
+await owner.post(`/leads/${zoe}/answer`, { body: 'A little, for cash. When can you come in?' });
+await owner.post(`/leads/${zoe}/move`, { stage: 'won' });
+await luis.post(`/leads/${ethan}/answer`, { body: 'Can you meet us half way?' });
 await luis.post('/lot/2/price', { price: cars[1].price - 500 });
 
-console.log(`${cars.length} cars, ${asked} questions; the first waits: ${site}/api/asks/${priya}
+console.log(`${cars.length} cars, ${asked} questions; the first waits: ${site}/api/leads/${priya}
 Sign in as ${email} or ${his}, with "${password}".
 API_KEY=${await luis.key()}`);

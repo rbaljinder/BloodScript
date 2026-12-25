@@ -13,7 +13,7 @@ rules rate(year: int, months: int) -> number {
 
 type Answer = "yes" | "talk" | "no"
 // An offer is answered at once. The longer a car has stood here, the more we give.
-rules bargain(price: int, offer: int, days: int) -> Answer {
+rules judge_offer(price: int, offer: int, days: int) -> Answer {
   let off = (price - offer) * 100 / price
   let give = when { days > 60 -> 8  days > 30 -> 5  else -> 2 }
   when offer >= price -> "yes"  because "That is what we ask. It is on hold for you for two days."

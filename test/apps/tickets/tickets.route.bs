@@ -6,7 +6,7 @@ import "cafe.model.bs"
 import "cafe.page.bs"
 
 auth me = person { login "/in" find by_email  logout "/out"  home "/" }
-keys "/keys" allow staff
+api_keys "/keys" allow staff
 files "public" at "/assets"
 
 page "/" "Events" (tone: text?) public -> Home events=running(now() - 36500d, tone)
@@ -32,7 +32,7 @@ api "/v1" allow staff {
   get "/sold" -> sold()
   get "/best" -> best()
   get "/nights" -> nights()
-  get "/price" (cents: int, starts: time, at: time, max: int?) -> why(price(cents, starts, at, max))
+  get "/price" (cents: int, starts: time, at: time, max: int?) -> explain(price(cents, starts, at, max))
   post "/admit" (code: text) {
     check code: len(code) > 2 else "That is no code."
     check code: do admit(code, now()) else "Used already."

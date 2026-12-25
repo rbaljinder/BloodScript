@@ -60,7 +60,7 @@ export function page(seed, count, without = new Set()) {
       () => '(mt ?? t)',
       () => `(mi?.${r.pick(['name', 'note'])} ?? t)`,
       () => `(mt ?? ${quote(r.pick(WORDS))})`,
-      () => '(mt ?? mi?.note ?? typed.c ?? t)',
+      () => '(mt ?? mi?.note ?? values.c ?? t)',
       () => '"{year(ts)} {month(ts)} {weekday(ts)} {days(ts, d)} {years(d, ts)} {add_months(ts, n)} {month_start(ts)} {month_end(ts)}"',
       () => '(t ?? "never")',
       () => 'group(n * 1234567)',
@@ -90,7 +90,7 @@ export function page(seed, count, without = new Set()) {
           'join([t, "-", "{n}"], "/")',
           '"{add_months(d, n * 11)}"',
         ]),
-      () => r.pick(['few', '(few == "s" ? t : few)', '(typed.a ?? few)', '(typed.b ?? t)', '"{(typed.c ?? "no")}"']),
+      () => r.pick(['few', '(few == "s" ? t : few)', '(values.a ?? few)', '(values.b ?? t)', '"{(values.c ?? "no")}"']),
       () =>
         `format(${r.pick(['d', 'ts', 'date(ts) - 400d'])}, ${r.pick(['"dddd D MMMM YYYY"', '"ddd DD.MM, MMM"', '"YYYY-MM-DDT"', '"M/D, MM"'])})`,
       () => 'format(ts + 90s, "HH:mm:ss, D")',
@@ -358,7 +358,7 @@ export function page(seed, count, without = new Set()) {
     ])();
   };
   const TAKES =
-    't: text, u: text, n: int, f: number, b: bool, mt: text?, mn: int?, mb: bool?, list: [Item], words: [text], mi: Item?, d: date, ts: time, md: date?, mat: time?, few: "s" | "l", typed: fields';
+    't: text, u: text, n: int, f: number, b: bool, mt: text?, mn: int?, mb: bool?, list: [Item], words: [text], mi: Item?, d: date, ts: time, md: date?, mat: time?, few: "s" | "l", values: fields';
   return `type Kin { age: int  on: bool  old: int? }
 type Item { name: text  size: int  note: text?  kin: [Kin] }
 fn said(of: text, n: int?, m: text?) -> text = "{of}{(n ?? 7)}{(m ?? "none")}"

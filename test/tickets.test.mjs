@@ -115,8 +115,8 @@ test('tickets', async (t) => {
         assert.deepEqual(await titles('/v1/thirds?most=33'), ['Talk']);
 
         const price = async (query) => {
-          const { answer, because } = await get(`/v1/price?${query}`);
-          return [answer, because];
+          const { result, reason } = await get(`/v1/price?${query}`);
+          return [result, reason];
         };
         const day = 'starts=2026-12-23T19:30:00Z';
         assert.deepEqual(await price(`cents=1050&${day}&at=2026-12-16T19:30:00Z`), [893, 'a week ahead']);

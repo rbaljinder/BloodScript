@@ -53,7 +53,7 @@ test('what is wrong is said by what to write', () => {
     ['', 'list all of Task { checklist title }', 'say which column is ticked'],
     ['', 'list all of Task open=window', 'how a row opens is `page`, `drawer`, `modal`'],
     ['', 'page Task { related Person }', 'no column of Person points at a Task'],
-    ['', 'examples { add Task { title = 3 } }', 'expected text here, and this is int'],
+    ['', 'seed { add Task { title = 3 } }', 'expected text here, and this is int'],
     ['', 'dashboard d { }', 'a dashboard has something in it'],
     ['', 'dashboard d { metric open = cuont() of Task }', 'did you mean count?'],
     ['', 'dashboard d { metric open = sum() of Task }', '`sum` is of a column'],
@@ -83,7 +83,7 @@ test('what is wrong is said by what to write', () => {
 
 test('and what is wrong with a job or a mail', () => {
   const app = `type Role = "admin" | "clock"
-app "T" { people Person by email }
+app "T" { auth { users Person by email } }
 table Person { name: text  email: text  allow admin to edit }
 table Team { label: text  allow admin to edit }
 table Item {
@@ -120,7 +120,7 @@ list items of Item
     ['job a of Item on add as clock { add Team { label = "x" } }', 'say `allow clock to read` in it'],
     [`cron a of Item every day at 8:00 as clock ${does}`, 'write `job close of Deal'],
     ['mail m to due of Item on add "x"', 'it goes to whom a column names'],
-    ['mail m to team of Item on add "x"', '`people Team by email`'],
+    ['mail m to team of Item on add "x"', '`auth { users Team by email }`'],
     ['mail m to who of Item on add "{nam}"', 'did you mean name?'],
     ['mail m to who of Item on add "{len(name)}"', 'works nothing out'],
     ['mail m to who of Item on add "x"\nmail m to who of Item on add "x"', 'there is already a mail `m`'],
@@ -146,7 +146,7 @@ table Photo { car: Car cascade  photo: file${mark}  note: text?  by: text? = me 
 list cars of Car
 ${top}
 `;
-  const shown = (x) => `examples { add Car as a { name = "A" }\n add Photo { car = a${x} } }`;
+  const shown = (x) => `seed { add Car as a { name = "A" }\n add Photo { car = a${x} } }`;
   const wrong = [
     [['', '', 'other: file'], 'a row holds one file, and `photo` is it'],
     [['', ' = "x"', ''], 'a file is sent by somebody'],
@@ -237,15 +237,16 @@ test('who may make an account, and what is brought in for nothing', () => {
   const app = (looks, top = '') =>
     `type Role = "member" | "clock"\napp "A" { ${looks} }\ntable Item { name: text  done: bool = false\n allow member || clock to edit }\nlist items of Item\n${top}\n`;
   const job = 'job close of Item every day at 8:00 as clock { done = true }';
-  const fine = asked(app('sign_up as member  two_factor', job));
+  const fine = asked(app('auth { sign_up as member  two_factor }', job));
   assert.equal(fine.status, 0, fine.stderr);
   assert.match(fine.stdout, /auth: \.\{ sign_up: "member", two_factor: true, roles: \[/);
   const wrong = [
-    [app('sign_up as admin'), 'anybody may sign up, and would be an admin'],
-    [app('sign_up as membre'), 'there is no role `membre`; did you mean member?'],
-    [app('sign_up as clock', job), 'jobs are run as `clock`'],
-    ['app "A" { two_factor }\ntable Item { name: text  allow public to edit }\nlist items of Item\n', 'nobody signs in here'],
-    [app('mfa'), 'write `two_factor` in the `app`'],
+    [app('auth { sign_up as admin }'), 'anybody may sign up, and would be an admin'],
+    [app('auth { sign_up as membre }'), 'there is no role `membre`; did you mean member?'],
+    [app('auth { sign_up as clock }', job), 'jobs are run as `clock`'],
+    ['app "A" { auth { two_factor } }\ntable Item { name: text  allow public to edit }\nlist items of Item\n', 'nobody signs in here'],
+    [app('mfa'), 'write `auth { two_factor }` in the `app`'],
+    [app('sign_up as member'), 'how people sign in stands in the `app`: `auth {'],
   ];
   for (const [text, says] of wrong) {
     const { status, stderr } = asked(text);
@@ -363,8 +364,8 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
     // Jot as each of the two contracts has it: with a second factor, and where people sign up.
     const jot = readFileSync(join(ROOT, 'test/apps/jot/jot.app.bs'), 'utf8');
     for (const [name, without] of [
-      ['guarded', '  sign_up as writer\n'],
-      ['welcome', '  two_factor\n'],
+      ['guarded', '    sign_up as writer\n'],
+      ['welcome', '    two_factor\n'],
     ])
       made[name] = then(async () => {
         assert.ok(jot.includes(without));
