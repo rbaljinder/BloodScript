@@ -41,7 +41,7 @@ view OneCar(it: Full) {
   if worth { meter (it.price - worth.low) max=(worth.high - worth.low) shown="Others go for {usd(worth.low)} to {usd(worth.high)}" }
   if count(it.prices) > 1 { line_chart "Its price" each p in it.prices at format(p.on, "D MMM") height=140 format=usd { series "Price" = p.price } }
   if it.state != "sold" { card "Another price" said="Whoever keeps it hears when it is cheaper." { form {
-    money_field "Price" price symbol="$$"
+    money_field "Price" price symbol="$"
     form_actions { button "Set it" primary disabled=(price == it.price || price <= 0 || sending) { do reprice(it.id, price) { toast "Set" good said=usd(price) } } }
   } } }
 }
