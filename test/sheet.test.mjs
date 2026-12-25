@@ -66,6 +66,8 @@ test('what the sheet says is an app that runs', async () => {
     return [answer.status, json ? text && JSON.parse(text) : (answer.headers.get('location') ?? text.replaceAll('<!-- -->', ''))];
   };
   const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  // In `n` days, or the day after where that is a Sunday, when the shop is closed: this has to hold on any day it is run.
+  const open = (n) => day(new Date(day(n)).getUTCDay() === 0 ? n + 1 : n);
   try {
     await until(() => heard.includes('http:'));
     const db = new DatabaseSync(join(app, 'app.db'));
@@ -79,13 +81,13 @@ test('what the sheet says is an app that runs', async () => {
     );
     assert.deepEqual(await ask('POST', '/join', { email: 'ada@x', name: 'Ada', password: 'correct horse' }), [303, '/mine']);
 
-    assert.match((await ask('POST', '/order/1', { on: day(1), count: 6 }))[1], /We need 3 days for that\./);
-    assert.match((await ask('POST', '/order/2', { on: day(2), count: 5 }))[1], /There are 4 left\./);
+    assert.match((await ask('POST', '/order/1', { on: open(1), count: 6 }))[1], /We need 3 days for that\./);
+    assert.match((await ask('POST', '/order/2', { on: open(2), count: 5 }))[1], /There are 4 left\./);
     // A rule tells its own reason, where the check says none.
     const sunday = [3, 4, 5, 6, 7, 8, 9].find((n) => new Date(day(n)).getUTCDay() === 0);
     assert.match((await ask('POST', '/order/1', { on: day(sunday), count: 6 }))[1], /We are closed on Sundays\./);
     assert.deepEqual(await ask('GET', '/cakes'), [303, '/']);
-    assert.deepEqual(await ask('POST', '/order/1', { on: day(sunday === 3 ? 4 : 3), count: 6 }), [303, '/mine']);
+    assert.deepEqual(await ask('POST', '/order/1', { on: open(3), count: 6 }), [303, '/mine']);
     assert.match((await ask('GET', '/mine'))[1], /Hello Ada.*6 cakes for .*, new.*6 × Tart/s);
     // One of them is not to be had, so none is taken.
     const wants = (n) => ({
