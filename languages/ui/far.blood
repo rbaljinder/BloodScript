@@ -171,6 +171,8 @@ fn Ui.loaded(mut u: Ui, mut state: Vec<bs.code.Local>, mut cells: Vec<bs.code.Fi
         if u.c.func(name) is .Some(f) && !u.asks.any({ x => x.func == f }) { fail bs.code.wrong(s.a, "`$name` is already a function here: what is loaded goes by another name than what asks for it") }
         let what = u.c.exp_slot(n, 1)
         let at = u.c.tree.exps[what].at
+        // What is nowhere is told as that, with the file that has it.
+        if u.c.tree.exps[what].ex is .Call { .. } && u.c.func(u.c.tree.text(at)).is_none() { u.c.check(what, state)? }
         let .Some(k) = u.ask_of(what) else { fail bs.code.wrong(at.a, "what is loaded is what a source answers: `load $name = …(…)`, where that is a `read` of a `source`") }
         let f = u.asks[k].func
         if u.c.funcs[f].effect == .Changes { fail bs.code.wrong(at.a, "`${u.c.funcs[f].name}` changes something, and what is loaded is asked for again and again: `do ${u.c.funcs[f].name}(…)` where it is pressed") }

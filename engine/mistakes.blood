@@ -298,9 +298,18 @@ priv fn follows(lang: Language, src: str, p: Problem, q: Problem) -> bool {
     // What was given the name of something else is missing under its own.
     if renames(p.say) && lacks(q.say) || renames(q.say) && lacks(p.say) { return true }
     if shape_of(p.say) == shape_of(q.say) && (meant_by(p.say).is_empty() || meant_by(q.say).is_empty()) { return true }
+    if nowhere(p.say) && nowhere(q.say) { return true }
     let a = about(lang, src, p)
     let b = about(lang, src, q)
     a.any({ x => b.any({ y => x == y || words_of(x) == words_of(y) || x == "${y}_id" || y == "${x}_id" }) }) || marked_in(q.say).contains(meant_by(p.say)) || marked_in(p.say).contains(meant_by(q.say))
+}
+
+/// Whether a type or a function is said to be nowhere, and like none that is. That `State` is near to `date` says nothing: a type of
+/// one's own has a capital.
+priv fn nowhere(say: str) -> bool {
+    let meant = meant_by(say)
+    let type_ = "there is no type `"
+    say.starts_with("there is no function `") && meant.is_empty() || say.starts_with(type_) && (meant.is_empty() || meant.byte(0) >= 'a' && say.byte(type_.len()) < 'a')
 }
 
 /// Whether `q` says that a text is none of a few and near to one that `p` has among them.
