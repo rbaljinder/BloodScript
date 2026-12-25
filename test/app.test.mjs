@@ -743,7 +743,8 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
         assert.match(await use(`${enter('seller', PASSWORD)},press The year`), /Begun: Deals 6\. With a contact: Deals 4\. Won: Deals 4/);
         const leave = 'press Deals #2,wait 600,press Delete,wait 300,press Delete it';
         const refused = await use(`${enter('seller', PASSWORD)},${leave}`);
-        assert.match(refused, /the role or the row policy does not allow it/);
+        assert.match(refused, /Access to this resource is denied/);
+        assert.doesNotMatch(refused, /Deleted/);
         assert.match(await use(`${enter('manager', PASSWORD)},${leave}`), /Deleted/);
         const gone = await use(`${enter('manager', PASSWORD)},press Sign out`);
         assert.ok(gone.includes('Password') && !gone.includes('Pipeline'), gone);
