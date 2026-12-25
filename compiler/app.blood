@@ -31,12 +31,29 @@ priv fn put(path: str, text: str) needs { std.sys.Fs } fails { Stop } {
 /// Each file written: what it is called in `gen/`, and the file it came from.
 pub struct Made { root: str, files: Vec<(str, str)> }
 
+/// The folders below that are another program's: they have files that need what this app does not name, as the screens beside
+/// their API do, which `ui.mjs` builds by themselves.
+priv fn others(all: Vec<bs.Dsl>, files: Vec<str>, package: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for d in all {
+        for one in d.runtime {
+            if one.asks is .Some(ask) && ask.after.is_empty() && !package.contains(ask.has) {
+                for path in files {
+                    if path.ends_with(".${d.name}.bs") && !bs.folder(path).is_empty() { out.push(bs.folder(path)) }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Writes `gen/`, and says every mistake in every file, not the first alone.
 pub fn generate(all: Vec<bs.Dsl>, home: str) -> Made needs { std.sys.Fs, std.sys.Env } fails { Stop } {
     let root_ = root()?
     let files = bs.Files {}
     let here = try { bs.sources(root_)? } catch { bs.Wrong { say } => fail Stop { say } }
-    let said = files.together(all, ["$root_$path" for path in here])
+    let other = others(all, here, read("${root_}package.blood")?)
+    let said = files.together(all, ["$root_$path" for path in here if !other.any({ at => path.starts_with(at) })])
     if !said.is_empty() { fail Stop { say: std.text.join(said, "\n\n") } }
     let made = Made { root: root_, files: [] }
     let gen = "${made.root}gen"

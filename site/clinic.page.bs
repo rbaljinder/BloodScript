@@ -46,7 +46,7 @@ view Leaflet {
           li { b { "Rare:" } " making up a language on a Sunday, for forms" }
         }
         h3 { "5. How to get it" }
-        p { "Not over the counter, for now. The source is still in the fridge, and will be let out when it is good and ready." }
+        p { "Over the counter, from " a href="https://github.com/rbaljinder/BloodScript" { "GitHub" } ". No prescription is needed, and nobody will ask what it is for." }
       }
     }
   }

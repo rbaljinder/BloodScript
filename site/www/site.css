@@ -54,9 +54,10 @@ nav .mark { margin-right: auto; padding-block: 0; align-self: center }
 .code { background: var(--clot); color: #f8dcd9; border-radius: 8px; padding: 16px 0; overflow-x: auto; font: 13px/1.78 "IBM Plex Mono", ui-monospace, Menlo, monospace; scrollbar-color: #7d3440 transparent }
 .line { display: flex; width: max-content; min-width: 100%; padding-right: 20px }
 .line code { font: inherit; white-space: pre; overflow-wrap: normal; min-width: max-content }
-.n { flex: none; width: 46px; padding-right: 16px; text-align: right; color: #a7707a; user-select: none; position: sticky; left: 0; background: var(--clot) }
-.lit, .lit .n { background: #6b0b1b }
-.lit .n { color: #fff }
+.line > .n { flex: none; width: 46px; padding-right: 16px; text-align: right; color: #a7707a; user-select: none; position: sticky; left: 0; background: var(--clot) }
+code .n { color: #ffc38f }
+.lit, .lit > .n { background: #6b0b1b }
+.lit > .n { color: #fff }
 .word { color: #ff8f98 } .said { color: #ffd98a } .type { color: #fff; font-weight: 600 } .aside { color: #b98289 } .number { color: #ffb27a } .slot { color: #8fd6e8 }
 
 .files .tabs { display: none }
@@ -114,7 +115,7 @@ nav .mark { margin-right: auto; padding-block: 0; align-self: center }
 .uses ul { list-style: none; padding: 0; display: grid; gap: 14px }
 .uses li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px 28px; align-items: center }
 .uses .code { padding: 11px 0 }
-.uses .n { width: 18px; padding: 0; color: transparent }
+.uses .line > .n { width: 18px; padding: 0; color: transparent }
 
 .shell { background: var(--clot); color: #f8dcd9; border-radius: 8px; padding: 18px 22px; font: 16px/1.8 "IBM Plex Mono", ui-monospace, Menlo, monospace }
 .start h3 { margin-bottom: 10px }

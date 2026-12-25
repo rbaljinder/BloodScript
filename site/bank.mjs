@@ -32,7 +32,7 @@ const PICTURES = [
 ];
 for (const [app, who, path, name, width, height] of PICTURES) {
   if (!at[app]) continue;
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: 'dark' });
   const [key, value] = (await sign(at[app], who)).split(/=(.*)/s);
   await context.addCookies([{ name: key, value, url: at[app] }]);
   const page = await context.newPage();
