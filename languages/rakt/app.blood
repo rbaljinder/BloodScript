@@ -15,7 +15,7 @@ pub fn language() -> bs.Dsl {
         runtime: [bs.Runtime {
             name: "rakt", file: "rakt/rakt.blood", needs: ["time"]
             asks: .Some(bs.Ask { has: "\"rakt\"", say: "bs: an app with a .app.bs file is served by Rakt: put a checkout of it beside the app, https://github.com/rbaljinder/rakt, and add `Dep { name: \"rakt\", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }` to the deps of package.blood" })
-        }]
+        }, bs.Runtime { name: "api", file: "rakt/api.blood", needs: ["ways"] }, bs.Runtime { name: "ways", file: "ways/ways.blood" }]
     }
 }
 
@@ -167,6 +167,23 @@ const WORDS: str = """
     // What somebody is sent word of: `mail yours to doer of Errand on change of doer "\\{title} is yours"`. Whom it goes to stands in a column.
     top mail = name:name to who:name of table:name [where test:expr] on event:name [of column:name] says:expr
 
+    // Addresses for other programs, with JSON: `api "/api/v1" allow seller \\{ serve cars at "/cars" }`. Each is asked of the app as whoever sent it, so a
+    // table's own `allow` and `hide` hold here as they do on a screen, and `allow` of the api only says who may come in at all. One
+    // may stand in another, and its address goes on from there.
+    top api = at:expr [allow who:expr] calls:{call}
+    call api = at:expr [allow who:expr] calls:{call}
+    // All that there is of a list, by who may: the list, one by its id, a new one, a change, a delete, and each action under its name.
+    call serve = of:name at at:expr
+    // One by itself, which goes before what is served: a list, `-> cars(like)`, one row, `-> Car(id)`, or who asks, `-> me`. `show` is what is told
+    // of each. With `where` only some of them, `-> photos where car_id == $$id`; a part of it that is about something left out is left out as well.
+    call get = at:expr? [asks:params] [allow who:expr] "->" [add:flag] [edit:flag] [delete:flag] [do:flag] of:expr [where test:expr] [show cols:marks]
+    // What changes something: `-> add Car`, `-> edit Car(id)`, `-> delete Car(id)` and an action, `-> do sell(id)`. With nothing asked for, it asks for
+    // all that a form would.
+    call post = at:expr? [asks:params] [allow who:expr] "->" [add:flag] [edit:flag] [delete:flag] [do:flag] of:expr [where test:expr] [show cols:marks]
+    call put = at:expr? [asks:params] [allow who:expr] "->" [add:flag] [edit:flag] [delete:flag] [do:flag] of:expr [where test:expr] [show cols:marks]
+    call patch = at:expr? [asks:params] [allow who:expr] "->" [add:flag] [edit:flag] [delete:flag] [do:flag] of:expr [where test:expr] [show cols:marks]
+    call delete = at:expr? [asks:params] [allow who:expr] "->" [add:flag] [edit:flag] [delete:flag] [do:flag] of:expr [where test:expr] [show cols:marks]
+
     // Rows to begin with, for whoever tries it: `add Person as ana \\{ name = "Ana" }`, and then `owner = ana`.
     top seed = body:{put}
     put add = table:name [as id:name] body:{set}
@@ -185,6 +202,7 @@ const WORDS: str = """
     instead related_list, has_many: "write `related Note \\{ show body }`"
     instead widget, panel, tile, kpi: "a figure is `metric won \\"Won\\" = sum(amount) of Deal where won`"
     instead chart: "write `bar_chart months \\"By month\\" = count() of Deal by month(made_on)`, or `line_chart`, `donut_chart`, `heatmap`"
+    instead route, router, endpoint, rest: "write `api \\"/api/v1\\" \\{ serve tasks at \\"/tasks\\" }`"
     instead report: "write `dashboard sales \\{ metric open = count() of Deal where open }`"
     instead register, signup, self_signup, registration: "write `auth \\{ sign_up as reader }` in the `app`"
     instead sign_up, two_factor, people, users, accounts, login, session: "how people sign in stands in the `app`: `auth \\{ users Person by email  sign_up as reader  two_factor }`"
@@ -228,6 +246,8 @@ struct App {
     read: Vec<u64> = [], enums: Vec<str> = []
     /// What it offers a screen that asks for it by name, as `answers list tasks (…) -> [Task] of "…" way "…"`.
     offers: str = "", path: str = ""
+    /// The same by their names, for the addresses of its own, and what an address asks for that a condition may name.
+    offered: Vec<Offered> = [], given: Vec<bs.code.Local> = []
     /// The lists, each with its table, its tabs and what it is sorted by.
     listed: Vec<Listed> = []
     /// What it does by itself: the jobs with their roles, and all of them as Blood.
@@ -447,6 +467,7 @@ fn App.short(mut a: App, ty: u64) -> (u64, bool) {
 /// What a condition about a row of `t` may name.
 fn App.scope(a: App, t: u64) -> Vec<bs.code.Local> {
     let out: Vec<bs.code.Local> = [bs.code.Local { name: "me", ty: bs.code.TEXT, place: "#me" }]
+    for x in a.given { out.push(x.clone()) }
     for f in a.c.records[a.tables[t].row].fields { out.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: "#${f.name}" }) }
     for x in a.tables[t].worked { out.push(bs.code.Local { name: x.name.clone(), ty: if x.number { bs.code.NUM } else { bs.code.BOOL }, place: "#${x.name}" }) }
     for x in a.tables[t].filters { out.push(bs.code.Local { name: x.name.clone(), ty: bs.code.BOOL, place: "#${x.name}" }) }
@@ -638,6 +659,7 @@ fn App.query(a: App, t: u64, e: u64, deep: u64) -> str fails { bs.Problem } {
         .Name | .Field { .. } => {
             let path = a.c.path(e)
             if path == "me" { return "me" }
+            if path.starts_with("$$") { return "<<${path[1..path.len()]}>>" }
             if path.is_empty() { fail bs.code.wrong(at, "a condition reads the columns of a row, and of the rows it points at") }
             if a.through(t, path) is .Some(held) { return held.clone() }
             if a.tables[t].filters.any({ f => f.name == path }) { return "$COLUMN$path$COLUMN" }
@@ -704,7 +726,7 @@ fn App.query(a: App, t: u64, e: u64, deep: u64) -> str fails { bs.Problem } {
 }
 
 /// Whether something of the row is in it.
-fn App.of_row(a: App, e: u64) -> bool { let path = a.c.path(e); !path.is_empty() && path != "me" }
+fn App.of_row(a: App, e: u64) -> bool { let path = a.c.path(e); !path.is_empty() && path != "me" && !path.starts_with("$$") }
 
 fn App.compared(a: App, t: u64, op: bs.Op, l: u64, r: u64) -> str fails { bs.Problem } {
     let sign = match op { .Eq => "=", .Ne => "!=", _ => "${op.sign()}" }
@@ -715,6 +737,6 @@ fn App.compared(a: App, t: u64, op: bs.Op, l: u64, r: u64) -> str fails { bs.Pro
 /// The same as `query`, where a bool is a value and no condition.
 fn App.bare_path(a: App, t: u64, e: u64) -> str fails { bs.Problem } {
     let path = a.c.path(e)
-    if path.is_empty() || path == "me" { return a.query(t, e, 2)? }
+    if path.is_empty() || path == "me" || path.starts_with("$$") { return a.query(t, e, 2)? }
     a.col(t, path, a.c.tree.exps[e].at.a, false)?
 }

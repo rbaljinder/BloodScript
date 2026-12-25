@@ -120,6 +120,8 @@ writeFileSync(
     return `"${readFileSync(at).toString('base64')}"`;
   }),
 );
+if (/\broutes: \[\.\{ answer/.test(readFileSync(generated, 'utf8')) && !existsSync(join(rakt, 'rakt/own_routes.blood')))
+  stop(`${file} has an \`api\`, and the Rakt in ${rakt} is from before an app could have addresses of its own: take a newer one`);
 run('blood', ['pkg', 'lock'], work);
 if (flags.includes('--test')) {
   run('blood', ['test', name], work);

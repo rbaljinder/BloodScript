@@ -1244,6 +1244,42 @@ do sign_in(email, password) as needs_code { step = needs_code ? "code" : "sign i
 
 Rakt's own Jot, written this way, passes all 320 checks of its contract of second factors, and all 220 of that of signing up.
 
+### Addresses for other programs
+
+An `api` in the app gives other programs the same as its screens, as JSON and by the same rules ([`carlot.app.bs`](examples/carlot/carlot.app.bs)):
+
+```
+api "/api/v1" {
+  get "/me" -> me show name, roles
+  serve cars at "/cars"
+  get "/cars/{id: int}/photos" -> photos where car_id == $id show photo, caption
+  api "/search" allow buyer || seller {
+    get (max: int?, since: int?) -> cars where price <= $max && year >= $since show name, year, price
+  }
+}
+```
+
+`serve cars at "/cars"` is all there is of a list, as far as the table says that somebody may do it:
+
+| | |
+|---|---|
+| `GET /api/v1/cars?like=mini&tab=for_sale&limit=20&offset=40` | the list, with how many there are in `X-Total-Count` |
+| `GET /api/v1/cars/3` | one |
+| `POST /api/v1/cars` | a new one, 201 and the row |
+| `PATCH /api/v1/cars/3` | what is sent is changed, and the row as it is then |
+| `DELETE /api/v1/cars/3` | where the table has an `allow … to delete` |
+| `POST /api/v1/cars/3/sell` | the action `sell`, and the row as it is then, or `{"message": …}` where the action replies |
+
+- **Nobody gets more here than on a screen.** Each call is asked of the app as whoever sent it, so the `allow`, `hide` and `if` of a table hold. `allow` on the `api`
+  or a call only says who may come in at all.
+- One written by hand goes before one that is served: `get "/cars/{id: int}" -> Car(id) show name`. What changes something says what: `post "/cars" -> add Car`,
+  `patch "/cars/{id: int}" -> edit Car(id)`, `post "/cars/{id: int}/sell" -> do sell(id)`. With nothing asked for, it asks for all that a form would.
+- A part of a `where` that is about something left out is left out as well: `/search?max=20000` is by the price alone.
+- A program signs in as people do, `POST /api/auth/sign-in/email`, and sends the cookie it is given, or what is in it as `Authorization: Bearer …`.
+- What is wrong is told in one shape, `{"errors": {"year": ["This is a whole number."]}}`, with 401, 403, 404, 405 or 422.
+
+This needs a Rakt that lets an app have addresses of its own, which Rakt's repository does not have yet.
+
 An app takes functions and types from other files, `import "price.rules.bs"`. Routes, pages and flows are served by Bloodwork and no part of it, and importing one
 for nothing is a mistake.
 

@@ -1,0 +1,23 @@
+/// What is put into a question, and what of an answer is meant.
+namespace bs.ways
+
+priv const CARS: str = "car <<like:name contains * and >>id > 0<<max: and (price <= *)>><<tab?new= and new sort name|= sort id>> show id, name, seller_id, seller_id.name"
+priv fn json(said: str) -> std.json.Value { std.json.Value.parse(said) catch { _ => .Null } }
+
+test "what is left out of what is asked is left out of the question" {
+    let w = Way { at: "/api/run", body: "{\"q\":<<q>>}", q: CARS.clone() }
+    assert fill(w, w.q, json("{}"), "", "", "") == "car id > 0 sort id show id, name, seller_id, seller_id.name"
+    assert fill(w, w.q, json("{\"like\":\"a \\\"b\\\"\",\"max\":5,\"tab\":\"new\"}"), "", "", "") == "car name contains \"a \\\"b\\\"\" and id > 0 and (price <= 5) and new sort name show id, name, seller_id, seller_id.name"
+    // What somebody wrote is a value, whatever it looks like.
+    assert fill(w, "<<x>> <<y>>", json("{\"x\":\"<<y>>\",\"y\":1}"), "", "", "") == "\"<<y>>\" 1"
+}
+
+test "a column that is not shown to whoever asks is not asked for again" {
+    let w = Way { at: "", body: "", q: CARS.clone(), hides: ["seller_id"] }
+    let said = "{\"errors\":[{\"message\":\"\\\"seller_id\\\" is not a column on car.\"}]}"
+    let .Some(less) = without(w, said) else { assert false; return }
+    assert less.q.ends_with(" show id, name")
+    assert without(less, said) is .None
+    assert without(w, "{\"rows\":[]}") is .None
+    assert without(Way { at: "", body: "", q: CARS.clone() }, said) is .None
+}

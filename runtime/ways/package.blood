@@ -1,0 +1,6 @@
+/// How an app is asked by its one way in. `bs` copies it into each app that uses it.
+Package {
+    name: "bloodscript-ways"
+    src: "."
+    caps: []
+}

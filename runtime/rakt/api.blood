@@ -1,0 +1,232 @@
+/// An app's own addresses for other programs, as Rakt asks after them: one function that is run again from its start each time it is told
+/// more. What it asks for goes to the app as whoever sent the request, so nobody has more here than on a screen.
+namespace bs.api
+
+/// What is asked of whoever calls: its name, `text`, `int`, `number`, `bool`, `date`, `time` or `few`, and where it stands.
+pub struct Take { name: str, kind: str, few: Vec<str> = [], maybe: bool = false, at: At = .Body }
+pub enum At { Path, Query, Body }
+
+/// One address by one method. `path` has its names in braces, `/api/v1/cars/{id}`, and `way` is how the app is asked, as JSON.
+pub struct Route {
+    method: str, path: str, takes: Vec<Take> = [], way: str
+    /// Only these, of all who may come in.
+    allow: Vec<str> = []
+    /// What the way takes under another name than it was asked by, or always the same: `tab="for_sale"`, as JSON.
+    gives: Vec<(str, str)> = [], renames: Vec<(str, str)> = []
+    does: Does
+    /// The row as it is afterwards, by its id, as JSON.
+    then: str = ""
+    show: Vec<str> = []
+}
+@derive(Eq, Copy)
+pub enum Does { List, One, Add, Edit, Delete, Act, Say }
+
+const ANYWHERE: str = "request"
+fn wrong(name: str, say: str) -> str { "{\"errors\":{${std.json.encode(name)}:[${std.json.encode(say)}]}}" }
+fn no(status: u16, say: str) -> rakt.RouteSays { .Answers { status, body: wrong(ANYWHERE, say), headers: [] } }
+
+/// What stands in the braces of `pattern`, where `path` is one of that kind.
+fn held(pattern: str, path: str) -> Option<Vec<(str, str)>> {
+    let (a, b): (Vec<str>, Vec<str>) = (["$x" for x in pattern.split("/")], ["$x" for x in path.split("/")])
+    if a.len() != b.len() { return .None }
+    let out: Vec<(str, str)> = []
+    for i in 0..a.len() {
+        if !a[i].starts_with("{") {
+            if a[i] != b[i] { return .None }
+            continue
+        }
+        let v = ""
+        try { std.enc.push_percent_decode(mut v, b[i])? } catch { _ => return .None }
+        if v.is_empty() { return .None }
+        out.push((a[i][1..a[i].len() - 1].clone(), v))
+    }
+    .Some(out)
+}
+
+fn whole(x: str) -> Option<i64> { .Some(try { std.num.parse_i64(x)? } catch { _ => return .None }) }
+
+fn asked_for(query: str, name: str) -> Option<str> {
+    for one in query.split("&") {
+        let e = one.find("=") ?? one.len()
+        let (n, v) = ("", "")
+        try { std.enc.push_percent_decode_form(mut n, one[0..e])?; if e < one.len() { std.enc.push_percent_decode_form(mut v, one[e + 1..one.len()])? } } catch { _ => continue }
+        if n == name { return .Some(v) }
+    }
+    .None
+}
+
+/// A text of an address as what it is to be, as JSON.
+fn from_text(t: Take, said: str) -> Result<str, str> {
+    let x = said.trim().clone()
+    match t.kind {
+        "int" => if whole(x) is .Some(n) { .Ok("$n") } else { .Err("This is a whole number.") },
+        "number" => if (try std.num.parse_f64(x)) is .Ok(_) { .Ok(x) } else { .Err("This is a number.") },
+        "bool" => if x is "true" | "false" { .Ok(x) } else { .Err("This is true or false.") },
+        _ => fits(t, .Str(said.clone())),
+    }
+}
+
+/// What was sent in a body, held to what it is to be.
+fn fits(t: Take, v: std.json.Value) -> Result<str, str> {
+    let said = v.encode()
+    match t.kind {
+        "int" => if whole(said) is .Some(_) { .Ok(said) } else { .Err("This is a whole number.") },
+        "number" => if v.as_str() is .None && (try std.num.parse_f64(said)) is .Ok(_) { .Ok(said) } else { .Err("This is a number.") },
+        "bool" => if said is "true" | "false" { .Ok(said) } else { .Err("This is true or false.") },
+        _ => {
+            let .Some(x) = v.as_str() else { return .Err("This is a text.") }
+            if t.kind == "few" && !t.few.contains(x) { return .Err("This is one of ${std.text.join(t.few, ", ")}.") }
+            if t.kind == "date" && (try std.time.parse_date(x)) is .Err(_) { return .Err("This is a day, 2030-05-06.") }
+            if t.kind == "time" && (try std.time.parse_rfc3339(x)) is .Err(_) { return .Err("This is a time, 2030-05-06T09:00:00Z.") }
+            .Ok(said)
+        }
+    }
+}
+
+/// All that was asked, as one object, or all that is wrong with it.
+fn taken(r: Route, found: Vec<(str, str)>, a: rakt.RouteAsked) -> Result<Vec<(str, str)>, rakt.RouteSays> {
+    let out: Vec<(str, str)> = []
+    let bad: Vec<str> = []
+    let body: std.json.Value = .Null
+    if !a.body.is_empty() {
+        body = std.json.Value.parse(a.body) catch { _ => return .Err(no(400, "The body is no JSON.")) }
+        if !(body is .Object { .. }) { return .Err(no(400, "The body is a JSON object.")) }
+    }
+    for t in r.takes {
+        let got: Option<Result<str, str>> = match t.at {
+            .Path => if found.find({ x => x.0 == t.name }) is .Some(x) { .Some(from_text(t, x.1)) } else { .None },
+            .Query => if asked_for(a.query, t.name) is .Some(x) && !(x.is_empty() && t.maybe) { .Some(from_text(t, x)) } else { .None },
+            .Body => if (try body.get(t.name)) is .Ok(v) && !(v is .Null) { .Some(fits(t, v)) } else { .None },
+        }
+        match got {
+            .Some(.Ok(v)) => out.push((t.name.clone(), v.clone())),
+            // What is not right in the address is something that is not there.
+            .Some(.Err(why)) => if t.at is .Path { return .Err(no(404, "There is nothing here.")) } else { bad.push("${std.json.encode(t.name)}:[${std.json.encode(why)}]") },
+            .None => if t.at is .Body && (try body.get(t.name)) is .Ok(_) && t.maybe { out.push((t.name.clone(), "null")) } else if !t.maybe { bad.push("${std.json.encode(t.name)}:[\"This is needed.\"]") },
+        }
+    }
+    // One that is misspelt would be left out without a word.
+    if body is .Object { keys, .. } { for i in 0..keys.len() { if !r.takes.any({ t => t.name == keys[i] && t.at is .Body }) { bad.push("${std.json.encode(keys[i])}:[\"This is not asked for here.\"]") } } }
+    if !bad.is_empty() { return .Err(.Answers { status: 422, body: "{\"errors\":{${std.text.join(bad, ",")}}}", headers: [] }) }
+    .Ok(out)
+}
+
+/// How many of a list are told at once, and after how many: `?limit=20&offset=40`.
+fn page_of(query: str, name: str, most: i64, start: i64) -> Result<i64, rakt.RouteSays> {
+    let .Some(x) = asked_for(query, name) else { return .Ok(start) }
+    if whole(x) is .Some(n) && n >= 0 && n <= most { return .Ok(n) }
+    .Err(.Answers { status: 422, body: wrong(name, if name == "limit" { "This is a whole number up to $most." } else { "This is a whole number." }), headers: [] })
+}
+
+/// A refusal of the app's as it is told here.
+fn refused(t: rakt.RouteTold) -> Option<rakt.RouteSays> {
+    let say = bs.ways.refusal(t.body)
+    let status = if t.status == 200 && !say.is_empty() { 422u16 } else { t.status }
+    if status < 400 { return .None }
+    if status == 401 { return .Some(no(401, "Sign in first.")) }
+    let all = std.json.Value.parse(t.body) catch { _ => .Null }
+    // What is wrong with one of the fields is told beside its name.
+    if (try all.get("fieldErrors")) is .Ok(.Object { keys, values }) && keys.len() > 0 {
+        let each: Vec<str> = ["${std.json.encode(keys[i])}:[${values[i].encode()}]" for i in 0..keys.len()]
+        return .Some(.Answers { status, body: "{\"errors\":{${std.text.join(each, ",")}}}", headers: [] })
+    }
+    .Some(no(status, if say.is_empty() { "This cannot be done." } else { say }))
+}
+
+fn only(show: Vec<str>, row: std.json.Value) -> str {
+    let .Object { keys, values } = row else { return row.encode() }
+    if show.is_empty() { return row.encode() }
+    let each: Vec<str> = []
+    for s in show { for i in 0..keys.len() { if keys[i] == s { each.push("${std.json.encode(s)}:${values[i].encode()}") } } }
+    "{${std.text.join(each, ",")}}"
+}
+fn shown(show: Vec<str>, said: str) -> str {
+    let v = std.json.Value.parse(said) catch { _ => return said.clone() }
+    if !v.is_array() { return only(show, v) }
+    let all: Vec<str> = []
+    for i in 0..v.len() { if (try v.at(i)).ok() is .Some(x) { all.push(only(show, x)) } }
+    "[${std.text.join(all, ",")}]"
+}
+
+/// What to ask next, or the answer. `under` are the addresses all of these begin with.
+pub fn answer(all: Vec<Route>, under: Vec<str>, a: rakt.RouteAsked) -> rakt.RouteSays {
+    if !under.any({ u => a.path == u || a.path.starts_with("$u/") }) { return .NotMine }
+    let others: Vec<str> = []
+    let hit: Option<u64> = .None
+    let found: Vec<(str, str)> = []
+    // One that is written out goes before one with a name in that place: `/cars/new` is no `/cars/{id}`.
+    let least: u64 = 99
+    for i in 0..all.len() {
+        let .Some(names) = held(all[i].path, a.path) else { continue }
+        if all[i].method != a.method { if !others.contains(all[i].method) { others.push(all[i].method.clone()) }; continue }
+        if names.len() >= least { continue }
+        least = names.len()
+        hit = .Some(i)
+        found = names
+    }
+    let .Some(i) = hit else {
+        if others.is_empty() { return no(404, "There is nothing here.") }
+        return .Answers { status: 405, body: wrong(ANYWHERE, "This address takes ${std.text.join(others, ", ")}."), headers: [("Allow", std.text.join(others, ", "))] }
+    }
+    let r = all[i]
+    let told: u64 = 0
+    if !r.allow.is_empty() {
+        if a.told.is_empty() { return .Gets { path: "/api/auth/get-session" } }
+        told = 1
+        let user = (try { std.json.Value.parse(a.told[0].body)?.get("user")? }).ok() ?? .Null
+        if a.told[0].status >= 400 || user is .Null { return no(401, "Sign in first.") }
+        let roles = (try user.get("role")).ok() ?? .Null
+        let mine: Vec<str> = [x.trim().clone() for x in (roles.as_str() ?? "").split(",")]
+        if !mine.any({ x => r.allow.contains(x) }) { return no(403, "This is not yours to use.") }
+    }
+    let got = match taken(r, found, a) { .Ok(x) => x.clone(), .Err(why) => return why.clone() }
+    let args: Vec<str> = []
+    for x in got { args.push("${std.json.encode(if r.renames.find({ y => y.0 == x.0 }) is .Some(y) { y.1.clone() } else { x.0.clone() })}:${x.1}") }
+    for x in r.gives { args.push("${std.json.encode(x.0)}:${x.1}") }
+    let given = std.json.Value.parse("{${std.text.join(args, ",")}}") catch { _ => return no(400, "This cannot be asked.") }
+    let w = std.json.decode<bs.ways.Way>(r.way) catch { _ => return no(500, "This cannot be asked.") }
+    if r.does == .List {
+        let limit = match page_of(a.query, "limit", 500, 100) { .Ok(n) => n, .Err(why) => return why.clone() }
+        let offset = match page_of(a.query, "offset", 1000000000, 0) { .Ok(n) => n, .Err(why) => return why.clone() }
+        w.body = w.body.replace("\"limit\":500,\"offset\":0", "\"limit\":$limit,\"offset\":$offset")
+    }
+    let seen = ""
+    if !w.first.is_empty() {
+        if a.told.len() == told { return .Posts { path: w.first.clone(), body: bs.ways.fill(w, w.asks, given, a.id, "", "") } }
+        if refused(a.told[told]) is .Some(why) { return why.clone() }
+        seen = bs.ways.meant(bs.ways.Way { at: "", body: "", take: w.seen.clone() }, a.told[told].body)
+        told += 1
+    }
+    loop {
+        if a.told.len() == told {
+            if w.get { return .Gets { path: w.at.clone() } }
+            return .Posts { path: w.at.clone(), body: bs.ways.fill(w, w.body, given, a.id, bs.ways.fill(w, w.q, given, a.id, "", ""), seen) }
+        }
+        // Whoever is not shown a column is told of the others.
+        if bs.ways.without(w, a.told[told].body) is .Some(less) { w = less; told += 1 } else { break }
+    }
+    if refused(a.told[told]) is .Some(why) { return why.clone() }
+    let said = bs.ways.meant(w, a.told[told].body)
+    told += 1
+    match r.does {
+        .List => {
+            let total = (try { std.json.Value.parse(a.told[told - 1].body)?.get("total")? }).ok() ?? .Null
+            return .Answers { status: 200, body: shown(r.show, said), headers: if total is .Null { [] } else { [("X-Total-Count", total.encode())] } }
+        }
+        .One => return if said == "null" && w.get { no(401, "Sign in first.") } else if said == "null" { no(404, "There is nothing here.") } else { .Answers { status: 200, body: shown(r.show, said), headers: [] } },
+        .Delete => return .Answers { status: 204, body: "", headers: [] },
+        // What it tells whoever pressed it.
+        .Say => return .Answers { status: 200, body: "{\"message\":$said}", headers: [] },
+        _ => {}
+    }
+    // The row as it is now. Whoever may add one may not be shown it.
+    let id = if r.does == .Add { said } else { if (try given.get("id")).ok() is .Some(x) { x.encode() } else { "0" } }
+    let then = std.json.decode<bs.ways.Way>(r.then) catch { _ => return no(500, "This cannot be asked.") }
+    let one = std.json.Value.parse("{\"id\":$id}") catch { _ => .Null }
+    loop {
+        if a.told.len() > told && bs.ways.without(then, a.told[told].body) is .Some(less) { then = less; told += 1 } else { break }
+    }
+    if a.told.len() == told { return .Posts { path: then.at.clone(), body: bs.ways.fill(then, then.body, one, a.id, bs.ways.fill(then, then.q, one, a.id, "", ""), "") } }
+    let row = if a.told[told].status == 200 { bs.ways.meant(then, a.told[told].body) } else { "null" }
+    .Answers { status: if r.does == .Add { 201 } else { 200 }, body: if row == "null" { "{\"id\":$id}" } else { shown(r.show, row) }, headers: [] }
+}

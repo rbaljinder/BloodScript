@@ -1,0 +1,336 @@
+/// The addresses an app has for other programs: each is one of the things it offers a screen, under a method and a path.
+///
+/// `serve cars at "/cars"` is written out as those there are of it, and what is written by hand goes before one of these. What comes of
+/// all of them is a table that the runtime goes through (runtime/rakt/api.blood).
+namespace bs.rakt
+
+/// What is asked for at an address: its type as an offer says it, and whether that is in the path, after the `?` or in the body.
+struct Asks { name: str, ty: str, at: str, local: u64, from: u64 }
+
+struct Routed { method: str, path: str, served: bool, blood: str, at: u64 }
+
+/// What all calls of an `api` have in common.
+struct Under { path: str, asks: Vec<Asks>, roles: Vec<str> }
+
+const METHODS: str = "get, post, put, patch or delete"
+
+fn App.routes(mut a: App) -> str fails { bs.Problem } {
+    let all: Vec<Routed> = []
+    let under: Vec<str> = []
+    for n in a.c.tree.top.clone() {
+        if a.c.word(n) != "api" { continue }
+        let e = a.c.exp_slot(n, 0)
+        let at = a.c.tree.exps[e].at.a
+        let path = a.c.literal(e)
+        // Rakt has addresses of its own beside these, and none that begins so.
+        if !(a.c.tree.exps[e].ex is .Lit) || !path.starts_with("/api/v") || path.len() == 6 || [i for i in 6..path.len() if path.byte(i) < '0' || path.byte(i) > '9'].len() > 0 {
+            fail bs.code.wrong(at, "an app's own addresses begin with their version: `api \"/api/v1\"`")
+        }
+        if under.contains(path) { fail bs.code.wrong(at, "there is already an `api` at $path") }
+        under.push(path.clone())
+        let roles = a.come_in(n, 1, [])?
+        a.calls(a.nodes(n, 2), Under { path, asks: [], roles }, mut all)?
+    }
+    if under.is_empty() { return "" }
+    let kept: Vec<str> = []
+    for i in 0..all.len() {
+        let x = all[i]
+        for j in 0..i { if all[j].served == x.served && all[j].method == x.method && alike(all[j].path) == alike(x.path) { fail bs.code.wrong(x.at, "there is already a ${std.text.ascii_lower_str(x.method)} of ${x.path}") } }
+        if x.served && all.any({ y => !y.served && y.method == x.method && alike(y.path) == alike(x.path) }) { continue }
+        kept.push("        ${x.blood},\n")
+    }
+    "\n/// What is answered at the app's own addresses.\nfn answered_(a_: rakt.RouteAsked) -> rakt.RouteSays {\n    bs.api.answer([\n${std.text.join(kept, "")}    ], ${lits(under)}, a_)\n}\n"
+}
+
+/// An address without what its names are called.
+fn alike(path: str) -> str { std.text.join([if x.starts_with("{") { "*" } else { "$x" } for x in path.split("/")], "/") }
+
+/// Who may come in: those that are said here, who are among those outside.
+fn App.come_in(mut a: App, n: u64, slot: u64, outer: Vec<str>) -> Vec<str> fails { bs.Problem } {
+    let .Exp(e) = a.c.slot(n, slot) else { return outer.clone() }
+    let mine = a.roles_in(e)?
+    for x in mine { if !outer.is_empty() && !outer.contains(x) { fail bs.code.wrong(a.c.tree.exps[e].at.a, "only ${std.text.join(outer, " and ")} may come in at the `api` this stands in, so no $x gets here") } }
+    mine
+}
+
+/// The path of an address and what stands in it.
+fn App.address(mut a: App, e: u64, mut u: Under) fails { bs.Problem } {
+    let at = a.c.tree.exps[e].at.a
+    let path = ""
+    match a.c.tree.exps[e].ex {
+        .Lit => path = a.c.literal(e),
+        .Say { first, count } => for i in 0..count {
+            let x = a.c.tree.ids[first + i]
+            let (name, ty) = match a.c.tree.exps[x].ex {
+                .Lit => { path.push(a.c.literal(x)); continue },
+                .Name => (a.c.tree.exps[x].at, bs.code.TEXT),
+                .Typed { name, of } => (name, a.c.type_of(of)?),
+                _ => fail bs.code.wrong(a.c.tree.exps[x].at.a, "an address holds names, each with what it is, as in \"/cars/{id: int}\""),
+            }
+            let said = a.c.tree.text(name)
+            if u.asks.any({ y => y.name == said }) { fail bs.code.wrong(name.a, "`$said` stands in this address already") }
+            path.push("{$said}")
+            u.asks.push(Asks { name: said, ty: a.offered_ty(ty), at: "Path", local: ty, from: name.a })
+        },
+        _ => fail bs.code.wrong(at, "an address is written out: `\"/cars/{id: int}\"`"),
+    }
+    if !path.starts_with("/") || path.len() == 1 || path.ends_with("/") { fail bs.code.wrong(at, "an address goes on from the `api` it stands in, `\"/cars\"`, and what is at that itself says none: `get -> …`") }
+    for part in path.split("/") {
+        if part.starts_with(":") && part.len() > 1 { fail bs.code.wrong(at, "what changes in an address is written `{${part[1..part.len()]}}`, as in \"/cars/{id: int}\"") }
+        if part.contains("{") && !(part.starts_with("{") && part.ends_with("}")) { fail bs.code.wrong(at, "a name in a path is a whole part of it, as in \"/cars/{id: int}\"") }
+    }
+    u.path.push(path)
+}
+
+fn App.calls(mut a: App, all: Vec<u64>, u: Under, mut out: Vec<Routed>) fails { bs.Problem } {
+    for n in all {
+        let word = a.c.word(n)
+        let here = Under { path: u.path.clone(), asks: u.asks.clone(), roles: u.roles.clone() }
+        let slot = if word == "serve" { 1u64 } else { 0u64 }
+        if a.c.slot(n, slot) is .Exp(e) && !(a.c.tree.exps[e].ex is .Lit && a.c.tree.exps[e].at.a == a.c.tree.exps[e].at.b) { a.address(e, mut here)? }
+        if word == "api" {
+            here.roles = a.come_in(n, 1, u.roles)?
+            a.calls(a.nodes(n, 2), here, mut out)?
+        } else if word == "serve" { a.serves(n, here, mut out)? } else { a.call(n, word, here, mut out)? }
+    }
+}
+
+fn App.offered_by(a: App, by: str, name: str) -> Option<Offered> { if a.offered.find({ o => o.by == by && o.name == name }) is .Some(o) { .Some(o.clone()) } else { .None } }
+
+/// `like: text?` as its name and its type.
+fn named_type(take: str) -> (str, str) {
+    let k = take.find(":") ?? take.len()
+    (take[0..k].clone(), take[k + 2..take.len()].clone())
+}
+/// A type without the `?` of what may be left out.
+fn surely(ty: str) -> str {
+    let own = if ty.ends_with("?") { ty[0..ty.len() - 1].clone() } else { ty.clone() }
+    if own.starts_with("(") { own[1..own.len() - 1].clone() } else { own }
+}
+
+/// One thing asked for, as the runtime has it.
+fn take_of(name: str, ty: str, at: str) -> str {
+    let own = surely(ty)
+    let few = own.starts_with("\"")
+    let some: Vec<str> = if few { [lit(x[1..x.len() - 1].clone()) for x in own.split(" | ")] } else { [] }
+    "bs.api.Take { name: ${lit(name)}, kind: ${lit(if few { "few" } else { own })}${if few { ", few: [${std.text.join(some, ", ")}]" } else { "" }}${if ty.ends_with("?") { ", maybe: true" } else { "" }}, at: .$at }"
+}
+
+/// What is known of a call when it is written: what it asks for, how the app is asked, and what comes of it.
+struct Whole { method: str, path: str, roles: Vec<str>, takes: Vec<(str, str, str)>, way: str, gives: Vec<(str, str)> = [], renames: Vec<(str, str)> = [], does: str, then: str = "", show: Vec<str> = [] }
+fn blood_of(w: Whole) -> str {
+    let out = "bs.api.Route { method: ${lit(w.method)}, path: ${lit(w.path)}, does: .${w.does}, way: ${lit(w.way)}"
+    if !w.takes.is_empty() { out.push(", takes: [${std.text.join([take_of(x.0, x.1, x.2) for x in w.takes], ", ")}]") }
+    if !w.roles.is_empty() { out.push(", allow: ${lits(w.roles)}") }
+    if !w.gives.is_empty() { out.push(", gives: [${std.text.join(["(${lit(x.0)}, ${lit(x.1)})" for x in w.gives], ", ")}]") }
+    if !w.renames.is_empty() { out.push(", renames: [${std.text.join(["(${lit(x.0)}, ${lit(x.1)})" for x in w.renames], ", ")}]") }
+    if !w.then.is_empty() { out.push(", then: ${lit(w.then)}") }
+    if !w.show.is_empty() { out.push(", show: ${lits(w.show)}") }
+    "$out }"
+}
+
+/// The table an action is of, by its name.
+fn App.acts_on(a: App, name: str) -> Option<u64> {
+    for t in 0..a.tables.len() { for n in a.nodes(a.tables[t].node, 1) { if a.c.word(n) == "action" && a.name(n, 0) == name { return .Some(t) } } }
+    .None
+}
+/// Whether an action tells whoever presses it something.
+fn App.speaks(a: App, name: str) -> bool { a.offers.contains("answers action $name (") && a.offers.split("\n").any({ l => l.starts_with("answers action $name (") && l.contains(") -> text of ") }) }
+
+struct Serve { method: str, more: str, does: str, o: Offered }
+
+/// `serve cars at "/cars"`.
+fn App.serves(mut a: App, n: u64, u: Under, mut out: Vec<Routed>) fails { bs.Problem } {
+    let .Name(s) = a.c.slot(n, 0) else { return }
+    let name = a.c.tree.text(s)
+    let .Some(l) = a.listed.find_index({ l => l.name == name }) else { fail bs.code.wrong(s.a, "what is served is one of the lists, and there is no `$name`${bs.near(name, [l.name.clone() for l in a.listed])}") }
+    let t = a.listed[l].t
+    let table = a.tables[t].name.clone()
+    let path: Vec<(str, str, str)> = [(x.name.clone(), x.ty.clone(), x.at.clone()) for x in u.asks]
+    if !path.is_empty() { fail bs.code.wrong(s.a, "what is served has an address without names in it: write `get -> $name where … == $$${path[0].0}` for the ones that are of something") }
+    let row = a.offered_by("row", table)
+    let then = if row is .Some(r) { r.way.clone() } else { "" }
+    let all: Vec<Serve> = []
+    if a.offered_by("list", name) is .Some(o) { all.push(Serve { method: "GET", more: "", does: "List", o: o }) }
+    if row is .Some(o) { all.push(Serve { method: "GET", more: "/{id}", does: "One", o: o.clone() }) }
+    if a.offered_by("add", table) is .Some(o) { all.push(Serve { method: "POST", more: "", does: "Add", o: o }) }
+    if a.offered_by("edit", table) is .Some(o) { all.push(Serve { method: "PATCH", more: "/{id}", does: "Edit", o: o }) }
+    if a.offered_by("delete", table) is .Some(o) { all.push(Serve { method: "DELETE", more: "/{id}", does: "Delete", o: o }) }
+    for x in a.nodes(a.tables[t].node, 1) {
+        if a.c.word(x) != "action" { continue }
+        let act = a.name(x, 0)
+        if a.offered_by("action", act) is .Some(o) { all.push(Serve { method: "POST", more: "/{id}/$act", does: if a.speaks(act) { "Say" } else { "Act" }, o: o }) }
+    }
+    for one in all {
+        let Serve { method, more, does, o } = one.clone()
+        let takes: Vec<(str, str, str)> = []
+        for x in o.takes {
+            let (name, ty) = named_type(x)
+            let edits = does == "Edit" && name != "id" && !ty.ends_with("?")
+            takes.push((name.clone(), if edits { "${if ty.contains(" | ") { "($ty)" } else { ty }}?" } else { ty }, if name == "id" { "Path" } else if method == "GET" { "Query" } else { "Body" }))
+        }
+        let whole = Whole { method: method.clone(), path: "${u.path}$more", roles: u.roles.clone(), takes, way: o.way.clone(), does: does.clone(), then: if does is "Add" | "Edit" | "Act" { then.clone() } else { "" } }
+        out.push(Routed { method, path: whole.path.clone(), served: true, blood: blood_of(whole), at: s.a })
+    }
+}
+
+/// One that is written out.
+fn App.call(mut a: App, n: u64, word: str, u: Under, mut out: Vec<Routed>) fails { bs.Problem } {
+    let from = a.c.tree.nodes[n].word.a
+    let method = std.text.ascii_upper_str(word)
+    let asks = u.asks.clone()
+    let written = a.c.slot(n, 1) is .Params { .. }
+    if a.c.slot(n, 1) is .Params { first, count } {
+        for i in 0..count {
+            let x = a.c.tree.params[first + i]
+            let name = a.c.tree.text(x.name)
+            if asks.any({ y => y.name == name }) { fail bs.code.wrong(x.name.a, "`$name` is already here") }
+            if x.start is .Some(e) { fail bs.code.wrong(a.c.tree.exps[e].at.a, "what may be left out here is `$name: …?`") }
+            let ty = a.c.type_of(x.of)?
+            asks.push(Asks { name, ty: a.offered_ty(ty), at: if word == "get" || word == "delete" { "Query" } else { "Body" }, local: ty, from: x.name.a })
+        }
+    }
+    let roles = a.come_in(n, 2, u.roles)?
+    let said: Vec<str> = []
+    for (slot, x) in [(3u64, "add"), (4u64, "edit"), (5u64, "delete"), (6u64, "do")] { if a.c.slot(n, slot) is .Set { said.push(x.clone()) } }
+    if said.len() > 1 { fail bs.code.wrong(from, "this is one thing: `${said[0]}` or `${said[1]}`") }
+    let act = if said.is_empty() { "" } else { said[0].clone() }
+    let e = a.c.exp_slot(n, 7)
+    let at = a.c.tree.exps[e].at.a
+    let args: Vec<u64> = if a.c.tree.exps[e].ex is .Call { first, count } { [a.c.tree.ids[first + i] for i in 0..count] } else { [] }
+    let name = match a.c.tree.exps[e].ex {
+        .Name | .Call { .. } => a.c.tree.text(a.c.tree.exps[e].at),
+        _ => fail bs.code.wrong(at, "what is answered is a list, `cars(like)`, a row, `Car(id)`, or something done, `add Car`"),
+    }
+    let lists: Vec<str> = [l.name.clone() for l in a.listed]
+    let tables: Vec<str> = [t.name.clone() for t in a.tables]
+    let both = lists.clone()
+    for x in tables { both.push(x.clone()) }
+    if word == "get" && !act.is_empty() { fail bs.code.wrong(from, "a `get` only reads: write `${if act == "delete" { "delete" } else if act == "edit" { "patch" } else { "post" }} … -> $act $name`") }
+    if word != "get" && act.is_empty() {
+        if lists.contains(name) || tables.contains(name) || name == "me" { fail bs.code.wrong(from, "what only reads is a `get`; what changes something says so: `-> add Car`, `-> edit Car(id)`, `-> delete Car(id)` or `-> do sell(id)`") }
+        fail bs.code.wrong(at, "say what is done: `-> do $name(id)`")
+    }
+    let by = match act { "" => if lists.contains(name) { "list" } else if name == "me" { "session" } else { "row" }, "do" => "action", _ => act.clone() }
+    let known: Vec<str> = [o.name.clone() for o in a.offered if o.by == by]
+    let .Some(o) = a.offered_by(by, name) else {
+        if by == "session" { fail bs.code.wrong(at, "nobody signs in here, so there is no `me`") }
+        if by == "row" || by == "action" { fail bs.code.wrong(at, if by == "action" { "there is no action `$name`${bs.near(name, known)}" } else { "there is no list and no table `$name`${bs.near(name, both)}" }) }
+        if !tables.contains(name) { fail bs.code.wrong(at, "there is no table `$name`${bs.near(name, tables)}") }
+        fail bs.code.wrong(at, if by == "add" && a.tables[a.table(name) ?? 0].file is .Some(_) { "a new $name is made by sending its file, which the page of the app does" } else { "nobody may ${if by == "delete" { "delete a $name: `allow … to delete` in the table says who may" } else { "$by a $name: `allow … to edit` in the table says who may" }}" })
+    }
+    let t: Option<u64> = match by { "list" => .Some(a.listed[a.listed.find_index({ l => l.name == name }) ?? 0].t), "action" => a.acts_on(name), "session" => .None, _ => a.table(name) }
+    let whole = Whole { method: method.clone(), path: u.path.clone(), roles, takes: [], way: o.way.clone(), does: match by { "list" => "List", "row" | "session" => "One", "add" => "Add", "edit" => "Edit", "delete" => "Delete", _ => if a.speaks(name) { "Say" } else { "Act" } } }
+
+    // What each of the things given goes to: the one of its name, and else the next in turn.
+    let params: Vec<(str, str)> = [named_type(x) for x in o.takes]
+    let filled: Vec<str> = []
+    let used: Vec<str> = []
+    for g in args {
+        let ge = a.c.tree.exps[g]
+        let (to, value) = match ge.ex { .Named { name, of } => (a.c.tree.text(name), of), _ => ("", g) }
+        let v = a.c.tree.exps[value]
+        let its = if v.ex is .Name { a.c.tree.text(v.at) } else { "" }
+        if !its.is_empty() && !asks.any({ x => x.name == its }) { fail bs.code.wrong(v.at.a, "there is no `$its` here${bs.near(its, [x.name.clone() for x in asks])}") }
+        if to.is_empty() { to = if params.any({ p => p.0 == its }) { its.clone() } else if params.find({ p => !filled.contains(p.0) }) is .Some(p) { p.0.clone() } else { "" } }
+        let .Some(p) = params.find({ p => p.0 == to }) else { fail bs.code.wrong(ge.at.a, if params.is_empty() { "`$name` takes nothing" } else { "`$name` takes ${std.text.join([x.0.clone() for x in params], ", ")}, and no more" }) }
+        if filled.contains(to) { fail bs.code.wrong(ge.at.a, "`$to` is given twice") }
+        filled.push(to.clone())
+        if !its.is_empty() {
+            used.push(its.clone())
+            for x in asks { if x.name == its { a.goes_to(x, p.0, p.1)? } }
+            if its != to { whole.renames.push((its, to)) }
+            continue
+        }
+        let own = surely(p.1)
+        let json = match v.ex { .Lit => bs.quoted(a.c.literal(value)), .Int | .Num | .Yes | .No => a.c.tree.text(v.at), _ => fail bs.code.wrong(v.at.a, "what is given is something asked for, by its name, or a plain value") }
+        let fine = if own.starts_with("\"") { own.split(" | ").any({ y => y == json }) } else if json.starts_with("\"") { own is "text" | "date" | "time" } else if json is "true" | "false" { own == "bool" } else { own == "int" || own == "number" }
+        if !fine { fail bs.code.wrong(v.at.a, "`$to` is $own, and this is $json") }
+        whole.gives.push((to, json))
+    }
+    // A condition of its own.
+    if a.c.slot(n, 8) is .Exp(w) {
+        let .Some(k) = t else { fail bs.code.wrong(a.c.tree.exps[w].at.a, "`where` is of a list") }
+        if by != "list" { fail bs.code.wrong(a.c.tree.exps[w].at.a, "`where` is of a list: `-> ${lists[0]} where …`") }
+        whole.way = a.narrowed(k, w, whole.way, asks, mut used)?
+    }
+    for x in asks {
+        if used.contains(x.name) { whole.takes.push((x.name.clone(), x.ty.clone(), x.at.clone())); continue }
+        // What is written without being handed on goes where its name does, in what is added or changed.
+        if act.is_empty() || !params.any({ p => p.0 == x.name }) || filled.contains(x.name) {
+            fail bs.code.wrong(x.from, "`${x.name}` is asked for and nothing is done with it${if act.is_empty() { "" } else { bs.near(x.name, [p.0.clone() for p in params]) }}")
+        }
+        for p in params { if p.0 == x.name { a.goes_to(x, p.0, p.1)? } }
+        filled.push(x.name.clone())
+        whole.takes.push((x.name.clone(), x.ty.clone(), x.at.clone()))
+    }
+    for (name, ty) in params {
+        if filled.contains(name) { continue }
+        let may = ty.ends_with("?") || by == "edit" && name != "id"
+        if !act.is_empty() && !written && name != "id" { whole.takes.push((name.clone(), if may && !ty.ends_with("?") { "${if ty.contains(" | ") { "($ty)" } else { ty }}?" } else { ty.clone() }, "Body")); continue }
+        if !may { fail bs.code.wrong(at, "`${o.name}` needs its `$name`: ${if name == "id" { "write `\"/{id: int}\"` in the address and `${o.name}(id)`" } else { "ask for it, `($name: $ty)`" }}") }
+    }
+    if t is .Some(k) {
+        if whole.does is "Add" | "Edit" | "Act" && a.offered_by("row", a.tables[k].name) is .Some(r) { whole.then = r.way.clone() }
+    }
+    for m in a.marks(n, 9) {
+        let x = a.c.tree.text(m.name)
+        let names: Vec<str> = if t is .Some(k) { a.told_of(k) } else { ["name", "email", "roles"] }
+        if whole.does is "Delete" | "Say" { fail bs.code.wrong(m.name.a, "this answers with ${if whole.does == "Say" { "what the action replies" } else { "nothing" }}, so there is nothing to `show`") }
+        if !names.contains(x) { fail bs.code.wrong(m.name.a, "`$x` is nothing that is told of ${if t is .Some(k) { "a ${a.tables[k].name}" } else { "who asks" }}${bs.near(x, names)}") }
+        whole.show.push(x)
+    }
+    out.push(Routed { method, path: whole.path.clone(), served: false, blood: blood_of(whole), at: from })
+}
+
+/// Whether what is asked for as `x` may be given as `to`, which is `ty`.
+fn App.goes_to(a: App, x: Asks, to: str, ty: str) fails { bs.Problem } {
+    let (one, other) = (surely(x.ty), surely(ty))
+    let fine = one == other || one == "int" && other == "number"
+    // Of a few texts, or fewer of them.
+    if !fine && one.starts_with("\"") && other.starts_with("\"") { fine = !one.split(" | ").any({ y => !other.split(" | ").any({ z => y == z }) }) }
+    if !fine { fail bs.code.wrong(x.from, "`$to` is $other, and `${x.name}` is $one") }
+}
+
+/// The names that a row is told by.
+fn App.told_of(a: App, t: u64) -> Vec<str> {
+    let out: Vec<str> = ["id"]
+    for c in a.tables[t].cols {
+        if c.bytes && !a.is_content(t, c) { continue }
+        out.push(c.sql.clone())
+        if c.to is .Some(to) && !a.called(to).is_empty() { out.push(c.name.clone()) }
+    }
+    for w in a.tables[t].worked { out.push(w.name.clone()) }
+    out
+}
+
+/// The parts of `a && b && c`.
+fn App.parts_of(a: App, e: u64) -> Vec<u64> {
+    if a.c.tree.exps[e].ex is .Two { op, a: l, b: r } && op == .And {
+        let out = a.parts_of(l)
+        for x in a.parts_of(r) { out.push(x) }
+        return out
+    }
+    [e]
+}
+
+/// A way to rows with a condition more. A part about something that may be left out is there only where that is.
+fn App.narrowed(mut a: App, t: u64, e: u64, way: str, asks: Vec<Asks>, mut used: Vec<str>) -> str fails { bs.Problem } {
+    a.given = [bs.code.Local { name: "$$${x.name}", ty: a.c.base(x.local), place: "#$$${x.name}" } for x in asks]
+    let more = ""
+    for part in a.parts_of(e) {
+        let text = a.asked(t, part)?
+        let its: Vec<Asks> = [x.clone() for x in asks if text.contains("<<${x.name}>>")]
+        for x in its { if !used.contains(x.name) { used.push(x.name.clone()) } }
+        let maybe = [x.name.clone() for x in its if x.ty.ends_with("?")]
+        if maybe.is_empty() { more.push(" and ($text)"); continue }
+        let at = a.c.tree.exps[part].at.a
+        if its.len() > 1 { fail bs.code.wrong(at, "a part of a condition that may be left out is about one thing: `${its[0].name}` and `${its[1].name}` stand apart, with `&&` between them") }
+        if text.contains("*") { fail bs.code.wrong(at, "what is reckoned with stands in the table, `let total = price * 2`, and is named here") }
+        more.push("<<${maybe[0]}: and (${text.replace("<<${maybe[0]}>>", "*")})>>")
+    }
+    a.given = []
+    // As it stands in JSON.
+    let said = std.json.encode(more)
+    way.replace("id > 0", "id > 0${said[1..said.len() - 1]}")
+}

@@ -45,6 +45,16 @@ list cars of Car { show name, year, price, state  tabs for_sale  sort name }
 list photos of Photo { show car, photo, caption }
 page Car { show name, year, price, state  related Photo "Photos" }
 
+// The same cars for other programs, with JSON. Whoever asks gets what their role may see and do here, and no more.
+api "/api/v1" {
+  get "/me" -> me show name, roles
+  serve cars at "/cars"
+  get "/cars/{id: int}/photos" -> photos where car_id == $id show photo, caption
+  api "/search" allow buyer || seller {
+    get (max: int?, since: int?) -> cars where price <= $max && year >= $since show name, year, price
+  }
+}
+
 seed {
   add Car as mini { name = "Mini Cooper"  seller = "seller@example.com"  year = 2021  price = 17900  state = "offered" }
   add Car as bmw { name = "BMW 3 Series"  seller = "seller@example.com"  year = 2022  price = 31500  state = "offered" }

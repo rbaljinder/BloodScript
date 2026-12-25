@@ -9,7 +9,7 @@ fn tells(x: bs.code.Brought, path: str) -> str { x.code.offers.replace("of \"@\"
 
 /// A `Way` of the runtime of a screen, as JSON.
 @derive(std.Json)
-struct Way { at: str, body: str, q: str = "", first: str = "", asks: str = "", seen: str = "", take: str = "", one: bool = false, yes: Vec<str> = [], names: Vec<str> = [], pictures: Vec<str> = [], snake: Vec<str> = [], miss: str = "", parts: Vec<Part> = [], get: bool = false }
+struct Way { at: str, body: str, q: str = "", first: str = "", asks: str = "", seen: str = "", take: str = "", one: bool = false, yes: Vec<str> = [], names: Vec<str> = [], pictures: Vec<str> = [], snake: Vec<str> = [], miss: str = "", parts: Vec<Part> = [], get: bool = false, hides: Vec<str> = [] }
 
 /// Who is there, and how one comes in and goes, of an app that has roles.
 fn App.offers_session(mut a: App) {
@@ -31,7 +31,11 @@ fn App.offers_session(mut a: App) {
     a.offer("session", "sign_out", [], "", Way { at: "/api/auth/sign-out", body: "{}" })
 }
 
+/// One of them, as an address of the app's own has it.
+struct Offered { by: str, name: str, takes: Vec<str>, way: str }
+
 fn App.offer(mut a: App, by: str, name: str, takes: Vec<str>, gives: str, way: Way) {
+    a.offered.push(Offered { by: by.clone(), name: name.clone(), takes: takes.clone(), way: std.json.encode(way) })
     // A `{` in a text would begin a value.
     let how = bs.quoted(std.json.encode(way)).replace("{", "\\{")
     a.offers.push("answers $by $name (${std.text.join(takes, ", ")})${if gives.is_empty() { "" } else { " -> $gives" }} of \"@\" way $how\n")
@@ -88,6 +92,7 @@ fn App.rows(a: App, t: u64, q: str) -> Way {
     Way {
         at: "/api/run", body: "{\"app\":${bs.quoted(a.id())},\"q\":<<q>>,\"limit\":500,\"offset\":0}", q: "$q show ${a.brings(t)}", take: "rows", yes
         pictures: [a.picture_at(t, c) for c in x.cols if a.is_content(t, c)]
+        hides: [h.0.clone() for h in x.hidden]
         names: ["${c.sql}.${a.called(c.to ?? 0)}=${c.name}" for c in x.cols if c.to is .Some(to) && !a.called(to).is_empty()]
     }
 }
@@ -97,12 +102,13 @@ fn App.offers_of(mut a: App, t: u64) {
     let x = a.tables[t].clone()
     let fields: Vec<str> = ["id: int"]
     for c in x.cols {
-        if a.is_content(t, c) { fields.push("${c.sql}: picture${if a.c.is_maybe(c.ty) { "?" } else { "" }}") }
+        // What is hidden from somebody may be missing.
+        let gone = x.hidden.any({ h => h.0 == c.sql })
+        if a.is_content(t, c) { fields.push("${c.sql}: picture${if gone || a.c.is_maybe(c.ty) { "?" } else { "" }}") }
         if c.bytes { continue }
-        if c.to is .Some(to) {
-            fields.push("${c.sql}: ${a.offered_ty(c.ty)}")
-            if !a.called(to).is_empty() { fields.push("${c.name}: text${if a.c.is_maybe(c.ty) { "?" } else { "" }}") }
-        } else { fields.push("${c.sql}: ${a.offered_ty(c.ty)}") }
+        let own = a.offered_ty(c.ty)
+        fields.push("${c.sql}: ${if gone && !own.ends_with("?") { if own.contains(" | ") { "($own)?" } else { "$own?" } } else { own }}")
+        if c.to is .Some(to) && !a.called(to).is_empty() { fields.push("${c.name}: text${if gone || a.c.is_maybe(c.ty) { "?" } else { "" }}") }
     }
     for w in x.worked { fields.push("${w.name}: ${if w.number { "number" } else { "bool" }}") }
     a.offers.push("type ${x.name} { ${std.text.join(fields, "  ")} }\n")
@@ -186,4 +192,6 @@ fn App.offers_list(mut a: App, t: u64, name: str, tabs: Vec<str>, sort: str) {
     if !label.is_empty() { takes.push("like: text?") }
     let way = a.rows(t, q)
     a.offer("list", name, takes, "[${a.tables[t].name}]", way)
+    // An address says which tabs there are.
+    if !tabs.is_empty() { a.offered[a.offered.len() - 1].takes[0] = "tab: (${std.text.join([bs.quoted(x[0..x.find(" ") ?? x.len()].clone()) for x in tabs], " | ")})?" }
 }

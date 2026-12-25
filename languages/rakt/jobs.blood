@@ -186,7 +186,7 @@ fn App.idle(a: App) fails { bs.Problem } {
         let used = a.c.funcs.any({ f => f.at == at && !f.mine && words.contains(f.name) })
             || a.c.records.any({ r => r.at == at && words.contains(r.name) })
             || a.c.sets.any({ x => x.at == at && words.contains(x.name) })
-        if !used { fail bs.code.wrong(at, "nothing here uses what `$file` has. An app takes functions and types from another file; pages and routes are no part of it, and have a server of their own") }
+        if !used { fail bs.code.wrong(at, "nothing here uses what `$file` has. An app takes functions and types from another file, and other programs ask it at an `api` of its own; pages and routes have a server of theirs") }
     }
 }
 

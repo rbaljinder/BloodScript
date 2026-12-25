@@ -16,12 +16,12 @@ pub fn language() -> bs.Dsl {
             name: "ui", file: "ui/ui.blood", needs: ["text", "time"]
             asks: .Some(bs.Ask { has: "\"rakt\"", say: "bs: an app with a .ui.bs file draws with RaktUI: put a checkout of it beside the app, https://github.com/rbaljinder/RaktUI, and add `Dep { name: \"rakt\", caps: [.Fs], allow_ffi: true }`, `Dep { name: \"ui\", allow_ffi: true, allow_callbacks: [\"blood_ui_live_relayout_cb\"] }` and `Dep { name: \"ui.tokens\" }` to `deps` in package.blood. `node ui.mjs` does all of it" })
         }, bs.Runtime {
-            name: "far", file: "ui/far.blood", needs: ["ui"]
+            name: "far", file: "ui/far.blood", needs: ["ui", "ways"]
             asks: .Some(bs.Ask { has: "\"rakt.live\"", say: "bs: an app that asks a `source` needs `Dep { name: \"rakt.live\", caps: [.Fs, .Scheduler] }` and `Dep { name: \"http\", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }` in `deps` in package.blood. `node ui.mjs` does all of it" })
         }, bs.Runtime {
             name: "shown", file: "ui/shown.blood", needs: ["far", "picture"]
             asks: .Some(bs.Ask { has: "\"image\"", say: "bs: an app that shows a `picture` needs Blood's own package `image`: add `Dep { name: \"image\", source: .Blood }` to the deps of package.blood" })
-        }, bs.Runtime { name: "picture", file: "picture/picture.blood", needs: ["photo"] }, bs.Runtime { name: "photo", file: "photo/photo.blood" }]
+        }, bs.Runtime { name: "ways", file: "ways/ways.blood" }, bs.Runtime { name: "picture", file: "picture/picture.blood", needs: ["photo"] }, bs.Runtime { name: "photo", file: "photo/photo.blood" }]
         types: [bs.Own { name: ACTION, blood: "Msg" }, bs.Own { name: PICTURE, blood: "str" }]
         always: ["State", "Msg", "draw_", "on_", "first_", "run", "arrange_", "wears_", "loads_", "came_"]
     }

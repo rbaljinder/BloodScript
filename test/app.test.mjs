@@ -136,6 +136,61 @@ list items of Item
   assert.equal(asked(app).status, 0);
 });
 
+test('and what is wrong with an address of its own', () => {
+  const app = (calls, base = '"/api/v1"') => `type Role = "boss" | "guest"
+app "T" {}
+table Car { name: text  year: int  state: "new" | "sold" = "new"  sum: number?
+  allow boss to edit  allow guest to read
+  action sell from "new" to "sold"
+  action tell (whom: text) { reply "ok" } }
+table Photo { car: Car  photo: file  allow boss to edit }
+list cars of Car { tabs state }
+list photos of Photo
+api ${base} ${calls}
+`;
+  const wrong = [
+    ['{ serve cars at "/cars" }', "an app's own addresses begin with their version", '"/cars"'],
+    ['{ serve cras at "/cars" }', 'there is no `cras`; did you mean cars?'],
+    ['{ get "cars" -> cars }', 'an address goes on from the `api` it stands in'],
+    ['{ get "/cars/:id" -> cars }', 'what changes in an address is written `{id}`'],
+    ['{ get "/cars" -> crs }', 'there is no list and no table `crs`; did you mean cars?'],
+    ['{ get "/cars" -> add Car }', 'a `get` only reads: write `post … -> add Car`'],
+    ['{ post "/cars" -> cars }', 'what only reads is a `get`'],
+    ['{ post "/cars" -> sell(3) }', 'say what is done: `-> do sell(id)`'],
+    ['{ get "/cars" (lik: text?) -> cars }', '`lik` is asked for and nothing is done with it'],
+    ['{ get "/cars" (like: int?) -> cars(like) }', '`like` is text, and `like` is int'],
+    ['{ get "/cars" -> cars("old") }', '`tab` is "new" | "sold", and this is "old"'],
+    ['{ get "/car" -> Car }', '`Car` needs its `id`: write `"/{id: int}"` in the address and `Car(id)`'],
+    ['{ get "/{id: int}" -> Car(idd) }', 'there is no `idd` here; did you mean id?'],
+    ['{ get "/{id: text}" -> Car(id) }', '`id` is int, and `id` is text'],
+    ['{ get "/{id: int}" -> Car(id) show nam }', 'nothing that is told of a Car; did you mean name?'],
+    ['{ get "/x" (y: int) -> cars where yeer > $y }', 'there is no `yeer` here; did you mean year?'],
+    ['{ get "/x" (a: int?, b: int?) -> cars where year > $a || year < $b }', '`a` and `b` stand apart, with `&&` between them'],
+    ['{ delete "/{id: int}" -> delete Car(id) }', 'nobody may delete a Car'],
+    ['{ post "/photos" -> add Photo }', 'a new Photo is made by sending its file'],
+    ['{ post "/cars" (name: text) -> add Car }', '`Car` needs its `year`: ask for it, `(year: int)`'],
+    ['{ get "/a" -> cars  get "/a" -> photos }', 'there is already a get of /api/v1/a'],
+    ['allow guest { get "/a" allow boss -> cars }', 'only guest may come in'],
+    ['allow gest { get "/a" -> cars }', 'did you mean guest?'],
+    ['{ api "/x/{id: int}" { serve cars at "/cars" } }', 'what is served has an address without names in it'],
+  ];
+  for (const [calls, why, base] of wrong) {
+    const { status, stderr, stdout } = asked(app(calls, base));
+    assert.equal(status, 1, `${calls} is let through`);
+    assert.ok((stderr + stdout).includes(why), `${calls}: ${stderr}${stdout}`);
+  }
+  const fine = asked(
+    app(
+      '{ serve cars at "/cars"  get "/cars/{id: int}" -> Car(id) show name  api "/boss" allow boss { patch "/{car: int}" (year: int) -> edit Car(car) } }',
+    ),
+  );
+  assert.equal(fine.status, 0, fine.stderr);
+  // What is written by hand stands for what would be served there.
+  assert.equal(fine.stdout.split('method: "GET", path: "/api/v1/cars/{id}"').length, 2);
+  assert.match(fine.stdout, /path: "\/api\/v1\/cars\/\{id\}\/tell", does: \.Say/);
+  assert.match(fine.stdout, /path: "\/api\/v1\/boss\/\{car\}"[^\n]*allow: \["boss"\], renames: \[\("car", "id"\)\]/);
+});
+
 test('and what is wrong with a file', () => {
   const app = (car, mark, photo, top = '') => `type Role = "boss" | "guest"
 app "T" {}
@@ -232,6 +287,7 @@ test('a condition is asked in the words Rakt has for it', () => {
 });
 
 const { RAKT: rakt, RAKT_CLIENT: client } = process.env;
+const routed = rakt && existsSync(join(rakt, 'rakt/own_routes.blood'));
 const missing = !rakt ? 'RAKT names no checkout of Rakt' : !client && 'RAKT_CLIENT names no folder of its screens';
 test('who may make an account, and what is brought in for nothing', () => {
   const app = (looks, top = '') =>
@@ -275,9 +331,9 @@ const port = () =>
 /** One with roles, by `app.mjs`, which gives each of them an account. */
 const PASSWORD = 'only-for-this-run';
 /** One where people sign in, as `--serve` has it, once the last of its accounts is made. */
-const attended = async (name, last, env = {}) => {
+const attended = async (name, last, env = {}, at = `examples/${name}`) => {
   const no = await port();
-  const child = spawn('node', ['app.mjs', `examples/${name}/${name}.app.bs`, '--serve', '--port', `${no}`], {
+  const child = spawn('node', ['app.mjs', join(at, `${name}.app.bs`), '--serve', '--port', `${no}`], {
     cwd: ROOT,
     env: { ...process.env, APP_PASSWORD: PASSWORD, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -359,7 +415,13 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
     });
     made.depot = make('test/apps/depot/depot');
     made.carlot = then(async () => {
-      up.carlot = await attended('carlot', 'buyer');
+      if (routed) return void (up.carlot = await attended('carlot', 'buyer'));
+      // The rest of it, for a Rakt without addresses of an app's own.
+      const at = join(work('carlot'), 'carlot');
+      cpSync(join(ROOT, 'examples/carlot'), at, { recursive: true });
+      const file = join(at, 'carlot.app.bs');
+      writeFileSync(file, readFileSync(file, 'utf8').replace(/^api "[^]*?^}\n/m, ''));
+      up.carlot = await attended('carlot', 'buyer', {}, at);
     });
     // Jot as each of the two contracts has it: with a second factor, and where people sign up.
     const jot = readFileSync(join(ROOT, 'test/apps/jot/jot.app.bs'), 'utf8');
@@ -561,6 +623,84 @@ describe('served by Rakt', { skip: missing, concurrency: false }, () => {
       const large = { ...photo, data: Buffer.alloc(4 * 1024 * 1024 + 1, 1).toString('base64') };
       assert.notEqual((await seller.send(1, large)).status, 200);
     });
+
+    test(
+      'another program has of the cars what its role may, and no more',
+      { skip: !routed && 'this Rakt lets no app have addresses of its own' },
+      async () => {
+        await made.carlot;
+        const { url } = up.carlot;
+        const come = async (who) => {
+          const r = await fetch(`${url}/api/auth/sign-in/email`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ email: `${who}@example.com`, password: PASSWORD }),
+          });
+          return r.headers.getSetCookie()[0].split(';')[0];
+        };
+        const ask = async (cookie, method, path, body, more = {}) => {
+          const r = await fetch(`${url}/api/v1${path}`, {
+            method,
+            headers: { cookie, ...(body && { 'content-type': 'application/json' }), ...more },
+            body: body && JSON.stringify(body),
+          });
+          const text = await r.text();
+          return { status: r.status, all: r.headers.get('x-total-count'), allow: r.headers.get('allow'), said: text && JSON.parse(text) };
+        };
+        const [seller, buyer, manager] = [await come('seller'), await come('buyer'), await come('manager')];
+        const status = async (...x) => (await ask(...x)).status;
+
+        assert.deepEqual(
+          [await status('', 'GET', '/cars'), await status('', 'GET', '/me'), await status('', 'GET', '/search')],
+          [401, 401, 401],
+        );
+        assert.deepEqual((await ask(seller, 'GET', '/me')).said, { name: 'Seller', roles: ['seller'] });
+        // As a program sends it that has no cookies.
+        const token = seller.slice(seller.indexOf('=') + 1);
+        assert.equal((await ask('', 'GET', '/me', undefined, { authorization: `Bearer ${token}` })).said.name, 'Seller');
+        assert.equal(await status(seller, 'GET', '/me', undefined, { origin: 'https://elsewhere.example' }), 403);
+
+        const two = await ask(seller, 'GET', '/cars?limit=2');
+        assert.deepEqual([two.status, two.said.length, two.all], [200, 2, '4']);
+        assert.deepEqual(
+          (await ask(seller, 'GET', '/cars?tab=for_sale&like=mini')).said.map((x) => x.name),
+          ['Mini Cooper'],
+        );
+        assert.deepEqual((await ask(seller, 'GET', '/cars?tab=sale&limit=x')).said, {
+          errors: { tab: ['This is one of for_sale.'] },
+        });
+        // The Ranger is a draft, and who sells a car is hidden from buyers.
+        assert.deepEqual([await status(buyer, 'GET', '/cars/4'), await status(seller, 'GET', '/cars/4')], [404, 200]);
+        assert.deepEqual(
+          [(await ask(buyer, 'GET', '/cars')).said.length, (await ask(buyer, 'GET', '/cars/1')).said.seller],
+          [3, undefined],
+        );
+
+        const kia = { name: 'Kia "Rio" <<id>>', year: 2020, price: 9100 };
+        assert.equal(await status(buyer, 'POST', '/cars', kia), 403);
+        assert.deepEqual((await ask(seller, 'POST', '/cars', { name: 'Kia', year: 'x', colour: 1 })).said, {
+          errors: { year: ['This is a whole number.'], price: ['This is needed.'], colour: ['This is not asked for here.'] },
+        });
+        const { status: made201, said: car } = await ask(seller, 'POST', '/cars', kia);
+        assert.deepEqual([made201, car.name, car.state, car.seller], [201, kia.name, 'draft', 'seller@example.com']);
+        assert.equal((await ask(seller, 'PATCH', `/cars/${car.id}`, { price: 9000 })).said.price, 9000);
+        assert.equal((await ask(seller, 'POST', `/cars/${car.id}/offer`)).said.state, 'offered');
+        assert.equal((await ask(seller, 'POST', `/cars/${car.id}/sell`)).said.state, 'sold');
+        assert.ok((await status(buyer, 'PATCH', '/cars/1', { price: 1 })) >= 403);
+        assert.equal(await status(seller, 'PATCH', '/cars/999', { price: 1 }), 403);
+        assert.deepEqual([(await ask(seller, 'DELETE', '/cars/1')).allow, await status(seller, 'GET', '/none')], ['GET, PATCH', 404]);
+
+        assert.deepEqual(
+          (await ask(buyer, 'GET', '/cars/1/photos')).said.map((x) => Object.keys(x)),
+          [['photo', 'caption']],
+        );
+        const names = async (query) => (await ask(buyer, 'GET', `/search${query}`)).said.map((x) => x.name);
+        assert.deepEqual(await names('?max=32000&since=2022'), ['BMW 3 Series']);
+        assert.deepEqual(await names('?max=32000'), ['BMW 3 Series', 'Mini Cooper']);
+        assert.equal((await names('')).length, 3);
+        assert.equal(await status(manager, 'GET', '/search'), 403);
+      },
+    );
 
     describe('and drawn by RaktUI', { skip: !raktui && 'RAKTUI names no checkout of RaktUI', concurrency: true }, () => {
       const window = async (name) => {

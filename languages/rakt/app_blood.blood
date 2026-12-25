@@ -491,6 +491,8 @@ fn App.written(mut a: App, file: str) -> str fails { bs.Problem } {
     let app = a.data()?
     for t in 0..a.tables.len() { a.offers_of(t) }
     a.offers_session()
+    let routes = a.routes()?
+    if !routes.is_empty() { app = "${app[0..app.len() - 6]}        routes: [.{ answer: answered_ }],\n    }\n" }
     let out = a.c.opening(a.space, file)
     for t in a.tables {
         out.push("\n${a.c.mark(a.c.tree.nodes[t.node].word.a)}@derive(rakt.Resource)\npub struct ${t.name} {\n    pub id: i64 = 0,\n")
@@ -508,6 +510,7 @@ fn App.written(mut a: App, file: str) -> str fails { bs.Problem } {
         out.push("}\nfn seen_${x.sql}_(r: ${x.name}) -> ${x.name}_ {\n    ${x.name}_ { id: r.id, ${std.text.join(["${bs.code.blood_name(c.sql)}: ${a.seen(c, "r.${bs.code.blood_name(c.sql)}")}" for c in x.cols if !c.bytes], ", ")} }\n}\n")
     }
     out.push(a.does)
+    out.push(routes)
     out.push("\npub fn app() -> rakt.App {\n$app}\n")
     out.push("
 // The compiler asks the app what is wrong with it, so one that is does not compile.
