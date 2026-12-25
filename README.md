@@ -124,7 +124,7 @@ language of its own in twelve lines, and a window for the bench. `test/spoke.tes
 
 ### Two larger ones
 
-[`examples/forecourt`](examples/forecourt) sells used cars: pages with a search, a loan worked out and an answer to an offer at once, a hold on a car, letters when one gets cheaper,
+[`examples/forecourt`](examples/forecourt) sells used cars: pages with a search, a loan worked out and an answer to an offer at once, a hold that ends by itself after two days, photographs the desk sends, letters when one gets cheaper,
 and a desk with a board, the lot and the figures. `node fill.mjs` puts sixty cars on it, and `test/dealership.test.mjs` sells one of them.
 
 [`examples/conduit`](examples/conduit) is Conduit, the app that [RealWorld](https://github.com/realworld-apps/realworld) has people build to compare frameworks: articles, tags,
@@ -695,6 +695,7 @@ api "/v1" auth {
 | `auth me = person { login "/sign-in" find by_email  logout "/sign-out"  home "/" }` | a session, the page that asks for it, and signing out |
 | `auth me = person { login "/sign-in" }` | the same, where the form for signing in is your own |
 | `keys "/v1/keys" auth` | keys for programs, which act as whoever made them |
+| `form … (photo: image) …`, `post … (papers: [file]) …` | what somebody [sends from their own disk](#files-that-are-sent) |
 | `files "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
 
 `page "/old" "Old" public redirect "/new"` shows nothing, and only sends whoever comes on, and so may one that shows something else, `page "/in" "Sign in" public redirect "/" if me != none -> SignIn`.
@@ -910,6 +911,25 @@ A column of the type `secret` holds what is kept of a password: `hash(password)`
 `matches` holds a password to it, taking as long when there is none. Both are slow on purpose, and are worked out with no
 transaction open, so people who sign in keep nobody else's changes waiting: what the handler did up to there is undone, and it runs again with the answer. Nothing else can be done with it. A page that draws one, or a `reply`, `to` or
 `log` with one anywhere inside what it is given, does not compile. Blood code sees it as a `str`, and has to mind it itself.
+
+#### Files that are sent
+
+```bs
+form "/cars/{stock}/photos" "Photographs" (photos: [image]) allow desk require it = car(stock) -> Photos it=it {
+  check photos: count(photos) <= 10 else "Ten at once are enough."
+  each p in photos { let new = do show(it.id, do store(p, "photos")) }
+  redirect "/cars/{stock}/photos"
+}
+files "photos" at "/photos"
+```
+
+An `image` is a JPEG, PNG, WebP or GIF by what is in it, whatever it is called; a `file` is anything. `do store(photo, "photos")` keeps it in that folder and
+answers what it is called there, `eeab….jpg`, which is a text for a column. That name is made from what is in the file, so the same one twice is kept once, and nothing
+that somebody typed is part of a path. The folder is written out, with at most an id in it. `photo.name` is what its owner called it and `photo.size` its bytes, for a `check` or to show.
+
+The form says `method="post" enctype="multipart/form-data"` and has an `input type="file" name="photos" multiple`; `bs check` says so when it does not. A program sends the same,
+`curl -F photos=@front.jpg`. One file is 10 MB at most and all of a request 32 MB; every other route goes on taking no more than 1 MB. What a browser would run, as HTML or SVG, is kept
+as `.bin`. Pictures are kept as they came: none is made smaller, and what a phone wrote in one, as where it was taken, is still there. Deleting the row leaves the file, since another row may have the same one.
 
 `limit` counts how often this is asked, in a `get` as well, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
 answer is a 429 with `Retry-After`, on the form when there is one, and nothing after the `limit` is done. Whoever is signed in there is counted
@@ -1491,7 +1511,8 @@ two tries, and a call that took `who` and forgot it. [DESIGN.md](DESIGN.md) has 
 - **A resource** speaks JSON over HTTP and waits 20 seconds at most. It holds nobody back who asks too often, and gives a list as it came: pages after
   the first are yours to ask for. The SQL to another database is not checked until it runs, and is written for that kind of database.
 - **SQS** is tested against ElasticMQ and AWS's published way of signing, not against AWS.
-- **The web server** listens on this machine alone, for a proxy to stand before. No uploads. A post from
+- **The web server** listens on this machine alone, for a proxy to stand before. What is sent to it is held in memory, 32 MB at most, and kept in a folder of the
+  same machine. A post from
   another site is refused, but for an `api` that has `cors`.
 - **Signing in** does not reset a forgotten password by mail, or bring somebody back to where they were going. One password tried on many
   addresses is only counted by a `limit` without `by`.

@@ -52,6 +52,7 @@ pub const DAY: u64 = 4
 pub const TIME: u64 = 5
 
 /// `start` is what one that is not given is, as Blood.
+@derive(Eq)
 pub struct Field { name: str, ty: u64, start: str = "" }
 /// `path` is what Blood calls it: empty for one written here.
 /// `loose` when it goes wherever a type with the same fields does, by whatever name.
@@ -1055,6 +1056,11 @@ pub fn Code.check(mut p: Code, e: u64, scope: Vec<Local>) fails { bs.Problem } {
                 .List(item) if p.each_has(item, word) => {
                     let list = if p.path(of).is_empty() { "…" } else { p.path(of) }
                     fail wrong(name.a, "in a query each in it has `$word`: `sum($list.$word)` adds them up, `sum($list.$word where …)` those of some, and `count($list where …)` is how many some are")
+                }
+                .Own(i) if !p.owns[i].has.is_empty() => {
+                    let .Some(f) = p.owns[i].has.find({ x => x.name == word }) else { fail wrong(name.a, "`${p.owns[i].name}` has no `$word`${bs.near(word, [x.name.clone() for x in p.owns[i].has])}") }
+                    if !p.place[of].is_empty() { p.place[e] = "${p.place[of]}.${blood_name(word)}" }
+                    f.ty
                 }
                 _ => fail wrong(name.a, "${p.ty_name(p.ty[of])} has no fields${if word == "length" || word == "len" || word == "size" { ": how many there are is `count(${if p.path(of).is_empty() { "…" } else { p.path(of) }})`" } else { "" }}"),
             }
@@ -2233,6 +2239,7 @@ pub fn Code.within(p: Code, have: u64, want: u64) -> bool {
             .Some(all) => (p.few_of(have) ?? [""]).all({ x => all.contains(x) }),
             .None => true,
         },
+        .Own(i) => !p.owns[i].like.is_empty() && p.own(want) == p.owns[i].like,
         .List(a) => p.tys[want] is .List(b) && p.within(a, b),
         .Maybe(a) => p.tys[want] is .Maybe(b) && p.within(a, b),
         .Nothing => true,

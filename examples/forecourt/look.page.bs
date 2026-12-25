@@ -16,7 +16,7 @@ view Cards(cars: [Card]) { ul class="cars" { each c in cars by c.id { li { Tile 
 
 view Tile(c: Card) {
   a class="car" href="/cars/{c.stock}" {
-    img src="/assets/photos/{c.photo}-small.webp" alt="" width=480 height=320 loading="lazy"
+    img src=thumb(c.photo) alt="" width=480 height=320 loading="lazy"
     div class="said" {
       h3 { = c.title }
       p class="price" { Money n=c.price  if c.was { " " s { = dollars(c.was) } } }

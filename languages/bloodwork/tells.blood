@@ -61,6 +61,7 @@ fn Told.takes(mut t: Told, mut c: bs.code.Code, s: u64, path: Vec<str>) -> Optio
     for k in 0..count {
         let p = c.tree.params[first + k]
         let .Ok(ty) = try c.type_of(p.of) else { return .None }
+        if !files_in(c, ty).is_empty() { return .None }
         if !c.own(c.base(ty)).is_empty() && c.own(c.base(ty)) != SECRET { return .None }
         out.push("${c.tree.text(p.name)}: ${t.name(c, ty)}${if p.start.is_some() && !c.is_maybe(ty) { "?" } else { "" }}")
     }

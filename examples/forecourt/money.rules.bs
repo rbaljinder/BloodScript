@@ -16,8 +16,8 @@ type Answer = "yes" | "talk" | "no"
 rules bargain(price: int, offer: int, days: int) -> Answer {
   let off = (price - offer) * 100 / price
   let give = when { days > 60 -> 8  days > 30 -> 5  else -> 2 }
-  when offer >= price -> "yes"  because "That is what we ask. It is yours."
-  when off <= give    -> "yes"  because "Agreed. It is on hold for you."
+  when offer >= price -> "yes"  because "That is what we ask. It is on hold for you for two days."
+  when off <= give    -> "yes"  because "Agreed. It is on hold for you for two days."
   when off <= give + 7 -> "talk" because "That is close. Somebody at the desk will call you today."
   else -> "no" because "We cannot go that low on this one."
 }

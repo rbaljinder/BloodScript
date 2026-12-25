@@ -23,6 +23,16 @@ flow tomorrow every day at 7:30
 
 flow left_waiting every 1h -> each it in waiting(now() - 25h, now() - 24h) { do say(it.id, "note", "Forecourt", "Nobody has answered this for a day.") }
 
+// Two days, and whoever else asked for it hears that it is free again.
+flow let_go_of every 5m
+  -> each it in lapsed() {
+       require do free(it.id)
+       each a in about(it.id) {
+         do say(a.id, "step", "Forecourt", "The hold is over.")
+         do write_to(a.id, "The {it.title} is no longer on hold, and goes to whoever comes first.")
+       }
+     }
+
 flow report every month at 6:00 -> to files "months" with sold_by_month(add_months(month_start(today()), -1))
 
 // A step of the ones above.

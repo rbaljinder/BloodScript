@@ -55,8 +55,10 @@ pub struct Template { name: str, text: str }
 /// given to a piece by itself, and is no part of a type, a list or a function. One that `stays` is not to leave the app,
 /// nor is anything it is part of: a language that sends a value out asks `Code.stays_in` first.
 /// Two languages may add the same type, and then a value of it goes from one to the other.
+/// One that is `like` another, by its name, goes wherever that does, and their Blood is the same.
+/// What it `has` is read of one by name, as a field of that name in its Blood.
 @derive(Eq)
-pub struct Own { name: str, blood: str = "", stays: bool = false }
+pub struct Own { name: str, blood: str = "", stays: bool = false, like: str = "", has: Vec<bs.code.Field> = [] }
 
 /// `say` is what the command does, for its help. `make` has a file as typed, its name without its kind, its path, and whether it is the
 /// file that was asked for and not one it imports. It answers with files, each a path in DIR and what is in it.

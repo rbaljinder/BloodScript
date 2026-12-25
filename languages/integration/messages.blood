@@ -278,7 +278,7 @@ fn Flows.sends(mut p: Flows, n: u64, scope: Vec<bs.code.Local>, r: Flow) fails {
 /// Holds what is sent to having nothing in it that stays here.
 pub fn Flows.sendable(p: Flows, e: u64) fails { bs.Problem } {
     let inside = p.c.stays_in(p.c.ty[e])
-    if !inside.is_empty() { fail bs.code.wrong(p.c.tree.exps[e].at.a, if p.c.own(p.c.base(p.c.ty[e])) == SECRET { "a secret is not for sending" } else { "`$inside` is a secret, and would be sent with this: send a type that has the rest" }) }
+    if !inside.is_empty() { fail bs.code.wrong(p.c.tree.exps[e].at.a, if p.c.own(p.c.base(p.c.ty[e])) == SECRET { "a secret is not for sending" } else if !p.c.own(p.c.base(p.c.ty[e])).is_empty() { "`$inside` stays here, and is not for sending" } else { "`$inside` is a secret, and would be sent with this: send a type that has the rest" }) }
 }
 
 // ── An app of several files ─────────────────────────────────────────────────

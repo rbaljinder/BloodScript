@@ -35,6 +35,7 @@ query lead(id: int) -> Thread? { from leads(none)  where id == $id }
 query by_code(code: text) -> Thread? { from leads(none)  where code == $code }
 query drives(on: date) -> [Lead] { from leads(none)  where stage == "test drive" && drive && date(drive) == $on  sort drive }
 query waiting(from: time, to: time) -> [Lead] { from leads("new")  where made >= $from && made < $to  sort made }
+query about(car: int) -> [Lead] { from leads(none)  where car.id == $car && stage !in ["won", "lost"] }
 query of_person(who: int) -> [Lead] { from leads(none)  where who.id == $who }
 // One car is driven by one person at a time, an hour each.
 query taken(car: int, at: time) -> int { from Ask  where car.id == $car && stage == "test drive" && drive > $at - 1h && drive < $at + 1h  count() }

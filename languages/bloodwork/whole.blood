@@ -265,6 +265,13 @@ fn Whole.along(mut w: Whole, x: bs.code.Brought, r: There, s: Sent, more: Form, 
         if value.is_empty() || value.contains(HOLE) || value.contains("%") || value.contains("+") { continue }
         if r.asks.find({ a => a.name == name }) is .Some(a) && !a.takes(value) { w.wrong(x, at, "`$name` of `${r.at}` is ${if a.few.is_empty() { a.kind.clone() } else { "one of ${std.text.join(["`$y`" for y in a.few], ", ")}" }}, and this is `$value`${if a.few.is_empty() { "" } else { bs.near(value, a.few) }}") }
     }
+    for (name, kind, at) in more.kinds {
+        let .Some(a) = r.asks.find({ a => a.name == name }) else { continue }
+        let wants = bs.code.listed(" $IMAGE $FILE [$IMAGE] [$FILE] ", a.kind)
+        if wants && kind != "file" { w.wrong(x, at, "`${r.at}` asks for a file by the name `$name`: `input type=\"file\" name=\"$name\"`") }
+        if !wants && kind == "file" { w.wrong(x, at, "`$name` is a file here, and `${r.at}` asks for `$name: ${a.kind}`: ask for `$name: image`, or `$name: file` for what is no picture") }
+        if wants && kind == "file" && !more.whole { w.wrong(x, s.at, "this sends the name of a file and not what is in it: `form method=\"post\" enctype=\"multipart/form-data\"`") }
+    }
     let known: Vec<str> = [a.name.clone() for a in r.asks]
     let odd = false
     for (name, at) in names {
@@ -330,8 +337,9 @@ fn View.attr(v: View, n: u64, name: str) -> Option<u64> {
 
 /// What a form sends, by name. It is not `sure` when something in it is only known once it is drawn, or it has a button that
 /// sends it to another address.
-/// `picks` are the values it offers for a name, each written out.
-struct Form { names: Vec<(str, u64)> = [], picks: Vec<(str, str, u64)> = [], sure: bool = true }
+/// `picks` are the values it offers for a name, each written out, and `kinds` what each `input` is. One that is `whole` sends what is
+/// in a file, and any other the name of it alone.
+struct Form { names: Vec<(str, u64)> = [], picks: Vec<(str, str, u64)> = [], sure: bool = true, kinds: Vec<(str, str, u64)> = [], whole: bool = false }
 
 fn Form.look(mut f: Form, w: Whole, v: View, n: u64) {
     if v.c.word(n) == "slot" { f.sure = false }
@@ -339,11 +347,13 @@ fn Form.look(mut f: Form, w: Whole, v: View, n: u64) {
         let tag = v.c.tree.text(v.c.tree.nodes[n].word)
         if bs.code.big(tag) { if w.inside(v, n) is .Some(inner) { for k in inner.body(tag) { f.look(w, inner, k) } } else { f.sure = false } }
         if v.attr(n, "formaction").is_some() { f.sure = false }
+        if tag == "form" && v.attr(n, "enctype") is .Some(e) && (v.said(e) ?? "multipart/form-data").contains("multipart/form-data") { f.whole = true }
         if bs.code.listed(" input select textarea button ", tag) && v.attr(n, "name") is .Some(e) {
             let name = v.said(e) ?? HOLE.clone()
             if name.contains(HOLE) { f.sure = false } else {
                 f.names.push((name.clone(), v.at(e)))
                 let kind = if v.attr(n, "type") is .Some(t) { v.said(t) ?? HOLE.clone() } else { "" }
+                if tag != "input" || kind != HOLE { f.kinds.push((name.clone(), kind.clone(), v.at(e))) }
                 if tag == "select" { f.options(v, n, name) } else if tag == "button" || kind == "radio" || kind == "hidden" { if v.attr(n, "value") is .Some(o) && v.said(o) is .Some(s) { f.picks.push((name, s, v.at(o))) } }
             }
         }

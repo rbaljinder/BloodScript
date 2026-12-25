@@ -11,10 +11,44 @@ pub fn language() -> bs.Dsl {
     runtime.push(bs.Runtime { name: "web", file: "web/web.blood", needs: ["route"] })
     runtime.push(bs.Runtime { name: "lane", file: "lane/lane.blood", needs: ["web"] })
     // The type is the one a model has: `hash(…)` makes what a column of it keeps.
-    bs.Dsl { name: "web", under: "route", words: WORDS, compile: route_made, unfold: .Some(served), whole: .Some(whole), tells: .Some(tells), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }], templates: [bs.Template { name: "route", text: ROUTE_WORDS }], runtime }
+    bs.Dsl { name: "web", under: "route", words: WORDS, compile: route_made, unfold: .Some(served), whole: .Some(whole), tells: .Some(tells), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }, sent_file(IMAGE), sent_file(FILE)], templates: [bs.Template { name: "route", text: ROUTE_WORDS }], runtime }
 }
 
 const SECRET: str = "secret"
+
+/// What somebody sends from their own disk: an `image` is a picture by what is in it, and a `file` is anything.
+const IMAGE: str = "image"
+const FILE: str = "file"
+
+fn sent_file(name: str) -> bs.Own {
+    bs.Own { name: name.clone(), blood: "bs.web.File", stays: true, like: if name == FILE { "" } else { FILE.clone() }, has: [bs.code.Field { name: "name", ty: bs.code.TEXT }, bs.code.Field { name: "size", ty: bs.code.INT }] }
+}
+
+/// Whether there is a file somewhere in a type.
+fn holds_file(c: bs.code.Code, t: u64) -> bool {
+    let seen: Vec<u64> = []
+    let left: Vec<u64> = [t]
+    while (try left.pop()).ok() is .Some(x) {
+        let of = c.base(x)
+        match c.tys[of] {
+            .List(y) => left.push(y),
+            .Record(r) => {
+                if seen.contains(r) { continue }
+                seen.push(r)
+                for f in c.records[r].fields { if !files_in(c, f.ty).is_empty() { return true }; left.push(f.ty) }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// `image` or `file` when a value of this type is one or many of them, and else empty.
+fn files_in(c: bs.code.Code, t: u64) -> str {
+    let of = c.base(t)
+    let one = c.own(if c.tys[of] is .List(x) { x } else { of })
+    if one == IMAGE || one == FILE { one } else { "" }
+}
 
 fn route_made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
     try {
@@ -133,6 +167,8 @@ const STILL: str = "a `get` changes nothing, as a browser may ask again or ahead
 fn Routes.read(mut p: Routes) fails { bs.Problem } {
     p.f.c.still = STILL
     p.f.begin()?
+    let file = p.f.c.own_type(FILE)
+    p.f.c.funcs.push(bs.code.Func { name: "store", params: [bs.code.Field { name: "file", ty: file }, bs.code.Field { name: "folder", ty: bs.code.TEXT }], result: bs.code.TEXT, path: "bs.web.store", effect: .Changes, caller: "a route", mine: false })
     let tops = p.f.c.tree.top.clone()
     for x in p.f.c.pieces.clone() {
         if x.role != SESSION { continue }
@@ -257,6 +293,18 @@ fn Routes.known(mut p: Routes, move w: Who) {
 
 /// Has this file and those it imports be one app, and holds them to one session.
 fn Routes.join(mut p: Routes) fails { bs.Problem } {
+    // What somebody typed is no part of where a file goes: a number in it is as far as it may.
+    for e in p.f.c.tree.exps.clone() {
+        let .Call { first: args, count } = e.ex else { continue }
+        if p.f.c.tree.text(e.at) != "store" || count != 2 || p.f.c.func("store") is .Some(f) && p.f.c.funcs[f].path != "bs.web.store" { continue }
+        let to = p.f.c.tree.ids[args + 1]
+        let plain = match p.f.c.tree.exps[to].ex {
+            .Lit => !p.f.c.literal(to).contains(".."),
+            .Say { first, count: parts } => [k for k in 0..parts].all({ k => p.f.c.tree.exps[p.f.c.tree.ids[first + k]].ex is .Lit || p.f.c.ty[p.f.c.tree.ids[first + k]] == bs.code.INT }),
+            _ => false,
+        }
+        if !plain { fail bs.code.wrong(p.f.c.tree.exps[to].at.a, "the folder is written out, as `store(photo, \"photos\")`, with nothing in it but an id: `\"photos/{it.id}\"`") }
+    }
     // Beside its routes: the session people are known by, whether it keeps count of anybody, the folders it serves, and
     // which of its routes may ask somebody else.
     let more: Vec<str> = ["session\t${if p.who is .Some(w) { "${if w.space.is_empty() { p.f.space.clone() } else { w.space.clone() }}.${w.name}" } else { "" }}"]
@@ -265,6 +313,7 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
     for r in p.f.flows { if r.by == "get" && !p.limits(r).is_empty() { more.push("tally\t${r.name}") } }
     for n in p.f.c.tree.top { if p.f.c.word(n) == "cors" { more.push("cors\t${p.pattern(p.f.c.exp_slot(n, 0)) ?? ""}") } }
     for n in p.f.c.tree.top { if p.f.c.word(n) == "style" { more.push("style\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } else if p.f.c.word(n) == "files" { more.push("serve\t${p.f.c.literal(p.f.c.exp_slot(n, 1))}\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } }
+    for r in p.f.flows { if p.f.c.tys[r.of] is .Record(x) && r.loose && p.f.c.records[x].fields.any({ f => !files_in(p.f.c, f.ty).is_empty() }) { more.push("takes\t${r.name}") } }
     for x in p.asking({ f => f.keyed }) { more.push("far\t$x") }
     for x in p.asking({ f => f.path == "ask_.hash" || f.path == "ask_.matches" }) { more.push("slow\t$x") }
     p.f.join(more)?
@@ -500,9 +549,12 @@ fn Routes.route(mut p: Routes, n: u64) fails { bs.Problem } {
         if !fields.is_empty() {
             r.loose = true
             r.message = "asked_"
-            p.f.c.records.push(bs.code.Record { name: "what is asked", path: "asked_", fields, at, loose: true })
+            p.f.c.records.push(bs.code.Record { name: "what is asked", path: "asked_", fields: fields.clone(), at, loose: true })
             r.of = p.f.c.intern(.Record(p.f.c.records.len() - 1))
-            p.f.receivable(r.of, at)?
+            for f in fields {
+                if holds_file(p.f.c, f.ty) { fail bs.code.wrong(at, "a file is asked for by itself, `(photo: image)`, and is no part of a type that is") }
+                if files_in(p.f.c, f.ty).is_empty() { p.f.receivable(f.ty, at)? } else if r.by == "get" { fail bs.code.wrong(at, "`${f.name}` is a file, and a `get` brings none: ask for it with a `post` or a `form`") }
+            }
         }
         r.more = std.text.join(p.web_parts(r, p.f.c.tree.exps[e].at.a)?, " ")
     }
@@ -769,7 +821,8 @@ fn Routes.wrongs(mut p: Routes, n: u64, given: Vec<bs.code.Local>, r: u64) fails
     let maybe = p.f.c.intern(.Maybe(bs.code.TEXT))
     let scope = given.clone()
     for part in [("typed", bs.code.TEXT), ("wrong", maybe)] {
-        let fields: Vec<bs.code.Field> = [bs.code.Field { name: f.name.clone(), ty: part.1 } for f in p.f.c.records[x].fields]
+        // A browser never puts a file back that was chosen, so there is nothing of it that was typed.
+        let fields: Vec<bs.code.Field> = [bs.code.Field { name: f.name.clone(), ty: part.1 } for f in p.f.c.records[x].fields if part.0 == "wrong" || files_in(p.f.c, f.ty).is_empty()]
         p.f.c.records.push(bs.code.Record { name: wrongs_type(route.name, part.0), path: "", fields, at, loose: true })
         let ty = p.f.c.intern(.Record(p.f.c.records.len() - 1))
         scope.push(bs.code.Local { name: part.0.clone(), ty, place: p.f.c.local(part.0) })
@@ -791,6 +844,9 @@ fn Routes.shown_again(p: Routes, name: str, at: u64, given: bs.Value, scope: Vec
         let .Some(l) = scope.find({ x => x.name == said }) else { continue }
         let .Record(r) = p.f.c.tys[l.ty] else { continue }
         let mine: Vec<str> = if p.f.c.pieces[i].params.find({ x => x.name == said }) is .Some(x) && p.f.c.tys[p.f.c.base(x.ty)] is .Record(w) { [f.name.clone() for f in p.f.c.records[w].fields] } else { [] }
+        if said == "typed" && p.f.flows.find({ f => wrongs_type(f.name, said) == p.f.c.records[r].name }) is .Some(f) && p.f.c.tys[f.of] is .Record(all) && p.f.c.records[all].fields.find({ g => mine.contains(g.name) && !files_in(p.f.c, g.ty).is_empty() }) is .Some(g) {
+            fail bs.code.wrong(at, "`$name` draws `typed.${g.name}`, and that is a file, which has to be chosen again: `wrong.${g.name}` says what is wrong with it")
+        }
         // One that nobody asks for may be another form's; one that is nearly what is asked is misspelt.
         let asked: Vec<str> = [g.name.clone() for g in p.f.c.records[r].fields if !mine.contains(g.name)]
         if p.f.c.pieces[i].params.find({ x => x.name == said }) is .Some(x) {
@@ -857,6 +913,7 @@ fn Routes.answers(mut p: Routes, n: u64, scope: Vec<bs.code.Local>) fails { bs.P
         } else { p.f.c.check(e, scope)? }
         if p.f.c.tree.exps[e].ex is .Yes && !(p.f.c.slot(n, 1) is .Exp(_)) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "`reply true` says that it is done, which a call that replies nothing says by itself") }
         if p.f.c.settles(e) && p.f.c.slot(n, 1) is .Exp(c) { fail bs.code.wrong(p.f.c.tree.exps[c].at.a, "this answers that it is done, which is always 204, or 404 when it was not") }
+        if holds_file(p.f.c, p.f.c.ty[e]) { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "a file is not for sending: `do store(photo, \"photos\")` keeps it and says what it is called there, which can be sent") }
         p.f.sendable(e)?
         return
     }
@@ -1053,7 +1110,7 @@ fn Routes.write_wrong(p: Routes, r: bs.integration.Flow, n: u64, needs: str) -> 
     for f in p.f.c.records[x].fields {
         // What is in the address is right, or this would be the address of nothing.
         if r.at.contains("{${f.name}}") { parts.push("    let ${p.f.c.local(f.name)} = ${p.read_field(f)}\n") }
-        said.push("${bs.code.blood_name(f.name)}: ask_.text(\"${f.name}\") ?? \"\"")
+        if files_in(p.f.c, f.ty).is_empty() { said.push("${bs.code.blood_name(f.name)}: ask_.text(\"${f.name}\") ?? \"\"") }
         why.push("${bs.code.blood_name(f.name)}: bs.web.why(bad_, \"${f.name}\")")
     }
     let w = Steps { r: r.clone(), turn: "return", code: "code_" }
@@ -1090,7 +1147,8 @@ fn Routes.write_answer(p: Routes, mut w: Steps, n: u64, pad: str) {
 /// How a field of what is asked is read, as a value of its type.
 fn Routes.read_field(p: Routes, f: bs.code.Field) -> str {
     let of = p.f.c.base(f.ty)
-    let how = if of == bs.code.INT { "int(\"${f.name}\")?" } else if of == bs.code.NUM { "num(\"${f.name}\")?" } else if of == bs.code.BOOL { "bool(\"${f.name}\")" } else if p.f.c.few_of(of) is .Some(all) { "one_of(\"${f.name}\", [${std.text.join([bs.code.text_literal(x) for x in all], ", ")}])?" } else if p.f.c.is_text(of) { "text(\"${f.name}\")" } else if p.f.c.dated(of) { "spelled<${p.f.c.blood_ty(of)}>(\"${f.name}\", \"${if of == bs.code.DAY { "a day, as 2026-12-23" } else { "a time, as 2026-12-23T16:48Z" }}\")?" } else { "json<${p.f.c.blood_ty(of)}>(\"${f.name}\")?" }
+    let file = files_in(p.f.c, of)
+    let how = if !file.is_empty() { "$file${if p.f.c.tys[of] is .List(_) { "s" } else { "" }}(\"${f.name}\")?" } else if of == bs.code.INT { "int(\"${f.name}\")?" } else if of == bs.code.NUM { "num(\"${f.name}\")?" } else if of == bs.code.BOOL { "bool(\"${f.name}\")" } else if p.f.c.few_of(of) is .Some(all) { "one_of(\"${f.name}\", [${std.text.join([bs.code.text_literal(x) for x in all], ", ")}])?" } else if p.f.c.is_text(of) { "text(\"${f.name}\")" } else if p.f.c.dated(of) { "spelled<${p.f.c.blood_ty(of)}>(\"${f.name}\", \"${if of == bs.code.DAY { "a day, as 2026-12-23" } else { "a time, as 2026-12-23T16:48Z" }}\")?" } else { "json<${p.f.c.blood_ty(of)}>(\"${f.name}\")?" }
     if p.f.c.is_maybe(f.ty) { "ask_.$how" } else if !f.start.is_empty() { "(if ask_.$how is .Some(given_) { given_.clone() } else { ${f.start} })" } else { "bs.web.there(ask_.$how, \"${f.name}\")?" }
 }
 
@@ -1100,6 +1158,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     let names: Vec<str> = []
     let far: Vec<str> = []
     let slow: Vec<str> = []
+    let takes: Vec<str> = []
     let tally: Vec<str> = []
     let abroad: Vec<str> = []
     let sheet = ""
@@ -1115,6 +1174,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
             if y[0] == "cors" && !abroad.contains(y[1]) { abroad.push(y[1].clone()) }
             if y[0] == "far" { far.push("${q.space}.${y[1]}") }
             if y[0] == "tally" { tally.push("${q.space}.${y[1]}") }
+            if y[0] == "takes" { takes.push("${q.space}.${y[1]}") }
             if y[0] == "slow" { slow.push("${q.space}.${y[1]}") }
         }
     }
@@ -1152,7 +1212,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     }
 
     out.push(p.f.worker(if counts { "    bs.web.prepare()?\n" } else { "" }, if counts { "\n                bs.web.sweep()?" } else { "" }))
-    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, tally, abroad, sheet, needs, names) })
+    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, tally, takes, abroad, sheet, needs, names) })
     out
 }
 
@@ -1174,13 +1234,16 @@ fn placed(at: str) -> str {
     out
 }
 
-fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, tally: Vec<str>, abroad: Vec<str>, sheet: str, needs: str, names: Vec<str>) -> str {
+fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, tally: Vec<str>, takes: Vec<str>, abroad: Vec<str>, sheet: str, needs: str, names: Vec<str>) -> str {
     let adds = ""
     let runs = ""
     for i in 0..webs.len() {
         let (part, r) = webs[i].clone()
         // One that may ask far is waited for apart from all that do not.
-        adds.push("        b_.${if far.contains("$part.${r.name}") { "add_with_plan" } else { "add" }}(.${bs.upper(r.by)}, ${bs.code.text_literal(placed(r.at))}, $i${if far.contains("$part.${r.name}") { ", http.BodyPlan.Worker {}" } else { "" }})?\n")
+        // And where some take files, the others still take no more than they would.
+        let most = if takes.is_empty() || takes.contains("$part.${r.name}") { "" } else { " max_bytes: .Some(bs.web.USUAL) " }
+        let plan = if far.contains("$part.${r.name}") { ", http.BodyPlan.Worker {$most}" } else if most.is_empty() { "" } else { ", http.BodyPlan.Buffer {$most}" }
+        adds.push("        b_.${if plan.is_empty() { "add" } else { "add_with_plan" }}(.${bs.upper(r.by)}, ${bs.code.text_literal(placed(r.at))}, $i$plan)?\n")
         let parts: Vec<str> = [bs.code.text_literal(x) for x in bs.integration.words(r.more)]
         let writes = r.by != "get" || tally.contains("$part.${r.name}")
         let held = writes && slow.contains("$part.${r.name}")
@@ -1201,7 +1264,7 @@ fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>
     let asks = p.f.far()
     out.push(WEB.replace("RESPOND", if asks { "asked_" } else { "respond_" }).replace("ABROAD", if abroad.is_empty() { "false" } else { "bs.web.abroad(req_, [${std.text.join([bs.code.text_literal(x) for x in abroad], ", ")}])" }).replace("NAMES", "[${std.text.join([bs.code.text_literal(x) for x in names], ", ")}]"))
     if asks { out.push(ASKED.replace("NEEDS", needs)) }
-    out.push(SERVE.replace("SERVES", if far.is_empty() { "bs.web.serve" } else { "bs.lane.serve" }).replace("NEEDS", needs.replace(", std.sys.Net", "").replace(" }", ", std.sys.Net, std.sys.Poll, std.tasks.Tasks }")).replace("SPACE", space))
+    out.push(SERVE.replace("MOST", if takes.is_empty() { "" } else { ", bs.web.LARGEST" }).replace("SERVES", if far.is_empty() { "bs.web.serve" } else { "bs.lane.serve" }).replace("NEEDS", needs.replace(", std.sys.Net", "").replace(" }", ", std.sys.Net, std.sys.Poll, std.tasks.Tasks }")).replace("SPACE", space))
     out
 }
 
@@ -1275,7 +1338,7 @@ pub fn run(port: u16, at_once: u64 = 1) NEEDS fails { sql.Error, bs.data.Unfit, 
     let wrong_: Option<bs.route.Failed> = provide { Site_ } {
         scope {
             let worker_ = fork { work(more_) }
-            let wrong_ = SERVES(port, at_once, more_)
+            let wrong_ = SERVES(port, at_once, more_MOST)
             std.tasks.Task.join(move worker_)
             wrong_
         }

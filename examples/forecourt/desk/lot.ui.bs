@@ -36,6 +36,7 @@ view OneCar(it: Full) {
     item "Here since" = format(it.listed, "D MMMM")
     item "Engine" = "{it.engine}, {it.power} hp"
     item "Color" = it.color
+    if it.held { item "On hold until" = format(it.held, "ddd D MMMM, HH:mm") }
   }
   if worth { meter (it.price - worth.low) max=(worth.high - worth.low) shown="Others go for {usd(worth.low)} to {usd(worth.high)}" }
   if count(it.prices) > 1 { line_chart "Its price" each p in it.prices at format(p.on, "D MMM") height=140 format=usd { series "Price" = p.price } }

@@ -1,4 +1,5 @@
 gen/
 *.db*
 not-sent/
+/photos/
 months/

@@ -389,6 +389,38 @@ const ROUTE = [
     `${IN}form "/x" "X" (id: int) public -> Bare { redirect "/" }`,
     '5:35: when something is wrong `Bare` is shown again, with what was typed and what is wrong with it: have it take `typed: fields, wrong: fields`, and draw `typed.id` and `wrong.id`',
   ],
+  [
+    'get "/a" (photo: image) public -> photo.name',
+    '1:1: there is no `get` here: data for other programs goes in an `api`: `api "/v1" { get "/orders" -> orders() }`',
+  ],
+  ['page "/a" "A" (photo: image) public -> In', '1:1: `photo` is a file, and a `get` brings none: ask for it with a `post` or a `form`'],
+  ['post "/a" (photo: image) public { reply photo }', '1:41: `image` stays here, and is not for sending'],
+  [
+    'type T { a: file }\npost "/a" (photo: file) public { reply T { a = photo } }',
+    '2:40: a file is not for sending: `do store(photo, "photos")` keeps it and says what it is called there, which can be sent',
+  ],
+  [
+    'type T { a: file }\npost "/a" (t: T) public { reply 1 }',
+    '2:1: a file is asked for by itself, `(photo: image)`, and is no part of a type that is',
+  ],
+  ['post "/a" (photo: file) public { reply photo.length }', '1:46: `file` has no `length`'],
+  ['post "/a" (photo: image) public { reply store(photo, "in") }', '1:41: `store` changes something: `do store(…)`'],
+  [
+    'post "/a" (photo: image, to: text) public { reply do store(photo, "in/{to}") }',
+    '1:67: the folder is written out, as `store(photo, "photos")`, with nothing in it but an id: `"photos/{it.id}"`',
+  ],
+  [
+    'use seen(x: image) -> int from "a.seen"\npost "/a" (photo: file) public { reply seen(photo) }',
+    '2:45: expected image here, and this is file',
+  ],
+  [
+    'post "/a/{id: int}" (photo: file, more: [image]) public { each x in more { let n = do store(x, "in/{id}") } reply do store(photo, "in") }',
+    '',
+  ],
+  [
+    `${IN}form "/x" "X" (id: image) public -> Again { redirect "/" }`,
+    '5:37: `Again` draws `typed.id`, and that is a file, which has to be chosen again: `wrong.id` says what is wrong with it',
+  ],
   [`${IN}style "/a.css"\nstyle "/b.css"`, '5:1: every page of an app has the same `style`, and these files say two: /a.css and /b.css'],
 ];
 
@@ -397,7 +429,10 @@ test('routes', () => {
     join(dir, 'ok.model.bs'),
     `${SHOP}change pay(which: int) -> bool { update Order { total = 0 } where id == $which }\nchange forget(which: int) { delete Order where id == $which }\nquery order(which: int) -> Order? { from Order  where id == $which }`,
   );
-  writeFileSync(join(dir, 'in.page.bs'), 'view In(typed: fields, wrong: fields) { p { = wrong.id ?? "in" } }\nview Bare { p { "in" } }\n');
+  writeFileSync(
+    join(dir, 'in.page.bs'),
+    'view In(typed: fields, wrong: fields) { p { = wrong.id ?? "in" } }\nview Again(typed: fields, wrong: fields) { p { = typed.id ?? wrong.id ?? "in" } }\nview Bare { p { "in" } }\n',
+  );
   assert.deepEqual(
     ROUTE.map(([source]) => say('bad.route.bs', source)),
     ROUTE.map(([, wants]) => wants),

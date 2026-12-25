@@ -70,6 +70,32 @@ test('two routes of one address are one too many, whatever each calls what is gi
   ]);
 });
 
+test('a form that sends a file has one, and says that it sends what is in it', () => {
+  const asks = ['phone: text, note', 'phone: image, note'];
+  const { 'front.route.bs': front, 'site.page.bs': page } = files;
+  const sends = (route, view) => {
+    Object.assign(files, {
+      'front.route.bs': front.replace('phone = phone', 'phone = name').replace(...route),
+      'site.page.bs': page.replace('Entry name="phone" label="Phone"', view),
+    });
+    try {
+      return said();
+    } finally {
+      Object.assign(files, { 'front.route.bs': front, 'site.page.bs': page });
+    }
+  };
+  const file = 'input type="file" name="phone"';
+  assert.deepEqual(sends(asks, file), [
+    'site.page.bs:12:30: this sends the name of a file and not what is in it: `form method="post" enctype="multipart/form-data"`',
+  ]);
+  assert.deepEqual(sends(asks, 'input name="phone"'), [
+    'site.page.bs:14:17: `/ask` asks for a file by the name `phone`: `input type="file" name="phone"`',
+  ]);
+  assert.deepEqual(sends(['', ''], file), [
+    'site.page.bs:14:29: `phone` is a file here, and `/ask` asks for `phone: text`: ask for `phone: image`, or `phone: file` for what is no picture',
+  ]);
+});
+
 test('files that go together have nothing said of them', () => assert.deepEqual(said(), []));
 
 for (const [file, from, to, ...want] of [

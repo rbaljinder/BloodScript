@@ -8,9 +8,11 @@ import "car.page.bs"
 import "buyer.route.bs"
 import "cars.route.bs"
 import "asks.route.bs"
+import "photos.route.bs"
 import "after.flow.bs"
 
 files "public" at "/assets"
+files "photos" at "/photos"
 style "/assets/site.css"
 
 page "/" "Forecourt" public

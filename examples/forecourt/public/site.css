@@ -66,7 +66,12 @@ dt { font-weight: 650; }
 .pages button[aria-current="page"] { background: var(--ink); color: var(--ground); }
 
 .one { display: grid; gap: 2rem; grid-template-columns: minmax(0, 7fr) minmax(18rem, 4fr); align-items: start; }
-.one > img { border-radius: .5rem; }
+.one figure { margin: 0; display: grid; gap: .625rem; }
+.one figure > img { border-radius: .5rem; aspect-ratio: 3 / 2; object-fit: cover; background: var(--raised); }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .625rem; }
+.shots img, li > img { aspect-ratio: 3 / 2; object-fit: cover; border-radius: .375rem; background: var(--raised); }
+li > .side_by_side { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .5rem; }
+input[type="file"]::file-selector-button { font: inherit; font-weight: 600; margin-right: .75rem; padding: .25rem .75rem; border: 1px solid var(--line); border-radius: .25rem; background: var(--raised); color: inherit; }
 .one aside { display: grid; gap: 1.125rem; }
 .ways { display: grid; gap: .5rem; }
 .ways a { display: block; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .375rem; color: inherit; font-weight: 600; text-decoration: none; }

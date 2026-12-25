@@ -4,7 +4,16 @@ namespace bs.web
 /// What came with a request: the parts of its path, its query, and its body as a form or as JSON.
 /// `token` is what their browser keeps of a session and `key` what a program has instead of one, `page` whether it is a
 /// person asking for a page, `reads` whether whatever asks can show one, and `safe` whether they came over HTTPS.
-pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value, token: str = "", key: str = "", page: bool = false, reads: bool = false, safe: bool = false, sheet: str = "", worked: Option<Vec<Worked>> = .None }
+pub struct Ask { path: Vec<(str, str)>, given: Vec<(str, str)>, body: std.json.Value, token: str = "", key: str = "", page: bool = false, reads: bool = false, safe: bool = false, sheet: str = "", worked: Option<Vec<Worked>> = .None, files: Vec<(str, File)> = [] }
+
+/// What somebody sent from their own disk. It goes by the `name` it had there, which is only what they say, so that nothing is
+/// kept by it. `ends` is what a name for it ends with, by what is in it for a picture.
+pub struct File { name: str, size: i64, ends: str, bytes: Vec<u8> }
+
+/// What is taken at most: a request where no file is asked for, one where some are, and one file of them.
+pub const USUAL: u64 = 1048576
+pub const LARGEST: u64 = 33554432
+const ONE: i64 = 10485760
 
 /// What a password came to, worked out while nothing was held: `of` is what was asked.
 pub struct Worked { of: str, said: str }
@@ -106,12 +115,15 @@ pub fn ask(req: http.Request, names: Vec<str>, sheet: str, worked: Option<Vec<Wo
     let path: Vec<(str, str)> = []
     for i in 0..names.len() { path.push((names[i].clone(), req.param(i) ?? "")) }
     let given = http.Form.parse(std.bytes.to_str(req.query()) ?? "")
+    let files: Vec<(str, File)> = []
     let body = std.json.Value.Null
     if req.method() != http.Method.Get {
         if req.body_bytes().is_empty() {
             // Many name a type and send nothing, with a `delete` above all.
         } else if header_is(req, "content-type", "application/json") {
             body = try { std.json.decode_value_bytes(req.body_bytes(), 32)? } catch { std.json.Bad { at, .. } => fail Bad { say: "the body is not JSON, at byte $at" } }
+        } else if header_is(req, "content-type", "multipart/form-data") {
+            parts(req.body_bytes(), bound(req.header("content-type") ?? ""), mut given, mut files)?
         } else {
             for x in http.Form.parse(std.bytes.to_str(req.body_bytes()) ?? "") { given.push(x.clone()) }
         }
@@ -124,7 +136,122 @@ pub fn ask(req: http.Request, names: Vec<str>, sheet: str, worked: Option<Vec<Wo
     for how in ["bearer ", "token "] { if std.text.ascii_lower_str(said).starts_with(how) { key = said[how.len()..said.len()].trim().clone() } }
     // What a page of another site sends along is no word of whoever sits there.
     let kept = if req.header("origin").is_some() && !own(req) { "" } else { cookie(req.header("cookie") ?? "", kept_as(safe)) }
-    Ask { path, given, body, token: kept, key, page: req.method() is .Get && shows, reads: shows, safe, sheet: sheet.clone(), worked: worked.clone() }
+    Ask { path, given, body, token: kept, key, page: req.method() is .Get && shows, reads: shows, safe, sheet: sheet.clone(), worked: worked.clone(), files }
+}
+
+// ── Files ───────────────────────────────────────────────────────────────────
+
+/// What stands between the parts of a body, as its type says.
+priv fn bound(kind: str) -> str {
+    let all: Vec<str> = ["$x" for x in kind.split("boundary=")]
+    if all.len() < 2 { return "" }
+    let rest: Vec<str> = ["$x" for x in all[1].split(if all[1].starts_with("\"") { "\"" } else { ";" })]
+    if all[1].starts_with("\"") && rest.len() > 1 { rest[1].clone() } else { rest[0].trim().clone() }
+}
+
+/// What a line of a part says by this name, as `name="photo"`.
+priv fn says(line: str, name: str) -> Option<str> {
+    let parts: Vec<str> = ["$x" for x in line.split("; $name=\"")]
+    if parts.len() < 2 { return Option<str>.None }
+    let end: Vec<str> = ["$x" for x in parts[1].split("\"")]
+    .Some(end[0].replace("%22", "\"").replace("%0D", " ").replace("%0A", " "))
+}
+
+/// A body of many parts, each with lines that say what it is, an empty one, and what is in it.
+priv fn parts(body: [u8], by: str, mut given: Vec<(str, str)>, mut files: Vec<(str, File)>) fails { Bad } {
+    if by.is_empty() || by.len() > 200 { fail Bad { say: "the body says that it has parts, and not what stands between them" } }
+    let cut = "\r\n--$by"
+    let after = std.bytes.find(body, 0, body.len(), std.bytes.of_str("--$by").view_of()) + by.len() + 2
+    while after + 2 <= body.len() && !(body[after] == '-' && body[after + 1] == '-') {
+        let from = after + 2
+        let head = std.bytes.find(body, from, body.len(), std.bytes.of_str("\r\n\r\n").view_of())
+        let start = head + 4
+        if start > body.len() { break }
+        let end = std.bytes.find(body, start, body.len(), std.bytes.of_str(cut).view_of())
+        if end == body.len() { break }
+        let line = ""
+        for x in (std.bytes.to_str(body[from..head]) ?? "").split("\r\n") { if std.text.ascii_lower_str(x).starts_with("content-disposition:") { line = "$x" } }
+        if says(line, "name") is .Some(name) {
+            match says(line, "filename") {
+                .None => given.push((name, std.bytes.to_str(body[start..end]) ?? "")),
+                // One that nobody chose is sent all the same, with no name and nothing in it.
+                .Some(called) => if !called.is_empty() || end > start {
+                    let bytes = std.slice.to_vec<u8>(body[start..end])
+                    let last = called.clone()
+                    for x in called.replace("\\", "/").split("/") { last = "$x" }
+                    given.push((name.clone(), last.clone()))
+                    files.push((name, File { ends: ending(last, bytes), name: last, size: (end - start).to_i64(), bytes }))
+                },
+            }
+        }
+        after = end + cut.len()
+    }
+}
+
+/// What a picture is by its first bytes, for a name says nothing. Of a drawing in SVG it is not said, since that may have a script in it.
+priv fn picture(b: Vec<u8>) -> str {
+    if b.len() < 12 { return "" }
+    if b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G' { return "png" }
+    if b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff { return "jpg" }
+    if b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8' { return "gif" }
+    if b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P' { return "webp" }
+    ""
+}
+
+/// What a name for it ends with. What a browser would run, were it asked for here, is called something else.
+priv fn ending(name: str, bytes: Vec<u8>) -> str {
+    let seen = picture(bytes)
+    if !seen.is_empty() { return seen }
+    let all: Vec<str> = ["$x" for x in std.text.ascii_lower_str(name).split(".")]
+    let last = all[all.len() - 1].clone()
+    let plain = all.len() > 1 && !last.is_empty() && last.len() < 6
+    for i in 0..last.len() {
+        let c = last.byte(i)
+        if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9') { plain = false }
+    }
+    let run: Vec<str> = ["html", "htm", "xhtml", "xht", "xml", "svg", "js", "mjs", "css", "wasm", "json", "png", "jpg", "jpeg", "gif", "webp", "avif"]
+    if !plain || run.contains(last) { "bin" } else { last }
+}
+
+pub fn Ask.files(a: Ask, name: str) -> Option<Vec<File>> fails { Bad } {
+    let all: Vec<File> = [x.1.clone() for x in a.files if x.0 == name]
+    for x in all { if x.size > ONE { fail Bad { say: "`$name` is more than ${ONE / 1048576} MB", beside: "${x.name} is more than ${ONE / 1048576} MB." } } }
+    if !all.is_empty() { return .Some(all) }
+    if a.sent(name) && a.find(name).is_some() { fail Bad { say: "`$name` is a file: send it in a body of the type multipart/form-data", beside: "This came without what is in it." } }
+    Option<Vec<File>>.None
+}
+
+pub fn Ask.images(a: Ask, name: str) -> Option<Vec<File>> fails { Bad } {
+    let all = a.files(name)?
+    for x in all ?? [] { if picture(x.bytes).is_empty() { fail Bad { say: "`$name` is a picture: a JPEG, PNG, WebP or GIF", beside: "${x.name} is no picture that can be shown here: send a JPEG, PNG, WebP or GIF." } } }
+    all
+}
+
+pub fn Ask.file(a: Ask, name: str) -> Option<File> fails { Bad } { if a.files(name)? is .Some(all) { .Some(all[0].clone()) } else { Option<File>.None } }
+
+pub fn Ask.image(a: Ask, name: str) -> Option<File> fails { Bad } { if a.images(name)? is .Some(all) { .Some(all[0].clone()) } else { Option<File>.None } }
+
+/// Keeps a file in a folder and answers what it is called there, which goes by what is in it. So one that is kept twice is there
+/// once, a request may be tried again, and nothing that somebody typed is part of a path.
+pub fn store(one: File, folder: str) -> str needs { std.sys.Fs } fails { bs.route.Failed } {
+    let h = std.hash.Blake3.new()
+    h.update(one.bytes)
+    let sum = h.finish()
+    let name = "${std.text.to_hex([sum[i] for i in 0..16])}.${one.ends}"
+    try {
+        if !std.sys.Fs.exists("$folder/$name")? {
+            std.sys.Fs.make_dir_all(folder)?
+            std.sys.Fs.write_atomic("$folder/$name", one.bytes)?
+        }
+    } catch { _ => fail bs.route.Failed { say: "cannot write into the folder $folder" } }
+    name
+}
+
+/// Whether a file is called by what is in it, as `store` does, and so is never another.
+priv fn named_by_itself(name: str) -> bool {
+    if name.len() < 34 || name.byte(32) != '.' { return false }
+    for i in 0..32 { if !(name.byte(i) >= '0' && name.byte(i) <= '9' || name.byte(i) >= 'a' && name.byte(i) <= 'f') { return false } }
+    true
 }
 
 /// A field as text: from the path, then the body, then the query.
@@ -461,19 +588,20 @@ pub fn plain(status: u16, say: str) -> http.Response { http.Response.text(status
 /// A file of a folder that is served as it is.
 pub fn file(dir: str, name: str) -> http.Response needs { std.sys.Fs } {
     if name.is_empty() || name.contains("..") || name.starts_with(".") || name.contains("/.") || name.contains("\\") { return plain(404, "There is no such file.") }
-    let kinds = [(".css", "text/css; charset=utf-8"), (".js", "text/javascript; charset=utf-8"), (".svg", "image/svg+xml"), (".png", "image/png"), (".jpg", "image/jpeg"), (".webp", "image/webp"), (".woff2", "font/woff2"), (".wasm", "application/wasm"), (".html", "text/html; charset=utf-8"), (".json", "application/json"), (".txt", "text/plain; charset=utf-8")]
+    let kinds = [(".css", "text/css; charset=utf-8"), (".js", "text/javascript; charset=utf-8"), (".svg", "image/svg+xml"), (".png", "image/png"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg"), (".gif", "image/gif"), (".avif", "image/avif"), (".pdf", "application/pdf"), (".csv", "text/csv; charset=utf-8"), (".webp", "image/webp"), (".woff2", "font/woff2"), (".wasm", "application/wasm"), (".html", "text/html; charset=utf-8"), (".json", "application/json"), (".txt", "text/plain; charset=utf-8")]
     let kind = "application/octet-stream"
     for k in kinds { if name.ends_with(k.0) { kind = k.1.clone() } }
     let bytes = try { std.sys.Fs.read("$dir/$name")? } catch { _ => return plain(404, "There is no such file.") }
-    http.Response.bytes(200, move bytes).with_content_type(kind)
+    let out = http.Response.bytes(200, move bytes).with_content_type(kind)
+    if named_by_itself(name) { (move out).with_header("Cache-Control", "public, max-age=31536000, immutable") } else { out }
 }
 
 // ── Serving ─────────────────────────────────────────────────────────────────
 
 /// Serves one request after another until `more` is closed, or until it cannot. Of many of these each has a listener of
 /// its own, and the system gives each connection to one: opened here, so that one which never gets to run is given none.
-priv fn in_turn(port: u16, more: std.sync.Channel<bool>, shared: bool, first: bool) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } {
-    let options = http.ServeOptions { tick_ms: .Some(500) }
+priv fn in_turn(port: u16, more: std.sync.Channel<bool>, shared: bool, first: bool, largest: u64) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } {
+    let options = http.ServeOptions { tick_ms: .Some(500), config: http.Config { max_body: largest } }
     try {
         let listener = if shared { http.listen_reuseport_on(http.LOOPBACK, port)? } else { http.listen(port)? }
         defer { std.sys.Net.close(move listener) ?? () }
@@ -490,12 +618,12 @@ priv fn in_turn(port: u16, more: std.sync.Channel<bool>, shared: bool, first: bo
 /// Serves the app on this machine's own address and closes `more` when it ends. It works on `at_once` requests
 /// at a time: one for each core, or more for a database elsewhere, which they wait for. With fewer connections to it than
 /// that they are slower than one at a time would be, which is why more than one has to be asked for.
-pub fn serve(port: u16, at_once: u64, more: std.sync.Channel<bool>) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
+pub fn serve(port: u16, at_once: u64, more: std.sync.Channel<bool>, largest: u64 = USUAL) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
     defer more.close()
     // The threads there can be, but for a few that handle messages.
     let most = std.tasks.Tasks.carrier_limit()
     let count = if most > 8 { std.num.min(at_once, most - 8) } else { 1 }
-    if count < 2 { return in_turn(port, more, false, true) }
+    if count < 2 { return in_turn(port, more, false, true, largest) }
     // Listeners that share a port would share it with another copy of the app too, and nobody would be told.
     let free = try {
         let alone = http.listen(port)?
@@ -506,10 +634,10 @@ pub fn serve(port: u16, at_once: u64, more: std.sync.Channel<bool>) -> Option<bs
     scope {
         let others: Vec<std.tasks.Task<(), std.tasks.NoError>> = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
         for _ in 1..count {
-            let one: std.tasks.Task<(), std.tasks.NoError> = fork { let _ = in_turn(port, more, true, false) }
+            let one: std.tasks.Task<(), std.tasks.NoError> = fork { let _ = in_turn(port, more, true, false, largest) }
             others.push_linear(move one)
         }
-        let wrong = in_turn(port, more, true, true)
+        let wrong = in_turn(port, more, true, true, largest)
         more.close()
         for one in move others { std.tasks.Task.join_ok<()>(move one) }
         wrong

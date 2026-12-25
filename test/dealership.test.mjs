@@ -1,9 +1,10 @@
 /** Forecourt: sixty cars and who asks about them, from the lot being filled to a car being sold, on pages, by calls and in the desk's window. */
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { cpSync, existsSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { compiler } from '../bs.mjs';
@@ -22,6 +23,18 @@ const from = (n, sunday) => {
 test('a lot is filled, asked about and sold from', async (t) => {
   const app = work('dealership');
   cpSync(join(ROOT, 'examples/forecourt'), app, { recursive: true, filter: (x) => !/\/(gen|\.blood|desk|forecourt\.db.*)$/.test(x) });
+  const change = (file, from, to) => {
+    const text = readFileSync(join(app, file), 'utf8');
+    assert.ok(text.includes(from), from);
+    writeFileSync(join(app, file), text.replace(from, to));
+  };
+  // Nobody waits here for minutes. And a file that is no picture, which the app itself has no use for.
+  change('after.flow.bs', 'every 5m', 'every 1s');
+  change(
+    'photos.route.bs',
+    'post "',
+    'post "/papers" (paper: file) allow desk { reply "{paper.name}, {paper.size}: {do store(paper, "photos")}" }\npost "',
+  );
   // The window is an app of its own, and is built beside this one.
   const window = rakt && run('node', ['ui.mjs', 'examples/forecourt/desk/desk.ui.bs'], { cwd: ROOT });
   const built = await run(compiler(), ['build', '--dev', '-o', 'gen/app'], { cwd: app }).catch((e) => e);
@@ -74,6 +87,11 @@ test('a lot is filled, asked about and sold from', async (t) => {
       return [answer.status, answer.headers.get('location') ?? (await answer.text()).replaceAll('<!-- -->', '')];
     };
     return {
+      send: (path, name, files) => {
+        const body = new FormData();
+        for (const [called, bytes] of files) body.append(name, new Blob([bytes]), called);
+        return ask('POST', path, { accept: 'text/html' }, body);
+      },
       web: (method, path, fields) => ask(method, path, { accept: 'text/html' }, fields && new URLSearchParams(fields)),
       api: async (method, path, fields) => {
         const headers = { accept: 'application/json', ...(fields && { 'content-type': 'application/json' }) };
@@ -127,9 +145,65 @@ test('a lot is filled, asked about and sold from', async (t) => {
   };
   assert.match((await offer(0.5))[1], /We cannot go that low on this one\./);
   const [mine, answered] = await offer(1);
-  assert.match(answered, /That is what we ask\. It is yours\./);
+  assert.match(answered, /That is what we ask\. It is on hold for you for two days\./);
   assert.equal((await lot()).find((x) => x.id === free.id).state, 'reserved');
   assert.match((await nora.web('POST', '/cars/FC-1025/offer', { ...who, offer: 1 }))[1], /It is on hold, or sold\./);
+
+  // The desk sends photographs of it: a picture is one by what is in it, the same one twice is there once, and nothing is kept by the name it came with.
+  const picture = readFileSync(join(app, 'public/photos/hero.webp'));
+  const other = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), Buffer.from('\r\n--\r\n\r\nno end of it')]);
+  const photos = (called) => luis.send('/cars/FC-1025/photos', 'photos', called);
+  assert.equal((await nora.send('/cars/FC-1025/photos', 'photos', [['a.png', picture]]))[0], 401);
+  assert.match(
+    (
+      await photos([
+        ['a.webp', picture],
+        ['b.jpg', '<script>alert(1)</script>'],
+      ])
+    )[1],
+    /b\.jpg is no picture that can be shown here/,
+  );
+  assert.match((await photos([['a.webp', Buffer.concat([picture, Buffer.alloc(11e6)])]]))[1], /a\.webp is more than 10 MB\./);
+  assert.match((await luis.web('POST', '/cars/FC-1025/photos', { photos: 'a.webp' }))[1], /This came without what is in it\./);
+  assert.equal((await photos([['a.webp', Buffer.alloc(33.6e6)]]))[0], 413);
+  assert.equal((await nora.web('POST', '/cars/FC-1025/offer', { ...who, offer: 1, name: 'x'.repeat(2e6) }))[0], 413);
+  assert.equal(existsSync(join(app, 'photos')), false);
+  assert.deepEqual(
+    await photos([
+      ['../../a "b".html', picture],
+      ['c.svg', other],
+      ['a.webp', picture],
+    ]),
+    [303, '/cars/FC-1025/photos'],
+  );
+  const kept = readdirSync(join(app, 'photos'));
+  assert.deepEqual(kept.map((x) => x.replace(/^[0-9a-f]{32}/, '')).toSorted(), ['.png', '.webp']);
+  for (const x of kept) assert.ok((await see('/cars/FC-1025')).includes(`src="/photos/${x}"`));
+  const shown = await fetch(`${site}/photos/${kept.find((x) => x.endsWith('png'))}`);
+  assert.deepEqual([shown.headers.get('content-type'), Buffer.from(await shown.arrayBuffer())], ['image/png', other]);
+  const second = /photos\/(\d+)\/first/.exec((await luis.web('GET', '/cars/FC-1025/photos'))[1])[1];
+  assert.equal((await luis.web('POST', `/cars/FC-1025/photos/${second}/first`))[0], 303);
+  assert.match((await lot()).find((x) => x.id === free.id).photo, /^[0-9a-f]{32}\.webp$/);
+  assert.equal((await nora.web('POST', `/cars/FC-1025/photos/${second}/away`))[0], 401);
+  assert.equal((await luis.web('POST', `/cars/FC-1002/photos/${second}/away`))[0], 404);
+  const paper = async (called) => (await luis.send('/papers', 'paper', [[called, 'It is his.']]))[1];
+  assert.match(await paper('the title.PDF'), /^"the title\.PDF, 10: [0-9a-f]{32}\.pdf"$/);
+  assert.match(await paper('title.html'), /\.bin"$/);
+  assert.match(await paper('title'), /\.bin"$/);
+
+  // A hold is for two days, and then the car goes to whoever comes first, which all who asked for it are told.
+  const held = Date.parse((await lot()).find((x) => x.id === free.id).held) - Date.now();
+  assert.ok(held > 47.9 * 36e5 && held <= 48 * 36e5, held);
+  assert.match(await see('/cars/FC-1025'), /On hold for somebody until \w+ \d/);
+  const db = new DatabaseSync(join(app, 'forecourt.db'));
+  db.exec('PRAGMA busy_timeout = 5000');
+  assert.equal(db.prepare('UPDATE "car" SET "held" = ? WHERE "id" = ?').run(new Date(Date.now() - 1).toISOString(), free.id).changes, 1);
+  await until(() => letters.filter((x) => x.say.startsWith(`The ${free.title} is no longer on hold`)).length === 2);
+  const [freed] = (await lot()).filter((x) => x.id === free.id);
+  assert.deepEqual([freed.state, freed.held], ['listed', null]);
+  assert.match(await see(mine), /The hold is over\./);
+  assert.match(await see('/cars/FC-1025'), /Make an offer/);
+  db.close();
 
   // Whoever keeps a car hears when it gets cheaper. What somebody asked is theirs only where they were signed in: an address proves nothing.
   assert.equal((await nora.web('POST', '/join', { ...who, password: 'correct horse' }))[0], 303);

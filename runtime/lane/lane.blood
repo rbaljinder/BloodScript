@@ -96,12 +96,12 @@ priv fn asking(line: std.sync.Channel<Asked>) needs { http.App } {
     }
 }
 
-priv fn answering(listener: std.os.Fd, more: std.sync.Channel<bool>, line: std.sync.Channel<Asked>, places: http.OffloadGate, mine: std.sync.Mutex<Option<http.OffloadQueue<http.Outcome>>>) needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError, http.RouteConflict } {
-    provide { Line(line, places, mine), Until(more), http.Exchange.FromApp, http.SseHub.None, http.PipeLane.None } { http.serve_exchange_on(listener, http.ServeOptions { tick_ms: .Some(500) })? }
+priv fn answering(listener: std.os.Fd, more: std.sync.Channel<bool>, line: std.sync.Channel<Asked>, places: http.OffloadGate, mine: std.sync.Mutex<Option<http.OffloadQueue<http.Outcome>>>, largest: u64) needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { std.sys.IoError, http.RouteConflict } {
+    provide { Line(line, places, mine), Until(more), http.Exchange.FromApp, http.SseHub.None, http.PipeLane.None } { http.serve_exchange_on(listener, http.ServeOptions { tick_ms: .Some(500), config: http.Config { max_body: largest } })? }
 }
 
 /// `bs.web.serve`'s, with the routes that ask far set apart.
-priv fn in_turn(port: u16, more: std.sync.Channel<bool>, line: std.sync.Channel<Asked>, places: http.OffloadGate, shared: bool, first: bool) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } {
+priv fn in_turn(port: u16, more: std.sync.Channel<bool>, line: std.sync.Channel<Asked>, places: http.OffloadGate, shared: bool, first: bool, largest: u64) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } {
     let mine: std.sync.Mutex<Option<http.OffloadQueue<http.Outcome>>> = std.sync.Mutex.new<Option<http.OffloadQueue<http.Outcome>>>(Option.None)
     defer let_go(std.sync.Mutex.into_inner<Option<http.OffloadQueue<http.Outcome>>>(move mine))
     try {
@@ -109,7 +109,7 @@ priv fn in_turn(port: u16, more: std.sync.Channel<bool>, line: std.sync.Channel<
         defer { std.sys.Net.close(move listener) ?? () }
         // Said once whoever waits for the line can be answered.
         if first { std.sys.Stdio.eprintln("http://127.0.0.1:$port") }
-        answering(listener, more, line, places, mine)?
+        answering(listener, more, line, places, mine, largest)?
         Option<bs.route.Failed>.None
     } catch {
         std.sys.IoError { .. } => .Some(bs.route.Failed { say: "port $port cannot be listened on" }),
@@ -119,12 +119,12 @@ priv fn in_turn(port: u16, more: std.sync.Channel<bool>, line: std.sync.Channel<
 
 /// What `bs.web.serve` does, for an app with routes that ask far: they wait for each other only when there are more than
 /// `AT_ONCE` of them, and nothing else waits for them. When `more` is closed those under way have a few seconds to be answered.
-pub fn serve(port: u16, at_once: u64, more: std.sync.Channel<bool>) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
+pub fn serve(port: u16, at_once: u64, more: std.sync.Channel<bool>, largest: u64 = bs.web.USUAL) -> Option<bs.route.Failed> needs { http.App, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
     // The threads there can be, but for a few that handle messages.
     let most = std.tasks.Tasks.carrier_limit()
     let count = if most > 8 { std.num.max(std.num.min(at_once, most - 8), 1) } else { 1 }
     // Where there cannot be a thread more, what asks far is waited for by what serves.
-    if most < count + 9 { return bs.web.serve(port, at_once, more) }
+    if most < count + 9 { return bs.web.serve(port, at_once, more, largest) }
     defer more.close()
     // Listeners that share a port would share it with another copy of the app too, and nobody would be told.
     let free = count == 1 || (try {
@@ -145,10 +145,10 @@ pub fn serve(port: u16, at_once: u64, more: std.sync.Channel<bool>) -> Option<bs
         }
         let others: Vec<std.tasks.Task<(), std.tasks.NoError>> = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
         for _ in 1..count {
-            let one: std.tasks.Task<(), std.tasks.NoError> = fork { let _ = in_turn(port, more, line, places, true, false) }
+            let one: std.tasks.Task<(), std.tasks.NoError> = fork { let _ = in_turn(port, more, line, places, true, false, largest) }
             others.push_linear(move one)
         }
-        let wrong = in_turn(port, more, line, places, count > 1, true)
+        let wrong = in_turn(port, more, line, places, count > 1, true, largest)
         more.close()
         for one in move others { std.tasks.Task.join_ok<()>(move one) }
         // Nobody is left to be answered, so whatever had not begun is not begun.
