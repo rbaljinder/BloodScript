@@ -371,12 +371,12 @@ ${more}`,
   );
   assert.match(
     said('each j in jobs by j.id { P }', `component P { table "J" each j in jobs by j.id { column "B" = j.bike } }`),
-    /^5:10: a `table` remembers/,
+    /^5:15: a `table` remembers/,
   );
   // So is what a component is handed, where that is drawn once.
   const rows = 'component P(all: [Job]) { table "J" each j in all by j.id { column "B" = j.bike } }';
   assert.equal(said('P all=jobs', rows), '');
-  assert.match(said('P all=jobs  P all=jobs', rows), /^5:22: a `table` remembers .* and `P` is drawn in more/);
+  assert.match(said('P all=jobs  P all=jobs', rows), /^5:27: a `table` remembers .* and `P` is drawn in more/);
   assert.match(
     said('let some = jobs where it.id > 1  board "J" each j in some by j.id lane j.bike { card j.bike }'),
     /a `board` is about a list in the `state`, or a `load`/,
@@ -390,7 +390,7 @@ test('what is wrong in several files of one screen is told of each', () => {
   const { stderr, stdout } = spawnSync(bs, ['check', 'whole.ui.bs', 'part.ui.bs'], { cwd: at, encoding: 'utf8' });
   const told = (stdout + stderr).split('\n').filter((x) => /^\S+\.bs:/.test(x));
   assert.equal(told.length, 2, told.join('\n'));
-  assert.match(told.join('\n'), /part\.ui\.bs:2:20: there is no `m` here/);
+  assert.match(told.join('\n'), /part\.ui\.bs:2:25: there is no `m` here/);
   assert.match(told.join('\n'), /whole\.ui\.bs:5:\d+: `stat_card` takes no `colour`/);
   // The routes a screen asks may have a mistake of their own, and the screen is held to what is right in them.
   writeFileSync(join(at, 'desk.config.bs'), 'config { url: url = "http://localhost:1/api" }\n');
