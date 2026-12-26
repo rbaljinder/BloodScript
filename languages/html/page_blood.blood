@@ -7,7 +7,7 @@ enum Known { No, Yes, Unsure }
 
 /// Drawing in progress. Static HTML gathers in `pend` and is written in one piece; `text` is whether
 /// the page so far ends in a text, as far as can be told before it runs.
-struct Draw { out: str = "", pend: str = "", text: Known = .Unsure, depth: u64 = 1, at: u64 = 0, svg: bool = false }
+struct Draw { out: str = "", pend: str = "", text: Known = .Unsure, depth: u64 = 1, at: u64 = 0, svg: bool = false, key: str = "", live: bool = false }
 
 fn escaped(s: str) -> str { s.replace("&", "&amp;").replace("\"", "&quot;").replace("'", "&#x27;").replace("<", "&lt;").replace(">", "&gt;") }
 
@@ -241,6 +241,7 @@ fn Page.draw(p: Page, mut d: Draw, n: u64) {
         d.at = line
     }
     let w = p.c.word(n)
+    if w == "state" { return }
     if w == "=" {
         p.pour(mut d, p.c.exp_slot(n, 0), .Text)
     } else if w == "slot" && !p.shadow.contains(n) {
@@ -289,7 +290,9 @@ fn Page.draw_each(p: Page, mut d: Draw, n: u64) {
         d.line("count${n}_ += 1")
     }
     d.text = .Unsure
+    if d.live && p.c.slot(n, 4) is .Exp(k) { d.key = p.c.as_text(k) }
     if p.c.slot(n, 5) is .Nodes { first, count } { p.draw_all(mut d, first, count) }
+    d.key = ""
     d.flush()
     if some {
         d.depth -= 1
@@ -349,6 +352,13 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
     if tag == "img" { p.draw_preload(mut d, n) }
     if tag == "html" { d.pend.push("<!DOCTYPE html>") }
     d.pend.push("<$tag")
+    if !d.key.is_empty() {
+        d.pend.push(" data-key=\"")
+        d.flush()
+        d.line("o_.raw(${d.key})")
+        d.pend.push("\"")
+        d.key = ""
+    }
     let around = d.svg
     d.svg = tag == "svg" || d.svg && tag != "foreignObject"
     defer { d.svg = around }
@@ -389,6 +399,7 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
             d.line("o_.css_end()")
         }
     }
+    p.draw_done(mut d, n)
     d.text = .No
     if is_void(tag) {
         d.pend.push("/>")
@@ -480,24 +491,40 @@ pub fn Page.blood(p: Page, space: str, file: str) -> str {
 }
 
 /// The page alone, for a program that has a `main` of its own.
-pub fn Page.blood_library(p: Page, space: str, file: str) -> str { p.blood_file(space, file, false) }
+pub fn Page.blood_library(p: Page, space: str, file: str) -> str {
+    let out = p.blood_file(space, file, false)
+    if p.states.is_empty() { return out }
+    out.push("\n/// Something was done in a view that remembers: which view, by its place in the file, and what, as JSON.\npub fn live(which: u32, said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n")
+    let which: u64 = 0
+    for c in p.c.pieces {
+        if !c.path.is_empty() { continue }
+        if p.states.any({ x => x.0 == c.name }) { out.push("    if which == $which { return ${c.name}_live(said)? }\n") }
+        which += 1
+    }
+    out.push("    std.bytes.Bytes.new()\n}\n")
+    out
+}
 
 /// `told` is whether what a component is drawn from comes as JSON. Only then has it to be a type that can: one written
 /// in Blood by hand need not.
 fn Page.blood_file(p: Page, space: str, file: str, told: bool) -> str {
     let out = p.c.opening(space, file)
+    let which: u64 = 0
     for c in p.c.pieces {
         if !c.path.is_empty() { continue }
+        let live = p.states.any({ x => x.0 == c.name })
+        if live { out.push(p.live_blood(c, which, space)) }
+        which += 1
         let params = p.c.blood_params(c.params)
         let props: Vec<str> = ["mut o_"]
-        out.push("\n${p.c.mark(c.at)}/// What `${c.name}` is drawn from.\n${if told { "@derive(std.Json)\n" } else { "" }}pub struct ${c.name}Props {\n")
+        out.push("\n${p.c.mark(c.at)}/// What `${c.name}` is drawn from.\n${if told || live { "@derive(std.Json)\n" } else { "" }}pub struct ${c.name}Props {\n")
         for x in c.params {
             if p.c.unseen(x.ty) { continue }
             out.push(bs.code.blood_field(x.name, "${p.c.blood_ty(x.ty)}${if x.start.is_empty() { "" } else { " = ${x.start}" }}"))
             props.push("p_.${bs.code.blood_name(x.name)}")
         }
-        out.push("}\n\npub fn ${c.name}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}${if c.marks.contains("slot") { ", slot_: (mut bs.page.Out) -> ()" } else { "" }}) {\n")
-        let d = Draw {}
+        out.push("}\n\n${if live { "priv" } else { "pub" }} fn ${c.name}${if live { "_drawn" } else { "" }}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}${if live { ", state_: ${c.name}State, mut next_: ${c.name}State" } else { "" }}${if c.marks.contains("slot") { ", slot_: (mut bs.page.Out) -> ()" } else { "" }}) {\n")
+        let d = Draw { live }
         if p.c.slot(c.node, 2) is .Nodes { first, count } { p.draw_all(mut d, first, count) }
         d.flush()
         out.push(d.out)

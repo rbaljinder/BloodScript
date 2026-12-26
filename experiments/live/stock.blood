@@ -1,0 +1,15 @@
+/// So many bikes, always the same ones.
+namespace stock
+
+pub fn bikes(many: i64) -> Vec<shop.page.Bike> {
+    let first = ["Tern", "Swift", "Heron", "Magpie", "Wren", "Osprey", "Lark", "Plover", "Rook", "Säger"]
+    let second = ["", " Mk II", " Trail", " City", " Cargo", " Mini", " Tour", " Race", " Step", " Long"]
+    let kinds = ["City bike", "Cargo bike", "Road bike", "Trail bike"]
+    [shop.page.Bike {
+        id: i + 1
+        name: "${first[(i % 10).to_u64()]}${second[(i / 10 % 10).to_u64()]}${if i < 100 { "" } else { " ${i / 100 + 1}" }}"
+        kind: kinds[(i * 7 % 4).to_u64()].clone()
+        cents: 39900 + i * 7919 % 260000 / 100 * 100
+        left: i * 13 % 6
+    } for i in 0..many]
+}

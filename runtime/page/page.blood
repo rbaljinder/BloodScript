@@ -15,6 +15,10 @@ pub struct Out {
     /// What the `select` being drawn holds, for the options that say so, if it says what.
     choosing: bool = false
     chosen: Vec<str> = []
+    /// In a view that is live: how many things that can be done were drawn, which of them is asked for, and what was typed.
+    count: i64 = 0
+    ask: i64 = -1
+    said: str = ""
 }
 
 priv struct Image { key: str, link: str, high: bool }
@@ -49,6 +53,12 @@ pub fn Out.say_num(mut o: Out, n: f64) {
     o.gap()
     o.html.push_str(bs.text.num(n))
     o.text = true
+}
+
+/// Something that can be done here. Says whether it is what was.
+pub fn Out.on(mut o: Out) -> bool {
+    o.count += 1
+    o.count - 1 == o.ask
 }
 
 /// A piece inside a text or an attribute already open.

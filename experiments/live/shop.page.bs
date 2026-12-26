@@ -1,0 +1,60 @@
+type Bike { id: int  name: text  kind: text  cents: int  left: int }
+type Line { bike: int  count: int }
+
+fn euros(cents: int) -> text = "€{fixed(cents / 100, 2)}"
+
+view Shop(bikes: [Bike]) {
+  state {
+    search: text = ""
+    only: bool = false
+    basket: [Line]
+  }
+  let found = bikes where contains(lower(it.name), lower(search)) && (!only || it.left > 0)
+
+  div class="cols" {
+    section {
+      div class="find" {
+        input type="search" name="search" value=search placeholder="Search {count(bikes)} bikes" aria-label="Search"
+        label { input type="checkbox" checked=only " In stock" }
+        span class="many" { "{count(found)} of {count(bikes)}" }
+      }
+      ul class="bikes" {
+        each b in found by b.id {
+          li {
+            div { strong { = b.name } small { "{b.kind}, {b.left > 0 ? "{b.left} left" : "none left"}" } }
+            span { = euros(b.cents) }
+            button type="button" disabled=(b.left == 0) { "Add" } on click {
+              if count(basket where it.bike == b.id) > 0 { update basket { count = count + 1 } where bike == $b.id }
+              else { add basket { bike = b.id  count = 1 } }
+            }
+          }
+        } else {
+          li class="none" { "No bike is called “{search}”." }
+        }
+      }
+    }
+    aside {
+      h2 { "Basket" }
+      each l in basket by l.bike {
+        each b in bikes where b.id == l.bike by b.id {
+          p {
+            span { = b.name }
+            button type="button" aria-label="One less" { "−" } on click {
+              update basket { count = count - 1 } where bike == $l.bike
+              delete basket where count == 0
+            }
+            b { = l.count }
+            button type="button" aria-label="One more" disabled=(l.count >= b.left) { "+" } on click { update basket { count = count + 1 } where bike == $l.bike }
+            span { = euros(b.cents * l.count) }
+          }
+        }
+      } else { p class="none" { "Nothing yet." } }
+      if count(basket) > 0 {
+        form method="post" action="/order" {
+          each l in basket by l.bike { input type="hidden" name="bike" value="{l.bike}x{l.count}" }
+          button { "Order" }
+        }
+      }
+    }
+  }
+}

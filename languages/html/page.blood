@@ -10,7 +10,7 @@ namespace bs.html
 /// The language as the engine is told it.
 pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "page", words: PAGE, compile: made, told: " view "
+        name: "page", words: "$PAGE\n$LIVE", compile: made, told: " view "
         runtime: [bs.Runtime { name: "page", file: "page/page.blood", needs: ["text"] }]
         // React's word for what stands inside a component.
         kept: ["children"]
@@ -48,7 +48,12 @@ const ACTION: str = "action"
 /// A page being typed, or typed.
 /// `inside` is the elements round the one that is checked, a component as nothing. `shadow` is each `slot` that is HTML's.
 /// `through` is each view whose block is being checked, and how many elements were round it before those of the view.
-pub struct Page { c: bs.code.Code, inside: Vec<str> = [], shadow: Vec<u64> = [], through: Vec<(str, u64)> = [] }
+pub struct Page { c: bs.code.Code, inside: Vec<str> = [], shadow: Vec<u64> = [], through: Vec<(str, u64)> = []
+    /// Whether the view being checked remembers something; what each such view does; and what each element does.
+    live: bool = false
+    states: Vec<(str, Vec<bs.code.Field>)> = []
+    done: Vec<(u64, Vec<(str, str)>)> = []
+}
 
 pub const PAGE: str = """
     // A piece of page and the props it takes.
@@ -68,7 +73,8 @@ pub const PAGE: str = """
     node slot = attrs:attrs [body:{node}]
 
     // An element, or another component by its name.
-    node _ = attrs:attrs [body:{node}]
+    // In a view with a `state`, `on click { … }` after it is what is done then.
+    node _ = attrs:attrs [body:{node}] [on what:name done:{step}]
     node = value:expr
 
     // What HTML has as there or not: `input name="email" required`, or `disabled=(left == 0)`.
@@ -248,6 +254,7 @@ fn Page.beside(p: Page, before: u64, n: u64) fails { bs.Problem } {
 
 fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let w = p.c.word(n)
+    if w == "state" { return }
     if w == "=" {
         let e = p.c.exp_slot(n, 0)
         p.c.check(e, scope)?
@@ -284,6 +291,7 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
         if bs.code.big(tag) { p.check_view(n, tag, scope)? } else {
             p.check_element(n, tag, scope)?
+            p.does(n, tag, scope)?
             if misplaced(tag, p.inside) is .Some(say) { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "$say${p.by_view(tag)}") }
         }
         let had = p.inside.clone()
@@ -558,6 +566,13 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
     for i in own..p.c.pieces.len() {
         let scope = p.c.scope_of(p.c.pieces[i].params.clone(), p.c.pieces[i].at)?
         let .Nodes { first, count } = p.c.slot(p.c.pieces[i].node, 2) else { continue }
+        let state = p.state_of(p.c.pieces[i].node)
+        p.live = state.is_some()
+        if state is .Some(n) {
+            let cells = p.cells(n, scope)?
+            for x in cells { scope.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: "$HELD${bs.code.blood_name(x.name)}" }) }
+            p.states.push((p.c.pieces[i].name.clone(), cells))
+        }
         p.check_nodes(first, count, scope)?
     }
     p.c.settle()

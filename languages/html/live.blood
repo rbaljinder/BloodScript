@@ -1,0 +1,265 @@
+/// A view that remembers something, and answers what is done in it: a trial.
+///
+/// It is drawn on the server as any other view. In the browser the same Blood, as WebAssembly, takes it over: it is told what was
+/// done, works out what is remembered then, and draws the view again. A little JavaScript, `live.js`, changes what differs.
+///
+/// Whatever can be done in a view goes by its place in the order they are drawn in, which the browser counts in the page. So what stands round it, such
+/// as the item of an `each`, is found by drawing the view up to there once more, and is never sent.
+namespace bs.html
+
+pub const LIVE: str = """
+    // What a view remembers while somebody has the page open, and what each begins as.
+    node state = body:{cell}
+    cell _ = ":" of:type ["=" start:expr]
+
+    // What something in the state becomes.
+    step _ = "=" value:expr
+    step let = name:name "=" value:expr
+    step if = test:expr body:{step} [else other:{step}]
+    // Goes on only when this holds, or is there, as it then is for what follows.
+    step require = value:expr
+    // A list in the state.
+    step add = list:expr body:{set}
+    step update = list:expr body:{set} where test:expr
+    step delete = list:expr where test:expr
+    set _ = ["=" value:expr]
+    """
+
+/// What can be done to an element.
+const DONE: str = " click dblclick input change submit keydown keyup focus blur pointerdown pointerup "
+
+const HELD: str = "state_."
+
+/// The `state` of a view, which stands first in it.
+fn Page.state_of(p: Page, view: u64) -> Option<u64> {
+    if p.c.slot(view, 2) is .Nodes { first, count } { for i in 0..count { if p.c.word(p.c.tree.ids[first + i]) == "state" { return .Some(p.c.tree.ids[first + i]) } } }
+    .None
+}
+
+/// What it remembers, each with what it begins as.
+fn Page.cells(mut p: Page, n: u64, scope: Vec<bs.code.Local>) -> Vec<bs.code.Field> fails { bs.Problem } {
+    let out: Vec<bs.code.Field> = []
+    let .Nodes { first, count } = p.c.slot(n, 0) else { return out }
+    for i in 0..count {
+        let cell = p.c.tree.ids[first + i]
+        let word = p.c.tree.nodes[cell].word
+        let name = p.c.tree.text(word)
+        p.c.plain_name(name, word.a)?
+        if out.any({ x => x.name == name }) || bs.code.find(scope, name).is_some() { fail bs.code.wrong(word.a, "`$name` is already here") }
+        let .Type(t) = p.c.slot(cell, 0) else { continue }
+        let ty = p.c.type_of(t)?
+        let start = ""
+        if p.c.slot(cell, 1) is .Exp(e) {
+            p.c.check(e, scope)?
+            p.c.fits(e, ty)?
+            start = p.c.give(e, ty, .Kept)
+        } else if p.c.is_maybe(ty) { start = ".None" } else if p.c.tys[ty] is .List(_) { start = "[]" } else {
+            fail bs.code.wrong(word.a, "say what `$name` begins as: `$name: ${p.c.ty_name(ty)} = …`")
+        }
+        out.push(bs.code.Field { name, ty, start })
+    }
+    out
+}
+
+/// The names as a step has them: what is remembered is as it is by then, and not as it was drawn.
+fn in_step(scope: Vec<bs.code.Local>) -> Vec<bs.code.Local> {
+    [bs.code.Local { name: l.name.clone(), ty: l.ty, place: if l.place.starts_with(HELD) { "next_.${l.place[HELD.len()..l.place.len()]}" } else { l.place.clone() } } for l in scope]
+}
+
+/// Takes what an element does: `on click { … }`, and a `value=search` that goes both ways.
+fn Page.does(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
+    let done: Vec<(str, str)> = []
+    if p.c.slot(n, 0) is .Attrs { first, count } {
+        for i in 0..count {
+            let a = p.c.tree.attrs[first + i]
+            let name = p.c.tree.text(a.name)
+            if !(name == "value" && (tag == "input" || tag == "select" || tag == "textarea") || name == "checked" && tag == "input") || !(p.c.tree.exps[a.value].ex is .Name) { continue }
+            let said = p.c.tree.text(p.c.tree.exps[a.value].at)
+            let .Some(k) = bs.code.find(scope, said) else { continue }
+            let l = scope[k].clone()
+            if !l.place.starts_with(HELD) { continue }
+            let to = "next_.${l.place[HELD.len()..l.place.len()]}"
+            let text = match l.ty {
+                bs.code.TEXT => "o_.said.clone()",
+                bs.code.BOOL => "o_.said == \"true\"",
+                _ => if p.c.base(l.ty) == bs.code.INT && p.c.is_maybe(l.ty) { "std.num.parse_i64(o_.said)" } else { fail bs.code.wrong(p.c.tree.exps[a.value].at.a, "what is typed is a text, an `int?` or a bool, and `$said` is ${p.c.ty_name(l.ty)}") },
+            }
+            done.push((if tag == "select" || name == "checked" { "change" } else { "input" }, "$to = $text\n"))
+        }
+    }
+    if p.c.slot(n, 2) is .Name(s) {
+        let what = p.c.tree.text(s)
+        if !p.live { fail bs.code.wrong(s.a, "nothing is remembered in this view, so there is nothing to do here: give it a `state \\{ … }`") }
+        if !bs.code.listed(DONE, what) { fail bs.code.wrong(s.a, "nothing is called `$what` that is done to an element${bs.near(what, DONE.split(" "))}") }
+        let body = ""
+        if p.c.slot(n, 3) is .Nodes { first, count } { p.steps(mut body, first, count, in_step(scope))? }
+        done.push((what, body))
+    }
+    if !done.is_empty() { p.done.push((n, done)) }
+}
+
+fn Page.steps(mut p: Page, mut out: str, first: u64, count: u64, around: Vec<bs.code.Local>) fails { bs.Problem } {
+    let scope = around.clone()
+    for i in 0..count {
+        let n = p.c.tree.ids[first + i]
+        let word = p.c.tree.nodes[n].word
+        match p.c.word(n) {
+            "let" => {
+                let .Name(s) = p.c.slot(n, 0) else { continue }
+                let name = p.c.tree.text(s)
+                p.c.plain_name(name, s.a)?
+                let e = p.c.exp_slot(n, 1)
+                p.c.check(e, scope)?
+                out.push("let ${p.c.local(name)}: ${p.c.blood_ty(p.c.ty[e])} = ${p.c.value(e, .Kept)}\n")
+                scope.push(bs.code.Local { name: name.clone(), ty: p.c.ty[e], place: p.c.local(name) })
+            }
+            "require" => {
+                let e = p.c.exp_slot(n, 0)
+                p.c.check(e, scope)?
+                p.c.condition(e)?
+                scope = p.c.known(e, scope)
+                if p.c.bound[e].is_empty() { out.push("if !(${p.c.condition_of(e)}) { return }\n") }
+                out.push(p.c.bindings(e, "return", ""))
+            }
+            "if" => {
+                let when = p.c.exp_slot(n, 0)
+                p.c.check(when, scope)?
+                p.c.condition(when)?
+                let inner = p.c.known(when, scope)
+                out.push("if ${p.c.when(when)} {\n")
+                if p.c.slot(n, 1) is .Nodes { first, count } { p.steps(mut out, first, count, inner)? }
+                out.push("}\n")
+                if p.c.slot(n, 2) is .Nodes { first, count } {
+                    out = "${out[0..out.len() - 1]} else {\n"
+                    p.steps(mut out, first, count, scope)?
+                    out.push("}\n")
+                }
+            }
+            "add" => {
+                let (list, r, name) = p.list(n, scope)?
+                let sets = p.sets(n, r, scope)?
+                let fields: Vec<str> = []
+                for f in p.c.records[r].fields.clone() {
+                    let said = if sets.find({ x => x.0 == f.name }) is .Some(x) { x.1.clone() } else if p.c.is_maybe(f.ty) { ".None" } else { fail bs.code.wrong(word.a, "a new one in `$name` needs `${f.name}`: ${p.c.ty_name(f.ty)}") }
+                    fields.push("${bs.code.blood_name(f.name)}: $said")
+                }
+                let made = if p.c.records[r].path.is_empty() { p.c.records[r].name.clone() } else { p.c.records[r].path.clone() }
+                out.push("$list.push($made { ${std.text.join(fields, ", ")} })\n")
+            }
+            "update" | "delete" => {
+                let (list, r, _name) = p.list(n, scope)?
+                let test_ = p.c.exp_slot(n, if p.c.word(n) == "update" { 2 } else { 1 })
+                let row = "$list[i${n}_]"
+                let inner = bs.code.yours(scope)
+                for f in p.c.records[r].fields { inner.push(bs.code.Local { name: f.name.clone(), ty: f.ty, place: "$row.${bs.code.blood_name(f.name)}" }) }
+                p.c.check(test_, inner)?
+                p.c.condition(test_)?
+                if p.c.word(n) == "delete" {
+                    // Which they are is asked of all before any goes: the test may be about one that does.
+                    out.push("let gone${n}_: Vec<u64> = []\nfor i${n}_ in 0..$list.len() { if ${p.c.when(test_)} { gone${n}_.push(i${n}_) } }\nfor n${n}_ in 0..gone${n}_.len() { let _ = (try $list.remove(gone${n}_[gone${n}_.len() - 1 - n${n}_])).ok() }\n")
+                    continue
+                }
+                out.push("for i${n}_ in 0..$list.len() {\nif ${p.c.when(test_)} {\n")
+                let sets = p.sets(n, r, inner)?
+                for i in 0..sets.len() { out.push("let to${i}_: ${sets[i].2} = ${sets[i].1}\n") }
+                for i in 0..sets.len() { out.push("$row.${bs.code.blood_name(sets[i].0)} = to${i}_\n") }
+                out.push("}\n}\n")
+            }
+            _ => {
+                let name = p.c.tree.text(word)
+                let e = p.c.exp_slot(n, 0)
+                let known: Vec<str> = [l.name.clone() for l in scope if l.place.starts_with("next_.")]
+                let .Some(l) = remembered(scope, name) else {
+                    fail bs.code.wrong(word.a, if bs.code.find(scope, name).is_some() { "`$name` is not in the `state`, so it does not change: only what is there does" } else { "there is no `$name` in the `state`${bs.near(name, known)}" })
+                }
+                p.c.check(e, scope)?
+                p.c.fits(e, l.ty)?
+                out.push("if true {\nlet to_: ${p.c.blood_ty(l.ty)} = ${p.c.give(e, l.ty, .Kept)}\n${l.place} = move to_\n}\n")
+            }
+        }
+    }
+}
+
+/// What goes by this name in the state.
+fn remembered(scope: Vec<bs.code.Local>, name: str) -> Option<bs.code.Local> {
+    for l in scope { if l.name == name && l.place.starts_with("next_.") { return .Some(l.clone()) } }
+    .None
+}
+
+/// The list in the state that a step is about: where it is, what it is of, and its name.
+fn Page.list(mut p: Page, n: u64, scope: Vec<bs.code.Local>) -> (str, u64, str) fails { bs.Problem } {
+    let at = p.c.tree.exps[p.c.exp_slot(n, 0)].at
+    let name = p.c.tree.text(at)
+    let .Some(l) = remembered(scope, name) else { fail bs.code.wrong(at.a, "`${p.c.word(n)}` is about a list in the `state`, and `$name` is none") }
+    let .List(of) = p.c.tys[l.ty] else { fail bs.code.wrong(at.a, "`${p.c.word(n)}` is about a list, and `$name` is ${p.c.ty_name(l.ty)}") }
+    let .Record(r) = p.c.tys[of] else { fail bs.code.wrong(at.a, "`${p.c.word(n)}` is about a list of a type with fields, and `$name` is ${p.c.ty_name(l.ty)}") }
+    (l.place.clone(), r, name)
+}
+
+/// What `{ count = 1 }` says of a record: each field, what it becomes as Blood, and its type there.
+fn Page.sets(mut p: Page, n: u64, r: u64, scope: Vec<bs.code.Local>) -> Vec<(str, str, str)> fails { bs.Problem } {
+    let out: Vec<(str, str, str)> = []
+    let .Nodes { first, count } = p.c.slot(n, 1) else { return out }
+    let known: Vec<str> = [f.name.clone() for f in p.c.records[r].fields]
+    for j in 0..count {
+        let set = p.c.tree.ids[first + j]
+        let word = p.c.tree.nodes[set].word
+        let name = p.c.tree.text(word)
+        let .Some(f) = p.c.records[r].fields.find({ f => f.name == name }) else { fail bs.code.wrong(word.a, "${p.c.records[r].name} has no `$name`${bs.near(name, known)}") }
+        let ty = f.ty
+        let e = if p.c.slot(set, 0) is .Exp(e) { e } else {
+            let same = p.c.made(.Name, word)
+            if bs.code.find(scope, "$$$name") is .Some(k) { p.c.meant.push((same, scope[k].clone())) }
+            same
+        }
+        p.c.check(e, scope)?
+        p.c.fits(e, ty)?
+        out.push((name, p.c.give(e, ty, .Kept), p.c.blood_ty(ty)))
+    }
+    out
+}
+
+// ── As Blood ────────────────────────────────────────────────────────────────
+
+/// Writes what can be done to an element among its attributes, and what is done where it is that which was.
+fn Page.draw_done(p: Page, mut d: Draw, n: u64) {
+    let .Some(x) = p.done.find({ x => x.0 == n }) else { return }
+    let names: Vec<str> = []
+    for y in x.1 { if !names.contains(y.0) { names.push(y.0.clone()) } }
+    d.pend.push(" data-on=\"${std.text.join(names, " ")}\"")
+    d.flush()
+    for name in names {
+        d.line("if o_.on() {")
+        d.depth += 1
+        for y in x.1 { if y.0 == name { for l in y.1.split("\n") { if !l.is_empty() { d.line(l) } } } }
+        d.line("return")
+        d.depth -= 1
+        d.line("}")
+    }
+}
+
+/// How a view that remembers is drawn from what it is given alone, as whoever uses it does: as it is at first, with what the
+/// browser needs to go on from there.
+fn Page.live_blood(p: Page, c: bs.code.Piece, which: u64, space: str) -> str {
+    let .Some(cells) = p.states.find({ x => x.0 == c.name }) else { return "" }
+    let args = ""
+    let kept: Vec<str> = []
+    let props: Vec<str> = []
+    for x in c.params {
+        if p.c.unseen(x.ty) { continue }
+        let name = bs.code.blood_name(x.name)
+        args.push(", ${p.c.local(x.name)}")
+        props.push(", a_.props.$name")
+        kept.push("$name: ${p.c.local(x.name)}.clone()")
+    }
+    let params = p.c.blood_params(c.params)
+    let out = "\n/// What `${c.name}` remembers.\n@derive(std.Json)\npub struct ${c.name}State {\n"
+    for x in cells.1 { out.push(bs.code.blood_field(x.name, p.c.blood_ty(x.ty))) }
+    let begins: Vec<str> = ["${bs.code.blood_name(x.name)}: ${x.start}" for x in cells.1]
+    let given = if params.is_empty() { "" } else { ", $params" }
+    out.push("}\n\npriv fn ${c.name}State.first(${params}) -> ${c.name}State { ${c.name}State { ${std.text.join(begins, ", ")} } }\n")
+    out.push("\npub fn ${c.name}(mut o_: bs.page.Out$given) {\n    let state_ = ${c.name}State.first(${if args.is_empty() { "" } else { args[2..args.len()].clone() }})\n    let next_ = state_.clone()\n    o_.put(\"<div data-live=\\\"${space[0..space.len() - ".page".len()]}/$which\\\">\", false)\n    ${c.name}_drawn(mut o_$args, state_, mut next_)\n    o_.put(\"</div><script type=\\\"application/json\\\">\", false)\n    o_.data(std.json.encode<${c.name}Props>(${c.name}Props { ${std.text.join(kept, ", ")} }))\n    o_.put(\"</script><script type=\\\"module\\\" src=\\\"/assets/live.js\\\"></script>\", false)\n}\n")
+    out.push("\n@derive(std.Json)\npriv struct ${c.name}Ask {\n    props: ${c.name}Props\n    state: Option<${c.name}State> = .None\n    ask: i64 = -1\n    said: str = \"\"\n}\n")
+    out.push("\n/// What is remembered once that was done, on a line, and the view as it is then.\npriv fn ${c.name}_live(said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n    let a_ = std.json.decode_bytes<${c.name}Ask>(said)?\n    let state_ = if a_.state is .Some(s) { s.clone() } else { ${c.name}State.first(${if props.is_empty() { "" } else { std.text.join(props, "")[2..std.text.join(props, "").len()].clone() }}) }\n    let next_ = state_.clone()\n    if a_.ask >= 0 {\n        let o_ = bs.page.Out.new()\n        o_.ask = a_.ask\n        o_.said = a_.said.clone()\n        ${c.name}_drawn(mut o_${std.text.join(props, "")}, state_, mut next_)\n        state_ = next_.clone()\n    }\n    let o_ = bs.page.Out.new()\n    ${c.name}_drawn(mut o_${std.text.join(props, "")}, state_, mut next_)\n    let out = std.bytes.Bytes.with_capacity(4096)\n    out.push_str(std.json.encode<${c.name}State>(state_))\n    out.push_str(\"\\n\")\n    out.push_str(o_.finish().to_str() ?? \"\")\n    out\n}\n")
+    out
+}

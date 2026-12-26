@@ -1,0 +1,12 @@
+import "shop.page.bs"
+
+use stock(many: int) -> [Bike] from "stock.bikes"
+
+files "public" at "/assets"
+style "/assets/site.css"
+
+page "/" "The bike shop" (many: int = 40) -> Shop bikes=stock(many)
+
+post "/order" (bike: [text]) {
+  redirect "/"
+}
