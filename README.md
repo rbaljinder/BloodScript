@@ -7,12 +7,54 @@ the web are `.bs` files beside your `.blood` files. They compile to Blood, with 
 bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
 ```
 
-<a href="https://bloodscript.dev/#film"><img src="site/readme.webp" width="960" alt="A hotel for vampires in BloodScript, from what everybody knows to what it made up: a table and its rows, a list and a board on a screen, a flow that runs when a guest is let in, and a language of its own with a line that reads guest Count Nigel is 611 and sleeps in No. 9"></a>
+<a href="https://bloodscript.dev/#film"><img src="site/readme.webp" width="960" alt="A table, a screen and a flow in BloodScript, each three or four lines long, beside the app they are from, a hotel for vampires. Below it a line in a language that the hotel made up: guest Count Nigel is 611 and sleeps in No. 9"></a>
 
-**Define a language of your own. Transfuse it into Blood.** Begin with words you know, a table, a screen, a flow, and go from there. All of the
-film is here to run: the table and the flow are [`examples/hotel`](examples/hotel), the screens [`examples/ui/hotel.ui.bs`](examples/ui/hotel.ui.bs),
-which [wants touching](https://bloodscript.dev/#hotel), and the language that the hotel made up [`examples/words`](examples/words).
-[How to make yours](#a-language-of-your-own) is below.
+[Watch it work](https://bloodscript.dev/#film), 48 seconds and no sound.
+
+## Define a language of your own. Transfuse it into Blood.
+
+Begin with words you know. A table, in `guests.model.bs`:
+
+```
+table Guest {
+  name: text
+  coffin: text unique
+}
+```
+
+A screen, in `hotel.ui.bs`, where a press on a guest opens them:
+
+```
+each g in guests {
+  item g.name meta=g.coffin { opened = g }
+}
+```
+
+A flow, in `night.flow.bs`, for what happens once somebody is let in:
+
+```
+flow welcome from topic "let_in" as id: int
+  -> require it = guest(id)
+  -> log "{it.name} is in"
+```
+
+And then a word that nobody had before you, in `tonight.door.bs`:
+
+```
+guest "Count Nigel" is 611 and sleeps in "No. 9"
+```
+
+Two lines in `door.lang.bs` made it one: how it goes, and what it stands for.
+
+```
+line guest = who:expr "is" age:expr "and" "sleeps" "in" coffin:expr
+write guest as ui { item $who note="$age years old" meta=$coffin }
+```
+
+All of it is checked together and becomes [one native program](#how-it-becomes-blood). These are cut short to fit; the whole hotel is here to run:
+the table and the flow in [`examples/hotel`](examples/hotel), the screens in [`examples/ui/hotel.ui.bs`](examples/ui/hotel.ui.bs), which
+[wants touching](https://bloodscript.dev/#hotel), and its own language in [`examples/words`](examples/words). [How to make yours](#a-language-of-your-own)
+is below.
 
 [**The whole of it on a page**](CHEATSHEET.md): a small app in ten files, the functions, and what is easily got wrong.
 The chess club in [`test/apps/club`](test/apps/club) was written by an agent that had never seen the languages and had that page
