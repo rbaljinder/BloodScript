@@ -1,0 +1,7 @@
+import "shop.model.bs"
+import "shop.page.bs"
+
+files "public" at "/assets"
+style "/assets/site.css"
+
+page "/" "The bike shop" (search: text = "") -> Shop bikes=bikes(search) search=search

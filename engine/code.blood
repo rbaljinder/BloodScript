@@ -2394,14 +2394,15 @@ pub fn Code.binds(p: Code, said: u64, not: bool = false) -> Vec<u64> {
 pub fn Code.piece(p: Code, role: str, name: str) -> Option<u64> { p.pieces.find_index({ x => x.name == name && x.role == role }) }
 
 /// Types what a piece is given by name at `slot`. `at` is where it is named.
-pub fn Code.check_given(mut p: Code, role: str, name: str, at: u64, slot: bs.Value, scope: Vec<Local>) fails { bs.Problem } {
+/// What is in `apart` is said elsewhere than among the rest.
+pub fn Code.check_given(mut p: Code, role: str, name: str, at: u64, slot: bs.Value, scope: Vec<Local>, apart: Vec<str> = []) fails { bs.Problem } {
     let .Some(c) = p.piece(role, name) else {
         let known: Vec<str> = [x.name.clone() for x in p.pieces if x.role == role]
         fail wrong(at, "there is no $role `$name`${bs.near(name, known)}")
     }
     let .Attrs { first, count } = slot else { return }
     let known: Vec<str> = [x.name.clone() for x in p.pieces[c].params]
-    let given: Vec<str> = []
+    let given = [x.clone() for x in apart]
     for i in 0..count {
         let a = p.tree.attrs[first + i]
         let word = p.tree.text(a.name)

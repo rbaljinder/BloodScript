@@ -15,10 +15,17 @@ pub struct Out {
     /// What the `select` being drawn holds, for the options that say so, if it says what.
     choosing: bool = false
     chosen: Vec<str> = []
-    /// In a view that is live: how many things that can be done were drawn, which of them is asked for, and what was typed.
+    /// Whether this is drawn in a view that remembers something. Of such a view: how many things that can be done were drawn, which
+    /// of them is asked for, what was typed there, and which action a component did, `Row.drop`.
+    live: bool = false
     count: i64 = 0
     ask: i64 = -1
     said: str = ""
+    did: str = ""
+    /// What tells the item of a list that is drawn next from the others, for the component that draws it.
+    key: str = ""
+    /// Whether the page has been told of the program that goes on with such views.
+    told: bool = false
 }
 
 priv struct Image { key: str, link: str, high: bool }
@@ -57,8 +64,53 @@ pub fn Out.say_num(mut o: Out, n: f64) {
 
 /// Something that can be done here. Says whether it is what was.
 pub fn Out.on(mut o: Out) -> bool {
+    if !o.live { return false }
     o.count += 1
     o.count - 1 == o.ask
+}
+
+/// Whether a component that was just drawn did this, which is then seen to.
+pub fn Out.does(mut o: Out, action: str) -> bool {
+    if o.did.is_empty() || o.did != action { return false }
+    o.did = ""
+    true
+}
+
+/// What is drawn of a view that remembers has a count of its own: this is what the one round it was at.
+pub struct Round { live: bool, count: i64, ask: i64 }
+
+pub fn Out.begin(mut o: Out) -> Round {
+    let was = Round { live: o.live, count: o.count, ask: o.ask }
+    o.live = true
+    o.count = 0
+    o.ask = -1
+    was
+}
+
+pub fn Out.end(mut o: Out, was: Round) {
+    o.live = was.live
+    o.count = was.count
+    o.ask = was.ask
+}
+
+pub fn Out.keyed(mut o: Out) {
+    if o.key.is_empty() { return }
+    o.html.push_str(" data-key=\"")
+    escape_into(mut o.html, o.key)
+    o.html.push_str("\"")
+    o.key = ""
+}
+
+/// What a view that remembers was given, for the browser to go on from, which has its program at `src`.
+pub fn Out.given(mut o: Out, json: str, src: str) {
+    if json.is_empty() { return }
+    if !o.told && !src.is_empty() {
+        o.html.push_str("<script type=\"module\" src=\"$src\"></script>")
+        o.told = true
+    }
+    o.html.push_str("<script type=\"application/json\">")
+    o.data(json)
+    o.html.push_str("</script>")
 }
 
 /// A piece inside a text or an attribute already open.

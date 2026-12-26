@@ -44,6 +44,8 @@ pub struct Dsl {
     under: str = ""
     /// What a file of it can be written as besides Blood, on request: `bs NAME FILE DIR`.
     forms: Option<Forms> = .None
+    /// What of its files goes on in a browser once a server has drawn it.
+    browser: Option<Browser> = .None
 }
 
 /// A language as a `.lang.bs` file has it: `text` is all of that file. An app that has a `NAME.lang.bs` of its own is given
@@ -64,6 +66,11 @@ pub struct Own { name: str, blood: str = "", stays: bool = false, like: str = ""
 /// file that was asked for and not one it imports. It answers with files, each a path in DIR and what is in it. The Blood of the
 /// file goes beside them, unless they stand `alone`.
 pub struct Forms { alone: bool = false, say: str, make: fn(bs.code.Code, str, str, bool) -> Vec<(str, str)> }
+
+/// Files that go on in a browser are built once more there, all of an app's together, as WebAssembly. `is` tells which of them do. `door`
+/// writes the Blood that the browser calls, in the namespace `door`, for those by their namespaces. The runtime `program` has two
+/// texts, `PROGRAM` for what was built and `SCRIPT` for `script`, which loads it, and `NAME`, by which both go.
+pub struct Browser { is: fn(bs.code.Code) -> bool, door: fn(Vec<str>) -> str, program: str, script: str }
 
 /// Blood that generated code calls: `data` is the namespace `bs.data`, and is in an app once `bs.data.` is written there.
 pub struct Runtime {

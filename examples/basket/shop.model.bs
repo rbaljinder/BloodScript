@@ -1,0 +1,21 @@
+// What the shop has. What it paid for a bike, and whom, is its own business.
+
+table Bike {
+  name: text
+  kind: "city" | "cargo" | "road" | "trail"
+  cents: int
+  left: int = 0
+  paid: int
+  supplier: text
+}
+
+query bikes(search: text) -> [Bike] {
+  from Bike
+  where contains(lower(name), lower($search))
+  sort name
+  limit 60
+}
+
+change add_bike(name: text, kind: Bike.kind, cents: int, left: int) -> int {
+  add Bike { name  kind  cents  left  paid = floor($cents / 2)  supplier = "Gruber & Sons" }
+}

@@ -1,0 +1,155 @@
+/// What of an app goes on in a browser, built as WebAssembly beside the app and put into it as a text: one program, whole, with
+/// nothing to serve beside it.
+namespace bs.app
+
+/// The runtime `name` with what was built in it, where that is the one a language has for this. What is built is kept until any of
+/// what it is made of is another.
+fn browser(all: Vec<bs.Dsl>, home: str, root: str, program: str, name: str, empty: str, files: Vec<bs.code.Brought>) -> Option<str> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    let of: Option<bs.Browser> = .None
+    let mine: Vec<bs.code.Brought> = []
+    for d in all {
+        if d.browser is .Some(b) && b.program == name {
+            of = .Some(b.clone())
+            let is = b.is
+            for x in files { if x.kind == d.name && is(x.code) { mine.push(x.clone()) } }
+        }
+    }
+    let .Some(b) = of else { return .None }
+    let door = b.door
+    let names: Vec<str> = [x.name.clone() for x in mine]
+    let parts: Vec<(str, str)> = [("door.blood", door(names).clone())]
+    for x in parts_of(all, home, root, mine, files, empty)? { parts.push(x.clone()) }
+    let script = squeezed(read("$home/runtime/${b.script}")?)
+    let text = script.clone()
+    for x in parts { text.push("\n${x.0}\n${x.1}") }
+    let key = "/// Built of ${short(std.bytes.of_str(text).view_of())}.\n"
+    let had = std.sys.Fs.read_text("${root}gen/bs_$name.blood") ?? ""
+    if had.starts_with(key) || program.is_empty() && had.starts_with("/// Built of ") { return .Some(had) }
+    if program.is_empty() { return .None }
+
+    let dir = "${root}gen/browser"
+    try { std.sys.Fs.make_dir_all(dir)? } catch { _ => fail stop(dir) }
+    for x in std.sys.Fs.list(dir) ?? [] { if x.name.ends_with(".blood") && !parts.any({ y => y.0 == x.name }) { let _ = (try std.sys.Fs.remove("$dir/${x.name}")).ok() } }
+    for x in parts { put("$dir/${x.0}", x.1)? }
+    put("$dir/package.blood", "Package {\n    name: \"browser\"\n    src: \".\"\n    entry: \"door\"\n    ffi: Ffi { symbols: [\"bs_*\"] }\n}\n")?
+    std.sys.Stdio.eprintln("Building what goes on in the browser.")
+    let (cc, ld) = clang()?
+    let done = asked("env", dir, ["BLOOD_CC=$cc", "BLOOD_WASM_LD=$ld", program.clone(), "build", "door", "--opt", "z", "--lto", "full", "--cdylib", "--target", "wasm32-unknown-unknown", "-o", "browser.wasm"])?
+    if !(done.status is .Code { code: 0 }) { fail Stop { say: Made { root: root.clone(), files: [("browser/${bs.blood_file(x)}", x.file.clone()) for x in files] }.said("${done.stdout}${done.stderr}").trim_end().clone() } }
+    let built = try { std.sys.Fs.read("$dir/browser.wasm")? } catch { _ => fail stop("$dir/browser.wasm") }
+    let whole = std.bytes.of_str(script)
+    whole.push_bytes(built)
+    .Some("$key${empty.replace("NAME: str = \"\"", "NAME: str = \"${short(whole.view_of())}\"").replace("SCRIPT: str = \"\"", "SCRIPT: str = \"${packed(std.bytes.of_str(script).view_of())}\"").replace("PROGRAM: str = \"\"", "PROGRAM: str = \"${packed(built)}\"")}")
+}
+
+priv fn short(bytes: [u8]) -> str { std.text.to_hex([b for b in std.crypto.sha256(bytes)])[0..16].clone() }
+
+priv fn packed(bytes: [u8]) -> str { std.enc.base64_str(std.compress.deflate.deflate_zlib_level(bytes, 9), .StandardNoPad) }
+
+/// A script without what only its reader needs.
+priv fn squeezed(text: str) -> str {
+    let out = ""
+    for x in text.split("\n") {
+        let line = x.trim()
+        if line.is_empty() || line.starts_with("//") || line.starts_with("/*") || line.starts_with("* ") || line == "*/" { continue }
+        out.push("$line\n")
+    }
+    out
+}
+
+/// The files it is built from: those that go on there, and whatever they call. Of a file they only have the types of, a model with its
+/// database, that is all that comes along.
+priv fn parts_of(all: Vec<bs.Dsl>, home: str, root: str, mine: Vec<bs.code.Brought>, files: Vec<bs.code.Brought>, empty: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { Stop } {
+    let own: Vec<(str, str, str)> = []
+    for path in (try bs.sources(root, true, true)).ok() ?? [] {
+        let text = read("$root$path")?
+        if space(text) is .Some(s) { own.push((s, path.clone(), text)) }
+    }
+    let out: Vec<(str, str)> = []
+    let left: Vec<(str, str)> = [(bs.blood_file(x), bs.fold(bs.blood_of(x))) for x in mine]
+    while (try left.pop()).ok() is .Some(one) {
+        if out.any({ y => y.0 == one.0 }) { continue }
+        out.push((one.0.clone(), one.1.clone()))
+        for x in files {
+            let name = bs.blood_file(x)
+            let calls = called(one.1, x.name)
+            if calls.is_empty() || out.any({ y => y.0 == name }) || left.any({ y => y.0 == name }) { continue }
+            // Of the same language, or with a function that is called, it comes whole.
+            let whole = mine.any({ y => y.kind == x.kind }) || calls.any({ y => !bs.code.big(y) })
+            left.push((name, if whole { bs.fold(bs.blood_of(x)) } else { types(x) }))
+        }
+        for x in own { if !called(one.1, x.0).is_empty() { left.push((x.1.replace("/", "_"), x.2.clone())) } }
+    }
+    let text = ""
+    for x in out { text.push(x.1) }
+    for one in bs.runtimes(all, text) {
+        // What it says of itself is nothing there.
+        out.push(("bs_${one.name}.blood", if empty.contains("\nnamespace bs.${one.name}\n") { empty.clone() } else { read(bs.joined("$home/runtime/", one.file))? }))
+    }
+    out.sort_by_key({ x => x.0.clone() })
+    out
+}
+
+priv fn space(text: str) -> Option<str> {
+    for x in text.split("\n") { if x.starts_with("namespace ") { return .Some(x["namespace ".len()..x.len()].trim().clone()) } }
+    .None
+}
+
+/// What a text has of a namespace, by name: of `shop.model`, `Bike` for `shop.model.Bike`.
+priv fn called(text: str, name: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    while true {
+        let at = text.find_from("$name.", from) ?? break
+        from = at + name.len() + 1
+        if at > 0 && (wordy(text.byte(at - 1)) || text.byte(at - 1) == '.') { continue }
+        let to = from
+        while to < text.len() && wordy(text.byte(to)) { to += 1 }
+        let one = text[from..to].clone()
+        if !one.is_empty() && !out.contains(one) { out.push(one) }
+    }
+    out
+}
+
+priv fn wordy(c: u8) -> bool { c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') }
+
+/// The types of a file, and nothing that is done with them.
+priv fn types(x: bs.code.Brought) -> str {
+    let out = "namespace ${x.name}\n"
+    let parts: Vec<bs.code.Brought> = [x.clone()]
+    for y in x.also { parts.push(y.clone()) }
+    let had: Vec<str> = []
+    for y in parts {
+        for r in y.code.records {
+            if r.hidden || !r.path.is_empty() || had.contains(r.name) { continue }
+            had.push(r.name.clone())
+            out.push("\n@derive(std.Json)\npub struct ${r.name} {\n")
+            for f in r.fields { out.push(bs.code.blood_field(f.name, "${y.code.blood_ty(f.ty)}${if r.open { " = .None" } else { "" }}")) }
+            out.push("}\n")
+        }
+    }
+    out
+}
+
+/// A Clang that reads the WebAssembly of Blood, which is from version 19 on, and its linker.
+priv fn clang() -> (str, str) needs { std.sys.Process, std.sys.Env } fails { Stop } {
+    let set = std.sys.Env.var("BLOOD_CC")
+    let names: Vec<str> = if set is .Some(one) { [one.clone()] } else { ["clang", "clang-23", "clang-22", "clang-21", "clang-20", "clang-19"] }
+    for cc in names {
+        let said = version(cc)
+        let at = said.find("clang version ") ?? continue
+        let from = at + "clang version ".len()
+        let n = std.num.parse_u64(said[from..said.find_from(".", from) ?? from]) ?? 0
+        if n < 19 { continue }
+        let linkers: Vec<str> = if std.sys.Env.var("BLOOD_WASM_LD") is .Some(one) { [one.clone()] } else { ["wasm-ld-$n", "wasm-ld"] }
+        for ld in linkers { if !version(ld).is_empty() { return (cc.clone(), ld.clone()) } }
+    }
+    fail Stop { say: "bs: a view with a `state` goes on in the browser as WebAssembly, and building that takes Clang 19 or newer with its `wasm-ld`: `apt-get install clang-20 lld-20`, or set BLOOD_CC and BLOOD_WASM_LD to where they are" }
+}
+
+priv fn version(program: str) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    std.sys.arg(mut cmd, "--version")
+    let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return "" }
+    if out.status is .Code { code: 0 } { "${out.stdout}" } else { "" }
+}

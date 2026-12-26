@@ -305,10 +305,10 @@ fn Whole.pages(mut w: Whole, x: bs.code.Brought) {
     for n in v.c.tree.top.clone() { if v.c.word(n) == "view" && v.c.slot(n, 2) is .Nodes { first, count } { for k in 0..count { w.node(x, v, v.c.tree.ids[first + k]) } } }
 }
 
-/// The nodes that stand in one.
+/// The nodes that stand in one, and not what is done with it, which a page says beside them.
 fn View.under(v: View, n: u64) -> Vec<u64> {
     let out: Vec<u64> = []
-    for i in 0..v.c.lang.rules[v.c.tree.nodes[n].rule].slots.len() { if v.c.slot(n, i) is .Nodes { first, count } { for k in 0..count { out.push(v.c.tree.ids[first + k]) } } }
+    for i in 0..v.c.lang.rules[v.c.tree.nodes[n].rule].slots.len() { if v.c.slot(n, i) is .Nodes { first, count } { for k in 0..count { if v.c.lang.rules[v.c.tree.nodes[v.c.tree.ids[first + k]].rule].group == "node" { out.push(v.c.tree.ids[first + k]) } } } }
     out
 }
 

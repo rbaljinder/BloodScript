@@ -115,6 +115,7 @@ fn Page.all_of(p: Page, t: u64, mut out: Vec<str>) {
 
 /// Whether a view says this name anywhere, which is then what it is given.
 fn Page.says(p: Page, view: u64, name: str) -> bool {
+    if p.asks(p.c.pieces[view].node).contains(name) { return true }
     let (a, b) = p.span(p.c.pieces[view].node)
     p.c.tree.exps.any({ x => (x.ex is .Name) && x.at.a >= a && x.at.a < b && p.c.tree.text(x.at) == name })
 }

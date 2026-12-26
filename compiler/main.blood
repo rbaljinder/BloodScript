@@ -93,7 +93,7 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
             let rest: Vec<str> = []
             for i in 1..n { rest.push(args[i].clone()) }
             if verb == "gen" {
-                let _ = bs.app.generate(all, home)?
+                let _ = bs.app.generate(all, home, blood)?
             } else if verb == "run" {
                 let made = bs.app.blood(all, blood, home, "build", ["--dev", "-o", "gen/app"])?
                 if made != 0 { return made }

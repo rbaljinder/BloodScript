@@ -314,6 +314,7 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
     // which of its routes may ask somebody else.
     let more: Vec<str> = ["session\t${if p.who is .Some(w) { "${if w.space.is_empty() { p.f.space.clone() } else { w.space.clone() }}.${w.name}" } else { "" }}"]
     if p.counts() { more.push("counts") }
+    if p.f.c.pieces.any({ x => x.marks.contains("goes on") }) { more.push("goes on") }
     // To count how often one is read is to write it down.
     for r in p.f.flows { if r.by == "get" && !p.limits(r).is_empty() { more.push("tally\t${r.name}") } }
     for n in p.f.c.tree.top { if p.f.c.word(n) == "cors" { more.push("cors\t${p.pattern(p.f.c.exp_slot(n, 0)) ?? ""}") } }
@@ -871,6 +872,22 @@ fn Routes.shown_again(p: Routes, name: str, at: u64, given: bs.Value, scope: Vec
     }
 }
 
+/// Holds a route to what the page it shows is asked for again with, when that goes by something in it: `load bikes by search`.
+fn Routes.asked_again(p: Routes, n: u64, s: bs.Span, scope: Vec<bs.code.Local>) fails { bs.Problem } {
+    let name = p.f.c.tree.text(s)
+    let .Some(i) = p.f.c.piece(ANSWERS, name) else { return }
+    let .Some(r) = p.f.flows.find({ r => p.f.c.tree.nodes[r.node].word.a <= s.a && s.a < p.f.c.tree.nodes[r.node].end }) else { return }
+    if r.by != "get" { return }
+    for m in p.f.c.pieces[i].marks {
+        if !m.starts_with("asks ") { continue }
+        let by = m["asks ".len()..m.len()].clone()
+        let ty = if p.f.c.pieces[i].params.find({ x => x.name == by }) is .Some(x) { p.f.c.ty_name(x.ty) } else { "text" }
+        if !scope.any({ l => l.name == by }) { fail bs.code.wrong(s.a, "`$name` asks for this page again with another `$by`, which its address then has: ask for it, `($by: $ty)`, and give it to the page, `$by=$by`") }
+        let .Attrs { first, count } = p.f.c.slot(n, 1) else { continue }
+        if p.f.c.pieces[i].params.any({ x => x.name == by }) && ![k for k in 0..count].any({ k => p.f.c.tree.text(p.f.c.tree.attrs[first + k].name) == by }) { fail bs.code.wrong(s.a, "`$name` is drawn for the `$by` that is asked for: give it that, `$by=$by`") }
+    }
+}
+
 /// Leaves out what was typed where the page has no need of it, which `shown_again` has looked at.
 fn Routes.leave_typed(mut p: Routes, n: u64, name: str) {
     let .Attrs { first, count } = p.f.c.slot(n, 1) else { return }
@@ -925,6 +942,7 @@ fn Routes.answers(mut p: Routes, n: u64, scope: Vec<bs.code.Local>) fails { bs.P
     }
     let .Name(s) = p.f.c.slot(n, 0) else { return }
     p.shown_again(p.f.c.tree.text(s), s.a, p.f.c.slot(n, 1), scope)?
+    p.asked_again(n, s, scope)?
     p.leave_typed(n, p.f.c.tree.text(s))
     p.f.c.check_given(ANSWERS, p.f.c.tree.text(s), s.a, p.f.c.slot(n, 1), scope)?
     if p.f.c.slot(n, 2) is .Exp(e) {
@@ -1206,11 +1224,13 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     let abroad: Vec<str> = []
     let sheet = ""
     let counts = false
+    let goes_on = false
     for q in p.f.parts {
         for r in q.lines { if is_web(r.by) { webs.push((q.space.clone(), r.clone())) } }
         for x in q.names { if !names.contains(x) { names.push(x.clone()) } }
         for x in q.more {
             if x == "counts" { counts = true }
+            if x == "goes on" { goes_on = true }
             let y: Vec<str> = ["$z" for z in x.split("\t")]
             if y[0] == "serve" { serves.push((y[1].clone(), y[2].clone())) }
             if y[0] == "style" { sheet = y[1].clone() }
@@ -1257,7 +1277,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     }
 
     out.push(p.f.worker(if counts { "    bs.web.prepare()?\n" } else { "" }, if counts { "\n                bs.web.sweep()?" } else { "" }))
-    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, shrinks, tally, takes, abroad, sheet, needs, names) })
+    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, shrinks, tally, takes, abroad, sheet, goes_on, needs, names) })
     out
 }
 
@@ -1279,7 +1299,7 @@ fn placed(at: str) -> str {
     out
 }
 
-fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, shrinks: Vec<str>, tally: Vec<str>, takes: Vec<str>, abroad: Vec<str>, sheet: str, needs: str, names: Vec<str>) -> str {
+fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, shrinks: Vec<str>, tally: Vec<str>, takes: Vec<str>, abroad: Vec<str>, sheet: str, goes_on: bool, needs: str, names: Vec<str>) -> str {
     // Each picture that is unpacked is far larger than it came, so only so many are at a time, whoever sends them.
     let turns = if shrinks.is_empty() { "" } else { ", turns_: std.sync.Semaphore" }
     let adds = ""
@@ -1307,6 +1327,12 @@ fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>
         let k = webs.len() + i
         adds.push("        b_.add(.Get, ${bs.code.text_literal("$at/*file")}, $k)?\n")
         runs.push("        $k => bs.web.file(${bs.code.text_literal(dir)}, req_.param(0) ?? \"\"),\n")
+    }
+    // What a view that remembers goes on with in the browser is in the app itself.
+    if goes_on {
+        let k = webs.len() + serves.len()
+        adds.push("        b_.add(.Get, \"/_live/*file\", $k)?\n")
+        runs.push("        $k => bs.web.built(bs.live.file(req_.param(0) ?? \"\")),\n")
     }
     let out = "\npriv fn respond_(mut req_: http.Request, message_: bs.route.Message$turns) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    match req_.route_id() {\n$runs        _ => bs.web.plain(404, \"There is nothing here.\"),\n    }\n}\n"
     out.push("\npriv layer Site_${if turns.is_empty() { "" } else { "(move ${turns[2..turns.len()]})" }}: http.App $needs {\n    fn routes(mut b_: http.RouterBuilder) fails { http.RouteConflict } {\n$adds    }\n")

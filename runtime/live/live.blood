@@ -1,0 +1,19 @@
+/// What the browser goes on with, where a view remembers something: the views as WebAssembly, and `live.js`, which draws with them.
+/// An app is given both as it is built, in place of the two texts here, and serves them itself.
+namespace bs.live
+
+/// The two are of one name, made of what is in them, so a browser keeps them for good and still has the new ones at once.
+const NAME: str = ""
+/// Each compressed, as base64.
+const SCRIPT: str = ""
+const PROGRAM: str = ""
+
+/// Where a page finds it. Nothing, for a page that is drawn in the browser itself.
+pub fn src() -> str { if NAME.is_empty() { "" } else { "/_live/$NAME.js" } }
+
+/// `NAME.js` or `NAME.wasm`, compressed as `deflate` is, and what kind of file it is.
+pub fn file(name: str) -> Option<(str, Vec<u8>)> {
+    let (kind, said) = if name == "$NAME.js" { ("text/javascript; charset=utf-8", SCRIPT) } else if name == "$NAME.wasm" { ("application/wasm", PROGRAM) } else { return .None }
+    let .Ok(bytes) = try std.enc.base64_decode_vec(std.bytes.of_str(said).view_of(), .StandardNoPad) else { return .None }
+    .Some((kind, bytes))
+}

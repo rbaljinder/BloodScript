@@ -629,6 +629,12 @@ pub fn file(dir: str, name: str) -> http.Response needs { std.sys.Fs } {
     if named_by_itself(name) { (move out).with_header("Cache-Control", "public, max-age=31536000, immutable") } else { out }
 }
 
+/// A file that is part of the app, compressed as `deflate` is, and what kind it is. Its name is of what is in it.
+pub fn built(one: Option<(str, Vec<u8>)>) -> http.Response {
+    let .Some((kind, bytes)) = one else { return plain(404, "There is no such file.") }
+    http.Response.bytes(200, bytes.clone()).with_content_type(kind).with_header("Content-Encoding", "deflate").with_header("Cache-Control", "public, max-age=31536000, immutable")
+}
+
 // ── Serving ─────────────────────────────────────────────────────────────────
 
 /// Serves one request after another until `more` is closed, or until it cannot. Of many of these each has a listener of

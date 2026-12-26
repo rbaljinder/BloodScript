@@ -7,7 +7,7 @@ namespace bs.app
 /// Something to say, already said whole.
 pub struct Stop { say: str }
 
-priv fn stop(path: str) -> Stop { Stop { say: "bs: cannot read or write $path" } }
+fn stop(path: str) -> Stop { Stop { say: "bs: cannot read or write $path" } }
 
 /// The folder of the app this is run in: the nearest with a `package.blood`.
 fn root() -> str needs { std.sys.Fs } fails { Stop } {
@@ -19,11 +19,11 @@ fn root() -> str needs { std.sys.Fs } fails { Stop } {
     fail Stop { say: "bs: there is no package.blood here or above: `bs new NAME` starts an app" }
 }
 
-priv fn read(path: str) -> str needs { std.sys.Fs } fails { Stop } {
+fn read(path: str) -> str needs { std.sys.Fs } fails { Stop } {
     try { std.sys.Fs.read_text(path)? } catch { _ => fail stop(path) }
 }
 
-priv fn put(path: str, text: str) needs { std.sys.Fs } fails { Stop } {
+fn put(path: str, text: str) needs { std.sys.Fs } fails { Stop } {
     if (std.sys.Fs.read_text(path) ?? "") == text { return }
     try { std.sys.write_text(path, text)? } catch { _ => fail stop(path) }
 }
@@ -47,8 +47,9 @@ priv fn others(all: Vec<bs.Dsl>, files: Vec<str>, package: str) -> Vec<str> {
     out
 }
 
-/// Writes `gen/`, and says every mistake in every file, not the first alone.
-pub fn generate(all: Vec<bs.Dsl>, home: str) -> Made needs { std.sys.Fs, std.sys.Env } fails { Stop } {
+/// Writes `gen/`, and says every mistake in every file, not the first alone. `program` is the Blood that builds what goes on in a
+/// browser, or empty where the app is only looked at and what was built for one before will do.
+pub fn generate(all: Vec<bs.Dsl>, home: str, program: str) -> Made needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let root_ = root()?
     let files = bs.Files {}
     let here = try { bs.sources(root_)? } catch { bs.Wrong { say } => fail Stop { say } }
@@ -69,7 +70,9 @@ pub fn generate(all: Vec<bs.Dsl>, home: str) -> Made needs { std.sys.Fs, std.sys
         whole.push(text)
     }
     for one in bs.runtimes(all, whole) {
-        put("$gen/bs_${one.name}.blood", read(bs.joined("$home/runtime/", one.file))?)?
+        let text = read(bs.joined("$home/runtime/", one.file))?
+        if browser(all, home, made.root, program, one.name, text, files.done)? is .Some(built) { text = built }
+        put("$gen/bs_${one.name}.blood", text)?
         keep.push("bs_${one.name}.blood")
         for file in one.c {
             let at = bs.folder(file).len()
@@ -157,7 +160,7 @@ priv fn no_column(line: str, path: str) -> str {
 /// What Blood says where a package the app names has not been fetched to this machine.
 const NOT_HERE: str = "run blood pkg fetch"
 
-priv fn asked(program: str, at: str, args: Vec<str>) -> std.sys.Output needs { std.sys.Process } fails { Stop } {
+fn asked(program: str, at: str, args: Vec<str>) -> std.sys.Output needs { std.sys.Process } fails { Stop } {
     let cmd = std.sys.command(program)
     for a in args { std.sys.arg(mut cmd, a) }
     if !at.is_empty() { cmd.cwd = at.clone() }
@@ -166,7 +169,7 @@ priv fn asked(program: str, at: str, args: Vec<str>) -> std.sys.Output needs { s
 
 /// Runs `blood VERB …` over the app, and says what it said.
 pub fn blood(all: Vec<bs.Dsl>, program: str, home: str, verb: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
-    let made = generate(all, home)?
+    let made = generate(all, home, if verb == "build" { program } else { "" })?
     let words: Vec<str> = [verb.clone()]
     for a in args { words.push(a.clone()) }
     let done = asked(program, made.root, words)?

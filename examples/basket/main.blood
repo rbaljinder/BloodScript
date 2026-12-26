@@ -1,0 +1,58 @@
+/// Serves the app until it is stopped. What it is told where it runs is in `app.config.bs`.
+///
+/// `http.DnsLookup` and `http.ClientFetch` are how a `resource` reaches others, once the app has one. On your desk those may be
+/// at `http://localhost`; where `APP_ENV` says that it runs for real, only what is public and speaks TLS is asked.
+namespace app
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup } {
+        try {
+            let config = app.config.load()?
+            let desk = (std.sys.Env.var("APP_ENV") ?? "").is_empty()
+            provide { app.config.With(config.clone()), http.ClientFetch(http.ClientFetchConfig { allow_http: desk, allow_private_ips: desk }) } { over(config)? }
+            0
+        } catch {
+            bs.outside.Unset { say } => gone(say),
+            bs.data.Unfit { say } => gone(say),
+            bs.route.Failed { say, .. } => gone(say),
+            e => gone(bs.route.why(e).say),
+        }
+    }
+}
+
+/// Two processes opening one file at the same moment do not wait for each other in Blood's SQLite, so this does.
+/// Once it is open they share it.
+fn over(config: app.config.Config) needs { std.sys.Host, std.tasks.Tasks, http.Client, app.config.Settings } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
+    // One request at a time for each core, and connections enough that they need not wait for each other's reading.
+    let cores = std.tasks.Tasks.width()
+    let open = false
+    let left: i64 = 100
+    while true {
+        try {
+            provide { sql.sqlite.Open(config.database, sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } {
+                open = true
+                shop.model.prepare()?
+                if shop.model.bikes("")?.is_empty() { stock()? }
+                front.route.run(config.port.to_u16(), cores)?
+            }
+            return
+        } catch {
+            sql.Error.Busy => if open || left == 0 { fail sql.Error.Busy },
+            e => fail e,
+        }
+        left -= 1
+        std.sys.Clock.sleep(std.time.Duration { ns: 50000000 })
+    }
+}
+
+/// Something to sell, the first time.
+fn stock() needs { sql.Db } fails { sql.Error, bs.route.Failed } {
+    let names = ["Tern", "Swift", "Heron", "Magpie", "Wren", "Osprey", "Lark", "Plover", "Rook", "Säger"]
+    let kinds = ["city", "cargo", "road", "trail"]
+    for i in 0..40u64 { let _ = shop.model.add_bike("${names[i % 10]} ${1 + i / 10}", kinds[i * 7 % 4], 39900 + (i * 7919 % 2600).to_i64() * 100, (i * 13 % 6).to_i64())? }
+}
+
+fn gone(say: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(say)
+    1
+}

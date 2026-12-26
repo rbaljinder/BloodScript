@@ -11,12 +11,13 @@ namespace bs.html
 pub fn language() -> bs.Dsl {
     bs.Dsl {
         name: "page", words: "$PAGE\n$LIVE", compile: made, told: " view "
-        runtime: [bs.Runtime { name: "page", file: "page/page.blood", needs: ["text"] }]
+        runtime: [bs.Runtime { name: "page", file: "page/page.blood", needs: ["text"] }, bs.Runtime { name: "live", file: "live/live.blood" }]
         // React's word for what stands inside a component.
         kept: ["children"]
         // A browser's handler. The server draws nothing of one.
         types: [bs.Own { name: ACTION }]
         forms: .Some(bs.Forms { say: "write a page as Blood and as React, into DIR", make: forms })
+        browser: .Some(bs.Browser { is: goes_on, door: door, program: "live", script: "live/live.js" })
     }
 }
 
@@ -50,7 +51,10 @@ const ACTION: str = "action"
 /// `through` is each view whose block is being checked, and how many elements were round it before those of the view.
 pub struct Page { c: bs.code.Code, inside: Vec<str> = [], shadow: Vec<u64> = [], through: Vec<(str, u64)> = []
     /// Whether the view being checked remembers something; what each such view does; and what each element does.
+    /// An `action` it is given is done by whoever draws it, so one that has any has things to do as well.
     live: bool = false
+    acts: Vec<str> = []
+    view: str = ""
     states: Vec<(str, Vec<bs.code.Field>)> = []
     done: Vec<(u64, Vec<(str, str)>)> = []
 }
@@ -72,9 +76,10 @@ pub const PAGE: str = """
     // Inside a `template`, or with a name or a block of its own, it is HTML's `slot`.
     node slot = attrs:attrs [body:{node}]
 
-    // An element, or another component by its name.
-    // In a view with a `state`, `on click { … }` after it is what is done then.
-    node _ = attrs:attrs [body:{node}] [on what:name done:{step}]
+    // An element, or another component by its name. After it stands what is done when something happens to it, in a view with a
+    // `state`: `on click { … }`, and `on` with the name of an `action` that a component takes.
+    node _ = attrs:attrs [body:{node}] deeds:*{deed}
+    deed on = what:name body:{step}
     node = value:expr
 
     // What HTML has as there or not: `input name="email" required`, or `disabled=(left == 0)`.
@@ -254,7 +259,7 @@ fn Page.beside(p: Page, before: u64, n: u64) fails { bs.Problem } {
 
 fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let w = p.c.word(n)
-    if w == "state" { return }
+    if w == "state" || w == "load" { return }
     if w == "=" {
         let e = p.c.exp_slot(n, 0)
         p.c.check(e, scope)?
@@ -289,7 +294,10 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         if p.c.slot(n, 6) is .Nodes { first, count } { p.check_nodes(first, count, scope)? }
     } else if w == "_" || p.shadow.contains(n) {
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
-        if bs.code.big(tag) { p.check_view(n, tag, scope)? } else {
+        if bs.code.big(tag) {
+            p.check_view(n, tag, scope)?
+            p.asked(n, tag, scope)?
+        } else {
             p.check_element(n, tag, scope)?
             p.does(n, tag, scope)?
             if misplaced(tag, p.inside) is .Some(say) { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "$say${p.by_view(tag)}") }
@@ -386,7 +394,7 @@ fn Page.area(p: Page, n: u64) -> Option<u64> {
 
 fn Page.check_view(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let at = p.c.tree.nodes[n].word.a
-    p.c.check_given(VIEW, tag, at, p.c.slot(n, 0), scope)?
+    p.c.check_given(VIEW, tag, at, p.c.slot(n, 0), scope, [d.0.clone() for d in p.deeds(n)])?
     let .Some(c) = p.c.piece(VIEW, tag) else { return }
     if p.c.slot(n, 1) is .Nodes { .. } && !p.c.pieces[c].marks.contains("slot") { fail bs.code.wrong(at, "$tag draws no `slot`, so it takes no block") }
     // What it draws was held to itself where it is written, so only what goes wrong here is told.
@@ -552,6 +560,10 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         p.c.open = true
         let params = p.c.fields_of(first, count)?
         p.c.open = false
+        for x in p.loads(n)? {
+            if params.any({ y => y.name == x.name }) { fail bs.code.wrong(s.a, "`${x.name}` is in the `state`, and what is loaded goes by it, so whoever draws this may give it already: leave it out of what it takes") }
+            params.push(x.clone())
+        }
         let name = p.c.piece_name(s)?
         for r in p.c.records { if r.name == "${name}Props" { fail bs.code.wrong(s.a, "`${r.name}` is already a type") } }
         if p.c.piece(VIEW, name).is_some() { fail bs.code.wrong(s.a, "there is already a view `$name`") }
@@ -566,17 +578,27 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
     for i in own..p.c.pieces.len() {
         let scope = p.c.scope_of(p.c.pieces[i].params.clone(), p.c.pieces[i].at)?
         let .Nodes { first, count } = p.c.slot(p.c.pieces[i].node, 2) else { continue }
-        let state = p.state_of(p.c.pieces[i].node)
-        p.live = state.is_some()
+        let state = p.first_of(p.c.pieces[i].node, "state")
+        p.view = p.c.pieces[i].name.clone()
+        p.acts = [x.name.clone() for x in p.c.pieces[i].params if p.c.own(p.c.base(x.ty)) == ACTION]
+        p.live = state.is_some() || !p.acts.is_empty()
         if state is .Some(n) {
-            let cells = p.cells(n, scope)?
+            if p.c.pieces[i].marks.contains("slot") { fail bs.code.wrong(p.c.pieces[i].at, "`${p.view}` has a `state`, so it is drawn again by itself, and the block it would draw in its `slot` is another's: have that other view hold the `state`") }
+            let asks = p.asks(p.c.pieces[i].node)
+            let cells = p.cells(n, asks, [x.clone() for x in scope if !asks.contains(x.name)])?
+            scope = [x.clone() for x in scope if !asks.contains(x.name)]
             for x in cells { scope.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: "$HELD${bs.code.blood_name(x.name)}" }) }
             p.states.push((p.c.pieces[i].name.clone(), cells))
         }
         p.check_nodes(first, count, scope)?
     }
     for i in own..p.c.pieces.len() {
-        if p.states.any({ x => x.0 == p.c.pieces[i].name }) { p.may_send(i)? }
+        if p.states.any({ x => x.0 == p.c.pieces[i].name }) {
+            p.may_send(i)?
+            p.c.pieces[i].marks.push("$LIVES")
+        }
+        // Whoever draws it is asked for the same again.
+        for x in p.goes_with(i) { p.c.pieces[i].marks.push(x.clone()) }
         for x in p.uses(i) { p.c.pieces[i].marks.push("$USES$x") }
     }
     p.c.settle()

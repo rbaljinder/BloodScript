@@ -7,7 +7,11 @@ enum Known { No, Yes, Unsure }
 
 /// Drawing in progress. Static HTML gathers in `pend` and is written in one piece; `text` is whether
 /// the page so far ends in a text, as far as can be told before it runs.
-struct Draw { out: str = "", pend: str = "", text: Known = .Unsure, depth: u64 = 1, at: u64 = 0, svg: bool = false, key: str = "", live: bool = false }
+struct Draw { out: str = "", pend: str = "", text: Known = .Unsure, depth: u64 = 1, at: u64 = 0, svg: bool = false, key: str = "", live: bool = false
+    /// The one element of the view, if it has one, and what it says of the view when that remembers something.
+    root: Option<u64> = .None
+    says: str = ""
+}
 
 fn escaped(s: str) -> str { s.replace("&", "&amp;").replace("\"", "&quot;").replace("'", "&#x27;").replace("<", "&lt;").replace(">", "&gt;") }
 
@@ -241,7 +245,7 @@ fn Page.draw(p: Page, mut d: Draw, n: u64) {
         d.at = line
     }
     let w = p.c.word(n)
-    if w == "state" { return }
+    if w == "state" || w == "load" { return }
     if w == "=" {
         p.pour(mut d, p.c.exp_slot(n, 0), .Text)
     } else if w == "slot" && !p.shadow.contains(n) {
@@ -291,7 +295,16 @@ fn Page.draw_each(p: Page, mut d: Draw, n: u64) {
     }
     d.text = .Unsure
     if d.live && p.c.slot(n, 4) is .Exp(k) { d.key = p.c.as_text(k) }
-    if p.c.slot(n, 5) is .Nodes { first, count } { p.draw_all(mut d, first, count) }
+    if p.c.slot(n, 5) is .Nodes { first, count } {
+        // What a component draws first has the key, and it alone knows what that is.
+        let one = bs.code.big(p.c.tree.text(p.c.tree.nodes[p.c.tree.ids[first]].word))
+        let key = d.key.clone()
+        if count > 0 && one && !key.is_empty() {
+            d.key = ""
+            d.line("o_.key = ${key}.clone()")
+        }
+        p.draw_all(mut d, first, count)
+    }
     d.key = ""
     d.flush()
     if some {
@@ -330,6 +343,7 @@ fn Page.draw_view(p: Page, mut d: Draw, n: u64, tag: str) {
         }
         args.push(", $said")
     }
+    // What stands in its block is this view's, and may be done as anything here.
     d.flush()
     let made = if p.c.pieces[c].path.is_empty() { tag.clone() } else { p.c.pieces[c].path.clone() }
     if !p.c.pieces[c].marks.contains("slot") {
@@ -345,6 +359,7 @@ fn Page.draw_view(p: Page, mut d: Draw, n: u64, tag: str) {
     } else {
         d.line("$made($args) { mut o_ => {} }")
     }
+    p.draw_asked(mut d, n, c)
     d.text = .Unsure
 }
 
@@ -358,6 +373,12 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
         d.line("o_.raw(${d.key})")
         d.pend.push("\"")
         d.key = ""
+    }
+    let root = d.root == Option.Some(n)
+    if root {
+        d.pend.push(d.says)
+        d.flush()
+        d.line("o_.keyed()")
     }
     let around = d.svg
     d.svg = tag == "svg" || d.svg && tag != "foreignObject"
@@ -458,6 +479,10 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
         d.line("o_.chosen = []")
         d.line("o_.choosing = false")
     }
+    if root && !d.says.is_empty() {
+        d.flush()
+        d.line("o_.given(given_, bs.live.src())")
+    }
     d.pend.push("</$tag>")
     d.text = .No
 }
@@ -513,7 +538,8 @@ fn Page.blood_file(p: Page, space: str, file: str, told: bool) -> str {
     for c in p.c.pieces {
         if !c.path.is_empty() { continue }
         let live = p.states.any({ x => x.0 == c.name })
-        if live { out.push(p.live_blood(c, which, space)) }
+        let says = if live { p.known_by(c, which, space) } else { "" }
+        if live { out.push(p.live_blood(c)) }
         which += 1
         let params = p.c.blood_params(c.params)
         let props: Vec<str> = ["mut o_"]
@@ -523,10 +549,25 @@ fn Page.blood_file(p: Page, space: str, file: str, told: bool) -> str {
             out.push(bs.code.blood_field(x.name, "${p.c.blood_ty(x.ty)}${if x.start.is_empty() { "" } else { " = ${x.start}" }}"))
             props.push("p_.${bs.code.blood_name(x.name)}")
         }
-        out.push("}\n\n${if live { "priv" } else { "pub" }} fn ${c.name}${if live { "_drawn" } else { "" }}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}${if live { ", state_: ${c.name}State, mut next_: ${c.name}State" } else { "" }}${if c.marks.contains("slot") { ", slot_: (mut bs.page.Out) -> ()" } else { "" }}) {\n")
-        let d = Draw { live }
+        out.push("}\n\n${if live { "priv" } else { "pub" }} fn ${c.name}${if live { "_drawn" } else { "" }}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}${if live { ", state_: ${c.name}State, mut next_: ${c.name}State, given_: str" } else { "" }}${if c.marks.contains("slot") { ", slot_: (mut bs.page.Out) -> ()" } else { "" }}) {\n")
+        let root = p.root_of(c.node)
+        let d = Draw { live, root, says: says.clone() }
+        // One that draws several things, or nothing at times, has an element round it.
+        if live && root.is_none() {
+            d.pend.push("<div$says")
+            d.flush()
+            d.line("o_.keyed()")
+            d.pend.push(">")
+            d.text = .No
+        }
         if p.c.slot(c.node, 2) is .Nodes { first, count } { p.draw_all(mut d, first, count) }
         d.flush()
+        if live && root.is_none() {
+            d.line("o_.given(given_, bs.live.src())")
+            d.pend.push("</div>")
+            d.text = .No
+            d.flush()
+        }
         out.push(d.out)
         out.push("}\n\n/// `${c.name}` as HTML.\npub fn ${c.name}Props.html(p_: ${c.name}Props) -> std.bytes.Bytes {\n    let o_ = bs.page.Out.new()\n    ${c.name}(${std.text.join(props, ", ")})${if c.marks.contains("slot") { " { mut o_ => {} }" } else { "" }}\n    o_.finish()\n}\n")
     }

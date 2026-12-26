@@ -1,0 +1,60 @@
+import "shop.model.bs"
+
+type Line { bike: int  name: text  cents: int  count: int }
+
+fn cost(l: Line) -> int = l.cents * l.count
+
+fn euros(cents: int) -> text = "€{fixed(cents / 100, 2)}"
+
+view Shop(bikes: [Bike]) {
+  state {
+    search: text = ""
+    basket: [Line]
+  }
+  load bikes by search
+
+  div class="cols" {
+    section {
+      div class="find" {
+        input type="search" name="search" value=search placeholder="Search the bikes" aria-label="Search"
+        span class="many" { "{count(bikes)} found" }
+      }
+      ul class="bikes" {
+        each b in bikes by b.id {
+          Row bike=b on add {
+            if count(basket where it.bike == b.id) > 0 { update basket { count = count + 1 } where bike == $b.id }
+            else { add basket { bike = b.id  name = b.name  cents = b.cents  count = 1 } }
+          }
+        } else { li class="none" { "No bike is called “{search}”." } }
+      }
+    }
+    aside {
+      h2 { "Basket" }
+      each l in basket by l.bike {
+        p {
+          span { = l.name }
+          button type="button" aria-label="One less" { "−" } on click {
+            update basket { count = count - 1 } where bike == $l.bike
+            delete basket where count == 0
+          }
+          b { = l.count }
+          button type="button" aria-label="One more" { "+" } on click { update basket { count = count + 1 } where bike == $l.bike }
+          span { = euros(cost(l)) }
+        }
+      } else { p class="none" { "Nothing yet." } }
+      if count(basket) > 0 { p class="sum" { "Together {euros(sum(basket.cents * basket.count))}" } }
+    }
+  }
+}
+
+// It remembers whether it is open, and leaves what is bought to whoever draws it.
+view Row(bike: Bike, add: action) {
+  state { open: bool = false }
+  li {
+    div { strong { = bike.name } small { "{bike.kind}, {bike.left > 0 ? "{bike.left} left" : "none left"}" } }
+    span { = euros(bike.cents) }
+    button type="button" aria-expanded=open { "More" } on click { open = !open }
+    button type="button" disabled=(bike.left == 0) { "Add" } on click { do add }
+    if open { p { "A {bike.kind} bike. Come and ride the {bike.name} round the yard." } }
+  }
+}
