@@ -7,11 +7,12 @@ the web are `.bs` files beside your `.blood` files. They compile to Blood, with 
 bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
 ```
 
-<a href="https://bloodscript.dev/#film"><img src="site/readme.webp" width="960" alt="A language made up for a hotel, with a line that reads guest Count Nigel is 611 and sleeps in No. 9, and the screen it draws. Then what is said when a word of it is wrong, and pieces of a language that comes with BloodScript: an update, a board, a table that sorts itself, and a theme that is changed in one line"></a>
+<a href="https://bloodscript.dev/#film"><img src="site/readme.webp" width="960" alt="A hotel for vampires in BloodScript, from what everybody knows to what it made up: a table and its rows, a list and a board on a screen, a flow that runs when a guest is let in, and a language of its own with a line that reads guest Count Nigel is 611 and sleeps in No. 9"></a>
 
-**Define a language that reads like English, and run it as compiled Blood.** The one in the film is [`examples/words`](examples/words), and
-[how to make yours](#a-language-of-your-own) is below. The hotel around it is one file in a language that comes with it,
-[`examples/ui/hotel.ui.bs`](examples/ui/hotel.ui.bs). [It runs on the site](https://bloodscript.dev/#hotel), and wants touching.
+**Define a language of your own. Transfuse it into Blood.** Begin with words you know, a table, a screen, a flow, and go from there. All of the
+film is here to run: the table and the flow are [`examples/hotel`](examples/hotel), the screens [`examples/ui/hotel.ui.bs`](examples/ui/hotel.ui.bs),
+which [wants touching](https://bloodscript.dev/#hotel), and the language that the hotel made up [`examples/words`](examples/words).
+[How to make yours](#a-language-of-your-own) is below.
 
 [**The whole of it on a page**](CHEATSHEET.md): a small app in ten files, the functions, and what is easily got wrong.
 The chess club in [`test/apps/club`](test/apps/club) was written by an agent that had never seen the languages and had that page

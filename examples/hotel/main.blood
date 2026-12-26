@@ -1,0 +1,45 @@
+/// Serves the app on http://127.0.0.1:8080, or the port `PORT` names, until it is stopped.
+namespace hotel_app
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let port = std.num.parse_u16(std.sys.Env.var("PORT") ?? "8080") ?? 8080
+        try {
+            over(std.sys.Env.var("DATABASE") ?? "app.db", port)?
+            0
+        } catch {
+            bs.data.Unfit { say } => gone(say),
+            bs.route.Failed { say, .. } => gone(say),
+            e => gone(bs.route.why(e).say),
+        }
+    }
+}
+
+/// Two processes opening one file at the same moment do not wait for each other in Blood's SQLite, so this does.
+/// Once it is open they share it.
+fn over(path: str, port: u16) needs { std.sys.Host, std.tasks.Tasks } fails { sql.Error, bs.data.Unfit, bs.route.Failed } {
+    // One request at a time for each core, and connections enough that they need not wait for each other's reading.
+    let cores = std.tasks.Tasks.width()
+    let open = false
+    let left: i64 = 100
+    while true {
+        try {
+            provide { sql.sqlite.Open(path, sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } {
+                open = true
+                guests.model.prepare()?
+                front.route.run(port, cores)?
+            }
+            return
+        } catch {
+            sql.Error.Busy => if open || left == 0 { fail sql.Error.Busy },
+            e => fail e,
+        }
+        left -= 1
+        std.sys.Clock.sleep(std.time.Duration { ns: 50000000 })
+    }
+}
+
+fn gone(say: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(say)
+    1
+}

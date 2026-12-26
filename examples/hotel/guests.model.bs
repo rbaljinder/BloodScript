@@ -1,0 +1,13 @@
+// Who stays at the hotel.
+table Guest {
+  name: text
+  age: int
+  coffin: text unique
+  stage: "at_the_door" | "settling_in" | "asleep" = "at_the_door"
+}
+
+query guests() -> [Guest] { from Guest  sort id }
+query guest(id: int) -> Guest? { from Guest  where id == $id }
+
+change arrive(name: text, age: int, coffin: text) -> int { add Guest { name  age  coffin } }
+change let_in(id: int) -> bool { update Guest { stage = "settling_in" } where id == $id && stage == "at_the_door" }

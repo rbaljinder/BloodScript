@@ -224,5 +224,5 @@ view Tour(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: 
       }
     }
   }
-  Foot { "This page is " code { "tour.page.bs" } ". A native program of {size} drew it, code colours and blood bag included, and the form above is really in the forms language." }
+  Foot { "This page is " code { "tour.page.bs" } ". A native program of {size} drew it, code colours included, and the form above is really in the forms language." }
 }

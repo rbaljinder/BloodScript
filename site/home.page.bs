@@ -1,8 +1,8 @@
-import "bag.page.bs"
 import "clinic.page.bs"
 import "contact.form.bs"
 import "logo.page.bs"
 import "parts.page.bs"
+import "pour.page.bs"
 
 // One of the languages: a piece of a file in it, and where that is short enough to show, the Blood it becomes.
 type Tube { name: text  file: text  about: text  source: [Line]  blood: [Line] }
@@ -29,20 +29,20 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line]
     }
     div class="open" id="top" {
       div {
-        h1 { "{count} lines in."  br  "A whole app out." }
-        p { "BloodScript is a set of small typed languages that compile to Blood. Say what your app keeps, who may touch it and what it shows. You get screens, sign-in, an API and a database, in one native program." }
-        p { a class="go" href="#app" { "Roll up your sleeve" }  " or "  a href="#biscuit" { "skip to the biscuits" } }
+        h1 { "Define a language of your own."  span { "Transfuse it into Blood." } }
+        p { "Start with words you know: tables, screens, events and flows, each a small typed language that comes with BloodScript. Then make up your own. All of it is checked, and compiled to one native program." }
+        p { a class="go" href="#film" { "Watch it work" }  " or "  a href="https://github.com/rbaljinder/BloodScript" { "get it from GitHub" } }
       }
-      Bag
+      Pour
     }
   }
   main {
     section id="film" class="film" {
       div class="lead" {
-        h2 { "Your words, compiled" }
-        p { "Define a language that reads like English, and run it as compiled Blood. Here is a hotel doing it, in under a minute. There is no sound, so nobody at the next desk needs to know." }
+        h2 { "A table, a screen, a flow, and then your own" }
+        p { "A hotel for vampires goes from words everybody knows to one it made up itself, in under a minute. There is no sound, so nobody at the next desk needs to know." }
       }
-      video id="reel" src="film.mp4" poster="film-poster.webp" width=1920 height=1080 controls muted playsinline preload="none" aria-label="A language made up for a hotel, with a line that reads guest Count Nigel is 611 and sleeps in No. 9, and the screen it draws. Then what is said when a word of it is wrong, and pieces of a language that comes with BloodScript: an update, a board, a table that sorts itself, and a theme that is changed in one line" {}
+      video id="reel" src="film.mp4" poster="film-poster.webp" width=1920 height=1080 controls muted playsinline preload="none" aria-label="A hotel for vampires in BloodScript, from what everybody knows to what it made up: a table and its rows, a list and a board on a screen, a flow that runs when a guest is let in, and a language of its own with a line that reads guest Count Nigel is 611 and sleeps in No. 9" {}
     }
 
     section id="app" class="give" {

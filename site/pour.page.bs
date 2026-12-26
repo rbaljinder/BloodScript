@@ -1,0 +1,52 @@
+import "logo.page.bs"
+
+// A file in somebody's own words that turns to blood at its lower edge, drips through BloodScript, and runs on down the page.
+
+view Pour {
+  svg class="pour" viewBox="0 0 460 640" role="img" aria-label="A script in a language of its own melts at its lower edge, drips through a funnel marked with the braces of BloodScript, and runs out below as Blood" {
+    defs {
+      linearGradient id="fill" x1="0" y1="0" x2="1" y2="1" {
+        stop offset="0" stop-color="#ee2a41" {}
+        stop offset="1" stop-color="#8c0519" {}
+      }
+      linearGradient id="skin" x1="0" y1="0" x2="1" y2="0" {
+        stop offset="0" stop-color="#ffd9d6" stop-opacity="0.6" {}
+        stop offset="1" stop-color="#ff9d9d" stop-opacity="0.24" {}
+      }
+      clipPath id="sheet" { path d="M40 24 Q40 12 52 12 L376 12 L420 56 L420 340 L40 340 Z" {} }
+      clipPath id="cone" { path d="M72 312 L388 312 L262 452 L262 486 L198 486 L198 452 Z" {} }
+      clipPath id="tank" { rect x="168" y="494" width="124" height="112" rx="18" {} }
+    }
+    // The file, with a corner turned.
+    path d="M40 24 Q40 12 52 12 L376 12 L420 56 L420 196 L40 196 Z" fill="#3c000c" fill-opacity="0.35" transform="translate(8 10)" {}
+    path d="M40 24 Q40 12 52 12 L376 12 L420 56 L420 200 L40 200 Z" fill="#fffdfb" {}
+    path d="M376 12 L376 56 L420 56 Z" fill="#f0cfcb" {}
+    text class="file" x="62" y="46" { "tonight.door.bs" }
+    text class="script" x="62" y="86" { tspan class="own" { "guest" } " \"Count Nigel\"" }
+    text class="script" x="86" y="116" { tspan class="own" { "is" } " 611" }
+    text class="script" x="86" y="146" { tspan class="own" { "and sleeps in" } " \"No. 9\"" }
+    // What it turns to: the lower edge is liquid, and hangs.
+    path d="M40 176 Q72 160 104 172 T168 172 T232 172 T296 172 T360 172 T420 168 L420 204 C420 222 404 222 402 208 C400 196 384 198 383 212 L381 246 C380 264 356 264 355 246 L353 214 C352 200 334 200 332 214 L330 226 C328 240 308 240 306 226 L305 214 C303 200 286 200 285 214 L282 262 C281 282 253 282 252 262 L250 216 C249 202 230 202 229 216 L227 232 C225 246 205 246 204 232 L202 214 C200 200 182 200 181 214 L178 254 C177 272 151 272 150 254 L148 214 C146 200 128 200 126 214 L125 222 C123 236 104 236 102 222 L101 212 C99 198 82 198 80 210 C78 222 62 224 60 210 C58 198 40 206 40 196 Z" fill="url(#fill)" {}
+    path d="M262 214 q4 26 2 46 M160 214 q3 22 1 38 M364 212 q3 18 1 32" fill="none" stroke="#ffffff" stroke-opacity="0.4" stroke-width="4" stroke-linecap="round" {}
+    path class="fall one" d="M267 286 q-9 14 0 19 q9 -5 0 -19 Z" {}
+    path class="fall two" d="M164 280 q-8 13 0 18 q8 -5 0 -18 Z" {}
+    path class="fall three" d="M368 272 q-7 12 0 16 q7 -4 0 -16 Z" {}
+    // What it goes through.
+    path d="M72 312 L388 312 L262 452 L262 486 L198 486 L198 452 Z" fill="url(#skin)" {}
+    g clip-path="url(#cone)" {
+      path d="M60 346 Q105 334 150 346 T240 346 T330 346 T420 346 L420 500 L60 500 Z" fill="url(#fill)" {}
+      path d="M300 330 L420 330 L262 486 L236 486 L236 452 Z" fill="#4e0010" fill-opacity="0.3" {}
+    }
+    path d="M72 312 L388 312 L262 452 L262 486 L198 486 L198 452 Z" fill="none" stroke="#ffd3d0" stroke-width="2.5" stroke-linejoin="round" {}
+    rect x="60" y="303" width="340" height="16" rx="8" fill="#ffe4e2" {}
+    circle cx="230" cy="380" r="43" fill="#fffdfb" {}
+    g class="mark-in" transform="translate(196.5 352) scale(.129)" { Mark }
+    // What comes of it.
+    rect x="168" y="494" width="124" height="112" rx="18" fill="url(#skin)" stroke="#ffd3d0" stroke-width="2.5" {}
+    g clip-path="url(#tank)" { path d="M160 522 Q195 512 230 522 T300 522 L300 620 L160 620 Z" fill="url(#fill)" {} }
+    rect x="192" y="482" width="76" height="16" rx="6" fill="#ffe4e2" {}
+    text class="out" x="230" y="574" text-anchor="middle" { "Blood" }
+    path class="tube" d="M230 606 L230 660" {}
+    path class="inner" d="M230 606 L230 660" {}
+  }
+}

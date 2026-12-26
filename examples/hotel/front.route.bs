@@ -1,0 +1,10 @@
+import "guests.model.bs"
+import "night.flow.bs"
+
+api "/guests" public {
+  get -> guests()
+  post (name: text, age: int, coffin: text) { created do arrive(name, age, coffin) }
+  post "/{id: int}/let-in" {
+    if do let_in(id) { to topic "let_in" with id }
+  }
+}

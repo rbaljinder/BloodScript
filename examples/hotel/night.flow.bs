@@ -1,0 +1,6 @@
+import "guests.model.bs"
+
+// What happens once somebody is let in.
+flow welcome from topic "let_in" as id: int retry 3 after 1m
+  -> require it = guest(id)
+  -> log "{it.name} is in. Air coffin {it.coffin}."

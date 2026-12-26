@@ -13,7 +13,7 @@ pub fn main() -> u8 {
             } else if std.os.args()[0] == "tour" {
                 std.sys.Stdio.write_out("${head("The full work-up of BloodScript", "Each of its languages beside the Blood it becomes, a shop's whole API and what it answers, screens, settings, decisions, and how it gets into Blood.", "tour.html", "icon.svg")}${tour()?.to_str() ?? ""}${FOOT}")?
             } else {
-                std.sys.Stdio.write_out("${head("BloodScript: a whole app in fifty-odd lines", "Small typed languages that compile to Blood. Say what your app keeps, who may touch it and what it shows, and get one native program. Biscuits included.", "", "icon.svg")}${home_()?.to_str() ?? ""}${FOOT}")?
+                std.sys.Stdio.write_out("${head("BloodScript: define a language of your own, transfuse it into Blood", "Start with words you know: tables, screens, events and flows. Then make up your own. All of it is checked, and compiled to one native program.", "", "icon.svg")}${home_()?.to_str() ?? ""}${FOOT}")?
             }
             0
         } catch {
