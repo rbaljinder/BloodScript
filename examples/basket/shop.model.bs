@@ -16,6 +16,14 @@ query bikes(search: text) -> [Bike] {
   limit 60
 }
 
+// What somebody has in the basket. It is the browser's until they order.
+type Line { bike: int  name: text  cents: int  count: int }
+
+// All of it, or nothing.
+change sell(lines: [Line]) -> bool {
+  each l in lines { update Bike { left = left - $l.count } where id == $l.bike && left >= $l.count else rollback }
+}
+
 change add_bike(name: text, kind: Bike.kind, cents: int, left: int) -> int {
   add Bike { name  kind  cents  left  paid = floor($cents / 2)  supplier = "Gruber & Sons" }
 }

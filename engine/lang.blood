@@ -575,8 +575,8 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
             let next = said[i + 1].clone()
             // An optional run is taken by looking at one token, so it opens with a word, a ( or a block.
             let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params" || said[i + 3] == "text" || said[i + 3] == "expr" || listed(HELD, said[i + 3]) || toks[i + 3].kind == .Text || said[i + 3] == "->" || said[i + 3] == "name" && toks[i + 4].kind == .Text)
-            // A name alone is told by the arrow after it, `[why:name] lost:->{step}`.
-            let arrowed = i + 7 < n && said[i + 3] == "name" && said[i + 4] == "]" && said[i + 6] == ":" && said[i + 7] == "->"
+            // A name alone is told by the arrow or the block after it, `[why:name] lost:->{step}`.
+            let arrowed = i + 7 < n && said[i + 3] == "name" && said[i + 4] == "]" && said[i + 6] == ":" && (said[i + 7] == "->" || said[i + 7] == "{")
             if toks[i + 1].kind == .Word && said[i + 2] == ":" && !block && !arrowed || next == "[" {
                 fail Problem { at: t.at.a, say: "an optional part starts with a plain word, a mark, a text, an expr, params, a {block}, or a name and a mark" }
             }
@@ -1155,7 +1155,8 @@ priv fn Parser.starts(p: Parser, lang: Language, rule: Rule, i: u64) -> bool {
             .Name => p.peek().kind == .Word && i + 1 < rule.parts.len() && {
                 let t = p.toks[std.num.min(p.pos + 1, p.toks.len() - 1)]
                 let after = match rule.parts[i + 1] { .Literal(w) => w.clone(), .Close => "->", _ => "" }
-                t.kind == .Mark && p.tree.text(t.at) == after
+                let block = rule.parts[i + 1] is .Close && i + 2 < rule.parts.len() && rule.parts[i + 2] is .Slot(k) && rule.slots[k].kind is .Nodes(_)
+                t.kind == .Mark && (p.tree.text(t.at) == after || block && p.tree.text(t.at) == "{")
             },
             _ => p.is("{") || rule.slots[s].chain && p.is("->"),
         },

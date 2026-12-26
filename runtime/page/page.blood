@@ -24,8 +24,33 @@ pub struct Out {
     did: str = ""
     /// What tells the item of a list that is drawn next from the others, for the component that draws it.
     key: str = ""
+    /// What such a component is told of what it has asked the server: that it waits, for what it is given or for what it sent, and that
+    /// the last of it did not come through.
+    loading: bool = false
+    sending: bool = false
+    failed: bool = false
+    /// What is to be asked, and what it was given that is to be another until the server has answered.
+    again: bool = false
+    sends: Vec<Send> = []
+    now: Vec<(str, str)> = []
     /// Whether the page has been told of the program that goes on with such components.
     told: bool = false
+}
+
+/// Something for a `post` of the app, with what goes along as JSON; and what is done once it has answered, with what that goes by.
+@derive(std.Json)
+pub struct Send { to: str, with: str, then: i64 = 0, kept: str = "" }
+
+/// What is to be asked of the server, for the script. Nothing, when nothing is.
+pub fn Out.more(o: Out) -> str {
+    if o.sends.is_empty() && !o.again { return "" }
+    "{\"load\":${o.again},\"sends\":[${std.text.join([std.json.encode<Send>(x) for x in o.sends], ",")}]}"
+}
+
+pub fn Out.told_of(mut o: Out, loading: bool, sending: bool, failed: bool) {
+    o.loading = loading
+    o.sending = sending
+    o.failed = failed
 }
 
 priv struct Image { key: str, link: str, high: bool }
@@ -77,10 +102,11 @@ pub fn Out.does(mut o: Out, action: str) -> bool {
 }
 
 /// What is drawn of a component that remembers has a count of its own: this is what the one round it was at.
-pub struct Round { live: bool, count: i64, ask: i64 }
+pub struct Round { live: bool, count: i64, ask: i64, loading: bool, sending: bool, failed: bool }
 
 pub fn Out.begin(mut o: Out) -> Round {
-    let was = Round { live: o.live, count: o.count, ask: o.ask }
+    let was = Round { live: o.live, count: o.count, ask: o.ask, loading: o.loading, sending: o.sending, failed: o.failed }
+    o.told_of(false, false, false)
     o.live = true
     o.count = 0
     o.ask = -1
@@ -88,6 +114,7 @@ pub fn Out.begin(mut o: Out) -> Round {
 }
 
 pub fn Out.end(mut o: Out, was: Round) {
+    o.told_of(was.loading, was.sending, was.failed)
     o.live = was.live
     o.count = was.count
     o.ask = was.ask

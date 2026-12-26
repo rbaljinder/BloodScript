@@ -26,7 +26,10 @@ fn whole(all: Vec<bs.code.Brought>) -> Vec<(str, bs.Problem)> {
     // An app whose routes are all in Blood answers what only it knows.
     if !w.there.is_empty() {
         for x in w.files.clone() {
-            if x.kind == "page" { w.pages(x) }
+            if x.kind == "page" {
+                w.pages(x)
+                w.sends(x)
+            }
             if x.kind == "web" { w.goes(x) }
         }
         w.typed()
@@ -311,6 +314,30 @@ fn Whole.goes(mut w: Whole, x: bs.code.Brought) {
 fn Whole.pages(mut w: Whole, x: bs.code.Brought) {
     let v = View { c: x.code.clone() }
     for n in v.c.tree.top.clone() { if v.c.word(n) == "component" && v.c.slot(n, 2) is .Nodes { first, count } { for k in 0..count { w.node(x, v, v.c.tree.ids[first + k]) } } }
+}
+
+/// What a component has sent as something is done in it: to a `post` there is, with what that asks for, each as what it is.
+fn Whole.sends(mut w: Whole, x: bs.code.Brought) {
+    let v = View { c: x.code.clone() }
+    for n in 0..v.c.tree.nodes.len() {
+        if v.c.word(n) != "send" { continue }
+        let f = Form { whole: true }
+        let types: Vec<(str, str, u64)> = []
+        if v.c.slot(n, 1) is .Nodes { first, count } {
+            for i in 0..count {
+                let set = v.c.tree.nodes[v.c.tree.ids[first + i]].word
+                f.names.push((v.c.tree.text(set), set.a))
+                if v.c.slot(v.c.tree.ids[first + i], 0) is .Exp(e) {
+                    if v.said(e) is .Some(said) { f.picks.push((v.c.tree.text(set), said, v.at(e))) } else { types.push((v.c.tree.text(set), v.c.ty_name(v.c.base(v.c.ty[e])), v.at(e))) }
+                }
+            }
+        }
+        for s in v.addresses("post", v.c.exp_slot(n, 0)) {
+            let .Some(r) = w.answers(x, s) else { continue }
+            w.along(x, r, s, f, true)
+            for (name, kind, at) in types { if r.asks.find({ a => a.name == name }) is .Some(a) && ["int", "number", "bool", "date", "time"].any({ k => (a.kind == k) != (kind == k) }) && !(a.kind == "number" && kind == "int") { w.wrong(x, at, "`${r.at}` asks for `$name: ${a.kind}`, and this is $kind") } }
+        }
+    }
 }
 
 /// The nodes that stand in one, and not what is done with it, which a page says beside them.

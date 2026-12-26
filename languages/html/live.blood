@@ -13,8 +13,8 @@ pub const LIVE: str = """
     cell _ = ":" of:type ["=" start:expr]
 
     // What it is given is asked for again whenever one of these in the `state` is another: `load bikes by search, only`. The address of
-    // the page has them, `?search=stone`, so whoever draws the component gives them too.
-    node load = name:name by names:marks
+    // the page has them, `?search=stone`, so whoever draws the component gives them too. With no `by` it is asked for after a `send`, and by `load`.
+    node load = name:name [by names:marks]
 
     // What something in the state becomes.
     step _ = "=" value:expr
@@ -29,6 +29,11 @@ pub const LIVE: str = """
     set _ = ["=" value:expr]
     // Does an `action` this component was given, which is up to whoever draws it.
     step do = what:name
+    // Sends this to a `post` of the app: `send "/bikes/{b.id}/sell" { count = 2 }`. What is loaded is asked for again after it, and shown as it
+    // was where that went wrong. What stands after `then` is done once the server has done it, and after `catch` where it has not, with what it said.
+    step send = to:text [with:{set}] [then done:{step}] [catch [why:name] lost:{step}]
+    // Asks for what is loaded once more, as after it `failed`.
+    step load =
     """
 
 /// What can be done to an element.
@@ -46,6 +51,37 @@ pub const ASKS: str = "asks "
 fn Page.first_of(p: Page, view: u64, word: str) -> Option<u64> {
     if p.c.slot(view, 2) is .Nodes { first, count } { for i in 0..count { if p.c.word(p.c.tree.ids[first + i]) == word { return .Some(p.c.tree.ids[first + i]) } } }
     .None
+}
+
+/// What a component that asks the server for something may ask about itself.
+const WAITS: [str; 3] = ["loading", "sending", "failed"]
+
+/// What is done once something that was sent is answered, by the `send` it stands at: with what it goes by of what was round that, `kept`.
+struct Sent { of: str, n: u64, kept: Vec<bs.code.Local>, done: str, lost: str }
+
+/// The names of what a component loads.
+fn Page.loads_of(p: Page, view: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    if p.c.slot(view, 2) is .Nodes { first, count } { for i in 0..count { if p.c.word(p.c.tree.ids[first + i]) == "load" && p.c.slot(p.c.tree.ids[first + i], 0) is .Name(s) { out.push(p.c.tree.text(s)) } } }
+    out
+}
+
+/// Whether a component loads or sends anything.
+fn Page.asks_server(p: Page, view: u64) -> bool {
+    let (a, b) = p.span(view)
+    for n in 0..p.c.tree.nodes.len() { if p.c.tree.nodes[n].word.a > a && p.c.tree.nodes[n].word.a < b && (p.c.word(n) == "load" || p.c.word(n) == "send") { return true } }
+    false
+}
+
+/// Which of those a component asks about.
+fn Page.waits(p: Page, view: u64) -> Vec<str> {
+    let (a, b) = p.span(view)
+    let out: Vec<str> = []
+    for e in 0..p.c.tree.exps.len() {
+        let at = p.c.tree.exps[e].at.a
+        if at >= a && at < b { for x in WAITS { if p.c.place[e] == "${x}_o_" { told(x, mut out) } } }
+    }
+    out
 }
 
 /// The names in the state that what a component is given goes by.
@@ -103,6 +139,7 @@ fn Page.loads(mut p: Page, view: u64) -> Vec<bs.code.Field> fails { bs.Problem }
         let known: Vec<str> = []
         if p.c.slot(view, 1) is .Params { first: a, count: c } { for j in 0..c { known.push(p.c.tree.text(p.c.tree.params[a + j].name)) } }
         if !known.contains(name) { fail bs.code.wrong(s.a, "what is loaded is what the component is given, and it takes no `$name`${bs.near(name, known)}") }
+        if !(p.c.slot(n, 1) is .Attrs { .. }) { continue }
         let .Some(state) = p.first_of(view, "state") else { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "what is loaded goes by something in the `state`, and this component has none: `state { search: text = \"\" }`") }
         let .Attrs { first: a, count: c } = p.c.slot(n, 1) else { continue }
         for j in 0..c {
@@ -165,8 +202,8 @@ fn Page.asked(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { 
         if done.any({ x => x.0 == d.0 }) { fail bs.code.wrong(s.a, "what is done on `${d.0}` is said twice") }
         if !p.live { fail p.nothing_to_do(s.a) }
         let body = ""
-        if p.c.slot(d.1, 1) is .Nodes { first, count } { p.steps(mut body, first, count, in_step(scope))? }
-        done.push((d.0.clone(), body))
+        if p.c.slot(d.1, 1) is .Nodes { first, count } { p.steps(mut body, first, count, p.in_step(scope))? }
+        done.push((d.0.clone(), p.with_now(body)))
     }
     // Its own, handed on.
     if p.c.slot(n, 0) is .Attrs { first, count } {
@@ -207,8 +244,25 @@ fn Page.cells(mut p: Page, n: u64, asks: Vec<str>, scope: Vec<bs.code.Local>) ->
 }
 
 /// The names as a step has them: what is remembered is as it is by then, and not as it was drawn.
-fn in_step(scope: Vec<bs.code.Local>) -> Vec<bs.code.Local> {
-    [bs.code.Local { name: l.name.clone(), ty: l.ty, place: if l.place.starts_with(HELD) { "next_.${l.place[HELD.len()..l.place.len()]}" } else { l.place.clone() } } for l in scope]
+fn Page.in_step(p: Page, scope: Vec<bs.code.Local>) -> Vec<bs.code.Local> {
+    [bs.code.Local { name: l.name.clone(), ty: l.ty, place: if l.place.starts_with(HELD) { "next_.${l.place[HELD.len()..l.place.len()]}" } else if p.loaded.contains(l.name) && l.place == p.c.local(l.name) { "$NOW${l.name}" } else { l.place.clone() } } for l in scope]
+}
+
+/// What is loaded, as a step has it.
+const NOW: str = "now_"
+
+/// Steps with what they need: a copy of what is loaded, for those that change it or ask about it once it is another.
+fn Page.with_now(p: Page, steps: str) -> str {
+    let out = ""
+    for x in p.loaded { if steps.contains("$NOW$x") { out.push("let $NOW$x = ${p.c.local(x)}.clone()\n") } }
+    "$out$steps"
+}
+
+/// What tells the script that something loaded is another for now, after a step at `place` that made it so.
+fn Page.changed(p: Page, place: str, scope: Vec<bs.code.Local>) -> str {
+    let .Some(l) = scope.find({ x => x.place == place }) else { return "" }
+    let ty = l.ty
+    if place.starts_with(NOW) { "o_.now.push((${bs.code.text_literal(place[NOW.len()..place.len()])}, std.json.encode<${p.c.blood_ty(ty)}>($place)))\n" } else { "" }
 }
 
 /// Takes what an element does: `on click { … }`, and a `value=search` that goes both ways.
@@ -240,8 +294,8 @@ fn Page.does(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { b
         if !p.live { fail p.nothing_to_do(s.a) }
         if !bs.code.listed(DONE, d.0) { fail bs.code.wrong(s.a, "nothing is called `${d.0}` that is done to an element${bs.near(d.0, DONE.split(" "))}") }
         let body = ""
-        if p.c.slot(d.1, 1) is .Nodes { first, count } { p.steps(mut body, first, count, in_step(scope))? }
-        done.push((d.0.clone(), body))
+        if p.c.slot(d.1, 1) is .Nodes { first, count } { p.steps(mut body, first, count, p.in_step(scope))? }
+        done.push((d.0.clone(), p.with_now(body)))
     }
     if !done.is_empty() { p.done.push((n, done)) }
 }
@@ -289,6 +343,11 @@ fn Page.steps(mut p: Page, mut out: str, first: u64, count: u64, around: Vec<bs.
                 if !p.acts.contains(name) { fail bs.code.wrong(s.a, "`${p.view}` is given no action `$name`${if p.acts.is_empty() { ": have it take one, `$name: action`" } else { bs.near(name, p.acts) }}") }
                 out.push("o_.did = \"${p.view}.$name\"\n")
             }
+            "load" => {
+                if p.loaded.is_empty() { fail bs.code.wrong(word.a, "nothing is loaded in `${p.view}`, so there is nothing to ask for again: `load bikes by search` says what is") }
+                out.push("o_.again = true\n")
+            }
+            "send" => p.send(mut out, n, scope)?,
             "add" => {
                 let (list, r, name) = p.list(n, scope)?
                 let sets = p.sets(n, r, scope)?
@@ -298,10 +357,11 @@ fn Page.steps(mut p: Page, mut out: str, first: u64, count: u64, around: Vec<bs.
                     fields.push("${bs.code.blood_name(f.name)}: $said")
                 }
                 let made = if p.c.records[r].path.is_empty() { p.c.records[r].name.clone() } else { p.c.records[r].path.clone() }
-                out.push("$list.push($made { ${std.text.join(fields, ", ")} })\n")
+                out.push("$list.push($made { ${std.text.join(fields, ", ")} })\n${p.changed(list, scope)}")
             }
             "update" | "delete" => {
                 let (list, r, _name) = p.list(n, scope)?
+                let changed = p.changed(list, scope)
                 let test_ = p.c.exp_slot(n, if p.c.word(n) == "update" { 2 } else { 1 })
                 let row = "$list[i${n}_]"
                 let inner = bs.code.yours(scope)
@@ -310,33 +370,96 @@ fn Page.steps(mut p: Page, mut out: str, first: u64, count: u64, around: Vec<bs.
                 p.c.condition(test_)?
                 if p.c.word(n) == "delete" {
                     // Which they are is asked of all before any goes: the test may be about one that does.
-                    out.push("let gone${n}_: Vec<u64> = []\nfor i${n}_ in 0..$list.len() { if ${p.c.when(test_)} { gone${n}_.push(i${n}_) } }\nfor n${n}_ in 0..gone${n}_.len() { let _ = (try $list.remove(gone${n}_[gone${n}_.len() - 1 - n${n}_])).ok() }\n")
+                    out.push("let gone${n}_: Vec<u64> = []\nfor i${n}_ in 0..$list.len() { if ${p.c.when(test_)} { gone${n}_.push(i${n}_) } }\nfor n${n}_ in 0..gone${n}_.len() { let _ = (try $list.remove(gone${n}_[gone${n}_.len() - 1 - n${n}_])).ok() }\n$changed")
                     continue
                 }
                 out.push("for i${n}_ in 0..$list.len() {\nif ${p.c.when(test_)} {\n")
                 let sets = p.sets(n, r, inner)?
                 for i in 0..sets.len() { out.push("let to${i}_: ${sets[i].2} = ${sets[i].1}\n") }
                 for i in 0..sets.len() { out.push("$row.${bs.code.blood_name(sets[i].0)} = to${i}_\n") }
-                out.push("}\n}\n")
+                out.push("}\n}\n$changed")
             }
             _ => {
                 let name = p.c.tree.text(word)
                 let e = p.c.exp_slot(n, 0)
-                let known: Vec<str> = [l.name.clone() for l in scope if l.place.starts_with("next_.")]
+                let known: Vec<str> = [l.name.clone() for l in scope if l.place.starts_with("next_.") || l.place.starts_with(NOW)]
                 let .Some(l) = remembered(scope, name) else {
                     fail bs.code.wrong(word.a, if bs.code.find(scope, name).is_some() { "`$name` is not in the `state`, so it does not change: only what is there does" } else { "there is no `$name` in the `state`${bs.near(name, known)}" })
                 }
                 p.c.check(e, scope)?
                 p.c.fits(e, l.ty)?
-                out.push("if true {\nlet to_: ${p.c.blood_ty(l.ty)} = ${p.c.give(e, l.ty, .Kept)}\n${l.place} = move to_\n}\n")
+                out.push("if true {\nlet to_: ${p.c.blood_ty(l.ty)} = ${p.c.give(e, l.ty, .Kept)}\n${l.place} = move to_\n}\n${p.changed(l.place, scope)}")
             }
         }
     }
 }
 
-/// What goes by this name in the state.
+/// Has something sent, and what hangs on the answer done once that is there. By then what stood round it may be drawn no more, so what of that it
+/// goes by is kept.
+fn Page.send(mut p: Page, mut out: str, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
+    let at = p.c.tree.nodes[n].word.a
+    if !p.states.any({ x => x.0 == p.view }) { fail bs.code.wrong(at, "`${p.view}` has no `state`, and what is sent is seen to by a component that has one: have this one take an `action`, `do` that here, and send it where that is done") }
+    let to = p.c.exp_slot(n, 0)
+    p.c.check(to, scope)?
+    p.c.fits(to, bs.code.TEXT)?
+    let said = p.c.tree.text(p.c.tree.exps[to].at)
+    if !(said.starts_with("/") || said.starts_with("\"/")) { fail bs.code.wrong(p.c.tree.exps[to].at.a, "what is sent goes to a `post` of this app, by its address: `send \"/orders\"`") }
+    let fields: Vec<str> = []
+    let names: Vec<str> = []
+    if p.c.slot(n, 1) is .Nodes { first, count } {
+        for i in 0..count {
+            let set = p.c.tree.ids[first + i]
+            let word = p.c.tree.nodes[set].word
+            let name = p.c.tree.text(word)
+            if names.contains(name) { fail bs.code.wrong(word.a, "`$name` is sent already") }
+            names.push(name.clone())
+            let e = if p.c.slot(set, 0) is .Exp(e) { e } else { p.c.made(.Name, word) }
+            p.c.check(e, scope)?
+            fields.push("\\\"$name\\\":$${std.json.encode<${p.c.blood_ty(p.c.ty[e])}>(${p.c.value(e, .Kept)})}")
+        }
+    }
+    let kept: Vec<bs.code.Local> = []
+    let after = scope.clone()
+    let asks = p.c.slot(n, 2) is .Nodes { .. } || p.c.slot(n, 4) is .Nodes { .. }
+    if asks {
+        let piece = p.c.piece(COMPONENT, p.view) ?? 0
+        for l in bs.code.yours(scope) {
+            if l.name.starts_with("$") || p.c.unseen(l.ty) || remembered([l.clone()], l.name).is_some() || l.place.ends_with("_o_") || p.c.pieces[piece].params.any({ x => x.name == l.name }) { continue }
+            if p.names_in(n, 2, l.name) || p.names_in(n, 4, l.name) { kept.push(l.clone()) }
+        }
+        for i in 0..after.len() { if kept.any({ k => k.name == after[i].name }) { after[i].place = "kept_.${bs.code.blood_name(after[i].name)}" } }
+        let done = ""
+        let lost = ""
+        if p.c.slot(n, 2) is .Nodes { first, count } { p.steps(mut done, first, count, after)? }
+        if p.c.slot(n, 4) is .Nodes { first, count } {
+            let more = after.clone()
+            if p.c.slot(n, 3) is .Name(s) {
+                let name = p.c.tree.text(s)
+                p.c.plain_name(name, s.a)?
+                if bs.code.find(scope, name).is_some() { fail bs.code.wrong(s.a, "`$name` is already here") }
+                more.push(bs.code.Local { name, ty: bs.code.TEXT, place: "why_" })
+            }
+            p.steps(mut lost, first, count, more)?
+        }
+        p.sent.push(Sent { of: p.view.clone(), n, kept: kept.clone(), done: p.with_now(done), lost: p.with_now(lost) })
+    }
+    let with_ = "${p.view}Kept$n"
+    out.push("o_.sends.push(bs.page.Send { to: ${p.c.value(to, .Kept)}, with: \"{${std.text.join(fields, ",")}}\"${if asks { ", then: $n, kept: std.json.encode<$with_>($with_ { ${std.text.join(["${bs.code.blood_name(l.name)}: ${l.place}${if p.c.plain(l.ty) { "" } else { ".clone()" }}" for l in kept], ", ")} })" } else { "" }} })\n")
+}
+
+/// Whether what stands in a slot of `n` speaks of something by this name.
+fn Page.names_in(p: Page, n: u64, slot: u64, name: str) -> bool {
+    let .Nodes { first, count } = p.c.slot(n, slot) else { return false }
+    for i in 0..count {
+        let (a, b) = p.span(p.c.tree.ids[first + i])
+        if p.c.tree.exps.any({ x => (x.ex is .Name) && x.at.a >= a && x.at.a < b && p.c.tree.text(x.at) == name }) || p.c.tree.nodes.any({ x => x.word.a >= a && x.word.a < b && p.c.tree.text(x.word) == name }) { return true }
+    }
+    false
+}
+
+/// What goes by this name in the state, or is loaded.
 fn remembered(scope: Vec<bs.code.Local>, name: str) -> Option<bs.code.Local> {
-    for l in scope { if l.name == name && l.place.starts_with("next_.") { return .Some(l.clone()) } }
+    for l in scope { if l.name == name && (l.place.starts_with("next_.") || l.place.starts_with(NOW)) { return .Some(l.clone()) } }
     .None
 }
 
@@ -432,7 +555,7 @@ const FULL: str = " html head body script style title template textarea select o
 fn Page.known_by(p: Page, c: bs.code.Piece, which: u64, space: str) -> str {
     let asks = p.asks(c.node)
     let acts = p.actions(p.c.piece(COMPONENT, c.name) ?? 0)
-    " data-live=\"${space[0..space.len() - ".page".len()]}/$which\"${if asks.is_empty() { "" } else { " data-by=\"${std.text.join(asks, " ")}\"" }}${if acts.is_empty() { "" } else { " data-does=\"${std.text.join(acts, " ")}\"" }}"
+    " data-live=\"${space[0..space.len() - ".page".len()]}/$which\"${if asks.is_empty() { "" } else { " data-by=\"${std.text.join(asks, " ")}\"" }}${if acts.is_empty() { "" } else { " data-does=\"${std.text.join(acts, " ")}\"" }}${if p.waits(c.node).is_empty() { "" } else { " data-waits" }}"
 }
 
 /// Values that follow others, by themselves.
@@ -457,8 +580,33 @@ fn Page.live_blood(p: Page, c: bs.code.Piece) -> str {
     out.push("}\n\npriv fn ${c.name}State.first(${params}) -> ${c.name}State { ${c.name}State { ${std.text.join(begins, ", ")} } }\n")
     out.push("\npub fn ${c.name}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}) {\n    let state_ = ${c.name}State.first(${bare(args)})\n    let next_ = state_.clone()\n    let round_ = o_.begin()\n    ${c.name}_drawn(mut o_$args, state_, mut next_, std.json.encode<${c.name}Props>(${c.name}Props { $kept }))\n    o_.end(round_)\n}\n")
     out.push(cuts)
-    out.push("\n@derive(std.Json)\npriv struct ${c.name}Ask {\n    props: ${c.name}Props\n    state: Option<${c.name}State> = .None\n    ask: i64 = -1\n    said: str = \"\"\n}\n")
-    out.push("\n/// Once that was done: what is remembered, on a line, the action that was, on another, and the component as it is then.\npriv fn ${c.name}_live(said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n    let a_ = std.json.decode_bytes<${c.name}Ask>(said)?\n    let state_ = if a_.state is .Some(s) { s.clone() } else { ${c.name}State.first(${bare(given)}) }\n    let next_ = state_.clone()\n    let did_ = \"\"\n    if a_.ask >= 0 {\n        let o_ = bs.page.Out.new()\n        o_.live = true\n        o_.ask = a_.ask\n        o_.said = a_.said.clone()\n        ${c.name}_drawn(mut o_$given, state_, mut next_, \"\")\n        state_ = next_.clone()\n        did_ = o_.did.clone()\n    }\n    let o_ = bs.page.Out.new()\n    o_.live = true\n    ${c.name}_drawn(mut o_$given, state_, mut next_, \"\")\n    let out_ = std.bytes.Bytes.with_capacity(4096)\n    out_.push_str(std.json.encode<${c.name}State>(state_))\n    out_.push_str(\"\\n$${did_}\\n\")\n    out_.push_str(o_.finish().to_str() ?? \"\")\n    out_\n}\n")
+    out.push("\n@derive(std.Json)\npriv struct ${c.name}Ask {\n    props: ${c.name}Props\n    state: Option<${c.name}State> = .None\n    ask: i64 = -1\n    said: str = \"\"\n    loading: bool = false\n    sending: bool = false\n    failed: bool = false\n    then: i64 = 0\n    kept: str = \"\"\n    ok: bool = false\n}\n")
+    out.push(p.answered(c, params))
+    let told = "\n    o_.live = true\n    o_.told_of(a_.loading, a_.sending, a_.failed)"
+    let answers = ""
+    for x in p.sent { if x.of == c.name { answers.push("            ${x.n} => if a_.ok { ${c.name}_then${x.n}(mut o_$given, mut next_, std.json.decode<${c.name}Kept${x.n}>(a_.kept)?) } else { ${c.name}_catch${x.n}(mut o_$given, mut next_, std.json.decode<${c.name}Kept${x.n}>(a_.kept)?, a_.said) },\n") } }
+    let drawn = "${c.name}_drawn(mut o_$given, state_, mut next_, \"\")"
+    let loaded = ""
+    for x in c.params { if p.loads_of(c.node).contains(x.name) { loaded.push("            if x_.0 == ${bs.code.text_literal(x.name)} { a_.props.${bs.code.blood_name(x.name)} = std.json.decode<${p.c.blood_ty(x.ty)}>(x_.1)? }\n") } }
+    out.push("\n/// Once that was done, or answered: what is remembered, the action that was, what it is given if that is another for now, and what is to be asked, each on a line, and\n/// the component as it is then.\npriv fn ${c.name}_live(said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n    let a_ = std.json.decode_bytes<${c.name}Ask>(said)?\n    let state_ = if a_.state is .Some(s) { s.clone() } else { ${c.name}State.first(${bare(given)}) }\n    let next_ = state_.clone()\n    let did_ = \"\"\n    let given_ = \"\"\n    let more_ = \"\"\n    if a_.ask >= 0 || a_.then > 0 {\n        let o_ = bs.page.Out.new()${told.replace("\n", "\n    ")}\n        o_.ask = a_.ask\n        o_.said = a_.said.clone()\n        ${if answers.is_empty() { drawn.clone() } else { "match a_.then {\n$answers            _ => $drawn,\n        }" }}\n        state_ = next_.clone()\n        did_ = o_.did.clone()\n        more_ = o_.more()\n${if loaded.is_empty() { "" } else { "        for x_ in o_.now.clone() {\n$loaded        }\n        if !o_.now.is_empty() { given_ = std.json.encode<${c.name}Props>(a_.props) }\n" }}    }\n    let o_ = bs.page.Out.new()$told\n    $drawn\n    let out_ = std.bytes.Bytes.with_capacity(4096)\n    out_.push_str(std.json.encode<${c.name}State>(state_))\n    out_.push_str(\"\\n$${did_}\\n$${given_}\\n$${more_}\\n\")\n    out_.push_str(o_.finish().to_str() ?? \"\")\n    out_\n}\n")
+    out
+}
+
+/// What is done once something that `c` sent is answered.
+fn Page.answered(p: Page, c: bs.code.Piece, params: str) -> str {
+    let out = ""
+    for x in p.sent {
+        if x.of != c.name { continue }
+        let kept = "${c.name}Kept${x.n}"
+        out.push("\n/// What the answer to something that was sent is seen to with.\n@derive(std.Json)\npriv struct $kept {\n")
+        for l in x.kept { out.push(bs.code.blood_field(l.name, p.c.blood_ty(l.ty))) }
+        out.push("}\n")
+        for y in [("then", x.done.clone(), ""), ("catch", x.lost.clone(), ", why_: str")] {
+            let waits = ""
+            for w in WAITS { if y.1.contains("${w}_o_") { waits.push("    let ${w}_o_ = o_.$w\n") } }
+            out.push("\npriv fn ${c.name}_${y.0}${x.n}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}, mut next_: ${c.name}State, kept_: $kept${y.2}) {\n$waits${std.text.join(["    $l\n" for l in y.1.split("\n") if !l.is_empty()], "")}}\n")
+        }
+    }
     out
 }
 

@@ -4,3 +4,9 @@ import "shop.page.bs"
 style "shop.style.bs"
 
 page "/" "The bike shop" (search: text = "") -> Shop bikes=bikes(search) search=search
+
+// What `send` in the page goes to. The page stays where it is, and gets what is left of each bike.
+post "/orders" (lines: [Line]) {
+  check lines: do sell(lines) else "Somebody was faster: there are not so many left."
+  redirect "/"
+}

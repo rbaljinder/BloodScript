@@ -1,7 +1,5 @@
 import "shop.model.bs"
 
-type Line { bike: int  name: text  cents: int  count: int }
-
 fn cost(l: Line) -> int = l.cents * l.count
 
 fn euros(cents: int) -> text = "€{fixed(cents / 100, 2)}"
@@ -10,6 +8,7 @@ component Shop(bikes: [Bike]) {
   state {
     search: text = ""
     basket: [Line]
+    said: text = ""
   }
   load bikes by search
 
@@ -22,6 +21,7 @@ component Shop(bikes: [Bike]) {
       ul {
         each b in bikes by b.id {
           Row bike=b on add {
+            said = ""
             if count(basket where it.bike == b.id) > 0 { update basket { count = count + 1 } where bike == $b.id }
             else { add basket { bike = b.id  name = b.name  cents = b.cents  count = 1 } }
           }
@@ -36,7 +36,15 @@ component Shop(bikes: [Bike]) {
           delete basket where count == 0
         }
       } else { p class="none" { "Nothing yet." } }
-      if count(basket) > 0 { p class="sum" { "Together {euros(sum(basket.cents * basket.count))}" } }
+      if count(basket) > 0 {
+        p class="sum" { "Together {euros(sum(basket.cents * basket.count))}" }
+        button type="button" disabled=sending { = sending ? "One moment" : "Order" } on click {
+          send "/orders" { lines = basket }
+          then { delete basket where true  said = "Thank you. They are yours." }
+          catch why { said = why }
+        }
+      }
+      if said != "" { p role="status" { = said } }
     }
   }
 

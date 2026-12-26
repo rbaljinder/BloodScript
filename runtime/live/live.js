@@ -11,9 +11,12 @@ const program = WebAssembly.instantiateStreaming(fetch(import.meta.url.replace(/
   wasm = instance.exports;
 });
 
-/** What a component answers when that was done in it: what it remembers then, the action it did, and its HTML. */
-function ask(view, props, state, place, said) {
-  const text = encoder.encode(`{"props":${props},"state":${state},"ask":${place},"said":${JSON.stringify(said)}}`);
+/**
+ * What a component answers when that was done in it, or was answered: what it remembers then, the action it did, what it is given if that is
+ * another for now, what is to be asked of the server, and its HTML.
+ */
+function ask(view, props, state, what) {
+  const text = encoder.encode(`{"props":${props},"state":${state},${JSON.stringify(what).slice(1)}`);
   const name = encoder.encode(view);
   const given = wasm.blood_alloc(name.length + text.length, 16) >>> 0;
   new Uint8Array(wasm.memory.buffer, given, name.length).set(name);
@@ -27,9 +30,14 @@ function ask(view, props, state, place, said) {
     if (length <= room) {
       wasm.blood_free(given, name.length + text.length);
       if (length < 0) throw new Error(`${view} could not read what it was given`);
-      const first = out.indexOf('\n');
-      const second = out.indexOf('\n', first + 1);
-      return [out.slice(0, first), out.slice(first + 1, second), out.slice(second + 1)];
+      const lines = [];
+      let from = 0;
+      for (let i = 0; i < 4; i += 1) {
+        const end = out.indexOf('\n', from);
+        lines.push(out.slice(from, end));
+        from = end + 1;
+      }
+      return [...lines, out.slice(from)];
     }
     room = length;
   }
@@ -141,11 +149,60 @@ function address(by, state) {
   return to;
 }
 
+/** The page as it is at an address now. Whoever is no longer signed in is sent elsewhere, and so is this. */
+async function fresh(to, signal) {
+  const page = await fetch(to, { signal, headers: { accept: 'text/html' } });
+  if (page.redirected) return void location.assign(to);
+  if (!page.ok) throw new Error(`${to} answered with ${page.status}`);
+  return new DOMParser().parseFromString(await page.text(), 'text/html');
+}
+
+/** The element in another page that is there what this one is here. */
+function twin(root, there) {
+  const same = (page) => [...page.querySelectorAll(LIVE)].filter((x) => x.dataset.live === root.dataset.live);
+  return same(there)[same(document).indexOf(root)];
+}
+
+/** How many things were sent and are not answered. */
+let out = 0;
+
+/** Gives every component what the server has for it now, as something was sent that may have changed any of it. */
+async function refresh() {
+  const at = location.href;
+  try {
+    const there = await fresh(at);
+    // What was asked for since is what counts.
+    if (!there || out || location.href !== at) return;
+    for (const root of document.querySelectorAll(LIVE)) {
+      const same = !root.parentElement.closest(LIVE) && twin(root, there);
+      if (same) views.get(root)?.(given(same));
+    }
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+/** What a server says is wrong, in words: `{"errors":{"sku":["There is one already."]}}`. */
+function words(text, status) {
+  try {
+    const all = Object.values(JSON.parse(text).errors).flat();
+    if (all.length) return all.join(' ');
+  } catch {
+    // It is no JSON of ours.
+  }
+  return `The server answered with ${status}.`;
+}
+
 function live(root) {
   const view = root.dataset.live;
   const by = root.dataset.by?.split(' ') ?? [];
   let props = given(root);
+  // What is drawn: the same, but for what was changed here and the server has not answered for yet.
+  let shown = props;
   let state = 'null';
+  let sending = 0;
+  let loading = false;
+  let failed = false;
   let waiting = [];
   let asked;
   let later;
@@ -162,51 +219,96 @@ function live(root) {
     views.set(root, again);
   };
 
-  const answer = (place, said, touched) => {
-    const [now, did, html] = ask(view, props, state, place, said);
+  const answer = (what, touched) => {
+    const [now, did, other, more, html] = ask(view, shown, state, { ...what, loading, sending: sending > 0, failed });
     state = now;
+    if (other) shown = other;
     draw(html, touched);
     if (by.length) load();
     if (did) did_(did);
+    if (!more) return;
+    const { load: anew, sends } = JSON.parse(more);
+    if (anew) load(true);
+    for (const x of sends) send(x);
+  };
+
+  /** Draws it again where it says something of what it waits for. */
+  const tell = () => {
+    if (wasm && 'waits' in root.dataset) answer({});
   };
 
   const again = (now) => {
-    if (now === props) return;
+    if (now === props && now === shown) return false;
     props = now;
-    if (wasm) answer(-1, '');
+    shown = now;
+    if (wasm) answer({});
+    return true;
+  };
+
+  const send = async ({ to, with: what, then, kept }) => {
+    sending += 1;
+    out += 1;
+    failed = false;
+    tell();
+    let why = '';
+    try {
+      const headers = { accept: 'application/json', 'content-type': 'application/json' };
+      // Where a form would be sent on to is nothing to somebody who stays here.
+      const got = await fetch(to, { method: 'POST', redirect: 'manual', headers, body: what });
+      if (!got.ok && got.type !== 'opaqueredirect') why = words(await got.text(), got.status);
+    } catch {
+      why = 'The server cannot be reached.';
+    }
+    sending -= 1;
+    out -= 1;
+    if (why) {
+      failed = true;
+      shown = props;
+    }
+    if (then) answer({ then, kept, ok: !why, said: why });
+    else answer({});
+    if (!out) refresh();
   };
 
   /** Asks the page for what the component is given, once nobody has typed for a moment, where what that goes by is another. */
-  const load = () => {
+  const load = (anew) => {
     const to = address(by, JSON.parse(state));
     asked ??= location.href;
-    if (to.href === asked) return;
+    if (to.href === asked && !anew) return;
     asked = to.href;
     clearTimeout(later);
     asking?.abort();
     root.setAttribute('aria-busy', 'true');
-    later = setTimeout(async () => {
-      asking = new AbortController();
-      const { signal } = asking;
-      try {
-        const page = await fetch(to, { signal, headers: { accept: 'text/html' } });
-        const there = new DOMParser().parseFromString(await page.text(), 'text/html');
-        const mine = [...document.querySelectorAll(LIVE)].filter((x) => x.dataset.live === view).indexOf(root);
-        const same = [...there.querySelectorAll(LIVE)].filter((x) => x.dataset.live === view)[mine];
-        // Whoever is no longer signed in is sent elsewhere, and so is this.
-        if (page.redirected || (page.ok && !same)) return void location.assign(to);
-        if (!page.ok) throw new Error(`${to.pathname} answered with ${page.status}`);
-        history.replaceState(history.state, '', to);
-        root.removeAttribute('aria-busy');
-        again(given(same));
-      } catch (error) {
-        if (signal.aborted) return;
-        // What is there stays, and the next try is a new one.
-        asked = location.href;
-        root.removeAttribute('aria-busy');
-        console.error(error);
-      }
-    }, 120);
+    loading = true;
+    failed = false;
+    tell();
+    later = setTimeout(
+      async () => {
+        asking = new AbortController();
+        const { signal } = asking;
+        const done = (how) => {
+          loading = false;
+          failed = how;
+          root.removeAttribute('aria-busy');
+        };
+        try {
+          const there = await fresh(to, signal);
+          if (!there) return;
+          const same = twin(root, there);
+          if (!same) return void location.assign(to);
+          history.replaceState(history.state, '', to);
+          done(false);
+          if (!again(given(same))) tell();
+        } catch (error) {
+          if (signal.aborted) return;
+          // What is there stays, and the next try is another search, or a `load`.
+          done(true);
+          console.error(error);
+          tell();
+        }
+      },
+      anew ? 0 : 120,
+    );
   };
 
   /** What can be done in this component, in the order it was drawn in, but for what the components in it do themselves. */
@@ -219,7 +321,10 @@ function live(root) {
       const all = ((inner ? x.dataset.does : x.dataset.on) ?? '').split(' ').filter(Boolean);
       if (x === on) {
         // It may be gone, or no longer for this, by the time what was done before it has been.
-        if (all.includes(what)) answer(place + all.indexOf(what), inner ? '' : on.type === 'checkbox' ? String(on.checked) : (on.value ?? ''), on);
+        if (all.includes(what)) {
+          const said = inner ? '' : on.type === 'checkbox' ? String(on.checked) : (on.value ?? '');
+          answer({ ask: place + all.indexOf(what), said }, on);
+        }
         return;
       }
       place += all.length;
@@ -227,7 +332,8 @@ function live(root) {
   };
 
   /** An action of this component is seen to by the one it is in. */
-  const did_ = (action) => root.parentElement?.closest(LIVE)?.dispatchEvent(new CustomEvent('bs-does', { detail: [action.split('.')[1], root] }));
+  const did_ = (action) =>
+    root.parentElement?.closest(LIVE)?.dispatchEvent(new CustomEvent('bs-does', { detail: [action.split('.')[1], root] }));
   root.addEventListener('bs-does', (event) => did(...event.detail));
 
   for (const what of DONE) {

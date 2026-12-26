@@ -554,6 +554,7 @@ fn Page.blood_file(p: Page, space: str, file: str, told: bool) -> str {
         out.push("}\n\n${if live { "priv" } else { "pub" }} fn ${c.name}${if live { "_drawn" } else { "" }}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}${if live { ", state_: ${c.name}State, mut next_: ${c.name}State, given_: str" } else { "" }}${if c.marks.contains("slot") { ", slot_: (mut bs.page.Out) -> ()" } else { "" }}) {\n")
         let root = p.root_of(c.node)
         let d = Draw { live, root, says: says.clone(), known: if p.look(c.node).is_some() { p.known_as(c.name) } else { "" } }
+        for x in p.waits(c.node) { d.line("let ${x}_o_ = o_.$x") }
         // One that draws several things, or nothing at times, has an element round it.
         if live && root.is_none() {
             d.pend.push("<div$says")
