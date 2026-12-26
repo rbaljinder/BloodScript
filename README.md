@@ -9,7 +9,7 @@ bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8
 
 <a href="https://bloodscript.dev/#film"><img src="site/readme.webp" width="960" alt="A table, a screen and a flow in BloodScript, each three or four lines long, beside the app they are from, a hotel for vampires. Below it a line in a language that the hotel made up: guest Count Nigel is 611 and sleeps in No. 9"></a>
 
-[Watch it work](https://bloodscript.dev/#film), 48 seconds and no sound.
+[Watch it work](https://bloodscript.dev/#film), under a minute and no sound.
 
 ## Define a language of your own. Transfuse it into Blood.
 
