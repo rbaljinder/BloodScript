@@ -32,6 +32,7 @@ fn whole(all: Vec<bs.code.Brought>) -> Vec<(str, bs.Problem)> {
         w.typed()
         w.styles()
     }
+    w.looks()
     w.queues()
     w.out.clone()
 }

@@ -288,7 +288,7 @@ test('a page with something to do is for an app, not for a host that draws it', 
 test('a secret is not drawn where the browser has it, and a page is asked for with what its component goes by', () => {
   const model = 'table Person { name: text  code: secret }\nquery people() -> [Person] { from Person }';
   const view = (body) =>
-    `import "p.model.bs"\nview A(all: [Person]) { state { q: text = "" } load all by q\n div { input value=q each p in all { ${body} } } }`;
+    `import "p.model.bs"\ncomponent A(all: [Person]) { state { q: text = "" } load all by q\n div { input value=q each p in all { ${body} } } }`;
   assert.match(wrong({ 'p.model.bs': model, 'a.page.bs': view('if p.code == "x" { b { "y" } }') }), /secret/);
   const route = (to) => `import "p.model.bs"\nimport "a.page.bs"\n${to}`;
   const files = { 'p.model.bs': model, 'a.page.bs': view('= p.name') };

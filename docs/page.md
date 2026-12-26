@@ -127,6 +127,21 @@ component Desk(name: text) {
 
 Components of another file are there once it is imported: `import "panels.page.bs"`.
 
+How a component looks may stand in it. It is about what this component draws, and no other, and [may use the names](style.md#in-a-component) of the app's style:
+
+```
+// note.page.bs
+component Note(said: text) {
+  aside {
+    p { = said }
+  }
+  style {
+    aside { padding: 1rem  border-left: 4px solid crimson }
+    p { margin: 0 }
+  }
+}
+```
+
 ## A whole page
 
 Most pages of an app are a component with what goes in the `body`. The rest is put round it, with the title and `style` that the routes say. When you want the head to be
@@ -188,7 +203,7 @@ type Bike { id: int  name: text }
 
 ## Styles and scripts
 
-What pages look like is a file of its own, [`site.style.bs`](style.md), and `style "site.style.bs"` in the routes gives it to all of them. A page can also have a sheet and scripts by itself:
+What pages look like is a file of its own, [`site.style.bs`](style.md), and `style "site.style.bs"` in the routes gives it to all of them. A component says how it alone looks [in a `style { … }`](style.md#in-a-component) of its own. A page can also have a sheet and scripts by itself:
 
 ```
 // scripts.page.bs
@@ -462,11 +477,14 @@ node _ = attrs:attrs [body:{node}] deeds:*{deed}
 deed on = what:name body:{step}
 node = value:expr
 
+// How this component looks, and no other: CSS, as a `.style.bs` has it, whose theme it may use. It stands in the component itself.
+node style = look:written
+
 // What HTML has as there or not: `input name="email" required`, or `disabled=(left == 0)`.
 bare: "allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate hidden inert itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected alpha shadowrootclonable shadowrootdelegatesfocus shadowrootserializable"
 
 // What is written here for marks that other ways to write a page have.
-instead component, function, template, partial: "write `component Card(title: text) \{ … }`"
+instead view, function, template, partial: "write `component Card(title: text) \{ … }`"
 instead "<": "an element is its name and a block: `li \{ = plan.name }`"
 // What a component remembers while somebody has the page open, and what each begins as.
 node state = body:{cell}

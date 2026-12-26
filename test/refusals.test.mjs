@@ -17,7 +17,7 @@ const say = (source) => {
   return stderr.split('\n')[0].replace(`${file}:`, '');
 };
 const body = (nodes, takes = 't: text, m: text?, n: int, xs: [text], v: V, go: action?, k: Kept') =>
-  say(`import "kept.model.bs" type V { id: int  note: text? }\nview C(${takes}) {\n${nodes}\n}`);
+  say(`import "kept.model.bs" type V { id: int  note: text? }\ncomponent C(${takes}) {\n${nodes}\n}`);
 
 const CASES = [
   ['p { t }', '3:5: `t` is a value: write `= t` to draw it'],
@@ -68,11 +68,11 @@ for (const [nodes, want] of CASES) {
 test("a type is its language's own", () => {
   assert.equal(
     say('component C(k: secret) { p { "x" } }'),
-    '1:11: there is no type `secret`: there are text, int, number, bool, date, time, and those a file or its imports have',
+    '1:16: there is no type `secret`: there are text, int, number, bool, date, time, and those a file or its imports have',
   );
   assert.equal(
     say('component C(k: secrt) { p { "x" } }'),
-    '1:11: there is no type `secrt`: there are text, int, number, bool, date, time, and those a file or its imports have',
+    '1:16: there is no type `secrt`: there are text, int, number, bool, date, time, and those a file or its imports have',
   );
 });
 

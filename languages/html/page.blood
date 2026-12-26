@@ -23,7 +23,7 @@ pub fn language() -> bs.Dsl {
 
 fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Made, bs.Problem> {
     try {
-        let p = Page { c: move code }
+        let p = Page { c: move code, space: space.clone() }
         p.read()?
         let blood = p.blood_library(space, file)
         bs.code.Made { code: p.c, blood }
@@ -32,7 +32,7 @@ fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Ma
 
 /// The page drawn in a browser, and of the one that was asked for the Blood a host calls and what it needs to know of it.
 fn forms(code: bs.code.Code, name: str, file: str, asked: bool) -> Vec<(str, str)> {
-    let p = Page { c: code.clone() }
+    let p = Page { c: code.clone(), space: bs.space_of(file) }
     p.find_shadows()
     let out: Vec<(str, str)> = [("$name.js", p.react(file)), ("$name.d.ts", p.react_types(file))]
     if asked {
@@ -49,7 +49,7 @@ const ACTION: str = "action"
 /// A page being typed, or typed.
 /// `inside` is the elements round the one that is checked, a component as nothing. `shadow` is each `slot` that is HTML's.
 /// `through` is each component whose block is being checked, and how many elements were round it before those of the component.
-pub struct Page { c: bs.code.Code, inside: Vec<str> = [], shadow: Vec<u64> = [], through: Vec<(str, u64)> = []
+pub struct Page { c: bs.code.Code, space: str = "", inside: Vec<str> = [], shadow: Vec<u64> = [], through: Vec<(str, u64)> = []
     /// Whether the component being checked remembers something; what each such component does; and what each element does.
     /// An `action` it is given is done by whoever draws it, so one that has any has things to do as well.
     live: bool = false
@@ -82,6 +82,9 @@ pub const PAGE: str = """
     deed on = what:name body:{step}
     node = value:expr
 
+    // How this component looks, and no other: CSS, as a `.style.bs` has it, whose theme it may use. It stands in the component itself.
+    node style = look:written
+
     // What HTML has as there or not: `input name="email" required`, or `disabled=(left == 0)`.
     bare: "allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate hidden inert itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected alpha shadowrootclonable shadowrootdelegatesfocus shadowrootserializable"
 
@@ -99,7 +102,7 @@ const SERVED: str = " html head body meta link style script base template noscri
 /// Of a `script`, the kinds that are data and no program, so what they hold may come from anywhere.
 const DATA: str = " application/json application/ld+json importmap speculationrules "
 /// Every element there is, so a misspelled word is a mistake and not an element of that name.
-const TAGS: str = " a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script search section select selectedcontent slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr svg animate animateMotion animateTransform circle clipPath defs desc ellipse feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence filter foreignObject g image line linearGradient marker mask metadata mpath path pattern polygon polyline radialGradient rect set stop switch symbol text textPath tspan use component math annotation annotation-xml maction merror mfrac mi mmultiscripts mn mo mover mpadded mphantom mprescripts mroot mrow ms mspace msqrt mstyle msub msubsup msup mtable mtd mtext mtr munder munderover semantics "
+const TAGS: str = " a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script search section select selectedcontent slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr svg animate animateMotion animateTransform circle clipPath defs desc ellipse feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence filter foreignObject g image line linearGradient marker mask metadata mpath path pattern polygon polyline radialGradient rect set stop switch symbol text textPath tspan use view math annotation annotation-xml maction merror mfrac mi mmultiscripts mn mo mover mpadded mphantom mprescripts mroot mrow ms mspace msqrt mstyle msub msubsup msup mtable mtd mtext mtr munder munderover semantics "
 pub const VOID: str = " area base br col embed hr img input link meta source track wbr "
 
 pub fn is_void(tag: str) -> bool { bs.code.listed(VOID, tag) }
@@ -259,7 +262,7 @@ fn Page.beside(p: Page, before: u64, n: u64) fails { bs.Problem } {
 
 fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let w = p.c.word(n)
-    if w == "state" || w == "load" { return }
+    if w == "state" || w == "load" || w == "style" { return }
     if w == "=" {
         let e = p.c.exp_slot(n, 0)
         p.c.check(e, scope)?
@@ -580,6 +583,7 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         let scope = p.c.scope_of(p.c.pieces[i].params.clone(), p.c.pieces[i].at)?
         let .Nodes { first, count } = p.c.slot(p.c.pieces[i].node, 2) else { continue }
         let state = p.first_of(p.c.pieces[i].node, "state")
+        p.own_style(p.c.pieces[i].node)?
         p.view = p.c.pieces[i].name.clone()
         p.acts = [x.name.clone() for x in p.c.pieces[i].params if p.c.own(p.c.base(x.ty)) == ACTION]
         p.live = state.is_some() || !p.acts.is_empty()
@@ -599,10 +603,43 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
             p.c.pieces[i].marks.push("$LIVES")
         }
         // Whoever draws it is asked for the same again.
+        for x in p.looks(i) { p.c.pieces[i].marks.push(x.clone()) }
         for x in p.goes_with(i) { p.c.pieces[i].marks.push(x.clone()) }
         for x in p.uses(i) { p.c.pieces[i].marks.push("$USES$x") }
     }
     p.c.settle()
+}
+
+/// The mark of how a component looks, `looks shop.Row …`, with what is written of it. One that draws others has theirs as well.
+pub const LOOKS: str = "looks "
+
+fn Page.looks(p: Page, view: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for v in p.reached(view) {
+        let one = p.c.pieces[v].clone()
+        if !one.path.is_empty() { for m in one.marks { if m.starts_with(LOOKS) { told(m, mut out) } } } else if p.look(one.node) is .Some(s) { told("$LOOKS${p.known_as(one.name)} ${p.c.tree.text(s)}", mut out) }
+    }
+    out
+}
+
+/// What is written of how a component looks.
+fn Page.look(p: Page, node: u64) -> Option<bs.Span> {
+    if p.first_of(node, "style") is .Some(n) && p.c.slot(n, 0) is .Name(s) { .Some(s) } else { .None }
+}
+
+/// The name of a component that no other in an app has: `shop.Row`.
+fn Page.known_as(p: Page, name: str) -> str { "${p.space[0..(if p.space.ends_with(".page") { p.space.len() - 5 } else { p.space.len() })]}.$name" }
+
+/// A `style` of a component stands in it once, and not in what it draws.
+fn Page.own_style(p: Page, view: u64) fails { bs.Problem } {
+    let (a, b) = p.span(view)
+    let first = p.first_of(view, "style")
+    for n in 0..p.c.tree.nodes.len() {
+        let at = p.c.tree.nodes[n].word.a
+        if at < a || at >= b || p.c.word(n) != "style" { continue }
+        let .Some(f) = first else { fail bs.code.wrong(at, "how a component looks is said in the component itself, beside what it draws: `component Card { p { … }  style { … } }`") }
+        if n != f { fail bs.code.wrong(at, "a component has one `style`, and line ${p.c.line(p.c.tree.nodes[f].word.a)} has it") }
+    }
 }
 
 fn Page.has_slot(p: Page, first: u64, count: u64) -> bool {

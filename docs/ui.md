@@ -491,7 +491,7 @@ node flow = attrs:marks body:{node}
 node form_columns = attrs:marks body:{node}
 instead div, box, vstack, section, panel: "what stands under each other is a `col`, and beside each other a `row`"
 instead hstack: "what stands beside each other is a `row`, and under each other a `col`"
-instead component, fn: "a piece of what is drawn is a `view`: `component Row(it: Todo) \{ … }`"
+instead view, fn: "a piece of what is drawn is a `component`: `component Row(it: Todo) \{ … }`"
 instead for, foreach, map, list: "write `each it in todos by it.id \{ … }`"
 instead span, p, label: "write `text \"…\"`"
 instead title, h1, h2, h3: "write `heading \"…\"`"

@@ -249,7 +249,7 @@ test('an element with a value on the line under it takes nothing from the line a
   const dir = work('under');
   writeFileSync(
     join(dir, 'a.page.bs'),
-    'component Card(label: text) { b { = label } }\nview A(t: text) {\n  Card label=t\n  button\n  = t\n}\n',
+    'component Card(label: text) { b { = label } }\ncomponent A(t: text) {\n  Card label=t\n  button\n  = t\n}\n',
   );
   assert.equal(bs(dir, 'check', 'a.page.bs').stderr, '');
 });

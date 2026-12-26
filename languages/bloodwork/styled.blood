@@ -4,12 +4,56 @@ namespace bs.bloodwork
 
 /// `known` is each class that the style has, with the file that says it and where. `said` are the classes in the pages, and `begun` how
 /// those begin that end in what is only known once they are drawn. It is not `sure` which there are when one is all that.
-struct Styled { known: Vec<(str, str, u64)> = [], said: Vec<(bs.code.Brought, str, u64)> = [], begun: Vec<str> = [], sure: bool = true }
+struct Styled { known: Vec<(str, str, u64)> = [], said: Vec<(bs.code.Brought, str, u64)> = [], begun: Vec<str> = [], sure: bool = true, own: Vec<Own> = [] }
+
+/// What a component says of how it looks itself: its classes, each with where, for what stands between `a` and `b` of its file.
+struct Own { x: bs.code.Brought, a: u64, b: u64, look: bs.Span, classes: Vec<(str, u64)>, tags: Vec<(str, u64)> }
+
+/// What is known of the style of the app, when that is a file of it.
+fn app_sheet(files: Vec<bs.code.Brought>) -> Vec<str> {
+    for x in files { if x.kind == "web" { for n in x.code.tree.top { if x.code.word(n) == "style" { return sheet_of(x.code, x.code.literal(x.code.exp_slot(n, 0))) } } } }
+    []
+}
+
+/// How each component of a page looks, or what is wrong with what it says of that.
+fn own_looks(x: bs.code.Brought, sheet: Vec<str>) -> Vec<(u64, std.Result<Own, bs.Problem>)> {
+    let c = x.code
+    let out: Vec<(u64, std.Result<Own, bs.Problem>)> = []
+    for n in 0..c.tree.nodes.len() {
+        if c.word(n) != "style" { continue }
+        let .Name(look) = c.slot(n, 0) else { continue }
+        let .Some(of) = c.tree.top.find({ t => c.tree.nodes[t].word.a < look.a && look.b <= c.tree.nodes[t].end }) else { continue }
+        // Its lines are those of the file.
+        let above = c.line(look.a) - 1
+        let text = ""
+        for _ in 0..above { text.push("\n") }
+        text.push(c.tree.text(look))
+        match try bs.style.within(text, of_component("x"), sheet) {
+            .Ok(y) => out.push((n, .Ok(Own { x: x.clone(), a: c.tree.nodes[of].word.a, b: c.tree.nodes[of].end, look, classes: [(z.0.clone(), look.a + z.1 - above) for z in y.1], tags: [(z.0.clone(), look.a + z.1 - above) for z in y.2] }))),
+            .Err(e) => out.push((n, .Err(bs.Problem { at: look.a + e.at - std.num.min(above, e.at), say: e.say.clone() }))),
+        }
+    }
+    out
+}
+
+/// What a component says of how it looks is read here, as only an app has the theme it may use.
+fn Whole.looks(mut w: Whole) {
+    let sheet = app_sheet(w.files)
+    for x in w.files.clone() { if x.kind == "page" { for y in own_looks(x, sheet) { if y.1 is .Err(e) { w.wrong(x, e.at, e.say) } } } }
+}
+
+/// The classes that a component speaks of itself, for something in it.
+fn Styled.of_its_own(s: Styled, x: bs.code.Brought, at: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for o in s.own { if o.x.file == x.file && o.a <= at && at < o.b { for k in o.classes { out.push(k.0.clone()) } } }
+    out
+}
 
 /// Nothing when an app has some of its style elsewhere, which may be of any class.
 fn styled(files: Vec<bs.code.Brought>) -> Option<Styled> {
     let s = Styled {}
     let has = false
+    let sheet = app_sheet(files)
     for x in files {
         let c = x.code
         if x.kind == "web" {
@@ -27,6 +71,7 @@ fn styled(files: Vec<bs.code.Brought>) -> Option<Styled> {
             }
         }
         if x.kind != "page" { continue }
+        for o in own_looks(x, sheet) { if o.1 is .Ok(y) { s.own.push(y.clone()) }; has = true }
         for n in 0..c.tree.nodes.len() {
             if c.word(n) != "_" { continue }
             let tag = c.tree.text(c.tree.nodes[n].word)
@@ -82,8 +127,9 @@ fn Styled.words(mut s: Styled, x: bs.code.Brought, e: u64, after: bool, before: 
 /// A class in a page that is like one of the style, and is none.
 fn Whole.styles(mut w: Whole) {
     let .Some(s) = styled(w.files) else { return }
-    let names: Vec<str> = [k.0.clone() for k in s.known]
     for x in s.said {
+        let names: Vec<str> = [k.0.clone() for k in s.known]
+        for y in s.of_its_own(x.0, x.2) { names.push(y.clone()) }
         if !names.contains(x.1) && !bs.near(x.1, names).is_empty() { w.wrong(x.0, x.2, "no style of this app has the class `${x.1}`${bs.near(x.1, names)}") }
     }
 }
@@ -95,8 +141,22 @@ fn idle(all: Vec<bs.code.Brought>) -> Vec<(str, bs.Problem)> {
     let out: Vec<(str, bs.Problem)> = []
     let .Some(s) = styled(files) else { return out }
     let names_: Vec<str> = [k.0.clone() for k in s.known]
-    for x in s.said { if !names_.contains(x.1) && x.0.code.tree.from.is_empty() { out.push((x.0.file.clone(), bs.Problem { at: x.2, say: "no style of this app has the class `${x.1}`, so it changes nothing here" })) } }
+    for x in s.said { if !names_.contains(x.1) && !s.of_its_own(x.0, x.2).contains(x.1) && x.0.code.tree.from.is_empty() { out.push((x.0.file.clone(), bs.Problem { at: x.2, say: "no style of this app has the class `${x.1}`, so it changes nothing here" })) } }
+    for o in s.own {
+        let src = o.x.code.tree.src
+        for k in o.tags { if o.x.code.tree.from.is_empty() && !names(src[o.a..o.look.a].clone(), k.0) && !names(src[o.look.b..o.b].clone(), k.0) { out.push((o.x.file.clone(), bs.Problem { at: k.1, say: "this component draws no `${k.0}`, and what it says here is about what it draws itself: how another looks is said in that one" })) } }
+    }
     if !s.sure { return out }
+    for o in s.own {
+        let src = o.x.code.tree.src
+        let said: Vec<str> = []
+        for k in o.classes {
+            if said.contains(k.0) || !o.x.code.tree.from.is_empty() { continue }
+            said.push(k.0.clone())
+            if s.begun.any({ y => k.0.starts_with(y) }) || names(src[o.a..o.look.a].clone(), k.0) || names(src[o.look.b..o.b].clone(), k.0) { continue }
+            out.push((o.x.file.clone(), bs.Problem { at: k.1, say: "nothing in this component has the class `${k.0}`: if no script puts it on, it can go" }))
+        }
+    }
     for k in s.known {
         // One that is only named, in a value or for a script, is as good as there.
         if s.begun.any({ y => k.0.starts_with(y) }) || files.any({ x => x.kind != "style" && names(x.code.tree.src, k.0) }) { continue }

@@ -16,7 +16,7 @@ const said = (body, top = '') => {
   const at = work('ui');
   writeFileSync(
     join(at, 'x.ui.bs'),
-    `state { n: int = 0  on: bool = false  words: [text] = []  rows: [R] = [] }\ntype R { id: int }\nview Row(title: text) { text title }\n${top}\napp "A" {\n${body}\n}\n`,
+    `state { n: int = 0  on: bool = false  words: [text] = []  rows: [R] = [] }\ntype R { id: int }\ncomponent Row(title: text) { text title }\n${top}\napp "A" {\n${body}\n}\n`,
   );
   return spawnSync(bs, ['check', join(at, 'x.ui.bs')], { encoding: 'utf8' });
 };
@@ -232,11 +232,11 @@ test('an app is as many files as it likes', () => {
   const at = work('ui');
   const put = (name, text) => writeFileSync(join(at, name), text);
   put('a.ui.bs', 'import "b.ui.bs"\nstate { n: int = 0 }\napp "A" { Count by=2  text "{m}" }\n');
-  put('b.ui.bs', 'import "c.ui.bs"\nstate { m: int = 0 }\nview Count(by: int) { button "+" { m = m + twice(by) } }\n');
+  put('b.ui.bs', 'import "c.ui.bs"\nstate { m: int = 0 }\ncomponent Count(by: int) { button "+" { m = m + twice(by) } }\n');
   put('c.ui.bs', 'fn twice(n: int) -> int = n * 2\n');
   const check = () => spawnSync(bs, ['check', join(at, 'a.ui.bs')], { encoding: 'utf8' });
   assert.equal(check().status, 0, check().stdout + check().stderr);
-  put('b.ui.bs', 'import "c.ui.bs"\nstate { n: int = 0 }\nview Count(by: int) { button "+" { n = n + twice(by) } }\n');
+  put('b.ui.bs', 'import "c.ui.bs"\nstate { n: int = 0 }\ncomponent Count(by: int) { button "+" { n = n + twice(by) } }\n');
   assert.match(check().stdout + check().stderr, /a\.ui\.bs:1:9: .*b\.ui\.bs does not go with this file: `n` is already here/);
 });
 
@@ -251,7 +251,7 @@ test('what a language of its own writes as a screen is a part of the app that im
       'write pair as ui { component ${Name}Head(n: int) { heading $title  text "{n}" } }\n',
   );
   put('cats.pair.bs', 'type Mood { say: text }\npair cat "Cats"\n');
-  put('part.ui.bs', 'import "cats.pair.bs"\nview Half { CatHead n=2 }\n');
+  put('part.ui.bs', 'import "cats.pair.bs"\ncomponent Half { CatHead n=2 }\n');
   const app = (body) => {
     put('x.ui.bs', `import "part.ui.bs"\nimport "cats.pair.bs"\nstate { cats: [Cat] = []  moods: [Mood] = [] }\n${body}\n`);
     const { stdout, stderr } = spawnSync(bs, ['check', join(at, 'x.ui.bs')], { encoding: 'utf8' });
@@ -385,7 +385,7 @@ ${more}`,
 
 test('what is wrong in several files of one screen is told of each', () => {
   const at = work('ui-two-wrong');
-  writeFileSync(join(at, 'part.ui.bs'), 'state { n: int = 0 }\nview Part { text "{m}" }\nview Other { text "{n}" }\n');
+  writeFileSync(join(at, 'part.ui.bs'), 'state { n: int = 0 }\ncomponent Part { text "{m}" }\ncomponent Other { text "{n}" }\n');
   writeFileSync(join(at, 'whole.ui.bs'), 'import "part.ui.bs"\napp "A" {\n  Part\n  Other\n  stat_card "Sold" 6 colour="red"\n}\n');
   const { stderr, stdout } = spawnSync(bs, ['check', 'whole.ui.bs', 'part.ui.bs'], { cwd: at, encoding: 'utf8' });
   const told = (stdout + stderr).split('\n').filter((x) => /^\S+\.bs:/.test(x));

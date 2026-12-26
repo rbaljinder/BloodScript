@@ -104,12 +104,43 @@ import "shop.style.bs"
 `import "shop.style.bs"` brings its `theme` and all it says, which then goes before what is said here, once, however many files import it. An app has one `style`, so that is the file that
 imports the others. A file with a `theme` and nothing else is a fine one to have beside them.
 
+## In a component
+
+How one component looks can be said in the component, beside what it draws:
+
+```
+// row.page.bs
+component Row(name: text, sold: bool) {
+  li class=(sold ? "sold" : "") {
+    b { = name }
+    button { "Ride it" }
+  }
+  style {
+    li { display: flex  gap: gap  align-items: center }
+    b { flex: 1 }
+    .sold { opacity: 0.5  b { text-decoration: line-through } }
+    button:hover { background: blood }
+  }
+}
+```
+
+It is the same CSS, and may use the `theme` of the app's `.style.bs`. It is about the elements that this component draws and about no others: `button` here is not the button of whoever
+draws a `Row`, nor one in a component that `Row` itself draws. So names can be short, and two components may each have their own `.sold`. Each element is sent with whose it is,
+`<button data-in="row.Row">`, and that is what the style asks for: `button:hover[data-in="row.Row"]{…}`.
+
+- **One file for the whole app**: what the components say goes after the app's own style, in the same sheet at the same address. What no route imports is not in it.
+- **What is of the whole app** stands in the `.style.bs`: a `theme`, `body`, `@keyframes`, `@font-face`, `@layer`.
+- **The app's style counts here as well.** Its `button { … }` is about every button, and where both say something of one, the component's is what holds.
+- **To place another component**, put an element round it, or give it something to go by: `Row wide=true`.
+- A component has one `style`, as it has one `state`, beside what it draws and not in it. `style { """…""" }`, with a text, is still the element of HTML.
+
 ## With the pages
 
 `bs check` holds the classes of the pages to those of the style, though neither names the other:
 
 - **A class that is almost one of the style's** is a mistake: ``no style of this app has the class `biks`; did you mean bikes?``
 - **A class that is like none of them, and one that no page has**, are told of and are no mistakes: a script may use either.
+- **A class that a component speaks of in its own `style`** is known in that component, and nowhere else. It is told of an element there that the component does not draw.
 - **What is only known once a page is drawn** is left alone. Of `class="badge {tone}"` it is `badge` that is looked at.
 
 An app whose `style` is an address, `style "/assets/site.css"`, or whose pages have a `link` or a `style` of their own, is held to none of this.

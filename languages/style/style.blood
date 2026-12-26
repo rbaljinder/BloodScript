@@ -66,6 +66,10 @@ struct Sheet { c: bs.code.Code
     frames: Vec<str> = []
     moves: Vec<(str, u64)> = []
     out: Vec<Rule> = []
+    /// What an element has that all this is about, where it is of no other.
+    within: str = ""
+    /// The elements that something is about then, each with where.
+    tags: Vec<(str, u64)> = []
 }
 
 /// What a file gives whoever imports it: one piece, whose marks say what it has.
@@ -85,8 +89,23 @@ fn made(move c: bs.code.Code, space: str, _file: str) -> std.Result<bs.code.Made
     }
 }
 
+/// Reads what stands in a part of some other file and is about that part alone: whose elements have all of `within`, which is
+/// `[data-in="shop.Row"]`. `marks` are those of the sheet of the app, whose theme it may use. It answers with plain CSS, and the
+/// classes it speaks of and the elements it is about, each with where that stands in `text`.
+pub fn within(text: str, within: str, marks: Vec<str>) -> (str, Vec<(str, u64)>, Vec<(str, u64)>) fails { bs.Problem } {
+    let lang = bs.Language.read("language style\nstart top\n\n$LANGUAGE")?
+    let tree = lang.parse(text)?
+    let s = Sheet { c: bs.code.Code.begin(lang, tree, [])?, within: within.clone() }
+    s.c.pieces = [bs.code.Piece { name: "", role: SHEET, params: [], marks: marks.clone() }]
+    s.read()?
+    (written(s.out), s.classes.clone(), s.tags.clone())
+}
+
+/// All of a sheet that has these marks, as plain CSS.
+pub fn css_of(marks: Vec<str>) -> str { std.text.join([m[m.find_from(" ", 4) ?? 0..m.len()].trim().clone() for m in marks if m.starts_with("css ")], "") }
+
 /// Where a sheet is served: under its name, and what is in it.
-fn address(space: str, css: str) -> str {
+pub fn address(space: str, css: str) -> str {
     let sum = std.text.to_hex([b for b in std.crypto.sha256(std.bytes.of_str(css).view_of())])
     "/styles/${space[0..space.find(".") ?? space.len()]}-${sum[0..10]}.css"
 }
@@ -104,7 +123,7 @@ fn Sheet.marks(s: Sheet, space: str) -> (Vec<str>, str) {
     }
     for x in s.frames { if !out.contains("frames $x") { out.push("frames $x") } }
     out.push("css $space ${written(s.out)}")
-    let css = std.text.join([m[m.find_from(" ", 4) ?? 0..m.len()].trim().clone() for m in out if m.starts_with("css ")], "")
+    let css = css_of(out)
     (out, css)
 }
 
@@ -136,6 +155,10 @@ fn Sheet.read(mut s: Sheet) fails { bs.Problem } {
     let tops = s.c.tree.top.clone()
     // Names and animations may be used above where they are said.
     for n in tops {
+        if !s.within.is_empty() {
+            let head = before(s.head(n), " ")
+            if s.c.word(n) == "theme" || s.c.word(n) == "import" || bs.code.listed(" @keyframes @font-face @layer ", head) { fail wrong(s.c.tree.nodes[n].word.a, "`${if s.c.word(n) == "_" { head } else { s.c.word(n) }}` is of the whole app, and stands in its `.style.bs`") }
+        }
         if s.c.word(n) == "theme" { s.names(n)? }
         let head = s.head(n)
         if head.starts_with("@keyframes") {
@@ -221,7 +244,47 @@ fn Sheet.statements(mut s: Sheet, all: Vec<u64>, of: Vec<str>, round: Vec<str>) 
 
 fn Sheet.flush(mut s: Sheet, of: Vec<str>, round: Vec<str>, said: str) {
     if said.is_empty() { return }
-    s.out.push(Rule { round: round.clone(), of: std.text.join(of, ","), said: said[0..said.len() - 1].clone() })
+    s.out.push(Rule { round: round.clone(), of: std.text.join([held_to(x, s.within) for x in of], ","), said: said[0..said.len() - 1].clone() })
+}
+
+/// Where the last of these words begins.
+fn tail(all: str, word: str) -> u64 {
+    let at: u64 = 0
+    let from: u64 = 0
+    while (try all.find_from(word, from)).ok() is .Some(i) {
+        at = i
+        from = i + word.len()
+    }
+    at
+}
+
+/// Where the last element that a selector names begins, which is the one it is about.
+fn last_of(of: str) -> u64 {
+    let (from, deep) = (0u64, 0i64)
+    let i: u64 = 0
+    while i < of.len() {
+        let c = of.byte(i)
+        if c == '"' || c == '\'' { i = of.find_from(of[i..i + 1], i + 1) ?? i }
+        if c == '(' || c == '[' { deep += 1 }
+        if c == ')' || c == ']' { deep -= 1 }
+        if deep == 0 && (c == ' ' || c == '>' || c == '+' || c == '~') { from = i + 1 }
+        i += 1
+    }
+    from
+}
+
+/// The selector for no other elements than those: `.card h2::before` is `.card h2[data-in="Card"]::before`.
+fn held_to(of: str, within: str) -> str {
+    if within.is_empty() { return of.clone() }
+    let from = last_of(of)
+    let deep: i64 = 0
+    let at = of.len()
+    for i in from..of.len() {
+        if of.byte(i) == '(' || of.byte(i) == '[' { deep += 1 }
+        if of.byte(i) == ')' || of.byte(i) == ']' { deep -= 1 }
+        if deep == 0 && of.byte(i) == ':' && i + 1 < of.len() && of.byte(i + 1) == ':' && at == of.len() { at = i }
+    }
+    "${of[0..at]}$within${of[at..of.len()]}"
 }
 
 /// How wide a window is where `on phone` holds.
@@ -291,6 +354,13 @@ fn Sheet.about(mut s: Sheet, head: bs.Span, of: Vec<str>) -> Vec<str> fails { bs
     let out: Vec<str> = []
     for x in s.parted(head) {
         let one = s.selector(x, !of.is_empty(), true)?
+        if !s.within.is_empty() {
+            let last = one[last_of(one)..one.len()].clone()
+            for far in [":root", "html", "body"] { if last.starts_with(far) && (last.len() == far.len() || !is_name(last[far.len()..far.len() + 1])) { fail wrong(x.a, "`$far` is no part of this: what goes for the whole page stands in a `.style.bs`") } }
+            let end: u64 = 0
+            while end < last.len() && is_name(last[0..end + 1]) { end += 1 }
+            if end > 0 { s.tags.push((last[0..end].clone(), x.a + tail(s.c.tree.text(x), last[0..end]))) }
+        }
         if of.is_empty() { out.push(one.clone()) }
         for up in of { out.push(if one.contains("&") { one.replace("&", up) } else { "$up${if ">+~".contains(one[0..1]) { "" } else { " " }}$one" }) }
     }

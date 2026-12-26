@@ -16,7 +16,8 @@ pub struct Problem { at: u64, say: str }
 
 @derive(Copy, Eq)
 /// `Long` is how long something is, `15m`: a text to whoever reads the tree, with no quotes round it.
-pub enum TokKind { End, Word, Int, Num, Text, Long, Mark }
+/// `Raw` is a block with what its language does not read, from the one brace to the other.
+pub enum TokKind { End, Word, Int, Num, Text, Long, Mark, Raw }
 
 @derive(Copy)
 pub struct Tok { kind: TokKind, at: Span }
@@ -130,7 +131,8 @@ pub struct When { pick: u64, at: Span, of: Option<u64>, said: Vec<u64>, all: boo
 /// nowhere: it is a `Name` that takes no room, where the cell starts.
 /// `Text` is a value that is written as a text, `"/cards/{id}"`, which is known from any other by its first quote.
 /// `Marks` are attributes that may also stand alone: `sortable width=80`. One alone has itself as its value.
-pub enum SlotKind { Name, Path, Exp, Text, Type, Params, Attrs, Marks, Flag, Cells, Nodes(str) }
+/// `Written` is a block in some other language, `look:written`, kept as it stands for whoever knows that one: a `Name` of all in it.
+pub enum SlotKind { Name, Path, Exp, Text, Type, Params, Attrs, Marks, Flag, Cells, Written, Nodes(str) }
 
 /// `chain` when a block may be written along arrows, `-> one -> two`, and not only in braces: `steps:->{step}`.
 /// `run` when it stands in the line itself with no braces, as many as there are, `needs:*{need}`: `require a require b`.
@@ -209,7 +211,40 @@ priv fn hole_end(src: str, at: u64) -> u64 fails { Problem } {
 }
 
 /// The tokens of `src[from..to]`, `End` last. Comments run from `//` to the end of their line.
-pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } {
+pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } { lex_with(src, from, to, [])? }
+
+/// The end of a block that is written in another language, where one starts at `i` or after some room, and nothing where it begins
+/// with a text, as what is of this language may.
+priv fn raw_end(src: str, i: u64, to: u64) -> Option<Span> fails { Problem } {
+    let a = i
+    while a < to && (src.byte(a) == ' ' || src.byte(a) == '\n') { a += 1 }
+    if a >= to || src.byte(a) != '{' { return .None }
+    let j = a + 1
+    while j < to && (src.byte(j) == ' ' || src.byte(j) == '\n') { j += 1 }
+    if j < to && src.byte(j) == '"' { return .None }
+    let deep: u64 = 1
+    j = a + 1
+    while j < to {
+        let c = src.byte(j)
+        if c == '/' && src[j..to].starts_with("//") && (src.byte(j - 1) == ' ' || src.byte(j - 1) == '\n' || src.byte(j - 1) == '{') {
+            j = std.num.min(src.find_from("\n", j) ?? to, to)
+            continue
+        }
+        if c == '"' || c == '\'' {
+            // One that is not closed on its line is for whoever reads this to tell.
+            let end = src.find_from("\n", j) ?? to
+            if (try src.find_from(src[j..j + 1], j + 1)).ok() is .Some(k) && k < end { j = k }
+        } else if c == '{' { deep += 1 } else if c == '}' {
+            deep -= 1
+            if deep == 0 { return .Some(Span { a, b: j + 1 }) }
+        }
+        j += 1
+    }
+    fail Problem { at: a, say: "this { has no closing }" }
+}
+
+/// The same, where what stands in braces after one of the words in `raw` is in another language.
+fn lex_with(src: str, from: u64, to: u64, raw: Vec<str>) -> Vec<Tok> fails { Problem } {
     let out: Vec<Tok> = []
     let i = from
     while i < to {
@@ -226,6 +261,10 @@ pub fn lex(src: str, from: u64, to: u64) -> Vec<Tok> fails { Problem } {
             if c == '$' { i += 1 }
             while i < to && (letter(src.byte(i)) || digit(src.byte(i))) { i += 1 }
             out.push(Tok { kind: .Word, at: Span { a, b: i } })
+            if !raw.is_empty() && raw.contains(src[a..i]) && (a == 0 || src.byte(a - 1) != '.' && src.byte(a - 1) != '-') && raw_end(src, i, to)? is .Some(all) {
+                out.push(Tok { kind: .Raw, at: all })
+                i = all.b
+            }
         } else if digit(c) {
             let a = i
             let kind: TokKind = .Int
@@ -602,6 +641,8 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                 kind = .Attrs
             } else if k == "marks" {
                 kind = .Marks
+            } else if k == "written" {
+                kind = .Written
             } else if k == "cells" {
                 kind = .Cells
             } else if k == "flag" {
@@ -610,7 +651,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
             } else if k == "path" {
                 kind = .Path
             } else if k != "name" {
-                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, a path, an expr, a text, an int, a number, a bool, a date, a time, one of a few texts, a file, a type, params, attrs, marks, cells, a flag or a {group}${near(k, ["name", "path", "expr", "text", "int", "number", "bool", "date", "time", "file", "type", "params", "attrs", "marks", "cells", "flag"])}" }
+                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, a path, an expr, a text, an int, a number, a bool, a date, a time, one of a few texts, a file, a type, params, attrs, marks, cells, what is written in another language, a flag or a {group}${near(k, ["name", "path", "expr", "text", "int", "number", "bool", "date", "time", "file", "type", "params", "attrs", "marks", "cells", "written", "flag"])}" }
             }
             // `age:expr:int` and `age:expr<int>` would else be read as what is to be written there.
             if i < n && toks[i].at.a == toks[i - 1].at.b && (said[i] == ":" || said[i] == "<" || said[i] == "?") { fail Problem { at: toks[i].at.a, say: "a slot is `name:KIND` and no more: one held to a type has that as its kind, `$word:int`${if said[i] == "?" { ", and one that may be missing stands in `[…]`" } else { "" }}" } }
@@ -640,7 +681,7 @@ priv struct Parser { toks: Vec<Tok>, pos: u64 = 0, depth: u64 = 0, celling: bool
 
 pub fn Language.parse(lang: Language, src: str) -> Tree fails { Problem } {
     if lang.verbatim { return verbatim(lang, src)? }
-    let p = Parser { toks: lex(src, 0, src.len())?, tree: Tree { src: src.clone() } }
+    let p = Parser { toks: lex_with(src, 0, src.len(), [r.word.clone() for r in lang.rules if r.slots.any({ x => x.kind is .Written })])?, tree: Tree { src: src.clone() } }
     while p.peek().kind != .End {
         let id = p.statement(lang, lang.start)?
         for (word, why) in lang.once {
@@ -712,6 +753,7 @@ priv fn Rule.shape(r: Rule) -> str {
                 .Attrs | .Marks => "name=…",
                 .Cells => "… | … |",
                 .Text => "\"…\"",
+                .Written => "{ … }",
                 _ => if r.slots[s].empty { "[${r.slots[s].name}]" } else { r.slots[s].name.clone() },
             },
             _ => "[",
@@ -856,7 +898,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
         p.pos += 1
     } else if t.kind == .Word {
         // Where every line is a name and a mark, `by: Person` is about something called `by`.
-        found = if p.marked(lang, group) { Option<u64>.None } else { lang.rule(group, p.said()) }
+        found = if p.marked(lang, group) || p.toks[p.pos + 1].kind != .Raw && lang.rule(group, p.said()) is .Some(r) && lang.rules[r].slots.any({ x => x.kind is .Written }) { Option<u64>.None } else { lang.rule(group, p.said()) }
         if found.is_some() {
             p.pos += 1
         } else {
@@ -1455,6 +1497,12 @@ priv fn Parser.slot(mut p: Parser, lang: Language, kind: SlotKind, after_word: b
             .Name(s)
         }
         .Exp => .Exp(p.listed(lang, r)?),
+        .Written => {
+            let t = p.peek()
+            if t.kind != .Raw { fail p.off(lang, "expected `{` here, and ${p.found()}") }
+            p.pos += 1
+            .Name(Span { a: t.at.a + 1, b: t.at.b - 1 })
+        }
         .Text => {
             let t = p.peek()
             if t.kind != .Text { fail p.off(lang, "expected a text here, and ${p.found()}") }
@@ -2111,7 +2159,7 @@ pub fn Language.types(lang: Language) -> str {
             out.push("export interface $name {\n  word: ${if r.word == "_" { "string" } else { quoted(r.word) }};\n  /** Where it is in the source, in bytes. */\n  at: number;\n")
             for s in r.slots {
                 let of = match s.kind {
-                    .Name | .Path => "string",
+                    .Name | .Path | .Written => "string",
                     .Exp | .Text => "Expr",
                     .Flag => "true",
                     .Type => "Type",

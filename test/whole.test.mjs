@@ -122,7 +122,7 @@ for (const [file, from, to, ...want] of [
   ['site.page.bs', '/blog/new', '/blag/new', 'site.page.bs:4:11: nothing answers at `/blag/new`'],
   ['site.page.bs', '?kind', '?knd', 'site.page.bs:2:11: `/` asks for no `knd`; did you mean kind?'],
   // Written where the component is used, and wrong there.
-  ['site.page.bs', '{id}/done', '{id}/dne', 'site.page.bs:10:28: nothing answers at `/jobs/{…}/dne`; did you mean /jobs/{id}/done?'],
+  ['site.page.bs', '{id}/done', '{id}/dne', 'site.page.bs:10:33: nothing answers at `/jobs/{…}/dne`; did you mean /jobs/{id}/done?'],
   ['site.page.bs', 'name="phone"', 'name="fone"', 'site.page.bs:14:17: `/ask` asks for no `fone`; did you mean phone?'],
   ['site.page.bs', /\n.*name="phone".*/, '', 'site.page.bs:12:30: `/ask` asks for `phone` too, and nothing here sends it'],
   ['site.page.bs', 'action="/ask"', 'action="/jobs/7"', 'site.page.bs:12:30: nothing takes a `post` at `/jobs/7`, only a `get`'],
@@ -137,7 +137,7 @@ for (const [file, from, to, ...want] of [
     'site.page.bs',
     '    textarea name="note"',
     '    Told why=errors  textarea name="note"',
-    'site.page.bs:19:41: nothing asks for `begin` where `Ask` is shown, so there is never a `why.begin`',
+    'site.page.bs:19:46: nothing asks for `begin` where `Ask` is shown, so there is never a `why.begin`',
   ],
   // A button may send the form to an address of its own.
   [

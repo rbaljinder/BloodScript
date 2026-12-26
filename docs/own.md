@@ -120,6 +120,7 @@ description, and is told to whoever asks for the words.
 | `more:attrs` | what an element has, `class="x" id=3` |
 | `cells:cells` | the cells of a row, `\| < 100 \| "IN" \| 5` |
 | `by:marks` | several names or `name = value`, with commas between |
+| `look:written` | a block in some other language, `{ … }`, as it stands. Whoever reads the tree gets where it is, and reads it |
 
 **In place of the word itself** there may be:
 

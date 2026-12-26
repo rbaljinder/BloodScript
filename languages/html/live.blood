@@ -416,7 +416,7 @@ fn Page.root_of(p: Page, view: u64) -> Option<u64> {
     for i in 0..count {
         let n = p.c.tree.ids[first + i]
         let word = p.c.word(n)
-        if word == "state" || word == "load" || word == "let" { continue }
+        if word == "state" || word == "load" || word == "let" || word == "style" { continue }
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
         if out.is_some() || word != "_" || bs.code.big(tag) || is_void(tag) || bs.code.listed(FULL, tag) { return .None }
         out = .Some(n)
@@ -470,6 +470,6 @@ fn goes_on(c: bs.code.Code) -> bool { c.pieces.any({ x => x.path.is_empty() && x
 fn door(files: Vec<str>) -> str {
     let out = "namespace door\n\npriv fn live(view: str, said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n    let at = view.find(\"/\") ?? 0\n    let which = std.num.parse_u32(view[at + 1..view.len()]) ?? 0\n    match view[0..at] {\n"
     for x in files { out.push("        \"${x[0..x.len() - ".page".len()]}\" => $x.live(which, said)?,\n") }
-    out.push("        _ => std.bytes.Bytes.new(),\n    }\n}\n\n@export(\"bs_live\")\npub fn bs_live(component: [u8], said: [u8], mut out: [u8]) -> i64 {\n    let made = try { live(std.text.from_utf8_slice(component) ?? \"\", said)? } catch { std.json.Bad { at, .. } => return -1 - at.to_i64() }\n    let _ = std.slice.copy_bytes(mut out, made.view_of())\n    made.len().to_i64()\n}\n")
+    out.push("        _ => std.bytes.Bytes.new(),\n    }\n}\n\n@export(\"bs_live\")\npub fn bs_live(view: [u8], said: [u8], mut out: [u8]) -> i64 {\n    let made = try { live(std.text.from_utf8_slice(view) ?? \"\", said)? } catch { std.json.Bad { at, .. } => return -1 - at.to_i64() }\n    let _ = std.slice.copy_bytes(mut out, made.view_of())\n    made.len().to_i64()\n}\n")
     out
 }

@@ -432,7 +432,7 @@ test('routes', () => {
   );
   writeFileSync(
     join(dir, 'in.page.bs'),
-    'component In(values: fields, errors: fields) { p { = errors.id ?? "in" } }\nview Again(values: fields, errors: fields) { p { = values.id ?? errors.id ?? "in" } }\nview Bare { p { "in" } }\n',
+    'component In(values: fields, errors: fields) { p { = errors.id ?? "in" } }\ncomponent Again(values: fields, errors: fields) { p { = values.id ?? errors.id ?? "in" } }\ncomponent Bare { p { "in" } }\n',
   );
   assert.deepEqual(
     ROUTE.map(([source]) => say('bad.route.bs', source)),

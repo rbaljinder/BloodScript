@@ -7,7 +7,7 @@ enum Known { No, Yes, Unsure }
 
 /// Drawing in progress. Static HTML gathers in `pend` and is written in one piece; `text` is whether
 /// the page so far ends in a text, as far as can be told before it runs.
-struct Draw { out: str = "", pend: str = "", text: Known = .Unsure, depth: u64 = 1, at: u64 = 0, svg: bool = false, key: str = "", live: bool = false
+struct Draw { out: str = "", pend: str = "", text: Known = .Unsure, depth: u64 = 1, at: u64 = 0, svg: bool = false, key: str = "", live: bool = false, known: str = ""
     /// The one element of the component, if it has one, and what it says of the component when that remembers something.
     root: Option<u64> = .None
     says: str = ""
@@ -245,7 +245,7 @@ fn Page.draw(p: Page, mut d: Draw, n: u64) {
         d.at = line
     }
     let w = p.c.word(n)
-    if w == "state" || w == "load" { return }
+    if w == "state" || w == "load" || w == "style" { return }
     if w == "=" {
         p.pour(mut d, p.c.exp_slot(n, 0), .Text)
     } else if w == "slot" && !p.shadow.contains(n) {
@@ -374,6 +374,8 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
         d.pend.push("\"")
         d.key = ""
     }
+    // By which its own `style` finds it. What has a `style` is drawn, so what a `head` has is of none.
+    if !d.known.is_empty() && (tag == "body" || !bs.code.listed(SERVED, tag)) { d.pend.push(" data-in=\"${d.known}\"") }
     let root = d.root == Option.Some(n)
     if root {
         d.pend.push(d.says)
@@ -551,7 +553,7 @@ fn Page.blood_file(p: Page, space: str, file: str, told: bool) -> str {
         }
         out.push("}\n\n${if live { "priv" } else { "pub" }} fn ${c.name}${if live { "_drawn" } else { "" }}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}${if live { ", state_: ${c.name}State, mut next_: ${c.name}State, given_: str" } else { "" }}${if c.marks.contains("slot") { ", slot_: (mut bs.page.Out) -> ()" } else { "" }}) {\n")
         let root = p.root_of(c.node)
-        let d = Draw { live, root, says: says.clone() }
+        let d = Draw { live, root, says: says.clone(), known: if p.look(c.node).is_some() { p.known_as(c.name) } else { "" } }
         // One that draws several things, or nothing at times, has an element round it.
         if live && root.is_none() {
             d.pend.push("<div$says")

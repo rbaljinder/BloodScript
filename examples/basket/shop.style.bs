@@ -1,0 +1,46 @@
+// What the whole shop has in common. How a component looks is said in the component.
+theme {
+  night = #180106
+  panel = #2a0710
+  words = #ffeef0
+  soft = #d9a3ac
+  hot = #ff5c72
+  brass = #ffcf87
+  button = #8e1027
+
+  gap = 1rem
+  round = 0.5rem
+  edge = 1px solid #5a1523
+}
+
+* { box-sizing: border-box }
+body {
+  color-scheme: dark
+  margin: 0 auto
+  max-width: 66rem
+  padding: calc(2 * gap) gap
+  background: night
+  color: words
+  font: 16px/1.5 ui-sans-serif, system-ui, sans-serif
+}
+input[type="search"] {
+  flex: 1 1 14rem
+  padding: 0.7rem 0.9rem
+  font: inherit
+  color: inherit
+  background: panel
+  border: edge
+  border-radius: round
+  &:focus { outline: 2px solid hot  outline-offset: 1px }
+}
+button {
+  padding: 0.35rem 0.8rem
+  font: inherit
+  color: words
+  background: button
+  border: 0
+  border-radius: round
+  cursor: pointer
+  &:hover { background: #b31533 }
+  &:disabled { opacity: 0.35  cursor: default }
+}

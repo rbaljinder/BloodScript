@@ -137,8 +137,15 @@ component Shop(bikes: [Bike]) {
       li class=(b.id == picked ? "picked" : "") { = b.name } on click { picked = b.id }
     }
   }
+
+  style {
+    ul { display: grid  gap: 0.5rem  list-style: none }
+    .picked { font-weight: 600 }
+  }
 }
 ```
+
+Its `style` is CSS that is checked, and about what this component draws and nothing else.
 
 **`orders.route.bs`**: what is asked over the web, and what is answered.
 

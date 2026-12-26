@@ -44,7 +44,7 @@ component List(cars: [Car]) {
   ]);
   // What cannot be parsed, beside what can.
   assert.deepEqual(
-    said(dir, 'half.page.bs', 'component A(a: text) {\n  p { = }\n}\n\nview B(b: text) {\n  p { "{b}" }\n}\n\nview C(c text) { p { = c } }\n'),
+    said(dir, 'half.page.bs', 'component A(a: text) {\n  p { = }\n}\n\ncomponent B(b: text) {\n  p { "{b}" }\n}\n\ncomponent C(c text) { p { = c } }\n'),
     ['2: expected a value here, and there is `}`', '9: expected `:` here, and there is `text`'],
   );
   assert.deepEqual(said(dir, 'bare.page.bs', 'component A(a, b: text) { p { = b } }\n'), ['1: say what `a` is, as `a: int`']);
@@ -128,9 +128,9 @@ test('an app says what is wrong with each of its files, and nothing of a file th
   const put = (name, text) => writeFileSync(join(dir, name), text);
   put('package.blood', 'Package { name: "app"\n entry: "app.main" }\n');
   put('main.blood', 'namespace app\n\npub fn main() -> u8 { 0 }\n');
-  put('car.page.bs', 'type Car { make: text }\nview Card(car: Car) { p { = car.mkae } }\nview Two(car: Car) { p { = caar.make } }\n');
+  put('car.page.bs', 'type Car { make: text }\ncomponent Card(car: Car) { p { = car.mkae } }\ncomponent Two(car: Car) { p { = caar.make } }\n');
   put('fee.rules.bs', 'rules fee(sum: int) -> int {\n  when sume > 100 -> 0\n  else -> 1\n}\n');
-  put('list.page.bs', 'import "car.page.bs"\nview List(cars: [Car]) { each car in cars { Card car=car } }\n');
+  put('list.page.bs', 'import "car.page.bs"\ncomponent List(cars: [Car]) { each car in cars { Card car=car } }\n');
   const { status, stderr } = spawnSync(compiler(), ['check'], { cwd: dir, encoding: 'utf8' });
   assert.equal(status, 1);
   assert.deepEqual(
@@ -138,8 +138,8 @@ test('an app says what is wrong with each of its files, and nothing of a file th
       .map((x) => x.split('\n')[0])
       .sort(),
     [
-      'car.page.bs:2:33: Car has no `mkae`; did you mean make?',
-      'car.page.bs:3:28: there is no `caar` here; did you mean car?',
+      'car.page.bs:2:38: Car has no `mkae`; did you mean make?',
+      'car.page.bs:3:33: there is no `caar` here; did you mean car?',
       'fee.rules.bs:2:8: there is no `sume` here; did you mean sum?',
     ],
   );

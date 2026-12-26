@@ -211,6 +211,11 @@ component OrderForm(cake: Cake, today: date, values: fields, errors: fields) { f
 } }
 component Field(name: text, label: text, type: text = "text", value: text?, error: text?) {
   label { = label  input name=name type=type value=value required  if error { strong { = error } } }
+  // How this component looks, and no other. It may use the names of the app's style.
+  style {
+    label { display: grid  gap: calc(gap / 4) }
+    strong { color: crust }
+  }
 }
 fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"
 ```

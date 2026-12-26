@@ -169,7 +169,7 @@ test('a few texts with a name are the same few in every file that has it', () =>
     'base.model.bs':
       'type Role = "owner" | "vet"\ntable Person { name: text  role: Role = "vet" }\nquery staff(role: Role) -> [Person] { from Person  where role == $role }\n',
     'pay.rules.bs': 'import "base.model.bs"\nrules rate(role: Role) -> int {\n  when role == "owner" -> 3\n  when role == "vet" -> 1\n}\n',
-    'staff.page.bs': 'import "base.model.bs"\nimport "pay.rules.bs"\nview Staff(all: [Person], only: Role?) { p { = rate("owner") } }\n',
+    'staff.page.bs': 'import "base.model.bs"\nimport "pay.rules.bs"\ncomponent Staff(all: [Person], only: Role?) { p { = rate("owner") } }\n',
     'auth.route.bs': 'import "base.model.bs"\napi "/v1" public { get "/staff" (role: Role) -> staff(role) }\n',
   });
   const files = ['base.model.bs', 'pay.rules.bs', 'staff.page.bs', 'auth.route.bs'];

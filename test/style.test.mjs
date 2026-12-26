@@ -156,7 +156,7 @@ test('the classes of the pages are held to those of the style', () => {
   const style = '.bikes { gap: 0 }\n.sold { gap: 0 }\n';
   const near = app(view('"biks sold"'), style);
   assert.equal(near.status, 1);
-  assert.match(near.said, /^look\.page\.bs:1:34: no style of this app has the class `biks`; did you mean bikes\?/);
+  assert.match(near.said, /^look\.page\.bs:1:39: no style of this app has the class `biks`; did you mean bikes\?/);
   assert.match(app(view('"bikes {tone == "good" ? "sodl" : ""}"'), style).said, /the class `sodl`; did you mean sold\?/);
   assert.deepEqual(app(view('(tone == "good" ? "bikes" : "sold")'), style), { status: 0, said: '' });
   // Half a class is none, and one that is only known later may be any.
@@ -165,7 +165,7 @@ test('the classes of the pages are held to those of the style', () => {
   // What may be right is told of, and is no mistake.
   const far = app(view('"bikes js-menu"'), style);
   assert.equal(far.status, 0);
-  assert.match(far.said, /look\.page\.bs:1:40: no style of this app has the class `js-menu`, so it changes nothing here/);
+  assert.match(far.said, /look\.page\.bs:1:45: no style of this app has the class `js-menu`, so it changes nothing here/);
   assert.match(far.said, /look\.style\.bs:2:1: nothing in this app has the class `sold`: if no script puts it on, it can go/);
   // With a sheet of its own nobody knows which there are.
   assert.deepEqual(app(view('"biks"'), style, 'style "/look.css"'), { status: 0, said: '' });
@@ -174,6 +174,83 @@ test('the classes of the pages are held to those of the style', () => {
     /a style is a file, `style "site\.style\.bs"`, or the address of a sheet/,
   );
   assert.match(app(view('"bikes"'), style, 'style "lok.style.bs"').said, /front\.route\.bs:2:8: there is no lok\.style\.bs/);
+});
+
+/** A component that draws a list, and the one it draws for each, each with a `style`. */
+const OWN = `component Look(tone: text) {
+  p class="big" { = tone }
+  Row said=tone
+  style {
+    // A brace in a comment, }, ends nothing.
+    p { gap: gap }
+    .big::after { content: "}" }
+  }
+}
+component Row(said: text) {
+  state { open: bool = false }
+  p class="row" { = said button { "More" } on click { open = !open } }
+  style {
+    .row { gap: 0
+      &:hover, b > button { gap: gap }
+      on phone { gap: 1px }
+    }
+  }
+}
+`;
+
+test('what a component says of how it looks is about what it draws', () => {
+  const theme = 'theme { gap = 12px }\nbody { gap: gap }\n';
+  assert.deepEqual(app(OWN, theme), { status: 0, said: '' });
+  const blood = run(at, 'blood', 'front.route.bs').said;
+  const [, css] = /LOOKS_: str = "(.*)"\n/.exec(blood);
+  assert.equal(
+    css.replaceAll('\\"', '"').replaceAll('\\{', '{'),
+    'body{gap:12px}p[data-in="look.Look"]{gap:12px}.big[data-in="look.Look"]::after{content:"}"}' +
+      '.row[data-in="look.Row"]{gap:0}.row:hover[data-in="look.Row"],.row b>button[data-in="look.Row"]{gap:12px}' +
+      '@media (width<40rem){.row[data-in="look.Row"]{gap:1px}}',
+  );
+  assert.match(blood, /bs\.web\.ask\(req_, \[\], "\/styles\/look-\w{10}\.css"\)/);
+  // With a sheet that is nobody's here there are two, and with none there is this one.
+  const plain = OWN.replaceAll('gap: gap', 'gap: 1px');
+  assert.deepEqual(app(plain, theme, 'style "/look.css"'), { status: 0, said: '' });
+  assert.match(run(at, 'blood', 'front.route.bs').said, /"\/look\.css \/styles\/components-\w{10}\.css"/);
+  assert.deepEqual(app(plain, theme, ''), { status: 0, said: '' });
+  assert.match(run(at, 'blood', 'front.route.bs').said, /, "\/styles\/components-\w{10}\.css"\)/);
+});
+
+test('and is held to all that a style is, where it stands', () => {
+  const theme = 'theme { gap = 12px }\nbody { gap: gap }\n';
+  for (const [from, to, want] of [
+    ['p { gap: gap }', 'p { gpa: 0 }', '6:9: there is no property `gpa`; did you mean gap?'],
+    ['p { gap: gap }', 'p { gap: gpa }', '6:14: `gap` has no `gpa`; did you mean gap?'],
+    ['class="big"', 'class="bigg"', '2:12: no style of this app has the class `bigg`; did you mean big?'],
+    ['class="row"', 'class="big"', '12:12: no style of this app has the class `big`, so it changes nothing here'],
+    ['class="big" {', '{', '7:5: nothing in this component has the class `big`: if no script puts it on, it can go'],
+    [
+      'p { gap: gap }',
+      'button { gap: 0 }',
+      '6:5: this component draws no `button`, and what it says here is about what it draws itself: how another looks is said in that one',
+    ],
+    ['p { gap: gap }', 'theme { x = 1px }', '6:5: `theme` is of the whole app, and stands in its `.style.bs`'],
+    ['p { gap: gap }', '@keyframes a { from { top: 0 } }', '6:5: `@keyframes` is of the whole app, and stands in its `.style.bs`'],
+    ['p { gap: gap }', 'body { gap: 0 }', '6:5: `body` is no part of this: what goes for the whole page stands in a `.style.bs`'],
+    ['= tone', 'style { p { gap: 0 } }', '2:19: a component has one `style`, and line 4 has it'],
+    ['  }\n}\ncomponent', '  }\n  style { p { gap: 0 } }\n}\ncomponent', '9:3: a component has one `style`, and line 4 has it'],
+  ]) {
+    assert.ok(OWN.includes(from), from);
+    assert.ok(
+      app(OWN.replace(from, to), theme).said.includes(`look.page.bs:${want}\n`),
+      `${to}\n${app(OWN.replace(from, to), theme).said}`,
+    );
+  }
+  assert.match(
+    app('component Look(tone: text) { p { = tone style { p { gap: 0 } } } }', theme).said,
+    /1:41: how a component looks is said in the component itself, beside what it draws/,
+  );
+  // HTML's own `style` has a text in it.
+  assert.deepEqual(app('component Look(tone: text) { style { "p { gap: 0 }" } p { = tone } }', theme), { status: 0, said: '' });
+  put('alone.page.bs', 'component A { p { "x" }  style { p { gap: 0 } } }');
+  assert.match(run(at, 'page', 'alone.page.bs', 'out').said, /alone\.page\.bs: a `style` as this has goes with an app/);
 });
 
 test('the app of its page of the docs is served with it, at an address that says what is in it', { timeout: 300000 }, async () => {

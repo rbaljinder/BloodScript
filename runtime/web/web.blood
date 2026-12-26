@@ -593,7 +593,7 @@ priv fn escaped(s: str) -> str { s.replace("&", "&amp;").replace("\"", "&quot;")
 pub fn page(status: i64, title: str, sheet: str, body: std.bytes.Bytes) -> http.Response {
     let own = body.to_str() ?? ""
     if own.starts_with("<!DOCTYPE html>") {
-        let more = if sheet.is_empty() { "" } else { "<link rel=\"stylesheet\" href=\"${escaped(sheet)}\">" }
+        let more = linked(sheet)
         let end = own.find("</head>") ?? own.len()
         if end < own.len() {
             if !own[0..end].contains("<title>") { more = "<title>${escaped(title)}</title>$more" }
@@ -602,7 +602,7 @@ pub fn page(status: i64, title: str, sheet: str, body: std.bytes.Bytes) -> http.
         return http.Response.text(status.to_u16(), move own).with_content_type("text/html; charset=utf-8")
     }
     let out = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>${escaped(title)}</title>"
-    if !sheet.is_empty() { out.push("<link rel=\"stylesheet\" href=\"${escaped(sheet)}\">") }
+    out.push(linked(sheet))
     out.push("</head><body>")
     out.push(body.to_str() ?? "")
     out.push("</body></html>")
@@ -617,6 +617,9 @@ pub fn nothing() -> http.Response { http.Response.text(204, "") }
 pub fn go(to: str) -> http.Response { http.Response.text(303, "").with_header("Location", to) }
 
 pub fn plain(status: u16, say: str) -> http.Response { http.Response.text(status, say.clone()) }
+
+/// `sheet` is an address, or several with a space between them.
+priv fn linked(sheet: str) -> str { std.text.join(["<link rel=\"stylesheet\" href=\"${escaped(x)}\">" for x in sheet.split(" ") if !x.is_empty()], "") }
 
 /// A style that a program has in it, at an address which is another as soon as anything in it is: a browser asks for it once.
 pub fn style(css: str) -> http.Response { http.Response.text(200, css.clone()).with_content_type("text/css; charset=utf-8").with_header("Cache-Control", KEPT) }

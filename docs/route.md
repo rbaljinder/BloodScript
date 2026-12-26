@@ -588,7 +588,7 @@ instead validate, assert, ensure: "write `check name: len(name) > 0 else \"Say w
 instead filter, where: "write `require total > 0`: when it does not hold it is not found"
 instead go, navigate: "write `redirect \"/orders\"`"
 instead return, answer, respond, send, json, response: "write `reply total`"
-instead render, show, view: "a page is drawn by what stands after its arrow: `page \"/\" \"Orders\" -> Orders orders=orders()`"
+instead render, show, view, component: "a page is drawn by what stands after its arrow: `page \"/\" \"Orders\" -> Orders orders=orders()`"
 instead notfound, missing, abort, error, fail: "what is not there is `not_found`, and what is wrong is said by a `check`"
 instead queue, topic, publish, emit, enqueue: "what goes somewhere goes `to` it: `to queue \"stock\" with line`"
 instead call, run, set: "what changes something is called with `do`: `do pay(id)`"

@@ -13,13 +13,13 @@ component Shop(bikes: [Bike]) {
   }
   load bikes by search
 
-  div class="cols" {
+  main {
     section {
       div class="find" {
         input type="search" name="search" value=search placeholder="Search the bikes" aria-label="Search"
-        span class="many" { "{count(bikes)} found" }
+        span class="none" { "{count(bikes)} found" }
       }
-      ul class="bikes" {
+      ul {
         each b in bikes by b.id {
           Row bike=b on add {
             if count(basket where it.bike == b.id) > 0 { update basket { count = count + 1 } where bike == $b.id }
@@ -31,19 +31,31 @@ component Shop(bikes: [Bike]) {
     aside {
       h2 { "Basket" }
       each l in basket by l.bike {
-        p {
-          span { = l.name }
-          button type="button" aria-label="One less" { "−" } on click {
-            update basket { count = count - 1 } where bike == $l.bike
-            delete basket where count == 0
-          }
-          b { = l.count }
-          button type="button" aria-label="One more" { "+" } on click { update basket { count = count + 1 } where bike == $l.bike }
-          span { = euros(cost(l)) }
+        InBasket line=l on more { update basket { count = count + 1 } where bike == $l.bike } on less {
+          update basket { count = count - 1 } where bike == $l.bike
+          delete basket where count == 0
         }
       } else { p class="none" { "Nothing yet." } }
       if count(basket) > 0 { p class="sum" { "Together {euros(sum(basket.cents * basket.count))}" } }
     }
+  }
+
+  // About what is drawn here, and in no other component.
+  style {
+    main {
+      display: grid
+      grid-template-columns: 1fr 20rem
+      gap: calc(2 * gap)
+      align-items: start
+      on tablet { grid-template-columns: 1fr }
+      on phone { grid-template-columns: 1fr }
+    }
+    .find { display: flex  flex-wrap: wrap  gap: gap  align-items: center }
+    ul { list-style: none  margin: gap 0 0  padding: 0 }
+    aside { position: sticky  top: gap  padding: gap  background: panel  border: edge  border-radius: round }
+    h2 { margin: 0  font-size: 1.15rem }
+    .none { color: soft }
+    .sum { font-weight: 600 }
   }
 }
 
@@ -56,5 +68,25 @@ component Row(bike: Bike, add: action) {
     button type="button" aria-expanded=open { "More" } on click { open = !open }
     button type="button" disabled=(bike.left == 0) { "Add" } on click { do add }
     if open { p { "A {bike.kind} bike. Come and ride the {bike.name} round the yard." } }
+  }
+  style {
+    li { display: grid  grid-template-columns: 1fr auto auto auto  gap: gap  align-items: center  padding: 0.6rem 0  border-top: edge }
+    small { display: block  color: soft }
+    span { color: brass  font-variant-numeric: tabular-nums }
+    p { grid-column: 1 / -1  margin: 0  color: soft }
+  }
+}
+
+component InBasket(line: Line, more: action, less: action) {
+  p {
+    span { = line.name }
+    button type="button" aria-label="One less" { "−" } on click { do less }
+    b { = line.count }
+    button type="button" aria-label="One more" { "+" } on click { do more }
+    span class="cost" { = euros(cost(line)) }
+  }
+  style {
+    p { display: grid  grid-template-columns: 1fr auto auto auto  gap: 0.5rem  align-items: center }
+    .cost { grid-column: 1 / -1  color: brass }
   }
 }
