@@ -46,6 +46,8 @@ view BikePage(bike: Bike) {
 
 What a line asks for has a type, in the path, `{id: int}`, or in what is sent, `(name: text, on: date?)`. What cannot be read as that never reaches you.
 
+`main.blood` runs the first of these files, `front.route.run(…)`, and the app is that file with all it imports. [Start here](start.md) has a whole one.
+
 ## The lines there are
 
 | | |
@@ -69,7 +71,7 @@ A `post`, a `form` or a call of an `api` is done line by line, as one transactio
 |---|---|
 | `let it = by_email(email)` | gives something a name |
 | `require it = order(id)` | not found, a 404, when there is no such order |
-| `check sku: !product(sku) else "There is one already."` | says what is wrong with what was sent, by its name. Checks that stand together are all tried, and all that is wrong is told at once |
+| `check sku: !product(sku) else "There is one already."` | says what is wrong with what was sent, by its name. [All that is wrong is told at once](#what-is-told-and-when) |
 | `do pay(id)` | calls what changes something |
 | `if`, `when`, `each` | as everywhere |
 | `to queue "sent" with id` | hands something to a [flow](flow.md), if all of this is kept |
@@ -80,7 +82,8 @@ A `post`, a `form` or a call of an `api` is done line by line, as one transactio
 - **One that might end without an answer is a mistake**, and so is a `get` or a `page` that changes something.
 - **A `page` has no braces.** What it needs stands on its line, before the arrow: `page "/plan" "Plan" (of: int?) let y = of ?? year(today()) -> Year y=y`. `require` may stand there too, in any route.
 - **One that only sends on**: `page "/old" "Old" public redirect "/new"`, or with a condition, `page "/in" "Sign in" public redirect "/" if me != none -> SignIn`.
-- **A `reply` of something that is missing** is a 404. A `check` that goes by what another found, `check code: bill.open` after `check bill: bill else …`, waits for that one.
+- **A `reply` of something that is missing** is a 404.
+- **An address that no line has** is answered with a 404 and one line of text. There is no page of your own for that yet.
 - **Your own words**: save what `bs language route` prints as `route.lang.bs` beside your files and change it, as the nearest one is used. `bs expand` shows what a file of yours is written as.
 
 ## Held to each other
@@ -191,7 +194,7 @@ only its hash. `Authorization: Bearer key_…` is then whoever made it, with all
 
 ## Forms
 
-**A form that is not right** comes back as it was typed. A `check` names what was asked and says what is wrong when it does not hold:
+A `form` line is two things: the page that asks, and what is done with what somebody sends. This one asks for four things:
 
 ```
 form "/" "Write to us" (name: text, order: int, message: text, phone: text?) public -> ContactForm action="/" {
@@ -202,12 +205,44 @@ form "/" "Write to us" (name: text, order: int, message: text, phone: text?) pub
 }
 ```
 
-The page is given `values` and `errors` beside what the line gives it: `values.name` is what was typed and `errors.name` what is wrong with it, if
-anything. It takes them as `fields`, `view ContactForm(action: text, values: fields, errors: fields)`: whatever name is asked of one is there, as a
-`text?`, and one that no form of the page asks for is a mistake, in whatever view of it that is drawn. All checks that stand
-together are tried, those of one field until one fails, and after `check phone: phone else "…"` the phone is there.
-One that asks a set of `rules` may leave the words to them: `check on: may_book(on, me.staff)` tells the `because` of the rule that said no.
-A change that says whether it did anything is a check too, and one that fails after something was done undoes that:
+When a `check` does not hold, nothing after it is done. The page comes back with what was typed, and with what is wrong beside each field.
+
+### What the page is given
+
+The view gets `values` and `errors`, beside what the line gives it, and takes both as `fields`:
+
+```
+view ContactForm(action: text, values: fields, errors: fields) {
+  form method="post" action=action {
+    input name="name" value=values.name
+    if errors.name { p class="wrong" { = errors.name } }
+    …
+  }
+}
+```
+
+- `values.name` is what was typed, and `errors.name` what is wrong with it. Each is a `text?`. A name that the form does not ask for does not compile.
+- **The first time the page is shown, both are empty.** A box that somebody emptied is `""` and not missing. So **a form that changes something** says
+  `value=(values.name ?? car.name)`: what was typed, or else what is kept.
+- What the address names, and what `require` found on the line, is there for the page both times.
+- A page with one button and nothing to fill in takes `errors: fields` alone, and draws `errors.id`.
+
+### What is told, and when
+
+Everything that is wrong is told at once, each beside its field:
+
+1. **Each value is read as its type.** One that cannot be is told in words that are always the same: `This is a whole number.`, `This is a day, as 2026-12-23.`
+2. **An empty box** is `none` where the type has a `?`, as `int?` or `image?`. Where it has none it is `This is needed.`, or, for a `text` that has a `check`, what that
+   says in your words.
+3. **Each `check`** of what could be read is tried. Of several for one field, the first that does not hold is told.
+
+A `check` may need what another one found. After `check phone: phone else "…"`, the phone is there and no longer a `text?`. In the same way
+`check code: bill.open else "…"` after `check bill: bill else "…"` is only tried once there is a bill.
+
+**Two ways to say more in a check:**
+
+- **By [rules](rules.md)**: `check on: may_book(on, me.staff)` needs no `else`, as it tells the `because` of the rule that said no.
+- **By what a change did**: `check many: do take(id, many) else "There are not so many left."` When that fails, whatever was done before it in the braces is undone:
 
 ```
 form "/events/{id: int}" "{event.title}" (name: text, many: int) public
@@ -219,16 +254,19 @@ form "/events/{id: int}" "{event.title}" (name: text, many: int) public
 }
 ```
 
-What the address names is there for the page, for what is typed again and for what is wrong with it. A page with one button and nothing to fill in takes
-`errors: fields` alone, and draws `errors.id`. [`examples/desk`](../examples/desk) has several such forms.
+### Sent from another site
+
+A browser that sends a form from somebody else's page gets a 403, and nothing is done. The cookie is `SameSite=Lax` besides. There is no token to put in a form.
+
+[`examples/desk`](../examples/desk) has several forms.
 
 ## Who may use what
 
-Once a file has an `auth`, or imports one, everything in it says who may use it, or it does not
+One line says who the people are and where they sign in. After it, every line of the file, and of every file that imports it, says who it is for, or it does not
 compile:
 
 ```
-auth me = person { login "/sign-in" }               // person(id: int) -> Person? is a query of the app's own
+auth me = person { login "/sign-in"  logout "/sign-out"  home "/inbox" }     // person(id: int) -> Person? is a query of your model
 
 page "/inbox" "Inbox" auth -> Inbox me=me rows=contact_all()
 
@@ -238,28 +276,47 @@ form "/people" "People" (email: text, name: text, password: text) allow lead -> 
   do hire(email, name, false, hash(password))
   redirect "/people"
 }
-
-form "/sign-in" "Sign in" (email: text, password: text) public -> SignIn {
-  limit 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
-  let found = by_email(email)
-  check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
-  check password: found else "That is not the address and password of anybody here."
-  login found.id
-  redirect "/inbox"
-}
-
-post "/sign-out" public { logout  redirect "/sign-in" }     // or `logout everywhere`
 ```
 
 | | |
 |---|---|
 | `public` | whoever comes, signed in or not |
-| `auth` | whoever has signed in. Others are sent to sign in, or told so with a 401 when it is no person asking for a page |
+| `auth` | whoever has signed in. A browser is sent to sign in, and a program told so with a 401 |
 | `allow staff`, `allow baker \|\| driver` | of those, the ones who are that. Others get a 403 |
 | `allow staff \|\| article.author.id == me.id` | or of whom something holds |
 
-A name by itself after `allow` is who one is: a column of the people that is a `bool`, `staff: bool`, or one of what their `role` may be,
-`role: "baker" | "driver"`. It is never what goes by that name in the call, which whoever asks may fill in, and one that nobody can be does not compile.
+- **`me` is the person**, by the name the `auth` line gives. On a `public` line it may be missing, so a page takes it as `me: Person?` and says `if me { … }`. After
+  `require me` it is there.
+- **`allow staff`** asks for a column of the people that is a `bool`, `staff: bool`. **`allow baker`** asks for one of what their `role` may be,
+  `role: "baker" | "driver"`. A name that is neither does not compile, and something of the same name that is sent with the request is never meant.
+- **There is one `auth` in an app.** Two kinds of people are one table, with a `role: "guest" | "staff"`.
+- **How the first person comes to be** is in [Start here](start.md#the-first-person).
+
+### Signing in
+
+```
+form "/sign-in" "Sign in" (email: text, password: text) public redirect "/inbox" if me != none -> SignIn {
+  limit 10 per 15m by email on password else "That is too many tries. Wait a quarter of an hour, and try again."
+  let found = by_email(email)
+  check password: matches(password, found?.secret) else "That is not the address and password of anybody here."
+  require found
+  login found.id
+  redirect "/inbox"
+}
+```
+
+- **`hash(password)`** makes what is kept of a password, for a column of the type `secret`. It is Argon2id, as other programs write it.
+- **`matches(password, found?.secret)`** holds a password to it. It takes as long when there is nobody by that address, so that the time tells nothing.
+- **`login found.id`** signs them in, and `logout` out again. `logout everywhere` ends their sessions on other machines too.
+- **A `secret` goes nowhere else.** A page that draws one, or a `reply`, a `to` or a `log` with one anywhere in what it is given, does not compile. In Blood it is a
+  `str`, and Blood has to mind it itself.
+- **Hashing is slow on purpose**, and holds nobody up: it is worked out with no transaction open. The handler is stopped there, what it did is undone, and it
+  is run again from the top with the answer. You see that only if it calls a Blood function that does something of its own.
+
+The browser has a random token, and the database only its hash. Behind a proxy that says `X-Forwarded-Proto: https` the cookie is `__Host-` and `Secure`. What `files` serves is
+for everybody.
+
+### Asking about what was found
 
 `allow` and `require` stand together and are asked in turn, so one may ask about what the other found:
 
@@ -273,25 +330,22 @@ api "/articles/{id: int}" auth require article = article(id) {
 }
 ```
 
-An `api` in another adds to what is asked there, and `public` ends it. What asks about `me` alone is asked before anything of the
-request is read. Where even that there is one is nobody's business, ask by `require mine = order(id, me.id)`: somebody else's is then not
-there. `allow me.firm`, of what may be missing, lets in whoever has one, and from there on it is there.
-There is one `auth` in an app. Two kinds of people are one table, with a `role: "guest" | "staff"`.
-
-A column of the type `secret` holds what is kept of a password: `hash(password)` makes one (Argon2id, as other programs write it), and
-`matches` holds a password to it, taking as long when there is none. Both are slow on purpose, and are worked out with no
-transaction open, so people who sign in keep nobody else's changes waiting: what the handler did up to there is undone, and it runs again with the answer. Nothing else can be done with it. A page that draws one, or a `reply`, `to` or
-`log` with one anywhere inside what it is given, does not compile. Blood code sees it as a `str`, and has to mind it itself.
-
-The browser has a random token and the database only its hash. Behind a proxy that says `X-Forwarded-Proto: https` the cookie is
-`__Host-` and `Secure`. Files under `serve` are public. [`examples/desk`](../examples/desk) does all of this.
+- An `api` in another adds to what is asked there, and `public` ends it.
+- What asks about `me` alone is asked before anything of the request is read.
+- **When not even that it exists is anybody's business**, let the query ask whose it is: `require mine = order(id, me.id)`. For somebody else that is a 404, where `allow` would
+  be a 403.
+- **`allow me.firm`**, where the column may be missing, lets in whoever has one, and in the braces it is there.
 
 ### Not too often
 
-`limit` counts how often this is asked, in a `get` as well, `by` what somebody says or is (`by me.id`), or without `by` all of them together. Past that the
-answer is a 429 with `Retry-After`, on the form when there is one, and nothing after the `limit` is done. Whoever is signed in there is counted
-anew. Whatever uses `matches` has to have one. The count is by address and not by where they are, so somebody who knows an address can
-keep its owner from signing in while they go on; whoever is in already stays in.
+`limit 10 per 15m by email` lets something be asked ten times in a quarter of an hour for each e-mail address. After that the answer is a 429 with `Retry-After`, and nothing
+is done.
+
+- **`by`** is what they say, or who they are, `by me.id`. Without it, all who ask are counted together.
+- **`on password`** says which field of a form it is told beside. It is needed when `by` names no field of that form.
+- **It stands first in the braces.** Only who may, `require` and a `redirect … if …` may come before it.
+- **Whatever uses `matches` has to have one.** Once somebody is signed in, their count begins at nothing again.
+- **It counts addresses and not places**: somebody who knows an address can keep its owner from signing in for as long as they go on. Whoever is signed in already stays so.
 
 ## Files that are sent
 
@@ -343,6 +397,8 @@ flow receipt from topic "paid" as id: int
   -> do tell(order.by.email, "Order {id} is paid.")
 ```
 
+`do` stands before what changes something: a change of a model, and a function like this one, that says `needs` or `fails`. One that says neither is asked as any function is, with no `do`.
+
 The need goes up through every file that has this one, to the app's `run`. `main` provides it one way, and does not compile without:
 
 ```
@@ -367,8 +423,8 @@ import "flows.flow.bs"
 ```
 
 `run` of the first is then the whole app. Files are held to each other as the lines of one are: two that take the same address
-or queue are a mistake, and so is one, however far down, that people can ask and that does not say who may. What waits for a flow
-waits for it by its file and its name, so let that be handled before you move the flow to another.
+or queue are a mistake, and so is one, however far down, that people can ask and that does not say who may. A message that waits for a flow
+knows it by its file and its name. Before you rename a flow or move it to another file, let what waits for it be done.
 [`examples/workshop`](../examples/workshop) is a whole app of such files: bookings, quotes, parts, staff, an API and its flows.
 
 ## When something is wrong

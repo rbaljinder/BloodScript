@@ -11,7 +11,7 @@ config {
   payments_url: url = "http://localhost:9000/v1"
   payments_key: secret
 
-  // Who runs it, made the first time it does.
+  // Who runs it, made the first time it does. How is in "Start here".
   lead: text?
   password: secret?
 }
@@ -37,8 +37,9 @@ provide { store.config.With(config.clone()), sql.sqlite.Open(config.database, â€
     PORT is `x`, and `port` is an int
     PAYMENTS_KEY is not set: `payments_key` is a secret, and has no value in store.config.bs
   ```
-- **A `secret` is never in the file**: `bs check` refuses one that has a value there. Nor does it leave the app, in an answer, a page, a message or a log. What
-  a variable had in it is told when it cannot be read, but never a secret's. An address with a password in it, as a database's often has, is a `secret` too.
+- **A `secret` is never in the file**: `bs check` refuses one that has a value there. Nor does it leave the app, in an answer, a page, a message or a log.
+- **What a `secret` can be used for** is to be let in somewhere: the `key` of a [`source`](resource.md), or what `main.blood` gives to a service. No route or flow can read one or hold it to
+  anything. An address with a password in it, as a database's often has, is a `secret` too. The first person's password is made in `main.blood`, [as here](start.md#the-first-person).
 - **What is on your desk stays there.** A `url` that is `http://localhost` when nobody says otherwise is refused anywhere but in `dev`, unless the file says it for that place.
 - **The types** are `text`, `url`, `int`, `number`, `bool`, `date`, `secret`, one of a few texts, `"quiet" | "loud"`, and a list of texts or whole numbers, `[text]` `[int]`, told with commas. One that may be missing
   is `url?`.

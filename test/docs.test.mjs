@@ -1,6 +1,6 @@
 /** `docs/`, a page for each language: its samples compile, what the compiler is said to say it says, and its links lead somewhere. */
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -33,6 +33,52 @@ test('its samples compile, those of a page together', () => {
     count += files.length;
   }
   assert.ok(count > 20, `${count} samples`);
+});
+
+test('the app of "Start here" is one, made as it says', { timeout: 300000 }, async () => {
+  const text = read('start.md');
+  const at = work('start');
+  const bs = (cwd, ...args) => {
+    const { status, stdout, stderr } = spawnSync(compiler(), args, { cwd, encoding: 'utf8' });
+    assert.equal(status, 0, stdout + stderr);
+  };
+  bs(at, 'new', 'notes');
+  const app = join(at, 'notes');
+  for (const [name, body] of samples(text)) writeFileSync(join(app, name), body);
+  const [first, call, tests] = [...text.matchAll(/^```blood\n([\s\S]*?)^```$/gm)].map(([, x]) => x);
+  writeFileSync(join(app, 'price_tests.blood'), tests);
+  const [prepare, line] = call.split('\n');
+  const main = readFileSync(join(app, 'main.blood'), 'utf8');
+  assert.ok(main.includes(`${prepare}\n`) && !main.includes('first('));
+  writeFileSync(join(app, 'main.blood'), `${main.replace(prepare, `${prepare}\n${line}`)}\n${first}`);
+  bs(app, 'test');
+  bs(app, 'build', '--dev', '-o', 'gen/app');
+  const port = 21000 + (process.pid % 2000);
+  const site = `http://127.0.0.1:${port}`;
+  const server = spawn(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: String(port), FIRST_PASSWORD: 'something long' } });
+  try {
+    for (let i = 0; i < 100 && !(await fetch(site).catch(() => null)); i++) await new Promise((go) => setTimeout(go, 100));
+    const post = (path, body, cookie = '') =>
+      fetch(site + path, { method: 'POST', redirect: 'manual', body: new URLSearchParams(body), headers: { cookie } });
+    assert.match(
+      await (await post('/sign-in', { email: 'ada@example.com', password: 'x' })).text(),
+      /That is not the address and password/,
+    );
+    const inside = await post('/sign-in', { email: 'Ada@Example.com', password: 'something long' });
+    const cookie = inside.headers.get('set-cookie').split(';')[0];
+    const get = async (path) => (await fetch(site + path, { headers: { cookie } })).text();
+    assert.equal((await post('/new', { body: 'Buy ÄPPLE' }, cookie)).status, 303);
+    assert.match(await get('/?like=ÄPPle'), /Buy ÄPPLE/);
+    assert.match(await get('/notes/1'), /<textarea name="body">Buy ÄPPLE<\/textarea>/);
+    assert.match(
+      await (await post('/notes/1', { body: '' }, cookie)).text(),
+      /<textarea name="body"><\/textarea>.*A note says something\./,
+    );
+    assert.equal((await post('/notes/1/done', {}, cookie)).status, 303);
+    assert.match(await get('/'), /<li class="done">/);
+  } finally {
+    server.kill();
+  }
 });
 
 test('what the compiler says there is what it says: `node docs/keep.mjs` writes it', () => {

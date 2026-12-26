@@ -52,8 +52,9 @@ form contact "Write to us" {
 That is a table, a query, a change, the page that asks and the page that shows, all typed. The app's routes import it as they
 would a model: `contact_save(it.name, it.order, it.message, it.phone)` with a field misspelled does not compile.
 
-What the words mean is in one file beside it, **`form.lang.bs`**. First the words, then what each is written as in the languages
-above (shortened here):
+## The file that says what the words mean
+
+**`form.lang.bs`** stands beside it (shortened here). First the words, then what each is written as, in the languages there are:
 
 ```
 language form
@@ -85,58 +86,148 @@ write field as page {
 }
 ```
 
-There is nothing to register and nothing to build first: a file named `X.form.bs` is read with the nearest `form.lang.bs`, in its
-folder or one above, up to the app's own.
+There is nothing to register and nothing to build first. A file named `X.form.bs` is read with the nearest `form.lang.bs`: the one in its folder, or in a folder above it,
+up to the app's own.
 
 ## The words
 
-A line is `GROUP WORD = what follows`, and the comment over it is its description. A slot is `name:KIND`, where a kind
-is `name`, `path` for one with dots in it, `author.following`, `text` for one in quotes, `int`, `number`, `bool`, `date` or `time`, one of a few texts, `wood:"oak" | "pine"`, `expr` for any value at all, `type`, `params`, `attrs`, `cells`, a word that is there or not, `[loud:flag]`, or a block `{group}`, which `name:->{group}` lets be written along arrows too, `-> one -> two`; `[…]` is optional, and those a line ends in stand in any order; anything else is written as it stands. The word
-`_` is any word, and a line with no word is a statement that is only a value. A mark in quotes stands where a word does, so
-`row "|" = cells:cells answer:expr` is a row, `| < 100 | "IN", "NP" | 5`, each of its cells a test of a name that is empty. `import`, `type`, `use` and `fn` are in every
-language already. Between the fields of a `type` or a `table`, and the `key = value` pairs of a row, a comma may stand or not.
-
-## What a slot is held to
-
-A value in a slot with a type is held to it in the file where it is written, before anything is made of it, so whoever uses
-your language is told in its own words. It stands by itself: `age:int` takes `611`, or `old(6) + 11` with a `fn old` in the file or imported. A name that
-only your templates give, as the `it` of a page, is for an `expr`. `unique guest.coffin: "a coffin sleeps one"` says that no two of a word in a file have
-the same there, and why.
-
-What somebody would write from habit can be answered with what is written here, in a line of its own:
+A line says one word: the group it is in, the word itself, and what follows it.
 
 ```
+part field = name:name ":" of:type label:expr
+```
+
+So in the group `part` there is a word `field`, followed by a name, a colon, a type and a label. `start top` says which group a file begins with. A comment over a line is its
+description, and is told to whoever asks for the words.
+
+**What follows is made of these:**
+
+| | in the file |
+|---|---|
+| `name:name` | a name, `email`. `path` is one with dots in it, `author.following` |
+| `title:text`, `age:int`, `price:number`, `open:bool`, `on:date`, `at:time` | a value of that type: `"Soup"`, `611`, or `old(6) + 11` with a `fn old` of the file |
+| `wood:"oak" \| "pine"` | one of these, **in its quotes**: `"oak"`. They are written out here, as a slot does not take the name of a type |
+| `label:expr` | any value at all, of any type |
+| `of:type` | a type, `text?` or `[int]` |
+| `body:{part}` | a block `{ … }` with words of the group `part` in it |
+| `held:*{need}` | the same with no braces: words of `need`, for as long as there are any |
+| `steps:->{step}` | a block, or the same along arrows, `-> one -> two` |
+| `"is"`, `":"` | just that |
+| `[note:text]` | this may be left out. At the end of a line, several such may stand in any order |
+| `[loud:flag]` | a word that is there or not, `loud` |
+| `given:params` | what a function takes, `(id: int, name: text)` |
+| `more:attrs` | what an element has, `class="x" id=3` |
+| `cells:cells` | the cells of a row, `\| < 100 \| "IN" \| 5` |
+| `by:marks` | several names or `name = value`, with commas between |
+
+**In place of the word itself** there may be:
+
+- **`_`, for any word**: `day _ = [note:text]` makes a line of `Monday` and one of `Tuesday "closed"`. The words a group does have go first.
+- **a mark in quotes**: `row "|" = cells:cells answer:expr` is a line that begins with a `|`.
+- **nothing**: `line = says:text` is a line that is only a value.
+
+`import`, `type`, `use` and `fn` are in every language already. A comma between the fields of a `type` or the values of a row may stand or not.
+
+## What a file is held to
+
+**Each value is held to its type** in the file where it stands, before anything is made of it. So whoever uses your language is told in its own words. More can be said beside the words:
+
+```
+unique guest.coffin: "a coffin sleeps one"
 instead input, textbox: "a field is its name and its type: `email: text \"Your email\"`"
 ```
 
-`and`, `null`, `string`, `for` and the like are answered so in every language. A word that stands once in a file says what to do when a second
-seems wanted: `once auth: "one table of people signs everybody in"`. Among the `attrs` of a line, `bare: "checked required"` are those that
-stand by themselves, with no `=true`.
+- **`unique WORD.SLOT: "why"`** refuses the second of two that are the same.
+- **`instead WORD, WORD: "say"`** answers what people would write from habit. `and`, `null`, `string`, `for` and the like are answered so in every language.
+- **`once WORD: "say"`** says what to do when a word that may stand once in a file is there twice, `once auth: "one table of people signs everybody in"`.
+- **`bare: "checked required"`** names the `attrs` that need no `=true`.
+
+**Nothing else can be held to a rule yet.** That a price is more than 0, or that a list has something in it, cannot be said here. A language [with Blood of its own](#one-that-works-things-out) can.
+
+An `expr` is typed only where your templates put it. So it may have a name in it that only they give, as the `b` of an `each b in bikes`.
 
 ## What they are written as
 
-`write WORD as page`, `model`, `rules`, `flow`, `resource`, `config` or `ui`, in the order they need each other, or
-`write WORD as blood`, which is for what none of them says. Inside:
+`write WORD as LANGUAGE { … }` is a template. `LANGUAGE` is `page`, `model`, `rules`, `flow`, `resource`, `config` or `ui`, or [`blood`](#written-as-blood) for what none of them says. One word
+may be written as several, and they go in the order they need each other: a page that uses the table comes after the model. In a template:
 
 | | |
 |---|---|
-| `$name`, `${name}_all` | what the slot holds; `$Name` for a name with a capital |
-| `get${at}` | a text as part of a name: `/jobs/{id}` gives `get_jobs_by_id` |
-| `"Dear $name"` | the same in a text, where a value becomes a hole |
-| `$body` | every statement of a block, each as its own word is written |
-| `$each field in body with ", " { … }` | the statements of one word, with what goes between |
-| `$form.name` | a slot of the word outside, inside a `$each` |
-| `$if label { … } $else { … }` | whether an optional slot is there |
+| `$name`, `${name}_all` | what the slot holds, and that as part of a longer name |
+| `$Name` | the same with a capital |
+| `"Dear $name"` | the same in a text. A value becomes a hole, `{…}` |
+| `$body` | every line of a block, each written as its own word is |
+| `$each field in body { … }` | something for each line of one word. `$each _ in body` is for each line |
+| `$each field in body with ", " { … }` | the same, with that between them |
+| `$form.name` | inside a `$each`, a slot of the word outside |
+| `$if label { … } $else { … }` | whether what may be left out is there |
 | `$if of == int { … } $else $if … ` | what a slot holds |
-| `$word` | the word itself, where the word is `_` |
+| `$word` | the word itself, where that may be any, `_` |
+| `get${at}` | a text as part of a name: `/jobs/{id}` gives `get_jobs_by_id` |
 
-What is written is then checked like any page or model. A mistake in what the file says is placed in the file. One in what the
-language says is placed in the language when it can be seen there, and otherwise in the file with the line of the language that
-wrote it: `contact.form.bs:1:1: there is no element h22; did you mean h2? (page written by form.lang.bs:33)`.
+A slot that no template writes is a mistake, so that nobody is asked for what goes nowhere. What is written is checked like any page or model. A mistake is placed in the file where it can be, and otherwise there with the line of the language that wrote it:
+`contact.form.bs:1:1: there is no element h22; did you mean h2? (page written by form.lang.bs:33)`.
+
+## Several files in one language
+
+**A template does not `import`.** What it needs of another file, the file written in your language imports, `import "looks.page.bs"` on its first line.
+
+**A type that several of them share** goes in a file of its own as well. If the template wrote it, each file would have one of its own, and a page that imports two of them would be told that they are not
+the same.
+
+This language writes values and no pages. So one page can draw whichever menu it is given:
+
+```
+// menu.lang.bs
+language menu
+start top
+
+top menu = name:name title:text "on" days:{day} dishes:{dish}
+day _ =
+dish dish = what:text "costs" cents:int [vegan:flag]
+unique dish.what: "a dish is on a menu once"
+
+write menu as page {
+  fn $name() -> Menu = Menu {
+    title = $title
+    days = [$each _ in days with ", " { "$word" }]
+    dishes = [$each dish in dishes with ", " { Dish { what = $what  cents = $cents  vegan = $vegan } }]
+  }
+}
+```
+
+```
+// menus.page.bs
+type Menu { title: text  days: [text]  dishes: [Dish] }
+type Dish { what: text  cents: int  vegan: bool }
+
+view Card(menu: Menu) {
+  h1 { = menu.title }
+  ul { each d in menu.dishes { li { "{d.what}, {fixed(d.cents / 100, 2)}" if d.vegan { " (vegan)" } } } }
+}
+```
+
+```
+// week.menu.bs
+import "menus.page.bs"
+
+menu week "The week" on { Monday Tuesday } {
+  dish "Onion soup" costs 650 vegan
+  dish "Sea bass" costs 2400
+}
+```
+
+```
+// today.page.bs
+import "menus.page.bs"
+import "week.menu.bs"
+
+view Today { Card menu=week() }
+```
 
 ## Written as Blood
 
-The template is Blood, laid out as you like:
+`write WORD as blood` is for what none of the languages says. The template is then Blood, laid out as you like:
 
 ```
 top price = name:name of:type "=" is:expr body:{step}

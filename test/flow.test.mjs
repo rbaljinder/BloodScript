@@ -129,7 +129,7 @@ test('is an app of its own, with no model and no web', async () => {
 flow sort from files "in" as it: Letter
   -> require count(it.lines) > 0
   -> each line in it.lines { to queue "lines" with "{it.to}: {line}" }
-  catch why -> to files "odd" with why
+  catch why -> to files "odd" with "{header("file") ?? ""}: {why}"
 
 flow again from files "in2" as it: Letter -> log it.to catch -> to files "raw"
 flow whatever from files "in3" as it: text -> to files "plain" with it
@@ -184,7 +184,7 @@ pub fn main() -> u8 {
       renameSync(join(app, at, '.b.json'), join(app, at, 'b.json'));
     }
     for (let i = 0; i < 100 && odd().length < 3; i++) await wait(100);
-    assert.deepEqual(odd(), ['odd: this is no Letter, at byte 6', 'raw: {"to":', 'plain: {"to":']);
+    assert.deepEqual(odd(), ['odd: b.json: this is no Letter, at byte 6', 'raw: {"to":', 'plain: {"to":']);
     assert.ok(existsSync(join(app, 'in/.done/a.json')));
   } finally {
     running.kill();

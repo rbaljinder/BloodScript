@@ -29,7 +29,7 @@ type PartCount  { part: int  count: int }
 query by_email(email: text) -> Person? { from Person  where email == $email }
 query person_count() -> int { from Person  count() }
 query person(id: int) -> Person? { from Person  where id == $id }
-query parts(like: text?) -> [Part] { from Part  where contains(name, $like) if $like  sort name }
+query parts(like: text?) -> [Part] { from Part  where contains(lower(name), lower($like)) if $like  sort name }
 query part(name: text) -> Part? { from Part  where name == $name }
 
 query jobs(state: State?) -> [FullJob] {

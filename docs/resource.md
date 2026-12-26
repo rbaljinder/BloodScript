@@ -75,14 +75,16 @@ and what it has besides is left. A 404, or no row, is what may be missing, being
 | `delete` | `DELETE /orders/{id}` | 204 |
 | `do` | `POST /orders/{id}/send-off` | |
 
-Everything about one asks for the one first. What is given on the line, `who=me.id`, is not asked of anybody, and holds each to their own: a call
-that neither takes it nor is about one that does would open what is somebody else's, so it stops the build, and so does one that takes a `who: int` that is not given. `allow staff` says who may, as on any
-route. A route written out for the same address stands in place of the one served, and `bs expand api.route.bs` shows them all.
+Everything about one asks for the one first.
+
+**`who=me.id` holds each to their own.** It is given to every call that takes a `who`, and nobody who asks can say another. So every call has to take it, or be about one thing that was
+found with it, as a `payment(id)` is about the order. One that does neither would show anybody what is somebody else's, and the app does not build. `allow staff` says who may, as on any route.
+ A route written out for the same address stands in place of the one served, and `bs expand api.route.bs` shows them all.
 
 ## Asking somebody else
 
-- **They are never asked while a transaction is open.** Where one needs an answer it does not have, all it did is undone, they are asked, and it starts
-  again with the answer. So a handler that asks them does its own part more than once, which shows nowhere but in a function of your own or a `log` before it.
+- **They are never asked while a transaction is open.** When a handler comes to a place where it needs their answer, what it did is undone, they are asked, and it is run again from the top with
+  the answer. You see that only in a `log`, or in a function of your own, that stands before that place: it is done twice.
 - **What a flow was answered is kept**, for thirty days, with the message it was asked for. When a later step fails and the flow is tried again they are
   not asked again: one charge, however often what follows it fails. Should the app die between their answer and keeping it, or they take over a minute,
   they are asked again with the same `Idempotency-Key`, and it is theirs to know it.
@@ -91,7 +93,8 @@ route. A route written out for the same address stands in place of the one serve
 - **What changes something at an API is asked from a flow.** A request that charged a card and then failed could not take it back, so one is refused there, with the way
   out: send to a `queue`. A `read` may be anywhere a query may.
 - **`cache`** has all of the app's copies share an answer. A 404 is not kept, and a change at the same source forgets all that is kept of it.
-- **Whoever is away** is asked again as the flow's `retry` says. What they refuse, any 4xx but 408, 425 and 429, is given up at once, to `catch`.
+- **Whoever is away** is asked again as the flow's `retry` says. A page that needs their answer is a 500 until they are back, unless a `cache` has it. If the page has to stand, let a flow ask
+  them `every 1h` and keep the answer in a table. What they refuse, any 4xx but 408, 425 and 429, is given up at once, to `catch`.
 
 Where a source is and what lets the app in there are [told from outside](config.md): a key is a `secret`, and never written in a file. An
 address may be written out. Another database is opened around the app's own, and given its name:

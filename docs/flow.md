@@ -40,7 +40,29 @@ Flows run in the app itself, beside its pages. There is no other program to keep
 
 Between them: `let`, `require` for what the rest cannot do without, `if`, `each`, `do` for a change or a Blood function that
 reaches outside, and `log`. A flow sends as often as it likes, and goes on after. What it sends is what arrived, unless it says
-`with` something else, and what follows it by name are headers. `each`, `if`, `else` and `when` have their steps in braces, or an arrow and one line of them. `bs language flow` prints all of it.
+`with` something else. After that there may be headers, each a name and a value: `to kafka "orders-out" with order key=order.code`. `each`, `if`, `else` and `when` have their steps in braces, or an arrow and one line of them. `bs language flow` prints all of it.
+
+## Files
+
+```
+// files.flow.bs
+type Order { cafe: text  count: int }
+
+flow orders from files "orders-in" as it: Order
+  -> log "{it.cafe} wants {it.count}, by {header("file") ?? "nobody"}"
+  catch why -> to files "orders-odd" with "{header("file") ?? ""}: {why}"
+
+flow notes from files "notes-in" as text: text
+  -> to files "notes-kept" with text
+```
+
+- **What comes in is JSON of the type after `as`.** With `as text: text` it is any file, as it is.
+- **Each file is read once**, and then moved into `.done` beside it. One that is put there again with the same name and the same in it is not read again. The folder is looked at every
+  second, and a file is left alone for its first second, as somebody may still be writing it.
+- **One that cannot be read goes to `catch` at once**, with why. The message itself cannot be used there, `it.cafe`, but `header("file")` is the name it had, and a `catch -> to files "orders-odd"` with
+  nothing after it puts the file there as it came.
+- **What goes out is a file of its own for each message.** A text is written as it is, as `.txt`, and anything else as JSON. Its name is made from the message, `3f9a….txt`, so one that is sent
+  twice is one file. To give people something to go by, name the folder: `to files "letters/{order.id}"`.
 
 ## A longer one
 
@@ -85,7 +107,7 @@ Everything goes through a table in the app's own database. A message is handled 
 the changes it makes *and the messages it sends*: the outbox pattern, with no way to send around it. So:
 
 - a crash or an error half way leaves nothing behind, and the message is tried again, waiting twice as long each time, until
-  `retry` gives it up to `catch`, which knows what the flow began with, and why: `catch why -> log "{id}: {why}"`;
+  `retry` gives it up to `catch`, which knows what the flow began with, and why: `catch why -> log "{id}: {why}"`. What cannot be read as its type goes there at once;
 - what leaves the app is sent **at least once**, under an id that stays the same (`Idempotency-Key` over HTTP,
   `bs-message-id` in Kafka and SQS). A BloodScript app that reads it from Kafka or SQS drops the second by itself;
   over HTTP, and for any other receiver, that is the receiver's to do;
@@ -103,7 +125,7 @@ What they have names for, as steps of a flow:
 | message filter, content-based router, splitter | `require`, `if`, `each` |
 | content enricher | `let` and `require`, from a query, a rule or a function of your own |
 | aggregator | `batch 20 or 10m by order.city as orders`: what follows has them all, as a list |
-| idempotent consumer | `once by payment.reference for 90d`: for what may come twice, as from Kafka and SQS |
+| idempotent consumer | `once by payment.reference for 90d`: for what may come twice, as from Kafka and SQS. It is known by a text or an `int` |
 | publish and subscribe, wire tap | `topic`, which each flow that reads it has for itself, and sending anywhere on the way |
 | transactional outbox | everything sent: it goes if what the flow did is kept, and only then |
 | dead letter channel, redelivery | `catch -> …` and `retry 5 after 1m`, each time after twice as long |

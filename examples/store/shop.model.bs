@@ -24,7 +24,7 @@ query people() -> [Person] { from Person }
 
 query products(like: text, under: int?, page: int) -> [Item] {
   from Product
-  where contains(name, $like)
+  where contains(lower(name), lower($like))
   where price < $under if $under
   sort price
   skip ($page - 1) * 20

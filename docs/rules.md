@@ -78,8 +78,8 @@ rules delivery(kilos: number, on: date) -> int sum {
 
 **`all`** after `-> [text]` answers with what every rule or row that holds says.
 
-**Rules that hold for everything between them** need no `else`, and one that is never reached is a mistake. What a rule asks to be missing,
-`when !due -> …`, is there in all that follow it.
+**Rules that hold for everything between them** need no `else`, and one that is never reached is a mistake. After `when !due -> …`, the rules below know that `due` is there: it is
+no longer a `date?`.
 
 ## Why it said so
 
@@ -90,11 +90,28 @@ rules delivery(kilos: number, on: date) -> int sum {
 {"answer":"ask for a deposit","rule":2,"because":"","path":["risk: too much is owed already"]}
 ```
 
-Of a `let off = explain(discount(…))` a page or a route uses `off.result` and `off.reason`.
+In a route, a flow or a page, `let off = explain(discount(order.total))` is worked out once, and `off.result` and `off.reason` are used from it. In a [form](route.md#forms), `check on: may_book(on)` tells the reason by
+itself.
 
 ## Days in rules
 
 Rules do not look at the clock, so that the same always gets the same answer and a test can ask about any day. Take the day in, as `today: date`, and let whoever calls say it: `fine(loan.due, today())`.
+
+## Testing them
+
+A test is a line of Blood, in a file beside them whose name ends in `_tests.blood`, and `bs test` runs it. The rules of `carrier.rules.bs` are `carrier.rules.carrier` there, and with the reason
+`carrier.rules.carrier_explain`:
+
+```blood
+namespace app
+
+test "what is worth a lot goes by courier" {
+    assert carrier.rules.carrier(200000, "NP") == "courier"
+    assert carrier.rules.carrier_explain(200000, "NP").reason == "worth more than 1,000"
+}
+```
+
+A day there is `bs.time.on(2026, 12, 24)?`, and what may be missing is `Option<i64>.None` or `.Some(5)`.
 
 ## When something is wrong
 

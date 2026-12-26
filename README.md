@@ -245,7 +245,7 @@ in for packages, so `bs` is the way to start. [How it is made](DESIGN.md#two-way
 
 ## The languages
 
-Each has [a page of its own](docs/README.md): what it is for, its samples, what it says when something is wrong, and every word there is.
+**New here? [Start here](docs/start.md)**, with an app that runs. Each language has [a page of its own](docs/README.md): what it is for, its samples, what it says when something is wrong, and every word there is.
 
 | | For | A file |
 |---|---|---|

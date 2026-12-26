@@ -19,8 +19,21 @@ A type that another file has is there once it is imported: `import "shop.model.b
 
 ## What may be missing
 
-`note ?? "none"` is the note, or that. `order?.customer` reads on from what may be missing, and may then be missing itself. After `if note { … }`, `if note && …`, or
-on the other side of `!note ||`, it is there, and no longer optional.
+- **`note ?? "none"`** is the note, or that.
+- **`order?.customer`** reads on from what may be missing, and may then be missing itself.
+- **`if note { … }`**: in there the note is there, and no longer a `text?`. So it is after `if note && …`, and on the other side of `!note ||`.
+
+## Working things out
+
+| | |
+|---|---|
+| `+` `-` `*` `/` | of numbers. `/` gives a `number`, so `round(a / b)` where an `int` is wanted. Texts are put together in a text, `"{first} {last}"` |
+| `==` `!=` `<` `<=` `>` `>=` | of two of one type. Texts are the same when every letter is, capitals too |
+| `&&` `\|\|` `!` | and, or, not |
+| `sold ? "Sold" : "For sale"` | one or the other |
+| `state in ["new", "paid"]`, `day !in days` | whether it is one of a list |
+| `1..10`, `1..=10` | up to 10 without it, and with it: `each n in 1..=10`, `n in 1..10` |
+| `??` `?.` | [what may be missing](#what-may-be-missing) |
 
 ## Texts
 
@@ -40,12 +53,14 @@ view Letter { code { = css() } }
 
 | | |
 |---|---|
-| texts | `len` `trim` `lower` `upper` `contains(text, part)` `starts_with(text, part)` `split(text, ",")` `join(list, ", ")` |
+| texts | `len` `trim` `lower` `upper` `contains(text, part)` `starts_with(text, part)` `split(text, ",")` `join(names, ", ")`, of a list of texts |
 | numbers | `round` `floor` `ceil` `min` `max` `fixed(price, 2)` `group(12000)`, which is `12,000` |
 | lists | `count` `sum` `avg` `min` `max` `first` `join` |
 | days and times | [below](#days-and-times) |
 
-`round(cents * 15 / 100)` is an `int` again, a half going away from nothing.
+- `round(cents * 15 / 100)` is an `int` again, a half going away from nothing.
+- `contains` and `starts_with` mind capitals: `contains(lower(name), lower(like))` does not. [In a query](model.md#searching) there is a little more to it.
+- There is no turning each of a list into something else. A page does that with `each`, and `join` takes a column of a list, `join(jobs.title, ", ")`.
 
 **A list** is asked in the same words as a database: `count(jobs where it.paid)`, `sum(lines.cost)`, `max(jobs.cost)`, which may be missing, `first(jobs where it.paid)`, and
 `join(jobs.title, ", ")`. In a `where`, each of the list is `it`.
@@ -75,6 +90,7 @@ fn size(n: int) -> text = when n { < 1 -> "none"  1..10 -> "a few"  else -> "man
   one with no `else` has to have a case for each: a new state added to `State` is told of wherever a `when` knows nothing of it.
 - **After `none -> …`** it is there in the cases that follow, `when note { none -> "-"  else -> upper(note) }`.
 - **About nothing in particular**, each case asks for itself: `when { left == 0 -> "Sold out"  left < 5 -> "The last few"  else -> "" }`.
+- **What it is about** is a name, `when order.state`, or a call that works something out, `when weekday(on)`.
 - **In a query** it is a `CASE` of the database.
 - **Where something is done or drawn** and not worked out, so are its cases, one thing each or several in braces:
 
@@ -86,8 +102,8 @@ when order.state {
 }
 ```
 
-**`apply`** is the same with something changed, `job.apply { state = "done"  tries = job.tries + 1 }`. `job` stays as it was. One of another type
-takes what it has in common, `Line { ...job  kept = true }`, and what it needs and `job` has not is told.
+**`apply`** is the same with something changed, `job.apply { state = "done"  tries = job.tries + 1 }`. `job` stays as it was. To make one of another type out of it,
+write `Line { ...job  kept = true }`. That takes every field that both have. A field that `Line` needs and `job` has not is a mistake until you give it, as `kept` is here.
 
 **`also`** does something with what a call answers, before that is sent: `created do write(title) also { to topic "written" with it }`.
 

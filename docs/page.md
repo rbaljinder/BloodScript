@@ -181,7 +181,8 @@ type Bike { id: int  name: text }
 ```
 
 - **What a `select` or a `textarea` holds** is its `value`. Several of a `select multiple` are a list: `value=chosen`. Or an option says it: `option value="2" selected=(many == 2)`.
-- **`values` and `errors`** are what was typed and what is wrong with it, by name, when the page is that of a [`form` route](route.md#forms).
+- **`values` and `errors`** are what was typed and what is wrong with it, by name, when the page is that of a [`form` route](route.md#forms). To change something that is there, say what was typed, or else what is
+  kept: `value=(values.name ?? bike.name)`.
 - **What a form sends is held to what its route asks for**, so a misspelled `name` is found by `bs check`.
 - **Files** need `method="post" enctype="multipart/form-data"` and an `input type="file"`; [the route](route.md#files-that-are-sent) does the rest.
 
@@ -193,7 +194,7 @@ view Scripts(start: text, amount: int) {
   link rel="stylesheet" href="/assets/site.css"
   script src="/assets/chart.js" defer
   div id="chart" data-amount=amount
-  script type="application/json" id="start" { = start }   // JSON for a script to read
+  script type="application/json" id="start" { = start }   // a text that is JSON already
   script { """
     const amount = Number(document.querySelector('#chart').dataset.amount);
   """ }
@@ -202,7 +203,18 @@ view Scripts(start: text, amount: int) {
 ```
 
 **What runs is always written out in the file.** A value in a `script`, a `style` or an `onclick="…"` is a mistake, so nobody's text can ever be run. A value goes in a `data-…`,
-or in a `script type="application/json"`, and the script reads it there.
+or in a `script type="application/json"`, and the script reads it there. What you give that has to be a text with JSON in it: a list or a record is not made into JSON for you.
+
+**What search engines read**, `application/ld+json`, is the same. Mostly it can be written out:
+
+```
+// found.page.bs
+view Found {
+  script type="application/ld+json" { """
+    {"@context": "https://schema.org", "@type": "BikeStore", "name": "The bike shop"}
+  """ }
+}
+```
 
 ## The newer parts of HTML
 
@@ -260,7 +272,7 @@ A page may also import the types of a model, the functions of a rule, and so on:
 
 ## Where it is drawn
 
-**In an app** a route draws it, and a browser is sent HTML and nothing else.
+**In an app** a route draws it, and a browser is sent HTML and nothing else. Between two texts that stand side by side there is a `<!-- -->`, as React puts it there too.
 
 **From Blood** it is a call: `garage.page.CarsProps { cars }.html()`.
 
@@ -289,7 +301,7 @@ Drawing is under 3% of what a visitor waits for there, so what is gained is lost
 
 ## When something is wrong
 
-A browser lets most mistakes be: an attribute that is not one, an element where it cannot stand. Here they are told.
+A browser lets most mistakes be: an attribute that is not one, an element where it cannot stand. Here they are told, and that a view draws a `dialog` where it is used in a `p` is told as well.
 
 ```
 // wrong.page.bs

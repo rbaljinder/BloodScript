@@ -688,7 +688,22 @@ try {
   put('sheet.wrong', rows(tables[1]));
 
   // The docs, in the order one would read them.
-  const ORDER = ['README', 'page', 'model', 'route', 'flow', 'rules', 'resource', 'config', 'ui', 'app', 'own', 'values', 'scripts'];
+  const ORDER = [
+    'README',
+    'start',
+    'page',
+    'model',
+    'route',
+    'flow',
+    'rules',
+    'resource',
+    'config',
+    'ui',
+    'app',
+    'own',
+    'values',
+    'scripts',
+  ];
   const docs = pages(ORDER.map((name) => [`${name}.md`, read(join(ROOT, 'docs', `${name}.md`))]));
   const more = readdirSync(join(ROOT, 'docs')).filter((f) => f.endsWith('.md') && !ORDER.includes(f.slice(0, -3)));
   if (more.length > 0) throw new Error(`the site does not list ${more}`);

@@ -1,5 +1,7 @@
 # The languages of BloodScript
 
+**New here? [Start here](start.md)**: `bs new shop && cd shop && bs run` is an app that runs, and that page takes it from there to one where people sign in.
+
 Each is a small language for one thing, in files of its own, and all of them share the same [values](values.md). They import each other, and are checked together.
 
 | | For | A file |
@@ -17,7 +19,7 @@ Each is a small language for one thing, in files of its own, and all of them sha
 - [**A language of your own**](own.md): how a `.lang.bs` makes one.
 - [**Values**](values.md): types, functions, `when`, days and times. The same everywhere.
 - [**Scripts**](scripts.md): a `.bs` file by itself.
+- [**The cheat sheet**](../CHEATSHEET.md): all of it on a page.
 
-New here? Read [a page](page.md) first, then [a model](model.md) and [a route](route.md). That is an app. [The cheat sheet](../CHEATSHEET.md) has a whole one on a page.
 
 Every sample here that begins with the name of its file is checked by the compiler, and what the compiler says is what it said.

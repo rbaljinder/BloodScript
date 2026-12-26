@@ -34,7 +34,7 @@ change pay(id: int) -> bool { update Order { state = "paid" } where id == $id &&
 
 - **Every row has an `id`**, an `int`, by itself.
 - **`query` asks and `change` changes.** Whatever changes something is called with `do`, `do pay(id)`, so a line without one changes nothing.
-- **In a query, and in what a change does to a row, a name is a column and `$name` is what was passed in.** What is passed in and never asked for is a mistake.
+- **In a query, and in what a change does to a row, a name is a column and `$name` is what was passed in.** Something that is passed in and not used is a mistake.
 - **There is no N+1.** A `[Item]` in what a query answers is fetched for all rows at once, not once for each.
 
 ## Tables
@@ -62,14 +62,17 @@ A few that more than one place holds have a name, in any language here, and whoe
 
 `email: text unique` is one column that no two rows may have the same.
 
-**`unique room, day`**, of two columns or three, is kept by the database, so of two people who book at once one has it. `else rollback` after
-an `add` is for that one that cannot be. Without it a row that is there already is an error, as it is for a single `unique` column.
+**`unique room, day`** is the same of two columns together, or of three. The database keeps it, so when two people book at once, one gets the room.
+
+What happens to the other is for the change to say. `add Booking { … } else rollback` undoes the change, and it answers that nothing was done. Without that the second
+is an error, and whoever asked gets a 500.
 
 ### Rows that go with another
 
 **`cascade`** says that a row goes when what it points at does: `table Comment { article: Article cascade  body: text }`. Without it, what something
-points at cannot be deleted. The database does it, so it holds for a table that is already there as well, on Postgres; on SQLite, where that would take
-making the table anew, the start stops and says so.
+points at cannot be deleted.
+
+You can add `cascade` to a table that is there already on Postgres. SQLite cannot change that in a table it has, so there the app does not start, and says why.
 
 ### Written once, used in several
 
@@ -86,7 +89,7 @@ type Whole { ...Card  body: text }
 query published(like: text?) -> [Card] {
   from Article
   where out
-  where contains(title, $like) if $like
+  where contains(lower(title), lower($like)) if $like
   let by = author.name
   sort made desc
 }
@@ -106,19 +109,46 @@ of it: `table Key { room: Room }`. What columns there are is said where the tabl
 ## Queries
 
 **A query goes in one order**: `from`, then `let` and `where`, `group`, `sort`, and `limit` and `skip` last, or a `count()`, `sum(…)`, `max(…)`, `min(…)` or `avg(…)` in their
-place. What a `let` works out goes by its name in the lines after it, and one that is only for them needs no place in the answer.
+place.
 
+- **By two things** a query is sorted with two lines: `sort day desc` and then `sort name`.
+- **A `let`** gives a name to something worked out, and the lines after it may use it. When the answer has a field of that name, it goes there too.
 - **A `where` with an `if`** is asked only when that holds: `where price < $under if $under` leaves out nothing when `under` is not given.
   `where state in $states` is for one of a list, `on in $from..=$to` between two, `!in` for none of it, and a `fn` of the file may be asked: `fn late(due: date, on: date) -> bool = due < on`,
   `where late(due, $today)`.
 - **What a `where` asks for is there** for the lines after it: past `where paid`, `paid` is a `date` and no longer a `date?`, in what is answered too.
   A column with nothing in it is neither less nor more than anything, adds nothing to a `sum`, and as a `bool?` does not hold.
-- **What a `let` worked out** goes by its name in a `where` or a `sort` after it: `let sold = sum(lines.cost)  where sold > 100  sort sold desc`.
+- **What a `let` worked out** can be asked about and sorted by: `let sold = sum(lines.cost)  where sold > 100  sort sold desc`.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
   then has nothing in any column: `where pen.id == $which` leaves it out.
 - `page: int = 1` is what one is when it is not given, in a `query`, a `change`, a `fn`, a `view` and what a route asks.
+- **A row as its table has it**, as in `-> Loan?`, has `book_id`, the number of the book, and not the `book`. To have that, answer with a type of your own that says
+  what you want of it: `type LoanCard { id: int  book: BookCard }`.
 - `format(day, "YYYY-MM")` spells a day or a time in a query as it does [anywhere else](values.md#days-and-times).
+
+### Searching
+
+`contains(title, $like)` minds capitals: `saw` does not find `Saw`. So make both sides small:
+
+```
+query found(like: text?) -> [Card] {
+  from Article
+  where contains(lower(title), lower($like)) if $like
+}
+```
+
+In a query, `lower` and `upper` know the letters A to Z and no others, in both databases. So `säge` does not find `SÄGE`. Where that matters, keep a column to search in, and make
+it small in the change, where `lower` knows every letter:
+
+```
+table Tool { name: text  about: text  words: text }
+
+change add_tool(name: text, about: text, words: text) -> int { add Tool { name  about  words } }
+query tools(like: text) -> [Tool] { from Tool  where contains(words, $like) }
+```
+
+The route gives it `do add_tool(name, about, lower("{name} {about}"))` and asks with `tools(lower(like))`.
 
 ### One value of all the rows
 
@@ -131,9 +161,12 @@ One value of all the rows is the query's last word: `query owed() -> int { from 
 
 `count(lines)` and `sum(lines.cost)` are of the rows that point here:
 `query worn() -> [Worn] { from Part  let sold = sum(lines.cost)  sort sum(lines.cost) desc }`. A query that answers with `Part?` gives the
-first there is. They may be some of the rows, and go through a list to its lists: `sum(orders.total where sent && total > 100)`,
-`count(orders where !sent)`, `sum(orders.lines.count)`. `max(lines.cost)` and `min(lines.cost)` go the same way, and may be missing. In a `where` a bare name is the row's own. The rows themselves, but only some:
-`let open = tasks where !done`, on the line of that `let`; a `where` on a line of its own, or after anything else, is of the query's own rows.
+first there is.
+
+- **Of some of them**: `count(orders where !sent)`, `sum(orders.total where sent && total > 100)`. In that `where` a name is a column of the rows that point here.
+- **Of the rows that point to those**: `sum(orders.lines.count)` is of all lines of all orders.
+- **`max(lines.cost)` and `min(lines.cost)`** may be missing, as there may be no line.
+- **The rows themselves, but only some**: `let open = tasks where !done`, all on one line. A `where` on a line of its own is about the query's own rows.
 
 - **A list of one thing of each**: `let tagList = tags.name` is a `[text]`. **And what a row it points at has worked out**:
   `let author.following = count(author.followers where who.id == $me) > 0`, where `author` is answered with a type that has a `following`.
@@ -190,9 +223,11 @@ change book(room: int, day: date, who: text) -> int? {
 }
 ```
 
-What it asked still holds when it writes: of changes that ask how many there are, or which, one is done after another, so of two who want a room for
-nights that overlap one finds it taken. On Postgres that is a turn the second waits for; SQLite has one that writes at a time anyway. A change that asks for one row
-waits for nobody, so what that row has to say is asked where it is changed: `update Room { left = left - 1 } where id == $id && left > 0 else rollback`.
+**What it asked still holds when it writes.** Two people may want a room for nights that overlap. Their changes are done one after the other, so the second one sees the booking of the
+first. That is so for every change that asks how many rows there are, or which.
+
+A change that asks only for one row, by its `id`, waits for nobody. Whatever has to hold of that row is asked where it is changed:
+`update Room { left = left - 1 } where id == $id && left > 0 else rollback`.
 
 ### One change in another
 
