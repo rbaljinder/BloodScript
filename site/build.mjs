@@ -114,10 +114,17 @@ try {
     ],
     [
       'html',
-      'orders/site.html.bs',
-      'HTML from a server, with props that are checked. Text is escaped, and a misspelt element is a mistake.',
-      'component ',
+      'basket/shop.html.bs',
+      'HTML from a server that goes on in the browser: what it remembers, what a click does and how it looks, in one place. There is no JavaScript to write, though you may bring some.',
+      'component Row',
       '}',
+    ],
+    [
+      'style',
+      'basket/shop.style.bs',
+      'CSS, with names for what is said more than once. A misspelt colour is a mistake, and so is a class that is almost one of these.',
+      'theme ',
+      null,
     ],
     [
       'route',
@@ -166,7 +173,7 @@ try {
     'tubes',
     TUBES.map(([name, path, about, start, end]) => {
       const file = path.split('/').at(-1);
-      const known = PAIRS.find((x) => x[0] === name);
+      const known = path.startsWith('orders/') && PAIRS.find((x) => x[0] === name);
       if (known) {
         cpSync(join(samples, `${name}.source`), join(samples, `tube.${name}`));
         return [name, file, known[2], about, 'both'].join('\t');
@@ -694,6 +701,7 @@ try {
     'start',
     'html',
     'style',
+    'design',
     'model',
     'route',
     'flow',

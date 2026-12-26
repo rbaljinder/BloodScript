@@ -138,7 +138,7 @@ component Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [
       section id="types" class="types" {
         div class="lead" {
           h2 { "What’s your type?" }
-          p { "Eight more languages, for when an app wants its own pages, screens or plumbing. They share one set of types, so a column that is renamed in one is a mistake in the others until it is renamed there too." }
+          p { "Nine more languages, for when an app wants its own pages, styles, screens or plumbing. They share one set of types, so a column that is renamed in one is a mistake in the others until it is renamed there too." }
         }
         div class="rack" role="tablist" aria-label="The languages" {
           each t, i in tubes by t.name {

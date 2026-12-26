@@ -176,7 +176,7 @@ component Tour(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
         }
         ul class="pieces" {
           Piece name="BloodScript" now="Works, and names no language" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
-          Piece name="html" now="A package of its own" { "Components with typed props, drawn on the server. React can take the page over in the browser, if you want it to." }
+          Piece name="html" now="A package of its own" { "Components with typed props, drawn on the server. One with a state goes on in the browser, where a library in JavaScript may stand among them." }
           Piece name="orm" now="Works, as model" { "Tables, typed queries, changes, and a database that is brought to the model when the program starts." }
           Piece name="integration" now="Works, as flow" { "Flows from queues, topics, files and timers. The patterns Camel and Spring Integration are known for, with an outbox under them, and Kafka or SQS when you need them." }
           Piece name="Screens" now="Works, as ui" { "Apps drawn by RaktUI: 112 of its components as words, views that nest and remember, and an API behind them." }
