@@ -105,7 +105,10 @@ pub fn main() -> u8 {
 
     const routes = readFileSync(join(app, 'background.flow.bs'), 'utf8');
     writeFileSync(join(app, 'background.flow.bs'), routes.replace('let by = carrier(', 'let by = carier('));
-    assert.match((await run(app, blood, ['check'])).all, /after\.flow\.bs:\d+:\d+: there is no function `carier`; did you mean carrier\?/);
+    assert.match(
+      (await run(app, blood, ['check'])).all,
+      /background\.flow\.bs:\d+:\d+: there is no function `carier`; did you mean carrier\?/,
+    );
   });
 
   test('an app with a language of its own', async () => {
