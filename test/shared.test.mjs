@@ -61,11 +61,11 @@ test('what is wrong with one is placed in the package, and what is wrong with a 
   change('app/till.notice.bs', '{sents} cents', '{cents} cents');
   change('notices/notice.lang.bs', 'notices.cut($says', 'notices.cut($say');
   assert.equal(bs(['check']).first, 'notices/notice.lang.bs:9:57: there is no slot `say` here; did you mean says?');
-  put('notices/tag.lang.bs', 'language tag\nstart top\ntop tag = name:name\nwrite tag as page { component $Name { h22 { "$name" } } }\n');
+  put('notices/tag.lang.bs', 'language tag\nstart top\ntop tag = name:name\nwrite tag as html { component $Name { h22 { "$name" } } }\n');
   put('app/one.tag.bs', 'tag sale\n');
   assert.equal(
     bs(['check', 'one.tag.bs']).first,
-    'one.tag.bs:1:1: there is no element `h22`; did you mean h2? (page written by notices/tag.lang.bs:4)',
+    'one.tag.bs:1:1: there is no element `h22`; did you mean h2? (html written by notices/tag.lang.bs:4)',
   );
 });
 
@@ -80,7 +80,7 @@ test("an app's own goes before a package's, a package's before those that come w
   assert.match(bs(['language', 'route']).stdout, /^\/\/ The web in a line each/);
   put(
     'notices/route.lang.bs',
-    'language route\nstart top\ntop route = name:name\nwrite route as page { component $Name { p { "web" } } }\n',
+    'language route\nstart top\ntop route = name:name\nwrite route as html { component $Name { p { "web" } } }\n',
   );
   put('app/all.route.bs', 'route sale\n');
   assert.match(bs(['expand', 'all.route.bs']).stdout, /component Sale \{/);

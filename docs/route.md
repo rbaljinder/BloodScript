@@ -5,7 +5,7 @@ What is asked over the web, and what is answered: pages, forms, and APIs. This i
 ```
 // front.route.bs
 import "shop.model.bs"
-import "site.page.bs"
+import "site.html.bs"
 
 style "site.style.bs"
 files "public" at "/assets"
@@ -33,7 +33,7 @@ change sell(id: int) -> bool { update Bike { sold = true } where id == $id && !s
 ```
 
 ```
-// site.page.bs
+// site.html.bs
 import "shop.model.bs"
 component Bikes(bikes: [Bike]) {
   ul { each b in bikes by b.id { li { a href="/bikes/{b.id}" { = b.name } } } }
@@ -99,11 +99,11 @@ Once every file is right by itself, `bs check`, `build` and `run` look at them t
 for and not sent; a queue nobody takes from; a flow that takes something else than what is sent.
 
 ```
-site.page.bs:58:31: `/pitches/{id}` asks for no `fone`; did you mean phone?
+site.html.bs:58:31: `/pitches/{id}` asks for no `fone`; did you mean phone?
 front.route.bs:26:7: nothing answers at `/thank`; did you mean /thanks?
 ```
 
-Addresses that something else answers, a proxy or Blood of your own, are said once: `external "/blog"`. `bs check a.page.bs a.route.bs` does this for some files
+Addresses that something else answers, a proxy or Blood of your own, are said once: `external "/blog"`. `bs check a.html.bs a.route.bs` does this for some files
 alone. The [compiler that reads `.bs` itself](../README.md#the-direct-path) goes a file at a time, and does not.
 
 ## An API
@@ -599,7 +599,7 @@ instead css, stylesheet: "write `style \"site.style.bs\"`"
 instead choose: "write `when it.state \{ \"paid\" -> …  else -> … }`, or `if a \{ … } else \{ … }`"
 instead group, prefix, resource, mount, scope: "what several calls have in common stands on their `api`, and one may stand in another: `api \"/shops/\{id: int}\" require shop = shop(id) \{ … }`"
 
-write auth as page {
+write auth as html {
   $if mail {
     component SignIn(error: text?) {
       form class="card" method="post" action=$at {

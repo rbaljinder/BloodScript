@@ -1,4 +1,4 @@
-/// The page language: components of HTML over typed props.
+/// The HTML language: components of HTML over typed props.
 ///
 /// `Page.read` types a source once, and two writers read the same checked tree: `page_blood.blood` writes
 /// Blood, compiled to WebAssembly or a native binary, which draws the page on a server; `react.blood`
@@ -10,7 +10,7 @@ namespace bs.html
 /// The language as the engine is told it.
 pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "page", words: "$PAGE\n$LIVE", compile: made, told: " component "
+        name: "html", words: "$PAGE\n$LIVE", compile: made, told: " component "
         runtime: [bs.Runtime { name: "page", file: "page/page.blood", needs: ["text"] }, bs.Runtime { name: "live", file: "live/live.blood" }]
         // React's word for what stands inside a component.
         kept: ["children"]
@@ -634,7 +634,7 @@ fn Page.look(p: Page, node: u64) -> Option<bs.Span> {
 }
 
 /// The name of a component that no other in an app has: `shop.Row`.
-fn Page.known_as(p: Page, name: str) -> str { "${p.space[0..(if p.space.ends_with(".page") { p.space.len() - 5 } else { p.space.len() })]}.$name" }
+fn Page.known_as(p: Page, name: str) -> str { "${p.space[0..(if p.space.ends_with(".html") { p.space.len() - 5 } else { p.space.len() })]}.$name" }
 
 /// A `style` of a component stands in it once, and not in what it draws.
 fn Page.own_style(p: Page, view: u64) fails { bs.Problem } {

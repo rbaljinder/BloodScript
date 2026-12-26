@@ -53,7 +53,7 @@ index cf47a0a..a209437 100644
      }
  }
  
-+/// Whether a file is written in one of BloodScript's languages, as `stock.page.bs` is, or in one
++/// Whether a file is written in one of BloodScript's languages, as `stock.html.bs` is, or in one
 +/// of the app's own. A plain `.bs` file is a script and belongs to no package.
 +priv fn pkg_script_name(nm: str) -> bool { nm.ends_with(".bs") && bs.is_source(nm) }
 +

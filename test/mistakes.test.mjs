@@ -36,7 +36,7 @@ component List(cars: [Car]) {
   ul { each car in cars by car.make { li { Card car=car nte="x" } } }
 }
 `;
-  assert.deepEqual(said(dir, 'car.page.bs', page), [
+  assert.deepEqual(said(dir, 'car.html.bs', page), [
     '5: Car has no `mkae`; did you mean make?',
     '6: there is no `nope` here; did you mean note?',
     '9: `href` takes a text, and this is int',
@@ -46,12 +46,12 @@ component List(cars: [Car]) {
   assert.deepEqual(
     said(
       dir,
-      'half.page.bs',
+      'half.html.bs',
       'component A(a: text) {\n  p { = }\n}\n\ncomponent B(b: text) {\n  p { "{b}" }\n}\n\ncomponent C(c text) { p { = c } }\n',
     ),
     ['2: expected a value here, and there is `}`', '9: expected `:` here, and there is `text`'],
   );
-  assert.deepEqual(said(dir, 'bare.page.bs', 'component A(a, b: text) { p { = b } }\n'), ['1: say what `a` is, as `a: int`']);
+  assert.deepEqual(said(dir, 'bare.html.bs', 'component A(a, b: text) { p { = b } }\n'), ['1: say what `a` is, as `a: int`']);
 
   assert.deepEqual(
     said(
@@ -119,10 +119,10 @@ test("a language of one's own says all that is wrong with it, and with what is w
   assert.deepEqual(said(dir, 'form.lang.bs', lang).length, 2);
   const small = (words) => `language week\nstart top\ntop week = name:name {day}\n${words}\n`;
   const view = 'component $Name { $each _ in days { p { "$word" } } }';
-  writeFileSync(join(dir, 'week.lang.bs'), small(`day _ =\nwrite week as page { ${view} }`).replace(' {day}', ' days:{day}'));
+  writeFileSync(join(dir, 'week.lang.bs'), small(`day _ =\nwrite week as html { ${view} }`).replace(' {day}', ' days:{day}'));
   assert.deepEqual(said(dir, 'a.week.bs', 'week a { Monday Tuesday }'), [], 'a line may be any word and no more');
   assert.deepEqual(
-    said(dir, 'week.lang.bs', small(`day _ =\nwrite week as page { import "x.page.bs"  ${view} }`).replace(' {day}', ' days:{day}')),
+    said(dir, 'week.lang.bs', small(`day _ =\nwrite week as html { import "x.html.bs"  ${view} }`).replace(' {day}', ' days:{day}')),
     ["5: a language's own writing imports nothing: the source that needs a file imports it"],
   );
 });
@@ -133,11 +133,11 @@ test('an app says what is wrong with each of its files, and nothing of a file th
   put('package.blood', 'Package { name: "app"\n entry: "app.main" }\n');
   put('main.blood', 'namespace app\n\npub fn main() -> u8 { 0 }\n');
   put(
-    'car.page.bs',
+    'car.html.bs',
     'type Car { make: text }\ncomponent Card(car: Car) { p { = car.mkae } }\ncomponent Two(car: Car) { p { = caar.make } }\n',
   );
   put('fee.rules.bs', 'rules fee(sum: int) -> int {\n  when sume > 100 -> 0\n  else -> 1\n}\n');
-  put('list.page.bs', 'import "car.page.bs"\ncomponent List(cars: [Car]) { each car in cars { Card car=car } }\n');
+  put('list.html.bs', 'import "car.html.bs"\ncomponent List(cars: [Car]) { each car in cars { Card car=car } }\n');
   const { status, stderr } = spawnSync(compiler(), ['check'], { cwd: dir, encoding: 'utf8' });
   assert.equal(status, 1);
   assert.deepEqual(
@@ -145,8 +145,8 @@ test('an app says what is wrong with each of its files, and nothing of a file th
       .map((x) => x.split('\n')[0])
       .sort(),
     [
-      'car.page.bs:2:38: Car has no `mkae`; did you mean make?',
-      'car.page.bs:3:33: there is no `caar` here; did you mean car?',
+      'car.html.bs:2:38: Car has no `mkae`; did you mean make?',
+      'car.html.bs:3:33: there is no `caar` here; did you mean car?',
       'fee.rules.bs:2:8: there is no `sume` here; did you mean sum?',
     ],
   );

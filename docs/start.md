@@ -33,7 +33,7 @@ through:
 | file | what it is |
 |---|---|
 | `notes.model.bs` | [the model](model.md): the tables, what is asked of them, and what changes them |
-| `site.page.bs` | [the pages](page.md): HTML |
+| `site.html.bs` | [the pages](html.md): HTML |
 | `front.route.bs` | [the routes](route.md): which address does what |
 | `background.flow.bs` | [a flow](flow.md): what happens once a request is answered |
 | `app.config.bs` | [the config](config.md): the port, and where the database is |
@@ -101,7 +101,7 @@ change finish(id: int, who: int) -> bool { update Note { done = true } where id 
 else what is kept.
 
 ```
-// site.page.bs
+// site.html.bs
 import "notes.model.bs"
 
 // What is wrong with a field, under it.
@@ -162,7 +162,7 @@ li {
 ```
 // front.route.bs
 import "notes.model.bs"
-import "site.page.bs"
+import "site.html.bs"
 import "background.flow.bs"
 
 style "site.style.bs"
@@ -289,7 +289,7 @@ test "a Sunday costs the same wherever it goes" {
 
 ## Where to go on
 
-- [Routes](route.md) is the page you will look into most, then [pages](page.md) and [models](model.md).
+- [Routes](route.md) is the page you will look into most, then [pages](html.md) and [models](model.md).
 - [Values](values.md) has all the functions, and what days and times do.
 - [Rules](rules.md) once a decision has more than two cases, [flows](flow.md) once something has to happen later, and [resources](resource.md) once it asks somebody else.
 - [The cheat sheet](../CHEATSHEET.md) has it all on a page.

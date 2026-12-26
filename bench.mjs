@@ -13,7 +13,7 @@ const { build } = await import('./bs.mjs');
 const { loadPage } = await import('./host.mjs');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const { dir } = build(join(HERE, 'examples/directory.page.bs'));
+const { dir } = build(join(HERE, 'examples/directory.html.bs'));
 const wasm = readFileSync(join(dir, 'directory.wasm'));
 const page = await loadPage(wasm, JSON.parse(readFileSync(join(dir, 'directory.json'), 'utf8')));
 const { Directory } = await import(join(dir, 'directory.js'));

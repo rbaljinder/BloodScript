@@ -229,15 +229,15 @@ test('a file that lacks an import is told which has it', () => {
   const dir = work('missing');
   const model = 'table Spot { name: text }\nquery spots() -> [Spot] { sort name }\n';
   const page = 'component Spots(all: [Spot]) { ul { each s in all { li { = s.name } } } }\n';
-  const files = { 'package.blood': 'Package { name: "missing" }\n', 'data/spots.model.bs': model, 'site/spots.page.bs': page };
+  const files = { 'package.blood': 'Package { name: "missing" }\n', 'data/spots.model.bs': model, 'site/spots.html.bs': page };
   assert.match(
-    wrong(dir, files, 'site/spots.page.bs'),
-    /^site\/spots\.page\.bs:1:18: there is no type `Spot` here, and \.\.\/data\/spots\.model\.bs has it: `import "\.\.\/data\/spots\.model\.bs"`$/,
+    wrong(dir, files, 'site/spots.html.bs'),
+    /^site\/spots\.html\.bs:1:23: there is no type `Spot` here, and \.\.\/data\/spots\.model\.bs has it: `import "\.\.\/data\/spots\.model\.bs"`$/,
   );
   const route = 'import "../data/spots.model.bs"\npage "/" "Spots" -> Spots all=spots()\n';
   assert.match(
     wrong(dir, { 'site/front.route.bs': route }, 'site/front.route.bs'),
-    /there is no page component `Spots` here, and spots\.page\.bs has it: `import "spots\.page\.bs"`/,
+    /there is no page component `Spots` here, and spots\.html\.bs has it: `import "spots\.html\.bs"`/,
   );
   assert.match(
     wrong(dir, { 'site/front.route.bs': 'page "/" "Spots" -> Nobody\n' }, 'site/front.route.bs'),
@@ -248,8 +248,8 @@ test('a file that lacks an import is told which has it', () => {
 test('an element with a value on the line under it takes nothing from the line above', () => {
   const dir = work('under');
   writeFileSync(
-    join(dir, 'a.page.bs'),
+    join(dir, 'a.html.bs'),
     'component Card(label: text) { b { = label } }\ncomponent A(t: text) {\n  Card label=t\n  button\n  = t\n}\n',
   );
-  assert.equal(bs(dir, 'check', 'a.page.bs').stderr, '');
+  assert.equal(bs(dir, 'check', 'a.html.bs').stderr, '');
 });

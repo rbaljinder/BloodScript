@@ -27,7 +27,7 @@ const written = (source) => {
     const text = page(seed, PAGES, without);
     writeFileSync(source, text);
     const { stdout, stderr } = spawnSync(compiler(), ['check', source], { encoding: 'utf8' });
-    const wrong = [...`${stdout}${stderr}`.matchAll(/random\.page\.bs:(\d+):\d+: (.*)/g)];
+    const wrong = [...`${stdout}${stderr}`.matchAll(/random\.html\.bs:(\d+):\d+: (.*)/g)];
     if (wrong.length === 0) return why;
     const before = without.size;
     for (const [, line, say] of wrong) {
@@ -46,7 +46,7 @@ test('random pages draw what React draws', async () => {
   // Beside the repository's node_modules, where the React written here finds its runtime.
   mkdirSync(join(HERE, '..', 'dist'), { recursive: true });
   const work = mkdtempSync(join(HERE, '..', 'dist', 'parity-'));
-  const source = join(work, 'random.page.bs');
+  const source = join(work, 'random.html.bs');
   const left = written(source);
   // The pages every run draws are all right; of others a few are not.
   assert.ok(left.length <= (process.env.BS_SEED ? PAGES / 5 : 0), left.join('\n'));

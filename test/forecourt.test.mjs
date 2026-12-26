@@ -8,7 +8,7 @@ import { ROOT } from './fixtures.mjs';
 import { random } from './random.mjs';
 
 const skip = missing() || false;
-if (!skip) build(join(ROOT, 'integrations/mistri/room.page.bs'), { withFiles: [join(ROOT, 'integrations/mistri/pictures.blood')] });
+if (!skip) build(join(ROOT, 'integrations/mistri/room.html.bs'), { withFiles: [join(ROOT, 'integrations/mistri/pictures.blood')] });
 
 const TEXTS = ['', 'A & B', '<i>"x"</i>', "it's", '2024 Mazda · é', 'x'];
 const ADDRESSES = [

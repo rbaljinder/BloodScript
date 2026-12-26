@@ -1,5 +1,5 @@
 // The front page, and the dealers.
-import "layout.page.bs"
+import "layout.html.bs"
 import "cars.model.bs"
 
 component Home(me: Person?, featured_cars: [CarCard], makes: [Facet], bodies: [Facet], here: int) {

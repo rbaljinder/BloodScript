@@ -1,5 +1,5 @@
 // One car: its photograph, what it costs, what it has, and the three ways to go on.
-import "layout.page.bs"
+import "layout.html.bs"
 import "cars.model.bs"
 import "money.rules.bs"
 

@@ -1,7 +1,7 @@
-import "logo.page.bs"
-import "parts.page.bs"
-import "sheet.page.bs"
-import "whole.page.bs"
+import "logo.html.bs"
+import "parts.html.bs"
+import "sheet.html.bs"
+import "whole.html.bs"
 
 // A part of the app: what it does, and its files.
 type Part { id: text  title: text  about: [Piece]  files: [Sheet] }
@@ -45,6 +45,6 @@ component SpokePage(parts: [Part], lines: text) {
         img class="shot after" src="forecourt-desk.webp" width=3046 height=1926 loading="lazy" alt="The desk: a board from new to won and lost, and in a drawer what somebody asked, what they offer, and what was said so far"
       }
     }
-    Foot { "This page is " code { "spoke.page.bs" } ", and what is on it is read from " code { "examples/spoke" } " when it is built." }
+    Foot { "This page is " code { "spoke.html.bs" } ", and what is on it is read from " code { "examples/spoke" } " when it is built." }
   }
 }

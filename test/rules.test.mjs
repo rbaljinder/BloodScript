@@ -251,7 +251,7 @@ say(approve.rules.last(7, on))
   ]);
   // What imports it has a table as it has any function.
   const uses = {
-    'one.page.bs': 'component One(n: int) { p { = join(notes("odd"), ", ") } }',
+    'one.html.bs': 'component One(n: int) { p { = join(notes("odd"), ", ") } }',
     'late.flow.bs':
       'flow late from queue "late" as n: int -> require approve(n, owes(n), date(now())) == "yes" -> log "{count(notes("odd"))}"',
     'web.route.bs': 'api "/v1" { get "/why/{n: int}" (on: date) -> explain(approve(n, owes(n), on)) }',

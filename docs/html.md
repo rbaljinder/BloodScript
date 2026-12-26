@@ -1,10 +1,10 @@
-# Pages, `.page.bs`
+# HTML, `.html.bs`
 
-HTML, typed. A page is made of components, and a component is a function from what it is given to HTML. All of HTML is there: every element of the standard with its
+Typed, and with components. A page is made of them, and a component is a function from what it is given to HTML. All of HTML is there: every element of the standard with its
 attributes, and SVG and MathML with it.
 
 ```
-// garage.page.bs
+// garage.html.bs
 type Car { id: int  name: text  price: int  sold: bool  note: text? }
 
 component Cars(cars: [Car]) {
@@ -33,7 +33,7 @@ An element is its name, its attributes, and a block with what stands in it. Ther
 ## Text and values
 
 ```
-// words.page.bs
+// words.html.bs
 component Words(name: text, count: int, price: number, on: date) {
   p { "Just text" }
   p { "Hello {name}, you have {count}." }        // a text with values in it
@@ -48,7 +48,7 @@ component Words(name: text, count: int, price: number, on: date) {
 A text over several lines stands between `"""`. Nothing in it is read as anything else, so a `{` in it is just that:
 
 ```
-// poem.page.bs
+// poem.html.bs
 component Poem {
   pre { """
     Roses are red,
@@ -64,7 +64,7 @@ Lines and spaces stay as they are in a `pre`, and there alone. The [functions](v
 They go by HTML's own names: `for`, `class`, `colspan`, `tabindex`, `datetime`.
 
 ```
-// attributes.page.bs
+// attributes.html.bs
 component Attributes(id: int, open: bool, hint: text?, shade: text) {
   input name="email" type="email" required        // there or not: a name by itself
   button disabled=(!open) { "Send" }              // or by a condition
@@ -77,7 +77,7 @@ component Attributes(id: int, open: bool, hint: text?, shade: text) {
 ## Some of it, one of several, and each of a list
 
 ```
-// states.page.bs
+// states.html.bs
 type State = "new" | "paid" | "sent"
 type Order { id: int  state: State  note: text?  lines: [Line] }
 type Line { what: text  count: int }
@@ -111,7 +111,7 @@ component States(order: Order, staff: bool) {
 A component is used as an element is, by its name. What stands in its block is drawn where it says `slot`.
 
 ```
-// panels.page.bs
+// panels.html.bs
 component Panel(title: text, wide: bool = false) {
   section class=(wide ? "wide" : "narrow") {
     h2 { = title }
@@ -125,12 +125,12 @@ component Desk(name: text) {
 }
 ```
 
-Components of another file are there once it is imported: `import "panels.page.bs"`.
+Components of another file are there once it is imported: `import "panels.html.bs"`.
 
 How a component looks may stand in it. It is about what this component draws, and no other, and [may use the names](style.md#in-a-component) of the app's style:
 
 ```
-// note.page.bs
+// note.html.bs
 component Note(said: text) {
   aside {
     p { = said }
@@ -148,7 +148,7 @@ Most pages of an app are a component with what goes in the `body`. The rest is p
 your own, a component may be all of it, and other components stand in that one:
 
 ```
-// site.page.bs
+// site.html.bs
 component Site(title: text, about: text) {
   html lang="en" {
     head {
@@ -179,7 +179,7 @@ It is sent as it is, from `<!DOCTYPE html>` on. If it says no title it gets the 
 ## Forms
 
 ```
-// form.page.bs
+// form.html.bs
 component Booking(action: text, bikes: [Bike], values: fields, errors: fields) {
   form method="post" action=action {
     label { "Your name" input name="name" value=values.name required }
@@ -206,7 +206,7 @@ type Bike { id: int  name: text }
 What pages look like is a file of its own, [`site.style.bs`](style.md), and `style "site.style.bs"` in the routes gives it to all of them. A component says how it alone looks [in a `style { … }`](style.md#in-a-component) of its own. A page can also have a sheet and scripts by itself:
 
 ```
-// scripts.page.bs
+// scripts.html.bs
 component Scripts(start: text, amount: int) {
   link rel="stylesheet" href="/assets/site.css"
   script src="/assets/chart.js" defer
@@ -225,7 +225,7 @@ or in a `script type="application/json"`, and the script reads it there. What yo
 **What search engines read**, `application/ld+json`, is the same. Mostly it can be written out:
 
 ```
-// found.page.bs
+// found.html.bs
 component Found {
   script type="application/ld+json" { """
     {"@context": "https://schema.org", "@type": "BikeStore", "name": "The bike shop"}
@@ -238,7 +238,7 @@ component Found {
 These need no script at all:
 
 ```
-// newer.page.bs
+// newer.html.bs
 component Newer {
   button commandfor="ask" command="show-modal" { "When are you open?" }
   dialog id="ask" closedby="any" { p { "Until six." } }
@@ -253,7 +253,7 @@ component Newer {
 ## SVG, MathML, and elements of your own
 
 ```
-// drawn.page.bs
+// drawn.html.bs
 component Drawn(share: number, price: int) {
   svg viewBox="0 0 100 10" role="img" aria-label="How far it is" {
     rect width="100" height="10" fill="#37101a"
@@ -277,7 +277,7 @@ A page is HTML, and most need no more. Give a component a `state` and it goes on
 again from it. Nothing else has to be installed or written.
 
 ```
-// basket.page.bs
+// basket.html.bs
 type Bike { id: int  name: text  cents: int  left: int }
 type Line { bike: int  name: text  count: int }
 
@@ -335,7 +335,7 @@ Whoever comes back to the page after a while, or is online again, gets it as it 
 `send` asks a `post` of the same app, and the page stays where it is:
 
 ```
-// todo.page.bs
+// todo.html.bs
 type Todo { id: int  title: text  done: bool }
 
 component Todos(todos: [Todo]) {
@@ -420,7 +420,7 @@ if count(bikes) == many { p { "There are more." } on visible { many = many + 20 
 Each component with a `state` keeps its own. One that wants something done outside itself takes an `action`, and whoever draws it says what that is:
 
 ```
-// rows.page.bs
+// rows.html.bs
 type Bike { id: int  name: text  about: text }
 
 component Shop(bikes: [Bike]) {
@@ -452,7 +452,7 @@ For screens that are drawn natively there is [`.ui.bs`](ui.md). This is HTML, an
 ## Types and functions of your own
 
 ```
-// stock.page.bs
+// stock.html.bs
 type Size from "stock.Size" { width: int  name: text }     // a struct that Blood has: only what is read here
 use money(cents: int) -> text from "shop.money"            // a function in Blood
 fn label(size: Size) -> text = "{size.name}, {size.width} cm"
@@ -469,12 +469,12 @@ A page may also import the types of a model, the functions of a rule, and so on:
 
 **In an app** a route draws it, and a browser is sent HTML and nothing else, but for [components with a `state`](#components-that-go-on-in-the-browser). Between two texts that stand side by side there is a `<!-- -->`, as React puts it there too.
 
-**From Blood** it is a call: `garage.page.CarsProps { cars }.html()`.
+**From Blood** it is a call: `garage.html.CarsProps { cars }.html()`.
 
 **As a program by itself**, that reads JSON and writes HTML:
 
 ```sh
-node bs.mjs build examples/listing.page.bs --with examples/shop.blood --native
+node bs.mjs build examples/listing.html.bs --with examples/shop.blood --native
 dist/listing/listing Listing < examples/listing.json
 ```
 
@@ -482,7 +482,7 @@ dist/listing/listing Listing < examples/listing.json
 `component Save(saved: bool, onSave: action?) { button onClick=onSave { "Save" } }`. The two draw the same, character for character, and [a test](../test/parity.test.mjs) draws thousands
 of made-up pages both ways to hold them to it. A component with a head, a script, a template or an element of your own is drawn by the server alone, and one with a `state` is for an app.
 
-[mistri](https://github.com/rbaljinder/mistri) is such a host. [`integrations/mistri/room.page.bs`](../integrations/mistri/room.page.bs) is its public room, every list and record that a signed-out visitor
+[mistri](https://github.com/rbaljinder/mistri) is such a host. [`integrations/mistri/room.html.bs`](../integrations/mistri/room.html.bs) is its public room, every list and record that a signed-out visitor
 is sent, and the same byte for byte:
 
 | Forecourt, median | React | BloodScript |
@@ -499,7 +499,7 @@ Drawing is under 3% of what a visitor waits for there, so what is gained is lost
 A browser lets most mistakes be: an attribute that is not one, an element where it cannot stand. Here they are told, and that a component draws a `dialog` where it is used in a `p` is told as well.
 
 ```
-// wrong.page.bs
+// wrong.html.bs
 type Car { price: int  note: text? }
 
 component Card(car: Car) {
@@ -521,10 +521,10 @@ component Card(car: Car) {
 
 ## Every word
 
-This is what `bs language page` prints, and what the language is read by: `[…]` may be left out, `|` is one or the other, and `{…}` is a block.
+This is what `bs language html` prints, and what the language is read by: `[…]` may be left out, `|` is one or the other, and `{…}` is a block.
 
 ```
-language page
+language html
 start top
 
 // What another file beside this one has: its types, and its functions.

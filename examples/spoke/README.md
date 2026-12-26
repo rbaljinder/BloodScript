@@ -7,7 +7,7 @@ window of its own with what is on the stands.
 |---|---|
 | [`shop.model.bs`](shop.model.bs) | what is kept: people, bikes, parts, and what is asked and done with them |
 | [`price.rules.bs`](price.rules.bs) | how long it takes, whether a day will do, and what it costs, each with its reason |
-| [`front.route.bs`](front.route.bs) | the pages and forms of whoever has a bike, over [`shop.page.bs`](shop.page.bs), their HTML, and [`shop.style.bs`](shop.style.bs), what that looks like |
+| [`front.route.bs`](front.route.bs) | the pages and forms of whoever has a bike, over [`shop.html.bs`](shop.html.bs), their HTML, and [`shop.style.bs`](shop.style.bs), what that looks like |
 | [`api.route.bs`](api.route.bs) | the calls of the bench, and of other programs. [`auth.route.bs`](auth.route.bs) says who anybody is |
 | [`background.flow.bs`](background.flow.bs) | what happens by itself, once something arrives or by the clock |
 | [`services.resource.bs`](services.resource.bs) | what others have or do: who sends the letters, and who makes the bikes |

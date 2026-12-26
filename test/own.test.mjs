@@ -45,15 +45,15 @@ test('a mistake in the language is placed in the language', () => {
     [
       'as model',
       'as modl',
-      'form.lang.bs:14:15: a language writes one of page rules model flow resource web config style ui app blood, not `modl`',
+      'form.lang.bs:14:15: a language writes one of html rules model flow resource web config style ui app blood, not `modl`',
     ],
     [
-      'write note as page { p { = $says } }',
+      'write note as html { p { = $says } }',
       '',
-      'form.lang.bs:31:7: `note` may be in this block, and nothing says what it writes: add `write note as page { … }`',
+      'form.lang.bs:31:7: `note` may be in this block, and nothing says what it writes: add `write note as html { … }`',
     ],
     // What only shows once it is written is said of the file, with the line of the language that wrote it.
-    ['h2 {', 'h22 {', 'contact.form.bs:1:1: there is no element `h22`; did you mean h2? (page written by form.lang.bs:30)'],
+    ['h2 {', 'h22 {', 'contact.form.bs:1:1: there is no element `h22`; did you mean h2? (html written by form.lang.bs:30)'],
     ['sort id desc', 'sort idd desc', 'contact.form.bs:1:1: there is no `idd` here; did you mean id? (model written by form.lang.bs:20)'],
   ])
     assert.equal(wrong('form.lang.bs', from, to), says, to);
@@ -64,8 +64,8 @@ start top
 top door = name:name title:text body:{line}
 line guest = who:text "is" age:int "and" "sleeps" "in" coffin:text [wood:"oak" | "pine"] [since:date]
 unique guest.coffin: "a coffin sleeps one"
-write door as page { component $Name { h1 { = $title } $body } }
-write guest as page { p { "$who, $age, $coffin" $if wood { " $wood" } $if since { " since $since" } } }
+write door as html { component $Name { h1 { = $title } $body } }
+write guest as html { p { "$who, $age, $coffin" $if wood { " $wood" } $if since { " since $since" } } }
 `;
 
 test('a value is held to the type of its slot, and no two are the same where one has to be', () => {
@@ -141,10 +141,10 @@ test('what a file of one gives is typed where it is imported', () => {
 test('a file whose language is nowhere, and one in a folder below it', () => {
   const dir = work('own-where');
   const put = (name, text) => writeFileSync(join(dir, name), text);
-  put('a.pag.bs', '');
+  put('a.htm.bs', '');
   assert.match(
-    run(dir, 'check', 'a.pag.bs').stderr,
-    /there is no pag\.lang\.bs beside it or above to say what `pag` is; did you mean page\?/,
+    run(dir, 'check', 'a.htm.bs').stderr,
+    /there is no htm\.lang\.bs beside it or above to say what `htm` is; did you mean html\?/,
   );
   put('package.blood', '');
   mkdirSync(join(dir, 'deep/er'), { recursive: true });
@@ -165,7 +165,7 @@ test('a source may have types, functions and imports beside its own words', () =
 start top
 top price = name:name of:type "=" is:expr
 write price as rules { fn $name(it: $of) -> int = $is  fn \${name}_twice(it: $of) -> int = $is * 2 }
-write price as page { component $Name(it: $of) { p { "$name: {$name(it)}" } } }
+write price as html { component $Name(it: $of) { p { "$name: {$name(it)}" } } }
 `,
   );
   put(
@@ -184,7 +184,7 @@ write price as page { component $Name(it: $of) { p { "$name: {$name(it)}" } } }
 
 test('a page of one has its React twin', () => {
   const dir = copy('own-react');
-  const { status, stderr } = run(dir, 'page', 'contact.form.bs', 'out');
+  const { status, stderr } = run(dir, 'html', 'contact.form.bs', 'out');
   assert.equal(status, 0, stderr);
   assert.match(readFileSync(join(dir, 'out/contact.js'), 'utf8'), /function ContactForm/);
   assert.match(readFileSync(join(dir, 'out/contact.d.ts'), 'utf8'), /ContactListProps/);

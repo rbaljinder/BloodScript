@@ -35,13 +35,13 @@ describe('blood compiles .bs files itself', options, () => {
 pub fn worth(order: carrier.rules.Order) -> i64 { order.total }
 pub fn main() -> u8 {
     let o = carrier.rules.Order { id: 7, country: "SG", total: 60000, fragile: true }
-    provide { std.sys.Host } { std.sys.Stdio.eprintln(label.page.LabelProps { order: o }.html().to_str() ?? "") }
+    provide { std.sys.Host } { std.sys.Stdio.eprintln(label.html.LabelProps { order: o }.html().to_str() ?? "") }
     0
 }
 `,
     );
     draws(app);
-    for (const name of ['carrier.rules.bs', 'label.page.bs']) cpSync(join(ROOT, 'examples', name), join(app, name));
+    for (const name of ['carrier.rules.bs', 'label.html.bs']) cpSync(join(ROOT, 'examples', name), join(app, name));
     const program = async () => {
       const { status, all } = await run(app, blood, ['build', '--dev', '-o', 'ship']);
       assert.equal(status, 0, all);
@@ -85,7 +85,7 @@ pub fn main() -> u8 {
       'main.blood',
       'shop.model.bs',
       'carrier.rules.bs',
-      'site.page.bs',
+      'site.html.bs',
       'orders.route.bs',
       'background.flow.bs',
     ])
@@ -127,7 +127,7 @@ pub fn main() -> u8 {
     put('form.lang.bs', 'h2 {', 'h22 {');
     assert.match(
       (await run(app, blood, ['check'])).all,
-      /there is no element `h22`; did you mean h2\? \(page written by .*form\.lang\.bs:30\)/,
+      /there is no element `h22`; did you mean h2\? \(html written by .*form\.lang\.bs:30\)/,
     );
     put('form.lang.bs', '', '');
     put('contact.form.bs', 'order: int', 'order: itn');

@@ -34,7 +34,7 @@ rules shelf(book: Book) -> text {
   else -> "open"
 }
 `,
-    'books.page.bs': `import "books.model.bs"
+    'books.html.bs': `import "books.model.bs"
 import "books.rules.bs"
 component Shelf(books: [Book]) { ul { each book in books by book.id { li { "{book.title}: {shelf(book)}" } } } }
 `,
@@ -60,7 +60,7 @@ fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     let id = books.model.add_book("Emma", 1200)?
     books.model.add_book("Ada", 900)?
     let all = books.model.books()?
-    std.sys.Stdio.eprintln(books.page.ShelfProps { books: all.clone() }.html().to_str() ?? "")
+    std.sys.Stdio.eprintln(books.html.ShelfProps { books: all.clone() }.html().to_str() ?? "")
     if books.model.book(id)? is .Some(b) { std.sys.Stdio.eprintln("\${books.rules.shelf(b)} \${more.rules.heard(b.title)}") }
 }
 `,
@@ -69,7 +69,7 @@ fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
   assert.equal(ran.status, 0, ran.all);
   assert.match(ran.all, /<li>Ada: open<\/li><li>Emma: glass<\/li>/);
   assert.match(ran.all, /^glass Emma!!$/m);
-  for (const kind of ['model', 'rules', 'page', 'flow'])
+  for (const kind of ['model', 'rules', 'html', 'flow'])
     assert.match(readFileSync(join(dir, `gen/books.${kind}.blood`), 'utf8'), new RegExp(`^namespace books\\.${kind};?`, 'm'));
   // What goes wrong in one of them is said of that one.
   writeFileSync(join(dir, 'books.rules.bs'), 'import "books.model.bs"\nrules shelf(book: Book) -> text { else -> book.titel }\n');
@@ -97,7 +97,7 @@ fn map(name: text, outs: [Out]) -> Map = Map { name, outs, first = first(outs), 
 fn tape(m: Map) -> Tape = Tape { n = count(m.outs), of = m.outs }
 rules dear(o: Out) -> bool { when o.cost && o.cost > 10 -> true  else -> false }
 `,
-    'lib.page.bs': `import "lib.model.bs"
+    'lib.html.bs': `import "lib.model.bs"
 import "say.rules.bs"
 type Set { on: Out  n: int }
 component One(on: Set) { li { "{on.on.show} {on.n} {dear(on.on) ? "dear" : "cheap"}" } }
@@ -122,7 +122,7 @@ fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     let id = lib.model.add_show("Hamlet")?
     for cost in [Option<i64>.Some(12), .Some(3), .None] { lib.model.add_copy(id, cost)? }
     let m = say.rules.map("Mine", lib.model.outs()?)
-    std.sys.Stdio.eprintln(lib.page.AllProps { m }.html().to_str() ?? "")
+    std.sys.Stdio.eprintln(lib.html.AllProps { m }.html().to_str() ?? "")
 }
 `,
   });
@@ -169,11 +169,11 @@ test('a few texts with a name are the same few in every file that has it', () =>
     'base.model.bs':
       'type Role = "owner" | "vet"\ntable Person { name: text  role: Role = "vet" }\nquery staff(role: Role) -> [Person] { from Person  where role == $role }\n',
     'pay.rules.bs': 'import "base.model.bs"\nrules rate(role: Role) -> int {\n  when role == "owner" -> 3\n  when role == "vet" -> 1\n}\n',
-    'staff.page.bs':
+    'staff.html.bs':
       'import "base.model.bs"\nimport "pay.rules.bs"\ncomponent Staff(all: [Person], only: Role?) { p { = rate("owner") } }\n',
     'auth.route.bs': 'import "base.model.bs"\napi "/v1" public { get "/staff" (role: Role) -> staff(role) }\n',
   });
-  const files = ['base.model.bs', 'pay.rules.bs', 'staff.page.bs', 'auth.route.bs'];
+  const files = ['base.model.bs', 'pay.rules.bs', 'staff.html.bs', 'auth.route.bs'];
   assert.deepEqual(said(dir, 'check', ...files), { status: 0, all: '' });
   put(dir, {
     'pay.rules.bs': 'import "base.model.bs"\nfn bad(role: Role) -> bool = role == "nurse"\n',

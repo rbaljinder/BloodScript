@@ -58,7 +58,7 @@ struct Source { path: str, name: str, src: str, here: Option<u64>, words: Words,
 
 pub fn Files.find(f: Files, path: str) -> Option<u64> { f.done.find_index({ x => x.file == path }) }
 
-/// Whether a file is a source an app compiles, by its name: `stock.page.bs`, or `signup.form.bs` in a language of
+/// Whether a file is a source an app compiles, by its name: `stock.html.bs`, or `signup.form.bs` in a language of
 /// its own. A plain `.bs` file is a script, and `form.lang.bs` says what a language is.
 pub fn is_source(path: str) -> bool {
     let kind = kind_of(path)
@@ -230,7 +230,7 @@ pub fn Files.read(mut f: Files, all: Vec<Dsl>, path: str) -> u64 needs { std.sys
     for x in f.bad { if x.0 == path { fail Wrong { say: x.1.clone() } } }
     let src = try { std.sys.Fs.read_text(path)? } catch { _ => fail Wrong { say: "$path: cannot read this file" } }
     let kind = kind_of(path)
-    if !is_source(path) { fail Wrong { say: "$path: the name says what a file is written in, as `stock.page.bs` does; the languages here are${kinds_of(all)}" } }
+    if !is_source(path) { fail Wrong { say: "$path: the name says what a file is written in, as `stock.html.bs` does; the languages here are${kinds_of(all)}" } }
     let here = dsl_of(all, kind)
     if here is .Some(d) && !all[d].under.is_empty() { fail Wrong { say: "$path: `$kind` is what a ${all[d].under} is written out as, and no file is in it: name this one ${stem(path)}.${all[d].under}.bs" } }
     let words = Words { from: "", text: "" }

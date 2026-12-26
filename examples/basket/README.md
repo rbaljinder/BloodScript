@@ -5,7 +5,7 @@ A bike shop whose page answers as somebody types and clicks, with no JavaScript 
 | | |
 |---|---|
 | [`shop.model.bs`](shop.model.bs) | the bikes, and what is asked of them. What the shop paid, and whom, is in the same table |
-| [`shop.page.bs`](shop.page.bs) | the page: a search that asks the server, a basket, and a row for each bike that opens, each with its own `style` |
+| [`shop.html.bs`](shop.html.bs) | the page: a search that asks the server, a basket, and a row for each bike that opens, each with its own `style` |
 | [`shop.style.bs`](shop.style.bs) | what the whole shop looks like, and the names for it. How each component looks stands in that component |
 | [`front.route.bs`](front.route.bs) | the one address it has |
 
@@ -19,4 +19,4 @@ bs run          # on http://127.0.0.1:8080
 - Look at the page's source. The bikes are there, as the browser draws them again, and `paid` and `supplier` are empty: no component uses them.
 - Turn JavaScript off. The page is the same, and `/?search=heron` still answers.
 
-[How that goes](../../docs/page.md#components-that-go-on-in-the-browser).
+[How that goes](../../docs/html.md#components-that-go-on-in-the-browser).

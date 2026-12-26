@@ -1,4 +1,4 @@
-import "logo.page.bs"
+import "logo.html.bs"
 
 // What goes into BloodScript, from what everybody knows to what somebody made up, and the one thing that comes out.
 

@@ -1,7 +1,7 @@
 import "contact.form.bs"
 import "callback.form.bs"
 import "staff.model.bs"
-import "rooms.page.bs"
+import "rooms.html.bs"
 import "background.flow.bs"
 
 files "public" at "/assets"

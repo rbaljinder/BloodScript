@@ -1,6 +1,6 @@
 /// What a language of your own means: for each of its words, what it writes in another language, or in Blood.
 ///
-///     write form as page {
+///     write form as html {
 ///       component $Name(it: $Name) {
 ///         $each field in body { label { $label  input name="$name" } }
 ///       }
@@ -116,7 +116,7 @@ priv fn read_writings(mut lang: Language, src: str, found: Vec<(u64, u64, u64)>,
     for f in found {
         let toks = lex(src, f.0, f.1)?
         let said: Vec<str> = [src[t.at.a..t.at.b].clone() for t in toks]
-        // A word of two groups is told apart by its group, `write step signin as page`. `=` is a word too: the statement that is only a value.
+        // A word of two groups is told apart by its group, `write step signin as html`. `=` is a word too: the statement that is only a value.
         let two = said.len() == 6 && said[3] == "as"
         let skip: u64 = if two { 1 } else { 0 }
         if !two && (said.len() != 5 || said[2] != "as") { fail Problem { at: f.0, say: "what a word writes is said as `write WORD as KIND { … }`" } }

@@ -29,7 +29,7 @@ mistake is placed at its line in the script. Added to it:
 | `sh"git push $branch".run()?` | runs a command; the script stops unless it ends with 0 |
 | `.text()?`, `.code()?` | what the command wrote, or how it ended |
 | `stop("why")?`, `return 3` | ends the script, saying why, or with a status |
-| `import "stock.blood"`, `import "listing.page.bs"` | Blood from another file, or a page |
+| `import "stock.blood"`, `import "listing.html.bs"` | Blood from another file, or a page |
 
 No shell reads `sh"…"`: `$branch` is one argument whatever is in it. A pipe names its shell, `sh"sh -c 'ls | wc -l'"`.
 

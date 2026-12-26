@@ -1,4 +1,4 @@
-/// Ordinary Blood, which `listing.page.bs` calls and whose struct it reads.
+/// Ordinary Blood, which `listing.html.bs` calls and whose struct it reads.
 namespace shop
 
 @derive(std.Json)

@@ -1,4 +1,4 @@
-// Reads what `docs/` uses of Markdown, as what `docs.page.bs` draws.
+// Reads what `docs/` uses of Markdown, as what `docs.html.bs` draws.
 const GITHUB = 'https://github.com/rbaljinder/BloodScript/blob/main/';
 const slug = (x) =>
   x
@@ -99,7 +99,7 @@ function blocks(lines) {
 
 const plain = (some) => some.map((r) => r.text).join('');
 
-/** The docs, each as `docs.page.bs` has a `Page`, by the name of its file here. `files` are their names and texts, in the order they are listed. */
+/** The docs, each as `docs.html.bs` has a `Page`, by the name of its file here. `files` are their names and texts, in the order they are listed. */
 export function pages(files) {
   const all = files.map(([file, text]) => {
     const [first, ...lines] = text.trimEnd().split('\n');

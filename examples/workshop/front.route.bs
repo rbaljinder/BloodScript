@@ -5,7 +5,7 @@ import "flows.flow.bs"
 import "auth.route.bs"
 import "shop.model.bs"
 import "judge.rules.bs"
-import "site.page.bs"
+import "site.html.bs"
 
 files "public" at "/assets"
 style "/assets/site.css"

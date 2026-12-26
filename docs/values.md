@@ -41,7 +41,7 @@ A type that another file has is there once it is imported: `import "shop.model.b
 room it is set in by is not part of it:
 
 ```
-// letter.page.bs
+// letter.html.bs
 fn css() -> text = """
   p { margin: 0 }
     a > b { color: red }

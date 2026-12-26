@@ -1,5 +1,5 @@
 import "shop.model.bs"
-import "site.page.bs"
+import "site.html.bs"
 import "background.flow.bs"
 
 files "public" at "/assets"

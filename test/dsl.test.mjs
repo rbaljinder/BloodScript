@@ -185,7 +185,7 @@ pub fn main() -> u8 {
   assert.match(bs('scale', 'parcels.rules.bs', 'out').stderr, /nothing in this is written in `scale`/);
   assert.match(
     bs().stderr,
-    /bs page FILE\.page\.bs DIR .*\n *bs config FILE\.config\.bs DIR .*\n *bs scale FILE\.scale\.bs DIR +write a scale as a table\n/,
+    /bs html FILE\.html\.bs DIR .*\n *bs config FILE\.config\.bs DIR .*\n *bs scale FILE\.scale\.bs DIR +write a scale as a table\n/,
   );
 
   // It is one more that a template may write, and one more to be meant by a slip.

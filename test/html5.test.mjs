@@ -11,7 +11,7 @@ import { ROOT, work } from './fixtures.mjs';
 const ALL = JSON.parse(readFileSync(join(ROOT, 'test/html5.json'), 'utf8'));
 const dir = work('html5');
 const check = (source) => {
-  const file = join(dir, 'all.page.bs');
+  const file = join(dir, 'all.html.bs');
   writeFileSync(file, source);
   const { status, stdout, stderr } = spawnSync(compiler(), ['check', file], { encoding: 'utf8' });
   return status === 0 ? '' : `${stdout}${stderr}`.replaceAll(`${file}:`, '');
@@ -121,7 +121,7 @@ component Part(one: text) { pre { = one } p { "x" } }
 `;
 
 test('a whole page, from its doctype to the end', async () => {
-  const source = join(dir, 'whole.page.bs');
+  const source = join(dir, 'whole.html.bs');
   writeFileSync(source, PAGE);
   build(source, { out: dir });
   const page = await loadPage(readFileSync(join(dir, 'whole.wasm')), JSON.parse(readFileSync(join(dir, 'whole.json'), 'utf8')));
@@ -201,7 +201,7 @@ test('a page of an app that is a whole one has the title and the style sheet of 
   const app = join(dir, 'app');
   const say = (name, text) => writeFileSync(join(app, name), text);
   say(
-    'site.page.bs',
+    'site.html.bs',
     `component Site(own: text?) {
   html lang="nl" { head { meta name="robots" content="none"  if own { title { = own } } } body { slot } }
 }
@@ -212,7 +212,7 @@ component Three { p { "three" } }
   );
   say(
     'front.route.bs',
-    `import "site.page.bs"
+    `import "site.html.bs"
 import "background.flow.bs"
 style "/site.css"
 page "/one" "A & B" -> One

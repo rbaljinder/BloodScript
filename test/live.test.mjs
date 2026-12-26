@@ -21,7 +21,7 @@ const FILES = {
     }
   `,
   'say.blood': 'namespace say\n\npub fn loud(s: str) -> str { std.text.ascii_upper_str(s) }\n',
-  'parts.page.bs': `
+  'parts.html.bs': `
     import "shop.model.bs"
 
     // Neither remembers anything: what is done in them is for whoever draws them.
@@ -40,9 +40,9 @@ const FILES = {
       }
     }
   `,
-  'shop.page.bs': `
+  'shop.html.bs': `
     import "shop.model.bs"
-    import "parts.page.bs"
+    import "parts.html.bs"
     import "price.rules.bs"
     use loud(s: text) -> text from "say.loud"
 
@@ -89,7 +89,7 @@ const FILES = {
   `,
   'front.route.bs': `
     import "shop.model.bs"
-    import "shop.page.bs"
+    import "shop.html.bs"
     page "/" "Bikes" (search: text = "") -> Two bikes=bikes(search) search=search
     page "/still" "Still" -> Still name="Tern"
   `,
@@ -197,7 +197,7 @@ test('what is loaded is asked for at the address of the page, once somebody stop
   assert.match(await (await fetch(`${site}/?search=her`)).text(), /value="her"/);
 });
 
-const wrong = (files, name = 'a.page.bs') => {
+const wrong = (files, name = 'a.html.bs') => {
   const dir = work('live-wrong');
   for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text);
   const { status, stderr, stdout } = spawnSync(compiler(), ['check', name], { cwd: dir, encoding: 'utf8' });
@@ -223,24 +223,24 @@ test('what is wrong is said where it is', () => {
     'component A(all: [text]) { state { n: [text] } load all by n\n p { = count(n) } }': /goes by a text, a number, a bool or a day/,
     'component A(all: [text]) { load all by n\n p { = count(all) } }': /goes by something in the `state`, and this component has none/,
   };
-  for (const [source, why] of Object.entries(said)) assert.match(wrong({ 'a.page.bs': source }), why, source);
+  for (const [source, why] of Object.entries(said)) assert.match(wrong({ 'a.html.bs': source }), why, source);
 });
 
 test('a page with something to do is for an app, not for a host that draws it', () => {
   const dir = work('live-page');
-  writeFileSync(join(dir, 'a.page.bs'), 'component A { state { n: int = 0 } p { = n } }');
-  const { status, stderr } = spawnSync(compiler(), ['page', 'a.page.bs', 'out'], { cwd: dir, encoding: 'utf8' });
+  writeFileSync(join(dir, 'a.html.bs'), 'component A { state { n: int = 0 } p { = n } }');
+  const { status, stderr } = spawnSync(compiler(), ['html', 'a.html.bs', 'out'], { cwd: dir, encoding: 'utf8' });
   assert.notEqual(status, 0);
-  assert.match(stderr, /a\.page\.bs: this goes on in the browser as part of an app, which `bs build` makes/);
+  assert.match(stderr, /a\.html\.bs: this goes on in the browser as part of an app, which `bs build` makes/);
 });
 
 test('a secret is not drawn where the browser has it, and a page is asked for with what its component goes by', () => {
   const model = 'table Person { name: text  code: secret }\nquery people() -> [Person] { from Person }';
   const view = (body) =>
     `import "p.model.bs"\ncomponent A(all: [Person]) { state { q: text = "" } load all by q\n div { input value=q each p in all { ${body} } } }`;
-  assert.match(wrong({ 'p.model.bs': model, 'a.page.bs': view('if p.code == "x" { b { "y" } }') }), /secret/);
-  const route = (to) => `import "p.model.bs"\nimport "a.page.bs"\n${to}`;
-  const files = { 'p.model.bs': model, 'a.page.bs': view('= p.name') };
+  assert.match(wrong({ 'p.model.bs': model, 'a.html.bs': view('if p.code == "x" { b { "y" } }') }), /secret/);
+  const route = (to) => `import "p.model.bs"\nimport "a.html.bs"\n${to}`;
+  const files = { 'p.model.bs': model, 'a.html.bs': view('= p.name') };
   assert.match(
     wrong({ ...files, 'r.route.bs': route('page "/" "A" -> A all=people()') }, 'r.route.bs'),
     /has its `q` in the address of the page.*ask for it, `\(q: text\)`, and give it to the page, `q=q`/,

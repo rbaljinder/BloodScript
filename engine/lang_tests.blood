@@ -61,7 +61,7 @@ priv const NOTE: str = "language note\nstart top\ntop note = name:name given:par
 /// Languages to write, by their names alone.
 priv fn some() -> Vec<Dsl> {
     let out: Vec<Dsl> = []
-    for name in ["page", "rules", "model", "route"] {
+    for name in ["html", "rules", "model", "route"] {
         out.push(Dsl { name: "$name", words: "", compile: nothing, always: if name == "model" || name == "route" { ["prepare"] } else { [] } })
     }
     out
@@ -83,10 +83,10 @@ priv fn wrote_in(form: str, writing: str, src: str) -> str {
 }
 
 test "a word is written out with what its slots hold" {
-    assert wrote("write note as page { component $$Name($$given) { $$each _ in body { $$word \"$$note.name $$word\" } } }", "note a_b(x: [int?], y: text) { one 1 two 2 }")
-        == "page: component AB(x: [int?], y: text) { one \"a_b one\" two \"a_b two\" }"
-    assert wrote_in(less("body:{line}", "value:expr attrs:attrs"), "write note as page { $$body }\nwrite _ as page { $${Word}_ = $$value * 2 $$attrs }\nwrite gap as page { hr }", "note { one b + 1 two !c x=1 y=\"{d}\" gap }")
-        == "page: One_ = (b + 1) * 2 Two_ = (!c) * 2 x=1 y=\"{d}\" hr"
+    assert wrote("write note as html { component $$Name($$given) { $$each _ in body { $$word \"$$note.name $$word\" } } }", "note a_b(x: [int?], y: text) { one 1 two 2 }")
+        == "html: component AB(x: [int?], y: text) { one \"a_b one\" two \"a_b two\" }"
+    assert wrote_in(less("body:{line}", "value:expr attrs:attrs"), "write note as html { $$body }\nwrite _ as html { $${Word}_ = $$value * 2 $$attrs }\nwrite gap as html { hr }", "note { one b + 1 two !c x=1 y=\"{d}\" gap }")
+        == "html: One_ = (b + 1) * 2 Two_ = (!c) * 2 x=1 y=\"{d}\" hr"
 }
 
 test "a value in a text is a hole, and a text there is its own words" {
@@ -100,22 +100,22 @@ test "a language says what is there and what is not" {
 
 test "what a language writes is held to its words" {
     let at = "${NOTE.len()}: "
-    assert wrote("write note as page { $$nam }", "") == "${NOTE.len() + 21}: there is no slot `nam` here; did you mean name?"
-    assert wrote("write note as page { $$body }", "") == "${NOTE.len() + 21}: `_` may be in this block, and nothing says what it writes: add `write _ as page { … }`"
-    assert wrote("write _ as page { a }", "") == "${at}nothing says what a word of `top` writes, and that is where a source starts"
-    assert wrote("write note as page { $$each _ in name { } }", "") == "${NOTE.len() + 32}: `name` is not a block"
-    assert wrote("write note as page { \"$$body\" }", "") == "${NOTE.len() + 22}: `body` is a block, which does not go in a text"
-    assert wrote("write note as page { $$if name { } }", "") == "${NOTE.len() + 25}: `name` is always there: ask what it is, as `$$if name == …`"
+    assert wrote("write note as html { $$nam }", "") == "${NOTE.len() + 21}: there is no slot `nam` here; did you mean name?"
+    assert wrote("write note as html { $$body }", "") == "${NOTE.len() + 21}: `_` may be in this block, and nothing says what it writes: add `write _ as html { … }`"
+    assert wrote("write _ as html { a }", "") == "${at}nothing says what a word of `top` writes, and that is where a source starts"
+    assert wrote("write note as html { $$each _ in name { } }", "") == "${NOTE.len() + 32}: `name` is not a block"
+    assert wrote("write note as html { \"$$body\" }", "") == "${NOTE.len() + 22}: `body` is a block, which does not go in a text"
+    assert wrote("write note as html { $$if name { } }", "") == "${NOTE.len() + 25}: `name` is always there: ask what it is, as `$$if name == …`"
     assert wrote("write note as model { }\nwrite note as route { }", "") == "${at}a language writes a model or route, not both: each has a `prepare` of its own"
-    let unused = "write note as page { p $$name $$body }\nwrite _ as page { p $$value $$attrs }\nwrite gap as page { hr }"
+    let unused = "write note as html { p $$name $$body }\nwrite _ as html { p $$value $$attrs }\nwrite gap as html { hr }"
     assert wrote(unused, "") == "${at}`note` takes `given`, and nothing it writes has it: write it, as `$$given`, or leave it out of the word"
-    assert wrote("write note as modl { }", "") == "${NOTE.len() + 14}: a language writes one of page rules model route blood, not `modl`"
+    assert wrote("write note as modl { }", "") == "${NOTE.len() + 14}: a language writes one of html rules model route blood, not `modl`"
 }
 
 test "what was written says where it came from" {
     let made = try {
         let form = "language note\nstart top\ntop note = name:name\n\n"
-        let lang = Language.read("${form}write note as page { p $$name }")?
+        let lang = Language.read("${form}write note as html { p $$name }")?
         let src = "\n note who"
         let w = lang.written(lang.parse(src)?)
         let here = origin(w[0].from, (w[0].text.find("who") ?? 0) + 1)

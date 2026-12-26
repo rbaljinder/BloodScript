@@ -1,5 +1,5 @@
 // Joining, and signing in.
-import "layout.page.bs"
+import "layout.html.bs"
 
 component SignUp(values: fields, errors: fields) {
   Shell me=none slim=true {

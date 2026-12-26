@@ -4,7 +4,7 @@ import "cars.model.bs"
 import "leads.model.bs"
 import "money.rules.bs"
 import "desk.rules.bs"
-import "buyer.page.bs"
+import "buyer.html.bs"
 import "background.flow.bs"
 
 form "/cars/{stock}/ask" "Ask about the {it.title}" (topic: Topic, body: text, name: text, email: text, phone: text?) public require it = car(stock) -> QuestionForm me=me it=it {

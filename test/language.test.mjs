@@ -1,4 +1,4 @@
-/** A second language, made from nothing but its own lines: the kit is not the page language with another name. */
+/** A second language, made from nothing but its own lines: the kit is not the HTML language with another name. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';

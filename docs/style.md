@@ -25,7 +25,7 @@ body { margin: 0  background: panel  font: 16px/1.5 system-ui, sans-serif }
 ```
 
 ```
-// shop.page.bs
+// shop.html.bs
 component Bikes(names: [text], sold: text) {
   ul class="bikes" { each name in names by name { li class="{name == sold ? "sold" : ""}" { = name } } }
 }
@@ -33,7 +33,7 @@ component Bikes(names: [text], sold: text) {
 
 ```
 // front.route.bs
-import "shop.page.bs"
+import "shop.html.bs"
 
 style "shop.style.bs"
 page "/" "Bikes" -> Bikes names=["Gazelle", "Batavus"] sold="Batavus"
@@ -109,7 +109,7 @@ imports the others. A file with a `theme` and nothing else is a fine one to have
 How one component looks can be said in the component, beside what it draws:
 
 ```
-// row.page.bs
+// row.html.bs
 component Row(name: text, sold: bool) {
   li class=(sold ? "sold" : "") {
     b { = name }

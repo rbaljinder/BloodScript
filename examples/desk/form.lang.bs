@@ -24,7 +24,7 @@ write form as model {
   }
 }
 
-write form as page {
+write form as html {
   component ${Name}Form(action: text, values: fields, errors: fields) {
     form class="ask" method="post" action=action {
       h2 { = $title }
@@ -41,7 +41,7 @@ write form as page {
   }
 }
 
-write field as page {
+write field as html {
   label {
     $label
     $if of == int { input type="number" name="$name" required value=values.$name }
@@ -51,4 +51,4 @@ write field as page {
   }
 }
 
-write note as page { p { = $says } }
+write note as html { p { = $says } }

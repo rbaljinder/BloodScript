@@ -1,5 +1,5 @@
 // The list. All of it is one form, so its address says what it shows, and it works with no script.
-import "layout.page.bs"
+import "layout.html.bs"
 import "cars.model.bs"
 
 component Cars(me: Person?, find: Search, by: Order, page: int, cars: [CarCard], total: int, makes: [Facet], bodies: [Facet], fuels: [Facet]) {

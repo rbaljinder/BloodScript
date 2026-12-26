@@ -1,5 +1,5 @@
 import "shop.model.bs"
-import "shop.page.bs"
+import "shop.html.bs"
 
 style "shop.style.bs"
 

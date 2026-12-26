@@ -8,7 +8,7 @@ import { compiler } from '../bs.mjs';
 import { work } from './fixtures.mjs';
 
 const bs = compiler();
-const file = join(work('refusals'), 'page.page.bs');
+const file = join(work('refusals'), 'page.html.bs');
 // A secret is a model's word, and a page has one only from there.
 writeFileSync(join(dirname(file), 'kept.model.bs'), 'table Kept { key: secret }\n');
 const say = (source) => {

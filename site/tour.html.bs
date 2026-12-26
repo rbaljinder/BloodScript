@@ -1,7 +1,7 @@
 import "contact.form.bs"
-import "logo.page.bs"
-import "parts.page.bs"
-import "whole.page.bs"
+import "logo.html.bs"
+import "parts.html.bs"
+import "whole.html.bs"
 
 // A piece of a file, and the Blood it becomes, line for line.
 type Pair { name: text  file: text  about: text  source: [Line]  blood: [Line] }
@@ -227,6 +227,6 @@ component Tour(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], f
         }
       }
     }
-    Foot { "This page is " code { "tour.page.bs" } ". A native program of {size} drew it, code colours included, and the form above is really in the forms language." }
+    Foot { "This page is " code { "tour.html.bs" } ". A native program of {size} drew it, code colours included, and the form above is really in the forms language." }
   }
 }

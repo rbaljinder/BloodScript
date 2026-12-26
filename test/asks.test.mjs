@@ -17,7 +17,7 @@ const MODEL = `
 `;
 const FILES = {
   'shop.model.bs': MODEL,
-  'shop.page.bs': `
+  'shop.html.bs': `
     import "shop.model.bs"
     type Tab = "all" | "told"
     type Told { what: text  sure: bool? }
@@ -58,7 +58,7 @@ const FILES = {
   `,
   'front.route.bs': `
     import "shop.model.bs"
-    import "shop.page.bs"
+    import "shop.html.bs"
     page "/" "Bikes" (search: text = "", many: int = 2, tab: Tab = "all", fold: bool = false) -> Shop bikes=some(search, many) search=search many=many tab=tab fold=fold
     post "/bikes/{id: int}/sell" (count: int) {
       check count: do sell(id, count) else "Not that many."
@@ -178,9 +178,9 @@ test('what is in the address is there for whoever loads it, and on the way back'
 const wrong = (body, route = '') => {
   const dir = work('asks-wrong');
   writeFileSync(join(dir, 'shop.model.bs'), MODEL);
-  writeFileSync(join(dir, 'a.page.bs'), `import "shop.model.bs"\n${body}`);
-  writeFileSync(join(dir, 'front.route.bs'), `import "shop.model.bs"\nimport "a.page.bs"\n${route}`);
-  const { status, stdout, stderr } = spawnSync(compiler(), ['check', 'shop.model.bs', 'a.page.bs', 'front.route.bs'], {
+  writeFileSync(join(dir, 'a.html.bs'), `import "shop.model.bs"\n${body}`);
+  writeFileSync(join(dir, 'front.route.bs'), `import "shop.model.bs"\nimport "a.html.bs"\n${route}`);
+  const { status, stdout, stderr } = spawnSync(compiler(), ['check', 'shop.model.bs', 'a.html.bs', 'front.route.bs'], {
     cwd: dir,
     encoding: 'utf8',
   });
@@ -195,7 +195,7 @@ test('what is wrong is said where it is', () => {
   const form = 'component A(bikes: [Bike]) { state { s: text = "" } form { input name="s" value=s } on submit { s = "" } }';
   assert.equal(wrong(form, page), '', 'a form that is seen to here is not sent to where the page is');
   const said = {
-    [on('send "/bikes/{n}/sel" { count = n }')]: /a\.page\.bs:3:\d+: nothing answers at `\/bikes\/\{…\}\/sel`; did you mean/,
+    [on('send "/bikes/{n}/sel" { count = n }')]: /a\.html\.bs:3:\d+: nothing answers at `\/bikes\/\{…\}\/sel`; did you mean/,
     [on('send "/" { count = n }')]: /nothing takes a `post` at `\/`, only a `get`/,
     [on('send "/bikes/{n}/sell" { cont = n }')]: /asks for no `cont`; did you mean count/,
     [on('send "/bikes/{n}/sell"')]: /asks for `count` too, and nothing here sends it/,

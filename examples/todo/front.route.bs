@@ -1,5 +1,5 @@
 import "todo.model.bs"
-import "todo.page.bs"
+import "todo.html.bs"
 
 style "todo.style.bs"
 

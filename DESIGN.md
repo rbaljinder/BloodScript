@@ -12,7 +12,7 @@ everywhere:
 ## The layers
 
 ```
- shop.model.bs   carrier.rules.bs   site.page.bs   orders.route.bs        main.blood
+ shop.model.bs   carrier.rules.bs   site.html.bs   orders.route.bs        main.blood
        │                │                │               │                     │
        └────────────────┴───────┬────────┴───────────────┘                     │
         engine/                 │                                              │
@@ -45,14 +45,14 @@ one language is something any may say of itself:
   that Blood never sees, so it stands by itself and is left out of what a server is given. A model's `secret` is one that stays in the
   app: a route asks whether what it sends has such a one in it, and never whether it is a password. Two languages that add the same type,
   as a model and a route do, hand its values to each other, and neither needs the other for it.
-- **what else its files become.** `bs page FILE DIR` writes a page as React because the page language says it can, and the command line
+- **what else its files become.** `bs html FILE DIR` writes a page as React because the HTML language says it can, and the command line
   has that word from it.
 - **what it takes for itself**: names no source may use, and functions it writes in every file, which is why a model and a route are not
   written by one language.
 
 **A language is a package's worth.** One package can add nothing to another's types and see nothing that is `priv` in it, so what a language
 needs of the engine the engine has to offer, and that is marked `pub`. (Blood 0.0.23 lets the rest through too; none of ours uses it.)
-`rules` is a package over the engine alone, and has what a stranger's would. `html`, the page language, is one over the engine and what a
+`rules` is a package over the engine alone, and has what a stranger's would. `html` is one over the engine and what a
 page draws into, and `orm`, the model language, `integration`, the flow language, and `resource`, for data wherever it is kept, are over the
 engine alone. None of the five knows of another.
 `bloodwork` is the framework, and the one that does: over `integration` in Blood, and over pages by what its words are written as.
@@ -116,7 +116,7 @@ into a `blood` that reads `.bs`) before any source is read.
 aside because it would have to be compiled and run in the middle of a compile: `gen/` could do that, and a `blood` that reads `.bs` could
 not without running strange code inside the compiler. That holds, and is why an app's own language is still a template. It is only read; it
 cannot loop for ever or touch a file, and gives the same answer every time. What was wrong was to stop there. Our own four languages were
-programs, so ours could do what nobody else's could, and `as page` or `as model` was the furthest a language of one's own could reach.
+programs, so ours could do what nobody else's could, and `as html` or `as model` was the furthest a language of one's own could reach.
 Compiled in beforehand, by whoever builds the `bs`, a program is no stranger to the compiler than ours are; and a template that may write
 Blood reaches whatever Blood does.
 

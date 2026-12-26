@@ -224,13 +224,13 @@ test('an app in small', async (t) => {
 pub fn worth(order: carrier.rules.Order) -> i64 { order.total }
 pub fn main() -> u8 {
     let o = carrier.rules.Order { id: 7, country: "SG", total: 60000, fragile: true }
-    provide { std.sys.Host } { std.sys.Stdio.eprintln(label.page.LabelProps { order: o }.html().to_str() ?? "") }
+    provide { std.sys.Host } { std.sys.Stdio.eprintln(label.html.LabelProps { order: o }.html().to_str() ?? "") }
     0
 }
 `,
   );
   cpSync(join(ROOT, 'examples/carrier.rules.bs'), join(app, 'parts/carrier.rules.bs'));
-  put('label.page.bs', readFileSync(join(ROOT, 'examples/label.page.bs'), 'utf8').replace('carrier.rules.bs', 'parts/carrier.rules.bs'));
+  put('label.html.bs', readFileSync(join(ROOT, 'examples/label.html.bs'), 'utf8').replace('carrier.rules.bs', 'parts/carrier.rules.bs'));
 
   await t.test('is built from `.blood` and `.bs` files together, and run', () => {
     const { status, all } = run(join(app, 'parts'), bs, ['run']);
@@ -239,7 +239,7 @@ pub fn main() -> u8 {
   });
 
   await t.test('writes again only what changed', () => {
-    const times = () => ['label.page', 'carrier.rules'].map((n) => statSync(join(app, `gen/${n}.blood`)).mtimeMs);
+    const times = () => ['label.html', 'carrier.rules'].map((n) => statSync(join(app, `gen/${n}.blood`)).mtimeMs);
     const before = times();
     const file = join(app, 'parts/carrier.rules.bs');
     writeFileSync(file, readFileSync(file, 'utf8').replace('50000 -> "courier"', '70000 -> "courier"'));
@@ -291,28 +291,28 @@ use widest(all: [Crate]) -> Crate? from "stock.widest"
 component Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
 component Crates(all: [Crate]) { Widest big=widest(all)  ul { each c in all by c.sku { li { = c.size.name } } } }
 `;
-    put('crates.page.bs', page('width: int'));
+    put('crates.html.bs', page('width: int'));
     const main = readFileSync(join(app, 'main.blood'), 'utf8');
     const crate = (sku, width) =>
       `stock.Crate { sku: "${sku}", size: stock.Size { width: ${width}, name: "${sku} size" }, tags: [], weight: 1.5 }`;
     put(
       'main.blood',
-      main.replace('label.page.LabelProps { order: o }', `crates.page.CratesProps { r#all: [${crate('a', 2)}, ${crate('b', 9)}] }`),
+      main.replace('label.html.LabelProps { order: o }', `crates.html.CratesProps { r#all: [${crate('a', 2)}, ${crate('b', 9)}] }`),
     );
     const { status, all } = run(app, bs, ['run']);
     assert.equal(status, 0, all);
     assert.match(all, /<b>b 9<\/b><ul><li>a size<\/li><li>b size<\/li><\/ul>/);
     // What is told of one is held to what it is.
     for (const [width, wants] of [
-      ['width: text', /crates\.page\.bs:4\b/],
+      ['width: text', /crates\.html\.bs:4\b/],
       ['widht: int', /no `widht` field on stock\.Size/],
     ]) {
-      put('crates.page.bs', page(width).replace('size.width', width.startsWith('widht') ? 'size.widht' : 'size.width'));
+      put('crates.html.bs', page(width).replace('size.width', width.startsWith('widht') ? 'size.widht' : 'size.width'));
       const wrong = run(app, bs, ['check']);
       assert.equal(wrong.status, 1);
       assert.match(wrong.all, wants);
     }
-    put('crates.page.bs', '');
+    put('crates.html.bs', '');
     put('main.blood', main);
   });
 

@@ -1,7 +1,7 @@
 // The photographs of a car, which whoever works here sends from a phone or a disk. Each is kept large for its page and small for every list.
 import "auth.route.bs"
 import "cars.model.bs"
-import "car.page.bs"
+import "car.html.bs"
 
 form "/cars/{stock}/photos" "Photographs" (photos: [image]) allow desk || owner require it = car(stock) -> Photos me=me it=it {
   check photos: count(photos) <= 10 else "Ten at once are enough."

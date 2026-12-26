@@ -24,7 +24,7 @@ for name in "$here"/engine/*.blood "$here"/languages/*/*.blood "$here/runtime/te
 done
 for name in files languages packages; do cp "$here/compiler/$name.blood" "$src/pkg/bs/"; done
 cp "$here/runtime/page/page.blood" "$src/pkg/bs/runtime_page.blood"
-printf '%s\n' "/// BloodScript's front end: .page.bs, .rules.bs and the rest, as Blood." 'Package { name: "bs" }' > "$src/pkg/bs/package.blood"
+printf '%s\n' "/// BloodScript's front end: .html.bs, .rules.bs and the rest, as Blood." 'Package { name: "bs" }' > "$src/pkg/bs/package.blood"
 cd "$src"
 patch -p1 < "$here/direct/blood.patch"
 "${BLOOD:-blood}" build --dev blood.drive.main -o "$out/blood"

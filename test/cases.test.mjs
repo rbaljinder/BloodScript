@@ -79,7 +79,7 @@ test('the same `when` is a value, a CASE of the database, what is drawn and what
   for (const f of ['package.blood', 'package.lock']) cpSync(join(ROOT, 'starter', f), join(dir, f));
   put('jobs.model.bs', MODEL);
   put('said.rules.bs', SAID);
-  put('row.page.bs', PAGE);
+  put('row.html.bs', PAGE);
   put('next.flow.bs', FLOW);
   put(
     'main.blood',
@@ -112,9 +112,9 @@ fn shown() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
         let y = said.rules.again(x)
         let z = said.rules.line(y)
         say("again \${x.tries} \${y.tries} \${y.owner} \${y.note ?? ""} \${z.owner} \${z.note ?? ""} \${z.kept}")
-        say(row.page.RowProps { it: y }.html().to_str() ?? "")
+        say(row.html.RowProps { it: y }.html().to_str() ?? "")
     }
-    if jobs.model.job(one)? is .Some(x) { say(row.page.RowProps { it: x }.html().to_str() ?? "") }
+    if jobs.model.job(one)? is .Some(x) { say(row.html.RowProps { it: x }.html().to_str() ?? "") }
     jobs.model.step(one, "sent")?
     say("left \${jobs.model.told()?.len()}")
 }
@@ -187,7 +187,7 @@ test('a case that is left out is told of wherever it is, and one said wrong wher
     of('b.model.bs', short(MODEL.slice(0, MODEL.indexOf('type Told'))) + short(MODEL.slice(MODEL.indexOf('change step')))),
     /no case for "sent"/,
   );
-  assert.match(of('b.page.bs', short(PAGE)), /^b\.page\.bs:4:5: this `when` has no case for "sent"/);
+  assert.match(of('b.html.bs', short(PAGE)), /^b\.html\.bs:4:5: this `when` has no case for "sent"/);
   assert.match(of('b.flow.bs', short(FLOW)), /^b\.flow\.bs:3:6: this `when` has no case for "sent"/);
   const call = (does) => of('b.route.bs', `import "jobs.model.bs"\napi "/v1" { post "/{id: int}" require it = job(id) {\n  ${does}\n} }\n`);
   assert.match(call('when it.state { "new" -> reply 1  "paid" -> reply 2 }'), /^b\.route\.bs:3:3: this `when` has no case for "sent"/);

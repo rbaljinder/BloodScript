@@ -10,7 +10,7 @@ import { work } from './fixtures.mjs';
 const bs = compiler();
 const dir = work('whole');
 const files = {
-  'front.route.bs': `import "site.page.bs"
+  'front.route.bs': `import "site.html.bs"
 import "background.flow.bs"
 external "/blog"
 files "public" at "/assets"
@@ -25,7 +25,7 @@ post "/jobs/{id: int}/done" {
   redirect "/"
 }
 `,
-  'site.page.bs': `component Home(kind: text?) {
+  'site.html.bs': `component Home(kind: text?) {
   a href="/?kind=big" { = kind ?? "big" }
   a href="/jobs/{len(kind ?? "")}" { "One" }
   a href="/blog/new" { "Elsewhere" }
@@ -72,32 +72,32 @@ test('two routes of one address are one too many, whatever each calls what is gi
 
 test('a form that sends a file has one, and says that it sends what is in it', () => {
   const asks = ['phone: text, note', 'phone: image, note'];
-  const { 'front.route.bs': front, 'site.page.bs': page } = files;
+  const { 'front.route.bs': front, 'site.html.bs': page } = files;
   const sends = (route, view) => {
     Object.assign(files, {
       'front.route.bs': front.replace('phone = phone', 'phone = name').replace(...route),
-      'site.page.bs': page.replace('Entry name="phone" label="Phone"', view),
+      'site.html.bs': page.replace('Entry name="phone" label="Phone"', view),
     });
     try {
       return said();
     } finally {
-      Object.assign(files, { 'front.route.bs': front, 'site.page.bs': page });
+      Object.assign(files, { 'front.route.bs': front, 'site.html.bs': page });
     }
   };
   const file = 'input type="file" name="phone"';
   assert.deepEqual(sends(asks, file), [
-    'site.page.bs:12:30: this sends the name of a file and not what is in it: `form method="post" enctype="multipart/form-data"`',
+    'site.html.bs:12:30: this sends the name of a file and not what is in it: `form method="post" enctype="multipart/form-data"`',
   ]);
   assert.deepEqual(sends(asks, 'input name="phone"'), [
-    'site.page.bs:14:17: `/ask` asks for a file by the name `phone`: `input type="file" name="phone"`',
+    'site.html.bs:14:17: `/ask` asks for a file by the name `phone`: `input type="file" name="phone"`',
   ]);
   assert.deepEqual(sends(['', ''], file), [
-    'site.page.bs:14:29: `phone` is a file here, and `/ask` asks for `phone: text`: ask for `phone: image`, or `phone: file` for what is no picture',
+    'site.html.bs:14:29: `phone` is a file here, and `/ask` asks for `phone: text`: ask for `phone: image`, or `phone: file` for what is no picture',
   ]);
 });
 
 test('an address with a hole in it is of the route that has one there, whichever stands first', () => {
-  const { 'front.route.bs': front, 'site.page.bs': page } = files;
+  const { 'front.route.bs': front, 'site.html.bs': page } = files;
   const jobs = 'form "/jobs/{id: int}/late" "Late" (days: int) -> Late id=id { redirect "/ask" }';
   const fresh = 'form "/jobs/new/late" "New" (name: text) -> New { redirect "/ask" }';
   const views = `component Late(id: int, values: fields, errors: fields) { form method="post" action="/jobs/{id}/late" { input name="days" } }
@@ -107,52 +107,52 @@ component New(values: fields, errors: fields) { form method="post" action="/jobs
       [jobs, fresh],
       [fresh, jobs],
     ]) {
-      Object.assign(files, { 'front.route.bs': `${front}\n${both.join('\n')}\n`, 'site.page.bs': `${page}\n${views}\n` });
+      Object.assign(files, { 'front.route.bs': `${front}\n${both.join('\n')}\n`, 'site.html.bs': `${page}\n${views}\n` });
       assert.deepEqual(said(), []);
     }
   } finally {
-    Object.assign(files, { 'front.route.bs': front, 'site.page.bs': page });
+    Object.assign(files, { 'front.route.bs': front, 'site.html.bs': page });
   }
 });
 
 test('files that go together have nothing said of them', () => assert.deepEqual(said(), []));
 
 for (const [file, from, to, ...want] of [
-  ['site.page.bs', '/jobs/{len', '/job/{len', 'site.page.bs:3:10: nothing answers at `/job/{…}`; did you mean /jobs/{id}?'],
-  ['site.page.bs', '/blog/new', '/blag/new', 'site.page.bs:4:11: nothing answers at `/blag/new`'],
-  ['site.page.bs', '?kind', '?knd', 'site.page.bs:2:11: `/` asks for no `knd`; did you mean kind?'],
+  ['site.html.bs', '/jobs/{len', '/job/{len', 'site.html.bs:3:10: nothing answers at `/job/{…}`; did you mean /jobs/{id}?'],
+  ['site.html.bs', '/blog/new', '/blag/new', 'site.html.bs:4:11: nothing answers at `/blag/new`'],
+  ['site.html.bs', '?kind', '?knd', 'site.html.bs:2:11: `/` asks for no `knd`; did you mean kind?'],
   // Written where the component is used, and wrong there.
-  ['site.page.bs', '{id}/done', '{id}/dne', 'site.page.bs:10:33: nothing answers at `/jobs/{…}/dne`; did you mean /jobs/{id}/done?'],
-  ['site.page.bs', 'name="phone"', 'name="fone"', 'site.page.bs:14:17: `/ask` asks for no `fone`; did you mean phone?'],
-  ['site.page.bs', /\n.*name="phone".*/, '', 'site.page.bs:12:30: `/ask` asks for `phone` too, and nothing here sends it'],
-  ['site.page.bs', 'action="/ask"', 'action="/jobs/7"', 'site.page.bs:12:30: nothing takes a `post` at `/jobs/7`, only a `get`'],
+  ['site.html.bs', '{id}/done', '{id}/dne', 'site.html.bs:10:33: nothing answers at `/jobs/{…}/dne`; did you mean /jobs/{id}/done?'],
+  ['site.html.bs', 'name="phone"', 'name="fone"', 'site.html.bs:14:17: `/ask` asks for no `fone`; did you mean phone?'],
+  ['site.html.bs', /\n.*name="phone".*/, '', 'site.html.bs:12:30: `/ask` asks for `phone` too, and nothing here sends it'],
+  ['site.html.bs', 'action="/ask"', 'action="/jobs/7"', 'site.html.bs:12:30: nothing takes a `post` at `/jobs/7`, only a `get`'],
   // What a page draws of what was typed is asked for by whoever shows it, by whatever name it is handed on.
   [
-    'site.page.bs',
+    'site.html.bs',
     '    textarea name="note"',
     '    textarea name="note" { = values.nte }',
     'front.route.bs:7:61: `Ask` draws `values.nte`, and that is not asked here; did you mean note?',
   ],
   [
-    'site.page.bs',
+    'site.html.bs',
     '    textarea name="note"',
     '    Told why=errors  textarea name="note"',
-    'site.page.bs:19:46: nothing asks for `begin` where `Ask` is shown, so there is never a `why.begin`',
+    'site.html.bs:19:46: nothing asks for `begin` where `Ask` is shown, so there is never a `why.begin`',
   ],
   // A button may send the form to an address of its own.
   [
-    'site.page.bs',
+    'site.html.bs',
     'button { "Send" }',
     'button { "Send" }  button formaction="/askk" { "Ask twice" }',
-    'site.page.bs:16:43: nothing answers at `/askk`; did you mean /ask?',
+    'site.html.bs:16:43: nothing answers at `/askk`; did you mean /ask?',
   ],
   // What is written out is held to what is asked for, and to what it may be.
-  ['site.page.bs', '/jobs/{len(kind ?? "")}', '/jobs/seven', 'site.page.bs:3:11: `id` of `/jobs/{id}` is int, and this is `seven`'],
+  ['site.html.bs', '/jobs/{len(kind ?? "")}', '/jobs/seven', 'site.html.bs:3:11: `id` of `/jobs/{id}` is int, and this is `seven`'],
   [
-    'site.page.bs',
+    'site.html.bs',
     'form method="post" action="/ask"',
     'form',
-    'site.page.bs:12:3: this sends what is typed in the address, as a `get`, and what is asked for here takes a `post`: `form method="post"`',
+    'site.html.bs:12:3: this sends what is typed in the address, as a `get`, and what is asked for here takes a `post`: `form method="post"`',
   ],
   [
     'front.route.bs',

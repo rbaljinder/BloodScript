@@ -1,6 +1,6 @@
 // What happens by itself.
 import "shop.model.bs"
-import "site.page.bs"
+import "site.html.bs"
 
 flow text_booked from queue "booked" as id: int
   -> require job = job_card(id)

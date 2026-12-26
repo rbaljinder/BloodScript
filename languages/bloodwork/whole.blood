@@ -26,7 +26,7 @@ fn whole(all: Vec<bs.code.Brought>) -> Vec<(str, bs.Problem)> {
     // An app whose routes are all in Blood answers what only it knows.
     if !w.there.is_empty() {
         for x in w.files.clone() {
-            if x.kind == "page" {
+            if x.kind == "html" {
                 w.pages(x)
                 w.sends(x)
             }
@@ -180,7 +180,7 @@ fn Whole.inside(w: Whole, v: View, n: u64) -> Option<View> {
     if v.deep > 8 { return .None }
     let .Some(i) = v.c.piece(ANSWERS, v.c.tree.text(v.c.tree.nodes[n].word)) else { return .None }
     let one = v.c.pieces[i].clone()
-    let c = if one.module.is_empty() { v.c.clone() } else if w.files.find({ x => x.name == one.module && x.kind == "page" }) is .Some(x) { x.code.clone() } else { return .None }
+    let c = if one.module.is_empty() { v.c.clone() } else if w.files.find({ x => x.name == one.module && x.kind == "html" }) is .Some(x) { x.code.clone() } else { return .None }
     let given: Vec<Given> = []
     if v.c.slot(n, 0) is .Attrs { first, count } {
         for k in 0..count {
@@ -459,7 +459,7 @@ fn Whole.back(mut w: Whole, x: bs.code.Brought, name: str, to: str, deep: u64) {
     if deep > 8 { return }
     let .Some(i) = x.code.piece(ANSWERS, name) else { return }
     let one = x.code.pieces[i].clone()
-    let of = if one.module.is_empty() { x.clone() } else if w.files.find({ y => y.name == one.module && y.kind == "page" }) is .Some(y) { y.clone() } else { return }
+    let of = if one.module.is_empty() { x.clone() } else if w.files.find({ y => y.name == one.module && y.kind == "html" }) is .Some(y) { y.clone() } else { return }
     let v = View { c: of.code.clone() }
     let left = v.body(name)
     while (try left.pop()).ok() is .Some(n) {
@@ -522,7 +522,7 @@ fn Whole.typed(mut w: Whole) {
 fn Whole.view_of(w: Whole, x: bs.code.Brought, name: str) -> Option<(bs.code.Brought, u64)> {
     let .Some(i) = x.code.piece(ANSWERS, name) else { return .None }
     let one = x.code.pieces[i].clone()
-    let of = if one.module.is_empty() { x.clone() } else if w.files.find({ y => y.name == one.module && y.kind == "page" }) is .Some(y) { y.clone() } else { return .None }
+    let of = if one.module.is_empty() { x.clone() } else if w.files.find({ y => y.name == one.module && y.kind == "html" }) is .Some(y) { y.clone() } else { return .None }
     let .Some(k) = of.code.piece(ANSWERS, name) else { return .None }
     .Some((of, k))
 }

@@ -1,5 +1,5 @@
 import "plots.model.bs"
-import "plots.page.bs"
+import "plots.html.bs"
 import "steps.rules.bs"
 
 type Steps { next: Step?  first: Step?  left: int?  day: date?  many: int }

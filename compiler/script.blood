@@ -206,7 +206,7 @@ pub fn Script.read(src: str) -> Script fails { bs.Problem } {
         } else if w == "import" {
             let line = src[i..to].trim()
             let path = line[6..line.len()].trim()
-            if path.len() < 3 || past(path, 0) != path.len() { fail bs.Problem { at: i, say: "an import names one file: `import \"stock.page.bs\"`" } }
+            if path.len() < 3 || past(path, 0) != path.len() { fail bs.Problem { at: i, say: "an import names one file: `import \"stock.html.bs\"`" } }
             imports.push(Import { path: path[1..path.len() - 1].clone(), at: i })
             blank(mut body, src[i..to])
             i = to

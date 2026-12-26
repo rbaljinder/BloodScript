@@ -139,7 +139,7 @@ pub const ROUTE_WORDS: str = """
     instead choose: "write `when it.state \\{ \\"paid\\" -> …  else -> … }`, or `if a \\{ … } else \\{ … }`"
     instead group, prefix, resource, mount, scope: "what several calls have in common stands on their `api`, and one may stand in another: `api \\"/shops/\\{id: int}\\" require shop = shop(id) \\{ … }`"
 
-    write auth as page {
+    write auth as html {
       $$if mail {
         component SignIn(error: text?) {
           form class="card" method="post" action=$$at {

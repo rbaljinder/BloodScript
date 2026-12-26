@@ -5,7 +5,7 @@ import "shop.model.bs"
 import "price.rules.bs"
 import "background.flow.bs"
 import "ready.letter.bs"
-import "shop.page.bs"
+import "shop.html.bs"
 
 style "shop.style.bs"
 

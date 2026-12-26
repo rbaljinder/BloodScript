@@ -42,8 +42,8 @@ pub fn minutes(body: str) -> i64 {
 
 /// A text as people write it, in parts to be drawn one under another: `# ` starts a heading, `> ` a quote, `- ` one of a
 /// list, and three backticks stand around code. Marks inside a line stay as they are.
-pub fn blocks(body: str) -> Vec<public.page.Block> {
-    let out: Vec<public.page.Block> = []
+pub fn blocks(body: str) -> Vec<public.html.Block> {
+    let out: Vec<public.html.Block> = []
     let kept: Vec<str> = []
     let code = false
     for line in body.split("\n") {
@@ -58,7 +58,7 @@ pub fn blocks(body: str) -> Vec<public.page.Block> {
         let mark = marked(said)
         if mark.0.is_empty() { kept.push(mark.1) } else {
             finish(mut out, mut kept, false)
-            out.push(public.page.Block { kind: mark.0, text: mark.1 })
+            out.push(public.html.Block { kind: mark.0, text: mark.1 })
         }
     }
     finish(mut out, mut kept, code)
@@ -73,9 +73,9 @@ fn marked(said: str) -> (str, str) {
     (kind, said[from..said.len()].trim().clone())
 }
 
-fn finish(mut out: Vec<public.page.Block>, mut kept: Vec<str>, code: bool) {
+fn finish(mut out: Vec<public.html.Block>, mut kept: Vec<str>, code: bool) {
     if kept.is_empty() { return }
-    out.push(public.page.Block { kind: if code { "code" } else { "text" }, text: std.text.join(kept, if code { "\n" } else { " " }) })
+    out.push(public.html.Block { kind: if code { "code" } else { "text" }, text: std.text.join(kept, if code { "\n" } else { " " }) })
     kept.clear()
 }
 

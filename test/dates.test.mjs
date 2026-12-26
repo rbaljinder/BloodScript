@@ -125,9 +125,9 @@ test('what makes no sense of a day or a time is refused where it is written', ()
     /pub fn now\(\) -> i64/,
     'a name of its own goes before what every file has',
   );
-  assert.match(blood('two.page.bs', 'component A { = today() }\n'), /`today\(\)` is not asked in here/);
+  assert.match(blood('two.html.bs', 'component A { = today() }\n'), /`today\(\)` is not asked in here/);
   assert.match(
-    blood('two.page.bs', 'component A(due: date) { a href="/on/{due}" { "x" } }\n'),
+    blood('two.html.bs', 'component A(due: date) { a href="/on/{due}" { "x" } }\n'),
     /said_\.push\(bs\.time\.iso\(due\)\)/,
     'in an address it is spelled for the route that reads it',
   );
@@ -395,7 +395,7 @@ test('a library lends by the day, over either database', async (t) => {
   writeFileSync(file, readFileSync(file, 'utf8').replace(':8080', `:${port}`));
   const built = bs(app, 'build', '--dev', '-o', 'gen/app');
   assert.equal(built.status, 0, built.stdout + built.stderr);
-  assert.equal(bs(app, 'page', 'desk.page.bs', 'react').status, 0);
+  assert.equal(bs(app, 'html', 'desk.html.bs', 'react').status, 0);
 
   // An app from before there were days: its rows are given what a new one would start from.
   const lite = join(app, 'app.db');

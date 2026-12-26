@@ -2,7 +2,7 @@
 import "auth.route.bs"
 import "shop.model.bs"
 import "judge.rules.bs"
-import "site.page.bs"
+import "site.html.bs"
 
 page "/bench" "The bench" (only: Job.state?) auth -> Bench me=me jobs=board(only) only=only
 page "/parts" "Parts"                   auth -> Parts me=me parts=parts()

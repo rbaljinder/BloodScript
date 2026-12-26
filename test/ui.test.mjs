@@ -296,7 +296,7 @@ test('the name of a few texts is all of them', () => {
     /for k in \["sweet", "savoury"\]/,
   );
   assert.match(
-    say('b.page.bs', `${kind}component P(now: Kind?) { each k in Kind { a href="/?kind={k}" { = k } }  p { "{count(Kind)}" } }`),
+    say('b.html.bs', `${kind}component P(now: Kind?) { each k in Kind { a href="/?kind={k}" { = k } }  p { "{count(Kind)}" } }`),
     /for k in \["sweet", "savoury"\]/,
   );
 });

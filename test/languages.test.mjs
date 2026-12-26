@@ -233,7 +233,7 @@ const HEAD = 'import "ok.model.bs"\n';
 const from = (body, by = 'post "/" (id: int)') => `${HEAD}${by} {\n  ${body}\n}`;
 const IN = `${HEAD}auth me = order { login "/in" }\nform "/in" "In" (id: int) public -> In { redirect "/" }\n`.replace(
   '\n',
-  '\nimport "in.page.bs"\n',
+  '\nimport "in.html.bs"\n',
 );
 const by = (body, from = 'post "/" (id: int) auth') => `${IN}${from} {\n  ${body}\n}`;
 const api = (call) => `${HEAD}api "/a" {\n  ${call}\n}`;
@@ -431,7 +431,7 @@ test('routes', () => {
     `${SHOP}change pay(which: int) -> bool { update Order { total = 0 } where id == $which }\nchange forget(which: int) { delete Order where id == $which }\nquery order(which: int) -> Order? { from Order  where id == $which }`,
   );
   writeFileSync(
-    join(dir, 'in.page.bs'),
+    join(dir, 'in.html.bs'),
     'component In(values: fields, errors: fields) { p { = errors.id ?? "in" } }\ncomponent Again(values: fields, errors: fields) { p { = values.id ?? errors.id ?? "in" } }\ncomponent Bare { p { "in" } }\n',
   );
   assert.deepEqual(

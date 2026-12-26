@@ -78,14 +78,14 @@ function blood(args, cwd) {
 
 /** @returns {{ dir: string, name: string }} */
 export function build(page, { withFiles = [], out, native = false } = {}) {
-  // `listing.page.bs` is `listing.page` to Blood, and `listing` to whoever loads it.
+  // `listing.html.bs` is `listing.html` to Blood, and `listing` to whoever loads it.
   const [name, kind] = basename(page).split('.');
   const dir = resolve(out ?? join(HERE, 'dist', name));
   const work = join(dir, 'blood');
   // Only what a build before this one wrote.
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
-  execFileSync(compiler(), ['page', page, dir], { stdio: ['ignore', 'inherit', 'inherit'] });
+  execFileSync(compiler(), ['html', page, dir], { stdio: ['ignore', 'inherit', 'inherit'] });
   cpSync(join(HERE, 'runtime/page/page.blood'), join(work, 'bs_page.blood'));
   cpSync(join(HERE, 'runtime/text/text.blood'), join(work, 'bs_text.blood'));
   cpSync(join(HERE, 'runtime/time/time.blood'), join(work, 'bs_time.blood'));

@@ -1,10 +1,10 @@
-// All of Conduit: its API, and the pages of `public.page.bs`.
+// All of Conduit: its API, and the pages of `public.html.bs`.
 import "auth.route.bs"
 import "articles.model.bs"
 import "people.route.bs"
 import "articles.route.bs"
 import "extras.route.bs"
-import "public.page.bs"
+import "public.html.bs"
 
 use blocks(body: text) -> [Block] from "writing.blocks"
 

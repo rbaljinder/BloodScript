@@ -1,4 +1,4 @@
-/// The page language, over what the engine offers to anyone's: components of HTML, as Blood and as React.
+/// The HTML language, over what the engine offers to anyone's: components of HTML, as Blood and as React.
 Package {
     name: "bloodscript-html"
     src: "."

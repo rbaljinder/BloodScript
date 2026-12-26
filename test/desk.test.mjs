@@ -151,6 +151,6 @@ test('a form asks, keeps and shows, from what it says it asks', async () => {
   put(`use nowhere(n: int) -> text from "desk_app.nowhere"\n${form.replace('"Phone"', 'nowhere(1)')}`);
   assert.match(blood('check').all, /callback\.form\.bs:\d/);
   put(form);
-  writeFileSync(join(app, 'spare.lang.bs'), 'language spare\nstart top\ntop a =\nwrite b as page { }\n');
+  writeFileSync(join(app, 'spare.lang.bs'), 'language spare\nstart top\ntop a =\nwrite b as html { }\n');
   assert.match(blood('check').all, /spare\.lang\.bs:4:7: there is no word `b`/);
 });

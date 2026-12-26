@@ -39,7 +39,7 @@ fn own_looks(x: bs.code.Brought, sheet: Vec<str>) -> Vec<(u64, std.Result<Own, b
 /// What a component says of how it looks is read here, as only an app has the theme it may use.
 fn Whole.looks(mut w: Whole) {
     let sheet = app_sheet(w.files)
-    for x in w.files.clone() { if x.kind == "page" { for y in own_looks(x, sheet) { if y.1 is .Err(e) { w.wrong(x, e.at, e.say) } } } }
+    for x in w.files.clone() { if x.kind == "html" { for y in own_looks(x, sheet) { if y.1 is .Err(e) { w.wrong(x, e.at, e.say) } } } }
 }
 
 /// The classes that a component speaks of itself, for something in it.
@@ -70,7 +70,7 @@ fn styled(files: Vec<bs.code.Brought>) -> Option<Styled> {
                 }
             }
         }
-        if x.kind != "page" { continue }
+        if x.kind != "html" { continue }
         for o in own_looks(x, sheet) { if o.1 is .Ok(y) { s.own.push(y.clone()) }; has = true }
         for n in 0..c.tree.nodes.len() {
             if c.word(n) != "_" { continue }

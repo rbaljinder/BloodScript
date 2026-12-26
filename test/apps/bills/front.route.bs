@@ -1,5 +1,5 @@
 import "bills.model.bs"
-import "plan.page.bs"
+import "plan.html.bs"
 
 page "/plan/{on: date}" "Plan" (lift: bool?) -> Plan shares=owing(0) on=on lift=lift
 

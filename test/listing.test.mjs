@@ -14,7 +14,7 @@ let html;
 
 before(async () => {
   dir = work('listing');
-  build(join(ROOT, 'examples/listing.page.bs'), { withFiles: [join(ROOT, 'examples/shop.blood')], out: dir, native: true });
+  build(join(ROOT, 'examples/listing.html.bs'), { withFiles: [join(ROOT, 'examples/shop.blood')], out: dir, native: true });
   page = await loadPage(readFileSync(join(dir, 'listing.wasm')), JSON.parse(readFileSync(join(dir, 'listing.json'), 'utf8')));
   html = page.draw('Listing', listing);
 });
@@ -77,8 +77,8 @@ test('a page longer than the room it was require comes back whole', () => {
 
 test('a trap costs one drawing, not the page', async () => {
   const at = work('sum');
-  writeFileSync(join(at, 'sum.page.bs'), 'component Product(a: int, b: int) { p { = a * b } }');
-  build(join(at, 'sum.page.bs'), { out: at });
+  writeFileSync(join(at, 'sum.html.bs'), 'component Product(a: int, b: int) { p { = a * b } }');
+  build(join(at, 'sum.html.bs'), { out: at });
   const sum = await loadPage(readFileSync(join(at, 'sum.wasm')), JSON.parse(readFileSync(join(at, 'sum.json'), 'utf8')));
   assert.throws(() => sum.draw('Product', { a: Number.MAX_SAFE_INTEGER, b: 4096 }), WebAssembly.RuntimeError);
   assert.equal(sum.draw('Product', { a: 6, b: 7 }), '<p>42</p>');

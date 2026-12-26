@@ -1,5 +1,5 @@
 // What a buyer fills in, and the page where the answer comes.
-import "layout.page.bs"
+import "layout.html.bs"
 import "cars.model.bs"
 import "leads.model.bs"
 

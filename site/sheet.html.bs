@@ -1,6 +1,6 @@
-import "logo.page.bs"
-import "parts.page.bs"
-import "whole.page.bs"
+import "logo.html.bs"
+import "parts.html.bs"
+import "whole.html.bs"
 
 // A piece of a sentence, some of them code.
 type Piece { code: bool  text: text }
@@ -45,6 +45,6 @@ component SheetPage(files: [Sheet], values: [Piece], words: [Row], wrong: [Row])
         Rows rows=wrong label="What is easily got wrong"
       }
     }
-    Foot { "This page is " code { "sheet.page.bs" } ", drawn from " code { "CHEATSHEET.md" } "." }
+    Foot { "This page is " code { "sheet.html.bs" } ", drawn from " code { "CHEATSHEET.md" } "." }
   }
 }

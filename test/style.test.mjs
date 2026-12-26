@@ -146,9 +146,9 @@ test('a file has the names and the CSS of those it imports, once', () => {
 /** What `bs check` says of an app with these in its page and its style. */
 const app = (page, style, routes = 'style "look.style.bs"') => {
   put('look.style.bs', style);
-  put('look.page.bs', page);
-  put('front.route.bs', `import "look.page.bs"\n${routes}\npage "/" "Look" -> Look tone="good"\n`);
-  return run(at, 'check', 'front.route.bs', 'look.page.bs', ...(routes.includes('.style.bs') ? ['look.style.bs'] : []));
+  put('look.html.bs', page);
+  put('front.route.bs', `import "look.html.bs"\n${routes}\npage "/" "Look" -> Look tone="good"\n`);
+  return run(at, 'check', 'front.route.bs', 'look.html.bs', ...(routes.includes('.style.bs') ? ['look.style.bs'] : []));
 };
 const view = (cls) => `component Look(tone: text) { p class=${cls} { "x" } }\n`;
 
@@ -156,7 +156,7 @@ test('the classes of the pages are held to those of the style', () => {
   const style = '.bikes { gap: 0 }\n.sold { gap: 0 }\n';
   const near = app(view('"biks sold"'), style);
   assert.equal(near.status, 1);
-  assert.match(near.said, /^look\.page\.bs:1:39: no style of this app has the class `biks`; did you mean bikes\?/);
+  assert.match(near.said, /^look\.html\.bs:1:39: no style of this app has the class `biks`; did you mean bikes\?/);
   assert.match(app(view('"bikes {tone == "good" ? "sodl" : ""}"'), style).said, /the class `sodl`; did you mean sold\?/);
   assert.deepEqual(app(view('(tone == "good" ? "bikes" : "sold")'), style), { status: 0, said: '' });
   // Half a class is none, and one that is only known later may be any.
@@ -165,7 +165,7 @@ test('the classes of the pages are held to those of the style', () => {
   // What may be right is told of, and is no mistake.
   const far = app(view('"bikes js-menu"'), style);
   assert.equal(far.status, 0);
-  assert.match(far.said, /look\.page\.bs:1:45: no style of this app has the class `js-menu`, so it changes nothing here/);
+  assert.match(far.said, /look\.html\.bs:1:45: no style of this app has the class `js-menu`, so it changes nothing here/);
   assert.match(far.said, /look\.style\.bs:2:1: nothing in this app has the class `sold`: if no script puts it on, it can go/);
   // With a sheet of its own nobody knows which there are.
   assert.deepEqual(app(view('"biks"'), style, 'style "/look.css"'), { status: 0, said: '' });
@@ -239,7 +239,7 @@ test('and is held to all that a style is, where it stands', () => {
   ]) {
     assert.ok(OWN.includes(from), from);
     assert.ok(
-      app(OWN.replace(from, to), theme).said.includes(`look.page.bs:${want}\n`),
+      app(OWN.replace(from, to), theme).said.includes(`look.html.bs:${want}\n`),
       `${to}\n${app(OWN.replace(from, to), theme).said}`,
     );
   }
@@ -249,8 +249,8 @@ test('and is held to all that a style is, where it stands', () => {
   );
   // HTML's own `style` has a text in it.
   assert.deepEqual(app('component Look(tone: text) { style { """p { gap: 0 }""" } p { = tone } }', theme), { status: 0, said: '' });
-  put('alone.page.bs', 'component A { p { "x" }  style { p { gap: 0 } } }');
-  assert.match(run(at, 'page', 'alone.page.bs', 'out').said, /alone\.page\.bs: a `style` as this has goes with an app/);
+  put('alone.html.bs', 'component A { p { "x" }  style { p { gap: 0 } } }');
+  assert.match(run(at, 'html', 'alone.html.bs', 'out').said, /alone\.html\.bs: a `style` as this has goes with an app/);
 });
 
 test('the app of its page of the docs is served with it, at an address that says what is in it', { timeout: 300000 }, async () => {

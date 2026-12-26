@@ -66,7 +66,7 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
     let n = args.len()
     let verb = if n > 0 { args[0].clone() } else { "" }
     // The file a mistake is in, for the message.
-    // A file is one however it is reached: `./a.page.bs` is the `a.page.bs` another imports.
+    // A file is one however it is reached: `./a.html.bs` is the `a.html.bs` another imports.
     let file = if n > 1 { joined("", args[1]) } else { "" }
     if verb.ends_with(".bs") {
         file = verb.clone()

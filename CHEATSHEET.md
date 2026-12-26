@@ -111,7 +111,7 @@ import "auth.route.bs"
 import "bakery.model.bs"
 import "price.rules.bs"
 import "background.flow.bs"
-import "shop.page.bs"
+import "shop.html.bs"
 
 style "bakery.style.bs"
 
@@ -168,7 +168,7 @@ api "/api" auth {
 ```
 
 ```
-// shop.page.bs : HTML, `name attribute=value { what is inside }`. `= x` draws a value, and `"… {x} …"` a text.
+// shop.html.bs : HTML, `name attribute=value { what is inside }`. `= x` draws a value, and `"… {x} …"` a text.
 import "bakery.model.bs"
 
 // One with a `state` is drawn by the server as any is, and goes on in the browser: `value=kind` goes both ways, what is done `on click` changes

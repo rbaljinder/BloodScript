@@ -10,7 +10,7 @@ of its own, or a canvas on a page, drawn by [RaktUI](https://github.com/rbaljind
 | [`site.route.bs`](site.route.bs) [`buyer.route.bs`](buyer.route.bs) | the pages, and the forms to ask, to drive and to offer. Nobody has to join for those |
 | [`photos.route.bs`](photos.route.bs) | the photographs of a car, sent by who works here: `/cars/FC-1003/photos` once signed in. They are kept in `photos/` |
 | [`cars.route.bs`](cars.route.bs) [`leads.route.bs`](leads.route.bs) | the calls of the desk and of other programs. [`auth.route.bs`](auth.route.bs) says who anybody is |
-| `look` `home` `cars` `car` `buyer` `who` `.page.bs` | the HTML, with [`site.css`](public/site.css) |
+| `look` `home` `cars` `car` `buyer` `who` `.html.bs` | the HTML, with [`site.css`](public/site.css) |
 | [`background.flow.bs`](background.flow.bs) | letters, whoever keeps a car hears when it gets cheaper, a hold ends after two days and whoever asked is told, a note on what nobody has answered, the month's figures |
 | [`services.resource.bs`](services.resource.bs) | what others do: who sends the letters, and who knows what cars go for |
 | [`forecourt.config.bs`](forecourt.config.bs) | what is another where it runs |

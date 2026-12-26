@@ -71,13 +71,13 @@ write form as model {
   query ${name}_all() -> [$Name] { from $Name  sort id desc  limit 200 }
 }
 
-write form as page {
+write form as html {
   component ${Name}Form(action: text) {
     form method="post" action=action { h2 { = $title } $body button { "Send" } }
   }
 }
 
-write field as page {
+write field as html {
   label {
     $label
     $if of == int { input type="number" name="$name" required }
@@ -150,7 +150,7 @@ An `expr` is typed only where your templates put it. So it may have a name in it
 
 ## What they are written as
 
-`write WORD as LANGUAGE { … }` is a template. `LANGUAGE` is `page`, `model`, `rules`, `flow`, `resource`, `config` or `ui`, or [`blood`](#written-as-blood) for what none of them says. One word
+`write WORD as LANGUAGE { … }` is a template. `LANGUAGE` is `html`, `model`, `rules`, `flow`, `resource`, `config` or `ui`, or [`blood`](#written-as-blood) for what none of them says. One word
 may be written as several, and they go in the order they need each other: a page that uses the table comes after the model. In a template:
 
 | | |
@@ -168,11 +168,11 @@ may be written as several, and they go in the order they need each other: a page
 | `get${at}` | a text as part of a name: `/jobs/{id}` gives `get_jobs_by_id` |
 
 A slot that no template writes is a mistake, so that nobody is asked for what goes nowhere. What is written is checked like any page or model. A mistake is placed in the file where it can be, and otherwise there with the line of the language that wrote it:
-`contact.form.bs:1:1: there is no element h22; did you mean h2? (page written by form.lang.bs:33)`.
+`contact.form.bs:1:1: there is no element h22; did you mean h2? (html written by form.lang.bs:33)`.
 
 ## Several files in one language
 
-**A template does not `import`.** What it needs of another file, the file written in your language imports, `import "looks.page.bs"` on its first line.
+**A template does not `import`.** What it needs of another file, the file written in your language imports, `import "looks.html.bs"` on its first line.
 
 **A type that several of them share** goes in a file of its own as well. If the template wrote it, each file would have one of its own, and a page that imports two of them would be told that they are not
 the same.
@@ -189,7 +189,7 @@ day _ =
 dish dish = what:text "costs" cents:int [vegan:flag]
 unique dish.what: "a dish is on a menu once"
 
-write menu as page {
+write menu as html {
   fn $name() -> Menu = Menu {
     title = $title
     days = [$each _ in days with ", " { "$word" }]
@@ -199,7 +199,7 @@ write menu as page {
 ```
 
 ```
-// menus.page.bs
+// menus.html.bs
 type Menu { title: text  days: [text]  dishes: [Dish] }
 type Dish { what: text  cents: int  vegan: bool }
 
@@ -211,7 +211,7 @@ component Card(menu: Menu) {
 
 ```
 // week.menu.bs
-import "menus.page.bs"
+import "menus.html.bs"
 
 menu week "The week" on { Monday Tuesday } {
   dish "Onion soup" costs 650 vegan
@@ -220,8 +220,8 @@ menu week "The week" on { Monday Tuesday } {
 ```
 
 ```
-// today.page.bs
-import "menus.page.bs"
+// today.html.bs
+import "menus.html.bs"
 import "week.menu.bs"
 
 component Today { Card menu=week() }
@@ -290,7 +290,7 @@ A `notice.lang.bs` of the app's own goes first, then those of its packages, then
 
 A template repeats and chooses. A language that has to calculate, or hold one word to another, has Blood of its own: a package that
 gives the engine a `bs.Dsl`, which is its name, its words and a function from a typed source to Blood. It may add types, and say what
-else a file of its becomes, as a page becomes React by `bs page`. That is how `rules`, `page`, `model` and `flow` are made, in
+else a file of its becomes, as a page becomes React by `bs html`. That is how `rules`, `html`, `model` and `flow` are made, in
 [`languages/rules`](../languages/rules/rules.blood), under a hundred and fifty lines, [`languages/html`](../languages/html/page.blood),
 [`languages/orm`](../languages/orm/model.blood) and [`languages/integration`](../languages/integration/flow.blood), over nothing but what is `pub` in [`engine`](../engine/dsl.blood). Such a
 language is compiled into `bs` beforehand, so it takes a `main` that names it:
@@ -303,5 +303,5 @@ pub fn main() -> u8 {
 }
 ```
 
-That `bs` then has `.scale.bs` files wherever it has `.page.bs`: checked, built, imported by the others, and written by a `.lang.bs`.
+That `bs` then has `.scale.bs` files wherever it has `.html.bs`: checked, built, imported by the others, and written by a `.lang.bs`.
 [`test/dsl.test.mjs`](../test/dsl.test.mjs) does all of this from outside. The engine is as young as the rest and its names will change.

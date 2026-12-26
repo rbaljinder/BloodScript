@@ -5,7 +5,7 @@ import "articles.model.bs"
 import "comments.model.bs"
 import "moderation.rules.bs"
 import "background.flow.bs"
-import "public.page.bs"
+import "public.html.bs"
 import "conduit.config.bs"
 
 use slug(title: text) -> text from "writing.slug"

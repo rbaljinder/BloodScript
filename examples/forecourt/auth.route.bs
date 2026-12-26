@@ -1,6 +1,6 @@
 // Who one is here, and what every call of the API has in common.
 import "people.model.bs"
-import "auth.page.bs"
+import "auth.html.bs"
 
 auth me = person {
   login "/sign-in"

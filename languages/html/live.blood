@@ -604,7 +604,7 @@ fn Page.known_by(p: Page, c: bs.code.Piece, which: u64, space: str) -> str {
     let there = [if pushed.contains(x) { "+$x" } else { x.clone() } for x in p.asks(c.node)]
     let keeps = p.keeps(c.node)
     let acts = p.actions(p.c.piece(COMPONENT, c.name) ?? 0)
-    " data-live=\"${space[0..space.len() - ".page".len()]}/$which\"${if asks.is_empty() { "" } else { " data-by=\"${std.text.join(asks, " ")}\"" }}${if there.is_empty() { "" } else { " data-at=\"${std.text.join(there, " ")}\"" }}${if keeps == 0 { "" } else { " data-keep=\"$keeps\"" }}${if p.loads_of(c.node).is_empty() { "" } else { " data-loads" }}${if acts.is_empty() { "" } else { " data-does=\"${std.text.join(acts, " ")}\"" }}${if p.waits(c.node).is_empty() { "" } else { " data-waits" }}"
+    " data-live=\"${space[0..space.len() - ".html".len()]}/$which\"${if asks.is_empty() { "" } else { " data-by=\"${std.text.join(asks, " ")}\"" }}${if there.is_empty() { "" } else { " data-at=\"${std.text.join(there, " ")}\"" }}${if keeps == 0 { "" } else { " data-keep=\"$keeps\"" }}${if p.loads_of(c.node).is_empty() { "" } else { " data-loads" }}${if acts.is_empty() { "" } else { " data-does=\"${std.text.join(acts, " ")}\"" }}${if p.waits(c.node).is_empty() { "" } else { " data-waits" }}"
 }
 
 /// Values that follow others, by themselves.
@@ -666,7 +666,7 @@ fn goes_on(c: bs.code.Code) -> bool { c.pieces.any({ x => x.path.is_empty() && x
 /// that takes, or minus one more than where the JSON is wrong.
 fn door(files: Vec<str>) -> str {
     let out = "namespace door\n\npriv fn live(view: str, said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n    let at = view.find(\"/\") ?? 0\n    let which = std.num.parse_u32(view[at + 1..view.len()]) ?? 0\n    match view[0..at] {\n"
-    for x in files { out.push("        \"${x[0..x.len() - ".page".len()]}\" => $x.live(which, said)?,\n") }
+    for x in files { out.push("        \"${x[0..x.len() - ".html".len()]}\" => $x.live(which, said)?,\n") }
     out.push("        _ => std.bytes.Bytes.new(),\n    }\n}\n\n@export(\"bs_live\")\npub fn bs_live(view: [u8], said: [u8], mut out: [u8]) -> i64 {\n    let made = try { live(std.text.from_utf8_slice(view) ?? \"\", said)? } catch { std.json.Bad { at, .. } => return -1 - at.to_i64() }\n    let _ = std.slice.copy_bytes(mut out, made.view_of())\n    made.len().to_i64()\n}\n")
     out
 }

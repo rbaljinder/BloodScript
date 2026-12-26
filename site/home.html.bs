@@ -1,9 +1,9 @@
-import "clinic.page.bs"
+import "clinic.html.bs"
 import "contact.form.bs"
-import "logo.page.bs"
-import "parts.page.bs"
-import "pour.page.bs"
-import "whole.page.bs"
+import "logo.html.bs"
+import "parts.html.bs"
+import "pour.html.bs"
+import "whole.html.bs"
 
 // One of the languages: a piece of a file in it, and where that is short enough to show, the Blood it becomes.
 type Tube { name: text  file: text  about: text  source: [Line]  blood: [Line] }
@@ -227,6 +227,6 @@ component Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [
         Biscuit
       }
     }
-    Foot { "This page is " code { "home.page.bs" } ", drawn by a native program that BloodScript built. No interns were bled." }
+    Foot { "This page is " code { "home.html.bs" } ", drawn by a native program that BloodScript built. No interns were bled." }
   }
 }

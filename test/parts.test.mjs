@@ -10,7 +10,7 @@ import { work } from './fixtures.mjs';
 const bs = compiler();
 const MODEL = 'table Person { name: text }\nquery person(who: int) -> Person? { from Person  where id == $who }\n';
 const WHO = `import "shop.model.bs"
-import "in.page.bs"
+import "in.html.bs"
 auth me = person { login "/in" }
 page "/in" "In" public -> In
 `;
@@ -18,7 +18,7 @@ const says = (files, at = 'app.route.bs') => {
   const dir = work('parts');
   for (const [name, text] of Object.entries({
     'shop.model.bs': MODEL,
-    'in.page.bs': 'component In { p { "in" } }\n',
+    'in.html.bs': 'component In { p { "in" } }\n',
     'auth.route.bs': WHO,
     ...files,
   })) {

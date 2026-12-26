@@ -59,8 +59,8 @@ try {
       'What the shop keeps, and what it asks of it. Each query is a function with a type, and each change is all or nothing.',
     ],
     [
-      'page',
-      'site.page',
+      'html',
+      'site.html',
       26,
       34,
       'What is drawn. Text is escaped, an element that is not there is a mistake, and so is a prop that is missing.',
@@ -113,8 +113,8 @@ try {
       '}',
     ],
     [
-      'page',
-      'orders/site.page.bs',
+      'html',
+      'orders/site.html.bs',
       'HTML from a server, with props that are checked. Text is escaped, and a misspelt element is a mistake.',
       'component ',
       '}',
@@ -257,12 +257,12 @@ try {
   // Mistakes, made on purpose. One that is no longer found stops the build.
   const SLIPS = [
     ['orders', 'shop.model.bs', '  country: text\n  total', '  land: text\n  total', 'Rename a column, and forget who uses it'],
-    ['orders', 'site.page.bs', 'order.customer.name }', 'order.customer.nmae }', 'Misspell a field, two tables away, in a page'],
+    ['orders', 'site.html.bs', 'order.customer.name }', 'order.customer.nmae }', 'Misspell a field, two tables away, in a page'],
     ['workshop', 'shop.model.bs', 'state != "declined"', 'state != "refused"', 'Ask for a state that no job can be in'],
     ['desk', 'form.lang.bs', 'h2 { = $title }', 'h22 { = $title }', 'Get a word wrong in a language of your own'],
     [
       'workshop',
-      'site.page.bs',
+      'site.html.bs',
       '      "declined", "done" -> small { "Nothing is left to do here." }\n',
       '',
       'Forget what is shown once a repair is done',
@@ -554,7 +554,7 @@ try {
       [
         ['auth.route.bs', 'Who anybody is. Every other file of routes imports this one.'],
         ['front.route.bs', 'The pages and forms.'],
-        ['shop.page.bs', 'Their HTML. A component takes what it draws, and has nothing else.'],
+        ['shop.html.bs', 'Their HTML. A component takes what it draws, and has nothing else.'],
         ['shop.style.bs', 'What that looks like: CSS, with names for what is said more than once.'],
       ],
     ],
@@ -692,7 +692,7 @@ try {
   const ORDER = [
     'README',
     'start',
-    'page',
+    'html',
     'style',
     'model',
     'route',

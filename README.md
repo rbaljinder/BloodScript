@@ -112,7 +112,7 @@ rules carrier(parcel: Parcel) -> text {
 }
 ```
 
-**`site.page.bs`**: what is drawn.
+**`site.html.bs`**: what is drawn.
 
 ```
 component OrderView(order: Card) {
@@ -151,7 +151,7 @@ Its `style` is CSS that is checked, and about what this component draws and noth
 
 ```
 import "shop.model.bs"
-import "site.page.bs"
+import "site.html.bs"
 import "background.flow.bs"
 
 page "/" "Orders" -> Orders orders=orders()
@@ -189,7 +189,7 @@ that shows it.
 left out, `board()` for `board(only: text?)`, as it may of a record or a component.
 
 **From Blood** each file is a namespace, called what the file is without its `.bs`: `shop.model.order(7)?`, `carrier.rules.carrier(parcel)`,
-`site.page.OneProps { order }.html()`, `orders.route.run()?`. So `books.model.bs`, `books.rules.bs` and `books.page.bs` may stand side by side.
+`site.html.OneProps { order }.html()`, `orders.route.run()?`. So `books.model.bs`, `books.rules.bs` and `books.html.bs` may stand side by side.
 In a `.bs` file that imports another its names go by themselves, `order(7)`. A name of your own may be one that every file has a function
 of, as `join` or `max`: it is then yours in the files that import it.
 
@@ -273,7 +273,7 @@ in for packages, so `bs` is the way to start. [How it is made](DESIGN.md#two-way
 
 | | For | A file |
 |---|---|---|
-| [**Pages**](docs/page.md) | HTML, all of it, typed | `site.page.bs` |
+| [**HTML**](docs/html.md) | pages and components, with all of HTML, typed | `site.html.bs` |
 | [**Styles**](docs/style.md) | CSS that is checked, with names of your own | `site.style.bs` |
 | [**Models**](docs/model.md) | tables, and what is asked and changed, over SQLite or Postgres | `shop.model.bs` |
 | [**Routes**](docs/route.md) | pages, forms and APIs over the web, and who may use what: Bloodwork | `front.route.bs` |
@@ -389,8 +389,8 @@ two tries, and a call that took `who` and forgot it. [DESIGN.md](DESIGN.md) has 
   another site is refused, but for an `api` that has `cors`.
 - **Signing in** does not reset a forgotten password by mail, or bring somebody back to where they were going. One password tried on many
   addresses is only counted by a `limit` without `by`.
-- **Pages** have no hooks or state of their own, no raw HTML, and are drawn whole,
-  not streamed.
+- **Pages** have no raw HTML, and are drawn whole, not streamed. What a component remembers is gone once the page is
+  loaded anew, but for what stands in its address.
 - **A language of your own**, as a `.lang.bs`, repeats and chooses, and does not calculate: one that does is built into a `bs` beforehand.
   What a word is written as is typed only once a file uses the word. One file gives a model or routes, not both. In `as blood` a value has
   no `Name { … }` or `?.`: put those in a `fn`. `bs check FILE` does not ask Blood, and `bs check` in the app does. One from a package is of a

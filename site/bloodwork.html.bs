@@ -1,6 +1,6 @@
-import "logo.page.bs"
-import "parts.page.bs"
-import "whole.page.bs"
+import "logo.html.bs"
+import "parts.html.bs"
+import "whole.html.bs"
 
 // One thing that was tried on the shop, and what came of it.
 type Finding { what: text  found: text  wanted: text }
@@ -171,6 +171,6 @@ component Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses:
         }
       }
     }
-    Foot { "This page is " code { "bloodwork.page.bs" } ", and every sample and result on it came out of the build that drew it." }
+    Foot { "This page is " code { "bloodwork.html.bs" } ", and every sample and result on it came out of the build that drew it." }
   }
 }

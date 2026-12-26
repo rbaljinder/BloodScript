@@ -1,6 +1,6 @@
-import "logo.page.bs"
-import "parts.page.bs"
-import "whole.page.bs"
+import "logo.html.bs"
+import "parts.html.bs"
+import "whole.html.bs"
 
 // A piece of a sentence. One that leads somewhere says where.
 type Run { text: text  code: bool  strong: bool  em: bool  to: text? }
