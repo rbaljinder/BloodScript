@@ -39,7 +39,7 @@ through:
 | `app.config.bs` | [the config](config.md): the port, and where the database is |
 | `main.blood` | starts it all. It is Blood, and you will seldom open it |
 | `package.blood`, `package.lock` | the app's name, and the packages of Blood it uses |
-| `public/` | the style sheet, and whatever else is sent as it is |
+| `site.style.bs` | [the style](style.md): CSS, with names of your own |
 
 **A file is known by its name.** `notes.model.bs` is `notes`, in the language `model`. Another file has what is in it by `import "notes.model.bs"`, and Blood calls it `notes.model`.
 
@@ -49,7 +49,7 @@ through:
 |---|---|
 | `bs check` | says what is wrong, in every file and between them. Seconds |
 | `bs run` | builds the app and starts it |
-| `bs build -o notes` | builds the program: one file, to be copied to where it runs, with `public/` beside it |
+| `bs build -o notes` | builds the program: one file, to be copied to where it runs |
 | `bs test` | runs the app's [tests](#a-test) |
 | `bs language route` | prints every word a language has, here those of routes |
 
@@ -141,6 +141,22 @@ view Write(to: text, note: Note?, values: fields, errors: fields) {
 }
 ```
 
+**The style** has CSS's own words, and names of yours. It says a word more, on what is wrong:
+
+```
+// site.style.bs
+theme { ink = #1c1c1c  faint = #767676  link = #8a1c1c }
+
+body { font: 16px/1.5 system-ui, sans-serif  color: ink  max-width: 44rem  margin: 2rem auto  padding: 0 1rem }
+a { color: link }
+li {
+  &.open { list-style: circle }
+  &.done { color: faint  text-decoration: line-through }
+  form { display: inline  margin-left: 0.6rem }
+}
+.wrong { color: link  margin: 0 }
+```
+
 **The routes.** Once there is an `auth`, every line says who it is for: `auth`, for whoever is signed in, or `public`. In all of them `me` is the person:
 
 ```
@@ -149,8 +165,7 @@ import "notes.model.bs"
 import "site.page.bs"
 import "background.flow.bs"
 
-files "public" at "/assets"
-style "/assets/site.css"
+style "site.style.bs"
 
 auth me = person { login "/sign-in"  logout "/sign-out"  home "/" }
 

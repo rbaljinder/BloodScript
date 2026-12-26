@@ -1,0 +1,7 @@
+/// The style language, over what the engine offers to anyone's.
+Package {
+    name: "bloodscript-style"
+    src: "."
+    deps: [Dep { name: "bloodscript-engine" }]
+    caps: []
+}

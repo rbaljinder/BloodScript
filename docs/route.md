@@ -7,7 +7,7 @@ What is asked over the web, and what is answered: pages, forms, and APIs. This i
 import "shop.model.bs"
 import "site.page.bs"
 
-style "/assets/site.css"
+style "site.style.bs"
 files "public" at "/assets"
 
 page "/" "Bikes" -> Bikes bikes=bikes()
@@ -44,6 +44,11 @@ view BikePage(bike: Bike) {
 }
 ```
 
+```
+// site.style.bs
+body { max-width: 44rem  margin: 2rem auto  font: 16px/1.5 system-ui, sans-serif }
+```
+
 What a line asks for has a type, in the path, `{id: int}`, or in what is sent, `(name: text, on: date?)`. What cannot be read as that never reaches you.
 
 `main.blood` runs the first of these files, `front.route.run(…)`, and the app is that file with all it imports. [Start here](start.md) has a whole one.
@@ -61,7 +66,8 @@ What a line asks for has a type, in the path, `{id: int}`, or in what is sent, `
 | `auth me = person { login "/sign-in" }` | the same, where the form for signing in is your own |
 | `api_keys "/v1/keys" auth` | keys for programs, which act as whoever made them |
 | `form … (photo: image) …`, `post … (papers: [file]) …` | what somebody [sends from their own disk](#files-that-are-sent) |
-| `files "public" at "/assets"`, `style "/assets/site.css"` | files as they are, and the style sheet of every page |
+| `style "site.style.bs"` | [the style](style.md) of every page. A sheet that is had already goes by its address, `style "/assets/site.css"` |
+| `files "public" at "/assets"` | files as they are |
 
 ## What stands in the braces
 
@@ -492,8 +498,8 @@ top files = folder:expr at at:expr
 // What is under this address is answered by something beside this app, so a link there is no mistake: `external "/blog"`.
 top external = at:expr
 
-// The style sheet of every page, said once in an app.
-top style = sheet:expr
+// The style of every page, said once in an app: `"site.style.bs"`, which is served by itself, or the address of a sheet that is had already.
+top style = sheet:file
 
 // A page at an address, who may see it, and what it needs, by `require`: when that is not there, neither is the page. What changes
 // in an address stands there with what it is, `"/orders/{id: int}"`, and with nothing said it is a text. One
@@ -589,7 +595,7 @@ instead call, run, set: "what changes something is called with `do`: `do pay(id)
 instead retry, once, gather: "that is for a flow: send it `to` a `queue`, and have a `flow` take it from there"
 instead serve, static, assets: "write `files \"public\" at \"/assets\"`"
 instead throttle, ratelimit: "write `limit 10 per 15m by email`"
-instead css, stylesheet: "write `style \"/assets/site.css\"`"
+instead css, stylesheet: "write `style \"site.style.bs\"`"
 instead choose: "write `when it.state \{ \"paid\" -> …  else -> … }`, or `if a \{ … } else \{ … }`"
 instead group, prefix, resource, mount, scope: "what several calls have in common stands on their `api`, and one may stand in another: `api \"/shops/\{id: int}\" require shop = shop(id) \{ … }`"
 

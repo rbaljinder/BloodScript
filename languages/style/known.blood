@@ -1,0 +1,765 @@
+/// What CSS has. Written by `known.mjs`, from what `css-tree` and `mdn-data` know of it: run that, and edit nothing here.
+namespace bs.style
+
+/// Each property, what it takes and the words it has for some of that. A length is `l`, a percentage `p`, a number `n`, a colour `c`, an angle
+/// `a`, how long `t`, a text `s`, a name of one's own `i`, a share of what is left `f`, how fine a picture is `r`, a file `u`, and `*` whatever there is.
+const PROPERTIES: str = """
+    -webkit-appearance - -apple-pay-button button button-bevel caps-lock-indicator caret checkbox default-button inner-spin-button listbox listitem media-controls-background media-controls-fullscreen-background media-current-time-display media-enter-fullscreen-button media-exit-fullscreen-button media-fullscreen-button media-mute-button media-overlay-play-button media-play-button media-seek-back-button media-seek-forward-button media-slider media-sliderthumb media-time-remaining-display media-toggle-closed-captions-button media-volume-slider media-volume-slider-container media-volume-sliderthumb menulist menulist-button menulist-text menulist-textfield meter none progress-bar progress-bar-value push-button radio scrollbarbutton-down scrollbarbutton-left scrollbarbutton-right scrollbarbutton-up scrollbargripper-horizontal scrollbargripper-vertical scrollbarthumb-horizontal scrollbarthumb-vertical scrollbartrack-horizontal scrollbartrack-vertical searchfield searchfield-cancel-button searchfield-decoration searchfield-results-button searchfield-results-decoration slider-horizontal slider-vertical sliderthumb-horizontal sliderthumb-vertical square-button textarea textfield
+    -webkit-background-clip - border border-box content content-box padding padding-box text
+    -webkit-border-before cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    -webkit-border-before-color c
+    -webkit-border-before-style - dashed dotted double groove hidden inset none outset ridge solid
+    -webkit-border-before-width l medium thick thin
+    -webkit-box-reflect lu above below left right
+    -webkit-column-break-after - always auto avoid
+    -webkit-column-break-before - always auto avoid
+    -webkit-column-break-inside - always auto avoid
+    -webkit-font-smoothing - antialiased auto none subpixel-antialiased
+    -webkit-line-clamp n none
+    -webkit-mask lpu auto border border-box bottom center contain content content-box cover left no-repeat none padding padding-box repeat repeat-x repeat-y right round space text top
+    -webkit-mask-attachment - fixed local scroll
+    -webkit-mask-box-image lpu none repeat round stretch
+    -webkit-mask-clip - border border-box content content-box fill-box no-clip padding padding-box stroke-box text view-box
+    -webkit-mask-composite - clear copy destination-atop destination-in destination-out destination-over source-atop source-in source-out source-over xor
+    -webkit-mask-image u none
+    -webkit-mask-origin - border border-box content content-box fill-box padding padding-box stroke-box view-box
+    -webkit-mask-position lp bottom center left right top
+    -webkit-mask-position-x lp center left right
+    -webkit-mask-position-y lp bottom center top
+    -webkit-mask-repeat - no-repeat repeat repeat-x repeat-y round space
+    -webkit-mask-repeat-x - no-repeat repeat round space
+    -webkit-mask-repeat-y - no-repeat repeat round space
+    -webkit-mask-size lp auto contain cover
+    -webkit-overflow-scrolling - auto touch
+    -webkit-print-color-adjust - economy exact
+    -webkit-tap-highlight-color c
+    -webkit-text-fill-color c
+    -webkit-text-security - circle disc none square
+    -webkit-text-stroke cl
+    -webkit-text-stroke-color c
+    -webkit-text-stroke-width l
+    -webkit-touch-callout - default none
+    -webkit-user-drag - auto element none
+    -webkit-user-modify - read-only read-write read-write-plaintext-only
+    -webkit-user-select - all auto none text
+    accent-color c auto
+    align-content - baseline center end first flex-end flex-start last normal safe space-around space-between space-evenly start stretch unsafe
+    align-items - anchor-center baseline center end first flex-end flex-start last normal safe self-end self-start start stretch unsafe
+    align-self - anchor-center auto baseline center end first flex-end flex-start last normal safe self-end self-start start stretch unsafe
+    align-tracks - baseline center end first flex-end flex-start last normal safe space-around space-between space-evenly start stretch unsafe
+    alignment-baseline - after-edge alphabetic auto baseline before-edge central hanging ideographic mathematical middle text-after-edge text-before-edge
+    all - inherit initial revert revert-layer unset
+    anchor-name i none
+    anchor-scope i all none
+    animation inst alternate alternate-reverse auto backwards both ease ease-in ease-in-out ease-out forwards infinite linear none normal paused reverse running step-end step-start
+    animation-composition - accumulate add replace
+    animation-delay t
+    animation-direction - alternate alternate-reverse normal reverse
+    animation-duration t auto
+    animation-fill-mode - backwards both forwards none
+    animation-iteration-count n infinite
+    animation-name is none
+    animation-play-state - paused running
+    animation-range lp contain cover entry entry-crossing exit exit-crossing normal
+    animation-range-end lp contain cover entry entry-crossing exit exit-crossing normal
+    animation-range-start lp contain cover entry entry-crossing exit exit-crossing normal
+    animation-timeline i auto none
+    animation-timing-function - ease ease-in ease-in-out ease-out linear step-end step-start
+    animation-trigger i none pause play play-backwards play-forwards play-once replay reset
+    appearance - auto button checkbox listbox menulist menulist-button meter none progress-bar radio searchfield textarea textfield
+    aspect-ratio n auto
+    backdrop-filter u none
+    backface-visibility - hidden visible
+    background clpu auto border-box bottom center contain content-box cover fixed left local no-repeat none padding-box repeat repeat-x repeat-y right round scroll space top
+    background-attachment - fixed local scroll
+    background-blend-mode - color color-burn color-dodge darken difference exclusion hard-light hue lighten luminosity multiply normal overlay saturation screen soft-light
+    background-clip - border-area border-box content-box padding-box text
+    background-color c
+    background-image u none
+    background-origin - border-box content-box padding-box
+    background-position lp bottom center left right top
+    background-position-x lp center left right x-end x-start
+    background-position-y lp bottom center top y-end y-start
+    background-repeat - no-repeat repeat repeat-x repeat-y round space
+    background-size lp auto contain cover
+    baseline-shift lnp baseline sub super
+    baseline-source - auto first last
+    behavior u
+    block-size lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content auto fit-content intrinsic max-content min-content min-intrinsic stretch
+    border cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    border-block cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    border-block-color c
+    border-block-end cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    border-block-end-color c
+    border-block-end-style - dashed dotted double groove hidden inset none outset ridge solid
+    border-block-end-width l medium thick thin
+    border-block-start cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    border-block-start-color c
+    border-block-start-style - dashed dotted double groove hidden inset none outset ridge solid
+    border-block-start-width l medium thick thin
+    border-block-style - dashed dotted double groove hidden inset none outset ridge solid
+    border-block-width l medium thick thin
+    border-bottom cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    border-bottom-color c
+    border-bottom-left-radius lp
+    border-bottom-right-radius lp
+    border-bottom-style - dashed dotted double groove hidden inset none outset ridge solid
+    border-bottom-width l medium thick thin
+    border-collapse - collapse separate
+    border-color c
+    border-end-end-radius lp
+    border-end-start-radius lp
+    border-image lnpu auto fill none repeat round space stretch
+    border-image-outset ln
+    border-image-repeat - repeat round space stretch
+    border-image-slice np fill
+    border-image-source u none
+    border-image-width lnp auto
+    border-inline cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    border-inline-color c
+    border-inline-end cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    border-inline-end-color c
+    border-inline-end-style - dashed dotted double groove hidden inset none outset ridge solid
+    border-inline-end-width l medium thick thin
+    border-inline-start cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    border-inline-start-color c
+    border-inline-start-style - dashed dotted double groove hidden inset none outset ridge solid
+    border-inline-start-width l medium thick thin
+    border-inline-style - dashed dotted double groove hidden inset none outset ridge solid
+    border-inline-width l medium thick thin
+    border-left cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    border-left-color c
+    border-left-style - dashed dotted double groove hidden inset none outset ridge solid
+    border-left-width l medium thick thin
+    border-radius lp
+    border-right cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    border-right-color c
+    border-right-style - dashed dotted double groove hidden inset none outset ridge solid
+    border-right-width l medium thick thin
+    border-spacing l
+    border-start-end-radius lp
+    border-start-start-radius lp
+    border-style - dashed dotted double groove hidden inset none outset ridge solid
+    border-top cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    border-top-color c
+    border-top-left-radius lp
+    border-top-right-radius lp
+    border-top-style - dashed dotted double groove hidden inset none outset ridge solid
+    border-top-width l medium thick thin
+    border-width l medium thick thin
+    bottom lp auto
+    box-align - baseline center end start stretch
+    box-decoration-break - clone slice
+    box-direction - inherit normal reverse
+    box-flex n
+    box-flex-group n
+    box-lines - multiple single
+    box-ordinal-group n
+    box-orient - block-axis horizontal inherit inline-axis vertical
+    box-pack - center end justify start
+    box-shadow cl inset none
+    box-sizing - border-box content-box
+    break-after - all always auto avoid avoid-column avoid-page avoid-region column left page recto region right verso
+    break-before - all always auto avoid avoid-column avoid-page avoid-region column left page recto region right verso
+    break-inside - auto avoid avoid-column avoid-page avoid-region
+    caption-side - bottom top
+    caret c auto bar block manual underscore
+    caret-animation - auto manual
+    caret-color c auto
+    caret-shape - auto bar block underscore
+    clear - both inline-end inline-start left none right
+    clip - auto
+    clip-path u border-box content-box fill-box margin-box none padding-box stroke-box view-box
+    clip-rule - evenodd nonzero
+    color c
+    color-interpolation-filters - auto linearrgb srgb
+    color-scheme i dark light normal only
+    column-count n auto
+    column-fill - auto balance
+    column-gap lp normal
+    column-height l auto
+    column-rule cl dashed dotted double groove hidden inset medium none outset ridge solid thick thin
+    column-rule-color c
+    column-rule-style - dashed dotted double groove hidden inset none outset ridge solid
+    column-rule-width l medium thick thin
+    column-span - all none
+    column-width l auto
+    column-wrap - auto nowrap wrap
+    columns ln auto
+    contain - content inline-size layout none paint size strict style
+    contain-intrinsic-block-size l auto none
+    contain-intrinsic-height l auto none
+    contain-intrinsic-inline-size l auto none
+    contain-intrinsic-size l auto none
+    contain-intrinsic-width l auto none
+    container i inline-size none normal size
+    container-name i none
+    container-type - inline-size normal size
+    content su close-quote contents no-close-quote no-open-quote none normal open-quote
+    content-visibility - auto hidden visible
+    corner-block-end-shape - bevel notch round scoop square squircle
+    corner-block-start-shape - bevel notch round scoop square squircle
+    corner-bottom-left-shape - bevel notch round scoop square squircle
+    corner-bottom-right-shape - bevel notch round scoop square squircle
+    corner-bottom-shape - bevel notch round scoop square squircle
+    corner-end-end-shape - bevel notch round scoop square squircle
+    corner-end-start-shape - bevel notch round scoop square squircle
+    corner-inline-end-shape - bevel notch round scoop square squircle
+    corner-inline-start-shape - bevel notch round scoop square squircle
+    corner-left-shape - bevel notch round scoop square squircle
+    corner-right-shape - bevel notch round scoop square squircle
+    corner-shape - bevel notch round scoop square squircle
+    corner-start-end-shape - bevel notch round scoop square squircle
+    corner-start-start-shape - bevel notch round scoop square squircle
+    corner-top-left-shape - bevel notch round scoop square squircle
+    corner-top-right-shape - bevel notch round scoop square squircle
+    corner-top-shape - bevel notch round scoop square squircle
+    counter-increment in none
+    counter-reset in none
+    counter-set in none
+    cue u none
+    cue-after u none
+    cue-before u none
+    cursor nu -webkit-grab -webkit-grabbing -webkit-zoom-in -webkit-zoom-out alias all-scroll auto cell col-resize context-menu copy crosshair default e-resize ew-resize grab grabbing hand help move n-resize ne-resize nesw-resize no-drop none not-allowed ns-resize nw-resize nwse-resize pointer progress row-resize s-resize se-resize sw-resize text vertical-text w-resize wait zoom-in zoom-out
+    cx lpn
+    cy lpn
+    d - none
+    direction - ltr rtl
+    display - -webkit-box -webkit-flex -webkit-inline-box -webkit-inline-flex block contents flex flow flow-root grid inline inline-block inline-flex inline-grid inline-list-item inline-table list-item none ruby ruby-base ruby-base-container ruby-text ruby-text-container run-in table table-caption table-cell table-column table-column-group table-footer-group table-header-group table-row table-row-group
+    dominant-baseline - alphabetic auto central hanging ideographic mathematical middle no-change reset-size text-after-edge text-before-edge use-script
+    dynamic-range-limit - constrained no-limit standard
+    empty-cells - hide show
+    field-sizing - content fixed
+    fill cu context-fill context-stroke none
+    fill-opacity np
+    fill-rule - evenodd nonzero
+    filter *u none
+    flex lnp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content auto content fit-content intrinsic max-content min-content min-intrinsic none stretch
+    flex-basis lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content auto content fit-content intrinsic max-content min-content min-intrinsic stretch
+    flex-direction - column column-reverse row row-reverse
+    flex-flow - column column-reverse nowrap row row-reverse wrap wrap-reverse
+    flex-grow n
+    flex-shrink n
+    flex-wrap - nowrap wrap wrap-reverse
+    float - inline-end inline-start left none right
+    flood-color c
+    flood-opacity np
+    font ailnps -apple-system -apple-system-body -apple-system-caption1 -apple-system-caption2 -apple-system-footnote -apple-system-headline -apple-system-short-body -apple-system-short-caption1 -apple-system-short-footnote -apple-system-short-headline -apple-system-short-subheadline -apple-system-subheadline -apple-system-tall-body blinkmacsystemfont bold bolder caption condensed cursive expanded extra-condensed extra-expanded fantasy icon italic large larger lighter math medium menu message-box monospace normal oblique sans-serif semi-condensed semi-expanded serif small small-caps small-caption smaller status-bar system-ui ui-monospace ui-rounded ui-sans-serif ui-serif ultra-condensed ultra-expanded x-large x-small xx-large xx-small xxx-large
+    font-family is -apple-system blinkmacsystemfont cursive fantasy math monospace sans-serif serif system-ui ui-monospace ui-rounded ui-sans-serif ui-serif
+    font-feature-settings ns normal off on
+    font-kerning - auto none normal
+    font-language-override s normal
+    font-optical-sizing - auto none
+    font-palette i dark light normal
+    font-size lp large larger math medium small smaller x-large x-small xx-large xx-small xxx-large
+    font-size-adjust n cap-height ch-width ex-height from-font ic-height ic-width none
+    font-smooth l always auto large medium never small x-large x-small xx-large xx-small xxx-large
+    font-stretch p condensed expanded extra-condensed extra-expanded normal semi-condensed semi-expanded ultra-condensed ultra-expanded
+    font-style a italic normal oblique
+    font-synthesis - none position small-caps style weight
+    font-synthesis-position - auto none
+    font-synthesis-small-caps - auto none
+    font-synthesis-style - auto none
+    font-synthesis-weight - auto none
+    font-variant - all-petite-caps all-small-caps common-ligatures contextual diagonal-fractions discretionary-ligatures full-width historical-forms historical-ligatures jis04 jis78 jis83 jis90 lining-nums no-common-ligatures no-contextual no-discretionary-ligatures no-historical-ligatures none normal oldstyle-nums ordinal petite-caps proportional-nums proportional-width ruby simplified slashed-zero small-caps stacked-fractions tabular-nums titling-caps traditional unicase
+    font-variant-alternates - historical-forms normal
+    font-variant-caps - all-petite-caps all-small-caps normal petite-caps small-caps titling-caps unicase
+    font-variant-east-asian - full-width jis04 jis78 jis83 jis90 normal proportional-width ruby simplified traditional
+    font-variant-emoji - emoji normal text unicode
+    font-variant-ligatures - common-ligatures contextual discretionary-ligatures historical-ligatures no-common-ligatures no-contextual no-discretionary-ligatures no-historical-ligatures none normal
+    font-variant-numeric - diagonal-fractions lining-nums normal oldstyle-nums ordinal proportional-nums slashed-zero stacked-fractions tabular-nums
+    font-variant-position - normal sub super
+    font-variation-settings ns normal
+    font-weight n bold bolder lighter normal
+    font-width p condensed expanded extra-condensed extra-expanded normal semi-condensed semi-expanded ultra-condensed ultra-expanded
+    forced-color-adjust - auto none preserve-parent-color
+    gap lp normal
+    glyph-orientation-horizontal a
+    glyph-orientation-vertical a
+    grid filps auto auto-flow dense max-content min-content none subgrid
+    grid-area in auto span
+    grid-auto-columns flp auto max-content min-content
+    grid-auto-flow - column dense row
+    grid-auto-rows flp auto max-content min-content
+    grid-column in auto span
+    grid-column-end in auto span
+    grid-column-gap lp
+    grid-column-start in auto span
+    grid-gap lp
+    grid-row in auto span
+    grid-row-end in auto span
+    grid-row-gap lp
+    grid-row-start in auto span
+    grid-template filps auto max-content min-content none subgrid
+    grid-template-areas s none
+    grid-template-columns filp auto max-content min-content none subgrid
+    grid-template-rows filp auto max-content min-content none subgrid
+    hanging-punctuation - allow-end first force-end last none
+    height lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content auto fit-content intrinsic max-content min-content min-intrinsic stretch
+    hyphenate-character s auto
+    hyphenate-limit-chars n auto
+    hyphens - auto manual none
+    image-orientation a flip from-image
+    image-rendering - -webkit-optimize-contrast auto crisp-edges optimize-contrast optimizequality optimizespeed pixelated smooth
+    image-resolution r from-image snap
+    ime-mode - active auto disabled inactive normal
+    initial-letter n normal
+    initial-letter-align - alphabetic auto hanging ideographic
+    inline-size lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content auto fit-content intrinsic max-content min-content min-intrinsic stretch
+    inset lp auto
+    inset-block lp auto
+    inset-block-end lp auto
+    inset-block-start lp auto
+    inset-inline lp auto
+    inset-inline-end lp auto
+    inset-inline-start lp auto
+    interactivity - auto inert
+    interest-delay t normal
+    interest-delay-end t normal
+    interest-delay-start t normal
+    interpolate-size - allow-keywords numeric-only
+    isolation - auto isolate
+    justify-content - center end flex-end flex-start left normal right safe space-around space-between space-evenly start stretch unsafe
+    justify-items - anchor-center baseline center end first flex-end flex-start last left legacy normal right safe self-end self-start start stretch unsafe
+    justify-self - anchor-center auto baseline center end first flex-end flex-start last left normal right safe self-end self-start start stretch unsafe
+    justify-tracks - center end flex-end flex-start left normal right safe space-around space-between space-evenly start stretch unsafe
+    kerning lnp auto
+    left lp auto
+    letter-spacing lp normal
+    lighting-color c
+    line-break - anywhere auto loose normal strict
+    line-clamp n none
+    line-height lnp normal
+    line-height-step l
+    list-style isu inside none outside
+    list-style-image u none
+    list-style-position - inside outside
+    list-style-type is none
+    margin lp auto
+    margin-block lp auto
+    margin-block-end lp auto
+    margin-block-start lp auto
+    margin-bottom lp auto
+    margin-inline lp auto
+    margin-inline-end lp auto
+    margin-inline-start lp auto
+    margin-left lp auto
+    margin-right lp auto
+    margin-top lp auto
+    margin-trim - all in-flow none
+    marker u none
+    marker-end u none
+    marker-mid u none
+    marker-start u none
+    mask lpu add alpha auto border-box bottom center contain content-box cover exclude fill-box intersect left luminance margin-box match-source no-clip no-repeat none padding-box repeat repeat-x repeat-y right round space stroke-box subtract top view-box
+    mask-border lnpu alpha auto fill luminance none repeat round space stretch
+    mask-border-mode - alpha luminance
+    mask-border-outset ln
+    mask-border-repeat - repeat round space stretch
+    mask-border-slice np fill
+    mask-border-source u none
+    mask-border-width lnp auto
+    mask-clip - border-box content-box fill-box no-clip padding-box stroke-box view-box
+    mask-composite - add exclude intersect subtract
+    mask-image u none
+    mask-mode - alpha luminance match-source
+    mask-origin - border-box content-box fill-box padding-box stroke-box view-box
+    mask-position lp bottom center left right top
+    mask-repeat - no-repeat repeat repeat-x repeat-y round space
+    mask-size lp auto contain cover
+    mask-type - alpha luminance
+    masonry-auto-flow - definite-first next ordered pack
+    math-depth n auto-add
+    math-shift - compact normal
+    math-style - compact normal
+    max-block-size lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content fit-content intrinsic max-content min-content min-intrinsic none stretch
+    max-height lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content fit-content intrinsic max-content min-content min-intrinsic none stretch
+    max-inline-size lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content fit-content intrinsic max-content min-content min-intrinsic none stretch
+    max-lines n none
+    max-width lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content fit-content intrinsic max-content min-content min-intrinsic none stretch
+    min-block-size lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content auto fit-content intrinsic max-content min-content min-intrinsic stretch
+    min-height lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content auto fit-content intrinsic max-content min-content min-intrinsic stretch
+    min-inline-size lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content auto fit-content intrinsic max-content min-content min-intrinsic stretch
+    min-width lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content auto fit-content intrinsic max-content min-content min-intrinsic stretch
+    mix-blend-mode - color color-burn color-dodge darken difference exclusion hard-light hue lighten luminosity multiply normal overlay plus-darker plus-lighter saturation screen soft-light
+    object-fit - contain cover fill none scale-down
+    object-position lp bottom center left right top
+    object-view-box - none
+    offset alpu auto border-box bottom center content-box fill-box left none normal padding-box reverse right stroke-box top view-box
+    offset-anchor lp auto bottom center left right top
+    offset-distance lp
+    offset-path u border-box content-box fill-box none padding-box stroke-box view-box
+    offset-position lp auto bottom center left normal right top
+    offset-rotate a auto reverse
+    opacity np
+    order n
+    orphans n
+    outline cl auto dashed dotted double groove inset medium none outset ridge solid thick thin
+    outline-color c auto
+    outline-offset l
+    outline-style - auto dashed dotted double groove inset none outset ridge solid
+    outline-width l medium thick thin
+    overflow - auto clip hidden overlay scroll visible
+    overflow-anchor - auto none
+    overflow-block - auto clip hidden overlay scroll visible
+    overflow-clip-box - content-box padding-box
+    overflow-clip-margin l border-box content-box padding-box
+    overflow-inline - auto clip hidden overlay scroll visible
+    overflow-wrap - anywhere break-word normal
+    overflow-x - auto clip hidden overlay scroll visible
+    overflow-y - auto clip hidden overlay scroll visible
+    overlay - auto none
+    overscroll-behavior - auto contain none
+    overscroll-behavior-block - auto contain none
+    overscroll-behavior-inline - auto contain none
+    overscroll-behavior-x - auto contain none
+    overscroll-behavior-y - auto contain none
+    padding lp
+    padding-block lp
+    padding-block-end lp
+    padding-block-start lp
+    padding-bottom lp
+    padding-inline lp
+    padding-inline-end lp
+    padding-inline-start lp
+    padding-left lp
+    padding-right lp
+    padding-top lp
+    page i auto
+    page-break-after - always auto avoid left recto right verso
+    page-break-before - always auto avoid left recto right verso
+    page-break-inside - auto avoid
+    paint-order - fill markers normal stroke
+    pause t medium none strong weak x-strong x-weak
+    pause-after t medium none strong weak x-strong x-weak
+    pause-before t medium none strong weak x-strong x-weak
+    perspective l none
+    perspective-origin lp bottom center left right top
+    place-content - baseline center end first flex-end flex-start last left normal right safe space-around space-between space-evenly start stretch unsafe
+    place-items - anchor-center baseline center end first flex-end flex-start last left legacy normal right safe self-end self-start start stretch unsafe
+    place-self - anchor-center auto baseline center end first flex-end flex-start last left normal right safe self-end self-start start stretch unsafe
+    pointer-events - all auto fill inherit none painted stroke visible visiblefill visiblepainted visiblestroke
+    position - -webkit-sticky absolute fixed relative static sticky
+    position-anchor i auto none
+    position-area - block-end block-start bottom center end inline-end inline-start left none right self-block-end self-block-start self-end self-inline-end self-inline-start self-start span-all span-block-end span-block-start span-bottom span-end span-inline-end span-inline-start span-left span-right span-self-block-end span-self-block-start span-self-end span-self-inline-end span-self-inline-start span-self-start span-start span-top span-x-end span-x-self-end span-x-self-start span-x-start span-y-end span-y-self-end span-y-self-start span-y-start start top x-end x-self-end x-self-start x-start y-end y-self-end y-self-start y-start
+    position-try i block-end block-start bottom center end flip-block flip-inline flip-start inline-end inline-start left most-block-size most-height most-inline-size most-width none normal right self-block-end self-block-start self-end self-inline-end self-inline-start self-start span-all span-block-end span-block-start span-bottom span-end span-inline-end span-inline-start span-left span-right span-self-block-end span-self-block-start span-self-end span-self-inline-end span-self-inline-start span-self-start span-start span-top span-x-end span-x-self-end span-x-self-start span-x-start span-y-end span-y-self-end span-y-self-start span-y-start start top x-end x-self-end x-self-start x-start y-end y-self-end y-self-start y-start
+    position-try-fallbacks i block-end block-start bottom center end flip-block flip-inline flip-start inline-end inline-start left none right self-block-end self-block-start self-end self-inline-end self-inline-start self-start span-all span-block-end span-block-start span-bottom span-end span-inline-end span-inline-start span-left span-right span-self-block-end span-self-block-start span-self-end span-self-inline-end span-self-inline-start span-self-start span-start span-top span-x-end span-x-self-end span-x-self-start span-x-start span-y-end span-y-self-end span-y-self-start span-y-start start top x-end x-self-end x-self-start x-start y-end y-self-end y-self-start y-start
+    position-try-options i block-end block-start bottom center end flip-block flip-inline flip-start inline-end inline-start left none right self-block-end self-block-start self-end self-inline-end self-inline-start self-start span-all span-block-end span-block-start span-bottom span-end span-inline-end span-inline-start span-left span-right span-self-block-end span-self-block-start span-self-end span-self-inline-end span-self-inline-start span-self-start span-start span-top span-x-end span-x-self-end span-x-self-start span-x-start span-y-end span-y-self-end span-y-self-start span-y-start start top x-end x-self-end x-self-start x-start y-end y-self-end y-self-start y-start
+    position-try-order - most-block-size most-height most-inline-size most-width normal
+    position-visibility - always anchors-valid anchors-visible no-overflow
+    print-color-adjust - economy exact
+    quotes s auto none
+    r lpn
+    reading-flow - flex-flow flex-visual grid-columns grid-order grid-rows normal source-order
+    reading-order n
+    resize - block both horizontal inline none vertical
+    rest t medium none strong weak x-strong x-weak
+    rest-after t medium none strong weak x-strong x-weak
+    rest-before t medium none strong weak x-strong x-weak
+    right lp auto
+    rotate an none x y z
+    row-gap lp normal
+    ruby-align - center space-around space-between start
+    ruby-merge - auto collapse separate
+    ruby-overhang - auto none
+    ruby-position - alternate inter-character over under
+    rx lpn
+    ry lpn
+    scale np none
+    scroll-behavior - auto smooth
+    scroll-initial-target - nearest none
+    scroll-margin l
+    scroll-margin-block l
+    scroll-margin-block-end l
+    scroll-margin-block-start l
+    scroll-margin-bottom l
+    scroll-margin-inline l
+    scroll-margin-inline-end l
+    scroll-margin-inline-start l
+    scroll-margin-left l
+    scroll-margin-right l
+    scroll-margin-top l
+    scroll-marker-group - after before none
+    scroll-padding lp auto
+    scroll-padding-block lp auto
+    scroll-padding-block-end lp auto
+    scroll-padding-block-start lp auto
+    scroll-padding-bottom lp auto
+    scroll-padding-inline lp auto
+    scroll-padding-inline-end lp auto
+    scroll-padding-inline-start lp auto
+    scroll-padding-left lp auto
+    scroll-padding-right lp auto
+    scroll-padding-top lp auto
+    scroll-snap-align - center end none start
+    scroll-snap-coordinate lp bottom center left none right top
+    scroll-snap-destination lp bottom center left right top
+    scroll-snap-points-x - none
+    scroll-snap-points-y - none
+    scroll-snap-stop - always normal
+    scroll-snap-type - block both inline mandatory none proximity x y
+    scroll-snap-type-x - mandatory none proximity
+    scroll-snap-type-y - mandatory none proximity
+    scroll-target-group - auto none
+    scroll-timeline i block inline none x y
+    scroll-timeline-axis - block inline x y
+    scroll-timeline-name i none
+    scrollbar-color c auto
+    scrollbar-gutter - auto both-edges stable
+    scrollbar-width - auto none thin
+    shape-image-threshold np
+    shape-margin lp
+    shape-outside u border-box content-box margin-box none padding-box
+    shape-rendering - auto crispedges geometricprecision optimizespeed
+    speak - always auto never
+    speak-as - digits literal-punctuation no-punctuation normal spell-out
+    stop-color c
+    stop-opacity np
+    stroke cu context-fill context-stroke none
+    stroke-color c
+    stroke-dasharray lnp none
+    stroke-dashoffset lnp
+    stroke-linecap - butt round square
+    stroke-linejoin - bevel miter round
+    stroke-miterlimit n
+    stroke-opacity np
+    stroke-width lnp
+    tab-size ln
+    table-layout - auto fixed
+    text-align - center end justify left match-parent right start
+    text-align-last - auto center end justify left right start
+    text-anchor - end middle start
+    text-autospace - auto ideograph-alpha ideograph-numeric insert no-autospace normal punctuation replace
+    text-box - alphabetic auto cap ex ideographic ideographic-ink none normal text trim-both trim-end trim-start
+    text-box-edge - alphabetic auto cap ex ideographic ideographic-ink text
+    text-box-trim - none trim-both trim-end trim-start
+    text-combine-upright n all digits none
+    text-decoration clp auto blink dashed dotted double from-font grammar-error line-through none overline solid spelling-error underline wavy
+    text-decoration-color c
+    text-decoration-inset l auto
+    text-decoration-line - blink grammar-error line-through none overline spelling-error underline
+    text-decoration-skip - box-decoration edges leading-spaces none objects spaces trailing-spaces
+    text-decoration-skip-ink - all auto none
+    text-decoration-style - dashed dotted double solid wavy
+    text-decoration-thickness lp auto from-font
+    text-emphasis cs circle dot double-circle filled none open sesame triangle
+    text-emphasis-color c
+    text-emphasis-position - auto left over right under
+    text-emphasis-style s circle dot double-circle filled none open sesame triangle
+    text-indent lp each-line hanging
+    text-justify - auto inter-character inter-word none
+    text-orientation - mixed sideways upright
+    text-overflow s clip ellipsis
+    text-rendering - auto geometricprecision optimizelegibility optimizespeed
+    text-shadow cl none
+    text-size-adjust p auto none
+    text-spacing-trim - normal space-all space-first trim-start
+    text-transform - capitalize full-size-kana full-width lowercase math-auto none uppercase
+    text-underline-offset lp auto
+    text-underline-position - auto from-font left right under
+    text-wrap - auto balance nowrap pretty stable wrap
+    text-wrap-mode - nowrap wrap
+    text-wrap-style - auto balance pretty stable
+    timeline-scope i none
+    timeline-trigger ilp auto contain cover entry entry-crossing exit exit-crossing none normal
+    timeline-trigger-exit-range lp auto contain cover entry entry-crossing exit exit-crossing normal
+    timeline-trigger-exit-range-end lp auto contain cover entry entry-crossing exit exit-crossing normal
+    timeline-trigger-exit-range-start lp auto contain cover entry entry-crossing exit exit-crossing normal
+    timeline-trigger-name i none
+    timeline-trigger-range lp contain cover entry entry-crossing exit exit-crossing normal
+    timeline-trigger-range-end lp contain cover entry entry-crossing exit exit-crossing normal
+    timeline-trigger-range-start lp contain cover entry entry-crossing exit exit-crossing normal
+    timeline-trigger-source i auto none
+    top lp auto
+    touch-action - auto manipulation none pan-down pan-left pan-right pan-up pan-x pan-y pinch-zoom
+    transform - none
+    transform-box - border-box content-box fill-box stroke-box view-box
+    transform-origin lp bottom center left right top
+    transform-style - flat preserve-3d
+    transition it all allow-discrete ease ease-in ease-in-out ease-out linear none normal step-end step-start
+    transition-behavior - allow-discrete normal
+    transition-delay t
+    transition-duration t
+    transition-property i all none
+    transition-timing-function - ease ease-in ease-in-out ease-out linear step-end step-start
+    translate lp none
+    trigger-scope i all none
+    unicode-bidi - -webkit-isolate -webkit-isolate-override -webkit-plaintext bidi-override embed isolate isolate-override normal plaintext
+    user-select - all auto none text
+    vector-effect - fixed-position non-rotation non-scaling-size non-scaling-stroke none
+    vertical-align lp baseline bottom middle sub super text-bottom text-top top
+    view-timeline ilp auto block inline none x y
+    view-timeline-axis - block inline x y
+    view-timeline-inset lp auto
+    view-timeline-name i none
+    view-transition-class i none
+    view-transition-name i match-element none
+    visibility - collapse hidden visible
+    voice-balance n center left leftwards right rightwards
+    voice-duration t auto
+    voice-family ins child female male neutral old preserve young
+    voice-pitch p absolute high low medium x-high x-low
+    voice-range p absolute high low medium x-high x-low
+    voice-rate p fast medium normal slow x-fast x-slow
+    voice-stress - moderate none normal reduced strong
+    voice-volume - loud medium silent soft x-loud x-soft
+    white-space - break-spaces collapse normal nowrap pre pre-line pre-wrap preserve preserve-breaks preserve-spaces wrap
+    white-space-collapse - break-spaces collapse preserve preserve-breaks preserve-spaces
+    white-space-trim - discard-after discard-before discard-inner none
+    widows n
+    width lp -webkit-fill-available -webkit-fit-content -webkit-max-content -webkit-min-content auto fit-content intrinsic max-content min-content min-intrinsic stretch
+    will-change i auto contents scroll-position
+    word-break - auto-phrase break-all break-word keep-all normal
+    word-spacing l normal
+    word-wrap - break-word normal
+    writing-mode - horizontal-tb lr lr-tb rl rl-tb sideways-lr sideways-rl tb tb-rl vertical-lr vertical-rl
+    x lpn
+    y lpn
+    z-index n auto
+    zoom np normal reset
+    """
+
+/// The same of what a `@font-face` says.
+const FACE: str = """
+    ascent-override p normal
+    descent-override p normal
+    font-display - auto block fallback optional swap
+    font-family is
+    font-feature-settings ns normal off on
+    font-stretch p condensed expanded extra-condensed extra-expanded normal semi-condensed semi-expanded ultra-condensed ultra-expanded
+    font-style a italic normal oblique
+    font-variation-settings ns normal
+    font-weight n bold normal
+    line-gap-override p normal
+    size-adjust p
+    src u
+    unicode-range -
+    """
+
+/// Every word that means something in some value, but for the colours.
+const WORDS: str = """
+    -apple-pay-button -apple-system -apple-system-body -apple-system-caption1 -apple-system-caption2 -apple-system-footnote -apple-system-headline
+    -apple-system-short-body -apple-system-short-caption1 -apple-system-short-footnote -apple-system-short-headline -apple-system-short-subheadline
+    -apple-system-subheadline -apple-system-tall-body -infinity -n -n- -webkit-activelink -webkit-box -webkit-fill-available -webkit-fit-content
+    -webkit-flex -webkit-focus-ring-color -webkit-grab -webkit-grabbing -webkit-inline-box -webkit-inline-flex -webkit-isolate -webkit-isolate-override
+    -webkit-link -webkit-max-content -webkit-min-content -webkit-optimize-contrast -webkit-plaintext -webkit-sticky -webkit-text -webkit-zoom-in
+    -webkit-zoom-out a3 a4 a5 a98-rgb above absolute accumulate active activeborder activecaption add after after-edge alias all all-petite-caps
+    all-scroll all-small-caps allow-discrete allow-end allow-keywords alpha alphabetic alternate alternate-reverse always anchor-center anchors-valid
+    anchors-visible and angle antialiased any anywhere appworkspace at auto auto-add auto-fill auto-fit auto-flow auto-phrase avoid avoid-column
+    avoid-page avoid-region b4 b5 background backwards balance bar baseline before before-edge below bevel bicubic bidi-override blank blink
+    blinkmacsystemfont block block-axis block-end block-start bold bolder border border-area border-box both both-edges bottom box-decoration break-all
+    break-spaces break-word bt butt button button-arrow-down button-arrow-next button-arrow-previous button-arrow-up button-bevel button-focus
+    buttonhighlight buttonshadow cap cap-height capitalize caps-lock-indicator caption captiontext caret cell center central ch ch-width chained checkbox
+    checkbox-container checkbox-label checkmenuitem child circle clear clip clone close-quote closest-corner closest-side cm col-resize collapse color
+    color-burn color-dodge column column-reverse common-ligatures compact condensed constrained contain content content-box contents context-fill
+    context-menu context-stroke contextual copy cover crisp-edges crispedges crosshair cursive custom-ident cyclic dark darken dashed decreasing default
+    default-button definite-first deg dense destination-atop destination-in destination-out destination-over diagonal-fractions difference digits disabled
+    disc discard-after discard-before discard-inner discretionary-ligatures display-p3 display-p3-linear distribute dot dotted double double-circle down
+    drag dualbutton e e-resize each-line ease ease-in ease-in-out ease-out economy edges element ellipse ellipsis em embed emoji enabled end entry
+    entry-crossing even evenodd ew-resize ex ex-height exact exclude exclusion exit exit-crossing expanded extra-condensed extra-expanded false fangsong
+    fantasy farthest-corner farthest-side fast female fill fill-box fill-opacity filled first first-except first-letter first-line fit-content fixed
+    fixed-position flat flex flex-end flex-flow flex-start flex-visual flip flip-block flip-inline flip-start flow flow-root force-end forwards frequency
+    from from-font from-image full-size-kana full-width geometricprecision grab grabbing grad grammar-error grayscale grid grid-columns grid-order
+    grid-rows grippers groove groupbox hand hanging hard-light height help hidden hide high historical-forms historical-ligatures horizontal horizontal-tb
+    hsl hue hwb hz i ic ic-height ic-width icon ideograph-alpha ideograph-numeric ideograph-parenthesis ideograph-space ideographic ideographic-ink ignore
+    image important in in-flow inactive inactiveborder inactivecaption inactivecaptiontext increasing inert infinite infinity infobackground infotext
+    inherit initial inline inline-axis inline-block inline-end inline-flex inline-grid inline-list-item inline-size inline-start inline-table
+    inner-spin-button insert inset inside integer inter-character inter-word intersect intrinsic isolate isolate-override italic jis-b4 jis-b5 jis04 jis78
+    jis83 jis90 jump-both jump-end jump-none jump-start justify kai keep-all khz lab large larger last layout lch leading-spaces ledger left leftwards
+    legacy legal length length-percentage letter lh light lighten lighter line-through linear linearrgb lining-nums list-item listbox listitem
+    literal-punctuation local longer loose loud low lowercase lr lr-tb ltr luminance luminosity male mandatory manipulation manual margin-box markers
+    match-element match-parent match-source math math-auto mathematical max-content maximum media-controls-background media-controls-fullscreen-background
+    media-current-time-display media-enter-fullscreen-button media-exit-fullscreen-button media-fullscreen-button media-mute-button
+    media-overlay-play-button media-play-button media-seek-back-button media-seek-forward-button media-slider media-sliderthumb
+    media-time-remaining-display media-toggle-closed-captions-button media-volume-slider media-volume-slider-container media-volume-sliderthumb medium
+    menu menuarrow menubar menucheckbox menuimage menuitem menuitemtext menulist menulist-button menulist-text menulist-textfield menupopup menuradio
+    menuseparator menutext message-box meter meterbar meterchunk middle min-content min-intrinsic miter mixed mm moderate monospace most-block-size
+    most-height most-inline-size most-width move ms multiple multiply n n- n-resize nan nastaliq ne-resize nearest nearest-neighbor nesw-resize neutral
+    never next no-autospace no-change no-clip no-close-quote no-common-ligatures no-contextual no-discretionary-ligatures no-drag no-drop
+    no-historical-ligatures no-limit no-open-quote no-overflow no-punctuation no-repeat non-rotation non-scaling-size non-scaling-stroke none nonzero
+    normal not not-allowed notch nowrap ns-resize number numeric numeric-only nw-resize nwse-resize objects oblique odd off oklab oklch old oldstyle-nums
+    on only open open-quote optimize-contrast optimizelegibility optimizequality optimizespeed or ordered ordinal outset outside over overlay overline
+    pack padding padding-box page paint painted pan-down pan-left pan-right pan-up pan-x pan-y pause paused pc percentage petite-caps pi pinch-zoom
+    pixelated plaintext play play-backwards play-forwards play-once plus-darker plus-lighter pointer position pre pre-line pre-wrap preserve preserve-3d
+    preserve-breaks preserve-parent-color preserve-spaces pretty progress progress-bar progress-bar-value progressbar progressbar-vertical progresschunk
+    progresschunk-vertical prophoto-rgb proportional-nums proportional-width proximity pt punctuation push-button px q rad radial radio radio-container
+    radio-label radiomenuitem railed range range-thumb raw-string read-only read-write read-write-plaintext-only rec2020 recto reduced region relative rem
+    repeat repeat-x repeat-y replace replay reset reset-size resizer resizerpanel resolution reverse revert revert-layer ridge right rightwards rl rl-tb
+    rlh root round row row-resize row-reverse rtl ruby ruby-base ruby-base-container ruby-text ruby-text-container run-in running s s-resize safe
+    sans-serif saturation scale-down scale-horizontal scale-vertical scalethumb-horizontal scalethumb-vertical scalethumbend scalethumbstart
+    scalethumbtick scoop screen scroll scroll-position scrollbar scrollbarbutton-down scrollbarbutton-left scrollbarbutton-right scrollbarbutton-up
+    scrollbargripper-horizontal scrollbargripper-vertical scrollbarthumb-horizontal scrollbarthumb-vertical scrollbartrack-horizontal
+    scrollbartrack-vertical se-resize searchfield searchfield-cancel-button searchfield-decoration searchfield-results-button
+    searchfield-results-decoration select select-after select-all select-before select-menu select-same self self-block self-block-end self-block-start
+    self-end self-inline self-inline-end self-inline-start self-start semi-condensed semi-expanded separate separator serif sesame sheet shorter show
+    sides sideways sideways-lr sideways-rl silent simplified single size slashed-zero slice slider-horizontal slider-vertical sliderthumb-horizontal
+    sliderthumb-vertical slow small small-caps small-caption smaller smooth snap soft soft-light solid source-atop source-in source-order source-out
+    source-over space space-all space-around space-between space-evenly space-first spaces span span-all span-block-end span-block-start span-bottom
+    span-end span-inline-end span-inline-start span-left span-right span-self-block-end span-self-block-start span-self-end span-self-inline-end
+    span-self-inline-start span-self-start span-start span-top span-x-end span-x-self-end span-x-self-start span-x-start span-y-end span-y-self-end
+    span-y-self-start span-y-start spell-out spelling-error spinner spinner-downbutton spinner-textfield spinner-upbutton splitter spread square
+    square-button squircle srgb srgb-linear stable stacked-fractions standard start static status-bar statusbar statusbarpanel step-end step-start sticky
+    stretch stretch-to-fit strict string stroke stroke-box stroke-opacity strong style sub subgrid subpixel-antialiased subtract super sw-resize symbolic
+    system-ui tab tab-scroll-arrow-back tab-scroll-arrow-forward table table-caption table-cell table-column table-column-group table-footer-group
+    table-header-group table-row table-row-group tabpanel tabpanels tabular-nums tb tb-rl text text-after-edge text-before-edge text-bottom text-top
+    textarea textfield textfield-multiline thick thin threeddarkshadow threedface threedhighlight threedlightshadow threedshadow time titling-caps to
+    to-zero toolbar toolbarbutton toolbarbutton-dropdown toolbargripper toolbox tooltip top touch traditional trailing-spaces transform-function
+    transform-list treeheader treeheadercell treeheadersortarrow treeitem treeline treetwisty treetwistyopen treeview triangle trim-both trim-end
+    trim-start true turn ui-monospace ui-rounded ui-sans-serif ui-serif ultra-condensed ultra-expanded under underline underscore unicase unicode unsafe
+    unset up uppercase upright url use-script vb verso vertical vertical-lr vertical-rl vertical-text vertical-to-horizontal vh vi view-box visible
+    visiblefill visiblepainted visiblestroke vmax vmin vw w-resize wait wavy weak weight width window windowframe windowtext wrap wrap-reverse write-only
+    x x-end x-fast x-high x-large x-loud x-low x-self-end x-self-start x-slow x-small x-soft x-start x-strong x-weak xor xx-large xx-small xxx-large xyz
+    xyz-d50 xyz-d65 y y-end y-self-end y-self-start y-start young z zoom zoom-in zoom-out
+    """
+
+/// The colours that have a name.
+const COLOURS: str = """
+    aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral
+    cornflowerblue cornsilk crimson currentcolor cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen
+    darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray
+    dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink
+    indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen
+    lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta
+    maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred
+    midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise
+    palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen
+    seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent turquoise violet wheat
+    white whitesmoke yellow yellowgreen
+    """
+
+/// Those that are whatever they are in the system a page is seen on, `Canvas` and `Field`. A theme may have one by the name of any.
+const SYSTEM: str = """
+    accentcolor accentcolortext activetext buttonborder buttonface buttontext canvas canvastext field fieldtext graytext highlight highlighttext linktext
+    mark marktext selecteditem selecteditemtext visitedtext
+    """
+
+/// What is written with brackets in a value.
+const FUNCTIONS: str = """
+    abs acos add alpha anchor anchor-size annotation asin atan atan2 attr blur brightness calc calc-size character-variant circle clamp color color-mix
+    color-stop conic-gradient contrast cos counter counters cross-fade cubic-bezier device-cmyk drop-shadow dynamic-range-limit-mix element ellipse env
+    exp fit-content format from generic grayscale hsl hsla hue-rotate hwb hypot image image-set inherit inset invert lab layer lch leader light-dark
+    linear linear-gradient local log matrix matrix3d max min minmax mod oklab oklch opacity ornaments paint palette-mix param path perspective polygon pow
+    radial-gradient random random-item ray rect rem repeat repeating-conic-gradient repeating-linear-gradient repeating-radial-gradient reversed rgb rgba
+    rotate rotate3d rotatex rotatey rotatez round saturate scale scale3d scalex scaley scalez scroll selector sepia sign sin skew skewx skewy snapinterval
+    snaplist sqrt steps style styleset stylistic superellipse swash symbols tan target-counter target-counters target-text tech to translate translate3d
+    translatex translatey translatez type url var view xywh
+    """
+
+/// What an element may be, after a `:`.
+const PSEUDO: str = """
+    active active-view-transition active-view-transition-type any-link autofill blank buffering checked current default defined dir disabled empty enabled
+    first first-child first-of-type focus focus-visible focus-within fullscreen future has has-slotted host host-context hover in-range indeterminate
+    invalid is lang last-child last-of-type left link local-link modal muted not nth-child nth-last-child nth-last-of-type nth-of-type only-child
+    only-of-type open optional out-of-range past paused picture-in-picture placeholder-shown playing popover-open read-only read-write required right root
+    scope seeking stalled state target target-current target-within user-invalid user-valid valid visited volume-locked where xr-overlay
+    """
+
+/// What an element has that is no element, after `::`.
+const PARTS: str = """
+    -moz-progress-bar -moz-range-progress -moz-range-thumb -moz-range-track -webkit-calendar-picker-indicator -webkit-details-marker
+    -webkit-file-upload-button -webkit-inner-spin-button -webkit-outer-spin-button -webkit-progress-bar -webkit-progress-inner-value
+    -webkit-progress-value -webkit-scrollbar -webkit-scrollbar-thumb -webkit-scrollbar-track -webkit-search-cancel-button -webkit-slider-runnable-track
+    -webkit-slider-thumb after backdrop before checkmark cue cue-region details-content file-selector-button first-letter first-line grammar-error
+    highlight marker part picker picker-icon placeholder scroll-marker scroll-marker-group selection slotted spelling-error target-text view-transition
+    view-transition-group view-transition-image-pair view-transition-new view-transition-old
+    """

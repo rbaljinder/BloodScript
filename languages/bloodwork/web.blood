@@ -14,7 +14,7 @@ pub fn language() -> bs.Dsl {
     runtime.push(bs.Runtime { name: "picture", file: "picture/picture.blood", needs: ["photo"] })
     runtime.push(bs.Runtime { name: "lane", file: "lane/lane.blood", needs: ["web"] })
     // The type is the one a model has: `hash(…)` makes what a column of it keeps.
-    bs.Dsl { name: "web", under: "route", words: WORDS, compile: route_made, unfold: .Some(served), whole: .Some(whole), tells: .Some(tells), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }, sent_file(IMAGE), sent_file(FILE)], templates: [bs.Template { name: "route", text: ROUTE_WORDS }], runtime }
+    bs.Dsl { name: "web", under: "route", words: WORDS, compile: route_made, unfold: .Some(served), whole: .Some(whole), notes: .Some(idle), tells: .Some(tells), always: ["prepare"], types: [bs.Own { name: SECRET, blood: "str", stays: true }, sent_file(IMAGE), sent_file(FILE)], templates: [bs.Template { name: "route", text: ROUTE_WORDS }], runtime }
 }
 
 const SECRET: str = "secret"
@@ -91,8 +91,8 @@ const WORDS: str = """
     // What is under this address may be asked by a page of any other site.
     top cors = at:expr
 
-    // The style sheet of every page, said once in an app.
-    top style = sheet:expr
+    // The style of every page, said once in an app: `"site.style.bs"`, which is served by itself, or the address of a sheet that is had already.
+    top style = sheet:file
 
     // Who is signed in: what the query `by` answers for the id their session keeps. Whoever is not is sent to the page `at`.
     top session = as:name from by:name at at:expr [for long:expr]
@@ -190,7 +190,11 @@ fn Routes.read(mut p: Routes) fails { bs.Problem } {
         }
         if p.f.c.word(n) == "external" { if !p.f.written(p.f.c.exp_slot(n, 0), "an address")?.starts_with("/") { fail bs.code.wrong(p.f.c.tree.exps[p.f.c.exp_slot(n, 0)].at.a, "an address of this site starts with /, as \"/blog\"") } }
         if p.f.c.word(n) == "cors" { let _ = p.pattern(p.f.c.exp_slot(n, 0))? }
-        if p.f.c.word(n) == "style" { let _ = p.f.written(p.f.c.exp_slot(n, 0), "a style sheet")? }
+        if p.f.c.word(n) == "style" {
+            let e = p.f.c.exp_slot(n, 0)
+            let said = p.f.written(e, "a style")?
+            if said.ends_with(".bs") && !said.ends_with(".style.bs") || !said.ends_with(".bs") && !said.starts_with("/") && !said.contains("://") { fail bs.code.wrong(p.f.c.tree.exps[e].at.a, "a style is a file, `style \"site.style.bs\"`, or the address of a sheet, `style \"/assets/site.css\"`") }
+        }
         if p.f.c.word(n) == "route" { p.route(n)? }
     }
     for i in 0..p.f.flows.len() {
@@ -318,7 +322,7 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
     // To count how often one is read is to write it down.
     for r in p.f.flows { if r.by == "get" && !p.limits(r).is_empty() { more.push("tally\t${r.name}") } }
     for n in p.f.c.tree.top { if p.f.c.word(n) == "cors" { more.push("cors\t${p.pattern(p.f.c.exp_slot(n, 0)) ?? ""}") } }
-    for n in p.f.c.tree.top { if p.f.c.word(n) == "style" { more.push("style\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } else if p.f.c.word(n) == "files" { more.push("serve\t${p.f.c.literal(p.f.c.exp_slot(n, 1))}\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } }
+    for n in p.f.c.tree.top { if p.f.c.word(n) == "style" { more.push("style\t${p.sheet(p.f.c.literal(p.f.c.exp_slot(n, 0)))}") } else if p.f.c.word(n) == "files" { more.push("serve\t${p.f.c.literal(p.f.c.exp_slot(n, 1))}\t${p.f.c.literal(p.f.c.exp_slot(n, 0))}") } }
     for r in p.f.flows { if p.f.c.tys[r.of] is .Record(x) && r.loose && p.f.c.records[x].fields.any({ f => !files_in(p.f.c, f.ty).is_empty() }) { more.push("takes\t${r.name}") } }
     for x in p.asking({ f => f.keyed }) { more.push("far\t$x") }
     for x in p.asking({ f => f.path == "ask_.hash" || f.path == "ask_.matches" }) { more.push("slow\t$x") }
@@ -328,7 +332,7 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
     for q in p.f.parts {
         for x in q.more {
             if !x.starts_with("style\t") { continue }
-            if !sheet.is_empty() && x != sheet { fail bs.code.wrong(if p.f.c.tree.top.find({ n => p.f.c.word(n) == "style" }) is .Some(n) { p.f.c.tree.nodes[n].word.a } else { 0 }, "every page of an app has the same `style`, and these files say two: ${sheet["style\t".len()..sheet.len()]} and ${x["style\t".len()..x.len()]}") }
+            if !sheet.is_empty() && x != sheet { fail bs.code.wrong(if p.f.c.tree.top.find({ n => p.f.c.word(n) == "style" }) is .Some(n) { p.f.c.tree.nodes[n].word.a } else { 0 }, "every page of an app has the same `style`, and these files say two: ${sheet_said(sheet)} and ${sheet_said(x)}") }
             sheet = x.clone()
         }
     }
@@ -341,6 +345,18 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
         let at = if q.space == p.f.space { p.f.c.tree.nodes[r.node].word.a } else if p.f.c.pieces.find({ x => bs.integration.parts_of(x.marks).any({ y => y.space == q.space }) }) is .Some(x) { x.at } else { 0 }
         fail bs.code.wrong(at, "people sign in to this app, by `$session`, and `${q.space}.${r.name}` does not say who may use it: have `${q.space}` import the file with the session")
     }
+}
+
+/// The address of a style and, for a file of ours, whose Blood has it: `/styles/site-1a2b3c.css` and `site.style`.
+fn Routes.sheet(p: Routes, said: str) -> str {
+    let space = bs.space_of(said)
+    for x in p.f.c.pieces { if x.role == bs.style.SHEET && (x.module == space || x.module.ends_with(".$space")) && said.ends_with(".style.bs") { for m in x.marks { if m.starts_with("at ") { return "${m[3..m.len()]}\t${x.module}" } } } }
+    said.clone()
+}
+
+fn sheet_said(x: str) -> str {
+    let y: Vec<str> = ["$z" for z in x.split("\t")]
+    if y.len() > 2 { "${y[2].replace(".style", "")}.style.bs" } else { y[1].clone() }
 }
 
 /// The routes that call some function anywhere in them, by name.
@@ -1223,6 +1239,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     let tally: Vec<str> = []
     let abroad: Vec<str> = []
     let sheet = ""
+    let styles = ""
     let counts = false
     let goes_on = false
     for q in p.f.parts {
@@ -1233,7 +1250,10 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
             if x == "goes on" { goes_on = true }
             let y: Vec<str> = ["$z" for z in x.split("\t")]
             if y[0] == "serve" { serves.push((y[1].clone(), y[2].clone())) }
-            if y[0] == "style" { sheet = y[1].clone() }
+            if y[0] == "style" {
+                sheet = y[1].clone()
+                if y.len() > 2 { styles = y[2].clone() }
+            }
             if y[0] == "cors" && !abroad.contains(y[1]) { abroad.push(y[1].clone()) }
             if y[0] == "far" { far.push("${q.space}.${y[1]}") }
             if y[0] == "tally" { tally.push("${q.space}.${y[1]}") }
@@ -1277,7 +1297,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     }
 
     out.push(p.f.worker(if counts { "    bs.web.prepare()?\n" } else { "" }, if counts { "\n                bs.web.sweep()?" } else { "" }))
-    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, shrinks, tally, takes, abroad, sheet, goes_on, needs, names) })
+    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, shrinks, tally, takes, abroad, sheet, styles, goes_on, needs, names) })
     out
 }
 
@@ -1299,7 +1319,7 @@ fn placed(at: str) -> str {
     out
 }
 
-fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, shrinks: Vec<str>, tally: Vec<str>, takes: Vec<str>, abroad: Vec<str>, sheet: str, goes_on: bool, needs: str, names: Vec<str>) -> str {
+fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, shrinks: Vec<str>, tally: Vec<str>, takes: Vec<str>, abroad: Vec<str>, sheet: str, styles: str, goes_on: bool, needs: str, names: Vec<str>) -> str {
     // Each picture that is unpacked is far larger than it came, so only so many are at a time, whoever sends them.
     let turns = if shrinks.is_empty() { "" } else { ", turns_: std.sync.Semaphore" }
     let adds = ""
@@ -1333,6 +1353,12 @@ fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>
         let k = webs.len() + serves.len()
         adds.push("        b_.add(.Get, \"/_live/*file\", $k)?\n")
         runs.push("        $k => bs.web.built(bs.live.file(req_.param(0) ?? \"\")),\n")
+    }
+    // Its address says what is in it, so it is asked for once.
+    if !styles.is_empty() {
+        let k = webs.len() + serves.len() + (if goes_on { 1 } else { 0 })
+        adds.push("        b_.add(.Get, ${bs.code.text_literal(sheet)}, $k)?\n")
+        runs.push("        $k => bs.web.style($styles.CSS),\n")
     }
     let out = "\npriv fn respond_(mut req_: http.Request, message_: bs.route.Message$turns) -> http.Response $needs fails { sql.Error, bs.route.Failed, bs.web.Bad } {\n    match req_.route_id() {\n$runs        _ => bs.web.plain(404, \"There is nothing here.\"),\n    }\n}\n"
     out.push("\npriv layer Site_${if turns.is_empty() { "" } else { "(move ${turns[2..turns.len()]})" }}: http.App $needs {\n    fn routes(mut b_: http.RouterBuilder) fails { http.RouteConflict } {\n$adds    }\n")

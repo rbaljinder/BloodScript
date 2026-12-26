@@ -108,6 +108,7 @@ description, and is told to whoever asks for the words.
 | `title:text`, `age:int`, `price:number`, `open:bool`, `on:date`, `at:time` | a value of that type: `"Soup"`, `611`, or `old(6) + 11` with a `fn old` of the file |
 | `wood:"oak" \| "pine"` | one of these, **in its quotes**: `"oak"`. They are written out here, as a slot does not take the name of a type |
 | `label:expr` | any value at all, of any type |
+| `sheet:file` | a text that names a file. One that ends in `.bs` is imported by it |
 | `of:type` | a type, `text?` or `[int]` |
 | `body:{part}` | a block `{ … }` with words of the group `part` in it |
 | `held:*{need}` | the same with no braces: words of `need`, for as long as there are any |

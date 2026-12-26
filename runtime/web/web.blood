@@ -618,6 +618,11 @@ pub fn go(to: str) -> http.Response { http.Response.text(303, "").with_header("L
 
 pub fn plain(status: u16, say: str) -> http.Response { http.Response.text(status, say.clone()) }
 
+/// A style that a program has in it, at an address which is another as soon as anything in it is: a browser asks for it once.
+pub fn style(css: str) -> http.Response { http.Response.text(200, css.clone()).with_content_type("text/css; charset=utf-8").with_header("Cache-Control", KEPT) }
+
+const KEPT: str = "public, max-age=31536000, immutable"
+
 /// A file of a folder that is served as it is.
 pub fn file(dir: str, name: str) -> http.Response needs { std.sys.Fs } {
     if name.is_empty() || name.contains("..") || name.starts_with(".") || name.contains("/.") || name.contains("\\") { return plain(404, "There is no such file.") }
@@ -626,7 +631,7 @@ pub fn file(dir: str, name: str) -> http.Response needs { std.sys.Fs } {
     for k in kinds { if name.ends_with(k.0) { kind = k.1.clone() } }
     let bytes = try { std.sys.Fs.read("$dir/$name")? } catch { _ => return plain(404, "There is no such file.") }
     let out = http.Response.bytes(200, move bytes).with_content_type(kind)
-    if named_by_itself(name) { (move out).with_header("Cache-Control", "public, max-age=31536000, immutable") } else { out }
+    if named_by_itself(name) { (move out).with_header("Cache-Control", KEPT) } else { out }
 }
 
 /// A file that is part of the app, compressed as `deflate` is, and what kind it is. Its name is of what is in it.

@@ -45,7 +45,7 @@ test('a mistake in the language is placed in the language', () => {
     [
       'as model',
       'as modl',
-      'form.lang.bs:14:15: a language writes one of page rules model flow resource web config ui app blood, not `modl`',
+      'form.lang.bs:14:15: a language writes one of page rules model flow resource web config style ui app blood, not `modl`',
     ],
     [
       'write note as page { p { = $says } }',

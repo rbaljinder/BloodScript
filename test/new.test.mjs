@@ -59,7 +59,8 @@ test('a new app runs, and does what it says', async () => {
       (await (await fetch(`${site}/api/notes`)).json()).map((n) => n.body),
       ['bread', 'milk & <eggs>'],
     );
-    assert.equal((await fetch(`${site}/assets/site.css`)).status, 200);
+    const [, sheet] = /<link rel="stylesheet" href="(\/styles\/site-\w+\.css)">/.exec(page);
+    assert.match(await (await fetch(site + sheet)).text(), /li\.done\{color:#767676;text-decoration:line-through\}/);
   } finally {
     server.kill('SIGKILL');
   }

@@ -29,7 +29,7 @@ fn put(path: str, text: str) needs { std.sys.Fs } fails { Stop } {
 }
 
 /// Each file written: what it is called in `gen/`, and the file it came from.
-pub struct Made { root: str, files: Vec<(str, str)> }
+pub struct Made { root: str, files: Vec<(str, str)>, notes: Vec<str> = [] }
 
 /// The folders below that are another program's: they have files that need what this app does not name, as the screens beside
 /// their API do, which `ui.mjs` builds by themselves.
@@ -56,7 +56,7 @@ pub fn generate(all: Vec<bs.Dsl>, home: str, program: str) -> Made needs { std.s
     let other = others(all, here, read("${root_}package.blood")?)
     let said = files.together(all, ["$root_$path" for path in here if !other.any({ at => path.starts_with(at) })])
     if !said.is_empty() { fail Stop { say: std.text.join(said, "\n\n") } }
-    let made = Made { root: root_, files: [] }
+    let made = Made { root: root_, files: [], notes: files.notes.clone() }
     let gen = "${made.root}gen"
     let keep: Vec<str> = []
     try { std.sys.Fs.make_dir_all(gen)? } catch { _ => fail stop(gen) }
@@ -96,8 +96,8 @@ pub fn begin(home: str, name: str) needs { std.sys.Fs } fails { Stop } {
     }
     if bad { fail Stop { say: "an app's name is of small letters, digits and _, and starts with a letter" } }
     if std.sys.Fs.exists(name) ?? true { fail Stop { say: "there is already something called $name here" } }
-    try { std.sys.Fs.make_dir_all("$name/public")? } catch { _ => fail stop(name) }
-    for file in ["package.blood", "package.lock", "main.blood", "notes.model.bs", "site.page.bs", "front.route.bs", "app.config.bs", "background.flow.bs", "public/site.css", "gitignore"] {
+    try { std.sys.Fs.make_dir_all(name)? } catch { _ => fail stop(name) }
+    for file in ["package.blood", "package.lock", "main.blood", "notes.model.bs", "site.page.bs", "front.route.bs", "app.config.bs", "background.flow.bs", "site.style.bs", "gitignore"] {
         let text = read("$home/starter/$file")?
         if file == "package.blood" { text = text.replace("name: \"starter\"", "name: \"$name\"") }
         put("$name/${if file == "gitignore" { ".gitignore" } else { file }}", text)?
@@ -170,6 +170,7 @@ fn asked(program: str, at: str, args: Vec<str>) -> std.sys.Output needs { std.sy
 /// Runs `blood VERB …` over the app, and says what it said.
 pub fn blood(all: Vec<bs.Dsl>, program: str, home: str, verb: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Stop } {
     let made = generate(all, home, if verb == "build" { program } else { "" })?
+    if verb == "check" { for x in made.notes { std.sys.Stdio.eprintln("$x\n") } }
     let words: Vec<str> = [verb.clone()]
     for a in args { words.push(a.clone()) }
     let done = asked(program, made.root, words)?

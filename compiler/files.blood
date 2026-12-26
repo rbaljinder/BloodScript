@@ -42,8 +42,8 @@ fn wrongs_in(all: Vec<Problem>, file: str, src: str) -> Wrong { Wrong { say: std
 
 /// Every file read so far, what a file imports before the file itself, and what was said of those that are wrong: `own` of
 /// what is in the file itself, and `bad` of that with what is wrong in those it imports. `half` is what is left of them
-/// without what is wrong, for whoever imports them to be held to.
-pub struct Files { done: Vec<bs.code.Brought> = [], open: Vec<str> = [], bad: Vec<(str, str)> = [], own: Vec<(str, str)> = [], half: Vec<Half> = [] }
+/// without what is wrong, for whoever imports them to be held to. `notes` are no mistakes, and worth a word.
+pub struct Files { done: Vec<bs.code.Brought> = [], open: Vec<str> = [], bad: Vec<(str, str)> = [], own: Vec<(str, str)> = [], half: Vec<Half> = [], notes: Vec<str> = [] }
 
 /// A file with what is wrong in it left out, and the names that went with that.
 struct Half { path: str, made: bs.code.Brought, lost: Vec<str>, src: str }
@@ -123,6 +123,8 @@ fn imported(bits: Vec<Bit>) -> Option<u64> {
 
 fn language_in(all: Vec<Dsl>, src: str) -> Language fails { Problem } {
     let lang = Language.read_with(src, all)?
+    // Such a one reads its lines by itself, in Blood.
+    if lang.verbatim { fail Problem { at: src.find("verbatim") ?? 0, say: "`verbatim` is for a language that is written in Blood: this one's words are read by what they say here" } }
     if lang.writes.is_empty() { fail Problem { at: 0, say: "nothing here says what the words write: add `write WORD as ${if all.is_empty() { BLOOD } else { all[0].name.clone() }} { … }`" } }
     if lang.rule(lang.start, "import").is_some() { fail Problem { at: src.find(" import ") ?? 0, say: "every language has `import` already, for the same thing" } }
     // Each file in the language would be told of it, and nobody who writes one can mend it.
@@ -283,6 +285,11 @@ pub fn Files.together(mut f: Files, all: Vec<Dsl>, paths: Vec<str>) -> Vec<str> 
     for d in all {
         let .Some(whole) = d.whole else { continue }
         for x in whole(f.done) { said.push(wrong_in(x.1, x.0, std.sys.Fs.read_text(x.0) ?? "").say.clone()) }
+    }
+    if !said.is_empty() { return said }
+    for d in all {
+        let .Some(notes) = d.notes else { continue }
+        for x in notes(f.done) { f.notes.push(wrong_in(x.1, x.0, std.sys.Fs.read_text(x.0) ?? "").say.clone()) }
     }
     said
 }
@@ -671,7 +678,8 @@ fn expanded(all: Vec<Dsl>, lang: Language, tree: Tree, words: Words, name: str, 
             inner.source = if tree.from.is_empty() { tree.src.clone() } else { tree.source.clone() }
             inner.from = if tree.from.is_empty() { [x for x in places] } else { through(places, tree.from) }
             inner.imported = [w.text.len() + 1 + i for i in 0..brought.len()]
-            if !bs.code.imports(own, inner)?.is_empty() { fail Problem { at: 0, say: IMPORTS } }
+            // It may name one that the source did, for something it says of it.
+            if bs.code.imports(own, inner)?.any({ x => !brought.any({ y => y.0 == x.0 }) }) { fail Problem { at: 0, say: IMPORTS } }
             // What a source says for all it is written as may name a type that only one of them adds.
             let whole = all[d].clone()
             whole.types = types_of(all)
