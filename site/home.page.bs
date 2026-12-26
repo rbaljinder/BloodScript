@@ -28,6 +28,7 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line]
         a href="#hotel" { "Hotel" }
         a href="#tests" { "Tests" }
         a href="#leaflet" { "Side effects" }
+        a class="other" href="docs/" { "Docs" }
         a class="other" href="tour.html" { "Full work-up" }
         a class="other" href="sheet.html" { "Cheat sheet" }
         a class="other" href="bloodwork.html" { "Bloodwork" }

@@ -16,6 +16,7 @@ view SpokePage(parts: [Part], lines: text) {
         a href="#calls" { "API" }
         a href="#own" { "Its own words" }
         a href="#bench" { "The bench" }
+        a class="other" href="docs/" { "Docs" }
         a class="other" href="sheet.html" { "The sheet" }
       }
       div class="short" id="top" {

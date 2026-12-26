@@ -1,4 +1,4 @@
-/// Draws a page from the samples that `build.mjs` made, and writes it out whole: `site home`, `site tour`, `site bloodwork`, `site spoke` or `site sheet`.
+/// Draws a page from the samples that `build.mjs` made, and writes it out whole: `site home`, `site tour`, `site bloodwork`, `site spoke`, `site sheet` or `site docs page`.
 namespace site_app
 
 pub fn main() -> u8 {
@@ -10,6 +10,8 @@ pub fn main() -> u8 {
                 std.sys.Stdio.write_out(spoke()?.to_str() ?? "")?
             } else if std.os.args()[0] == "sheet" {
                 std.sys.Stdio.write_out(sheet()?.to_str() ?? "")?
+            } else if std.os.args()[0] == "docs" {
+                std.sys.Stdio.write_out(doc(std.os.args()[1])?.to_str() ?? "")?
             } else if std.os.args()[0] == "tour" {
                 std.sys.Stdio.write_out(tour()?.to_str() ?? "")?
             } else {
@@ -188,3 +190,19 @@ fn piece(name: str) -> Vec<parts.page.Line> needs { std.sys.Fs } fails { std.sys
 }
 
 fn read(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } { std.sys.Fs.read_text("samples/$name")? }
+
+/// One of the docs, as `docs.mjs` read it. Code in it is a line that holds all of it, until it has its colours here.
+fn doc(name: str) -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let doc = std.json.decode<docs.page.Page>(read("docs.$name")?)?
+    for i in 0..doc.blocks.len() {
+        doc.blocks[i].lines = painted(doc.blocks[i].lines)
+        for j in 0..doc.blocks[i].items.len() {
+            for k in 0..doc.blocks[i].items[j].parts.len() {
+                doc.blocks[i].items[j].parts[k].lines = painted(doc.blocks[i].items[j].parts[k].lines)
+            }
+        }
+    }
+    docs.page.DocPageProps { doc }.html()
+}
+
+fn painted(lines: Vec<parts.page.Line>) -> Vec<parts.page.Line> { if lines.is_empty() { [] } else { paint.lines(lines[0].bits[0].text, 1) } }

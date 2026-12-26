@@ -22,6 +22,7 @@ view Tour(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: 
         a href="#own" { "Your own" }
         a href="#inside" { "How it works" }
         a href="#stands" { "Status" }
+        a class="other" href="docs/" { "Docs" }
         a class="other" href="sheet.html" { "On a page" }
         a class="other" href="bloodwork.html" { "Bloodwork" }
         a class="other" href="https://github.com/rbaljinder/BloodScript" { "GitHub" }

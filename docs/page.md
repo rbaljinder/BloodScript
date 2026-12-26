@@ -1,0 +1,366 @@
+# Pages, `.page.bs`
+
+HTML, typed. A page is made of views, and a view is a function from what it is given to HTML. All of HTML is there: every element of the standard with its
+attributes, and SVG and MathML with it.
+
+```
+// garage.page.bs
+type Car { id: int  name: text  price: int  sold: bool  note: text? }
+
+view Cars(cars: [Car]) {
+  h1 { "{count(cars)} cars" }
+  ul {
+    each car in cars by car.id {
+      li class=(car.sold ? "sold" : "here") {
+        a href="/cars/{car.id}" { = car.name }
+        if car.note { p { = car.note } }
+      }
+    } else {
+      li { "Nothing on the lot today." }
+    }
+  }
+}
+```
+
+In an app, a [route](route.md) puts it at an address:
+
+```
+page "/cars" "Cars" -> Cars cars=cars()
+```
+
+An element is its name, its attributes, and a block with what stands in it. There are no closing tags and no commas.
+
+## Text and values
+
+```
+// words.page.bs
+view Words(name: text, count: int, price: number, on: date) {
+  p { "Just text" }
+  p { "Hello {name}, you have {count}." }        // a text with values in it
+  p { = name }                                   // a value by itself
+  p { "It is " b { = fixed(price, 2) } " now." } // an element among text
+  p { = format(on, "D MMMM YYYY") }
+}
+```
+
+**What is drawn is always escaped.** `<b>` in somebody's name comes out as those three letters, and there is no way to draw a value as HTML.
+
+A text over several lines stands between `"""`. Nothing in it is read as anything else, so a `{` in it is just that:
+
+```
+// poem.page.bs
+view Poem {
+  pre { """
+    Roses are red,
+      this line is set in by two.
+  """ }
+}
+```
+
+Lines and spaces stay as they are in a `pre`, and there alone. The [functions](values.md#functions) there are, such as `count`, `join`, `upper` and `format`, are the same in every language.
+
+## Attributes
+
+They go by HTML's own names: `for`, `class`, `colspan`, `tabindex`, `datetime`.
+
+```
+// attributes.page.bs
+view Attributes(id: int, open: bool, hint: text?, shade: text) {
+  input name="email" type="email" required        // there or not: a name by itself
+  button disabled=(!open) { "Send" }              // or by a condition
+  p title=hint { "x" }                            // left out when there is no hint
+  p data-id=id aria-hidden=open { "x" }           // `data-…` and `aria-…` are yours
+  p style.background-color=shade { "x" }          // one property of a style
+}
+```
+
+## Some of it, one of several, and each of a list
+
+```
+// states.page.bs
+type State = "new" | "paid" | "sent"
+type Order { id: int  state: State  note: text?  lines: [Line] }
+type Line { what: text  count: int }
+
+view States(order: Order, staff: bool) {
+  if order.note { p { = order.note } }           // in here the note is there, and no longer a `text?`
+  if staff && order.state == "new" {
+    p { "To be paid." }
+  } else if order.state == "paid" {
+    p { "To be sent." }
+  }
+
+  when order.state {                             // a new state is a mistake here until it has a case
+    "new", "paid" -> { p { "We are on it." } }
+    "sent" -> { p { "On its way." } }
+  }
+
+  each line, i in order.lines where line.count > 0 {
+    p { "{i + 1}. {line.count} × {line.what}" }
+  }
+  each n in 1..4 { span { = n } }                // 1, 2 and 3
+}
+```
+
+- `by line.id` after the list says what tells one item from another. Without it that is the place in the list.
+- `else { … }` after an `each` is for when there is none.
+- `let first = order.lines.what` gives a name to something for what follows it in the block.
+
+## Views in views
+
+A view is used as an element is, by its name. What stands in its block is drawn where it says `slot`.
+
+```
+// panels.page.bs
+view Panel(title: text, wide: bool = false) {
+  section class=(wide ? "wide" : "narrow") {
+    h2 { = title }
+    slot
+  }
+}
+
+view Desk(name: text) {
+  Panel title="Today" { p { "Good morning, {name}." } }
+  Panel title="Later" wide=true { p { "Nothing yet." } }
+}
+```
+
+Views of another file are there once it is imported: `import "panels.page.bs"`.
+
+## A whole page
+
+Most pages of an app are a view with what goes in the `body`. The rest is put round it, with the title and `style` that the routes say. When you want the head to be
+your own, a view may be all of it, and other views stand in that one:
+
+```
+// site.page.bs
+view Site(title: text, about: text) {
+  html lang="en" {
+    head {
+      meta charset="utf-8"
+      meta name="viewport" content="width=device-width"
+      title { = title }
+      meta name="description" content=about
+      link rel="icon" href="/favicon.svg"
+      style { """
+        body { margin: 0 }
+        main { max-width: 60rem; margin: auto }
+      """ }
+    }
+    body { main { slot } }
+  }
+}
+
+view Shop(name: text) {
+  Site title=name about="Bikes, and who mends them" {
+    h1 { = name }
+    p { "Open until six." }
+  }
+}
+```
+
+It is sent as it is, from `<!DOCTYPE html>` on. If it says no title it gets the one of its address, and it gets the `style` of the routes too.
+
+## Forms
+
+```
+// form.page.bs
+view Booking(action: text, bikes: [Bike], values: fields, errors: fields) {
+  form method="post" action=action {
+    label { "Your name" input name="name" value=values.name required }
+    if errors.name { p class="wrong" { = errors.name } }
+
+    label { "Which bike" select name="bike" value=values.bike {
+      each b in bikes by b.id { option value=b.id { = b.name } }
+    } }
+    label { "What is wrong with it" textarea name="fault" rows=4 { = values.fault ?? "" } }
+    button { "Book" }
+  }
+}
+type Bike { id: int  name: text }
+```
+
+- **What a `select` or a `textarea` holds** is its `value`. Several of a `select multiple` are a list: `value=chosen`. Or an option says it: `option value="2" selected=(many == 2)`.
+- **`values` and `errors`** are what was typed and what is wrong with it, by name, when the page is that of a [`form` route](route.md#forms).
+- **What a form sends is held to what its route asks for**, so a misspelled `name` is found by `bs check`.
+- **Files** need `method="post" enctype="multipart/form-data"` and an `input type="file"`; [the route](route.md#files-that-are-sent) does the rest.
+
+## Styles and scripts
+
+```
+// scripts.page.bs
+view Scripts(start: text, amount: int) {
+  link rel="stylesheet" href="/assets/site.css"
+  script src="/assets/chart.js" defer
+  div id="chart" data-amount=amount
+  script type="application/json" id="start" { = start }   // JSON for a script to read
+  script { """
+    const amount = Number(document.querySelector('#chart').dataset.amount);
+  """ }
+  button onclick="this.nextElementSibling.showModal()" { "Ask" }
+}
+```
+
+**What runs is always written out in the file.** A value in a `script`, a `style` or an `onclick="…"` is a mistake, so nobody's text can ever be run. A value goes in a `data-…`,
+or in a `script type="application/json"`, and the script reads it there.
+
+## The newer parts of HTML
+
+These need no script at all:
+
+```
+// newer.page.bs
+view Newer {
+  button commandfor="ask" command="show-modal" { "When are you open?" }
+  dialog id="ask" closedby="any" { p { "Until six." } }
+
+  button popovertarget="more" { "More" }
+  div id="more" popover="auto" { p { "And on Saturdays." } }
+
+  details name="faq" { summary { "Do you mend boats?" } p { "No." } }
+}
+```
+
+## SVG, MathML, and elements of your own
+
+```
+// drawn.page.bs
+view Drawn(share: number, price: int) {
+  svg viewBox="0 0 100 10" role="img" aria-label="How far it is" {
+    rect width="100" height="10" fill="#37101a"
+    rect width=(share * 100) height="10" fill="#e4243a"
+  }
+  math { mfrac { mn { "1" } mn { "2" } } }
+
+  price-tag amount=price { = price }             // a custom element: a name with a dash in it
+  user-card {
+    template shadowrootmode="open" { b { slot name="who" } slot }
+    span slot="who" { "Igor" }
+  }
+}
+```
+
+A `slot` in a `template`, or one with a name, is HTML's own. Anywhere else it is where a view draws its block.
+
+## Types and functions of your own
+
+```
+// stock.page.bs
+type Size from "stock.Size" { width: int  name: text }     // a struct that Blood has: only what is read here
+use money(cents: int) -> text from "shop.money"            // a function in Blood
+fn label(size: Size) -> text = "{size.name}, {size.width} cm"
+
+view Stock(size: Size, cents: int) {
+  p { = label(size) }
+  p { = money(cents) }
+}
+```
+
+A page may also import the types of a model, the functions of a rule, and so on: `import "shop.model.bs"`.
+
+## Where it is drawn
+
+**In an app** a route draws it, and a browser is sent HTML and nothing else.
+
+**From Blood** it is a call: `garage.page.CarsProps { cars }.html()`.
+
+**As a program by itself**, that reads JSON and writes HTML:
+
+```sh
+node bs.mjs build examples/listing.page.bs --with examples/shop.blood --native
+dist/listing/listing Listing < examples/listing.json
+```
+
+**On a host in JavaScript** it is WebAssembly, and `host.mjs` loads it. A React twin is written beside it that takes the HTML over in the browser, which is what `action` is for:
+`view Save(saved: bool, onSave: action?) { button onClick=onSave { "Save" } }`. The two draw the same, character for character, and [a test](../test/parity.test.mjs) draws thousands
+of made-up pages both ways to hold them to it. A view with a head, a script, a template or an element of your own is drawn by the server alone.
+
+[mistri](https://github.com/rbaljinder/mistri) is such a host. [`integrations/mistri/room.page.bs`](../integrations/mistri/room.page.bs) is its public room, every list and record that a signed-out visitor
+is sent, and the same byte for byte:
+
+| Forecourt, median | React | BloodScript |
+|---|---|---|
+| drawing a vehicle | 0.21 ms | 0.05 ms |
+| drawing the list | 1.05 ms | 0.38 ms |
+| the whole request, a vehicle | 50.7 ms | 51.8 ms |
+| the whole request, the list | 43.1 ms | 42.1 ms |
+
+Drawing is under 3% of what a visitor waits for there, so what is gained is lost in the rest.
+
+## When something is wrong
+
+A browser lets most mistakes be: an attribute that is not one, an element where it cannot stand. Here they are told.
+
+```
+// wrong.page.bs
+type Car { price: int  note: text? }
+
+view Card(car: Car) {
+  img scr="/car.png"
+  p { ul { } }
+  p hidden="yes"
+  p { = car.prise }
+  p { = len(car.note) }
+  script { = car.note }
+}
+```
+
+```
+5:7: `img` has no `scr`; did you mean src?
+6:7: a `p` ends where a `ul` begins, so a browser draws it after: have it in a `div`
+7:13: `hidden` takes a bool, and this is text
+8:13: Car has no `prise`; did you mean price?
+```
+
+## Every word
+
+This is what `bs language page` prints, and what the language is read by: `[…]` may be left out, `|` is one or the other, and `{…}` is a block.
+
+```
+language page
+start top
+
+// What another file beside this one has: its types, and its functions.
+top import = path:expr
+
+// A shape of data. `from` names a struct Blood already has, and the shape says what of it is read. Or a name for a few
+// texts, `type Role = "owner" | "vet"`. `...Card` in one is all that the type `Card` has.
+top type = name:name [from path:expr] [fields:{field}] ["=" few:type]
+field _ = ":" of:type
+field "..." = of:name
+
+// A function written in Blood, by its full name. One that reaches outside says by which of the app's own services:
+// `needs "post.Mailer"`, which whoever runs the app provides, and a test provides another way. One that `fails` is
+// called where that is seen to, by a flow or a route: it has their database, and fails with `bs.route.Failed`.
+top use = name:name params:params ["->" result:type] from path:expr [needs service:expr] [fails:flag]
+
+// A function of one expression.
+top fn = name:name params:params "->" result:type "=" value:expr
+
+// A piece of page and the props it takes.
+top view = name:name [params:params] body:{node}
+
+// Draws `then` when a condition holds or an optional value is there; inside, that value is no longer optional.
+node if = when:expr then:{node} [else other:{node}]
+
+// Draws its body once for every item. `by` is what tells one item from another; without it, the position.
+node each = item:name [, index:name] in list:expr [where test:expr] [by key:expr] body:{node} [else none:{node}]
+
+// What is worked out, or reached, under a name of its own for what stands after it in the same block.
+node let = name:name "=" value:expr
+
+// Where a component draws the block it was given.
+// Inside a `template`, or with a name or a block of its own, it is HTML's `slot`.
+node slot = attrs:attrs [body:{node}]
+
+// An element, or another component by its name.
+node _ = attrs:attrs [body:{node}]
+node = value:expr
+
+// What HTML has as there or not: `input name="email" required`, or `disabled=(left == 0)`.
+bare: "allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate hidden inert itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected alpha shadowrootclonable shadowrootdelegatesfocus shadowrootserializable"
+
+// What is written here for marks that other ways to write a page have.
+instead component, function, template, partial: "write `view Card(title: text) \{ … }`"
+instead "<": "an element is its name and a block: `li \{ = plan.name }`"
+```

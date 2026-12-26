@@ -1,0 +1,23 @@
+# The languages of BloodScript
+
+Each is a small language for one thing, in files of its own, and all of them share the same [values](values.md). They import each other, and are checked together.
+
+| | For | A file |
+|---|---|---|
+| [**Pages**](page.md) | HTML, all of it, typed | `site.page.bs` |
+| [**Models**](model.md) | tables, and what is asked and changed, over SQLite or Postgres | `shop.model.bs` |
+| [**Routes**](route.md) | pages, forms and APIs over the web, and who may use what: Bloodwork | `front.route.bs` |
+| [**Flows**](flow.md) | what happens by itself: queues, files, clocks, Kafka, SQS | `night.flow.bs` |
+| [**Rules**](rules.md) | decisions with their reasons, and decision tables | `price.rules.bs` |
+| [**Resources**](resource.md) | data under one name, from your database or somebody else's API | `orders.resource.bs` |
+| [**Config**](config.md) | what differs between your desk and where the app runs | `shop.config.bs` |
+| [**Screens**](ui.md) | windows, and canvases on a page, drawn by RaktUI | `desk.ui.bs` |
+| [**Apps in one file**](app.md) | a whole business app, served by Rakt, which is not open yet | `tick.app.bs` |
+
+- [**A language of your own**](own.md): how a `.lang.bs` makes one.
+- [**Values**](values.md): types, functions, `when`, days and times. The same everywhere.
+- [**Scripts**](scripts.md): a `.bs` file by itself.
+
+New here? Read [a page](page.md) first, then [a model](model.md) and [a route](route.md). That is an app. [The cheat sheet](../CHEATSHEET.md) has a whole one on a page.
+
+Every sample here that begins with the name of its file is checked by the compiler, and what the compiler says is what it said.

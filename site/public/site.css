@@ -144,6 +144,35 @@ nav .other { font-weight: 700 }
 .rows > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 4px 32px; padding: 14px 0; border-bottom: 1px solid var(--line) }
 .rows dt { font-weight: 700 } .rows dd { margin: 0 }
 
+/* The docs: what there is at the side, and one of them */
+.docs { display: grid; grid-template-columns: 210px minmax(0, 860px); gap: 24px clamp(32px, 6vw, 90px); padding: 48px max(20px, calc((100vw - 1200px) / 2)) 96px; align-items: start }
+.docs > nav { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; padding: 0; display: block; scrollbar-color: #7d3440 transparent; scrollbar-width: thin }
+.docs nav ul { list-style: none; padding: 0 }
+.docs nav a { display: block; padding: 6px 12px; color: var(--soft); border-left: 2px solid var(--line) }
+.docs nav a:hover { color: var(--ink) }
+.docs nav a[aria-current] { color: var(--ink); font-weight: 700; border-color: var(--link) }
+.docs nav ul ul a { padding: 3px 12px 3px 26px; font-size: 15px; line-height: 1.4 }
+.docs article > * + * { margin-top: 18px }
+.docs article h1 { font-size: clamp(34px, 4.6vw, 54px) }
+.docs article h1 code { font-size: .62em; font-weight: 500; color: var(--link); letter-spacing: 0 }
+.docs article h1 + p { font-size: 20px }
+.docs article h2 { font-size: 32px; margin-top: 56px }
+.docs article h3 { font-size: 21px; margin-top: 36px }
+.docs article p, .docs article li { max-width: 74ch }
+.docs article ul { padding-left: 1.1em; display: grid; gap: 10px }
+.docs li::marker { color: var(--link) }
+.docs li > * + * { margin-top: 10px }
+.docs .code { max-width: none }
+.docs p code, .docs li p code, .docs td code { color: #ffd98a }
+.docs a code { color: inherit !important }
+.docs .to { margin-left: 10px; color: var(--line); text-decoration: none; font-weight: 400 }
+.docs h2:hover .to, .docs .to:focus-visible { color: var(--link) }
+.docs .note { background: var(--tissue); border-radius: 8px; padding: 14px 18px }
+.docs table { border-collapse: collapse; width: 100% }
+.docs th, .docs td { text-align: left; vertical-align: baseline; padding: 10px 20px 10px 0; border-bottom: 1px solid var(--line) }
+.docs thead th { color: var(--soft); font-size: 15px }
+.docs th:last-child, .docs td:last-child { padding-right: 0 }
+
 /* How fast */
 .speed table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums }
 .speed th, .speed td { padding: 14px 24px 14px 0; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-weight: 400 }
@@ -320,7 +349,14 @@ footer a { color: #fff }
 .drip rect { transform-origin: 0 28px }
 
 @media (max-width: 860px) {
-  .rows > div { grid-template-columns: minmax(0, 1fr) }
+  .rows > div, .docs { grid-template-columns: minmax(0, 1fr) }
+  .docs { padding-top: 26px }
+  .docs > nav { position: static; max-height: none }
+  .docs > nav > ul { display: flex; flex-wrap: wrap; gap: 4px 6px }
+  .docs nav a:not(.mark):not(.other) { display: block; border: 1px solid var(--line); border-radius: 99px; padding: 6px 13px }
+  .docs nav ul ul { display: none }
+  .docs article h2 { font-size: 27px }
+  .docs table { min-width: 620px }
   .sample, .cold .sample, .folds, .biscuit, .ward ul, .open, .two, .pair .two, .three, .ways, .slips ol, .asks > div, .notes, .steps > div, .path > li, .uses li, .answers li { grid-template-columns: minmax(0, 1fr) }
   .open > div { padding-block: 16px 0 }
   .open > .report { padding: 20px 20px 10px; margin-block: 8px 44px }

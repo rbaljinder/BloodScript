@@ -49,6 +49,7 @@ view Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses: [Wor
         a href="#slips" { "Refused" }
         a href="#speed" { "Speed" }
         a href="#start" { "Start" }
+        a class="other" href="docs/" { "Docs" }
         a class="other" href="spoke.html" { "A whole app" }
         a class="other" href="sheet.html" { "On a page" }
         a class="other" href="index.html" { "BloodScript" }

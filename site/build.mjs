@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { store } from '../test/fixtures.mjs';
+import { pages } from './docs.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = dirname(HERE);
@@ -686,6 +687,13 @@ try {
   put('sheet.words', rows(tables[0]));
   put('sheet.wrong', rows(tables[1]));
 
+  // The docs, in the order one would read them.
+  const ORDER = ['README', 'page', 'model', 'route', 'flow', 'rules', 'resource', 'config', 'ui', 'app', 'own', 'values', 'scripts'];
+  const docs = pages(ORDER.map((name) => [`${name}.md`, read(join(ROOT, 'docs', `${name}.md`))]));
+  const more = readdirSync(join(ROOT, 'docs')).filter((f) => f.endsWith('.md') && !ORDER.includes(f.slice(0, -3)));
+  if (more.length > 0) throw new Error(`the site does not list ${more}`);
+  for (const doc of docs) put(`docs.${doc.at || 'index'}`, JSON.stringify(doc));
+
   // The program is built, then told its own size.
   put('size', '0');
   execFileSync(BS, ['build', '--release', '-o', 'gen/site'], { cwd: HERE, stdio: ['ignore', 'inherit', 'inherit'] });
@@ -701,6 +709,9 @@ try {
     ['spoke', 'spoke.html'],
   ])
     writeFileSync(join(www, file), execFileSync(join(HERE, 'gen/site'), [page], { cwd: HERE, encoding: 'utf8' }));
+  mkdirSync(join(www, 'docs'));
+  for (const name of docs.map((d) => d.at || 'index'))
+    writeFileSync(join(www, 'docs', `${name}.html`), execFileSync(join(HERE, 'gen/site'), ['docs', name], { cwd: HERE, encoding: 'utf8' }));
 
   // A browser keeps what it has for hours, whatever it is told here: Cloudflare says so on the way. So what is changed goes by another
   // name, and a new page never meets an old script. The hotel's files ask for each other, and have a folder of that name together.
@@ -719,11 +730,11 @@ try {
     join(www, 'site.js'),
     read(join(www, 'site.js')).replaceAll(/(?<=')(\.\/)?live\//g, (x) => x.replace('live', folder)),
   );
-  for (const file of readdirSync(www).filter((x) => x.endsWith('.html')))
+  for (const file of [...readdirSync(www), ...readdirSync(join(www, 'docs')).map((x) => `docs/${x}`)].filter((x) => x.endsWith('.html')))
     writeFileSync(
       join(www, file),
       read(join(www, file)).replaceAll(
-        /(?<==")(https:\/\/bloodscript\.dev\/)?([\w-]+\.(?:css|js|png|webp|svg|mp4))(?=")/g,
+        /(?<==")(https:\/\/bloodscript\.dev\/|\.\.\/)?([\w-]+\.(?:css|js|png|webp|svg|mp4))(?=")/g,
         (all, _, name) => (existsSync(join(www, name)) ? `${all}?v=${tagOf(join(www, name))}` : all),
       ),
     );

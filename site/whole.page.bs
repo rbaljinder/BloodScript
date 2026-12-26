@@ -1,5 +1,5 @@
-// The whole of a page of this site, round what each of them says.
-view Whole(title: text, about: text, at: text = "", icon: text = "icon.svg") {
+// The whole of a page of this site, round what each of them says. One that is in a folder says how to get `up` from it.
+view Whole(title: text, about: text, at: text = "", icon: text = "icon.svg", up: text = "") {
   html lang="en" {
     head {
       meta charset="utf-8"
@@ -14,12 +14,12 @@ view Whole(title: text, about: text, at: text = "", icon: text = "icon.svg") {
       link rel="preconnect" href="https://fonts.googleapis.com"
       link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""
       link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..110,400..800&family=IBM+Plex+Mono:wght@400;600&display=swap"
-      link rel="icon" href=icon
-      link rel="stylesheet" href="site.css"
+      link rel="icon" href="{up}{icon}"
+      link rel="stylesheet" href="{up}site.css"
     }
     body {
       slot
-      script src="site.js"
+      script src="{up}site.js"
     }
   }
 }

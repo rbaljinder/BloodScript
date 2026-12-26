@@ -1,0 +1,82 @@
+import "logo.page.bs"
+import "parts.page.bs"
+import "whole.page.bs"
+
+// A piece of a sentence. One that leads somewhere says where.
+type Run { text: text  code: bool  strong: bool  em: bool  to: text? }
+type Cells { cells: [[Run]] }
+// What stands under a heading: a sentence, code, a table, or a list, whose items may have code of their own.
+type Block { kind: "h2" | "h3" | "said" | "note" | "code" | "table" | "list"  id: text  said: [Run]  lines: [Line]  head: [[Run]]  rows: [Cells]  items: [Item] }
+type Item { parts: [Part] }
+type Part { said: [Run]  lines: [Line] }
+// Another of these pages, and the headings of the one that is open.
+type Doc { file: text  name: text  open: bool }
+type Spot { id: text  name: text }
+
+view Word(r: Run) {
+  if r.strong && r.code { b { code { = r.text } } } else if r.code { code { = r.text } } else if r.strong { b { = r.text } } else if r.em { em { = r.text } } else { = r.text }
+}
+view Runs(runs: [Run]) {
+  each r in runs { if r.to { a href=r.to { Word r=r } } else { Word r=r } }
+}
+
+view Table(head: [[Run]], rows: [Cells]) {
+  div class="wide" tabindex=0 role="group" aria-label="A table" {
+    table {
+      if count(head where count(it) > 0) > 0 { thead { tr { each c in head { th scope="col" { Runs runs=c } } } } }
+      tbody { each r in rows { tr { each c in r.cells { td { Runs runs=c } } } } }
+    }
+  }
+}
+
+view Piece(b: Block) {
+  when b.kind {
+    "h2" -> { h2 id=b.id { Runs runs=b.said
+      a class="to" href="#{b.id}" aria-label="A link to this" { "#" }
+    } }
+    "h3" -> { h3 id=b.id { Runs runs=b.said } }
+    "said" -> { p { Runs runs=b.said } }
+    "note" -> { p class="note" { Runs runs=b.said } }
+    "code" -> { Code lines=b.lines label="Code" }
+    "table" -> { Table head=b.head rows=b.rows }
+    "list" -> {
+      ul { each item in b.items { li { each p in item.parts { if count(p.lines) > 0 { Code lines=p.lines label="Code" } else { p { Runs runs=p.said } } } } } }
+    }
+  }
+}
+
+// All of one of them.
+type Page { title: text  name: [Run]  about: text  at: text  file: text  docs: [Doc]  spots: [Spot]  blocks: [Block] }
+
+view DocPage(doc: Page) {
+  Whole title="{doc.title}: BloodScript" about=doc.about at="docs/{doc.at}" up="../" {
+    header class="hero small" {
+      nav aria-label="The site" {
+        a class="mark" href="../index.html" { ScriptName }
+        a class="other" href="./" { "Docs" }
+        a class="other" href="../tour.html" { "Full work-up" }
+        a class="other" href="../sheet.html" { "Cheat sheet" }
+        a class="other" href="../bloodwork.html" { "Bloodwork" }
+        a class="other" href="https://github.com/rbaljinder/BloodScript" { "GitHub" }
+      }
+    }
+    main class="docs" {
+      nav aria-label="Docs" {
+        ul {
+          each d in doc.docs by d.file {
+            li {
+              a href=d.file aria-current=(d.open ? "page" : none) { = d.name }
+              if d.open && count(doc.spots) > 0 { ul { each s in doc.spots { li { a href="#{s.id}" { = s.name } } } } }
+            }
+          }
+        }
+      }
+      article {
+        h1 { Runs runs=doc.name }
+        each b in doc.blocks { Piece b=b }
+        p class="under" { a href="https://github.com/rbaljinder/BloodScript/blob/main/docs/{doc.file}" { "This page on GitHub" } }
+      }
+    }
+    Foot { "Every sample here that begins with the name of its file is one that the compiler has checked." }
+  }
+}
