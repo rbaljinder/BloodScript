@@ -332,6 +332,7 @@ footer a { color: #fff }
   .live { aspect-ratio: 390 / 660 }
   nav .mark { flex-basis: 100% }
   nav { gap: 0 14px; font-size: 15px }
+  nav a:not(.mark):not(.other) { display: none }
   [role=tab] { font-size: 19px; padding: 0 14px }
   .pour { margin-top: 30px }
   .flow { grid-template-columns: minmax(0, 1fr); gap: 22px }
