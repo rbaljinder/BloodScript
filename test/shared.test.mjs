@@ -78,7 +78,10 @@ test("an app's own goes before a package's, a package's before those that come w
   rmSync(join(at, 'app/notice.lang.bs'));
 
   assert.match(bs(['language', 'route']).stdout, /^\/\/ The web in a line each/);
-  put('notices/route.lang.bs', 'language route\nstart top\ntop route = name:name\nwrite route as page { component $Name { p { "web" } } }\n');
+  put(
+    'notices/route.lang.bs',
+    'language route\nstart top\ntop route = name:name\nwrite route as page { component $Name { p { "web" } } }\n',
+  );
   put('app/all.route.bs', 'route sale\n');
   assert.match(bs(['expand', 'all.route.bs']).stdout, /component Sale \{/);
 

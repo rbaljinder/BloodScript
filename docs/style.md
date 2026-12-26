@@ -118,7 +118,8 @@ component Row(name: text, sold: bool) {
   style {
     li { display: flex  gap: gap  align-items: center }
     b { flex: 1 }
-    .sold { opacity: 0.5  b { text-decoration: line-through } }
+    .sold { opacity: 0.5 }
+    .sold b { text-decoration: line-through }
     button:hover { background: blood }
   }
 }

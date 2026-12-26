@@ -642,7 +642,7 @@ fn Sheet.taken(mut s: Sheet, said: Vec<Bit>, of: str) -> Vec<Bit> fails { bs.Pro
             if !has(WORDS, low) && !is_colour(low) && !kinds.contains("*") || any && !has(WORDS, low) && !is_colour(low) {
                 let known = [y.name.clone() for y in s.theme]
                 if !any || deep > 0 { for y in words(COLOURS) { known.push(y.clone()) } }
-                fail wrong(x.at, "`${x.said}` is no word of CSS's, nor a name in the theme${if bs.near(x.said, known).is_empty() && any && !(x.said.byte(0) >= 'a') { ": a name with a capital, as a font has, stands in quotes" } else { bs.near(x.said, known) }}")
+                fail wrong(x.at, "there is no `${x.said}` in the theme, nor in CSS${if bs.near(x.said, known).is_empty() && any && !(x.said.byte(0) >= 'a') { ": a name with a capital, as a font has, stands in quotes" } else { bs.near(x.said, known) }}")
             }
             continue
         }

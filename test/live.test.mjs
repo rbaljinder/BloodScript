@@ -264,7 +264,8 @@ test('what is wrong is said where it is', () => {
       /nothing is called `clik` that is done to an element; did you mean click/,
     'component A { state { n: int = 0 } p { = n } on click { m = 1 } }': /there is no `m` in the `state`/,
     'component A(m: int) { state { n: int = 0 } p { = n } on click { m = 1 } }': /`m` is not in the `state`, so it does not change/,
-    'component A { state { n: int = 0 } p { = n } on click { do save } }': /`A` is given no action `save`: have it take one, `save: action`/,
+    'component A { state { n: int = 0 } p { = n } on click { do save } }':
+      /`A` is given no action `save`: have it take one, `save: action`/,
     'component A { state { n: int = 0 } p { = n  slot } }': /`A` has a `state`, so it is drawn again by itself, and the block/,
     'component B(go: action) { p { "x" } on click { do go } } component A { state { n: int = 0 } B on gone { n = 1 } }':
       /`B` takes no action `gone`; did you mean go/,

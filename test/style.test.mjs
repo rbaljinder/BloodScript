@@ -248,7 +248,7 @@ test('and is held to all that a style is, where it stands', () => {
     /1:41: how a component looks is said in the component itself, beside what it draws/,
   );
   // HTML's own `style` has a text in it.
-  assert.deepEqual(app('component Look(tone: text) { style { "p { gap: 0 }" } p { = tone } }', theme), { status: 0, said: '' });
+  assert.deepEqual(app('component Look(tone: text) { style { """p { gap: 0 }""" } p { = tone } }', theme), { status: 0, said: '' });
   put('alone.page.bs', 'component A { p { "x" }  style { p { gap: 0 } } }');
   assert.match(run(at, 'page', 'alone.page.bs', 'out').said, /alone\.page\.bs: a `style` as this has goes with an app/);
 });

@@ -44,7 +44,11 @@ component List(cars: [Car]) {
   ]);
   // What cannot be parsed, beside what can.
   assert.deepEqual(
-    said(dir, 'half.page.bs', 'component A(a: text) {\n  p { = }\n}\n\ncomponent B(b: text) {\n  p { "{b}" }\n}\n\ncomponent C(c text) { p { = c } }\n'),
+    said(
+      dir,
+      'half.page.bs',
+      'component A(a: text) {\n  p { = }\n}\n\ncomponent B(b: text) {\n  p { "{b}" }\n}\n\ncomponent C(c text) { p { = c } }\n',
+    ),
     ['2: expected a value here, and there is `}`', '9: expected `:` here, and there is `text`'],
   );
   assert.deepEqual(said(dir, 'bare.page.bs', 'component A(a, b: text) { p { = b } }\n'), ['1: say what `a` is, as `a: int`']);
@@ -128,7 +132,10 @@ test('an app says what is wrong with each of its files, and nothing of a file th
   const put = (name, text) => writeFileSync(join(dir, name), text);
   put('package.blood', 'Package { name: "app"\n entry: "app.main" }\n');
   put('main.blood', 'namespace app\n\npub fn main() -> u8 { 0 }\n');
-  put('car.page.bs', 'type Car { make: text }\ncomponent Card(car: Car) { p { = car.mkae } }\ncomponent Two(car: Car) { p { = caar.make } }\n');
+  put(
+    'car.page.bs',
+    'type Car { make: text }\ncomponent Card(car: Car) { p { = car.mkae } }\ncomponent Two(car: Car) { p { = caar.make } }\n',
+  );
   put('fee.rules.bs', 'rules fee(sum: int) -> int {\n  when sume > 100 -> 0\n  else -> 1\n}\n');
   put('list.page.bs', 'import "car.page.bs"\ncomponent List(cars: [Car]) { each car in cars { Card car=car } }\n');
   const { status, stderr } = spawnSync(compiler(), ['check'], { cwd: dir, encoding: 'utf8' });

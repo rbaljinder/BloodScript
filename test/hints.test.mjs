@@ -106,7 +106,7 @@ const CASES = [
   [
     'page',
     'type T { late: int }\ncomponent A(t: T) { p { t.late > 0 ? "a" : "b" } }',
-    '2:20',
+    '2:25',
     'what is worked out is drawn with a `=` before it: `= t.late > …`',
   ],
   ['page', 'component A(n: int) { p { (n > 0 ? "a" : "b") } }', '1:27', 'what is worked out is drawn with a `=` before it: `= (…`'],
@@ -163,7 +163,7 @@ const CASES = [
   [
     'page',
     'component A { div style.backgroud-color="red" { "x" } }',
-    '1:14',
+    '1:19',
     '`style` has no `backgroud-color`; did you mean background-color?',
   ],
   ['page', 'component A { a href="/" { b { a href="/x" { "x" } } } }', '1:32', 'a browser draws no `a` inside a `a`'],
@@ -327,7 +327,7 @@ const CASES = [
   [
     'page',
     drawn('ul { li, li }'),
-    '1:38',
+    '1:43',
     'what stands in { } is told apart by itself: there is no `,` between, and one or the other of two is `a || b`',
   ],
   [
@@ -379,17 +379,17 @@ const CASES = [
   [
     'page',
     drawn('each { p }'),
-    '1:36',
+    '1:41',
     'expected a name here, and there is `{`: it goes `each item [, index] in list [where test] [by key] {…} [else {…}]`',
   ],
   [
     'page',
     drawn('each x of xs { p }'),
-    '1:38',
+    '1:43',
     'expected `in` here, and there is `of`: it goes `each item [, index] in list [where test] [by key] {…} [else {…}]`',
   ],
-  ['page', 'component { p }', '1:6', 'there is no `component` here: write `component Card(title: text) { … }`'],
-  ['page', 'component { p }', '1:16', 'expected a name here, and there is `{`: it goes `component name [(…)] {…}`'],
+  ['page', 'view Shop { p }', '1:1', 'there is no `view` here: write `component Card(title: text) { … }`'],
+  ['page', 'component { p }', '1:11', 'expected a name here, and there is `{`: it goes `component name [(…)] {…}`'],
   ['rules', rule('when n > 1 then 2'), '2:14', 'expected `->` here, and there is `then`: it goes `when test -> answer [because why]`'],
   ['rules', 'fn r(n: int) -> int { n }', '1:21', 'expected `=` here, and there is `{`: it goes `fn name(…) -> result = value`'],
   // Whose a name is that is taken.
@@ -445,13 +445,13 @@ const CASES = [
   [
     'page',
     'type P { id: int }\ncomponent A(all: [P], it: P) { each p in all where it.id > 1 { p { = p.id } } }',
-    '2:47',
+    '2:52',
     '`it` is something else here already, so each goes by its name: `p.…`',
   ],
   [
     'page',
     'type P { id: int }\ncomponent A(all: [P]) { each p in all where it.di > 1 { p { = p.id } } }',
-    '2:43',
+    '2:48',
     'P has no `di`; did you mean id?',
   ],
   ['rules', 'fn a(n: int) -> [int] = n where it > 2', '1:25', '`where` is asked of a list, and this is int'],

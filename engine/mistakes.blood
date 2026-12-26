@@ -181,7 +181,12 @@ priv fn Hunt.past(mut h: Hunt, t: Tree, p: Problem) -> bool {
 priv fn Hunt.stands(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
     let .Some(n) = hit else { return false }
     // Where each line says something by itself, only the name that one gives is anything to another.
-    if h.lang.verbatim { return !h.gone.any({ g => marked_in(p.say).any({ x => g.gave.contains(x) }) }) }
+    if h.lang.verbatim {
+        let none = nowhere_said(p.say)
+        // One that is missing is missing wherever it is named, and is told of once.
+        if h.said.any({ x => nowhere_said(x.say).any({ y => none.contains(y) }) }) { return false }
+        return !h.gone.any({ g => marked_in(p.say).any({ x => g.gave.contains(x) }) || none.any({ x => says_what(g.text, x) }) })
+    }
     let s = t.span(n)
     // What stands round a piece that is gone may be wrong for want of it.
     for g in h.gone { if g.at.a >= s.a && g.at.b <= s.b { return false } }
@@ -316,6 +321,22 @@ priv fn nowhere(say: str) -> bool {
     let meant = meant_by(say)
     let type_ = "there is no type `"
     say.starts_with("there is no function `") && !slip(say) || say.starts_with(type_) && (meant.is_empty() || meant.byte(0) >= 'a' && say.byte(type_.len()) < 'a')
+}
+
+/// The names that a message says there are none of, "has no `gap`".
+priv fn nowhere_said(say: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let parts: Vec<str> = say.split("`")
+    for i in 1..parts.len() { if i % 2 == 1 && parts[i - 1].ends_with(" no ") { out.push(parts[i].clone()) } }
+    out
+}
+
+/// Whether a source says what `name` is: `gap = 12px`.
+priv fn says_what(src: str, name: str) -> bool {
+    src.split("\n").any({ line =>
+        let said = line.trim()
+        said.starts_with(name) && said[name.len()..said.len()].trim().starts_with("=")
+    })
 }
 
 /// Whether nobody is said to sign in, which each place that needs somebody says in its own way.
