@@ -331,6 +331,7 @@ const CASES = [
     '2:42',
     'what stands in { } is told apart by itself: there is no `,` between, and one or the other of two is `a || b`',
   ],
+  ['model', asked('where sold  sort title, price'), '2:54', /between, and a second one has its word again, `sort …  sort …`, and/],
   // Flows and routes.
   ['flow', 'flow a from queue "x" as n: int -> filter n > 1 -> log "x"', '1:36', /^there is no `filter` here: write `require total > 0`/],
   // What may not be done is asked whether it was.

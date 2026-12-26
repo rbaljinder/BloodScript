@@ -140,10 +140,12 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
             let at = files.read(all, file)?
             if files.done[at].kind != verb && !files.done[at].also.any({ y => y.kind == verb }) { fail Wrong { say: "$file: nothing in this is written in `$verb`" } }
             let dir = args[2].clone()
-            std.sys.Fs.make_dir_all("$dir/blood")?
+            // Beside an app Blood that nobody imports would be read as the app's own, and be there twice.
+            let alone = if dsl_of(all, verb) is .Some(d) && all[d].forms is .Some(f) { f.alone } else { false }
+            std.sys.Fs.make_dir_all(if alone { dir.clone() } else { "$dir/blood" })?
             let wrote: Vec<(str, str)> = []
             for x in files.done {
-                std.sys.write_text("$dir/blood/${x.name}.blood", blood_of(x))?
+                if !alone { std.sys.write_text("$dir/blood/${x.name}.blood", blood_of(x))? }
                 // A language of one's own may write its page after its model.
                 let parts: Vec<bs.code.Brought> = [x.clone()]
                 for y in x.also { parts.push(y.clone()) }

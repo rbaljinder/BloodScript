@@ -46,6 +46,9 @@ query search(word: text, only: text?) -> [Order] {
   where (contains(customer.name, $word) || contains(note ?? "", $word)) && ($only ? customer.name == $only : true)
 }
 
+// The databases make only A to Z small, so both sides are made so by them, or nobody would find `SÄGE` by its own name.
+query spelt(like: text) -> int { from Customer  where contains(lower(name), lower($like)) || lower($like) == lower(name)  count() }
+
 query owed(who: int) -> int { from Order  where customer_id == $who && !paid  sum(total) }
 
 type NewItem { sku: text  count: int }

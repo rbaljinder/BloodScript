@@ -287,8 +287,8 @@ pub fn timer(route: str, every: i64, from: Option<i64>) needs { sql.Db, std.sys.
 }
 
 /// Each file in a folder as a message, then moved to `.done`. A file still being written is left until it has
-/// lain a second; one written aside and moved in is taken whole.
-pub fn files(route: str, dir: str) needs { sql.Db, std.sys.Clock, std.sys.Fs } fails { sql.Error } {
+/// lain a second; one written aside and moved in is taken whole. `plain` when a text is wanted, as which any file will do.
+pub fn files(route: str, dir: str, plain: bool) needs { sql.Db, std.sys.Clock, std.sys.Fs } fails { sql.Error } {
     for f in std.sys.Fs.list(dir) ?? [] {
         if f.name.starts_with(".") || !(f.kind is .File) { continue }
         let path = "$dir/${f.name}"
@@ -301,7 +301,7 @@ pub fn files(route: str, dir: str) needs { sql.Db, std.sys.Clock, std.sys.Fs } f
         } }
         if place == ".done" {
             let key = "files:$route:${f.name}:${digest(text)}"
-            let _ = put(key, "route:$route", "", text, [Header { name: "file", value: f.name.clone() }], key, now())?
+            let _ = put(key, "route:$route", "", if plain && (try std.json.decode<str>(text)).ok().is_none() { std.json.encode(text) } else { text.clone() }, [Header { name: "file", value: f.name.clone() }], key, now())?
         }
         let _ = (try {
             std.sys.Fs.make_dir_all("$dir/$place")?
@@ -310,12 +310,14 @@ pub fn files(route: str, dir: str) needs { sql.Db, std.sys.Clock, std.sys.Fs } f
     }
 }
 
-/// Writes a message as a file, whole or not at all, under a name it always has.
+/// Writes a message as a file, whole or not at all, under a name it always has: a text as it is, for whoever opens it, and
+/// anything else as JSON.
 pub fn to_files(m: Message) needs { std.sys.Fs } fails { Failed } {
-    let name = "${digest(m.id)}.json"
+    let text = (try std.json.decode<str>(m.body)).ok()
+    let name = "${digest(m.id)}.${if text.is_some() { "txt" } else { "json" }}"
     try {
         std.sys.Fs.make_dir_all(m.to)?
-        std.sys.write_text("${m.to}/.$name", m.body)?
+        std.sys.write_text("${m.to}/.$name", text ?? m.body)?
         std.sys.Fs.rename("${m.to}/.$name", "${m.to}/$name")?
     } catch { _ => fail Failed { say: "cannot write into the folder ${m.to}" } }
 }

@@ -32,6 +32,20 @@ pub fn why(all: Vec<Wrong>, name: str) -> Option<str> {
     Option<str>.None
 }
 
+/// What an empty box is told, if nothing here has words of its own for it.
+pub const NEEDED: str = "This is needed."
+
+/// One more thing that is wrong, in the place of that something is needed if that is what was said of it.
+pub fn also(mut all: Vec<Wrong>, name: str, say: str) {
+    for i in 0..all.len() {
+        if all[i].name == name {
+            all[i].say = say.clone()
+            return
+        }
+    }
+    all.push(Wrong { name: name.clone(), say: say.clone() })
+}
+
 /// Why a set of rules decided so, for one that says nothing of it.
 pub fn because(why: str) -> str { if why.is_empty() { "This is not allowed." } else { why.clone() } }
 
@@ -289,7 +303,7 @@ pub fn Ask.sent(a: Ask, name: str) -> bool {
 /// What was sent to say who asks, if they did not say it by a cookie.
 pub fn Ask.sent_token(a: Ask) -> Option<str> { if a.key.is_empty() { .None } else { .Some(a.key.clone()) } }
 
-pub fn there<T: std.Clone>(v: Option<T>, name: str) -> T fails { Bad } { match v { .Some(x) => x.clone(), .None => fail Bad { say: "`$name` is missing", beside: "This is needed." } } }
+pub fn there<T: std.Clone>(v: Option<T>, name: str) -> T fails { Bad } { match v { .Some(x) => x.clone(), .None => fail Bad { say: "`$name` is missing", beside: NEEDED } } }
 
 pub fn Ask.text(a: Ask, name: str) -> Option<str> { a.find(name) }
 

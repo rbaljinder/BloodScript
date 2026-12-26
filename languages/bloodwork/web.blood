@@ -703,7 +703,7 @@ fn Routes.steps(mut p: Routes, first: u64, count: u64, given: Vec<bs.code.Local>
             }
             "limit" => {
                 if within != .Route { fail bs.code.wrong(at, "`limit` stands in the route itself") }
-                for j in 0..i { if !bs.code.listed("$APART public auth allow limit require ", p.f.c.word(p.f.c.tree.ids[first + j])) { fail bs.code.wrong(at, "`limit` is said first, before what it is about: only who may and `require` stand before it") } }
+                for j in 0..i { if !bs.code.listed("$APART public auth allow limit require ", p.f.c.word(p.f.c.tree.ids[first + j])) && !p.leaves(p.f.c.tree.ids[first + j]) { fail bs.code.wrong(at, "`limit` is said first, before what it is about: only who may and `require` stand before it") } }
                 if p.f.c.slot(n, 3) is .Name(s) { let _ = p.asked(route, p.f.c.tree.text(s), s.a)? } else if p.has_wrong(route) && !p.of_asked(route, p.told_on(route, n)) {
                     fail bs.code.wrong(at, "say beside which field this is told: `limit 10 per 15m by … on ${if route.loose && p.f.c.tys[route.of] is .Record(x) && !p.f.c.records[x].fields.is_empty() { p.f.c.records[x].fields[0].name.clone() } else { "email" }}`")
                 }
@@ -1014,6 +1014,42 @@ fn Routes.write_steps(p: Routes, mut w: Steps, first: u64, count: u64, pad: str)
     }
 }
 
+/// Whether all this does is to send whoever asks elsewhere, `redirect "/" if me != none`.
+fn Routes.leaves(p: Routes, n: u64) -> bool {
+    p.f.c.word(n) == "if" && p.f.c.slot(n, 1) is .Nodes { first, count } && count == 1 && p.f.c.word(p.f.c.tree.ids[first]) == "redirect"
+}
+
+/// The checks before anything is done that are about one thing each, tried of what could be read when something else could not, so
+/// that all that is wrong is told at once. In a form a text
+/// that is empty is held to its own like any other, and told in their words.
+fn Routes.checked(p: Routes, first: u64, count: u64, fields: Vec<bs.code.Field>, form: bool) -> str {
+    let out = ""
+    let done: Vec<str> = []
+    // What was found before may have been found by what could not be read.
+    let found: Vec<str> = []
+    for i in 0..count {
+        let n = p.f.c.tree.ids[first + i]
+        if bs.code.listed(" let require ", p.f.c.word(n)) && p.f.c.slot(n, 0) is .Name(s) { found.push(p.f.c.tree.text(s)) }
+        if bs.code.listed(" do to if each login logout ", p.f.c.word(n)) { break }
+        if p.f.c.word(n) != "check" { continue }
+        let .Name(s) = p.f.c.slot(n, 0) else { continue }
+        let name = p.f.c.tree.text(s)
+        let e = p.f.c.exp_slot(n, 1)
+        let .Some(f) = fields.find({ x => x.name == name }) else { continue }
+        let others = [x.name.clone() for x in fields if x.name != name]
+        for x in found { others.push(x.clone()) }
+        let alone = p.f.c.binds(e).is_empty() && !others.any({ x => p.f.c.says(e, x) || p.f.c.slot(n, 2) is .Exp(y) && p.f.c.says(y, x) })
+        // One after another that is not tried here may go by what that found.
+        if !alone { done.push(name.clone()) }
+        if done.contains(name) { continue }
+        let text = form && f.ty == bs.code.TEXT && f.start.is_empty()
+        let read = if text { "ask_.text(\"$name\") ?? \"\"" } else { p.read_field(f) }
+        let test_ = "let ${p.f.c.local(name)} = $read\n            if !(${p.f.c.when(e)}) { bs.web.also(mut unread_, \"$name\", ${p.says(n)}) }"
+        out.push("${p.f.c.mark(s.a)}        if ${if text { "unread_.any({ x => x.name == \"$name\" && x.say == bs.web.NEEDED }) || " } else { "" }}!unread_.any({ x => x.name == \"$name\" }) {\n            $test_\n        }\n")
+    }
+    out
+}
+
 fn Routes.write_checks(p: Routes, mut w: Steps, all: Vec<u64>, pad: str) {
     let names: Vec<str> = []
     for n in all { if p.f.c.slot(n, 0) is .Name(s) && !names.contains(p.f.c.tree.text(s)) { names.push(p.f.c.tree.text(s)) } }
@@ -1202,7 +1238,8 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
                     let how = p.read_field(f)
                     if how.contains("?") { read.push("    try { let _ = $how } catch { bs.web.Bad { beside, .. } => unread_.push(bs.web.Wrong { name: \"${f.name}\", say: beside }) }\n") }
                 }
-                if !read.is_empty() { read = "    let unread_: Vec<bs.web.Wrong> = []\n$read    if !unread_.is_empty() { return ${if p.has_wrong(r) { "${r.name}_wrong_(ask_, unread_, message_, 422${p.me()})?" } else { "bs.web.told(ask_, unread_)" }} }\n" }
+                let more = if read.is_empty() { "" } else { p.checked(first, count, p.f.c.records[x].fields, p.has_wrong(r)) }
+                if !read.is_empty() { read = "    let unread_: Vec<bs.web.Wrong> = []\n$read    if !unread_.is_empty() {\n${more}        return ${if p.has_wrong(r) { "${r.name}_wrong_(ask_, unread_, message_, 422${p.me()})?" } else { "bs.web.told(ask_, unread_)" }}\n    }\n" }
             }
             for f in p.f.c.records[x].fields { read.push("    let ${p.f.c.local(f.name)} = ${p.read_field(f)}\n") }
         }

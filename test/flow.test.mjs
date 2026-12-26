@@ -129,6 +129,10 @@ test('is an app of its own, with no model and no web', async () => {
 flow sort from files "in" as it: Letter
   -> require count(it.lines) > 0
   -> each line in it.lines { to queue "lines" with "{it.to}: {line}" }
+  catch why -> to files "odd" with why
+
+flow again from files "in2" as it: Letter -> log it.to catch -> to files "raw"
+flow whatever from files "in3" as it: text -> to files "plain" with it
 
 flow write from queue "lines" as line: text -> to files "out" with line
 `,
@@ -162,10 +166,25 @@ pub fn main() -> u8 {
     for (let i = 0; i < 100 && out().length < 2; i++) await wait(100);
     assert.deepEqual(
       out()
-        .map((f) => JSON.parse(readFileSync(join(app, 'out', f), 'utf8')))
+        .map((f) => [f.split('.')[1], readFileSync(join(app, 'out', f), 'utf8')].join(' '))
         .sort(),
-      ['ada: one', 'ada: two'],
+      ['txt ada: one', 'txt ada: two'],
+      'a text is a file as it is',
     );
+    // What is no letter goes where `catch` says, by a flow that says nothing of it and by one that sends it on.
+    const odd = () =>
+      ['odd', 'raw', 'plain'].flatMap((d) =>
+        (existsSync(join(app, d)) ? readdirSync(join(app, d)) : [])
+          .filter((f) => !f.startsWith('.'))
+          .map((f) => `${d}: ${readFileSync(join(app, d, f), 'utf8')}`),
+      );
+    for (const at of ['in', 'in2', 'in3']) {
+      mkdirSync(join(app, at), { recursive: true });
+      writeFileSync(join(app, at, '.b.json'), '{"to":');
+      renameSync(join(app, at, '.b.json'), join(app, at, 'b.json'));
+    }
+    for (let i = 0; i < 100 && odd().length < 3; i++) await wait(100);
+    assert.deepEqual(odd(), ['odd: this is no Letter, at byte 6', 'raw: {"to":', 'plain: {"to":']);
     assert.ok(existsSync(join(app, 'in/.done/a.json')));
   } finally {
     running.kill();

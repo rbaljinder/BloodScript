@@ -1,7 +1,7 @@
 /** `.config.bs`: what an app is told from outside, what is said when it is not, and who else has it. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ROOT, work } from './fixtures.mjs';
@@ -214,6 +214,7 @@ pub fn main() -> u8 {
   mkdirSync(join(at, 'out'));
   const wrote = spawnSync(bs, ['config', 'shop.config.bs', 'out'], { cwd: at, encoding: 'utf8' });
   assert.equal(wrote.status, 0, wrote.stdout + wrote.stderr);
+  assert.deepEqual(readdirSync(join(at, 'out')), ['.env.example'], 'and nothing that an app would read as its own');
   const example = readFileSync(join(at, 'out/.env.example'), 'utf8');
   assert.ok(
     example.includes('# APP_ENV=staging | production\n# PORT=8080\n') &&

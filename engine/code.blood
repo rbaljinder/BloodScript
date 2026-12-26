@@ -119,6 +119,8 @@ pub struct Func {
 /// `marks` what else its language says of it; `path` and `module` are as a function's.
 pub struct Piece { name: str, role: str, params: Vec<Field>, marks: Vec<str> = [], node: u64 = 0, at: u64 = 0, path: str = "", module: str = "" }
 
+pub const UNNAMED: str = "a `when` is about what has a name: say `let size = …`, and ask about `size`"
+
 pub fn Func.acts(f: Func) -> bool { f.effect != .None }
 
 /// A name in scope: a local, or the path of an optional value a condition has shown is there.
@@ -2254,6 +2256,11 @@ pub fn Code.within(p: Code, have: u64, want: u64) -> bool {
 
 /// Whether the cases of a `when` that has no `else` are all there are, and none is there twice.
 fn Code.covers(mut p: Code, w: bs.When, scope: Vec<Local>) fails { bs.Problem } {
+    // Each case asks what it is about anew, so of what is called only what works something out will do.
+    if w.of is .Some(of) && p.tree.exps[of].ex is .Call { .. } {
+        p.check(of, scope)?
+        if p.func(p.tree.text(p.tree.exps[of].at)) is .Some(f) && p.funcs[f].acts() { fail wrong(p.tree.exps[of].at.a, UNNAMED) }
+    }
     let had: Vec<str> = []
     for e in w.said {
         let x = p.tree.exps[e].ex

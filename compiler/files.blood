@@ -112,10 +112,21 @@ fn language_of(all: Vec<Dsl>, words: Words) -> Language fails { Wrong } {
     } }
 }
 
+const IMPORTS: str = "a language's own writing imports nothing: the source that needs a file imports it"
+
+/// Where a writing imports a file, at the top of what it writes.
+fn imported(bits: Vec<Bit>) -> Option<u64> {
+    let .Plain { text, at } = bits.get(0) ?? return Option<u64>.None else { return Option<u64>.None }
+    let said = text.trim_start()
+    if said.starts_with("import \"") { .Some(at + text.len() - said.len()) } else { Option<u64>.None }
+}
+
 fn language_in(all: Vec<Dsl>, src: str) -> Language fails { Problem } {
     let lang = Language.read_with(src, all)?
     if lang.writes.is_empty() { fail Problem { at: 0, say: "nothing here says what the words write: add `write WORD as ${if all.is_empty() { BLOOD } else { all[0].name.clone() }} { … }`" } }
     if lang.rule(lang.start, "import").is_some() { fail Problem { at: src.find(" import ") ?? 0, say: "every language has `import` already, for the same thing" } }
+    // Each file in the language would be told of it, and nobody who writes one can mend it.
+    for w in lang.writes { if w.kind != BLOOD && imported(w.bits) is .Some(at) { fail Problem { at, say: IMPORTS } } }
     lang.share("language shared\nstart top\n\n${bs.code.SHARED}")?
     lang
 }
@@ -660,7 +671,7 @@ fn expanded(all: Vec<Dsl>, lang: Language, tree: Tree, words: Words, name: str, 
             inner.source = if tree.from.is_empty() { tree.src.clone() } else { tree.source.clone() }
             inner.from = if tree.from.is_empty() { [x for x in places] } else { through(places, tree.from) }
             inner.imported = [w.text.len() + 1 + i for i in 0..brought.len()]
-            if !bs.code.imports(own, inner)?.is_empty() { fail Problem { at: 0, say: "a language's own writing imports nothing: the source that needs a file imports it" } }
+            if !bs.code.imports(own, inner)?.is_empty() { fail Problem { at: 0, say: IMPORTS } }
             // What a source says for all it is written as may name a type that only one of them adds.
             let whole = all[d].clone()
             whole.types = types_of(all)

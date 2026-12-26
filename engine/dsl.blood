@@ -61,8 +61,9 @@ pub struct Template { name: str, text: str }
 pub struct Own { name: str, blood: str = "", stays: bool = false, like: str = "", has: Vec<bs.code.Field> = [] }
 
 /// `say` is what the command does, for its help. `make` has a file as typed, its name without its kind, its path, and whether it is the
-/// file that was asked for and not one it imports. It answers with files, each a path in DIR and what is in it.
-pub struct Forms { say: str, make: fn(bs.code.Code, str, str, bool) -> Vec<(str, str)> }
+/// file that was asked for and not one it imports. It answers with files, each a path in DIR and what is in it. The Blood of the
+/// file goes beside them, unless they stand `alone`.
+pub struct Forms { alone: bool = false, say: str, make: fn(bs.code.Code, str, str, bool) -> Vec<(str, str)> }
 
 /// Blood that generated code calls: `data` is the namespace `bs.data`, and is in an app once `bs.data.` is written there.
 pub struct Runtime {

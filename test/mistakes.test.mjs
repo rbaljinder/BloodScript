@@ -113,6 +113,14 @@ test("a language of one's own says all that is wrong with it, and with what is w
     .replace('says:expr', 'says:exrp')
     .replace('  label {\n    $label', '  label {\n    $labl');
   assert.deepEqual(said(dir, 'form.lang.bs', lang).length, 2);
+  const small = (words) => `language week\nstart top\ntop week = name:name {day}\n${words}\n`;
+  const view = 'view $Name { $each _ in days { p { "$word" } } }';
+  writeFileSync(join(dir, 'week.lang.bs'), small(`day _ =\nwrite week as page { ${view} }`).replace(' {day}', ' days:{day}'));
+  assert.deepEqual(said(dir, 'a.week.bs', 'week a { Monday Tuesday }'), [], 'a line may be any word and no more');
+  assert.deepEqual(
+    said(dir, 'week.lang.bs', small(`day _ =\nwrite week as page { import "x.page.bs"  ${view} }`).replace(' {day}', ' days:{day}')),
+    ["5: a language's own writing imports nothing: the source that needs a file imports it"],
+  );
 });
 
 test('an app says what is wrong with each of its files, and nothing of a file that only imports one', () => {

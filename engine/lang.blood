@@ -856,7 +856,7 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
                 // Where a name has to have a mark after it, one without is a word of another language, when that has it. Where
                 // it need not, `{ order }` or `get "/orders"`, only whoever reads the tree can tell.
                 let next = p.tree.text(p.toks[p.pos + 1].at)
-                if lang.rules[r].parts[0] is .Literal(mark) && next != mark && next != "-" && next != "." && !lang.elsewhere(p.said()).is_empty() {
+                if !lang.rules[r].parts.is_empty() && lang.rules[r].parts[0] is .Literal(mark) && next != mark && next != "-" && next != "." && !lang.elsewhere(p.said()).is_empty() {
                     fail Problem { at: t.at.a, say: "`${p.said()}` is not a word here: ${lang.elsewhere(p.said())}" }
                 }
                 word = p.dashed()?
@@ -871,7 +871,12 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
         if t.kind == .Word && p.tree.text(p.toks[p.pos + 1].at) == "(" && p.toks[p.pos + 1].at.a == t.at.b && lang.rule(group, "do").is_some() && lang.elsewhere(p.said()).is_empty() && !words.contains(p.said()) {
             fail Problem { at: t.at.a, say: "what is called for what it does is called with `do`: `do ${p.said()}(…)`, and what one answers that does nothing is asked for where it is used, or given a name, `let x = ${p.said()}(…)`" }
         }
-        if p.is(",") { fail Problem { at: t.at.a, say: "what stands in { } is told apart by itself: there is no `,` between, and one or the other of two is `a || b`" } }
+        if p.is(",") {
+            // `sort day desc, name`: the word whose line this goes on.
+            let before = ""
+            if lang.rule(group, p.tree.text(p.toks[p.pos + 1].at)).is_none() { for y in p.tree.nodes { if lang.rules[y.rule].group == group && lang.rules[y.rule].word != "_" && lang.rules[y.rule].word != "=" && !p.tree.src[y.word.a..t.at.a].contains("\n") { before = lang.rules[y.rule].word.clone() } } }
+            fail Problem { at: t.at.a, say: "what stands in { } is told apart by itself: there is no `,` between${if before.is_empty() { "" } else { ", and a second one has its word again, `$before …  $before …`" }}, and one or the other of two is `a || b`" }
+        }
         if p.is("}") { fail Problem { at: t.at.a, say: "there is one `}` too many: nothing is open here for it to close" } }
         // `stat "Sold" 6`: it is the word the line begins with that is none, and what stands after it only shows that.
         let k = p.tree.nodes.len()
@@ -1209,7 +1214,7 @@ priv fn Parser.cases(mut p: Parser, lang: Language, to: str) -> Cases fails { Pr
     if !p.is("{") {
         let e = p.unary(lang)?
         let x = p.tree.exps[e].ex
-        if !(x is .Name || x is .Field { .. } || x is .Reach { .. }) { fail Problem { at: p.tree.exps[e].at.a, say: "a `when` is about what has a name: say `let size = …`, and ask about `size`" } }
+        if !(x is .Name || x is .Field { .. } || x is .Reach { .. } || x is .Call { .. }) { fail Problem { at: p.tree.exps[e].at.a, say: bs.code.UNNAMED } }
         of = .Some(e)
     }
     let open = p.peek().at

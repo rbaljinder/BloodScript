@@ -180,6 +180,16 @@ test('nothing said by somebody else is run, and what stands nowhere is told', ()
     ['option { = t "x" }', '3:1: an `option` has a `value`, which is what is sent, or one text in it, which is sent then'],
     ['select value=[t] { option { "a" } }', '3:14: `value` takes a text or a number'],
     ['p { """a', '3:5: this text has no closing """'],
+    // What a view draws is held to where it is drawn, and its block to what is round it there.
+    ['p { D }\n}\nview D { if true { dialog { "x" } }', '3:5: `D` draws `dialog`: a `p` ends where a `dialog` begins'],
+    [
+      'L { a href="/" { "x" } }\n}\nview L { div { a href="/" { slot } }',
+      '3:5: a browser draws no `a` inside a `a`, and what stands here is drawn in the `a` of `L`',
+    ],
+    ['ul { R { "x" } }\n}\nview R { tr { td { slot } }', '3:6: `R` draws `tr`: `tr` stands in a `table`, and this is in a `ul`'],
+    ['T { R { p { "x" } } }\n}\nview T { table { slot } }\nview R { tr { td { slot } }', ''],
+    ['U { p { U { "x" } } }\n}\nview U { if true { b { slot } } else { i { slot } }', ''],
+    ['p { O }\n}\nview O { span { P } }\nview P { O  ul', '3:5: `O` draws `span > ul`: a `p` ends where a `ul` begins'],
   ]) {
     const got = said(body);
     assert.ok(want ? got.startsWith(want) : got === '', `${body}\n  says ${got}\n  not  ${want}`);

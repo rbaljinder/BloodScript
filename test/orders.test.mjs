@@ -79,7 +79,7 @@ test('a payment is told to each route that reads of it', async () => {
   await pay();
   assert.match(await page('/orders/1'), /<p class="paid">Paid<\/p>/);
   await until('the thanks', () => said.includes('thank whoever ordered 1'));
-  assert.deepEqual(await until('the receipt', () => file('receipts')), ['"Order 1 is paid"']);
+  assert.deepEqual(await until('the receipt', () => file('receipts')), ['Order 1 is paid']);
 });
 
 test('what cannot be asked is refused', async () => {

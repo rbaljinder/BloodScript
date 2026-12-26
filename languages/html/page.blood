@@ -47,7 +47,8 @@ const ACTION: str = "action"
 
 /// A page being typed, or typed.
 /// `inside` is the elements round the one that is checked, a component as nothing. `shadow` is each `slot` that is HTML's.
-pub struct Page { c: bs.code.Code, inside: Vec<str> = [], shadow: Vec<u64> = [] }
+/// `through` is each view whose block is being checked, and how many elements were round it before those of the view.
+pub struct Page { c: bs.code.Code, inside: Vec<str> = [], shadow: Vec<u64> = [], through: Vec<(str, u64)> = [] }
 
 pub const PAGE: str = """
     // A piece of page and the props it takes.
@@ -283,11 +284,16 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
         if bs.code.big(tag) { p.check_view(n, tag, scope)? } else {
             p.check_element(n, tag, scope)?
-            if misplaced(tag, p.inside) is .Some(say) { fail bs.code.wrong(p.c.tree.nodes[n].word.a, say) }
+            if misplaced(tag, p.inside) is .Some(say) { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "$say${p.by_view(tag)}") }
         }
-        p.inside.push(if bs.code.big(tag) { "" } else { tag.clone() })
+        let had = p.inside.clone()
+        if bs.code.big(tag) {
+            p.through.push((tag.clone(), had.len()))
+            for x in p.round(tag) { p.inside.push(x.clone()) }
+        } else { p.inside.push(tag.clone()) }
         if p.c.slot(n, 1) is .Nodes { first, count } { p.check_nodes(first, count, scope)? }
-        let _ = (try p.inside.pop()).ok()
+        p.inside = had
+        if bs.code.big(tag) { let _ = (try p.through.pop()).ok() }
     }
 }
 
@@ -309,6 +315,62 @@ fn Page.shadows(mut p: Page, first: u64, count: u64, within: bool) {
     }
 }
 
+// What a view draws is known where it is used by its marks, a line for each element with those round it, `draws div p`, and
+// one for each place its block goes, `block div`. They go along with it to whoever imports it.
+
+/// Adds what these nodes draw to `out`, `path` being what is round them. A view that draws itself is gone into once.
+fn Page.drawn(p: Page, first: u64, count: u64, path: str, seen: Vec<str>, mut out: Vec<str>) {
+    for i in 0..count {
+        let n = p.c.tree.ids[first + i]
+        let w = p.c.word(n)
+        let tag = p.c.tree.text(p.c.tree.nodes[n].word)
+        if w == "slot" && !p.shadow.contains(n) { p.mark("block$path", mut out) } else if w == "if" || w == "each" {
+            for j in 0..p.c.lang.rules[p.c.tree.nodes[n].rule].slots.len() {
+                if p.c.slot(n, j) is .Nodes { first: a, count: c } { p.drawn(a, c, path, seen, mut out) }
+            }
+        } else if (w == "_" || w == "slot") && !bs.code.big(tag) {
+            p.mark("draws$path $tag", mut out)
+            if p.c.slot(n, 1) is .Nodes { first: a, count: c } { p.drawn(a, c, "$path $tag", seen, mut out) }
+        } else if w == "_" && p.c.piece(VIEW, tag) is .Some(v) {
+            let all = p.c.pieces[v].marks.clone()
+            if p.c.pieces[v].module.is_empty() {
+                if seen.contains(tag) { continue }
+                all = []
+                let more = seen.clone()
+                more.push(tag.clone())
+                if p.c.slot(p.c.pieces[v].node, 2) is .Nodes { first: a, count: c } { p.drawn(a, c, "", more, mut all) }
+            }
+            for x in all {
+                if x.starts_with("draws ") { p.mark("draws$path${x[5..x.len()]}", mut out) }
+                if x.starts_with("block") && p.c.slot(n, 1) is .Nodes { first: a, count: c } { p.drawn(a, c, "$path${x[5..x.len()]}", seen, mut out) }
+            }
+        }
+    }
+}
+
+/// Past so many, which no page anybody writes has, the rest is left to the browser.
+fn Page.mark(p: Page, x: str, mut out: Vec<str>) { if out.len() < 500 && !out.contains(x) { out.push(x.clone()) } }
+
+/// The elements a view has round its block. Where it draws that in several places which differ, they are not known.
+fn Page.round(p: Page, tag: str) -> Vec<str> {
+    let all: Vec<str> = if p.c.piece(VIEW, tag) is .Some(v) { [x.clone() for x in p.c.pieces[v].marks if x.starts_with("block")] } else { [] }
+    if all.len() != 1 { return [""] }
+    ["$x" for x in all[0].split(" ") if x != "block"]
+}
+
+/// Says which view it is that has the element round what stands in its block, when that is what is wrong.
+fn Page.by_view(p: Page, tag: str) -> str {
+    for i in 0..p.through.len() {
+        let (view, from) = p.through[p.through.len() - 1 - i].clone()
+        let before = [x.clone() for x in p.inside[0..from]]
+        before.push("")
+        let own = p.round(view).len()
+        for x in p.inside[from + own..p.inside.len()] { before.push(x.clone()) }
+        if misplaced(tag, before).is_none() && misplaced(tag, [x.clone() for x in p.inside[from..p.inside.len()]]).is_some() { return ", and what stands here is drawn in the `${p.inside[from + own - 1]}` of `$view`" }
+    }
+    ""
+}
+
 /// What an element that holds one text holds, which is said inside it as HTML has it: `textarea { = about }`.
 fn Page.area(p: Page, n: u64) -> Option<u64> {
     if p.c.slot(n, 1) is .Nodes { first, count } && count == 1 && p.c.word(p.c.tree.ids[first]) == "=" { .Some(p.c.exp_slot(p.c.tree.ids[first], 0)) } else { Option<u64>.None }
@@ -319,6 +381,16 @@ fn Page.check_view(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fai
     p.c.check_given(VIEW, tag, at, p.c.slot(n, 0), scope)?
     let .Some(c) = p.c.piece(VIEW, tag) else { return }
     if p.c.slot(n, 1) is .Nodes { .. } && !p.c.pieces[c].marks.contains("slot") { fail bs.code.wrong(at, "$tag draws no `slot`, so it takes no block") }
+    // What it draws was held to itself where it is written, so only what goes wrong here is told.
+    for x in p.c.pieces[c].marks.clone() {
+        if !x.starts_with("draws ") { continue }
+        let path: Vec<str> = ["$y" for y in x[6..x.len()].clone().split(" ")]
+        let one = path[path.len() - 1].clone()
+        let own = [y.clone() for y in path[0..path.len() - 1]]
+        let all = p.inside.clone()
+        for y in own { all.push(y.clone()) }
+        if misplaced(one, own).is_none() && misplaced(one, all) is .Some(say) { fail bs.code.wrong(at, "`$tag` draws `${std.text.join(path, " > ")}`: $say${p.by_view(one)}") }
+    }
 }
 
 fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
@@ -477,6 +549,11 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         if p.c.piece(VIEW, name).is_some() { fail bs.code.wrong(s.a, "there is already a view `$name`") }
         let .Nodes { first: a, count: c } = p.c.slot(n, 2) else { continue }
         p.c.pieces.push(bs.code.Piece { name, role: VIEW, params, node: n, marks: if p.has_slot(a, c) { ["slot"] } else { [] }, at: s.a })
+    }
+    for i in own..p.c.pieces.len() {
+        let all = p.c.pieces[i].marks.clone()
+        if p.c.slot(p.c.pieces[i].node, 2) is .Nodes { first, count } { p.drawn(first, count, "", [p.c.pieces[i].name.clone()], mut all) }
+        p.c.pieces[i].marks = all
     }
     for i in own..p.c.pieces.len() {
         let scope = p.c.scope_of(p.c.pieces[i].params.clone(), p.c.pieces[i].at)?

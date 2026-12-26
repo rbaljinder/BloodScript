@@ -151,10 +151,29 @@ pub fn Flows.write(p: Flows, r: Flow, body: str, lost: str) -> str {
     }
     if r.lost is .Some(x) {
         let at = p.c.mark(x.2)
+        // What cannot be read is given up at once, and its `catch` is what it is for: what goes on as it came goes on unread, and
+        // one that says nothing of the message is not kept from its own work.
+        let it = p.c.local(r.message)
+        let lost = if it.is_empty() { lost.clone() } else { lost.replace("std.json.encode($it.clone())", "message_.body.clone()") }
+        let read = if !it.is_empty() && names(lost, it) { read.clone() } else { "" }
         out.push("\n${at}pub fn ${r.name}_failed_(message_: bs.route.Message, why_: str) $needs $FAILS {\n    let out_ = bs.route.Sending { id: \"$${message_.id}.failed\", correlation: message_.correlation.clone() }\n$read$lost}\n")
     }
     out
 }
+
+/// Whether Blood that was written here names `word`.
+fn names(text: str, word: str) -> bool {
+    let from: u64 = 0
+    while true {
+        let at = text.find_from(word, from) ?? return false
+        let end = at + word.len()
+        if !(at > 0 && wordy(text.byte(at - 1))) && !(end < text.len() && wordy(text.byte(end))) { return true }
+        from = end
+    }
+    false
+}
+
+fn wordy(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
 
 /// The worker: what to take in, what to run on each message, and what to do when that fails. `prepares` and `sweeps` are
 /// lines of a language over this one, for when the app makes its tables and when it tidies them.
@@ -174,7 +193,7 @@ pub fn Flows.worker(p: Flows, prepares: str, sweeps: str) -> str {
         let queue = if r.by == "queue" { "queue:${r.at}" } else { "route:$known" }
         let q = bs.code.text_literal(queue)
         queues.push(q.clone())
-        if r.by == "files" { takes.push("    bs.route.files(\"$known\", ${bs.code.text_literal(r.at)})?\n") }
+        if r.by == "files" { takes.push("    bs.route.files(\"$known\", ${bs.code.text_literal(r.at)}, ${r.plain})?\n") }
         if r.by == "timer" { takes.push("    bs.route.timer(\"$known\", ${r.every}, ${if r.from is .Some(f) { "Option<i64>.Some($f)" } else { "Option<i64>.None" }})?\n") }
         if r.by == "kafka" || r.by == "sqs" {
             // One that cannot be reached holds up no other.

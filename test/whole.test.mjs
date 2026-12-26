@@ -96,6 +96,25 @@ test('a form that sends a file has one, and says that it sends what is in it', (
   ]);
 });
 
+test('an address with a hole in it is of the route that has one there, whichever stands first', () => {
+  const { 'front.route.bs': front, 'site.page.bs': page } = files;
+  const jobs = 'form "/jobs/{id: int}/late" "Late" (days: int) -> Late id=id { redirect "/ask" }';
+  const fresh = 'form "/jobs/new/late" "New" (name: text) -> New { redirect "/ask" }';
+  const views = `view Late(id: int, values: fields, errors: fields) { form method="post" action="/jobs/{id}/late" { input name="days" } }
+view New(values: fields, errors: fields) { form method="post" action="/jobs/new/late" { input name="name" } }`;
+  try {
+    for (const both of [
+      [jobs, fresh],
+      [fresh, jobs],
+    ]) {
+      Object.assign(files, { 'front.route.bs': `${front}\n${both.join('\n')}\n`, 'site.page.bs': `${page}\n${views}\n` });
+      assert.deepEqual(said(), []);
+    }
+  } finally {
+    Object.assign(files, { 'front.route.bs': front, 'site.page.bs': page });
+  }
+});
+
 test('files that go together have nothing said of them', () => assert.deepEqual(said(), []));
 
 for (const [file, from, to, ...want] of [

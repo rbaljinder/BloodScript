@@ -15,7 +15,7 @@ pub fn language() -> bs.Dsl {
         always: ["Config", "Settings", "With", "config", "load", "of", "fixed", "made_"]
         types: [bs.Own { name: SECRET, blood: "str", stays: true }]
         runtime: [bs.Runtime { name: "outside", file: "config/config.blood" }]
-        forms: .Some(bs.Forms { say: "write `.env.example`, with a line for each setting", make: example })
+        forms: .Some(bs.Forms { alone: true, say: "write `.env.example`, with a line for each setting", make: example })
     }
 }
 

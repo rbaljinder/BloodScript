@@ -29,8 +29,8 @@ const SECRET: str = "secret"
 /// `takes` is what is given to one that starts nowhere by itself, and is a step of others.
 pub struct Flow { name: str, takes: Option<Vec<bs.code.Field>> = .None, by: str = "", at: str = "", node: u64, message: str = "", of: u64 = 0, first: u64 = 0, count: u64 = 0, lost: Option<(u64, u64, u64)> = .None, tries: str = "5", wait: u64 = 1000, every: u64 = 0, from: Option<i64> = .None, gathers: Option<u64> = .None, one: str = "", one_of: u64 = 0, loose: bool = false, more: str = "" }
 
-/// One as the app that has it needs it: enough to call it.
-pub struct Line { name: str, by: str, at: str, tries: str, wait: u64, every: u64, from: Option<i64> = .None, gathers: bool, fails: bool, more: str = "", node: u64 = 0 }
+/// One as the app that has it needs it: enough to call it. `plain` when what it takes is a text.
+pub struct Line { name: str, by: str, at: str, tries: str, wait: u64, every: u64, from: Option<i64> = .None, gathers: bool, fails: bool, more: str = "", node: u64 = 0, plain: bool = false }
 
 /// What one file adds to an app that has it: its flows, the ways it sends, the headers it asks for, and the services
 /// of the app that its functions reach by. `far` when one of them asks somebody else, which is done with no transaction open.
@@ -294,7 +294,7 @@ pub fn Flows.part(p: Flows, more: Vec<str>) -> Part {
     let lines: Vec<Line> = []
     for r in p.flows {
         if r.takes.is_some() { continue }
-        lines.push(Line { name: r.name.clone(), by: r.by.clone(), at: r.at.clone(), tries: r.tries.clone(), wait: r.wait, every: r.every, from: r.from, gathers: r.gathers.is_some(), fails: r.lost.is_some(), more: r.more.clone(), node: r.node })
+        lines.push(Line { name: r.name.clone(), by: r.by.clone(), at: r.at.clone(), tries: r.tries.clone(), wait: r.wait, every: r.every, from: r.from, gathers: r.gathers.is_some(), fails: r.lost.is_some(), more: r.more.clone(), node: r.node, plain: (if r.gathers.is_some() { r.one_of } else { r.of }) == bs.code.TEXT })
     }
     Part { space: p.space.clone(), lines, outs, names: p.header_names(), needs: p.c.needed(), far: p.c.funcs.any({ f => f.keyed }), more: more.clone() }
 }
@@ -314,7 +314,7 @@ fn Flows.header_names(p: Flows) -> Vec<str> {
 /// A part as what a piece can carry: texts, one for each thing in it, with a tab between what is known of it.
 fn Part.marks(q: Part) -> Vec<str> {
     let out = ["part\t${q.space}\t${std.text.join(q.outs, " ")}"]
-    for r in q.lines { out.push("line\t${r.name}\t${r.by}\t${r.tries}\t${r.wait}\t${r.every}\t${r.gathers}\t${r.fails}\t${r.more}\t${r.at}\t${if r.from is .Some(f) { "$f" } else { "" }}") }
+    for r in q.lines { out.push("line\t${r.name}\t${r.by}\t${r.tries}\t${r.wait}\t${r.every}\t${r.gathers}\t${r.fails}\t${r.more}\t${r.at}\t${if r.from is .Some(f) { "$f" } else { "" }}\t${r.plain}") }
     for x in q.names { out.push("header\t$x") }
     for x in q.needs { out.push("needs\t$x") }
     if q.far { out.push("far") }
@@ -329,7 +329,7 @@ pub fn parts_of(marks: Vec<str>) -> Vec<Part> {
         let i = out.len()
         match x[0] {
             "part" => out.push(Part { space: x[1].clone(), outs: words(x[2]) }),
-            "line" => out[i - 1].lines.push(Line { name: x[1].clone(), by: x[2].clone(), tries: x[3].clone(), wait: std.num.parse_u64(x[4]) ?? 0, every: std.num.parse_u64(x[5]) ?? 0, gathers: x[6] == "true", fails: x[7] == "true", more: x[8].clone(), at: x[9].clone(), from: if x[10].is_empty() { Option<i64>.None } else { .Some(std.num.parse_i64(x[10]) ?? 0) } }),
+            "line" => out[i - 1].lines.push(Line { name: x[1].clone(), by: x[2].clone(), tries: x[3].clone(), wait: std.num.parse_u64(x[4]) ?? 0, every: std.num.parse_u64(x[5]) ?? 0, gathers: x[6] == "true", fails: x[7] == "true", more: x[8].clone(), at: x[9].clone(), from: if x[10].is_empty() { Option<i64>.None } else { .Some(std.num.parse_i64(x[10]) ?? 0) }, plain: x[11] == "true" }),
             "header" => out[i - 1].names.push(x[1].clone()),
             "needs" => out[i - 1].needs.push(x[1].clone()),
             "far" => out[i - 1].far = true,

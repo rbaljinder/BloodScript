@@ -566,6 +566,19 @@ fn Model.sql(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
     if p.c.dayed[e] && p.touches(e) { on_day(of) } else { of }
 }
 
+/// Whether both are made small, `contains(lower(name), lower($like))`, and only the other of a row. The database knows fewer
+/// letters than Blood does, so of two that are held to each other it makes both, or a row with `SÄGE` would not have `SÄGE` in it.
+fn Model.cased(p: Model, e: u64, other: u64) -> bool {
+    let name = p.c.tree.text(p.c.tree.exps[e].at)
+    p.c.tree.exps[e].ex is .Call { .. } && p.c.tree.exps[other].ex is .Call { .. } && (name == "lower" || name == "upper") && p.c.tree.text(p.c.tree.exps[other].at) == name && !p.touches(e) && p.touches(other)
+}
+
+fn Model.sql_cased(p: Model, mut q: Sql, e: u64, other: u64) -> str fails { bs.Problem } {
+    let .Call { first, .. } = p.c.tree.exps[e].ex else { return p.sql(mut q, e)? }
+    if !p.cased(e, other) { return p.sql(mut q, e)? }
+    "${p.c.tree.text(p.c.tree.exps[e].at)}(${p.sql(mut q, p.c.tree.ids[first])?}${either("", " COLLATE \"C\"")})"
+}
+
 fn on_day(of: str) -> str { either("substr($of, 1, 10)", "CAST($of AT TIME ZONE 'UTC' AS DATE)") }
 
 fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
@@ -626,6 +639,7 @@ fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
                     .Ne => "<>",
                     _ => "${op.sign()}",
                 }
+                if p.cased(a, b) || p.cased(b, a) { return "(${p.sql_cased(mut q, a, b)?} $sign ${p.sql_cased(mut q, b, a)?})" }
                 "(${p.sql_as(mut q, a, t)?} $sign ${p.sql_as(mut q, b, t)?})"
             }
         },
@@ -756,15 +770,15 @@ fn Model.sql_of(p: Model, mut q: Sql, e: u64) -> str fails { bs.Problem } {
             if name == "contains" {
                 let part = p.c.tree.ids[first + 1]
                 let whole = p.sql(mut q, a)?
-                let first_ = p.sql(mut q, part)?
+                let first_ = p.sql_cased(mut q, part, a)?
                 let again = p.sql(mut q, a)?
-                return "(replace($whole, $first_, '') <> $again OR ${p.sql(mut q, part)?} = '')"
+                return "(replace($whole, $first_, '') <> $again OR ${p.sql_cased(mut q, part, a)?} = '')"
             }
             if name == "starts_with" {
                 let part = p.c.tree.ids[first + 1]
                 let whole = p.sql(mut q, a)?
-                let first_ = p.sql(mut q, part)?
-                return "(substr($whole, 1, length($first_)) = ${p.sql(mut q, part)?})"
+                let first_ = p.sql_cased(mut q, part, a)?
+                return "(substr($whole, 1, length($first_)) = ${p.sql_cased(mut q, part, a)?})"
             }
             fail bs.code.wrong(x.at.a, "the database has no `$name`: ask for the rows, then use it on each")
         }

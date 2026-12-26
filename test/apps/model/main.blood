@@ -55,6 +55,8 @@ fn steps() needs { sql.Db, std.sys.Stdio } fails { sql.Error, bs.data.Unfit } {
     show("graded", json([[c.id for c in shop.model.graded(g)?] for g in [Option<str>.Some("old"), .Some("new"), .Some("gone"), .None]]))
     show("forget", "${shop.model.forget("ada@x")?}")
     show("left", "${shop.model.Customer.all()?.len()} ${shop.model.Order.all()?.len()} ${shop.model.Line.all()?.len()}")
+    let _ = shop.model.Customer.add(shop.model.NewCustomer { name: "Die SÄGE", email: "s@x" })?
+    show("spelt", "${[shop.model.spelt(x)? for x in ["säge", "SÄGE", "die s", "gE"]]}")
 }
 
 /// The database as an earlier model left it, then this one's.

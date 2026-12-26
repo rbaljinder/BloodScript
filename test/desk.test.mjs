@@ -67,6 +67,11 @@ test('a form asks, keeps and shows, from what it says it asks', async () => {
     assert.match(unread, /name="order" value="seven"\/><strong class="error">This is a whole number\.<\/strong>/);
     assert.match(unread, /name="message" value=""\/><strong class="error">This is needed\.<\/strong>/);
     assert.match(unread, /name="phone" value="123"\/><\/label>/);
+    // What can be read is held to its checks all the same, and an empty text is told in their words.
+    assert.match(
+      await back('/', { name: '', order: 'seven', message: 'x' }),
+      /Say who you are\.<\/strong>.*value="seven"\/><strong class="error">This is a whole number\./,
+    );
     const refused = await back('/', { name: '  ', order: '0', message: 'x' });
     assert.match(refused, /Say who you are\.<\/strong>.*value="0"\/><strong class="error">Order numbers start at 1\./);
     assert.match(await back('/call', { phone: '12' }), /value="12"\/><strong class="error">A number we can call/);
