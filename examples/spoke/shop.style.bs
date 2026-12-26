@@ -1,0 +1,63 @@
+// What the pages look like, by day and by night.
+theme {
+  ink   = light-dark(#14211f, #e8efed)
+  soft  = light-dark(#5b6b68, #9fb0ac)
+  line  = light-dark(#d5dedc, #33413e)
+  mark  = light-dark(#0b6e66, #6fd3c8)
+  bad   = light-dark(#a3271f, #ff8f80)
+  paper = light-dark(#f7faf9, #121a18)
+  field = light-dark(#fff, #1b2523)
+  rule  = 1px solid line
+}
+
+body {
+  color-scheme: light dark
+  margin: 0
+  font: 1.0625rem/1.55 system-ui, sans-serif
+  color: ink
+  background: paper
+}
+main, form { max-width: 40rem  margin: 0 auto  padding: 1.5rem 1rem }
+h1 { font-size: 2rem  line-height: 1.15  margin: 1rem 0  text-wrap: balance }
+h2 { font-size: 1.125rem  margin: 0 }
+a { color: mark }
+
+article {
+  padding: 0.9rem 0
+  border-top: rule
+  p { margin: 0.15rem 0 0 }
+  &.plain p { color: soft }
+  &.good p { color: mark  font-weight: 600 }
+}
+
+ul { list-style: none  padding: 0 }
+li { padding: 0.4rem 0  border-top: rule }
+table { width: 100%  border-collapse: collapse  font-variant-numeric: tabular-nums }
+td { padding: 0.5rem 0  border-top: rule }
+
+form { display: grid  gap: 1rem }
+label {
+  display: grid
+  gap: 0.3rem
+  font-weight: 600
+  strong { color: bad  font-weight: 500 }
+}
+input, select, button {
+  font: inherit
+  color: inherit
+  min-height: 2.75rem
+  box-sizing: border-box
+  padding: 0.5rem 0.75rem
+  border: rule
+  border-radius: 0.4rem
+  background: field
+}
+button {
+  justify-self: start
+  background: mark
+  border-color: mark
+  color: light-dark(#fff, #0c1412)
+  font-weight: 600
+  cursor: pointer
+}
+*:focus-visible { outline: 2px solid mark  outline-offset: 2px }

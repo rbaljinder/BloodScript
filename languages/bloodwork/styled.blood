@@ -1,0 +1,119 @@
+/// The classes of an app's pages, held to those of its style. Neither knows of the other: a page has a text for its `class`, and a
+/// style says of some.
+namespace bs.bloodwork
+
+/// `known` is each class that the style has, with the file that says it and where. `said` are the classes in the pages, and `begun` how
+/// those begin that end in what is only known once they are drawn. It is not `sure` which there are when one is all that.
+struct Styled { known: Vec<(str, str, u64)> = [], said: Vec<(bs.code.Brought, str, u64)> = [], begun: Vec<str> = [], sure: bool = true }
+
+/// Nothing when an app has some of its style elsewhere, which may be of any class.
+fn styled(files: Vec<bs.code.Brought>) -> Option<Styled> {
+    let s = Styled {}
+    let has = false
+    for x in files {
+        let c = x.code
+        if x.kind == "web" {
+            for n in c.tree.top {
+                if c.word(n) != "style" { continue }
+                if !c.literal(c.exp_slot(n, 0)).ends_with(".bs") { return .None }
+                has = true
+            }
+            for p in c.pieces {
+                if p.role != bs.style.SHEET { continue }
+                for m in p.marks {
+                    let y: Vec<str> = ["$z" for z in m.split(" ")]
+                    if y[0] == "class" && !s.known.any({ k => k.0 == y[1] && k.1 == y[2] }) { s.known.push((y[1].clone(), y[2].clone(), std.num.parse_u64(y[3]) ?? 0)) }
+                }
+            }
+        }
+        if x.kind != "page" { continue }
+        for n in 0..c.tree.nodes.len() {
+            if c.word(n) != "_" { continue }
+            let tag = c.tree.text(c.tree.nodes[n].word)
+            if tag == "link" || tag == "style" { return .None }
+            if !bs.code.big(tag) && (View { c: c.clone() }).attr(n, "class") is .Some(e) { s.classes(x, e) }
+        }
+    }
+    if has { .Some(s) } else { .None }
+}
+
+/// The classes that a text for `class` has in it: all of `"bikes {sold ? "sold" : ""}"`, and of `"badge {tone}"` the one that is written.
+fn Styled.classes(mut s: Styled, x: bs.code.Brought, e: u64) {
+    let t = x.code.tree
+    match t.exps[e].ex {
+        .Lit => s.words(x, e, false, false),
+        .Pick { yes, no, .. } => {
+            s.classes(x, yes)
+            s.classes(x, no)
+        }
+        .Say { first, count } => {
+            for i in 0..count {
+                let one = t.ids[first + i]
+                // What stands against a hole is a part of a class.
+                if t.exps[one].ex is .Lit { s.words(x, one, i > 0, i + 1 < count) } else if apart(x, first, count, i) { s.classes(x, one) }
+            }
+        }
+        _ => s.sure = false,
+    }
+}
+
+/// Whether a hole has room, or nothing, on both sides.
+fn apart(x: bs.code.Brought, first: u64, count: u64, i: u64) -> bool {
+    let ids = x.code.tree.ids
+    (i == 0 || x.code.literal(ids[first + i - 1]).ends_with(" ")) && (i + 1 == count || x.code.literal(ids[first + i + 1]).starts_with(" "))
+}
+
+fn Styled.words(mut s: Styled, x: bs.code.Brought, e: u64, after: bool, before: bool) {
+    let said = x.code.literal(e)
+    let i: u64 = 0
+    while i < said.len() {
+        if said.byte(i) == ' ' || said.byte(i) == '\n' {
+            i += 1
+            continue
+        }
+        let to = i
+        while to < said.len() && said.byte(to) != ' ' && said.byte(to) != '\n' { to += 1 }
+        let word = said[i..to].clone()
+        if before && to == said.len() { s.begun.push(word) } else if !(after && i == 0) { s.said.push((x.clone(), word, x.code.tree.exps[e].at.a + i)) }
+        i = to
+    }
+}
+
+/// A class in a page that is like one of the style, and is none.
+fn Whole.styles(mut w: Whole) {
+    let .Some(s) = styled(w.files) else { return }
+    let names: Vec<str> = [k.0.clone() for k in s.known]
+    for x in s.said {
+        if !names.contains(x.1) && !bs.near(x.1, names).is_empty() { w.wrong(x.0, x.2, "no style of this app has the class `${x.1}`${bs.near(x.1, names)}") }
+    }
+}
+
+/// What is told of a class that the style has nothing of, which may be there for a script, and of one that no page has, which a script
+/// may put on.
+fn idle(all: Vec<bs.code.Brought>) -> Vec<(str, bs.Problem)> {
+    let files = every(all)
+    let out: Vec<(str, bs.Problem)> = []
+    let .Some(s) = styled(files) else { return out }
+    let names_: Vec<str> = [k.0.clone() for k in s.known]
+    for x in s.said { if !names_.contains(x.1) && x.0.code.tree.from.is_empty() { out.push((x.0.file.clone(), bs.Problem { at: x.2, say: "no style of this app has the class `${x.1}`, so it changes nothing here" })) } }
+    if !s.sure { return out }
+    for k in s.known {
+        // One that is only named, in a value or for a script, is as good as there.
+        if s.begun.any({ y => k.0.starts_with(y) }) || files.any({ x => x.kind != "style" && names(x.code.tree.src, k.0) }) { continue }
+        for x in files { if x.kind == "style" && x.name == k.1 { out.push((x.file.clone(), bs.Problem { at: k.2, say: "nothing in this app has the class `${k.0}`: if no script puts it on, it can go" })) } }
+    }
+    out
+}
+
+/// Whether a source has this word anywhere.
+fn names(src: str, word: str) -> bool {
+    let at: u64 = 0
+    while (try src.find_from(word, at)).ok() is .Some(i) {
+        let end = i + word.len()
+        if (i == 0 || !of_name(src.byte(i - 1))) && (end >= src.len() || !of_name(src.byte(end))) { return true }
+        at = end
+    }
+    false
+}
+
+fn of_name(c: u8) -> bool { c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' }

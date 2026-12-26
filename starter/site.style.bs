@@ -1,0 +1,22 @@
+// What the pages look like: CSS, with names of your own. `bs check` knows its words.
+theme {
+  ink   = #1c1c1c
+  faint = #767676
+  link  = #8a1c1c
+  gap   = 1rem
+}
+
+body {
+  font: 16px/1.5 system-ui, sans-serif
+  color: ink
+  max-width: 44rem
+  margin: 2rem auto
+  padding: 0 gap
+}
+a { color: link }
+
+li {
+  &.open { list-style: circle }
+  &.done { color: faint  text-decoration: line-through }
+  form { display: inline  margin-left: 0.6rem }
+}

@@ -180,6 +180,8 @@ priv fn Hunt.past(mut h: Hunt, t: Tree, p: Problem) -> bool {
 /// Whether a mistake would be there without the ones before it, as far as can be told.
 priv fn Hunt.stands(h: Hunt, t: Tree, hit: Option<u64>, p: Problem) -> bool {
     let .Some(n) = hit else { return false }
+    // Where each line says something by itself, only the name that one gives is anything to another.
+    if h.lang.verbatim { return !h.gone.any({ g => marked_in(p.say).any({ x => g.gave.contains(x) }) }) }
     let s = t.span(n)
     // What stands round a piece that is gone may be wrong for want of it.
     for g in h.gone { if g.at.a >= s.a && g.at.b <= s.b { return false } }
@@ -428,7 +430,7 @@ priv fn Tree.gone(t: Tree, lang: Language, s: Span, told: str) -> Gone {
 /// Blanks what keeps the source from parsing. Each statement of the file is parsed by itself, so one that is cut short
 /// takes nothing after it along, and in one that does not parse the line at fault goes, or all of it.
 priv fn Hunt.mend(mut h: Hunt, first: Problem) -> bool {
-    let tops = tops_of(h.src)
+    let tops = tops_of(h.src, h.lang.verbatim)
     let src = h.src.clone()
     let one = true
     let good = true
@@ -455,15 +457,16 @@ priv fn Hunt.mend(mut h: Hunt, first: Problem) -> bool {
 /// `src` up to the end of `s`, with nothing but `s` in it.
 priv fn alone(src: str, s: Span) -> str { blanked(src, Span { a: 0, b: s.a })[0..s.b].clone() }
 
-/// Where each statement of the file goes, told by what starts at the edge; none where the edge says nothing.
-priv fn tops_of(src: str) -> Vec<Span> {
+/// Where each statement of the file goes, told by what starts at the edge; none where the edge says nothing. With `any` it
+/// need not be a word that does.
+priv fn tops_of(src: str, any: bool) -> Vec<Span> {
     let out: Vec<Span> = []
     let i: u64 = 0
     let opens = false
     while i < src.len() {
         let end = src.find_from("\n", i) ?? src.len()
         let line = bare(src[i..end])
-        if end > i && letter(src.byte(i)) {
+        if end > i && (letter(src.byte(i)) || any && !is_space(src.byte(i)) && src.byte(i) != '}' && src.byte(i) != '/') {
             if opens { return [] }
             if !out.is_empty() { out[out.len() - 1].b = i }
             out.push(Span { a: i, b: src.len() })
@@ -477,7 +480,9 @@ priv fn tops_of(src: str) -> Vec<Span> {
 priv fn Hunt.mend_top(mut h: Hunt, s: Span, wrong: Problem) {
     let was = h.src.clone()
     let lines: Vec<Span> = []
-    let top = path_at(was, s.a)[0].clone()
+    let path = path_at(was, s.a)
+    // What starts with a mark of its language's own starts with no word of it.
+    let top = if path.is_empty() { "" } else { path[0].clone() }
     let p = wrong.clone()
     for _ in 0..MOST_SAID {
         // With a bracket too many or too few, what is wrong is wherever that is.

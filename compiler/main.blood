@@ -93,7 +93,7 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
             let rest: Vec<str> = []
             for i in 1..n { rest.push(args[i].clone()) }
             if verb == "gen" {
-                let _ = bs.app.generate(all, home)?
+                for x in bs.app.generate(all, home)?.notes { std.sys.Stdio.eprintln("$x\n") }
             } else if verb == "run" {
                 let made = bs.app.blood(all, blood, home, "build", ["--dev", "-o", "gen/app"])?
                 if made != 0 { return made }
@@ -130,6 +130,7 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
             let files = Files {}
             let said = files.together(all, [joined("", args[i]) for i in 1..n])
             if !said.is_empty() { fail Wrong { say: std.text.join(said, "\n\n") } }
+            for x in files.notes { std.sys.Stdio.eprintln("$x\n") }
             for i in 1..n { if files.find(joined("", args[i])) is .Some(k) { for x in unwritten(files.done[k]) { std.sys.Stdio.eprintln("$x\n") } } }
         } else if verb == "blood" && n == 2 {
             let files = Files {}

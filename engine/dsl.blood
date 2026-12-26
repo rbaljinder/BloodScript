@@ -21,6 +21,8 @@ pub struct Dsl {
     /// What is wrong with the files of an app together, once each is right by itself: whatever one says of another without
     /// importing it, each with its file and its place there.
     whole: Option<fn(Vec<bs.code.Brought>) -> Vec<(str, Problem)>> = .None
+    /// What is no mistake in the files of an app together, and worth a word.
+    notes: Option<fn(Vec<bs.code.Brought>) -> Vec<(str, Problem)>> = .None
     /// The word of its statements that may name, in a slot `of`, a file in another language which answers what is asked there: an
     /// API, by its routes. That file is only read, wherever it is, and nothing of it becomes a part of this one but what it `tells`.
     asks: str = ""

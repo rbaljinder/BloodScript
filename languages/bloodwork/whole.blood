@@ -21,12 +21,7 @@ const HOLE: str = "\u{1}"
 
 /// What is wrong with the files of an app together, each with the file it is in.
 fn whole(all: Vec<bs.code.Brought>) -> Vec<(str, bs.Problem)> {
-    let w = Whole {}
-    let left = [x.clone() for x in all]
-    while (try left.pop()).ok() is .Some(x) {
-        for y in x.also { left.push(y.clone()) }
-        w.files.push(x.clone())
-    }
+    let w = Whole { files: every(all) }
     for x in w.files.clone() { if x.kind == "web" { w.routes(x) } }
     // An app whose routes are all in Blood answers what only it knows.
     if !w.there.is_empty() {
@@ -35,9 +30,21 @@ fn whole(all: Vec<bs.code.Brought>) -> Vec<(str, bs.Problem)> {
             if x.kind == "web" { w.goes(x) }
         }
         w.typed()
+        w.styles()
     }
     w.queues()
     w.out.clone()
+}
+
+/// Each file, and each that a language of one's own wrote beside it.
+fn every(all: Vec<bs.code.Brought>) -> Vec<bs.code.Brought> {
+    let out: Vec<bs.code.Brought> = []
+    let left = [x.clone() for x in all]
+    while (try left.pop()).ok() is .Some(x) {
+        for y in x.also { left.push(y.clone()) }
+        out.push(x.clone())
+    }
+    out
 }
 
 fn Whole.wrong(mut w: Whole, x: bs.code.Brought, at: u64, say: str) {

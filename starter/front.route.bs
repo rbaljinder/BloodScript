@@ -3,8 +3,7 @@ import "notes.model.bs"
 import "site.page.bs"
 import "background.flow.bs"
 
-files "public" at "/assets"
-style "/assets/site.css"
+style "site.style.bs"
 
 page "/" "Notes" -> Notes notes=notes()
 

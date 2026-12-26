@@ -135,8 +135,9 @@ pub enum SlotKind { Name, Path, Exp, Text, Type, Params, Attrs, Marks, Flag, Cel
 /// `chain` when a block may be written along arrows, `-> one -> two`, and not only in braces: `steps:->{step}`.
 /// `run` when it stands in the line itself with no braces, as many as there are, `needs:*{need}`: `require a require b`.
 /// `empty` when it is a text that is empty where none is written, `at:expr?`, and `""` is not: `get -> it`.
+/// `brings` when it names a file, `sheet:file`, which is imported then if it is a `.bs` one.
 /// `of` is the type a value is held to, `age:int`, or the `few` texts it is one of, `wood:"oak" | "pine"` (`held.blood`).
-pub struct SlotRule { name: str, kind: SlotKind, optional: bool, chain: bool = false, run: bool = false, empty: bool = false, of: str = "", few: Vec<str> = [] }
+pub struct SlotRule { name: str, kind: SlotKind, optional: bool, chain: bool = false, run: bool = false, empty: bool = false, of: str = "", few: Vec<str> = [], brings: bool = false }
 
 /// The types a slot may be held to: those every language has, but for `text`, which is a text that is written out.
 pub const HELD: str = " int number bool date time "
@@ -157,7 +158,8 @@ pub struct Rule { group: str, word: str, doc: str, parts: Vec<Part>, slots: Vec<
 /// `own` is how many of the rules are the language's, before those every typed language shares. `instead` has words that
 /// people know from elsewhere, each with what is written here. `once` has those that stand once in a file, and what to do
 /// where a second one seems wanted. `nests` are the words that may stand in one of their own, and `bare` the attributes that are there or not.
-pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writing> = [], own: u64 = 0, instead: Vec<(str, str)> = [], once: Vec<(str, str)> = [], nests: Vec<Nest> = [], bare: Vec<str> = [], alone: Vec<Alone> = [] }
+/// One that is `verbatim` has marks of its own, and only the shape of a source is read here (`verbatim.blood`).
+pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writing> = [], own: u64 = 0, instead: Vec<(str, str)> = [], once: Vec<(str, str)> = [], nests: Vec<Nest> = [], bare: Vec<str> = [], alone: Vec<Alone> = [], verbatim: bool = false }
 
 // ── Reading text ────────────────────────────────────────────────────────────
 
@@ -482,6 +484,10 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
         lang.start = said[1].clone()
         return
     }
+    if n == 1 && said[0] == "verbatim" {
+        lang.verbatim = true
+        return
+    }
     if said[0] == "instead" && said[2] != "=" {
         // `instead desc, asc: "what is written here"`, of words that this language has not and people try.
         let k: u64 = 1
@@ -553,7 +559,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
             i += 3
             let chain = k == "->" && said[i] == "{"
             let run = k == "*" && said[i] == "{"
-            let empty = false
+            let (empty, brings) = (false, k == "file")
             let of = ""
             let few: Vec<str> = []
             if chain || run {
@@ -570,6 +576,8 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                     empty = true
                     i += 1
                 }
+            } else if brings {
+                kind = .Exp
             } else if listed(HELD, k) {
                 kind = .Exp
                 of = k.clone()
@@ -602,7 +610,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
             } else if k == "path" {
                 kind = .Path
             } else if k != "name" {
-                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, a path, an expr, a text, an int, a number, a bool, a date, a time, one of a few texts, a type, params, attrs, marks, cells, a flag or a {group}${near(k, ["name", "path", "expr", "text", "int", "number", "bool", "date", "time", "type", "params", "attrs", "marks", "cells", "flag"])}" }
+                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, a path, an expr, a text, an int, a number, a bool, a date, a time, one of a few texts, a file, a type, params, attrs, marks, cells, a flag or a {group}${near(k, ["name", "path", "expr", "text", "int", "number", "bool", "date", "time", "file", "type", "params", "attrs", "marks", "cells", "flag"])}" }
             }
             // `age:expr:int` and `age:expr<int>` would else be read as what is to be written there.
             if i < n && toks[i].at.a == toks[i - 1].at.b && (said[i] == ":" || said[i] == "<" || said[i] == "?") { fail Problem { at: toks[i].at.a, say: "a slot is `name:KIND` and no more: one held to a type has that as its kind, `$word:int`${if said[i] == "?" { ", and one that may be missing stands in `[…]`" } else { "" }}" } }
@@ -610,7 +618,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                 if s.name == word { fail Problem { at: t.at.a, say: "`$word` is already a slot of this word" } }
             }
             rule.parts.push(.Slot(rule.slots.len()))
-            rule.slots.push(SlotRule { name: word, kind, optional: !open.is_empty(), chain, run, empty, of, few })
+            rule.slots.push(SlotRule { name: word, kind, optional: !open.is_empty(), chain, run, empty, of, few, brings })
         } else {
             rule.parts.push(.Literal(word))
             i += 1
@@ -631,6 +639,7 @@ priv const DEEPEST: u64 = 200
 priv struct Parser { toks: Vec<Tok>, pos: u64 = 0, depth: u64 = 0, celling: bool = false, whening: bool = false, valued: u64 = 0, held: Option<u64> = .None, blocked: bool = false, tree: Tree }
 
 pub fn Language.parse(lang: Language, src: str) -> Tree fails { Problem } {
+    if lang.verbatim { return verbatim(lang, src)? }
     let p = Parser { toks: lex(src, 0, src.len())?, tree: Tree { src: src.clone() } }
     while p.peek().kind != .End {
         let id = p.statement(lang, lang.start)?

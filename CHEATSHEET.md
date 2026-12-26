@@ -113,6 +113,8 @@ import "price.rules.bs"
 import "background.flow.bs"
 import "shop.page.bs"
 
+style "bakery.style.bs"
+
 page "/" "Cakes" (kind: Cake.kind?) public -> Shop cakes=cakes(kind) kind=kind
 page "/mine" "My orders" auth -> MyOrders me=me orders=orders(me.id)
 page "/orders/{code}" "Order {it.id}" public require it = order(code) require it.state != "fetched" -> OrderView order=it
@@ -201,6 +203,21 @@ view Field(name: text, label: text, type: text = "text", value: text?, error: te
   label { = label  input name=name type=type value=value required  if error { strong { = error } } }
 }
 fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"
+```
+
+```
+// bakery.style.bs : CSS, a line for each property, with names for what is said more than once. It is what every page looks like.
+theme { cream = #fbf6ee  crust = #8a4b1c  gap = 1rem  edge = 1px solid crust }
+
+body { background: cream  font: 16px/1.5 system-ui, sans-serif  margin: 0 auto  max-width: 44rem  padding: gap }
+a { color: crust  &:hover { text-decoration: none } }     // `&` is what the block round it is about
+li {
+  padding: calc(gap / 2) 0
+  border-bottom: edge
+  &.gone { opacity: 0.5 }                                 // a class has its dot, and an element has none
+  &.here a { font-weight: 600 }
+}
+on phone { body { padding: calc(gap / 2) } }              // `tablet` `desk` `print` `below 50rem` `above 50rem`
 ```
 
 ```

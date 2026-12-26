@@ -11,7 +11,7 @@ import { ROOT, work } from './fixtures.mjs';
 test('each language has a page of its own', () => {
   const { stdout } = spawnSync(compiler(), ['language', 'none-such'], { encoding: 'utf8' });
   assert.equal(stdout, '');
-  for (const kind of ['page', 'model', 'route', 'flow', 'rules', 'resource', 'config', 'ui', 'app']) {
+  for (const kind of ['page', 'style', 'model', 'route', 'flow', 'rules', 'resource', 'config', 'ui', 'app']) {
     assert.ok(DOCS.includes(`${kind}.md`), kind);
     assert.match(read(`${kind}.md`), /^## Every word$/m, kind);
     assert.match(read('README.md'), new RegExp(`\\(${kind}\\.md\\)`));

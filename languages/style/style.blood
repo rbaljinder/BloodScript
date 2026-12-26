@@ -1,0 +1,652 @@
+/// The style language: CSS, with its own words, whose names are held to there being such a thing.
+///
+/// A file becomes one text of plain CSS, small, and an address that says what is in it. Names of a `theme` are put in as they are
+/// written, so nothing of them is left for a browser to look up. What a file is of, a page or whatever else has classes, this does not
+/// know: it tells which classes it has (`Piece.marks`), and whoever knows both holds one to the other.
+namespace bs.style
+
+/// The language as the engine is told it.
+pub fn language() -> bs.Dsl { bs.Dsl { name: "style", words: LANGUAGE, compile: made, always: ["CSS"] } }
+
+const LANGUAGE: str = """
+    // What is written is CSS, with these changes: a line ends a value, and nothing else has to; one block may stand in another,
+    // and is then about what is in that one, or with `&` about that one itself; a comment starts with `//`; and there are the words here.
+    verbatim
+
+    // Names for what is said in more than one place, `blood = #b3122a`, which a value then has in it by their name, `color: blood`.
+    top theme = body:{name}
+    name _ = name:name
+
+    // What is so where a window is this wide: `phone`, `tablet`, `desk`, `below 50rem` or `above 50rem`. And on paper: `print`.
+    top on = where:name body:{top}
+
+    // `.sold { … }`, `nav a:hover { … }`, `&:focus { … }`: what it is about, as CSS says it, with `gap: 12px` in it for each property.
+    // `@media`, `@supports`, `@container`, `@layer`, `@keyframes` and `@font-face` are CSS's own.
+    top _ = [body:{top}]
+    """
+
+/// How wide a phone is at most, and how wide a desk at least.
+const PHONE: str = "40rem"
+const DESK: str = "64rem"
+const WINDOWS: Vec<str> = ["phone", "tablet", "desk", "below", "above", "print"]
+
+const ELEMENTS: str = " a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script search section select selectedcontent slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr svg circle clipPath defs desc ellipse filter foreignObject g image line linearGradient marker mask path pattern polygon polyline radialGradient rect stop symbol text textPath tspan use math "
+
+/// What a property takes whatever it is.
+const ALWAYS: str = " inherit initial unset revert revert-layer "
+
+/// The units there are, by what each is a measure of, as `known.blood` has it.
+const UNITS: Vec<(str, str)> = [("l", " px rem em ch ex cap ic lh rlh vw vh vi vb vmin vmax svw svh svi svb lvw lvh dvw dvh dvi dvb dvmin dvmax cqw cqh cqi cqb cqmin cqmax cm mm q in pt pc "), ("p", " % "), ("a", " deg rad grad turn "), ("t", " s ms "), ("f", " fr "), ("r", " dpi dpcm dppx x ")]
+
+/// Functions that give a colour, and those in which a name can only be a number's.
+const PAINTS: str = " rgb rgba hsl hsla hwb lab lch oklab oklch color color-mix light-dark "
+const SUMS: str = " calc min max clamp round mod rem abs sign pow sqrt hypot log exp sin cos tan asin acos atan atan2 "
+/// Those whose names are of the page's own, or of nothing that is known here.
+const APART: str = " url var env attr local format tech counter counters element path symbols view scroll inherit random "
+
+@derive(Copy, Eq)
+enum Kind { Word, Num, Hash, Text, Mark }
+
+/// A piece of a value. `apart` is whether there is room before it, `at` where it was written, and `by` the name of the theme that says it.
+struct Bit { kind: Kind, said: str, at: u64, apart: bool = false, by: str = "" }
+
+/// As it is told: `12px`, or `gap` with what that is.
+fn Bit.told(x: Bit) -> str { if x.by.is_empty() { "`${x.said}`" } else { "`${x.by}`, which is `${x.said}`," } }
+
+/// A name of a theme. `at` is empty of meaning for one that was imported.
+struct Name { name: str, bits: Vec<Bit> }
+
+/// One rule as it goes out: what stands round it, `@media (width<40rem)`, what it is about, and what it says.
+struct Rule { round: Vec<str>, of: str, said: str }
+
+struct Sheet { c: bs.code.Code
+    theme: Vec<Name> = []
+    /// The classes said here, with where; and the animations, here and in what is imported.
+    classes: Vec<(str, u64)> = []
+    frames: Vec<str> = []
+    moves: Vec<(str, u64)> = []
+    out: Vec<Rule> = []
+}
+
+/// What a file gives whoever imports it: one piece, whose marks say what it has.
+/// `class NAME AT` and `frames NAME`; `name NAME VALUE` of its theme; and `css FILE TEXT`, one for each file it stands on, the last its own.
+pub const SHEET: str = "style sheet"
+
+fn made(move c: bs.code.Code, space: str, _file: str) -> std.Result<bs.code.Made, bs.Problem> {
+    try {
+        let s = Sheet { c: move c }
+        s.read()?
+        let (marks, css) = s.marks(space)
+        let at = address(space, css)
+        marks.push("at $at")
+        s.c.pieces = [bs.code.Piece { name: space.clone(), role: SHEET, params: [], marks }]
+        let blood = "/// Written by BloodScript from $_file. Edit that, not this.\nnamespace $space\n\n/// All of the style, with what it imports. It is served at `$at`, which is another as soon as anything in it is.\npub const CSS: str = ${bs.code.text_literal(css)}\n"
+        bs.code.Made { code: s.c, blood }
+    }
+}
+
+/// Where a sheet is served: under its name, and what is in it.
+fn address(space: str, css: str) -> str {
+    let sum = std.text.to_hex([b for b in std.crypto.sha256(std.bytes.of_str(css).view_of())])
+    "/styles/${space[0..space.find(".") ?? space.len()]}-${sum[0..10]}.css"
+}
+
+/// What this file and those it imports have together, each once and in the order they are imported.
+fn Sheet.marks(s: Sheet, space: str) -> (Vec<str>, str) {
+    let out: Vec<str> = []
+    for x in s.c.pieces { if x.role == SHEET { for m in x.marks { if !m.starts_with("at ") && !out.contains(m) { out.push(m.clone()) } } } }
+    for x in s.theme { if !out.any({ m => m.starts_with("name ${x.name} ") }) { out.push("name ${x.name} ${put(x.bits)}") } }
+    let own: Vec<str> = []
+    for x in s.classes {
+        if own.contains(x.0) { continue }
+        own.push(x.0.clone())
+        out.push("class ${x.0} $space ${x.1}")
+    }
+    for x in s.frames { if !out.contains("frames $x") { out.push("frames $x") } }
+    out.push("css $space ${written(s.out)}")
+    let css = std.text.join([m[m.find_from(" ", 4) ?? 0..m.len()].trim().clone() for m in out if m.starts_with("css ")], "")
+    (out, css)
+}
+
+// ── Reading ─────────────────────────────────────────────────────────────────
+
+fn wrong(at: u64, say: str) -> bs.Problem { bs.code.wrong(at, say) }
+
+fn Sheet.head(s: Sheet, n: u64) -> str { s.c.tree.text(s.c.tree.nodes[n].word) }
+
+fn Sheet.within(s: Sheet, n: u64) -> Option<Vec<u64>> {
+    for i in 0..s.c.lang.rules[s.c.tree.nodes[n].rule].slots.len() { if s.c.slot(n, i) is .Nodes { first, count } { return .Some([s.c.tree.ids[first + k] for k in 0..count]) } }
+    .None
+}
+
+fn Sheet.read(mut s: Sheet) fails { bs.Problem } {
+    for x in s.c.pieces.clone() {
+        for m in x.marks {
+            let parts: Vec<str> = m.split(" ")
+            if parts[0] == "frames" && !s.frames.contains(parts[1]) { s.frames.push(parts[1].clone()) }
+            if parts[0] != "name" { continue }
+            let said = m[6 + parts[1].len()..m.len()].clone()
+            if s.theme.find({ y => y.name == parts[1] }) is .Some(y) {
+                if put(y.bits) != said { fail wrong(x.at, "`${parts[1]}` of the theme is `${put(y.bits)}` in one file that is imported here and `$said` in another") }
+                continue
+            }
+            s.theme.push(Name { name: parts[1].clone(), bits: bits(said, 0, said.len())? })
+        }
+    }
+    let tops = s.c.tree.top.clone()
+    // Names and animations may be used above where they are said.
+    for n in tops {
+        if s.c.word(n) == "theme" { s.names(n)? }
+        let head = s.head(n)
+        if head.starts_with("@keyframes") {
+            let name = head["@keyframes".len()..head.len()].trim().clone()
+            if name.is_empty() || !is_name(name) { fail wrong(s.c.tree.nodes[n].word.a, "say what this goes by: `@keyframes spin { … }`") }
+            if s.frames.contains(name) { fail wrong(s.c.tree.nodes[n].word.a, "there is already a `@keyframes $name`") }
+            s.frames.push(name)
+        }
+    }
+    s.statements(tops, [], [])?
+    for x in s.moves { if !s.frames.contains(x.0) { fail wrong(x.1, "there is no `@keyframes ${x.0}` here or in a file this one imports${bs.near(x.0, s.frames)}") } }
+}
+
+fn is_name(s: str) -> bool {
+    for i in 0..s.len() { if !(s.byte(i) >= 'a' && s.byte(i) <= 'z' || s.byte(i) >= 'A' && s.byte(i) <= 'Z' || s.byte(i) == '_' || s.byte(i) == '-' || i > 0 && s.byte(i) >= '0' && s.byte(i) <= '9') { return false } }
+    !s.is_empty()
+}
+
+fn words(all: str) -> Vec<str> { ["$x" for x in all.replace("\n", " ").split(" ") if !x.is_empty()] }
+fn has(all: str, word: str) -> bool { bs.code.listed(" ${all.replace("\n", " ")} ", word) }
+
+fn is_colour(word: str) -> bool { has(COLOURS, word) || has(SYSTEM, word) }
+
+/// The names a `theme` has, each by those before it.
+fn Sheet.names(mut s: Sheet, n: u64) fails { bs.Problem } {
+    for k in s.within(n) ?? [] {
+        let head = s.c.tree.nodes[k].word
+        let said = s.c.tree.text(head)
+        let eq = said.find("=") ?? 0
+        let name = said[0..eq].trim().clone()
+        if s.within(k).is_some() || !is_name(name) { fail wrong(head.a, "a name in the `theme` is `gap = 12px`, in letters, digits, `-` and `_`") }
+        let low = std.text.ascii_lower_str(name)
+        if has(COLOURS, low) { fail wrong(head.a, "`$name` is a colour already: call this one by what it is for") }
+        if bs.code.listed(ALWAYS, low) { fail wrong(head.a, "`$name` is said of any property already: call this by another name") }
+        if s.theme.any({ x => x.name == name }) { fail wrong(head.a, "`$name` is already in the theme") }
+        let value = s.taken(bits(s.c.tree.src, head.a + eq + 1, head.b)?, "")?
+        if value.is_empty() { fail wrong(head.a, "say what `$name` is: `$name = 12px`") }
+        s.theme.push(Name { name, bits: value })
+    }
+}
+
+/// The statements of a block. `of` is what it is about, and `round` what holds where it does.
+fn Sheet.statements(mut s: Sheet, all: Vec<u64>, of: Vec<str>, round: Vec<str>) fails { bs.Problem } {
+    // What is said after a block goes after it, as the later of two that say the same is the one that counts.
+    let said = ""
+    let have: Vec<(str, u64)> = []
+    for n in all {
+        let at = s.c.tree.nodes[n].word.a
+        let word = s.c.word(n)
+        if word == "import" || word == "theme" {
+            if !(of.is_empty() && round.is_empty()) { fail wrong(at, "`$word` stands by itself, and not in a block") }
+            continue
+        }
+        let inner = s.within(n)
+        if word == "_" && inner.is_none() && !s.head(n).starts_with("@") {
+            let one = s.property(n, PROPERTIES, "there is no property", mut have)?
+            if of.is_empty() { fail wrong(at, "a property stands in a block that says what it is about: `.card { ${s.head(n)} }`") }
+            said.push(one)
+            continue
+        }
+        s.flush(of, round, said)
+        said = ""
+        let head = s.head(n)
+        if word == "on" {
+            let more = round.clone()
+            more.push(s.window(n)?)
+            s.statements(inner ?? [], of, more)?
+        } else if head.starts_with("@") {
+            if inner.is_none() {
+                if before(head, " ") != "@layer" { fail wrong(at, if head.starts_with("@import") { "write `import \"theme.style.bs\"`" } else { "say in a block what goes for `$head`" }) }
+                // Which layer goes before which, and nothing in them yet.
+                s.out.push(Rule { round: round.clone(), of: "@layer ${put(bits(s.c.tree.src, at + "@layer".len(), s.c.tree.nodes[n].word.b)?)};", said: "" })
+                continue
+            }
+            s.own(n, head, inner ?? [], of, round)?
+        } else {
+            let more = s.about(s.c.tree.nodes[n].word, of)?
+            s.statements(inner ?? [], more, round)?
+        }
+    }
+    s.flush(of, round, said)
+}
+
+fn Sheet.flush(mut s: Sheet, of: Vec<str>, round: Vec<str>, said: str) {
+    if said.is_empty() { return }
+    s.out.push(Rule { round: round.clone(), of: std.text.join(of, ","), said: said[0..said.len() - 1].clone() })
+}
+
+/// How wide a window is where `on phone` holds.
+fn Sheet.window(mut s: Sheet, n: u64) -> str fails { bs.Problem } {
+    let .Name(at) = s.c.slot(n, 0) else { return "" }
+    let all = bits(s.c.tree.src, at.a, at.b)?
+    if all.is_empty() { fail wrong(s.c.tree.nodes[n].word.a, "say where: `on phone { … }`, `on below 50rem { … }`") }
+    let word = all[0].said.clone()
+    if !WINDOWS.contains(word) { fail wrong(all[0].at, "nothing is called `$word` that a page is shown on${if bs.near(word, WINDOWS).is_empty() { ": there are ${std.text.join(WINDOWS, ", ")}" } else { bs.near(word, WINDOWS) }}") }
+    let by = word == "below" || word == "above"
+    if by != (all.len() > 1) { fail wrong(all[0].at, if by { "say how wide: `on $word 50rem`" } else { "after `on $word` comes its block" }) }
+    if by {
+        let far = s.taken([all[i].clone() for i in 1..all.len()], "width")?
+        if far.len() != 1 || far[0].kind != .Num || measure(far[0].said) != "l" { fail wrong(all[1].at, "how wide a window is, is a length: `on $word 50rem`") }
+        return "@media (width${if word == "below" { "<" } else { ">=" }}${far[0].said})"
+    }
+    match word {
+        "phone" => "@media (width<$PHONE)",
+        "tablet" => "@media ($PHONE<=width<$DESK)",
+        "desk" => "@media (width>=$DESK)",
+        _ => "@media print",
+    }
+}
+
+/// What CSS writes with an `@`.
+fn Sheet.own(mut s: Sheet, n: u64, head: str, inner: Vec<u64>, of: Vec<str>, round: Vec<str>) fails { bs.Problem } {
+    let at = s.c.tree.nodes[n].word.a
+    let word = before(head, " ")
+    if word == "@media" || word == "@supports" || word == "@container" || word == "@layer" {
+        let more = round.clone()
+        // A window is as wide as a name of the theme says.
+        let all = bits(s.c.tree.src, at + word.len(), s.c.tree.nodes[n].word.b)?
+        more.push("$word ${put(s.named(all))}".trim().clone())
+        s.statements(inner, of, more)?
+        return
+    }
+    if word == "@keyframes" {
+        if !of.is_empty() { fail wrong(at, "`@keyframes` stands by itself, and not in a block") }
+        let steps = ""
+        for k in inner {
+            let when = s.head(k)
+            for x in when.split(",") { if x.trim() != "from" && x.trim() != "to" && !(x.trim().ends_with("%") && (try std.num.parse_f64(x.trim()[0..x.trim().len() - 1])).ok().is_some()) { fail wrong(s.c.tree.nodes[k].word.a, "what moves is said for `from`, for `to` and for parts between, `40%`: this is `$when`") } }
+            let have: Vec<(str, u64)> = []
+            let said = ""
+            for y in s.within(k) ?? [] { said.push(s.property(y, PROPERTIES, "there is no property", mut have)?) }
+            steps.push("${when.replace(" ", "")}{${if said.is_empty() { "" } else { said[0..said.len() - 1].clone() }}}")
+        }
+        s.out.push(Rule { round: round.clone(), of: head.clone(), said: steps })
+        return
+    }
+    if word == "@font-face" {
+        let have: Vec<(str, u64)> = []
+        let said = ""
+        for y in inner { said.push(s.property(y, FACE, "a `@font-face` says no", mut have)?) }
+        s.out.push(Rule { round: round.clone(), of: word, said: if said.is_empty() { "" } else { said[0..said.len() - 1].clone() } })
+        return
+    }
+    fail wrong(at, "there is no `$word` here${bs.near(word, ["@media", "@supports", "@container", "@layer", "@keyframes", "@font-face"])}")
+}
+
+fn before(s: str, mark: str) -> str { s[0..s.find(mark) ?? s.len()].clone() }
+
+// ── What a block is about ───────────────────────────────────────────────────
+
+/// Each that a head names, in what is round it: `.card { a, b { … } }` is of `.card a` and `.card b`.
+fn Sheet.about(mut s: Sheet, head: bs.Span, of: Vec<str>) -> Vec<str> fails { bs.Problem } {
+    let out: Vec<str> = []
+    for x in s.parted(head) {
+        let one = s.selector(x, !of.is_empty(), true)?
+        if of.is_empty() { out.push(one.clone()) }
+        for up in of { out.push(if one.contains("&") { one.replace("&", up) } else { "$up${if ">+~".contains(one[0..1]) { "" } else { " " }}$one" }) }
+    }
+    out
+}
+
+/// What the commas part, but for those in brackets.
+fn Sheet.parted(s: Sheet, all: bs.Span) -> Vec<bs.Span> {
+    let out: Vec<bs.Span> = []
+    let from = all.a
+    let deep: i64 = 0
+    for i in all.a..all.b {
+        let c = s.c.tree.src.byte(i)
+        if c == '(' || c == '[' { deep += 1 }
+        if c == ')' || c == ']' { deep -= 1 }
+        if c == ',' && deep == 0 {
+            out.push(bs.Span { a: from, b: i })
+            from = i + 1
+        }
+    }
+    out.push(bs.Span { a: from, b: all.b })
+    out
+}
+
+/// One selector, looked at and written small. `inner` when it stands in a block, which `&` is, and `whole` unless it is in the
+/// brackets of another, as in `:not(:checked)`.
+fn Sheet.selector(mut s: Sheet, at: bs.Span, inner: bool, whole: bool) -> str fails { bs.Problem } {
+    let src = s.c.tree.src.clone()
+    let out = ""
+    let i = at.a
+    // Whether something stands before, which a `:hover` is of, and whether there is room after that.
+    let (held, room) = (false, false)
+    while i < at.b {
+        let c = src.byte(i)
+        let from = i
+        if c == ' ' || c == '\n' || c == '\t' || c == '\r' {
+            room = true
+            i += 1
+            continue
+        }
+        if c == '>' || c == '+' || c == '~' {
+            out.push(src[i..i + 1])
+            held = false
+            room = false
+            i += 1
+            continue
+        }
+        if room && held { out.push(" ") }
+        if room { held = false }
+        room = false
+        i += 1
+        if c == '&' {
+            if !inner { fail wrong(from, "`&` is what the block round this is about, and there is none") }
+            out.push("&")
+        } else if c == '*' { out.push("*") } else if c == '[' {
+            while i < at.b && src.byte(i) != ']' { i += 1 }
+            i += 1
+            out.push(src[from..i])
+        } else if c == '.' || c == '#' || c == ':' || is_name(src[from..i]) {
+            let two = c == ':' && i < at.b && src.byte(i) == ':'
+            if two { i += 1 }
+            let a = if c == '.' || c == '#' || c == ':' { i } else { from }
+            while i < at.b && (is_name(src[i..src.floor_char_boundary(i + 1)]) || i > a && src.byte(i) >= '0' && src.byte(i) <= '9') { i += 1 }
+            let name = src[a..i].clone()
+            if name.is_empty() { fail wrong(from, "`${src[from..a]}` stands before a name") }
+            out.push(src[from..i])
+            if c == '.' { s.classes.push((name, from)) } else if c == ':' {
+                let known = words(if two { PARTS } else { PSEUDO })
+                if !known.contains(name) {
+                    if !two && has(PARTS, name) { fail wrong(from, "this is a part of an element, and is written `::$name`") }
+                    fail wrong(from, "there is no `${src[from..i]}`${bs.near(name, known)}")
+                }
+                if !held && whole { fail wrong(from, if inner { "say what is `${src[from..i]}`: `&${src[from..i]}` for this itself, `*${src[from..i]}` for whatever is in it" } else { "say what is `${src[from..i]}`: `a${src[from..i]}`, or `*${src[from..i]}` for whatever is" }) }
+                if i < at.b && src.byte(i) == '(' {
+                    let to = i
+                    let deep: i64 = 0
+                    while to < at.b {
+                        if src.byte(to) == '(' { deep += 1 }
+                        if src.byte(to) == ')' { deep -= 1 }
+                        to += 1
+                        if deep == 0 { break }
+                    }
+                    if bs.code.listed(" is not where has ", name) {
+                        let all: Vec<str> = []
+                        for x in s.parted(bs.Span { a: i + 1, b: to - 1 }) { all.push(s.selector(x, inner, false)?) }
+                        out.push("(${std.text.join(all, ",")})")
+                    } else { out.push(put(bits(src, i, to)?)) }
+                    i = to
+                }
+            } else if c != '#' && !bs.code.listed(ELEMENTS, name) && !name.contains("-") {
+                let near = bs.near(name, words(ELEMENTS))
+                fail wrong(from, "there is no element `$name`${if near.is_empty() || s.classes.any({ x => x.0 == name }) { ": a class is written with a dot, `.$name`" } else { "$near A class is `.$name`" }}")
+            }
+        } else { fail wrong(from, "`${src[from..src.floor_char_boundary(i)]}` means nothing here: a block starts with what it is about, `.card`, `nav a`, `&:hover`") }
+        held = true
+    }
+    if out.is_empty() { fail wrong(at.a, "something is missing between these commas") }
+    if ">+~".contains(out[0..1]) && !inner { fail wrong(at.a, "`${out[0..1]}` stands after what it is in: `ul > li`") }
+    out
+}
+
+// ── What is said of it ──────────────────────────────────────────────────────
+
+/// What a list has of a property: the kinds of value it takes, and its words.
+fn entry(list: str, name: str) -> Option<(str, str)> {
+    let all = "\n$list\n"
+    let .Ok(at) = try all.find("\n$name ") else { return .None }
+    let line = all[at + name.len() + 2..all.find_from("\n", at + 1) ?? all.len()].clone()
+    .Some((before(line, " "), if line.contains(" ") { line[(line.find(" ") ?? 0) + 1..line.len()].clone() } else { "" }))
+}
+
+fn dashed(s: str) -> str {
+    let out = ""
+    for i in 0..s.len() { if s.byte(i) >= 'A' && s.byte(i) <= 'Z' { out.push("-${std.text.ascii_lower_str(s[i..i + 1].clone())}") } else { out.push(s[i..i + 1]) } }
+    out
+}
+
+/// One property as it goes out, `gap:12px;`.
+fn Sheet.property(mut s: Sheet, n: u64, list: str, none: str, mut have: Vec<(str, u64)>) -> str fails { bs.Problem } {
+    let head = s.c.tree.nodes[n].word
+    let said = s.c.tree.text(head)
+    if s.within(n).is_some() { fail wrong(head.a, "no block stands in this one") }
+    let .Ok(colon) = try said.find(":") else {
+        if said.contains("=") { fail wrong(head.a, "a property and its value have a `:` between them; `=` is for the names of a `theme`") }
+        fail wrong(head.a, "this says nothing: a property is `gap: 12px`, and a block has `{ … }` after what it is about")
+    }
+    let name = said[0..colon].trim().clone()
+    if !name.starts_with("--") && entry(list, name).is_none() {
+        if entry(list, dashed(name)).is_some() { fail wrong(head.a, "this property is written `${dashed(name)}`") }
+        fail wrong(head.a, "$none `$name`${bs.near(name, [before("$x", " ") for x in list.split("\n")])}")
+    }
+    if have.find({ x => x.0 == name }) is .Some(x) { fail wrong(head.a, "`$name` is said already, on line ${s.c.line(x.1)}") }
+    have.push((name.clone(), head.a))
+    let all = bits(s.c.tree.src, head.a + colon + 1, head.b)?
+    if all.is_empty() { fail wrong(head.a, "say what `$name` is") }
+    "$name:${put(s.taken(all, if name.starts_with("--") { "--" } else if list == FACE { "@$name" } else { name })?)};"
+}
+
+/// The pieces of a value between two places in `src`.
+fn bits(src: str, from: u64, to: u64) -> Vec<Bit> fails { bs.Problem } {
+    let out: Vec<Bit> = []
+    let i = from
+    let apart = false
+    while i < to {
+        let c = src.byte(i)
+        if c == ' ' || c == '\n' || c == '\t' || c == '\r' {
+            apart = !out.is_empty()
+            i += 1
+            continue
+        }
+        // A comment ends its line, wherever that is.
+        if c == '/' && i + 1 < to && src.byte(i + 1) == '/' {
+            i = src.find_from("\n", i) ?? to
+            continue
+        }
+        let a = i
+        let next = if i + 1 < to { src.byte(i + 1) } else { 0u8 }
+        let digit = { let (x, y) = (c, next); x >= '0' && x <= '9' || x == '.' && y >= '0' && y <= '9' || (x == '-' || x == '+') && (y >= '0' && y <= '9' || y == '.') }
+        let kind: Kind = .Mark
+        if c == '"' || c == '\'' {
+            kind = .Text
+            i = (src.find_from(src[i..i + 1], i + 1) ?? to - 1) + 1
+        } else if digit {
+            kind = .Num
+            i += 1
+            while i < to && (src.byte(i) >= '0' && src.byte(i) <= '9' || src.byte(i) == '.') { i += 1 }
+            if i < to && src.byte(i) == '%' { i += 1 } else { while i < to && is_name(src[i..src.floor_char_boundary(i + 1)]) && src.byte(i) != '-' { i += 1 } }
+        } else if c == '#' || is_name(src[i..src.floor_char_boundary(i + 1)]) && !(c == '-' && (next == ' ' || next == '(')) {
+            kind = if c == '#' { .Hash } else { .Word }
+            i += 1
+            while i < to && (is_name(src[i..src.floor_char_boundary(i + 1)]) || src.byte(i) >= '0' && src.byte(i) <= '9') { i += 1 }
+            // What stands in `url(…)` without quotes is one text.
+            if src[a..i] == "url" && i < to && src.byte(i) == '(' && !"\"'".contains(src[i + 1..src.floor_char_boundary(i + 2)]) {
+                kind = .Text
+                i = (src.find_from(")", i) ?? to - 1) + 1
+            }
+        } else { i = src.floor_char_boundary(i + 1) }
+        if i == a { i += 1 }
+        out.push(Bit { kind, said: src[a..i].clone(), at: a, apart })
+        apart = false
+    }
+    out
+}
+
+/// A value as it goes out, with no more room in it than it needs.
+fn put(all: Vec<Bit>) -> str {
+    let out = ""
+    for i in 0..all.len() {
+        let x = all[i]
+        let tight = i == 0 || !x.apart || ",)".contains(x.said) || x.said == "!" || ",(".contains(all[i - 1].said)
+        if !tight { out.push(" ") }
+        out.push(if x.kind == .Num && x.said.starts_with("0.") { x.said[1..x.said.len()].clone() } else { x.said.clone() })
+    }
+    out
+}
+
+/// What a number is a measure of, by its unit: `n` for one with none.
+fn measure(said: str) -> str {
+    let i: u64 = 0
+    while i < said.len() && "+-.0123456789".contains(said[i..i + 1]) { i += 1 }
+    if i == said.len() { return "n" }
+    let unit = std.text.ascii_lower_str(said[i..said.len()].clone())
+    for x in UNITS { if bs.code.listed(x.1, unit) { return x.0.clone() } }
+    ""
+}
+
+/// The names of the theme in a value, put in for what they are.
+fn Sheet.named(s: Sheet, all: Vec<Bit>) -> Vec<Bit> {
+    let out: Vec<Bit> = []
+    for x in all {
+        if x.kind == .Word && s.theme.find({ y => y.name == x.said }) is .Some(y) {
+            for i in 0..y.bits.len() {
+                let one = y.bits[i].clone()
+                one.at = x.at
+                one.by = y.name.clone()
+                if i == 0 { one.apart = x.apart }
+                out.push(one)
+            }
+        } else { out.push(x.clone()) }
+    }
+    out
+}
+
+/// A value held to what its property takes, with the names of the theme put in. `of` is empty for one in a `theme`, which may be for any,
+/// and `--` for a property of the page's own.
+fn Sheet.taken(mut s: Sheet, said: Vec<Bit>, of: str) -> Vec<Bit> fails { bs.Problem } {
+    let all = s.named(said)
+    let (kinds, own) = if of.starts_with("@") { entry(FACE, of[1..of.len()].clone()) } else { entry(PROPERTIES, of) } ?? ("*", "")
+    let any = of.is_empty()
+    if !any && of != "--" { s.clear(said, of, own)? }
+    let round: Vec<str> = []
+    let square = false
+    for i in 0..all.len() {
+        let x = all[i].clone()
+        let deep = round.len()
+        let low = std.text.ascii_lower_str(x.said)
+        let opens = i + 1 < all.len() && all[i + 1].said == "(" && !all[i + 1].apart
+        if x.said == "[" || x.said == "]" { square = x.said == "[" }
+        if x.said == "(" { round.push(if i > 0 && !x.apart && all[i - 1].kind == .Word { std.text.ascii_lower_str(all[i - 1].said) } else { "" }) }
+        if x.said == ")" { let _ = (try round.pop()).ok() }
+        // A name between square brackets is of a line in a grid, and one that starts with dashes a page's own.
+        if of == "--" || square || round.any({ f => bs.code.listed(APART, f) }) || x.kind == .Word && x.said.starts_with("--") { continue }
+        if x.kind == .Hash {
+            let digits = low[1..low.len()].clone()
+            if !bs.code.listed(" 3 4 6 8 ", "${digits.len()}") || (try std.num.parse_u64_radix(digits, 16)).ok().is_none() { fail wrong(x.at, "a colour is `#` and 3, 4, 6 or 8 of 0 to 9 and a to f, and this is `${x.said}`") }
+            if deep == 0 { takes(of, kinds, "c", x)? }
+        }
+        if x.kind == .Text && deep == 0 && !x.said.starts_with("url(") { takes(of, kinds, "s", x)? }
+        if x.kind == .Num {
+            let what = measure(x.said)
+            if what.is_empty() {
+                let from: u64 = 0
+                while from < x.said.len() && "+-.0123456789".contains(x.said[from..from + 1]) { from += 1 }
+                let known: Vec<str> = []
+                for u in UNITS { for y in words(u.1) { known.push(y.clone()) } }
+                fail wrong(x.at, "nothing is measured in `${x.said[from..x.said.len()]}`${bs.near(x.said[from..x.said.len()].clone(), known)}")
+            }
+            if deep == 0 && !any && !kinds.contains("*") {
+                if what == "n" && !kinds.contains("n") && (try std.num.parse_f64(x.said)).ok() != .Some(0.0) && kinds.contains("l") { fail wrong(x.at, "say of what, as `${x.said}px`: `$of` takes a length") }
+                if !(what == "n" && (try std.num.parse_f64(x.said)).ok() == .Some(0.0) && kinds.contains("l")) { takes(of, kinds, what, x)? }
+            }
+        }
+        if x.kind != .Word { continue }
+        if opens {
+            if !has(FUNCTIONS, low) && !low.starts_with("-webkit-") { fail wrong(x.at, "there is no `${x.said}(…)` in a value${bs.near(low, words(FUNCTIONS))}") }
+            if deep == 0 && has(PAINTS, low) { takes(of, kinds, "c", x)? }
+            continue
+        }
+        if i > 0 && all[i - 1].said == "!" {
+            if low != "important" { fail wrong(x.at, "after `!` comes `important`") }
+            continue
+        }
+        let sum = !round.is_empty() && has(SUMS, round[round.len() - 1])
+        if sum {
+            if !has("e pi infinity -infinity nan auto none nearest up down to-zero", low) { fail wrong(x.at, "there is no `${x.said}` in the theme${bs.near(x.said, [y.name.clone() for y in s.theme])}") }
+            continue
+        }
+        if deep > 0 || any || kinds.contains("*") {
+            if !has(WORDS, low) && !is_colour(low) && !kinds.contains("*") || any && !has(WORDS, low) && !is_colour(low) {
+                let known = [y.name.clone() for y in s.theme]
+                if !any || deep > 0 { for y in words(COLOURS) { known.push(y.clone()) } }
+                fail wrong(x.at, "`${x.said}` is no word of CSS's, nor a name in the theme${if bs.near(x.said, known).is_empty() && any && !(x.said.byte(0) >= 'a') { ": a name with a capital, as a font has, stands in quotes" } else { bs.near(x.said, known) }}")
+            }
+            continue
+        }
+        if has(own, low) || bs.code.listed(ALWAYS, low) || kinds.contains("c") && is_colour(low) { continue }
+        if (of == "animation" || of == "animation-name") && !x.said.starts_with("-") {
+            s.moves.push((x.said.clone(), x.at))
+            continue
+        }
+        if (of == "transition" || of == "transition-property") && entry(PROPERTIES, low).is_none() { fail wrong(x.at, "there is no property `${x.said}` to go from one to another${bs.near(low, [before("$y", " ") for y in PROPERTIES.split("\n")])}") }
+        if kinds.contains("i") { continue }
+        if x.said.starts_with("-") && s.theme.any({ y => y.name == x.said[1..x.said.len()] }) { fail wrong(x.at, "less than nothing by a name of the theme is `calc(-1 * ${x.said[1..x.said.len()]})`") }
+        let known = [y.name.clone() for y in s.theme]
+        for y in words(own) { known.push(y.clone()) }
+        if kinds.contains("c") { for y in words(COLOURS) { known.push(y.clone()) } }
+        let near = bs.near(x.said, known)
+        let few = words(own)
+        fail wrong(x.at, "`$of` has no `${x.said}`${if !near.is_empty() { near } else if !few.is_empty() && few.len() < 9 { ": it is ${std.text.join(few, ", ")}${if kinds == "-" { "" } else { ", or ${said_of(kinds)}" }}" } else if kinds != "-" { ": it takes ${said_of(kinds)}" } else { "" }}")
+    }
+    all
+}
+
+/// A name of the theme that means something else in this very value would be two things.
+fn Sheet.clear(s: Sheet, said: Vec<Bit>, of: str, own: str) fails { bs.Problem } {
+    let round: Vec<str> = []
+    for i in 0..said.len() {
+        let x = said[i].clone()
+        if x.said == "(" { round.push(if i > 0 && said[i - 1].kind == .Word { std.text.ascii_lower_str(said[i - 1].said) } else { "" }) }
+        if x.said == ")" { let _ = (try round.pop()).ok() }
+        if x.kind != .Word || !s.theme.any({ y => y.name == x.said }) || round.any({ f => bs.code.listed(SUMS, f) }) { continue }
+        if if round.is_empty() { has(own, x.said) } else { has(WORDS, x.said) } { fail wrong(x.at, "`${x.said}` is a word of `${of.replace("@", "")}` and a name in the theme: call that one something else") }
+    }
+}
+
+/// Holds one piece of a value to what the property takes.
+fn takes(of: str, kinds: str, what: str, x: Bit) fails { bs.Problem } {
+    if of.is_empty() || of == "--" || kinds.contains(what) || kinds.contains("*") { return }
+    // Such a one takes a list of others, or a shape, which `known.blood` has no letter for.
+    if kinds == "-" && entry(PROPERTIES, of) is .Some(y) && y.1.is_empty() { return }
+    let name = if of.starts_with("@") { of[1..of.len()].clone() } else { of.clone() }
+    fail wrong(x.at, "`$name` takes no ${named_kind(what)}, and ${x.told()} is one${if kinds == "-" { "" } else { ": it takes ${said_of(kinds)}" }}")
+}
+
+fn named_kind(k: str) -> str {
+    match k { "l" => "length", "p" => "percentage", "n" => "number", "c" => "colour", "a" => "angle", "t" => "time", "s" => "text in quotes", "f" => "share", "r" => "resolution", _ => "such value" }
+}
+
+fn said_of(kinds: str) -> str {
+    let all: Vec<str> = []
+    for k in ["l", "p", "n", "c", "a", "t", "s"] { if kinds.contains(k) { all.push("${if k == "a" { "an" } else { "a" }} ${named_kind(k)}") } }
+    if all.is_empty() { return "a name of your own" }
+    if all.len() == 1 { all[0].clone() } else { "${std.text.join([all[i].clone() for i in 0..all.len() - 1], ", ")} or ${all[all.len() - 1]}" }
+}
+
+// ── As CSS ──────────────────────────────────────────────────────────────────
+
+/// The rules as one text, those beside each other that hold in the same place written once in it.
+fn written(all: Vec<Rule>) -> str {
+    let out = ""
+    let open: Vec<str> = []
+    let last: Option<Rule> = .None
+    for x in all {
+        let same: u64 = 0
+        while same < open.len() && same < x.round.len() && open[same] == x.round[same] { same += 1 }
+        let on = same == open.len() && same == x.round.len()
+        if on && last is .Some(y) && y.of == x.of && !x.of.starts_with("@") {
+            out = "${out[0..out.len() - 1]};${x.said}}"
+            continue
+        }
+        for _ in same..open.len() { out.push("}") }
+        for i in same..x.round.len() { out.push("${x.round[i]}{") }
+        open = x.round.clone()
+        out.push(if x.of.ends_with(";") { x.of.clone() } else { "${x.of}{${x.said}}" })
+        last = .Some(x.clone())
+    }
+    for _ in open { out.push("}") }
+    out
+}

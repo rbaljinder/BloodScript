@@ -555,6 +555,7 @@ try {
         ['auth.route.bs', 'Who anybody is. Every other file of routes imports this one.'],
         ['front.route.bs', 'The pages and forms.'],
         ['shop.page.bs', 'Their HTML. A view takes what it draws, and has nothing else.'],
+        ['shop.style.bs', 'What that looks like: CSS, with names for what is said more than once.'],
       ],
     ],
     [
@@ -675,7 +676,7 @@ try {
   // The sheet: its files, the paragraph on values, and its two tables.
   const [, first, last] = read(join(ROOT, 'CHEATSHEET.md')).match(/^([\s\S]*)\*\*Values\.\*\*([\s\S]*)$/);
   const files = [...first.matchAll(/```\n\/\/ (\S+) : (.*)\n([\s\S]*?)```/g)];
-  if (files.length !== 10) throw new Error(`the sheet has ${files.length} files`);
+  if (files.length !== 11) throw new Error(`the sheet has ${files.length} files`);
   put('sheet.files', files.map(([, name, about]) => `${name}\t${about[0].toUpperCase()}${about.slice(1)}`).join('\n'));
   files.forEach(([, , , text], i) => put(`sheet${i}`, text));
   const [values, ...tables] = last.split(/\n\| \| \|\n\|---\|---\|\n/);
@@ -692,6 +693,7 @@ try {
     'README',
     'start',
     'page',
+    'style',
     'model',
     'route',
     'flow',

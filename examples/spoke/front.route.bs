@@ -7,8 +7,7 @@ import "background.flow.bs"
 import "ready.letter.bs"
 import "shop.page.bs"
 
-files "public" at "/assets"
-style "/assets/site.css"
+style "shop.style.bs"
 
 page "/" "Spoke" public -> HomePage me=me
 page "/mine" "My bikes" (page: int = 1) auth -> MyJobs me=me jobs=jobs_of_rider(me.id, page)

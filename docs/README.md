@@ -7,6 +7,7 @@ Each is a small language for one thing, in files of its own, and all of them sha
 | | For | A file |
 |---|---|---|
 | [**Pages**](page.md) | HTML, all of it, typed | `site.page.bs` |
+| [**Styles**](style.md) | CSS that is checked, with names of your own | `site.style.bs` |
 | [**Models**](model.md) | tables, and what is asked and changed, over SQLite or Postgres | `shop.model.bs` |
 | [**Routes**](route.md) | pages, forms and APIs over the web, and who may use what: Bloodwork | `front.route.bs` |
 | [**Flows**](flow.md) | what happens by itself: queues, files, clocks, Kafka, SQS | `night.flow.bs` |

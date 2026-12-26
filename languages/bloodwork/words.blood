@@ -38,8 +38,8 @@ pub const ROUTE_WORDS: str = """
     // What is under this address is answered by something beside this app, so a link there is no mistake: `external "/blog"`.
     top external = at:expr
 
-    // The style sheet of every page, said once in an app.
-    top style = sheet:expr
+    // The style of every page, said once in an app: `"site.style.bs"`, which is served by itself, or the address of a sheet that is had already.
+    top style = sheet:file
 
     // A page at an address, who may see it, and what it needs, by `require`: when that is not there, neither is the page. What changes
     // in an address stands there with what it is, `"/orders/{id: int}"`, and with nothing said it is a text. One
@@ -135,7 +135,7 @@ pub const ROUTE_WORDS: str = """
     instead retry, once, gather: "that is for a flow: send it `to` a `queue`, and have a `flow` take it from there"
     instead serve, static, assets: "write `files \\"public\\" at \\"/assets\\"`"
     instead throttle, ratelimit: "write `limit 10 per 15m by email`"
-    instead css, stylesheet: "write `style \\"/assets/site.css\\"`"
+    instead css, stylesheet: "write `style \\"site.style.bs\\"`"
     instead choose: "write `when it.state \\{ \\"paid\\" -> …  else -> … }`, or `if a \\{ … } else \\{ … }`"
     instead group, prefix, resource, mount, scope: "what several calls have in common stands on their `api`, and one may stand in another: `api \\"/shops/\\{id: int}\\" require shop = shop(id) \\{ … }`"
 

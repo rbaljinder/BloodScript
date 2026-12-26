@@ -1,0 +1,163 @@
+/// Reading a source whose marks are not the engine's, as those of CSS are not: `#b3122a`, `12px`, `a > b::before`.
+///
+/// Only its shape is read here, blocks and the lines in them, and what stands in a line is for its language to read. So all
+/// that goes by a tree does without knowing: what it imports, and which line to leave out to find the next mistake.
+namespace bs
+
+priv struct Lines { src: str, tree: Tree }
+
+const NO_END: str = "nothing ends with a `;` here: leave it out"
+
+/// A source of a language that is `verbatim`.
+fn verbatim(lang: Language, src: str) -> Tree fails { Problem } {
+    let p = Lines { src: src.clone(), tree: Tree { src: src.clone() } }
+    let (top, end) = p.block(lang, lang.start, 0, false)?
+    if end < src.len() { fail Problem { at: end, say: "this } closes nothing" } }
+    p.tree.top = top
+    p.tree
+}
+
+priv fn is_space(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' || c == '\r' }
+/// What a name may have in it here: that of a property has dashes.
+priv fn named(c: u8) -> bool { letter(c) || digit(c) || c == '-' }
+
+/// The next place with something in it, past what is empty and what is a comment.
+priv fn Lines.next(p: Lines, from: u64) -> u64 fails { Problem } {
+    let i = from
+    while i < p.src.len() {
+        if is_space(p.src.byte(i)) { i += 1 } else if p.src[i..p.src.len()].starts_with("//") { i = p.src.find_from("\n", i) ?? p.src.len() } else if p.src[i..p.src.len()].starts_with("/*") {
+            fail Problem { at: i, say: "a comment starts with `//` and ends with its line" }
+        } else { break }
+    }
+    i
+}
+
+/// The end of the name that starts at `i`, or `i` when none does.
+priv fn Lines.name_end(p: Lines, i: u64) -> u64 {
+    let j = i
+    if j < p.src.len() && digit(p.src.byte(j)) { return i }
+    while j < p.src.len() && named(p.src.byte(j)) { j += 1 }
+    j
+}
+
+/// Whether `color: red` or `gap = 12px` starts at `i`: where its value does. `a:hover { … }` is no such line, as its block tells.
+priv fn Lines.says(p: Lines, i: u64) -> Option<u64> {
+    let j = p.name_end(i)
+    if j == i || j >= p.src.len() { return .None }
+    if p.src.byte(j) == ':' {
+        if j + 1 >= p.src.len() || is_space(p.src.byte(j + 1)) { return .Some(j + 1) }
+        if p.src.byte(j + 1) == ':' { return .None }
+        let k = j
+        while k < p.src.len() && !"\n;}".contains(p.src[k..p.src.floor_char_boundary(k + 1)]) {
+            if p.src.byte(k) == '{' { return .None }
+            k += 1
+        }
+        return .Some(j + 1)
+    }
+    while j < p.src.len() && p.src.byte(j) == ' ' { j += 1 }
+    if j < p.src.len() && p.src.byte(j) == '=' { .Some(j + 1) } else { Option<u64>.None }
+}
+
+/// Whether another statement starts at `i`, on a line that has one already: `display: grid  gap: 12px  .sold { … }`.
+priv fn Lines.starts(p: Lines, lang: Language, group: str, i: u64) -> bool {
+    let c = p.src.byte(i)
+    if c == '&' || c == '@' || c == '.' && i + 1 < p.src.len() && letter(p.src.byte(i + 1)) { return true }
+    let word = p.src[i..p.name_end(i)].clone()
+    p.says(i).is_some() || !word.is_empty() && lang.rules.any({ r => r.group == group && r.word == word })
+}
+
+/// The statements from `from` up to the `}` that ends them, and where that is.
+priv fn Lines.block(mut p: Lines, lang: Language, group: str, from: u64, inner: bool) -> (Vec<u64>, u64) fails { Problem } {
+    let out: Vec<u64> = []
+    let i = p.next(from)?
+    while i < p.src.len() && p.src.byte(i) != '}' {
+        let (id, end) = p.one(lang, group, i)?
+        out.push(id)
+        i = p.next(end)?
+    }
+    if inner && i >= p.src.len() { fail Problem { at: from - 1, say: "this { has no closing }" } }
+    (out, i)
+}
+
+priv fn Lines.one(mut p: Lines, lang: Language, group: str, a: u64) -> (u64, u64) fails { Problem } {
+    let value = p.says(a)
+    let i = a
+    let deep: Vec<u64> = []
+    let opens = false
+    while i < p.src.len() {
+        let c = p.src.byte(i)
+        if c == '"' || c == '\'' {
+            let close = p.src.find_from(p.src[i..i + 1], i + 1) ?? p.src.len()
+            if p.src[i..close].contains("\n") || close == p.src.len() { fail Problem { at: i, say: "this text has no closing quote on its line" } }
+            i = close + 1
+            continue
+        }
+        if c == '(' || c == '[' { deep.push(i) }
+        if c == ')' || c == ']' { if (try deep.pop()).ok().is_none() { fail Problem { at: i, say: "this ${p.src[i..i + 1]} closes nothing" } } }
+        if deep.is_empty() {
+            if c == ';' { fail Problem { at: i, say: NO_END } }
+            if c == '{' || c == '}' {
+                opens = c == '{'
+                break
+            }
+            if is_space(c) && i > a {
+                let j = p.next(i)?
+                if j >= p.src.len() { break }
+                let cut = p.src[i..j].contains("\n")
+                // What a line leaves open goes on in the next: after a comma, before its value, or with one more text.
+                let open = p.src.byte(i - 1) == ',' || p.src.byte(j) == '{' || (value is .Some(v)) && (v >= i || p.src.byte(j) == '"')
+                if cut && !open { break }
+                if (value is .Some(v)) && v < i && !open && p.starts(lang, group, j) { break }
+                i = j
+                continue
+            }
+        }
+        i += 1
+    }
+    if (try deep.pop()).ok() is .Some(o) { fail Problem { at: o, say: "this ${p.src[o..o + 1]} is not closed" } }
+    if opens && value is .Some(_) { fail Problem { at: i, say: "start this block on a line of its own: after a value, nothing tells where that ends" } }
+    if i == a { fail Problem { at: a, say: "a block has something before it that says what it is of" } }
+    let head = Span { a, b: a + p.src[a..i].trim_end().len() }
+    p.node(lang, group, head, value, if opens { .Some(i) } else { Option<u64>.None })?
+}
+
+/// Puts a statement in the tree: by its word where it starts with one, and as any other else.
+priv fn Lines.node(mut p: Lines, lang: Language, group: str, head: Span, value: Option<u64>, open: Option<u64>) -> (u64, u64) fails { Problem } {
+    let first = Span { a: head.a, b: p.name_end(head.a) }
+    let word = p.src[first.a..first.b].clone()
+    // Of the words that every language has it has one: the others are of types and functions, and are written in the engine's marks.
+    let known = if value.is_some() || " type use fn ".contains(" $word ") { Option<u64>.None } else { lang.rules.find_index({ r => r.group == group && r.word == word && !word.is_empty() }) }
+    let any = lang.rules.find_index({ r => r.group == group && r.word == "_" })
+    let .Some(rule) = if known.is_some() { known } else { any } else { fail Problem { at: head.a, say: "nothing here is `$word`" } }
+    let slots: Vec<Value> = []
+    let end = head.b
+    for s in lang.rules[rule].slots {
+        match s.kind {
+            .Nodes(inner) => {
+                let .Some(o) = open else {
+                    slots.push(.Missing)
+                    continue
+                }
+                let (all, to) = p.block(lang, inner, o + 1, true)?
+                let at = p.tree.ids.len()
+                for x in all { p.tree.ids.push(x) }
+                slots.push(.Nodes { first: at, count: all.len() })
+                end = to + 1
+            }
+            // What stands after its word, or the name that a line is about.
+            .Name => slots.push(.Name(if known.is_some() { Span { a: head.a + word.len() + (p.src[first.b..head.b].len() - p.src[first.b..head.b].trim_start().len()), b: head.b } } else { first })),
+            .Exp => {
+                let at = p.src.find_from("\"", first.b) ?? head.b
+                if at >= head.b || p.src.byte(head.b - 1) != '"' || at + 1 >= head.b { fail Problem { at: head.a, say: "write `$word \"…\"`, with what it names in quotes" } }
+                p.tree.exps.push(Exp { ex: .Lit, at: Span { a: at + 1, b: head.b - 1 } })
+                slots.push(.Exp(p.tree.exps.len() - 1))
+            }
+            _ => slots.push(.Missing),
+        }
+    }
+    if open is .Some(o) && end == head.b { fail Problem { at: o, say: "nothing stands in braces after `$word`" } }
+    let from = p.tree.slots.len()
+    for s in slots { p.tree.slots.push(s) }
+    p.tree.nodes.push(Node { word: if known.is_some() { first } else { head }, rule, first: from, end })
+    (p.tree.nodes.len() - 1, end)
+}

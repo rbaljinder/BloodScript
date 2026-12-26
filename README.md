@@ -57,7 +57,7 @@ the table and the flow in [`examples/hotel`](examples/hotel), the screens in [`e
 [wants touching](https://bloodscript.dev/#hotel), and its own language in [`examples/words`](examples/words). [How to make yours](docs/own.md)
 is below.
 
-[**The whole of it on a page**](CHEATSHEET.md): a small app in ten files, the functions, and what is easily got wrong.
+[**The whole of it on a page**](CHEATSHEET.md): a small app in eleven files, the functions, and what is easily got wrong.
 The chess club in [`test/apps/club`](test/apps/club) was written by an agent that had never seen the languages and had that page
 and five samples. The checker found nothing wrong with its first draft, which left a function that sends letters to be written in
 Blood; it then sent them by a `resource` instead. [People use it](test/club.test.mjs) in a test.
@@ -250,6 +250,7 @@ in for packages, so `bs` is the way to start. [How it is made](DESIGN.md#two-way
 | | For | A file |
 |---|---|---|
 | [**Pages**](docs/page.md) | HTML, all of it, typed | `site.page.bs` |
+| [**Styles**](docs/style.md) | CSS that is checked, with names of your own | `site.style.bs` |
 | [**Models**](docs/model.md) | tables, and what is asked and changed, over SQLite or Postgres | `shop.model.bs` |
 | [**Routes**](docs/route.md) | pages, forms and APIs over the web, and who may use what: Bloodwork | `front.route.bs` |
 | [**Flows**](docs/flow.md) | what happens by itself: queues, files, clocks, Kafka, SQS | `night.flow.bs` |

@@ -188,6 +188,8 @@ type Bike { id: int  name: text }
 
 ## Styles and scripts
 
+What pages look like is a file of its own, [`site.style.bs`](style.md), and `style "site.style.bs"` in the routes gives it to all of them. A page can also have a sheet and scripts by itself:
+
 ```
 // scripts.page.bs
 view Scripts(start: text, amount: int) {

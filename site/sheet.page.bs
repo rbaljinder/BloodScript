@@ -15,7 +15,7 @@ view Rows(rows: [Row], label: text) {
 }
 
 view SheetPage(files: [Sheet], values: [Piece], words: [Row], wrong: [Row]) {
-  Whole title="BloodScript on a page" about="A whole app in ten short files, with nearly every word of its languages, and what is easily got wrong." at="sheet.html" {
+  Whole title="BloodScript on a page" about="A whole app in eleven short files, with nearly every word of its languages, and what is easily got wrong." at="sheet.html" {
     header class="hero" {
       nav aria-label="On this page" {
         a class="mark" href="index.html" { ScriptName }
@@ -27,7 +27,7 @@ view SheetPage(files: [Sheet], values: [Piece], words: [Row], wrong: [Row]) {
       }
       div class="short" id="top" {
         h1 { "BloodScript on a page" }
-        p { "A bakery that takes orders, whole, in ten files, with nearly every word there is. Our tests build it as it stands here, run it, order a cake from it, and use its screens." }
+        p { "A bakery that takes orders, whole, in eleven files, with nearly every word there is. Our tests build it as it stands here, run it, order a cake from it, and use its screens." }
       }
     }
     main {
