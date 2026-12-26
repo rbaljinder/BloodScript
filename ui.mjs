@@ -154,6 +154,19 @@ function generated() {
   if (models.length) rmSync(join(app, 'gen/bs_data.blood'), { force: true });
 }
 
+/** A file in a language of somebody's own is read with what says its words: the nearest one, beside it or above, up to the app's own. */
+function language(x) {
+  const words = `${basename(x, '.bs').split('.').pop()}.lang.bs`;
+  for (let at = dirname(join(from, x)); ; at = dirname(at)) {
+    if (existsSync(join(at, words))) {
+      const inside = relative(from, at);
+      copyFileSync(join(at, words), join(app, inside.startsWith('..') ? '' : inside, words));
+      return;
+    }
+    if (existsSync(join(at, 'package.blood')) || at === dirname(at)) return;
+  }
+}
+
 rmSync(app, { recursive: true, force: true });
 mkdirSync(app, { recursive: true });
 // The app is the file and all that it imports, itself or through another.
@@ -172,6 +185,7 @@ for (const x of files) {
     if (!files.includes(one)) files.push(one);
   }
   mkdirSync(dirname(join(app, x)), { recursive: true });
+  language(x);
   // The routes that answer an API are read where they are: they are of its app, and no part of this one.
   writeFileSync(
     join(app, x),

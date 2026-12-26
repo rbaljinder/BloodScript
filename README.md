@@ -1515,8 +1515,19 @@ form "/lend" "Lend" (who: text, until: date, since: time?) -> Lend today=today()
 
 ## A language of your own
 
-When an app keeps saying the same kind of thing, give it words. [`examples/desk`](examples/desk) has a language for forms, and
-this is `contact.form.bs` in it:
+When an app keeps saying the same kind of thing, give it words, and in what order they go. The hotel's in [`examples/words`](examples/words)
+read as Igor would say them, and are a list on its screen:
+
+```
+line guest = who:expr "is" age:expr "and" "sleeps" "in" coffin:expr     # door.lang.bs
+write guest as ui { item $who note="$age years old" meta=$coffin }
+
+guest "Count Nigel" is 611 and sleeps in "No. 9"                        # tonight.door.bs
+```
+
+Write `are` where it says `is`, and you are told: ``expected `is` here, and there is `are`: it goes `guest who is age and sleeps in coffin` ``.
+
+[`examples/desk`](examples/desk) has a language for forms, and this is `contact.form.bs` in it:
 
 ```
 form contact "Write to us" {

@@ -1,0 +1,5 @@
+door tonight "Waiting to be invited in" {
+  guest "Count Nigel" is 611 and sleeps in "No. 9"
+  guest "Lady Morwenna" is 407 and sleeps in "No. 4"
+  guest "Vlad from Accounts" is 34 and sleeps in "No. 21"
+}

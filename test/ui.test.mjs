@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
@@ -237,6 +238,34 @@ test('an app is as many files as it likes', () => {
   assert.equal(check().status, 0, check().stdout + check().stderr);
   put('b.ui.bs', 'import "c.ui.bs"\nstate { n: int = 0 }\nview Count(by: int) { button "+" { n = n + twice(by) } }\n');
   assert.match(check().stdout + check().stderr, /a\.ui\.bs:1:9: .*b\.ui\.bs does not go with this file: `n` is already here/);
+});
+
+test('what a language of its own writes as a screen is a part of the app that imports it', () => {
+  const at = work('own-words');
+  const put = (name, text) => writeFileSync(join(at, name), text);
+  put('package.blood', 'Package { name: "t" entry: "app.main" }\n');
+  put(
+    'pair.lang.bs',
+    'language pair\nstart top\ntop pair = name:name title:expr\n' +
+      'write pair as model { table $Name { note: text } query ${name}_all() -> [$Name] { from $Name } }\n' +
+      'write pair as ui { view ${Name}Head(n: int) { heading $title  text "{n}" } }\n',
+  );
+  put('cats.pair.bs', 'type Mood { say: text }\npair cat "Cats"\n');
+  put('part.ui.bs', 'import "cats.pair.bs"\nview Half { CatHead n=2 }\n');
+  const app = (body) => {
+    put('x.ui.bs', `import "part.ui.bs"\nimport "cats.pair.bs"\nstate { cats: [Cat] = []  moods: [Mood] = [] }\n${body}\n`);
+    const { stdout, stderr } = spawnSync(bs, ['check', join(at, 'x.ui.bs')], { encoding: 'utf8' });
+    return stdout + stderr;
+  };
+  assert.match(app('app "A" { CatHed n=3 }'), /x\.ui\.bs:4:11: there is no view `CatHed`; did you mean CatHead\?/);
+  assert.match(
+    app('view CatHead { text "x" }\napp "A" { CatHead }'),
+    /cats\.pair\.bs does not go with this file: there is already a view `CatHead`/,
+  );
+  assert.equal(app('app "A" { Half  CatHead n=3  each c in cats by c.id { text c.note }  each m in moods by m.say { text m.say } }'), '');
+  spawnSync(bs, ['gen'], { cwd: at, encoding: 'utf8' });
+  const drawn = readFileSync(join(at, 'gen/x.ui.blood'), 'utf8').split('pub fn draw_')[1].split('pub fn on_')[0];
+  assert.match(drawn, /Half\(mut v.*[\s\S]*CatHead\(mut v[^)]*3i64/);
 });
 
 test('every block is in the gallery', () => {
@@ -601,6 +630,26 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
     assert.ok(before.includes('Count Nigel') && !before.includes('Count Nigel is in'));
     assert.ok(after.includes('Count Nigel is in') && !after.includes('611 years old'));
     assert.ok(dark.includes('Dark again') && !dark.includes('There is a gap in the curtains of No. 9'));
+  });
+
+  test('a screen in a language that an app made up, with its words above the folder as well as in it', async () => {
+    const beside = join(ROOT, 'examples/words');
+    const apart = mkdtempSync(join(tmpdir(), 'bs-words-'));
+    try {
+      mkdirSync(join(apart, 'screens'));
+      cpSync(join(beside, 'door.lang.bs'), join(apart, 'door.lang.bs'));
+      for (const x of ['hotel.ui.bs', 'tonight.door.bs']) cpSync(join(beside, x), join(apart, 'screens', x));
+      for (const at of [beside, join(apart, 'screens')]) {
+        const seen = await (await app(join(at, 'hotel.ui.bs')))('wait 100');
+        for (const x of ['Waiting to be invited in', 'Count Nigel', '611 years old', 'No. 9']) assert.ok(seen.includes(x), `${x} at ${at}`);
+      }
+      const door = join(apart, 'screens/tonight.door.bs');
+      writeFileSync(door, readFileSync(door, 'utf8').replace('is 407', 'are 407'));
+      const { stdout, stderr } = spawnSync(bs, ['check', door], { encoding: 'utf8' });
+      assert.match(stdout + stderr, /:3:25: expected `is` here, and there is `are`: it goes `guest who is age and sleeps in coffin`/);
+    } finally {
+      rmSync(apart, { recursive: true, force: true });
+    }
   });
 
   test('pages, a table, a form that is sent, and a look that is changed', async () => {

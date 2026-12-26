@@ -1,0 +1,8 @@
+// A card of the hotel's, in a language that the hotel made up: `door.lang.bs` says the words, `tonight.door.bs` is written in them.
+import "tonight.door.bs"
+
+theme bloodscript clot
+
+app "Rest in Suite" width=640 height=320 {
+  Tonight
+}

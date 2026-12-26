@@ -1,0 +1,11 @@
+// A language of the hotel's own: who is at the door, said as Igor would say it.
+language door
+start top
+
+top door = name:name title:expr body:{line}
+line guest = who:expr "is" age:expr "and" "sleeps" "in" coffin:expr
+
+write door as ui {
+  view $Name { card $title { item_list divided { $body } } }
+}
+write guest as ui { item $who note="$age years old" meta=$coffin }

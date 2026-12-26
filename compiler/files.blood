@@ -335,7 +335,8 @@ fn Files.join(mut f: Files, all: Vec<Dsl>, lang: Language, by: str, name: str, a
     let to = joined(folder(by), name)
     if w.parts.any({ x => x.1 == to }) || w.others.any({ x => x.0 == to }) { return }
     if kind_of(to) != lang.name {
-        w.others.push((to, at))
+        w.others.push((to.clone(), at))
+        f.join_written(all, lang, to, at, mut w, mut lean)?
         return
     }
     if f.open.contains(to) { fail Problem { at, say: "$name imports this file, itself or through another" } }
@@ -352,6 +353,43 @@ fn Files.join(mut f: Files, all: Vec<Dsl>, lang: Language, by: str, name: str, a
     let tree = lang.parse(src)?
     for x in bs.code.imports(lang, tree)? { f.join(all, lang, to, x.0, at, mut w, mut lean)? }
     if dsl_of(all, lang.name) is .Some(d) { told_to(all, all[d].asks, lang, tree, to, .Some(at), mut w, mut lean)? }
+}
+
+/// Puts what a file in a language of somebody's own is written as, of this kind, into `w`, as if it had been imported written so.
+fn Files.join_written(mut f: Files, all: Vec<Dsl>, lang: Language, to: str, at: u64, mut w: Joined, mut lean: Lean) needs { std.sys.Fs, std.sys.Env } fails { Problem, Wrong } {
+    // What is wrong with the name itself is said where the file is imported.
+    if !is_source(to) || dsl_of(all, kind_of(to)).is_some() || f.open.contains(to) || !(std.sys.Fs.exists(to) ?? false) { return }
+    let got = try f.read(all, to)
+    let made = match got {
+        .Ok(i) => f.done[i].clone(),
+        .Err(wrong) => f.without(to, wrong, mut lean)?.made.clone(),
+    }
+    let parts: Vec<bs.code.Brought> = [made.clone()]
+    for x in made.also { parts.push(x.clone()) }
+    let has = false
+    for x in parts {
+        if x.kind != lang.name { continue }
+        has = true
+        w.text.push("\n")
+        w.parts.push((w.text.len(), to.clone(), at))
+        w.text.push(x.code.tree.src)
+    }
+    if !has { return }
+    // What it is written as stands on what the file imports.
+    let .Some(words) = words_for(all, to)? else { return }
+    let own = language_of(all, words)?
+    let tree = own.parse(std.sys.Fs.read_text(to) ?? "")?
+    for x in bs.code.imports(own, tree)? { f.join(all, lang, to, x.0, at, mut w, mut lean)? }
+}
+
+/// A file without what is of this kind, which is a part of the file that imports it already.
+fn apart_from(x: bs.code.Brought, kind: str) -> Option<bs.code.Brought> {
+    let left: Vec<bs.code.Brought> = []
+    if x.kind != kind { left.push(bs.code.Brought { file: x.file.clone(), name: x.name.clone(), kind: x.kind.clone(), code: x.code.clone(), said: x.said.clone() }) }
+    for y in x.also { if y.kind != kind { left.push(y.clone()) } }
+    let .Some(first) = (try left.remove(0)).ok() else { return .None }
+    for y in move left { first.also.push(move y) }
+    .Some(first)
 }
 
 /// Puts what the files answer that this one asks by `word` into `w`. Each is read by itself, as it may be of another app.
@@ -416,9 +454,13 @@ fn Files.typed_whole(mut f: Files, all: Vec<Dsl>, one: Source, src: str, w: Join
     tree.source = src.clone()
     tree.from = [From { at: 0, src: 0, exact: true, by: 0 }]
     for x in w.parts { tree.from.push(From { at: x.0, src: x.2, exact: false, by: 0 }) }
-    tree.imported = [x.1 for x in w.others]
+    tree.imported = []
     let from: Vec<bs.code.Brought> = []
-    for x in w.others { from.push(f.imported(all, one, x.0, x.0, x.1, mut lean)?) }
+    for x in w.others {
+        let .Some(got) = apart_from(f.imported(all, one, x.0, x.0, x.1, mut lean)?, one.lang.name) else { continue }
+        tree.imported.push(x.1)
+        from.push(got)
+    }
     try { compiled(all[d], one.name, one.path, tree, from)? } catch { Problem { at, say } => {
         let part: Option<str> = .None
         for x in w.parts { if at >= x.0 { part = .Some(x.1.clone()) } }
