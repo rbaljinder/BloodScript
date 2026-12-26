@@ -169,13 +169,23 @@ api "/api" auth {
 // shop.page.bs : HTML, `name attribute=value { what is inside }`. `= x` draws a value, and `"… {x} …"` a text.
 import "bakery.model.bs"
 
-view Shop(cakes: [Cake], kind: Cake.kind?) {
+// One with a `state` is drawn by the server as any is, and goes on in the browser: `value=kind` goes both ways, what is done `on click` changes
+// the state, and `load` asks the address of the page again, `/?kind=sweet`, when what it goes by is another. Only what is used here is sent.
+view Shop(cakes: [Cake]) {
+  state { kind: Cake.kind?  likes: [Like] }
+  load cakes by kind
   h1 { "Cakes" if kind { ", only {kind}" } }
+  select value=kind aria-label="Kind" { option value="" { "All" }  option value="sweet" { "Sweet" }  option value="savoury" { "Savoury" } }
   ul { each c in cakes by c.id {
     let gone = c.left == 0
     li class=(gone ? "gone" : "here") { a href="/order/{c.id}" { = c.name }  " {euros(c.price)}" }
+    Heart on like { if count(likes where it.cake == c.id) == 0 { add likes { cake = c.id  name = c.name } } else { delete likes where cake == $c.id } }
   } }
+  if count(likes) > 0 { p { "You like {join(likes.name, ", ")}." } }
 }
+type Like { cake: int  name: text }
+// What is for whoever draws it is an `action`, done by `do`. This one remembers nothing, so it is the same as a part of the view around it.
+view Heart(like: action) { button type="button" { "♥" } on click { do like } }
 view MyOrders(me: Person, orders: [OrderCard]) { h1 { "Hello {me.name}" }  each o in orders by o.id { OrderView order=o } }
 view OrderView(order: OrderCard) {
   article { h2 { "{order.cakes} cakes for {order.on}, {order.state}" }

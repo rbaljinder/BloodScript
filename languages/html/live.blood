@@ -227,10 +227,11 @@ fn Page.does(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { b
             let of = p.c.base(l.ty)
             let maybe = p.c.is_maybe(l.ty)
             let odd = bs.code.wrong(p.c.tree.exps[a.value].at.a, "what is typed or chosen is a text, a bool, or an `int?`, a `number?` or a `date?` that is missing while it is none, and `$said` is ${p.c.ty_name(l.ty)}")
-            let text = if p.c.few_of(l.ty) is .Some(few) {
+            let text = if p.c.few_of(of) is .Some(few) {
                 // Whoever has the page may send anything: what is none of them changes nothing.
-                "if [${std.text.join([bs.code.text_literal(x) for x in few], ", ")}].contains(o_.said) { o_.said.clone() } else { $to.clone() }"
-            } else if l.ty == bs.code.TEXT { "o_.said.clone()" } else if l.ty == bs.code.BOOL { "o_.said == \"true\"" } else if maybe && of == bs.code.INT { "(try std.num.parse_i64(o_.said)).ok()" } else if maybe && of == bs.code.NUM { "(try std.num.parse_f64(o_.said)).ok()" } else if maybe && of == bs.code.DAY { "(try std.json.decode<bs.time.Day>(std.json.encode(o_.said))).ok()" } else { fail odd }
+                let one = std.text.join(["o_.said == ${bs.code.text_literal(x)}" for x in few], " || ")
+                if maybe { "if o_.said.is_empty() { .None } else if $one { .Some(o_.said.clone()) } else { $to.clone() }" } else { "if $one { o_.said.clone() } else { $to.clone() }" }
+            } else if of == bs.code.TEXT { if maybe { "if o_.said.is_empty() { .None } else { .Some(o_.said.clone()) }" } else { "o_.said.clone()" } } else if l.ty == bs.code.BOOL { "o_.said == \"true\"" } else if maybe && of == bs.code.INT { "(try std.num.parse_i64(o_.said)).ok()" } else if maybe && of == bs.code.NUM { "(try std.num.parse_f64(o_.said)).ok()" } else if maybe && of == bs.code.DAY { "(try std.json.decode<bs.time.Day>(std.json.encode(o_.said))).ok()" } else { fail odd }
             done.push((if tag == "select" || name == "checked" { "change" } else { "input" }, "$to = $text\n"))
         }
     }

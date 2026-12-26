@@ -45,13 +45,14 @@ const FILES = {
     import "price.rules.bs"
     use loud(s: text) -> text from "say.loud"
 
+    type Kind = "road" | "city"
     type Want { name: text  count: int }
 
     view Shop(bikes: [Bike], note: text) {
       state {
         search: text = ""
         wants: [Want]
-        kind: text = "all"
+        kind: Kind?
         about: text = ""
         many: int?
       }
@@ -61,10 +62,10 @@ const FILES = {
       // Two things side by side, so an element is put round them.
       header {
         input name="search" value=search
-        select name="kind" value=kind { option value="all" { "All" } option value="road" { "Road" } }
+        select name="kind" value=kind { option value="" { "All" } option value="road" { "Road" } option value="fast" { "Fast" } }
         textarea name="about" value=about
         input name="many" type="number" value=many
-        output { "{loud(kind)} {about} {many ?? 0} {off(all)}" }
+        output { "{loud(kind ?? "all")} {about} {many ?? 0} {off(all)}" }
       }
       Panel title="Bikes" {
         ul {
@@ -216,13 +217,15 @@ test('an action goes through as many views as it is handed on by', () => {
 
 test('what is typed and chosen is remembered', () => {
   type(one('select'), 'road', 'change');
+  type(one('select'), 'fast', 'change');
   assert.equal(one('output').textContent, 'ROAD  0 10');
   assert.equal(one('select').value, 'road');
   type(one('textarea'), 'a <b> & c');
   type(one('input[type=number]'), '7');
   assert.equal(one('output').textContent, 'ROAD a <b> & c 7 10');
   type(one('input[type=number]'), '');
-  assert.equal(one('output').textContent, 'ROAD a <b> & c 0 10');
+  type(one('select'), '', 'change');
+  assert.equal(one('output').textContent, 'ALL a <b> & c 0 10');
 });
 
 test('what is loaded is asked for at the address of the page, once somebody stops typing', async () => {

@@ -2304,7 +2304,7 @@ fn Code.stray(p: Code, e: u64, want: u64) -> Option<bs.Problem> {
 }
 
 /// Whether `have` is `loose`, and `want` a type that has some of its fields.
-fn Code.shaped(p: Code, have: u64, want: u64) -> bool {
+pub fn Code.shaped(p: Code, have: u64, want: u64) -> bool {
     let .Record(h) = p.tys[have] else { return false }
     let .Record(w) = p.tys[want] else { return false }
     if !p.records[h].loose { return false }
