@@ -123,6 +123,23 @@ view OrderView(order: Card) {
 }
 ```
 
+A page is plain HTML. Give a view a `state` and it goes on in the browser, where `value=search` goes both ways, and another search
+asks the server for its bikes, with no API written for it. [`examples/basket`](examples/basket) is a whole app with such a page:
+
+```
+view Shop(bikes: [Bike]) {
+  state { search: text = ""  picked: int = 0 }
+  load bikes by search
+
+  input type="search" value=search
+  ul {
+    each b in bikes by b.id {
+      li class=(b.id == picked ? "picked" : "") { = b.name } on click { picked = b.id }
+    }
+  }
+}
+```
+
 **`orders.route.bs`**: what is asked over the web, and what is answered.
 
 ```
