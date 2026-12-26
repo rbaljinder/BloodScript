@@ -142,7 +142,7 @@ test('one from a repository is the copy that package.lock names', () => {
 
     // As on a machine that has only what was committed.
     execFileSync('chmod', ['-R', 'u+w', cache]);
-    rmSync(join(cache, 'blood/pkgs'), { recursive: true });
+    rmSync(join(cache, 'blood/v1/pkgs'), { recursive: true });
     assert.equal(read().first, `${none}; \`notices\` may have it, and is not here yet: run \`blood pkg fetch\``);
     pkg('fetch');
     assert.match(read().stdout, /26i64 \+ 1\)/);

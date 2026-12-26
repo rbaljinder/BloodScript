@@ -37,8 +37,9 @@ fn packages_for(dir: str) -> Vec<Shared> needs { std.sys.Fs, std.sys.Env } {
         if d.source == "Path" { one.at = "${joined(app, d.path)}/" } else if d.source.is_empty() || d.source == "Workspace" {
             if members.find({ m => m.0 == name }) is .Some(m) { one.at = m.1.clone() }
         } else if lock.find({ l => l.name == name }) is .Some(l) {
-            let at = "${kept_in()}/pkgs/${l.hash.replace("blake3:", "")}/"
-            if std.sys.Fs.exists("${at}package.blood") ?? false { one.at = at } else { one.get = "blood pkg fetch" }
+            let hash = l.hash.replace("blake3:", "")
+            for dir in kept_in() { if one.at.is_empty() && (std.sys.Fs.exists("$dir/$hash/package.blood") ?? false) { one.at = "$dir/$hash/" } }
+            if one.at.is_empty() { one.get = "blood pkg fetch" }
         } else {
             one.get = "blood pkg lock"
         }
@@ -47,10 +48,14 @@ fn packages_for(dir: str) -> Vec<Shared> needs { std.sys.Fs, std.sys.Env } {
     out
 }
 
-/// Where Blood keeps what it fetches.
-fn kept_in() -> str needs { std.sys.Env } {
+/// Where Blood keeps the packages it fetches, each in a folder that is named by its hash: where it is told to, or in its cache. The Blood that
+/// RaktUI is built with, which is older than 0.0.23, has them a folder further up.
+fn kept_in() -> Vec<str> needs { std.sys.Env } {
+    if std.sys.Env.var("BLOOD_PKG_CACHE") is .Some(set) && set.starts_with("/") { return [set] }
+    if std.sys.Env.var("BLOOD_CACHE_DIR") is .Some(set) && set.starts_with("/") { return ["$set/v1/pkgs", "$set/pkgs"] }
     let set = std.sys.Env.var("XDG_CACHE_HOME") ?? ""
-    if set.starts_with("/") { "$set/blood" } else { "${std.sys.Env.var("HOME") ?? "."}/.cache/blood" }
+    let at = if set.starts_with("/") { "$set/blood" } else { "${std.sys.Env.var("HOME") ?? "."}/.cache/blood" }
+    ["$at/v1/pkgs", "$at/pkgs"]
 }
 
 /// `kit/form.lang.bs`, for a language of that name in a package here: what it is called in a message, and where it is.
