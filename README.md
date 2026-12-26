@@ -7,9 +7,11 @@ the web are `.bs` files beside your `.blood` files. They compile to Blood, with 
 bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
 ```
 
-<a href="https://bloodscript.dev/#film"><img src="site/readme.webp" width="960" alt="A hotel's app in BloodScript, a piece at a time: an each and the list it draws, an update that changes it, a board, a table that sorts itself, a theme that is changed in one line, and a misspelt name that does not build"></a>
+<a href="https://bloodscript.dev/#film"><img src="site/readme.webp" width="960" alt="A language made up for a hotel, with a line that reads guest Count Nigel is 611 and sleeps in No. 9, and the screen it draws. Then what is said when a word of it is wrong, and pieces of a language that comes with BloodScript: an update, a board, a table that sorts itself, and a theme that is changed in one line"></a>
 
-The code is all of one file, [`examples/ui/hotel.ui.bs`](examples/ui/hotel.ui.bs), and so are the screens. [It runs on the site](https://bloodscript.dev/#hotel), and wants touching.
+**Define a language that reads like English, and run it as compiled Blood.** The one in the film is [`examples/words`](examples/words), and
+[how to make yours](#a-language-of-your-own) is below. The hotel around it is one file in a language that comes with it,
+[`examples/ui/hotel.ui.bs`](examples/ui/hotel.ui.bs). [It runs on the site](https://bloodscript.dev/#hotel), and wants touching.
 
 [**The whole of it on a page**](CHEATSHEET.md): a small app in ten files, the functions, and what is easily got wrong.
 The chess club in [`test/apps/club`](test/apps/club) was written by an agent that had never seen the languages and had that page

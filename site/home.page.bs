@@ -39,10 +39,10 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line]
   main {
     section id="film" class="film" {
       div class="lead" {
-        h2 { "Say it, and that is the app" }
-        p { "Forty seconds of one file: the line that is lit, and what it draws. There is no sound, so nobody at the next desk needs to know." }
+        h2 { "Your words, compiled" }
+        p { "Define a language that reads like English, and run it as compiled Blood. Here is a hotel doing it, in under a minute. There is no sound, so nobody at the next desk needs to know." }
       }
-      video id="reel" src="film.mp4" poster="film-poster.webp" width=1920 height=1080 controls muted playsinline preload="none" aria-label="A hotel's app in BloodScript, a piece at a time: an each and the list it draws, an update that changes it, a board, a table that sorts itself, a theme that is changed in one line, and a misspelt name that does not build" {}
+      video id="reel" src="film.mp4" poster="film-poster.webp" width=1920 height=1080 controls muted playsinline preload="none" aria-label="A language made up for a hotel, with a line that reads guest Count Nigel is 611 and sleeps in No. 9, and the screen it draws. Then what is said when a word of it is wrong, and pieces of a language that comes with BloodScript: an update, a board, a table that sorts itself, and a theme that is changed in one line" {}
     }
 
     section id="app" class="give" {
