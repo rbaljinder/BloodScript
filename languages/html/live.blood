@@ -243,14 +243,13 @@ fn Page.draw_done(p: Page, mut d: Draw, n: u64) {
 fn Page.live_blood(p: Page, c: bs.code.Piece, which: u64, space: str) -> str {
     let .Some(cells) = p.states.find({ x => x.0 == c.name }) else { return "" }
     let args = ""
-    let kept: Vec<str> = []
+    let (cuts, kept) = p.cut(p.c.piece(VIEW, c.name) ?? 0)
     let props: Vec<str> = []
     for x in c.params {
         if p.c.unseen(x.ty) { continue }
         let name = bs.code.blood_name(x.name)
         args.push(", ${p.c.local(x.name)}")
         props.push(", a_.props.$name")
-        kept.push("$name: ${p.c.local(x.name)}.clone()")
     }
     let params = p.c.blood_params(c.params)
     let out = "\n/// What `${c.name}` remembers.\n@derive(std.Json)\npub struct ${c.name}State {\n"
@@ -258,7 +257,8 @@ fn Page.live_blood(p: Page, c: bs.code.Piece, which: u64, space: str) -> str {
     let begins: Vec<str> = ["${bs.code.blood_name(x.name)}: ${x.start}" for x in cells.1]
     let given = if params.is_empty() { "" } else { ", $params" }
     out.push("}\n\npriv fn ${c.name}State.first(${params}) -> ${c.name}State { ${c.name}State { ${std.text.join(begins, ", ")} } }\n")
-    out.push("\npub fn ${c.name}(mut o_: bs.page.Out$given) {\n    let state_ = ${c.name}State.first(${if args.is_empty() { "" } else { args[2..args.len()].clone() }})\n    let next_ = state_.clone()\n    o_.put(\"<div data-live=\\\"${space[0..space.len() - ".page".len()]}/$which\\\">\", false)\n    ${c.name}_drawn(mut o_$args, state_, mut next_)\n    o_.put(\"</div><script type=\\\"application/json\\\">\", false)\n    o_.data(std.json.encode<${c.name}Props>(${c.name}Props { ${std.text.join(kept, ", ")} }))\n    o_.put(\"</script><script type=\\\"module\\\" src=\\\"/assets/live.js\\\"></script>\", false)\n}\n")
+    out.push("\npub fn ${c.name}(mut o_: bs.page.Out$given) {\n    let state_ = ${c.name}State.first(${if args.is_empty() { "" } else { args[2..args.len()].clone() }})\n    let next_ = state_.clone()\n    o_.put(\"<div data-live=\\\"${space[0..space.len() - ".page".len()]}/$which\\\">\", false)\n    ${c.name}_drawn(mut o_$args, state_, mut next_)\n    o_.put(\"</div><script type=\\\"application/json\\\">\", false)\n    o_.data(std.json.encode<${c.name}Props>(${c.name}Props { $kept }))\n    o_.put(\"</script><script type=\\\"module\\\" src=\\\"/assets/live.js\\\"></script>\", false)\n}\n")
+    out.push(cuts)
     out.push("\n@derive(std.Json)\npriv struct ${c.name}Ask {\n    props: ${c.name}Props\n    state: Option<${c.name}State> = .None\n    ask: i64 = -1\n    said: str = \"\"\n}\n")
     out.push("\n/// What is remembered once that was done, on a line, and the view as it is then.\npriv fn ${c.name}_live(said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n    let a_ = std.json.decode_bytes<${c.name}Ask>(said)?\n    let state_ = if a_.state is .Some(s) { s.clone() } else { ${c.name}State.first(${if props.is_empty() { "" } else { std.text.join(props, "")[2..std.text.join(props, "").len()].clone() }}) }\n    let next_ = state_.clone()\n    if a_.ask >= 0 {\n        let o_ = bs.page.Out.new()\n        o_.ask = a_.ask\n        o_.said = a_.said.clone()\n        ${c.name}_drawn(mut o_${std.text.join(props, "")}, state_, mut next_)\n        state_ = next_.clone()\n    }\n    let o_ = bs.page.Out.new()\n    ${c.name}_drawn(mut o_${std.text.join(props, "")}, state_, mut next_)\n    let out = std.bytes.Bytes.with_capacity(4096)\n    out.push_str(std.json.encode<${c.name}State>(state_))\n    out.push_str(\"\\n\")\n    out.push_str(o_.finish().to_str() ?? \"\")\n    out\n}\n")
     out

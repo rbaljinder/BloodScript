@@ -1,0 +1,214 @@
+/// What goes along to the browser with a view that remembers something. It draws itself again there, so it needs what it was
+/// given; and whoever has the page can read all that came with it. So of what it is given it takes what it draws or asks
+/// about, and the rest goes as nothing: an empty text, a zero, none.
+namespace bs.html
+
+/// The mark of a view for each field it uses, `uses Bike.name`, which goes along to whoever imports it.
+const USES: str = "uses "
+
+/// What is asked of a list, or of what may be missing, without looking into what it has.
+const OUTSIDE: str = " count len first "
+
+fn Page.span(p: Page, n: u64) -> (u64, u64) { (p.c.tree.nodes[n].word.a, p.c.tree.nodes[n].end) }
+
+/// The fields a view uses, `Bike.name`, with those of what it draws and calls. Where that cannot be told, as of what a
+/// function in another file is given, it is all of them.
+fn Page.uses(p: Page, view: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let left: Vec<(u64, u64)> = [p.span(p.c.pieces[view].node)]
+    let i: u64 = 0
+    while i < left.len() {
+        let (a, b) = left[i]
+        i += 1
+        for n in 0..p.c.tree.nodes.len() {
+            let at = p.c.tree.nodes[n].word
+            if at.a <= a || at.a >= b || p.c.word(n) != "_" { continue }
+            let .Some(v) = p.c.piece(VIEW, p.c.tree.text(at)) else { continue }
+            if p.c.pieces[v].path.is_empty() {
+                let one = p.span(p.c.pieces[v].node)
+                if !left.contains(one) { left.push(one) }
+            } else {
+                for m in p.c.pieces[v].marks { if m.starts_with(USES) { told(m[USES.len()..m.len()].clone(), mut out) } }
+            }
+        }
+        for e in 0..p.c.tree.exps.len() {
+            let at = p.c.tree.exps[e].at.a
+            // What the language made itself stands in no part of the source, so it may be anybody's.
+            if at >= a && at < b || !p.c.tree.top.any({ n => at >= p.span(n).0 && at < p.span(n).1 }) { p.use_of(e, mut left, mut out) }
+        }
+    }
+    // One handed on as another type, which has some of the same, is used as that one is.
+    let k: u64 = 0
+    while k < out.len() {
+        let dot = out[k].find(".") ?? 0
+        let (of, name) = (out[k][0..dot].clone(), out[k][dot + 1..out[k].len()].clone())
+        k += 1
+        for w in 0..p.c.tys.len() {
+            let .Record(to) = p.c.tys[w] else { continue }
+            if p.c.records[to].name != of { continue }
+            for h in 0..p.c.tys.len() {
+                let .Record(from) = p.c.tys[h] else { continue }
+                if from != to && p.c.records[from].fields.any({ f => f.name == name }) && p.c.shaped(h, w) { told("${p.c.records[from].name}.$name", mut out) }
+            }
+        }
+    }
+    out
+}
+
+fn told(x: str, mut out: Vec<str>) { if !out.contains(x) { out.push(x.clone()) } }
+
+/// What one expression uses. `left` is what is still to be looked through.
+fn Page.use_of(p: Page, e: u64, mut left: Vec<(u64, u64)>, mut out: Vec<str>) {
+    match p.c.tree.exps[e].ex {
+        .Field { of, name } | .Reach { of, name } => {
+            let t = p.c.base(p.c.ty[of])
+            if p.c.tys[t] is .List(item) { t = p.c.base(item) }
+            if p.c.tys[t] is .Record(r) { told("${p.c.records[r].name}.${p.c.tree.text(name)}", mut out) }
+        }
+        // `where bike == 3` says a field of each by its name alone.
+        .Name => {
+            let place = p.c.place[e].clone()
+            for x in [HELD, "next_."] { if place.starts_with(x) { place = place[x.len()..place.len()].clone() } }
+            if !place.contains(".") { return }
+            let name = p.c.tree.text(p.c.tree.exps[e].at)
+            for r in p.c.records { if r.fields.any({ f => f.name == name }) { told("${r.name}.$name", mut out) } }
+        }
+        .Call { first, count } => {
+            let name = p.c.tree.text(p.c.tree.exps[e].at)
+            if p.c.is_std(e) {
+                if !bs.code.listed(OUTSIDE, name) { for i in 0..count { p.all_of(p.c.ty[p.c.tree.ids[first + i]], mut out) } }
+                return
+            }
+            let .Some(f) = p.c.func(name) else { return }
+            if p.c.funcs[f].path.is_empty() {
+                for n in p.c.tree.top {
+                    if p.c.word(n) == "fn" && p.c.slot(n, 0) is .Name(s) && p.c.tree.text(s) == name && !left.contains(p.span(n)) { left.push(p.span(n)) }
+                }
+                return
+            }
+            for x in p.c.funcs[f].params { p.all_of(x.ty, mut out) }
+            for i in 0..count { p.all_of(p.c.ty[p.c.tree.ids[first + i]], mut out) }
+        }
+        .Two { op, a, b } if op != .Else => {
+            p.all_of(p.c.ty[a], mut out)
+            p.all_of(p.c.ty[b], mut out)
+        }
+        _ => {}
+    }
+}
+
+/// All that a value of this type has, however deep.
+fn Page.all_of(p: Page, t: u64, mut out: Vec<str>) {
+    match p.c.tys[t] {
+        .List(of) | .Maybe(of) => p.all_of(of, mut out),
+        .Record(r) => {
+            for f in p.c.records[r].fields {
+                let x = "${p.c.records[r].name}.${f.name}"
+                if out.contains(x) { continue }
+                out.push(x)
+                p.all_of(f.ty, mut out)
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Whether a view says this name anywhere, which is then what it is given.
+fn Page.says(p: Page, view: u64, name: str) -> bool {
+    let (a, b) = p.span(p.c.pieces[view].node)
+    p.c.tree.exps.any({ x => (x.ex is .Name) && x.at.a >= a && x.at.a < b && p.c.tree.text(x.at) == name })
+}
+
+/// Refuses what may not go to the browser, and what cannot be left out.
+fn Page.may_send(p: Page, view: u64) fails { bs.Problem } {
+    let c = p.c.pieces[view].clone()
+    let used = p.uses(view)
+    let seen: Vec<u64> = []
+    let left: Vec<(u64, str, bool)> = [(x.ty, x.name.clone(), p.says(view, x.name)) for x in c.params if !p.c.unseen(x.ty)]
+    while (try left.pop()).ok() is .Some(one) {
+        match p.c.tys[one.0] {
+            .List(of) | .Maybe(of) => left.push((of, one.1.clone(), one.2)),
+            .Record(r) => {
+                if seen.contains(r) { continue }
+                seen.push(r)
+                for f in p.c.records[r].fields { left.push((f.ty, "${p.c.records[r].name}.${f.name}", used.contains("${p.c.records[r].name}.${f.name}"))) }
+            }
+            .Own(i) => {
+                let own = p.c.owns[i]
+                if one.2 && own.stays { fail bs.code.wrong(c.at, "`${c.name}` has a `state`, so what it draws goes along to the browser, and `${one.1}` is a ${own.name}, which stays in the app") }
+                if !one.2 && own.blood != "str" { fail bs.code.wrong(c.at, "`${c.name}` has a `state`, so what it is given goes along to the browser, and `${one.1}` is a ${own.name}, which cannot be left out of it: give it a type without one") }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether all of a value of this type goes along.
+fn Page.whole_goes(p: Page, t: u64, used: Vec<str>, seen: Vec<u64>) -> bool {
+    match p.c.tys[t] {
+        .List(of) | .Maybe(of) => p.whole_goes(of, used, seen),
+        .Record(r) => {
+            if seen.contains(r) { return true }
+            let more = seen.clone()
+            more.push(r)
+            p.c.records[r].fields.all({ f => used.contains("${p.c.records[r].name}.${f.name}") && p.whole_goes(f.ty, used, more) })
+        }
+        _ => true,
+    }
+}
+
+/// `v` as it goes along. `cuts` are the types that lose something on the way, each of which has a function for that.
+fn Page.sends(p: Page, t: u64, v: str, view: str, used: Vec<str>, mut cuts: Vec<u64>) -> str {
+    if p.whole_goes(t, used, []) { return if p.c.plain(t) { v.clone() } else { "$v.clone()" } }
+    match p.c.tys[t] {
+        .List(of) => "[${p.sends(of, "one_", view, used, mut cuts)} for one_ in $v]",
+        .Maybe(of) => "(if $v is .Some(one_) { Option<${p.c.blood_ty(of)}>.Some(${p.sends(of, "one_", view, used, mut cuts)}) } else { Option<${p.c.blood_ty(of)}>.None })",
+        .Record(r) => {
+            if !cuts.contains(r) { cuts.push(r) }
+            "${view}_cut${r}_($v)"
+        }
+        _ => v.clone(),
+    }
+}
+
+/// What stands where something was left out.
+fn Page.nothing(p: Page, t: u64) -> str {
+    match p.c.tys[t] {
+        .Text => "\"\"",
+        .Int => "0",
+        .Num => "0.0",
+        .Bool => "false",
+        .Day => "bs.time.of(1970, 1, 1)",
+        .Time => "bs.time.timed(bs.time.of(1970, 1, 1))",
+        .List(_) => "[]",
+        .Maybe(_) => ".None",
+        .Record(r) => "${p.c.blood_record(r)} { ${std.text.join(["${bs.code.blood_name(f.name)}: ${p.nothing(f.ty)}" for f in p.c.records[r].fields], ", ")} }",
+        .Own(_) => "\"\"",
+        .Nothing => "()",
+    }
+}
+
+/// The functions that leave something out, and what a view is given as it goes along, `bikes: […]`.
+fn Page.cut(p: Page, view: u64) -> (str, str) {
+    let c = p.c.pieces[view].clone()
+    let used = p.uses(view)
+    let cuts: Vec<u64> = []
+    let given: Vec<str> = []
+    for x in c.params {
+        if p.c.unseen(x.ty) { continue }
+        given.push("${bs.code.blood_name(x.name)}: ${if p.says(view, x.name) { p.sends(x.ty, p.c.local(x.name), c.name, used, mut cuts) } else { p.nothing(x.ty) }}")
+    }
+    let out = ""
+    let i: u64 = 0
+    while i < cuts.len() {
+        let r = cuts[i]
+        i += 1
+        let fields: Vec<str> = []
+        for f in p.c.records[r].fields {
+            let name = bs.code.blood_name(f.name)
+            fields.push("$name: ${if used.contains("${p.c.records[r].name}.${f.name}") { p.sends(f.ty, "v_.$name", c.name, used, mut cuts) } else { p.nothing(f.ty) }}")
+        }
+        out.push("\n/// A `${p.c.records[r].name}` as it goes along to the browser with `${c.name}`, which uses no more of it.\npriv fn ${c.name}_cut${r}_(v_: ${p.c.blood_record(r)}) -> ${p.c.blood_record(r)} { ${p.c.blood_record(r)} { ${std.text.join(fields, ", ")} } }\n")
+    }
+    (out, std.text.join(given, ", "))
+}

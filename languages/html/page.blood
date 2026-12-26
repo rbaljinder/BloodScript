@@ -575,6 +575,10 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         }
         p.check_nodes(first, count, scope)?
     }
+    for i in own..p.c.pieces.len() {
+        if p.states.any({ x => x.0 == p.c.pieces[i].name }) { p.may_send(i)? }
+        for x in p.uses(i) { p.c.pieces[i].marks.push("$USES$x") }
+    }
     p.c.settle()
 }
 
