@@ -10,13 +10,17 @@ type Tube { name: text  file: text  about: text  source: [Line]  blood: [Line] }
 // What the blood bank answered to whoever asked.
 type Visit { who: text  about: text  answers: [Answer] }
 
+// One line, at each step on its way to Blood.
+type Way { wrote: [Line]  rule: [Line]  tree: [Line]  says: [Line]  known: [Line]  wrong: text  blood: [Line] }
+
 // Another app that was made with it.
 type Patient { name: text  file: text  lines: text  about: text  picture: text  shows: text }
 
-view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line], rooms: text, slips: [Slip], form: [Line], patients: [Patient]) {
+view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line], rooms: text, slips: [Slip], form: [Line], patients: [Patient], how: Way) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { ScriptName }
+      a href="#how" { "How it works" }
       a href="#app" { "Give" }
       a href="#types" { "Types" }
       a href="#hotel" { "Hotel" }
@@ -31,7 +35,7 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line]
       div {
         h1 { "Define a language of your own."  span { "Transfuse it into Blood." } }
         p { "Start with words you know: tables, screens, events and flows, each a small typed language that comes with BloodScript. Then make up your own. All of it is checked, and compiled to one native program." }
-        p { a class="go" href="#film" { "Watch it work" }  " or "  a href="https://github.com/rbaljinder/BloodScript" { "get it from GitHub" } }
+        p { a class="go" href="#film" { "Watch it work" }  " or "  a href="#how" { "see how it is done" } }
       }
       Pour
     }
@@ -43,6 +47,46 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line]
         p { "A hotel for vampires goes from words everybody knows to one it made up itself, in under a minute. There is no sound, so nobody at the next desk needs to know." }
       }
       video id="reel" src="film.mp4" poster="film-poster.webp" width=1920 height=1080 controls muted playsinline preload="none" aria-label="A hotel for vampires in BloodScript, from what everybody knows to what it made up: a table and its rows, a list and a board on a screen, a flow that runs when a guest is let in, and a language of its own with a line that reads guest Count Nigel is 611 and sleeps in No. 9" {}
+    }
+
+    section id="how" class="how" {
+      div class="lead" {
+        h2 { "How a word becomes Blood" }
+        p { "Here is one line that the hotel made up, all the way down. What stands at each step is what the compiler has there: this page asked it while it was built." }
+      }
+      ol class="path" {
+        li {
+          div { h3 { "You write a line" }  p { "In words of your own." } }
+          div { p class="file" { "tonight.door.bs" }  Code lines=how.wrote label="A line of tonight.door.bs" }
+        }
+        li {
+          div { h3 { "Your grammar reads it" }  p { "One line says which words come in which order. What is left between them has a name each." } }
+          div {
+            p class="file" { "door.lang.bs" }  Code lines=how.rule label="The grammar of a guest"
+            p class="file" { "What it has read" }  Code lines=how.tree label="The line as it was read"
+          }
+        }
+        li {
+          div { h3 { "It is said in words that are known" }  p { "Another line says what a guest is in a language that comes with BloodScript, here " code { "ui" } ". A table, a route or a flow is there already, and skips this step." } }
+          div {
+            p class="file" { "door.lang.bs" }  Code lines=how.says label="What a guest is written as"
+            p class="file" { "What it is written as" }  Code lines=how.known label="The line in the language ui"
+          }
+        }
+        li {
+          div { h3 { "Every name and type is checked" }  p { "Over all the files of the app together, and before anything runs. Write " code { "is old" } " where the age goes, and you hear of it on your own line, not in what was made of it." } }
+          div { p class="file" { "bs check" }  p class="told" { = how.wrong } }
+        }
+        li {
+          div { h3 { "It is written as Blood" }  p { "Plain Blood that you can read, on the line it came from. A table’s queries become SQL here, with their values kept apart from it." } }
+          div { p class="file" { "gen/tonight.door.blood" }  Code lines=how.blood label="The line as Blood" }
+        }
+        li {
+          div { h3 { "Blood compiles it" }  p { "With the rest of your app and any Blood you wrote yourself." } }
+          div { p class="ends" { b { "One native program" } ", or WebAssembly for a page. No " code { ".bs" } " file goes along, and nothing reads your words while it runs." } }
+        }
+      }
+      p class="under" { "There is more on " a href="tour.html#inside" { "how it stands beside Blood" } ", and the whole design is in " a href="https://github.com/rbaljinder/BloodScript/blob/main/DESIGN.md" { "DESIGN.md" } "." }
     }
 
     section id="app" class="give" {

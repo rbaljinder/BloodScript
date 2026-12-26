@@ -42,16 +42,18 @@ nav .mark { margin-right: auto; padding-block: 0; align-self: center }
 .hero .go + a { margin-left: 4px; color: inherit }
 .go:hover { background: var(--straw); color: #3c000c }
 .pour { width: 100%; max-height: 690px; display: block; align-self: end; margin-top: 26px; overflow: visible }
-.pour .file { font: 600 15px "IBM Plex Mono", ui-monospace, Menlo, monospace; fill: #8b5a60 }
-.pour .script { font: 600 20px "IBM Plex Mono", ui-monospace, Menlo, monospace; fill: #1b0508; white-space: pre }
-.pour .own { fill: #b5091f }
-.pour .out { font: 750 34px Archivo, Arial, sans-serif; fill: #fff }
-.pour .tube { fill: none; stroke: #ffd3d0; stroke-opacity: .6; stroke-width: 17 }
-.pour .inner { fill: none; stroke: #d3142d; stroke-width: 9 }
-.pour .fall { fill: #e4243a; animation: fall 2.6s cubic-bezier(.5, 0, .9, .6) infinite }
-.pour .two { animation-delay: .9s }
-.pour .three { animation-delay: 1.7s }
-@keyframes fall { 0% { transform: translateY(-14px); opacity: 0 } 15% { opacity: 1 } 80% { transform: translateY(26px); opacity: 1 } 100% { transform: translateY(52px); opacity: 0 } }
+.pour text { font-family: Archivo, Arial, sans-serif }
+.pour .script rect { fill: #fffdfb }
+.pour .script .name { font-size: 20px; font-weight: 750; fill: #1b0508 }
+.pour .script .says { font: 500 15.5px "IBM Plex Mono", ui-monospace, Menlo, monospace; fill: #86041a }
+.pour .own rect { fill: var(--straw) }
+.pour .way path { fill: none; stroke: #ffffff; stroke-opacity: .34; stroke-width: 5; stroke-linecap: round }
+.pour .run path { fill: none; stroke: #ffffff; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 3 40; animation: run 1.8s linear infinite }
+.pour .mark { fill: #fffdfb }
+.pour .out { fill: #3a0410 }
+.pour .blood { font-size: 34px; font-weight: 750; fill: #fff }
+.pour .small { font-size: 17px; font-weight: 500; fill: #ffd3d0 }
+@keyframes run { to { stroke-dashoffset: -43 } }
 
 /* Code */
 .code { background: var(--clot); color: #f8dcd9; border-radius: 8px; padding: 16px 0; overflow-x: auto; font: 13px/1.78 "IBM Plex Mono", ui-monospace, Menlo, monospace; scrollbar-color: #7d3440 transparent }
@@ -259,6 +261,18 @@ footer a { color: #fff }
 
 .cold .sample { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
 .film { background: var(--tissue) }
+.how .path { display: grid; gap: 44px }
+.how .path > li > div { position: relative; z-index: 1 }
+.how .path .code, .how .path .told { margin-top: 8px }
+.how .path p { color: var(--soft); margin-top: 6px }
+.how .path .file { margin-top: 0 }
+.how .path .code + .file { margin-top: 18px }
+.how .path .code { overflow-x: visible }
+.how .path .line { width: auto }
+.how .path .line code { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0 }
+.how .path .told { font: 14px/1.7 "IBM Plex Mono", ui-monospace, Menlo, monospace; color: #ffe4e2; background: #0d0104; border-radius: 8px; padding: 16px 20px; overflow-wrap: anywhere }
+.how .path .ends { margin-top: 6px; font-size: 20px; color: var(--ink) }
+.how > .under { margin-top: 44px }
 #reel { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #1a0308; border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 24px 50px -24px #6d021459 }
 .live { aspect-ratio: 1440 / 900; margin: 0; background: #1a0308; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 24px 50px -24px #6d021459 }
 .live img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 0 0 }
@@ -313,6 +327,7 @@ footer a { color: #fff }
   .path > li { padding-left: 58px }
   .path > li > div:last-child { margin-left: -58px; position: relative }
   .path .file { margin-left: 58px }
+  .how .path .ends { margin-left: 58px }
   .pour { max-height: 540px }
   .live { aspect-ratio: 390 / 660 }
   nav .mark { flex-basis: 100% }
@@ -334,4 +349,4 @@ footer a { color: #fff }
   .drip { right: 10px; bottom: 10px }
 }
 @media (min-width: 600px) and (max-width: 860px) { .ward ul { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } .pour .fall { animation: none } .vial, .bite svg, .drip { transition: none } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } .pour .run path { animation: none } .vial, .bite svg, .drip { transition: none } }

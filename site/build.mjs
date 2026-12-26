@@ -618,6 +618,46 @@ try {
   const speeds = took.filter((x) => !/Node|bare/.test(x.what));
   put('speed', speeds.map((x) => [x.what, ...shown(x), ...shown(took.find((y) => y.what === `${x.what}, Node`))].join('\t')).join('\n'));
 
+  // One line of a language somebody made up, at each step on its way to Blood, as `bs` has it there.
+  {
+    const words = join(work, 'words');
+    cpSync(join(ROOT, 'examples/words'), words, { recursive: true });
+    const bs = (...args) => execFileSync(BS, args, { cwd: words, encoding: 'utf8' });
+    const its = (text, what) => {
+      const all = text.split('\n');
+      const at = all.findIndex((x) => x.includes(what));
+      if (at < 0) throw new Error(`the hotel's language has no ${what}`);
+      return [at + 1, all[at].trim()];
+    };
+    const [line, wrote] = its(read(join(words, 'tonight.door.bs')), 'Count Nigel');
+    const [ruled, rule] = its(read(join(words, 'door.lang.bs')), 'line guest');
+    const [said, says] = its(read(join(words, 'door.lang.bs')), 'write guest');
+    const { at: _, ...node } = JSON.parse(bs('tree', 'door.lang.bs', 'tonight.door.bs'))[0].body[0];
+    const known = bs('expand', 'tonight.door.bs').match(/item "Count Nigel".*/)[0];
+    writeFileSync(join(words, 'late.door.bs'), read(join(words, 'tonight.door.bs')).replace('is 611', 'is old'));
+    const { stdout, stderr } = spawnSync(BS, ['check', 'late.door.bs'], { cwd: words, encoding: 'utf8' });
+    const wrong = (stdout + stderr).split('\n')[0].replace('late.door', 'tonight.door');
+    if (!/^tonight\.door\.bs:\d+:\d+: there is no `old`/.test(wrong)) throw new Error(`an age that is nothing is ${wrong}`);
+    rmSync(join(words, 'late.door.bs'));
+    writeFileSync(join(words, 'package.blood'), 'Package { name: "hotel" entry: "app.main" }\n');
+    // It writes the Blood, and then says that RaktUI is not here to draw with, which nothing below needs.
+    spawnSync(BS, ['gen'], { cwd: words });
+    const [stands, blood] = its(read(join(words, 'gen/tonight.door.blood')), 'Count Nigel');
+    if (stands !== line) throw new Error(`line ${line} of the hotel's file is line ${stands} of its Blood`);
+    put('how.wrote', `${line}\n${wrote}`);
+    put('how.rule', `${ruled}\n${rule}`);
+    put(
+      'how.tree',
+      `1\n${JSON.stringify(node, null, 1)
+        .replace(/\{\s*"is": "value",\s*"value": ("[^"]*"|\d+)\s*\}/g, '$1')
+        .replace(/\n\s*/g, ' ')}`,
+    );
+    put('how.says', `${said}\n${says}`);
+    put('how.known', `1\n${known}`);
+    put('how.wrong', wrong);
+    put('how.written', `${stands}\n${blood.slice(blood.indexOf('raktui.Item'), blood.lastIndexOf('})') + 1)}`);
+  }
+
   put('contact.form', read(join(ROOT, 'examples/desk/contact.form.bs')));
   put('form.lang', read(join(ROOT, 'examples/desk/form.lang.bs')));
   const patch = read(join(ROOT, 'direct/blood.patch')).split('\n');

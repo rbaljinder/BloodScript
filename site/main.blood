@@ -83,7 +83,11 @@ fn home_() -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError, std.
     }
     home.page.HomeProps {
         app: piece("bank.app")?, count: "${read("count")?.trim()}", visits, tubes, door: piece("door")?, rooms: "${read("rooms")?.trim()}", slips: slips("front", 6)?,
-        form: paint.lines(read("contact.form")?, 1), patients,
+        form: paint.lines(read("contact.form")?, 1), patients
+        how: home.page.Way {
+            wrote: piece("how.wrote")?, rule: piece("how.rule")?, tree: piece("how.tree")?, says: piece("how.says")?, known: piece("how.known")?
+            wrong: "${read("how.wrong")?.trim()}", blood: piece("how.written")?,
+        },
     }.html()
 }
 

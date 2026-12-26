@@ -143,6 +143,23 @@ comments, likes and people to follow. Its API passes the tests RealWorld publish
 articles that come out by themselves, every earlier version kept, what is trending, answers to comments, news of what others did, a letter on Mondays, and a desk for what people
 report. Its screens are [RaktUI](#an-interface-drawn-by-raktui), over that API.
 
+## How it becomes Blood
+
+One line of [a language somebody made up](examples/words), at each step, as `bs` has it there:
+
+| | |
+|---|---|
+| 1. You write a line | `guest "Count Nigel" is 611 and sleeps in "No. 9"` |
+| 2. Your grammar reads it | `line guest = who:expr "is" age:expr "and" "sleeps" "in" coffin:expr` |
+| 3. It is said in a language that is known, here `ui` | `write guest as ui { item $who note="$age years old" meta=$coffin }` gives `item "Count Nigel" note="{611} years old" meta="No. 9"` |
+| 4. Every name and type is checked, over all the files | for `is old`: ``tonight.door.bs:2:26: there is no `old` here`` |
+| 5. It is written as Blood, on the line it came from | `raktui.Item { title: "Count Nigel", note: …, meta: "No. 9" }` |
+| 6. Blood compiles it, with the rest of your app | one native program, or WebAssembly for a page |
+
+A table, a route, a flow or a page is a known language already and skips the third step; a table's queries become SQL in the fifth.
+Nothing reads a `.bs` file while the program runs. `bs tree`, `bs expand` and `bs gen` show you each step of a file of your own, and
+[DESIGN.md](DESIGN.md) has the design of the engine.
+
 ## Building
 
 ```sh
