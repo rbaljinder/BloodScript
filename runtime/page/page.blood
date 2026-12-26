@@ -39,7 +39,7 @@ pub struct Out {
 
 /// Something for a `post` of the app, with what goes along as JSON; and what is done once it has answered, with what that goes by.
 @derive(std.Json)
-pub struct Send { to: str, with: str, then: i64 = 0, kept: str = "" }
+pub struct Send { to: str, with: str, next: i64 = 0, kept: str = "" }
 
 /// What is to be asked of the server, for the script. Nothing, when nothing is.
 pub fn Out.more(o: Out) -> str {

@@ -1,0 +1,9 @@
+theme {
+  night = #171314
+  panel = #221b1d
+  words = #f3e9e6
+  soft  = #a08f8c
+  blood = #b3122a
+}
+body { margin: 0  background: night  color: words  font: 16px/1.5 system-ui, sans-serif }
+input, button { font: inherit  color: inherit  background: night  border: 1px solid #4a3a3d  border-radius: 8px  padding: 0.4rem 0.8rem }

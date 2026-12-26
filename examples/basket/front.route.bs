@@ -3,7 +3,7 @@ import "shop.page.bs"
 
 style "shop.style.bs"
 
-page "/" "The bike shop" (search: text = "") -> Shop bikes=bikes(search) search=search
+page "/" "The bike shop" (search: text = "", kind: Bike.kind?, many: int = 20) -> Shop bikes=bikes(search, kind, many) search=search kind=kind many=many
 
 // What `send` in the page goes to. The page stays where it is, and gets what is left of each bike.
 post "/orders" (lines: [Line]) {

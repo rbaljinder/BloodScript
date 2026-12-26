@@ -7,17 +7,24 @@ fn euros(cents: int) -> text = "€{fixed(cents / 100, 2)}"
 component Shop(bikes: [Bike]) {
   state {
     search: text = ""
+    kind: Bike.kind? in address push
+    many: int = 20
     basket: [Line]
     said: text = ""
   }
-  load bikes by search
+  load bikes by search, kind, many keep 1m
 
   main {
     section {
       div class="find" {
         input type="search" name="search" value=search placeholder="Search the bikes" aria-label="Search"
-        span class="none" { "{count(bikes)} found" }
+        select name="kind" value=kind aria-label="Kind" {
+          option value="" { "All kinds" }
+          each k in ["city", "cargo", "road", "trail"] { option value=k { = k } }
+        }
+        if loading { span class="none" { "Looking…" } }
       }
+      if failed { p role="alert" { "That did not come through. " button type="button" { "Try again" } on click { load bikes } } }
       ul {
         each b in bikes by b.id {
           Row bike=b on add {
@@ -27,6 +34,7 @@ component Shop(bikes: [Bike]) {
           }
         } else { li class="none" { "No bike is called “{search}”." } }
       }
+      if count(bikes) == many { p class="none" { "There are more." } on visible { many = many + 20 } }
     }
     aside {
       h2 { "Basket" }

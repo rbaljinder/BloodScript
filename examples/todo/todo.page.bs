@@ -1,0 +1,68 @@
+import "todo.model.bs"
+
+type Show = "all" | "open" | "done"
+fn shows() -> [Show] = ["all", "open", "done"]
+
+component Todos(todos: [Todo]) {
+  state {
+    title: text = ""
+    show: Show = "all" in address push
+    wrong: text = ""
+  }
+  load todos
+
+  main {
+    h1 { "Todo" }
+    form {
+      input name="title" value=title placeholder="What needs doing?" aria-label="What needs doing?"
+      button disabled=sending { "Add" }
+    } on submit {
+      send "/todos" { title }
+      then { title = ""  wrong = "" }
+      catch why { wrong = why }
+    }
+    if wrong != "" { p role="alert" { = wrong } }
+
+    ul {
+      each t in todos where show == "all" || t.done == (show == "done") by t.id {
+        Item todo=t on toggle {
+          update todos { done = !done } where id == $t.id
+          send "/todos/{t.id}/mark" { done = !t.done }
+        } on remove {
+          delete todos where id == $t.id
+          send "/todos/{t.id}/remove"
+        }
+      } else { li class="none" { "Nothing here." } }
+    }
+
+    footer {
+      span { "{count(todos where !it.done)} left" }
+      each s in shows() by s {
+        button type="button" aria-pressed=(show == s) { = s } on click { show = s }
+      }
+    }
+  }
+
+  style {
+    main { max-width: 32rem  margin: 3rem auto  padding: 1.5rem  background: panel  border-radius: 12px }
+    h1 { margin: 0 0 1rem }
+    form, footer { display: flex  gap: 0.5rem  align-items: center }
+    input { flex: 1 }
+    ul { list-style: none  margin: 1rem 0  padding: 0 }
+    span { flex: 1  color: soft }
+    .none { color: soft }
+    button[aria-pressed="true"] { background: blood }
+  }
+}
+
+component Item(todo: Todo, toggle: action, remove: action) {
+  li class=(todo.done ? "done" : "") {
+    label { input type="checkbox" checked=todo.done on change { do toggle } span { = todo.title } }
+    button type="button" aria-label="Remove {todo.title}" { "×" } on click { do remove }
+  }
+  style {
+    li { display: flex  align-items: center  padding: 0.5rem 0 }
+    label { flex: 1 }
+    .done span { text-decoration: line-through  color: soft }
+  }
+}

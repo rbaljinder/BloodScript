@@ -1,11 +1,12 @@
 /** A component with a `state` goes on in the browser: what it is told, what it does there, and what is said of one that is wrong. */
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { compiler } from '../bs.mjs';
-import { ROOT, work } from './fixtures.mjs';
+import { browse } from './browser.mjs';
+import { work } from './fixtures.mjs';
 
 const FILES = {
   'shop.model.bs': `
@@ -94,75 +95,22 @@ const FILES = {
   `,
 };
 
-let server;
+let shop;
 let site;
 let page;
 let source;
-const seen = [];
-
-const settled = async (what) => {
-  for (let i = 0; ; i++) {
-    if (what()) return;
-    assert.ok(i < 200, `${what} never was so: ${document.body.textContent}`);
-    await new Promise((go) => setTimeout(go, 20));
-  }
-};
+let seen;
+let settled;
+let click;
+let type;
 const one = (q) => document.querySelector(q);
 const all = (q) => [...document.querySelectorAll(q)];
-const click = (x) => x.dispatchEvent(new page.MouseEvent('click', { bubbles: true, cancelable: true }));
-const type = (x, value, what = 'input') => {
-  x.value = value;
-  x.dispatchEvent(new page.Event(what, { bubbles: true }));
-};
 
 before(async () => {
-  const app = work('live');
-  for (const name of ['main.blood', 'package.blood', 'package.lock', 'app.config.bs'])
-    cpSync(join(ROOT, 'examples/basket', name), join(app, name));
-  const main = readFileSync(join(app, 'main.blood'), 'utf8');
-  const stock = 'for name in ["Heron", "Swift", "Tern"] { let _ = shop.model.add_bike(name)? }';
-  writeFileSync(join(app, 'main.blood'), main.replace(/let names = [^]*?\n}\n/, `${stock}\n}\n`));
-  for (const [name, text] of Object.entries(FILES)) {
-    mkdirSync(dirname(join(app, name)), { recursive: true });
-    writeFileSync(join(app, name), text);
-  }
-  const built = spawnSync(compiler(), ['build', '--dev', '-o', 'gen/app'], { cwd: app, encoding: 'utf8' });
-  assert.equal(built.status, 0, built.stdout + built.stderr);
-  const port = 14000 + (process.pid % 2000);
-  site = `http://127.0.0.1:${port}`;
-  server = spawn(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: String(port), DATABASE: 'live.db' } });
-  let said = '';
-  for (const x of [server.stdout, server.stderr]) x.on('data', (d) => (said += d));
-  for (let i = 0; !said.includes('http:'); i++) {
-    assert.ok(i < 100, said);
-    await new Promise((go) => setTimeout(go, 100));
-  }
-  source = await (await fetch(`${site}/`)).text();
-
-  const { Window } = await import('happy-dom');
-  page = new Window({ url: `${site}/` });
-  for (const name of ['document', 'location', 'history', 'DOMParser', 'CustomEvent']) globalThis[name] = page[name];
-  const real = globalThis.fetch;
-  globalThis.fetch = (to, options) => (seen.push(String(to)), real(to, options));
-  // happy-dom's `closest` answers with a `select` that is not `===` the one everything else finds. A browser's is.
-  const { closest } = page.Element.prototype;
-  page.Element.prototype.closest = function (what) {
-    const found = closest.call(this, what);
-    return found?.nodeName === 'SELECT' ? document.querySelector(`select[name=${found.name}]`) : found;
-  };
-  document.write(source);
-  const from = /src="(\/_live\/[^"]+)"/.exec(source)[1];
-  const script = await real(site + from);
-  assert.equal(script.headers.get('cache-control'), 'public, max-age=31536000, immutable');
-  const file = join(app, 'live.mjs');
-  writeFileSync(file, (await script.text()).replace('import.meta.url', JSON.stringify(site + from)));
-  await import(file);
-  await settled(() => all('[data-live]').every((x) => x.hasAttribute('data-ready')));
+  shop = await browse('live', FILES, 'for name in ["Heron", "Swift", "Tern"] { let _ = shop.model.add_bike(name)? }');
+  ({ site, page, source, seen, settled, click, type } = shop);
 });
-after(async () => {
-  server?.kill();
-  await page?.happyDOM.close();
-});
+after(() => shop?.close());
 
 test('what a component does not use never leaves the server', () => {
   assert.match(source, /"name":"Heron"/);
@@ -295,7 +243,7 @@ test('a secret is not drawn where the browser has it, and a page is asked for wi
   const files = { 'p.model.bs': model, 'a.page.bs': view('= p.name') };
   assert.match(
     wrong({ ...files, 'r.route.bs': route('page "/" "A" -> A all=people()') }, 'r.route.bs'),
-    /asks for this page again with another `q`.*ask for it, `\(q: text\)`, and give it to the page, `q=q`/,
+    /has its `q` in the address of the page.*ask for it, `\(q: text\)`, and give it to the page, `q=q`/,
   );
   assert.match(
     wrong({ ...files, 'r.route.bs': route('page "/" "A" (q: text = "") -> A all=people()') }, 'r.route.bs'),

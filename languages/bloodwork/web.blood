@@ -929,7 +929,7 @@ fn Routes.asked_again(p: Routes, n: u64, s: bs.Span, scope: Vec<bs.code.Local>) 
         if !m.starts_with("asks ") { continue }
         let by = m["asks ".len()..m.len()].clone()
         let ty = if p.f.c.pieces[i].params.find({ x => x.name == by }) is .Some(x) { p.f.c.ty_name(x.ty) } else { "text" }
-        if !scope.any({ l => l.name == by }) { fail bs.code.wrong(s.a, "`$name` asks for this page again with another `$by`, which its address then has: ask for it, `($by: $ty)`, and give it to the page, `$by=$by`") }
+        if !scope.any({ l => l.name == by }) { fail bs.code.wrong(s.a, "`$name` has its `$by` in the address of the page, `?$by=…`, which is asked for with it: ask for it, `($by: $ty)`, and give it to the page, `$by=$by`") }
         let .Attrs { first, count } = p.f.c.slot(n, 1) else { continue }
         if p.f.c.pieces[i].params.any({ x => x.name == by }) && ![k for k in 0..count].any({ k => p.f.c.tree.text(p.f.c.tree.attrs[first + k].name) == by }) { fail bs.code.wrong(s.a, "`$name` is drawn for the `$by` that is asked for: give it that, `$by=$by`") }
     }

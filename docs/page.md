@@ -306,7 +306,7 @@ component Shop(bikes: [Bike]) {
 
 - **It is drawn on the server first**, as every page is, so it is there at once, without JavaScript and for a search engine. Then the same component goes on in the browser.
 - **`value=search`** on an `input`, a `textarea` or a `select`, and `checked=open` on a checkbox, go both ways. A number or a date somebody types may be none, so what holds it is an `int?`, a `number?` or a `date?`.
-- **`on click { … }`** after an element says what is done. There may be several, for `click`, `dblclick`, `input`, `change`, `submit`, `keydown`, `keyup`, `focus`, `blur`, `pointerdown` and `pointerup`.
+- **`on click { … }`** after an element says what is done. There may be several, for `click`, `dblclick`, `input`, `change`, `submit`, `keydown`, `keyup`, `focus`, `blur`, `pointerdown`, `pointerup` and [`visible`](#more-of-it).
 - **What is done is written as in a model**: `n = n + 1`, `add`, `update … where`, `delete … where`, `if`, `let`, and `require`, which goes on only where that holds. Only what is in the `state` changes.
 - **Give a list a `by`**, so that a row stays the same row while others come and go.
 
@@ -325,6 +325,95 @@ that a bike has a `supplier` does not put it in the page. Two things to know:
 
 - A field that is only asked about, `if bike.paid > 100 { … }`, is used, and is sent.
 - What is given whole to a function of another file, or compared whole, is sent whole. A `secret` never is: that is a mistake `bs check` tells.
+
+**`keep 5m`** after it, `load bikes by search keep 5m`, has what was loaded once shown again without asking for that long, as when somebody goes back to the search before.
+
+Whoever comes back to the page after a while, or is online again, gets it as it is by then.
+
+### Sending something
+
+`send` asks a `post` of the same app, and the page stays where it is:
+
+```
+// todo.page.bs
+type Todo { id: int  title: text  done: bool }
+
+component Todos(todos: [Todo]) {
+  state { title: text = ""  wrong: text = "" }
+  load todos                                            // asked for again after each `send`
+
+  form {
+    input name="title" value=title
+    button disabled=sending { "Add" }
+  } on submit {
+    send "/todos" { title }
+    then { title = ""  wrong = "" }
+    catch why { wrong = why }                           // what the server says is wrong
+  }
+  if wrong != "" { p role="alert" { = wrong } }
+  each t in todos by t.id {
+    label {
+      input type="checkbox" checked=t.done on change {
+        update todos { done = !done } where id == $t.id // shown at once
+        send "/todos/{t.id}/mark" { done = !t.done }
+      }
+      = t.title
+    }
+  }
+}
+```
+
+The other end is a `post` like any other, for a form as for this:
+
+```
+post "/todos" (title: text) {
+  check title: len(trim(title)) > 0 else "Say what needs doing."
+  do add_todo(trim(title))
+  redirect "/"
+}
+```
+
+- **What goes along** stands in braces, by the names the `post` asks for. `{ title }` is `{ title = title }`. An address that nothing answers at, a name it does not ask for, one that is missing, or a text for a number: `bs check` tells.
+- **`then { … }`** is done once the server has done it, and **`catch why { … }`** where it has not: `why` is what its `check` says, or that it cannot be reached. Both may be left out.
+- **What is loaded is asked for again** once it is answered. Only that can be shown as another before: `add`, `update` and `delete` on it show at once, and are taken back when the server says no.
+- **A form with `on submit`** is seen to by the component, and is sent nowhere else.
+
+### Waiting, and failing
+
+A component that has a `load` or a `send` may ask three things about itself: whether it is `loading`, `sending`, or the last of it `failed`.
+
+```
+if loading { p { "Looking…" } }
+if failed { p { "That did not come through." } button { "Try again" } on click { load bikes } }
+```
+
+What was there stays in the page meanwhile. `load bikes`, as something to do, asks once more.
+
+### In the address
+
+What `load` goes by is in the address of the page. So is whatever says `in address`, as a tab that somebody may send to somebody else:
+
+```
+state {
+  search: text = ""
+  tab: "all" | "sold" = "all" in address push
+}
+load bikes by search
+```
+
+Then `/?search=stone&tab=sold` opens as it was, and the route asks for `tab` as it does for `search`. What is as it begins is left out. With `push` the browser's way back goes through it: another tab, and back is the
+one before. Without, the address is only changed. The rest of the `state` stays on the way back, so a basket is not lost.
+
+### More of it
+
+`on visible { … }` is done when somebody has nearly scrolled there:
+
+```
+state { many: int = 20 }
+load bikes by many
+…
+if count(bikes) == many { p { "There are more." } on visible { many = many + 20 } }
+```
 
 ### Components in components
 
@@ -356,7 +445,7 @@ A component without a `state` may take an `action` too, and hand it on: `Press g
 ### What goes to the browser
 
 All live components of an app are one small WebAssembly program that `bs run` and `bs build` make, for which they need Clang 19 or newer with its `wasm-ld`. It goes into the app itself, compressed, and a browser asks for it once.
-A page with no `state` in it is sent none of that. [`examples/basket`](../examples/basket) is a whole app.
+A page with no `state` in it is sent none of that. [`examples/todo`](../examples/todo) is a small app and [`examples/basket`](../examples/basket) one with more to it.
 
 For screens that are drawn natively there is [`.ui.bs`](ui.md). This is HTML, and stays that.
 
@@ -488,11 +577,13 @@ instead view, function, template, partial: "write `component Card(title: text) \
 instead "<": "an element is its name and a block: `li \{ = plan.name }`"
 // What a component remembers while somebody has the page open, and what each begins as.
 node state = body:{cell}
-cell _ = ":" of:type ["=" start:expr]
+// One that is `in address` is there for whoever is sent the page, or loads it anew: `?tab=sold`. With `push` the way back is what it was before.
+cell _ = ":" of:type ["=" start:expr] ["in" address:flag [push:flag]]
 
 // What it is given is asked for again whenever one of these in the `state` is another: `load bikes by search, only`. The address of
-// the page has them, `?search=stone`, so whoever draws the component gives them too.
-node load = name:name by names:marks
+// the page has them, `?search=stone`, so whoever draws the component gives them too. With no `by` it is asked for after a `send`, and by `load`.
+// What was loaded once is had without asking for as long as `keep` says: `load bikes by search keep 5m`.
+node load = name:name [by names:marks] [keep for:expr]
 
 // What something in the state becomes.
 step _ = "=" value:expr
@@ -507,4 +598,9 @@ step delete = list:expr where test:expr
 set _ = ["=" value:expr]
 // Does an `action` this component was given, which is up to whoever draws it.
 step do = what:name
+// Sends this to a `post` of the app: `send "/bikes/{b.id}/sell" { count = 2 }`. What is loaded is asked for again after it, and shown as it
+// was where that went wrong. What stands after `then` is done once the server has done it, and after `catch` where it has not, with what it said.
+step send = to:text [with:{set}] [then done:{step}] [catch [why:name] lost:{step}]
+// Asks for what is loaded once more, `load bikes`, as after it `failed`.
+step load = name:name
 ```

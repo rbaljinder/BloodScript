@@ -1,0 +1,7 @@
+table Todo { title: text  done: bool = false }
+
+query todos() -> [Todo] { from Todo  sort id }
+
+change add_todo(title: text) -> int { add Todo { title } }
+change mark(id: int, done: bool) { update Todo { done = $done } where id == $id }
+change remove(id: int) { delete Todo where id == $id }

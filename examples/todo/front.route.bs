@@ -1,0 +1,14 @@
+import "todo.model.bs"
+import "todo.page.bs"
+
+style "todo.style.bs"
+
+page "/" "Todo" (show: Show = "all") -> Todos todos=todos() show=show
+
+post "/todos" (title: text) {
+  check title: len(trim(title)) > 0 else "Say what needs doing."
+  do add_todo(trim(title))
+  redirect "/"
+}
+post "/todos/{id: int}/mark" (done: bool) { do mark(id, done)  redirect "/" }
+post "/todos/{id: int}/remove" { do remove(id)  redirect "/" }

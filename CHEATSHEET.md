@@ -188,6 +188,21 @@ component Shop(cakes: [Cake]) {
 type Like { cake: int  name: text }
 // What is for whoever draws it is an `action`, done by `do`. This one remembers nothing, so it is the same as a part of the component around it.
 component Heart(like: action) { button type="button" { "♥" } on click { do like } }
+// `send` asks a `post` of the app and stays on the page. What is loaded is asked for again after it, and what `update orders` showed until then is taken back if it failed.
+// `loading`, `sending` and `failed` are what the component waits for. `in address push`: `?tab=paid`, and the way back goes through it.
+component Till(orders: [OrderCard]) {
+  state { tab: "new" | "paid" = "new" in address push  said: text = "" }
+  load orders
+  each o in orders where o.state == tab by o.id {
+    button type="button" disabled=sending { "Paid: {o.id}" } on click {
+      update orders { state = "paid" } where id == $o.id
+      send "/orders/{o.id}/pay"                         // and what goes along: `send "/orders" { cake = c.id }`
+      then { said = "{o.id} is paid." }
+      catch why { said = why }
+    }
+  }
+  if said != "" { p { = said } }
+}
 component MyOrders(me: Person, orders: [OrderCard]) { h1 { "Hello {me.name}" }  each o in orders by o.id { OrderView order=o } }
 component OrderView(order: OrderCard) {
   article { h2 { "{order.cakes} cakes for {order.on}, {order.state}" }

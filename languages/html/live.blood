@@ -10,11 +10,13 @@ namespace bs.html
 pub const LIVE: str = """
     // What a component remembers while somebody has the page open, and what each begins as.
     node state = body:{cell}
-    cell _ = ":" of:type ["=" start:expr]
+    // One that is `in address` is there for whoever is sent the page, or loads it anew: `?tab=sold`. With `push` the way back is what it was before.
+    cell _ = ":" of:type ["=" start:expr] ["in" address:flag [push:flag]]
 
     // What it is given is asked for again whenever one of these in the `state` is another: `load bikes by search, only`. The address of
     // the page has them, `?search=stone`, so whoever draws the component gives them too. With no `by` it is asked for after a `send`, and by `load`.
-    node load = name:name [by names:marks]
+    // What was loaded once is had without asking for as long as `keep` says: `load bikes by search keep 5m`.
+    node load = name:name [by names:marks] [keep for:expr]
 
     // What something in the state becomes.
     step _ = "=" value:expr
@@ -32,12 +34,12 @@ pub const LIVE: str = """
     // Sends this to a `post` of the app: `send "/bikes/{b.id}/sell" { count = 2 }`. What is loaded is asked for again after it, and shown as it
     // was where that went wrong. What stands after `then` is done once the server has done it, and after `catch` where it has not, with what it said.
     step send = to:text [with:{set}] [then done:{step}] [catch [why:name] lost:{step}]
-    // Asks for what is loaded once more, as after it `failed`.
-    step load =
+    // Asks for what is loaded once more, `load bikes`, as after it `failed`.
+    step load = name:name
     """
 
 /// What can be done to an element.
-const DONE: str = " click dblclick input change submit keydown keyup focus blur pointerdown pointerup "
+const DONE: str = " visible click dblclick input change submit keydown keyup focus blur pointerdown pointerup "
 
 const HELD: str = "state_."
 
@@ -84,8 +86,20 @@ fn Page.waits(p: Page, view: u64) -> Vec<str> {
     out
 }
 
-/// The names in the state that what a component is given goes by.
+/// The names in the state that stand in the address of the page: those that what a component is given goes by, and those that say so.
 fn Page.asks(p: Page, view: u64) -> Vec<str> {
+    let out = p.asks_by(view)
+    for x in p.cells_in_address(view) { told(p.c.tree.text(p.c.tree.nodes[x].word), mut out) }
+    out
+}
+
+fn Page.cells_in_address(p: Page, view: u64) -> Vec<u64> {
+    let .Some(state) = p.first_of(view, "state") else { return [] }
+    let .Nodes { first, count } = p.c.slot(state, 0) else { return [] }
+    [p.c.tree.ids[first + i] for i in 0..count if p.c.slot(p.c.tree.ids[first + i], 2) is .Set]
+}
+
+fn Page.asks_by(p: Page, view: u64) -> Vec<str> {
     let out: Vec<str> = []
     if p.c.slot(view, 2) is .Nodes { first, count } {
         for i in 0..count {
@@ -127,7 +141,7 @@ fn Page.goes_with(p: Page, view: u64) -> Vec<str> {
     out
 }
 
-/// What whoever draws the component may give of its state: each name that something is loaded by, with what it is where nobody does.
+/// What whoever draws the component may give of its state: each name that is in the address, with what it is where nobody does.
 fn Page.loads(mut p: Page, view: u64) -> Vec<bs.code.Field> fails { bs.Problem } {
     let out: Vec<bs.code.Field> = []
     let .Nodes { first, count } = p.c.slot(view, 2) else { return out }
@@ -139,6 +153,10 @@ fn Page.loads(mut p: Page, view: u64) -> Vec<bs.code.Field> fails { bs.Problem }
         let known: Vec<str> = []
         if p.c.slot(view, 1) is .Params { first: a, count: c } { for j in 0..c { known.push(p.c.tree.text(p.c.tree.params[a + j].name)) } }
         if !known.contains(name) { fail bs.code.wrong(s.a, "what is loaded is what the component is given, and it takes no `$name`${bs.near(name, known)}") }
+        if p.c.slot(n, 2) is .Exp(e) {
+            if !(p.c.slot(n, 1) is .Attrs { .. }) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "what is kept is what was loaded for each of the things it goes by, and this goes by nothing: `load $name by search keep 5m`") }
+            let _ = p.c.span(e)?
+        }
         if !(p.c.slot(n, 1) is .Attrs { .. }) { continue }
         let .Some(state) = p.first_of(view, "state") else { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "what is loaded goes by something in the `state`, and this component has none: `state { search: text = \"\" }`") }
         let .Attrs { first: a, count: c } = p.c.slot(n, 1) else { continue }
@@ -147,20 +165,45 @@ fn Page.loads(mut p: Page, view: u64) -> Vec<bs.code.Field> fails { bs.Problem }
             let word = p.c.tree.text(by)
             if out.any({ x => x.name == word }) { continue }
             let .Some(cell) = p.cell(state, word) else { fail bs.code.wrong(by.a, "there is no `$word` in the `state`${bs.near(word, p.cell_names(state))}") }
-            let .Type(t) = p.c.slot(cell, 0) else { continue }
-            let ty = p.c.type_of(t)?
-            let of = p.c.base(ty)
-            if !(p.c.is_text(of) || of == bs.code.INT || of == bs.code.NUM || of == bs.code.BOOL || of == bs.code.DAY) { fail bs.code.wrong(by.a, "what is loaded goes by a text, a number, a bool or a day, which an address can have, and `$word` is ${p.c.ty_name(ty)}") }
-            let start = ".None"
-            if p.c.slot(cell, 1) is .Exp(e) {
-                p.c.check(e, [])?
-                p.c.fits(e, ty)?
-                start = p.c.give(e, ty, .Kept)
-            } else if !p.c.is_maybe(ty) { fail p.no_start(cell, ty) }
-            out.push(bs.code.Field { name: word, ty, start })
+            if p.in_address(cell, by.a, "what is loaded goes by")? is .Some(f) { out.push(f) }
         }
     }
+    for x in p.cells_in_address(view) {
+        let word = p.c.tree.nodes[x].word
+        if out.any({ y => y.name == p.c.tree.text(word) }) { continue }
+        if p.in_address(x, word.a, "an address can have")? is .Some(f) { out.push(f) }
+    }
     out
+}
+
+/// Something in the state that stands in the address, as what a component is given.
+fn Page.in_address(mut p: Page, cell: u64, at: u64, why: str) -> Option<bs.code.Field> fails { bs.Problem } {
+    let word = p.c.tree.text(p.c.tree.nodes[cell].word)
+    let .Type(t) = p.c.slot(cell, 0) else { return Option<bs.code.Field>.None }
+    let ty = p.c.type_of(t)?
+    let of = p.c.base(ty)
+    if !(p.c.is_text(of) || of == bs.code.INT || of == bs.code.NUM || of == bs.code.BOOL || of == bs.code.DAY) { fail bs.code.wrong(at, "$why a text, a number, a bool or a day${if why.starts_with("an") { "" } else { ", which an address can have" }}, and `$word` is ${p.c.ty_name(ty)}") }
+    let start = ".None"
+    if p.c.slot(cell, 1) is .Exp(e) {
+        p.c.check(e, [])?
+        p.c.fits(e, ty)?
+        start = p.c.give(e, ty, .Kept)
+    } else if !p.c.is_maybe(ty) { fail p.no_start(cell, ty) }
+    .Some(bs.code.Field { name: word, ty, start })
+}
+
+/// How long what a component loads is good for, in milliseconds: the least that any of it says.
+fn Page.keeps(p: Page, view: u64) -> u64 {
+    let least: Option<u64> = .None
+    if p.c.slot(view, 2) is .Nodes { first, count } {
+        for i in 0..count {
+            let n = p.c.tree.ids[first + i]
+            if p.c.word(n) != "load" { continue }
+            let ms = if p.c.slot(n, 2) is .Exp(e) { (try p.c.span(e)).ok() ?? 0 } else { 0 }
+            least = .Some(std.num.min(least ?? ms, ms))
+        }
+    }
+    least ?? 0
 }
 
 fn Page.cell(p: Page, state: u64, name: str) -> Option<u64> {
@@ -345,6 +388,7 @@ fn Page.steps(mut p: Page, mut out: str, first: u64, count: u64, around: Vec<bs.
             }
             "load" => {
                 if p.loaded.is_empty() { fail bs.code.wrong(word.a, "nothing is loaded in `${p.view}`, so there is nothing to ask for again: `load bikes by search` says what is") }
+                if p.c.slot(n, 0) is .Name(s) && !p.loaded.contains(p.c.tree.text(s)) { fail bs.code.wrong(s.a, "no `${p.c.tree.text(s)}` is loaded in `${p.view}`${bs.near(p.c.tree.text(s), p.loaded)}") }
                 out.push("o_.again = true\n")
             }
             "send" => p.send(mut out, n, scope)?,
@@ -423,8 +467,10 @@ fn Page.send(mut p: Page, mut out: str, n: u64, scope: Vec<bs.code.Local>) fails
     let asks = p.c.slot(n, 2) is .Nodes { .. } || p.c.slot(n, 4) is .Nodes { .. }
     if asks {
         let piece = p.c.piece(COMPONENT, p.view) ?? 0
-        for l in bs.code.yours(scope) {
-            if l.name.starts_with("$") || p.c.unseen(l.ty) || remembered([l.clone()], l.name).is_some() || l.place.ends_with("_o_") || p.c.pieces[piece].params.any({ x => x.name == l.name }) { continue }
+        for i in 0..scope.len() {
+            let l = scope[i].clone()
+            // The one that is nearest is meant.
+            if bs.code.find(scope, l.name) != .Some(i) || p.c.unseen(l.ty) || remembered([l.clone()], l.name).is_some() || l.place.ends_with("_o_") || p.c.pieces[piece].params.any({ x => x.name == l.name }) { continue }
             if p.names_in(n, 2, l.name) || p.names_in(n, 4, l.name) { kept.push(l.clone()) }
         }
         for i in 0..after.len() { if kept.any({ k => k.name == after[i].name }) { after[i].place = "kept_.${bs.code.blood_name(after[i].name)}" } }
@@ -444,7 +490,7 @@ fn Page.send(mut p: Page, mut out: str, n: u64, scope: Vec<bs.code.Local>) fails
         p.sent.push(Sent { of: p.view.clone(), n, kept: kept.clone(), done: p.with_now(done), lost: p.with_now(lost) })
     }
     let with_ = "${p.view}Kept$n"
-    out.push("o_.sends.push(bs.page.Send { to: ${p.c.value(to, .Kept)}, with: \"{${std.text.join(fields, ",")}}\"${if asks { ", then: $n, kept: std.json.encode<$with_>($with_ { ${std.text.join(["${bs.code.blood_name(l.name)}: ${l.place}${if p.c.plain(l.ty) { "" } else { ".clone()" }}" for l in kept], ", ")} })" } else { "" }} })\n")
+    out.push("o_.sends.push(bs.page.Send { to: ${p.c.value(to, .Kept)}, with: \"{${std.text.join(fields, ",")}}\"${if asks { ", next: $n, kept: std.json.encode<$with_>($with_ { ${std.text.join(["${bs.code.blood_name(l.name)}: ${l.place}${if p.c.plain(l.ty) { "" } else { ".clone()" }}" for l in kept], ", ")} })" } else { "" }} })\n")
 }
 
 /// Whether what stands in a slot of `n` speaks of something by this name.
@@ -452,7 +498,7 @@ fn Page.names_in(p: Page, n: u64, slot: u64, name: str) -> bool {
     let .Nodes { first, count } = p.c.slot(n, slot) else { return false }
     for i in 0..count {
         let (a, b) = p.span(p.c.tree.ids[first + i])
-        if p.c.tree.exps.any({ x => (x.ex is .Name) && x.at.a >= a && x.at.a < b && p.c.tree.text(x.at) == name }) || p.c.tree.nodes.any({ x => x.word.a >= a && x.word.a < b && p.c.tree.text(x.word) == name }) { return true }
+        if p.c.tree.exps.any({ x => (x.ex is .Name) && x.at.a >= a && x.at.a < b && (p.c.tree.text(x.at) == name || p.c.tree.text(x.at) == "$$$name") }) || p.c.tree.nodes.any({ x => x.word.a >= a && x.word.a < b && p.c.tree.text(x.word) == name }) { return true }
     }
     false
 }
@@ -553,9 +599,12 @@ const FULL: str = " html head body script style title template textarea select o
 /// What the element round a component that remembers says of it: where its program is found, what the page is asked with, and
 /// which actions it does.
 fn Page.known_by(p: Page, c: bs.code.Piece, which: u64, space: str) -> str {
-    let asks = p.asks(c.node)
+    let asks = p.asks_by(c.node)
+    let pushed: Vec<str> = [p.c.tree.text(p.c.tree.nodes[x].word) for x in p.cells_in_address(c.node) if p.c.slot(x, 3) is .Set]
+    let there = [if pushed.contains(x) { "+$x" } else { x.clone() } for x in p.asks(c.node)]
+    let keeps = p.keeps(c.node)
     let acts = p.actions(p.c.piece(COMPONENT, c.name) ?? 0)
-    " data-live=\"${space[0..space.len() - ".page".len()]}/$which\"${if asks.is_empty() { "" } else { " data-by=\"${std.text.join(asks, " ")}\"" }}${if acts.is_empty() { "" } else { " data-does=\"${std.text.join(acts, " ")}\"" }}${if p.waits(c.node).is_empty() { "" } else { " data-waits" }}"
+    " data-live=\"${space[0..space.len() - ".page".len()]}/$which\"${if asks.is_empty() { "" } else { " data-by=\"${std.text.join(asks, " ")}\"" }}${if there.is_empty() { "" } else { " data-at=\"${std.text.join(there, " ")}\"" }}${if keeps == 0 { "" } else { " data-keep=\"$keeps\"" }}${if p.loads_of(c.node).is_empty() { "" } else { " data-loads" }}${if acts.is_empty() { "" } else { " data-does=\"${std.text.join(acts, " ")}\"" }}${if p.waits(c.node).is_empty() { "" } else { " data-waits" }}"
 }
 
 /// Values that follow others, by themselves.
@@ -580,7 +629,7 @@ fn Page.live_blood(p: Page, c: bs.code.Piece) -> str {
     out.push("}\n\npriv fn ${c.name}State.first(${params}) -> ${c.name}State { ${c.name}State { ${std.text.join(begins, ", ")} } }\n")
     out.push("\npub fn ${c.name}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}) {\n    let state_ = ${c.name}State.first(${bare(args)})\n    let next_ = state_.clone()\n    let round_ = o_.begin()\n    ${c.name}_drawn(mut o_$args, state_, mut next_, std.json.encode<${c.name}Props>(${c.name}Props { $kept }))\n    o_.end(round_)\n}\n")
     out.push(cuts)
-    out.push("\n@derive(std.Json)\npriv struct ${c.name}Ask {\n    props: ${c.name}Props\n    state: Option<${c.name}State> = .None\n    ask: i64 = -1\n    said: str = \"\"\n    loading: bool = false\n    sending: bool = false\n    failed: bool = false\n    then: i64 = 0\n    kept: str = \"\"\n    ok: bool = false\n}\n")
+    out.push("\n@derive(std.Json)\npriv struct ${c.name}Ask {\n    props: ${c.name}Props\n    state: Option<${c.name}State> = .None\n    ask: i64 = -1\n    said: str = \"\"\n    loading: bool = false\n    sending: bool = false\n    failed: bool = false\n    next: i64 = 0\n    kept: str = \"\"\n    ok: bool = false\n}\n")
     out.push(p.answered(c, params))
     let told = "\n    o_.live = true\n    o_.told_of(a_.loading, a_.sending, a_.failed)"
     let answers = ""
@@ -588,7 +637,7 @@ fn Page.live_blood(p: Page, c: bs.code.Piece) -> str {
     let drawn = "${c.name}_drawn(mut o_$given, state_, mut next_, \"\")"
     let loaded = ""
     for x in c.params { if p.loads_of(c.node).contains(x.name) { loaded.push("            if x_.0 == ${bs.code.text_literal(x.name)} { a_.props.${bs.code.blood_name(x.name)} = std.json.decode<${p.c.blood_ty(x.ty)}>(x_.1)? }\n") } }
-    out.push("\n/// Once that was done, or answered: what is remembered, the action that was, what it is given if that is another for now, and what is to be asked, each on a line, and\n/// the component as it is then.\npriv fn ${c.name}_live(said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n    let a_ = std.json.decode_bytes<${c.name}Ask>(said)?\n    let state_ = if a_.state is .Some(s) { s.clone() } else { ${c.name}State.first(${bare(given)}) }\n    let next_ = state_.clone()\n    let did_ = \"\"\n    let given_ = \"\"\n    let more_ = \"\"\n    if a_.ask >= 0 || a_.then > 0 {\n        let o_ = bs.page.Out.new()${told.replace("\n", "\n    ")}\n        o_.ask = a_.ask\n        o_.said = a_.said.clone()\n        ${if answers.is_empty() { drawn.clone() } else { "match a_.then {\n$answers            _ => $drawn,\n        }" }}\n        state_ = next_.clone()\n        did_ = o_.did.clone()\n        more_ = o_.more()\n${if loaded.is_empty() { "" } else { "        for x_ in o_.now.clone() {\n$loaded        }\n        if !o_.now.is_empty() { given_ = std.json.encode<${c.name}Props>(a_.props) }\n" }}    }\n    let o_ = bs.page.Out.new()$told\n    $drawn\n    let out_ = std.bytes.Bytes.with_capacity(4096)\n    out_.push_str(std.json.encode<${c.name}State>(state_))\n    out_.push_str(\"\\n$${did_}\\n$${given_}\\n$${more_}\\n\")\n    out_.push_str(o_.finish().to_str() ?? \"\")\n    out_\n}\n")
+    out.push("\n/// Once that was done, or answered: what is remembered, the action that was, what it is given if that is another for now, and what is to be asked, each on a line, and\n/// the component as it is then.\npriv fn ${c.name}_live(said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n    let a_ = std.json.decode_bytes<${c.name}Ask>(said)?\n    let state_ = if a_.state is .Some(s) { s.clone() } else { ${c.name}State.first(${bare(given)}) }\n    let next_ = state_.clone()\n    let did_ = \"\"\n    let given_ = \"\"\n    let more_ = \"\"\n    if a_.ask >= 0 || a_.next > 0 {\n        let o_ = bs.page.Out.new()${told.replace("\n", "\n    ")}\n        o_.ask = a_.ask\n        o_.said = a_.said.clone()\n        ${if answers.is_empty() { drawn.clone() } else { "match a_.next {\n$answers            _ => $drawn,\n        }" }}\n        state_ = next_.clone()\n        did_ = o_.did.clone()\n        more_ = o_.more()\n${if loaded.is_empty() { "" } else { "        for x_ in o_.now.clone() {\n$loaded        }\n        if !o_.now.is_empty() { given_ = std.json.encode<${c.name}Props>(a_.props) }\n" }}    }\n    let o_ = bs.page.Out.new()$told\n    $drawn\n    let out_ = std.bytes.Bytes.with_capacity(4096)\n    out_.push_str(std.json.encode<${c.name}State>(state_))\n    out_.push_str(\"\\n$${did_}\\n$${given_}\\n$${more_}\\n\")\n    out_.push_str(o_.finish().to_str() ?? \"\")\n    out_\n}\n")
     out
 }
 

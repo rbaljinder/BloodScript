@@ -32,7 +32,7 @@ fn over(config: app.config.Config) needs { std.sys.Host, std.tasks.Tasks, http.C
             provide { sql.sqlite.Open(config.database, sql.sqlite.OpenOptions { trusted: true, readers: 2 * cores }) } {
                 open = true
                 shop.model.prepare()?
-                if shop.model.bikes("")?.is_empty() { stock()? }
+                if shop.model.bikes("", .None, 1)?.is_empty() { stock()? }
                 front.route.run(config.port.to_u16(), cores)?
             }
             return

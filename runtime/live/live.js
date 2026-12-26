@@ -2,8 +2,16 @@
 // it what was done, and changes in the page what differs from what it drew.
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const DONE = ['click', 'dblclick', 'input', 'change', 'submit', 'keydown', 'keyup', 'focus', 'blur', 'pointerdown', 'pointerup'];
+const DONE = ['visible', 'click', 'dblclick', 'input', 'change', 'submit', 'keydown', 'keyup', 'focus', 'blur', 'pointerdown', 'pointerup'];
 const LIVE = '[data-live]';
+
+/** Has whatever says `on visible` told when it is about to be seen. */
+const seen = new IntersectionObserver(
+  (all) => {
+    for (const x of all) if (x.isIntersecting) x.target.dispatchEvent(new CustomEvent('visible'));
+  },
+  { rootMargin: '200px' },
+);
 
 /** The program, once it is here: one for all the components of an app. */
 let wasm;
@@ -138,12 +146,15 @@ function within(from, to, touched) {
   }
 }
 
-/** The page at its own address with these in it: `?search=stone`. What is empty, or not so, is left out. */
-function address(by, state) {
+/** What the server took each of these for where the address said nothing of it, which then need not be said. */
+const unsaid = {};
+
+/** The page at its own address with these in it: `?search=stone`. */
+function address(names, values) {
   const to = new URL(location.href);
-  for (const name of by) {
-    const value = state[name];
-    if (value === '' || value === null || value === false) to.searchParams.delete(name);
+  for (const name of names) {
+    const value = values[name];
+    if (value === '' || value === null || value === false || value === unsaid[name]) to.searchParams.delete(name);
     else to.searchParams.set(name, value);
   }
   return to;
@@ -166,6 +177,41 @@ function twin(root, there) {
 /** How many things were sent and are not answered. */
 let out = 0;
 
+/** What components were given at an address, and when: that is good again for as long as they say. */
+const kept = new Map();
+function keep(at, props) {
+  kept.delete(at);
+  kept.set(at, [props, Date.now()]);
+  if (kept.size > 100) kept.delete(kept.keys().next().value);
+}
+
+/** What stands in the address by now, as each entry of the way back has it too. */
+let standing = {};
+function stand(values, to, push) {
+  standing = { ...standing, ...values };
+  history[push ? 'pushState' : 'replaceState']({ ...(push ? {} : history.state), bs: standing }, '', to);
+}
+addEventListener('popstate', ({ state }) => {
+  // A link to a part of the page makes an entry too, which is as things are now.
+  if (!state?.bs) return void stand({}, location.href);
+  standing = state.bs;
+  for (const root of document.querySelectorAll('[data-at]')) root.dispatchEvent(new CustomEvent('bs-back'));
+});
+
+/** How often something that was sent has been answered, for what was asked for before that and comes after it. */
+let changes = 0;
+
+/** How each component that loads something says whether that is old. */
+const old = new WeakMap();
+
+/** What was loaded a while ago is asked for again once somebody is back at the page, or online. */
+const back = () => {
+  if (document.visibilityState !== 'visible' || out) return;
+  if ([...document.querySelectorAll('[data-loads]')].some((x) => old.get(x)?.())) refresh();
+};
+document.addEventListener('visibilitychange', back);
+addEventListener('online', back);
+
 /** Gives every component what the server has for it now, as something was sent that may have changed any of it. */
 async function refresh() {
   const at = location.href;
@@ -173,8 +219,10 @@ async function refresh() {
     const there = await fresh(at);
     // What was asked for since is what counts.
     if (!there || out || location.href !== at) return;
+    kept.clear();
     for (const root of document.querySelectorAll(LIVE)) {
-      const same = !root.parentElement.closest(LIVE) && twin(root, there);
+      // One that waits for what it asked for gets that.
+      const same = !root.parentElement.closest(LIVE) && !root.hasAttribute('aria-busy') && twin(root, there);
       if (same) views.get(root)?.(given(same));
     }
   } catch (error) {
@@ -195,7 +243,12 @@ function words(text, status) {
 
 function live(root) {
   const view = root.dataset.live;
+  // What of the state stands in the address, what of that the way back goes through, and what of it something is loaded by.
+  const marks = root.dataset.at?.split(' ') ?? [];
+  const at = marks.map((x) => x.replace('+', ''));
+  const pushes = marks.filter((x) => x[0] === '+').map((x) => x.slice(1));
   const by = root.dataset.by?.split(' ') ?? [];
+  const keeps = Number(root.dataset.keep ?? 0);
   let props = given(root);
   // What is drawn: the same, but for what was changed here and the server has not answered for yet.
   let shown = props;
@@ -204,9 +257,13 @@ function live(root) {
   let loading = false;
   let failed = false;
   let waiting = [];
-  let asked;
+  let had = Date.now();
   let later;
   let asking;
+
+  const watch = () => {
+    for (const x of root.querySelectorAll('[data-on~=visible]')) seen.observe(x);
+  };
 
   const draw = (html, touched) => {
     const drawn = document.createElement('template');
@@ -217,6 +274,7 @@ function live(root) {
     views.delete(root);
     become(root, to, touched);
     views.set(root, again);
+    watch();
   };
 
   const answer = (what, touched) => {
@@ -224,11 +282,11 @@ function live(root) {
     state = now;
     if (other) shown = other;
     draw(html, touched);
-    if (by.length) load();
+    if (at.length) move();
     if (did) did_(did);
     if (!more) return;
     const { load: anew, sends } = JSON.parse(more);
-    if (anew) load(true);
+    if (anew) load(0);
     for (const x of sends) send(x);
   };
 
@@ -238,14 +296,19 @@ function live(root) {
   };
 
   const again = (now) => {
+    had = Date.now();
+    if (keeps) keep(same(), now);
     if (now === props && now === shown) return false;
     props = now;
     shown = now;
     if (wasm) answer({});
+    // There may be more of it, and what asks for that be seen still.
+    for (const x of root.querySelectorAll('[data-on~=visible]')) seen.unobserve(x);
+    watch();
     return true;
   };
 
-  const send = async ({ to, with: what, then, kept }) => {
+  const send = async ({ to, with: what, next, kept }) => {
     sending += 1;
     out += 1;
     failed = false;
@@ -255,61 +318,105 @@ function live(root) {
       const headers = { accept: 'application/json', 'content-type': 'application/json' };
       // Where a form would be sent on to is nothing to somebody who stays here.
       const got = await fetch(to, { method: 'POST', redirect: 'manual', headers, body: what });
-      if (!got.ok && got.type !== 'opaqueredirect') why = words(await got.text(), got.status);
+      if (got.status >= 400) why = words(await got.text(), got.status);
     } catch {
       why = 'The server cannot be reached.';
     }
     sending -= 1;
     out -= 1;
+    changes += 1;
     if (why) {
       failed = true;
       shown = props;
     }
-    if (then) answer({ then, kept, ok: !why, said: why });
+    if (next) answer({ next, kept, ok: !why, said: why });
     else answer({});
     if (!out) refresh();
   };
 
-  /** Asks the page for what the component is given, once nobody has typed for a moment, where what that goes by is another. */
-  const load = (anew) => {
-    const to = address(by, JSON.parse(state));
-    asked ??= location.href;
-    if (to.href === asked && !anew) return;
-    asked = to.href;
+  const values = (from) => Object.fromEntries(at.map((name) => [name, from[name] ?? null]));
+
+  /** What of the state the address has, or is about to have. */
+  let said = values(JSON.parse(props));
+
+  /** What goes by the name of what was loaded with these. */
+  const same = () => `${view} ${address(by, said).href}`;
+
+  /** Has the address say what the state does, and asks for what is loaded where that goes by what is another. */
+  const move = () => {
+    const now = values(JSON.parse(state));
+    const others = at.filter((name) => now[name] !== said[name]);
+    if (!others.length) return;
+    said = now;
+    const push = others.some((name) => pushes.includes(name));
+    if (push || others.some((name) => !by.includes(name))) stand(said, address(at, said), push);
+    if (others.some((name) => by.includes(name))) load(120);
+  };
+
+  const done = (how) => {
+    loading = false;
+    failed = how;
+    root.removeAttribute('aria-busy');
+  };
+
+  /** Asks the page for what the component is given, once nobody has typed for this long. */
+  const load = (wait) => {
     clearTimeout(later);
     asking?.abort();
+    const [was, when] = (wait && kept.get(same())) || [];
+    if (was && Date.now() - when < keeps) {
+      stand(said, address(at, said));
+      done(false);
+      if (!again(was)) tell();
+      // It is as old as it was.
+      kept.get(same())[1] = when;
+      had = when;
+      return;
+    }
     root.setAttribute('aria-busy', 'true');
     loading = true;
     failed = false;
     tell();
-    later = setTimeout(
-      async () => {
-        asking = new AbortController();
-        const { signal } = asking;
-        const done = (how) => {
-          loading = false;
-          failed = how;
-          root.removeAttribute('aria-busy');
-        };
-        try {
-          const there = await fresh(to, signal);
-          if (!there) return;
-          const same = twin(root, there);
-          if (!same) return void location.assign(to);
-          history.replaceState(history.state, '', to);
-          done(false);
-          if (!again(given(same))) tell();
-        } catch (error) {
-          if (signal.aborted) return;
-          // What is there stays, and the next try is another search, or a `load`.
-          done(true);
-          console.error(error);
-          tell();
-        }
-      },
-      anew ? 0 : 120,
-    );
+    later = setTimeout(async () => {
+      const to = address(at, said);
+      stand(said, to);
+      asking = new AbortController();
+      const { signal } = asking;
+      const before = changes;
+      try {
+        const there = await fresh(to, signal);
+        if (!there) return;
+        const other = twin(root, there);
+        if (!other) return void location.assign(to);
+        // Something that was sent was done meanwhile, and this may be from before that.
+        if (changes !== before) return void load(0);
+        done(false);
+        if (!again(given(other))) tell();
+      } catch (error) {
+        if (signal.aborted) return;
+        // What is there stays, and the next try is another search, or a `load`.
+        done(true);
+        console.error(error);
+        tell();
+      }
+    }, wait);
   };
+
+  root.addEventListener('bs-back', () => {
+    if (!wasm) return;
+    if (state === 'null') answer({});
+    const now = values(standing);
+    const others = by.some((name) => now[name] !== said[name]);
+    said = now;
+    state = JSON.stringify({ ...JSON.parse(state), ...now });
+    if (others) load(1);
+    answer({});
+  });
+  watch();
+  for (const name of at) if (!new URL(location.href).searchParams.has(name)) unsaid[name] ??= said[name];
+  if (at.length) stand(said, location.href);
+  if (keeps) keep(same(), props);
+  if ('loads' in root.dataset) old.set(root, () => !loading && Date.now() - had > Math.max(keeps, 5000));
 
   /** What can be done in this component, in the order it was drawn in, but for what the components in it do themselves. */
   const did = (what, on) => {

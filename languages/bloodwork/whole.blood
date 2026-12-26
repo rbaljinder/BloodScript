@@ -347,6 +347,18 @@ fn View.under(v: View, n: u64) -> Vec<u64> {
     out
 }
 
+/// Whether a component sees to this form itself, `on submit`, so that it is not sent as a browser would.
+fn View.seen_to(v: View, n: u64) -> bool {
+    for i in 0..v.c.lang.rules[v.c.tree.nodes[n].rule].slots.len() {
+        let .Nodes { first, count } = v.c.slot(n, i) else { continue }
+        for k in 0..count {
+            let d = v.c.tree.ids[first + k]
+            if v.c.lang.rules[v.c.tree.nodes[d].rule].group == "deed" && v.c.slot(d, 0) is .Name(s) && v.c.tree.text(s) == "submit" { return true }
+        }
+    }
+    false
+}
+
 fn Whole.node(mut w: Whole, x: bs.code.Brought, v: View, n: u64) {
     if v.c.word(n) == "_" {
         let tag = v.c.tree.text(v.c.tree.nodes[n].word)
@@ -354,7 +366,7 @@ fn Whole.node(mut w: Whole, x: bs.code.Brought, v: View, n: u64) {
             if w.inside(v, n) is .Some(inner) { for k in inner.body(tag) { w.node(x, inner, k) } }
         } else if tag == "a" || tag == "area" {
             if v.attr(n, "href") is .Some(e) { for s in v.addresses("get", e) { if w.answers(x, s) is .Some(r) { w.along(x, r, s, Form {}, true) } } }
-        } else if tag == "form" && v.attr(n, "action") is .Some(e) {
+        } else if tag == "form" && !v.seen_to(n) && v.attr(n, "action") is .Some(e) {
             let by = if v.attr(n, "method") is .Some(m) { std.text.ascii_lower_str(v.said(m) ?? "get") } else { "get" }
             let f = Form {}
             for s in v.addresses(by, e) {
@@ -455,7 +467,7 @@ fn Whole.back(mut w: Whole, x: bs.code.Brought, name: str, to: str, deep: u64) {
         if v.c.word(n) != "_" { continue }
         let tag = v.c.tree.text(v.c.tree.nodes[n].word)
         if bs.code.big(tag) { w.back(of, tag, to, deep + 1) }
-        if tag != "form" || v.attr(n, "action").is_some() { continue }
+        if tag != "form" || v.attr(n, "action").is_some() || v.seen_to(n) { continue }
         let by = if v.attr(n, "method") is .Some(m) { std.text.ascii_lower_str(v.said(m) ?? HOLE) } else { "get" }
         if by == HOLE { continue }
         let f = Form {}

@@ -9,11 +9,12 @@ table Bike {
   supplier: text
 }
 
-query bikes(search: text) -> [Bike] {
+query bikes(search: text, kind: Bike.kind?, many: int) -> [Bike] {
   from Bike
   where contains(lower(name), lower($search))
+  where kind == $kind if $kind
   sort name
-  limit 60
+  limit $many
 }
 
 // What somebody has in the basket. It is the browser's until they order.
