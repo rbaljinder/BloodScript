@@ -710,8 +710,11 @@ try {
   ])
     writeFileSync(join(www, file), execFileSync(join(HERE, 'gen/site'), [page], { cwd: HERE, encoding: 'utf8' }));
   mkdirSync(join(www, 'docs'));
-  for (const name of docs.map((d) => d.at || 'index'))
-    writeFileSync(join(www, 'docs', `${name}.html`), execFileSync(join(HERE, 'gen/site'), ['docs', name], { cwd: HERE, encoding: 'utf8' }));
+  for (const name of docs.map((d) => d.at || 'index')) {
+    const drawn = execFileSync(join(HERE, 'gen/site'), ['docs', name], { cwd: HERE, encoding: 'utf8' });
+    // Cloudflare writes `[email protected]` over whatever looks like an address, a sample's `photos=@front.jpg` as well. Not over this.
+    writeFileSync(join(www, 'docs', `${name}.html`), drawn.replaceAll(/@(?=\w)/g, '&#64;'));
+  }
 
   // A browser keeps what it has for hours, whatever it is told here: Cloudflare says so on the way. So what is changed goes by another
   // name, and a new page never meets an old script. The hotel's files ask for each other, and have a folder of that name together.
