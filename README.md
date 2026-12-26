@@ -234,12 +234,10 @@ bs test
 ```sh
 git clone --depth 1 --branch v0.0.23 https://github.com/anomalyco/blood
 sh direct/build.sh blood ~/blood-bs          # Blood's source, and where the new one goes
-cp runtime/data/data.blood shop/bs_data.blood     # what a table stands on
-cp runtime/text/text.blood shop/bs_text.blood
-cd shop && ~/blood-bs/blood build -o app     # reads shop.model.bs and the rest as they are
+cd shop
+bs gen && cp gen/bs_*.blood . && rm -r gen   # once: what its tables, pages and routes stand on
+~/blood-bs/blood build -o app                # reads shop.model.bs and the rest as they are
 ```
-
-What pages, tables and routes stand on is in [`runtime`](runtime). `bs` puts what an app needs of it into `gen/`; here you copy it beside the app, once.
 
 BloodScript's front end is in that compiler as a package, and is called where Blood reads the text of a file. All after that is Blood's: it types,
 builds, and remembers what has not changed. The same tests hold both ways to the same programs. It is a compiler of your own to keep until Blood has a way

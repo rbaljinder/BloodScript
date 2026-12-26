@@ -91,7 +91,8 @@ pub fn main() -> u8 {
     ])
       cpSync(join(from, name), join(app, name));
     draws(app);
-    for (const part of ['data', 'route', 'web']) cpSync(join(ROOT, `runtime/${part}/${part}.blood`), join(app, `bs_${part}.blood`));
+    for (const part of ['data', 'photo', 'route', 'web'])
+      cpSync(join(ROOT, `runtime/${part}/${part}.blood`), join(app, `bs_${part}.blood`));
     const { status, all } = await run(app, blood, ['build', '--dev', '-o', 'app']);
     assert.equal(status, 0, all);
     assert.ok(!existsSync(join(app, 'gen')));
@@ -112,7 +113,8 @@ pub fn main() -> u8 {
     const from = join(ROOT, 'examples/desk');
     for (const name of readdirSync(from)) if (/\w\.(bs|blood|lock)$/.test(name)) cpSync(join(from, name), join(app, name));
     draws(app);
-    for (const part of ['data', 'route', 'web']) cpSync(join(ROOT, `runtime/${part}/${part}.blood`), join(app, `bs_${part}.blood`));
+    for (const part of ['data', 'photo', 'route', 'web'])
+      cpSync(join(ROOT, `runtime/${part}/${part}.blood`), join(app, `bs_${part}.blood`));
     const { status, all } = await run(app, blood, ['build', '--dev', '-o', 'app']);
     assert.equal(status, 0, all);
     assert.ok(!existsSync(join(app, 'gen')));
