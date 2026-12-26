@@ -11,7 +11,6 @@ const median = (all) => [...all].sort((a, b) => a - b)[all.length >> 1];
 
 (async () => {
   const { draw } = require('./gen/react.server.cjs');
-  const pages = new Map();
   const served = new Map([
     ['/assets/live.js', file('gen/live.min.js')],
     ['/assets/shop.wasm', file('public/shop.wasm')],
