@@ -1,0 +1,93 @@
+import "design.html.bs"
+import "shop.html.bs"
+
+// Every component there is, to look at and to try.
+component Parts {
+  state {
+    tab: text = "To press"
+    size: text = "medium"
+    page: int = 1
+    name: text = ""
+    post: bool = true
+    asking: bool = false
+    aside: bool = false
+    said: text = ""
+  }
+
+  AppShell name="Spoke & Sons" links=places() now="/parts" {
+    Breadcrumbs links=[Link { name = "Jobs"  to = "/" }] here="Parts"
+    PageHeader title="Parts" description="What the pages of an app are made of." { Button to="/" { "Back to work" } }
+    Tabs names=["To press", "To fill in", "To tell something"] now=tab on pick(it) { tab = it }
+
+    if tab == "To press" {
+      Grid least="22rem" {
+        Card title="Buttons" {
+          Row {
+            Button kind="primary" { "Save" } on click { said = "Saved." }
+            Button { "Cancel" }
+            Button kind="danger" { "Take it off" } on click { asking = true }
+            Button kind="ghost" { "Later" }
+            Button disabled { "Not now" }
+          }
+          Row { Button small=true { "Small" } Button small=true kind="primary" { "Small" } }
+        }
+        Card title="One of a few" {
+          SegmentedControl names=["small", "medium", "large"] now=size on pick(it) { size = it }
+          Pagination page=page pages=7 on pick(to) { page = to }
+        }
+        Card title="Over the rest" {
+          Row {
+            Button { "At the side" } on click { aside = true }
+            Menu name="more" label="More" {
+              MenuItem to="/" { "The jobs" }
+              MenuItem { "Copy it" } on click { said = "Copied." }
+              MenuItem danger=true { "Take it off" } on click { asking = true }
+            }
+          }
+        }
+      }
+    }
+
+    if tab == "To fill in" {
+      Card title="Who is it for?" {
+        Col {
+          Field label="Name" hint="As it is on the bell." error=(name == "" ? "Say who it is." : none) { input name="name" value=name }
+          Field label="What is wrong" { textarea name="why" placeholder="It squeaks" }
+          CheckField label="Tell them by post" { input type="checkbox" role="switch" checked=post }
+          CheckField label="They wait for it" { input type="checkbox" name="waits" }
+        }
+      }
+    }
+
+    if tab == "To tell something" {
+      Grid least="22rem" {
+        Card title="Words" {
+          Row {
+            Badge { "waiting" }
+            Badge tone="info" { "in repair" }
+            Badge tone="good" { "ready" }
+            Badge tone="warning" { "late" }
+            Badge tone="critical" { "lost" }
+          }
+          Callout title="A part is on its way" { p { "It was sent on Tuesday." } }
+          Callout tone="critical" { "The wheel is not round." }
+        }
+        Card title="Opening hours" description="Ring the bell twice." {
+          Facts facts=[Fact { label = "Weekdays"  value = "9 to 6" }, Fact { label = "Saturdays"  value = "10 to 4" }]
+          Accordion title="And on Sundays?" { p { "We ride." } }
+        }
+        Card title="On its way" {
+          ProgressBar label="Stands taken" value=3 most=4
+          Skeleton
+        }
+        EmptyState title="Nothing on the stand" description="Go for a ride." { Button { "Ring the bell" } }
+      }
+    }
+
+    Drawer title="Gazelle Arroyo" open=aside {
+      Facts facts=[Fact { label = "Owner"  value = "Sana Iqbal" }, Fact { label = "Quoted"  value = "£120" }]
+    } on close { aside = false }
+    Confirm title="Take it off the list?" yes="Take it off" open=asking on sure { asking = false  said = "It is off." } on close { asking = false }
+    Toast open=(said != "") tone="good" { = said } on close { said = "" }
+  }
+}

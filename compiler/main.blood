@@ -9,6 +9,7 @@ const USAGE: str = """
     bs build ARGS...            the same, building the program
     bs run ARGS...              build the program and run it with ARGS
     bs gen                      write the Blood of the .bs files into gen/, and no more
+    bs add design               have the components of a page, and how they look, in the app: buttons, cards, dialogs
 
     For one file:
     bs SCRIPT.bs ARGS...        run a script, building it the first time
@@ -104,6 +105,9 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
         } else if verb == "new" && n == 2 {
             bs.app.begin(bs.script.home(), file)?
             std.sys.Stdio.write_out("cd $file && bs run\n")?
+        } else if verb == "add" && n == 2 {
+            bs.app.add(bs.script.home(), file)?
+            std.sys.Stdio.write_out("design.html.bs, the components, and design.style.bs, how they look, are the app's now:\n\n  import \"design.html.bs\"    in a page\n  style \"design.style.bs\"    in the routes\n")?
         } else if verb == "language" && n < 3 {
             if n == 2 && dsl_of(all, file).is_none() && words_for(all, "any.$file.bs")? is .Some(w) {
                 std.sys.Stdio.write_out(w.text)?

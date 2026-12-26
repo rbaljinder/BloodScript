@@ -39,7 +39,7 @@ pub const LIVE: str = """
     """
 
 /// What can be done to an element.
-const DONE: str = " visible click dblclick input change submit keydown keyup focus blur pointerdown pointerup "
+const DONE: str = " visible click dblclick input change submit keydown keyup focus blur close pointerdown pointerup "
 
 const HELD: str = "state_."
 

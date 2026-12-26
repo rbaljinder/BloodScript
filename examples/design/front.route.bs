@@ -1,0 +1,16 @@
+import "shop.model.bs"
+import "shop.html.bs"
+import "parts.html.bs"
+
+style "design.style.bs"
+
+page "/" "Jobs" (show: text = "all") -> Jobs jobs=jobs() show=show
+page "/parts" "Parts" -> Parts
+
+post "/jobs" (bike: text, owner: text, quoted: int) {
+  check bike: bike != "" else "Which bike?"
+  do add_job(bike, owner, quoted)
+  redirect "/"
+}
+post "/jobs/{id: int}/ready" { do set_stage(id, "ready")  redirect "/" }
+post "/jobs/{id: int}/remove" { do remove_job(id)  redirect "/" }

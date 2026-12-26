@@ -104,6 +104,8 @@ import "shop.style.bs"
 `import "shop.style.bs"` brings its `theme` and all it says, which then goes before what is said here, once, however many files import it. An app has one `style`, so that is the file that
 imports the others. A file with a `theme` and nothing else is a fine one to have beside them.
 
+A whole one to begin with, with components that go by it, is had by [`bs add design`](design.md).
+
 ## In a component
 
 How one component looks can be said in the component, beside what it draws:

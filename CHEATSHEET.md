@@ -373,7 +373,7 @@ resource email_service {
 }
 ```
 
-**To run it**: `bs new bakery` makes an app, `bs run` in it builds and starts it; `bs check *.bs` holds these files to each other.
+**To begin with components**: `bs add design` writes `design.html.bs` (`Button`, `Field`, `Card`, `Dialog`, `Toast`, …) and `design.style.bs`, to `import` and to change. **To run it**: `bs new bakery` makes an app, `bs run` in it builds and starts it; `bs check *.bs` holds these files to each other.
 
 **Told from outside.** `config` is a value to whoever imports a `.config.bs`: `config.port`, `config.env == "production"`. What has no value there has to be set, or the app does not start. A `secret` has none, ever, and is
 only for what lets the app in somewhere. A setting is a `text`, `url`, `int`, `number`, `bool`, `date` (`opens: date = date("2026-05-01")`), `secret`, one of a few texts, `[text]` or `[int]`. A page, a component and a rule are handed what they need of it, `-> Front sizes=config.sizes`.

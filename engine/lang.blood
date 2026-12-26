@@ -868,9 +868,12 @@ priv fn Parser.name(mut p: Parser) -> Span fails { Problem } {
 /// A name that may carry dashes, which only touch: `aria-label`, `my-card`.
 priv fn Parser.dashed(mut p: Parser) -> Span fails { Problem } {
     let s = p.name()?
-    while (p.is("-") || p.is(".")) && p.peek().at.a == s.b && p.toks[p.pos + 1].at.a == s.b + 1 && !(p.toks[p.pos + 1].kind is .Mark | .Text | .End) {
-        s.b = p.toks[p.pos + 1].at.b
-        p.pos += 2
+    loop {
+        // A name of one's own among those of a style is `style.--accent`.
+        let marks = if p.is(".") && p.toks.len() > p.pos + 3 && p.tree.text(p.toks[p.pos + 1].at) == "-" && p.tree.text(p.toks[p.pos + 2].at) == "-" { 3u64 } else { 1u64 }
+        if !(p.is("-") || p.is(".")) || p.peek().at.a != s.b || p.toks[p.pos + marks].at.a != s.b + marks || p.toks[p.pos + marks].kind is .Mark | .Text | .End { break }
+        s.b = p.toks[p.pos + marks].at.b
+        p.pos += marks + 1
     }
     s
 }

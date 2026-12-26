@@ -2,7 +2,21 @@
 // it what was done, and changes in the page what differs from what it drew.
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const DONE = ['visible', 'click', 'dblclick', 'input', 'change', 'submit', 'keydown', 'keyup', 'focus', 'blur', 'pointerdown', 'pointerup'];
+const DONE = [
+  'visible',
+  'click',
+  'dblclick',
+  'input',
+  'change',
+  'submit',
+  'keydown',
+  'keyup',
+  'focus',
+  'blur',
+  'close',
+  'pointerdown',
+  'pointerup',
+];
 const LIVE = '[data-live]';
 
 /** Has whatever says `on visible` told when it is about to be seen. */
@@ -53,6 +67,39 @@ function ask(view, props, state, what) {
 
 const key = (node) => (node.nodeType === 1 ? node.getAttribute('data-key') : null);
 
+/** What stands over the page and keeps it waiting: said to be so, and not only drawn. */
+const MODAL = 'dialog[aria-modal=true]';
+
+/** Those that are open so, and those that were put away by what was drawn and not by whoever reads the page. */
+const held = new WeakSet();
+const shut = new WeakSet();
+addEventListener('close', ({ target }) => held.delete(target), true);
+
+/** Opens what is drawn open the way that has the rest of the page wait: with Escape, and the focus kept in it. */
+function over(root) {
+  for (const x of root.querySelectorAll(`${MODAL}[open]`)) {
+    if (held.has(x)) continue;
+    held.add(x);
+    x.removeAttribute('open');
+    x.showModal();
+  }
+}
+
+/** A menu is what it says to be: put away once something in it was chosen, and gone through by the arrows, as tabs are. */
+const MENU = '[popover][role=menu]';
+const items = (all) => [...all.querySelectorAll('[role=menuitem]:not(:disabled), [role=tab]:not(:disabled)')];
+addEventListener('click', ({ target }) => target.closest?.('[role=menuitem]')?.closest(MENU)?.hidePopover());
+addEventListener('toggle', ({ target, newState }) => newState === 'open' && target.matches(MENU) && items(target)[0]?.focus(), true);
+addEventListener('keydown', (event) => {
+  const [step, among] =
+    { ArrowDown: [1, MENU], ArrowUp: [-1, MENU], ArrowRight: [1, '[role=tablist]'], ArrowLeft: [-1, '[role=tablist]'] }[event.key] ?? [];
+  const all = step && event.target.closest?.(among);
+  if (!all) return;
+  event.preventDefault();
+  const each = items(all);
+  each.at((each.indexOf(event.target) + step) % each.length).focus();
+});
+
 /** The components in the page that go on by themselves, by their element. */
 const views = new WeakMap();
 
@@ -90,6 +137,11 @@ function become(from, to, touched) {
   if (to.dataset.use) {
     for (const { name, value } of to.attributes) if (from.getAttribute(name) !== value) from.setAttribute(name, value);
     return;
+  }
+  if (from.matches(MODAL) && from.open && !to.hasAttribute('open')) {
+    held.delete(from);
+    shut.add(from);
+    from.close();
   }
   const had = from.attributes;
   for (let i = had.length - 1; i >= 0; i -= 1) if (!to.hasAttribute(had[i].name)) from.removeAttribute(had[i].name);
@@ -280,6 +332,7 @@ function live(root) {
     views.delete(root);
     become(root, to, touched);
     views.set(root, again);
+    over(root);
     watch();
   };
 
@@ -459,6 +512,7 @@ function live(root) {
     root.addEventListener(
       what,
       (event) => {
+        if (what === 'close' && shut.delete(event.target)) return;
         let on = event.target.closest?.(`[data-on~=${what}]`);
         // In a component in this one, it may still be about something of this one that stands round that.
         while (on && on.closest(LIVE) !== root) on = root.contains(on) ? on.parentElement?.closest(`[data-on~=${what}]`) : null;
@@ -473,6 +527,7 @@ function live(root) {
   }
 
   views.set(root, again);
+  over(root);
   for (const x of root.querySelectorAll(LIVE)) if (!views.has(x) && x.parentElement.closest(LIVE) === root) live(x);
 
   const ready = () => {

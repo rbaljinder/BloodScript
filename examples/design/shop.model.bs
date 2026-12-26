@@ -1,0 +1,14 @@
+table Job {
+  bike: text
+  owner: text
+  stage: "waiting" | "in repair" | "ready" = "waiting"
+  quoted: int
+  spent: int = 0
+}
+
+query jobs() -> [Job] { from Job sort id }
+
+change add_job(bike: text, owner: text, quoted: int) -> int { add Job { bike  owner  quoted } }
+change set_stage(id: int, stage: Job.stage) { update Job { stage = $stage } where id == $id }
+change remove_job(id: int) { delete Job where id == $id }
+change keep_job(bike: text, owner: text, stage: Job.stage, quoted: int, spent: int) -> int { add Job { bike  owner  stage  quoted  spent } }

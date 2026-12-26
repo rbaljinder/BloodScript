@@ -125,7 +125,7 @@ fn Page.js_out(p: Page, rows: u64, value: u64) -> str {
 }
 
 /// A value written out as Blood, for a script.
-fn js_start(s: str) -> str { if s.ends_with(" {}") { "{}" } else if s.starts_with("\"") { s.replace("$$$$", "$$") } else { s.replace("i64", "").replace(".to_f64()", "") } }
+fn js_start(s: str) -> str { if s.ends_with(" {}") { "{}" } else if s.starts_with("\"") { s.replace("$$$$", "$$") } else { s.replace("i64", "").replace("f64", "").replace(".to_f64()", "") } }
 
 /// What a function is called by. Where a value here has its name, by one of its own.
 fn Page.js_fn(p: Page, name: str) -> str { if p.hides(name) { "${name}$$fn" } else { js_name(name) } }

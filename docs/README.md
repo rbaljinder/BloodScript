@@ -17,6 +17,7 @@ Each is a small language for one thing, in files of its own, and all of them sha
 | [**Screens**](ui.md) | windows, and canvases on a page, drawn by RaktUI | `desk.ui.bs` |
 | [**Apps in one file**](app.md) | a whole business app, served by Rakt, which is not open yet | `tick.app.bs` |
 
+- [**Components to begin with**](design.md): `bs add design` has buttons, cards, dialogs and how they look in your app, as files of its own.
 - [**A language of your own**](own.md): how a `.lang.bs` makes one.
 - [**Values**](values.md): types, functions, `when`, days and times. The same everywhere.
 - [**Scripts**](scripts.md): a `.bs` file by itself.

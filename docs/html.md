@@ -306,9 +306,13 @@ component Shop(bikes: [Bike]) {
 
 - **It is drawn on the server first**, as every page is, so it is there at once, without JavaScript and for a search engine. Then the same component goes on in the browser.
 - **`value=search`** on an `input`, a `textarea` or a `select`, and `checked=open` on a checkbox, go both ways. A number or a date somebody types may be none, so what holds it is an `int?`, a `number?` or a `date?`.
-- **`on click { … }`** after an element says what is done. There may be several, for `click`, `dblclick`, `input`, `change`, `submit`, `keydown`, `keyup`, `focus`, `blur`, `pointerdown`, `pointerup` and [`visible`](#more-of-it).
+- **`on click { … }`** after an element says what is done. There may be several, for `click`, `dblclick`, `input`, `change`, `submit`, `keydown`, `keyup`, `focus`, `blur`, `close`, `pointerdown`, `pointerup` and [`visible`](#more-of-it).
 - **What is done is written as in a model**: `n = n + 1`, `add`, `update … where`, `delete … where`, `if`, `let`, and `require`, which goes on only where that holds. Only what is in the `state` changes.
 - **Give a list a `by`**, so that a row stays the same row while others come and go.
+
+- **`dialog aria-modal="true" open=asking { … } on close { asking = false }`** is open while that is so, over a page that waits, and `on close` is when whoever reads it closes it, with Escape too. `aria-modal`
+  is a promise in HTML, and here it is kept. [`bs add design`](design.md) has a `Dialog` made of it, and much else.
+- **A `role="menu"` in a `popover`** is put away once a `menuitem` in it was chosen, and the arrows go through it, as they do through the `tab`s of a `tablist`.
 
 ### Data from the server
 

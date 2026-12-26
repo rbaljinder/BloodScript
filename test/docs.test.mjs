@@ -1,7 +1,7 @@
 /** `docs/`, a page for each language: its samples compile, what the compiler is said to say it says, and its links lead somewhere. */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { compiler } from '../bs.mjs';
@@ -28,6 +28,7 @@ test('its samples compile, those of a page together', () => {
     mkdirSync(at);
     assert.equal(new Set(files.map(([name]) => name)).size, files.length, `${doc} has two files of one name`);
     for (const [name, body] of files) writeFileSync(join(at, name), body);
+    if (doc === 'design.md') for (const x of ['html', 'style']) cpSync(join(ROOT, `design/design.${x}.bs`), join(at, `design.${x}.bs`));
     const { status, stdout, stderr } = spawnSync(compiler(), ['check', ...files.map(([name]) => join(at, name))], { encoding: 'utf8' });
     assert.equal(status, 0, `${doc}\n${stdout}${stderr}`);
     count += files.length;

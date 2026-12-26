@@ -1,0 +1,90 @@
+import "shop.model.bs"
+import "design.html.bs"
+
+fn tone(stage: Job.stage) -> Tone = when stage { "ready" -> "good"  "in repair" -> "info"  else -> "neutral" }
+fn pounds(pence: int) -> text = "£{round(pence / 100)}"
+fn places() -> [Link] = [Link { name = "Jobs"  to = "/" }, Link { name = "Parts"  to = "/parts" }]
+
+component Jobs(jobs: [Job]) {
+  state {
+    show: text = "all" in address
+    adding: bool = false
+    leaving: Job?
+    said: text = ""
+  }
+  load jobs
+
+  AppShell name="Spoke & Sons" links=places() now="/" {
+    PageHeader title="Jobs" description="What is on the stand, and what it has cost so far." {
+      Button kind="primary" { "New job" } on click { adding = true }
+    }
+
+    Grid {
+      StatCard label="In the workshop" value="{count(jobs)}"
+      StatCard label="Ready to fetch" value="{count(jobs where it.stage == "ready")}" tone="good" note="Ring them today"
+      StatCard label="Over the quote" value="{count(jobs where it.spent > it.quoted)}" tone="critical" note="Ask before going on"
+    }
+
+    Card {
+      SegmentedControl names=["all", "waiting", "in repair", "ready"] now=show on pick(name) { show = name }
+      Table {
+        thead { tr { th { "Bike" } th { "Owner" } th { "Stage" } th { "Spent" } th {} } }
+        tbody {
+          each j in jobs where show == "all" || j.stage == show by j.id {
+            tr {
+              td { b { = j.bike } }
+              td { = j.owner }
+              td { Badge tone=tone(j.stage) { = j.stage } }
+              td { "{pounds(j.spent)} of {pounds(j.quoted)}" }
+              td {
+                Row {
+                  if j.stage != "ready" {
+                    Button small=true { "Ready" } on click {
+                      update jobs { stage = "ready" } where id == $j.id
+                      send "/jobs/{j.id}/ready"
+                      said = "{j.bike} is ready."
+                    }
+                  }
+                  Button small=true kind="ghost" { "Take off" } on click { leaving = j }
+                }
+              }
+            }
+          }
+        }
+      }
+      if count(jobs where show == "all" || it.stage == show) == 0 { EmptyState title="Nothing here" description="Go for a ride." }
+    }
+
+    NewJob open=adding on close { adding = false } on added(bike) { adding = false  said = "{bike} is on the list." }
+
+    Confirm title="Take it off the list?" said="Its owner is told nothing." yes="Take it off" open=(leaving != none) on sure {
+      if leaving {
+        delete jobs where id == $leaving.id
+        send "/jobs/{leaving.id}/remove"
+        leaving = none
+      }
+    } on close { leaving = none }
+
+    Toast open=(said != "") tone="good" { = said } on close { said = "" }
+  }
+}
+
+component NewJob(open: bool, close: action, added: action(bike: text)) {
+  state { bike: text = ""  owner: text = ""  quoted: int?  wrong: text = "" }
+
+  Dialog title="New job" open=open {
+    form {
+      Col {
+        Field label="Bike" { input name="bike" value=bike required }
+        Field label="Owner" { input name="owner" value=owner required }
+        Field label="Quoted, in pence" hint="They are asked before it costs more." { input type="number" name="quoted" value=quoted min=0 required }
+        if wrong != "" { Callout tone="critical" { = wrong } }
+        Button kind="primary" submit=true disabled=sending { "Put it on the list" }
+      }
+    } on submit {
+      send "/jobs" { bike  owner  quoted }
+      then { do added(bike)  bike = ""  owner = ""  quoted = none  wrong = "" }
+      catch why { wrong = why }
+    }
+  } on close { do close }
+}

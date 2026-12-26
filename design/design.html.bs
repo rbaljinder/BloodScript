@@ -1,0 +1,357 @@
+// The components of an app, by the names that RaktUI has for them. They are yours: change one here, or add your own.
+// How all of it looks, the colours, the shapes and the type, is in `design.style.bs`.
+
+type Tone = "neutral" | "info" | "good" | "warning" | "critical"
+
+// ── To press ────────────────────────────────────────────────────────────────
+
+// `Button kind="primary" { "Save" } on click { … }`. With a `to` it is a link that looks like one, and in a form `submit=true` sends that.
+component Button(kind: "plain" | "primary" | "danger" | "ghost" = "plain", small: bool = false, submit: bool = false, disabled: bool = false, to: text?, click: action?) {
+  if to { a class="button {kind} {small ? "small" : ""}" href=to { slot } }
+  else { button class="button {kind} {small ? "small" : ""}" type=(submit ? "submit" : "button") disabled=disabled { slot } on click { do click } }
+  style {
+    .button {
+      display: inline-flex
+      gap: 0.4rem
+      align-items: center
+      justify-content: center
+      min-height: 2.5rem
+      padding: 0.4rem 1rem
+      color: words
+      background: panel
+      border: edge
+      border-radius: round
+      font-weight: 550
+      text-decoration: none
+      white-space: nowrap
+      cursor: pointer
+      transition: filter 0.12s
+      &:hover { filter: brightness(1.12) }
+      &:disabled { opacity: 0.45  cursor: default  filter: none }
+    }
+    .primary { color: white  background: brand  border-color: transparent }
+    .danger { color: critical  border-color: critical }
+    .ghost { background: transparent  border-color: transparent }
+    .small { min-height: 2rem  padding: 0.2rem 0.65rem  font-size: 0.9rem }
+  }
+}
+
+// One of a few, each by its name: `SegmentedControl names=["all", "open"] now=show on pick(name) { show = name }`.
+component SegmentedControl(names: [text], now: text, pick: action(name: text)) {
+  div role="group" { each n in names by n { button type="button" aria-pressed=(n == now) { = n } on click { do pick(n) } } }
+  style {
+    div { display: inline-flex  justify-self: start  max-width: 100%  overflow-x: auto  padding: 0.2rem  background: well  border-radius: round }
+    button { padding: 0.3rem 0.9rem  color: soft  background: transparent  border: 0  border-radius: calc(round - 0.2rem)  cursor: pointer }
+    button[aria-pressed="true"] { color: words  background: panel  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2) }
+  }
+}
+
+component Tabs(names: [text], now: text, pick: action(name: text)) {
+  div role="tablist" { each n in names by n { button type="button" role="tab" aria-selected=(n == now) { = n } on click { do pick(n) } } }
+  style {
+    div { display: flex  gap: 1.25rem  overflow-x: auto  border-bottom: edge }
+    button { padding: 0.6rem 0  color: soft  background: transparent  border: 0  border-bottom: 2px solid transparent  cursor: pointer }
+    button[aria-selected="true"] { color: words  border-bottom-color: brand }
+  }
+}
+
+component Pagination(page: int, pages: int, pick: action(page: int)) {
+  nav aria-label="Pages" {
+    button type="button" aria-label="The page before" disabled=(page <= 1) { "‹" } on click { do pick(page - 1) }
+    span { "{page} of {pages}" }
+    button type="button" aria-label="The next page" disabled=(page >= pages) { "›" } on click { do pick(page + 1) }
+  }
+  style {
+    nav { display: flex  gap: 0.75rem  align-items: center  color: soft }
+    button { width: 2.25rem  height: 2.25rem  background: panel  border: edge  border-radius: round  cursor: pointer }
+    button:disabled { opacity: 0.4  cursor: default }
+  }
+}
+
+// What a press shows, and another press anywhere puts away. `name` is its own among all on the page.
+component Menu(name: text, label: text) {
+  button type="button" popovertarget=name aria-haspopup="menu" { = label }
+  div id=name popover="auto" role="menu" { slot }
+  style {
+    button { min-height: 2.5rem  padding: 0.4rem 1rem  background: panel  border: edge  border-radius: round  cursor: pointer }
+    div { min-width: 12rem  margin: 0.3rem 0  padding: 0.35rem  color: words  background: panel  border: edge  border-radius: round  box-shadow: shade  position-area: bottom span-right }
+  }
+}
+
+component MenuItem(danger: bool = false, to: text?, click: action?) {
+  if to { a class="item" role="menuitem" href=to { slot } }
+  else { button class="item {danger ? "danger" : ""}" type="button" role="menuitem" { slot } on click { do click } }
+  style {
+    .item { display: block  width: 100%  padding: 0.45rem 0.7rem  color: words  text-align: start  text-decoration: none  background: transparent  border: 0  border-radius: calc(round - 0.2rem)  cursor: pointer }
+    .item:hover { background: well }
+    .danger { color: critical }
+  }
+}
+
+// ── To fill in ──────────────────────────────────────────────────────────────
+
+// What goes round a field: `Field label="Name" error=wrong { input name="name" value=name }`.
+component Field(label: text, hint: text?, error: text?) {
+  label {
+    span { = label }
+    slot
+    if error { small class="wrong" role="alert" { = error } } else if hint { small { = hint } }
+  }
+  style {
+    label { display: grid  gap: 0.35rem }
+    span { font-weight: 550 }
+    small { color: soft }
+    .wrong { color: critical }
+  }
+}
+
+// A box to tick or a switch with its words beside it: `CheckField label="By post" { input type="checkbox" role="switch" checked=post }`.
+component CheckField(label: text) {
+  label { slot span { = label } }
+  style { label { display: flex  gap: 0.6rem  align-items: center } }
+}
+
+// ── To hold others ──────────────────────────────────────────────────────────
+
+component Card(title: text?, description: text?) {
+  section {
+    if title { h2 { = title } }
+    if description { p { = description } }
+    slot
+  }
+  style {
+    section { display: grid  gap: gap  align-content: start  padding: 1.25rem  background: panel  border: edge  border-radius: calc(round + 0.2rem) }
+    p { color: soft }
+  }
+}
+
+// Side by side, on as many lines as it takes; under each other; and as many beside each other as there is room for.
+component Row(between: bool = false) {
+  div class=(between ? "between" : "") { slot }
+  style {
+    div { display: flex  flex-wrap: wrap  gap: 0.75rem  align-items: center }
+    .between { justify-content: space-between }
+  }
+}
+component Col(wide: bool = false) {
+  div class=(wide ? "wide" : "") { slot }
+  style {
+    div { display: grid  gap: gap }
+    .wide { gap: calc(2 * gap) }
+  }
+}
+component Grid(least: text = "16rem") {
+  div style.--least=least { slot }
+  style { div { display: grid  gap: gap  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--least)), 1fr)) } }
+}
+
+type Link { name: text  to: text }
+
+// The frame of an app: its name, the way round it, and the page. `now` is the address that is open.
+component AppShell(name: text, links: [Link], now: text = "") {
+  header {
+    a class="name" href="/" { = name }
+    nav { each l in links { a href=l.to aria-current=(l.to == now ? "page" : "false") { = l.name } } }
+  }
+  main { slot }
+  style {
+    header { display: flex  flex-wrap: wrap  gap: 0.5rem 1.5rem  align-items: center  padding: 0.8rem clamp(1rem, 4vw, 2rem)  background: panel  border-bottom: edge }
+    nav { display: flex  flex-wrap: wrap  gap: 0.25rem }
+    a { padding: 0.35rem 0.7rem  color: soft  text-decoration: none  border-radius: round }
+    a:hover { color: words }
+    a[aria-current="page"] { color: words  background: well }
+    .name { padding: 0  color: words  font-weight: 700 }
+    main { display: grid  gap: calc(1.5 * gap)  max-width: 72rem  margin: 0 auto  padding: 2rem clamp(1rem, 4vw, 2rem) }
+  }
+}
+
+// What a page is, and beside that what can be done on it.
+component PageHeader(title: text, description: text?) {
+  header {
+    div { h1 { = title } if description { p { = description } } }
+    aside { slot }
+  }
+  style {
+    header { display: flex  flex-wrap: wrap  gap: gap  align-items: end  justify-content: space-between }
+    div { display: grid  gap: 0.3rem }
+    p { color: soft }
+    aside { display: flex  gap: 0.6rem }
+  }
+}
+
+component Accordion(title: text, open: bool = false) {
+  details open=open { summary { = title } div { slot } }
+  style {
+    details { border-bottom: edge }
+    summary { padding: 0.8rem 0  font-weight: 550  cursor: pointer }
+    div { padding: 0 0 1rem }
+  }
+}
+
+// `Table { thead { … } tbody { … } }`: on a phone it is moved sideways, and not the page.
+component Table {
+  div { table { slot } }
+  style { div { overflow-x: auto  border: edge  border-radius: round } table { width: 100%  border-collapse: collapse } }
+}
+
+// ── To tell something ───────────────────────────────────────────────────────
+
+component Badge(tone: Tone = "neutral") {
+  span class=tone { slot }
+  style {
+    span { display: inline-block  padding: 0.1rem 0.6rem  color: soft  background: well  border-radius: 1rem  font-size: 0.85rem  white-space: nowrap }
+    .info { color: info }
+    .good { color: good }
+    .warning { color: warning }
+    .critical { color: critical }
+  }
+}
+
+component Callout(title: text?, tone: Tone = "info") {
+  div class="callout {tone}" role=(tone == "critical" ? "alert" : "status") {
+    if title { strong { = title } }
+    slot
+  }
+  style {
+    .callout { display: grid  gap: 0.25rem  padding: 0.8rem 1rem  background: well  border-inline-start: 3px solid soft  border-radius: round }
+    .info { border-color: info }
+    .good { border-color: good }
+    .warning { border-color: warning }
+    .critical { border-color: critical }
+  }
+}
+
+component EmptyState(title: text, description: text?) {
+  div { strong { = title } if description { p { = description } } slot }
+  style { div { display: grid  gap: 0.6rem  justify-items: center  padding: 3rem 1rem  text-align: center } p { color: soft } }
+}
+
+component StatCard(label: text, value: text, note: text?, tone: Tone = "neutral") {
+  div {
+    span { = label }
+    strong { = value }
+    if note { small class=tone { = note } }
+  }
+  style {
+    div { display: grid  gap: 0.2rem  align-content: start  padding: 1rem 1.25rem  background: panel  border: edge  border-radius: calc(round + 0.2rem) }
+    span, small { color: soft }
+    strong { font-size: 1.75rem  line-height: 1.2  font-variant-numeric: tabular-nums }
+    .info { color: info }
+    .good { color: good }
+    .warning { color: warning }
+    .critical { color: critical }
+  }
+}
+
+type Fact { label: text  value: text }
+component Facts(facts: [Fact]) {
+  dl { each f in facts { div { dt { = f.label } dd { = f.value } } } }
+  style {
+    dl { display: grid  margin: 0 }
+    div { display: flex  gap: gap  justify-content: space-between  padding: 0.5rem 0  border-bottom: edge }
+    div:last-child { border-bottom: 0 }
+    dt { color: soft }
+    dd { margin: 0  text-align: end }
+  }
+}
+
+component Breadcrumbs(links: [Link], here: text) {
+  nav aria-label="Where you are" { ol { each l in links { li { a href=l.to { = l.name } } } li aria-current="page" { = here } } }
+  style {
+    ol { display: flex  flex-wrap: wrap  gap: 0.4rem  margin: 0  padding: 0  color: soft  list-style: none }
+    li + li::before { content: "/"  margin-inline-end: 0.4rem  color: line }
+  }
+}
+
+component ProgressBar(label: text, value: number, most: number = 100) {
+  label { span { = label } progress value=value max=most { "{value} of {most}" } }
+  style {
+    label { display: grid  gap: 0.35rem }
+    progress { width: 100%  height: 0.5rem  overflow: hidden  appearance: none  background: well  border: 0  border-radius: 1rem }
+    progress::-webkit-progress-bar { background: well }
+    progress::-webkit-progress-value { background: brand }
+    progress::-moz-progress-bar { background: brand }
+  }
+}
+
+// What stands where something is still on its way.
+component Skeleton(lines: int = 3) {
+  div aria-hidden="true" { each n in [1, 2, 3, 4, 5, 6, 7, 8] where n <= lines { p {} } }
+  style {
+    div { display: grid  gap: 0.6rem }
+    p { height: 1rem  background: well  border-radius: 0.3rem }
+    p:last-child { width: 60% }
+  }
+}
+
+// ── Over the rest ───────────────────────────────────────────────────────────
+
+// Open while what it goes by is so: `Dialog title="New bike" open=adding { … } on close { adding = false }`. The page behind it waits.
+component Dialog(title: text, open: bool, close: action) {
+  dialog aria-modal="true" closedby="any" aria-label=title open=open {
+    if open {
+      h2 { = title }
+      slot
+      // Last, so that it is the first field that has the focus.
+      button type="button" aria-label="Close" { "×" } on click { do close }
+    }
+  } on close { do close }
+  style {
+    dialog { width: min(32rem, calc(100vw - 2rem))  padding: 1.25rem  color: words  background: panel  border: edge  border-radius: calc(round + 0.3rem)  box-shadow: shade }
+    dialog::backdrop { background: rgb(0 0 0 / 0.5) }
+    h2 { margin: 0 2rem gap 0 }
+    button { position: absolute  inset: 1.1rem 1rem auto auto  padding: 0 0.4rem  color: soft  background: transparent  border: 0  font-size: 1.4rem  line-height: 1  cursor: pointer }
+  }
+}
+
+// The same at the side.
+component Drawer(title: text, open: bool, close: action) {
+  dialog aria-modal="true" closedby="any" aria-label=title open=open {
+    if open {
+      h2 { = title }
+      slot
+      // Last, so that it is the first field that has the focus.
+      button type="button" aria-label="Close" { "×" } on click { do close }
+    }
+  } on close { do close }
+  style {
+    dialog { width: min(26rem, 100vw)  height: 100dvh  max-height: none  margin: 0 0 0 auto  padding: 1.25rem  color: words  background: panel  border: 0  border-inline-start: edge }
+    dialog::backdrop { background: rgb(0 0 0 / 0.5) }
+    h2 { margin: 0 2rem gap 0 }
+    button { position: absolute  inset: 1.1rem 1rem auto auto  padding: 0 0.4rem  color: soft  background: transparent  border: 0  font-size: 1.4rem  line-height: 1  cursor: pointer }
+  }
+}
+
+// One that asks: `Confirm title="Take it off the list?" yes="Take it off" open=(gone != none) on sure { … } on close { gone = none }`.
+component Confirm(title: text, said: text?, yes: text = "Yes", no: text = "No", open: bool, sure: action, close: action) {
+  dialog role="alertdialog" aria-modal="true" closedby="any" aria-label=title open=open {
+    if open {
+      h2 { = title }
+      if said { p { = said } }
+      footer {
+        Button { = no } on click { do close }
+        Button kind="danger" { = yes } on click { do sure }
+      }
+    }
+  } on close { do close }
+  style {
+    dialog { width: min(26rem, calc(100vw - 2rem))  padding: 1.25rem  color: words  background: panel  border: edge  border-radius: calc(round + 0.3rem)  box-shadow: shade }
+    dialog::backdrop { background: rgb(0 0 0 / 0.5) }
+    p { margin-top: 0.5rem  color: soft }
+    footer { display: flex  gap: 0.6rem  justify-content: end  margin-top: 1.25rem }
+  }
+}
+
+// A word at the edge that goes when it is pressed: `Toast open=(said != "") on close { said = "" } { = said }`.
+component Toast(open: bool, tone: Tone = "neutral", close: action) {
+  if open {
+    div class="toast {tone}" role="status" { slot button type="button" aria-label="Close" { "×" } on click { do close } }
+  }
+  style {
+    .toast { position: fixed  inset: auto 1rem 1rem auto  z-index: 10  display: flex  gap: gap  align-items: center  padding: 0.7rem 1rem  background: panel  border: edge  border-radius: round  box-shadow: shade }
+    .good { border-color: good }
+    .warning { border-color: warning }
+    .critical { border-color: critical }
+    button { padding: 0  color: soft  background: transparent  border: 0  font-size: 1.2rem  line-height: 1  cursor: pointer }
+  }
+}

@@ -105,6 +105,15 @@ pub fn begin(home: str, name: str) needs { std.sys.Fs } fails { Stop } {
     }
 }
 
+/// Puts what is there to be had in the app: files that are its own from then on, so none is written over one that is there.
+pub fn add(home: str, name: str) needs { std.sys.Fs } fails { Stop } {
+    if name != "design" { fail Stop { say: "there is no `$name` to add; there is `design`, the components of a page and how they look" } }
+    let to = root()?
+    let files = ["design.html.bs", "design.style.bs"]
+    for file in files { if std.sys.Fs.exists("$to$file") ?? true { fail Stop { say: "$to$file: it is there already, and is yours" } } }
+    for file in files { put("$to$file", read("$home/design/$file")?)? }
+}
+
 /// What Blood said, about the files a person wrote: `gen/shop.model.blood:12:80` is line 12 of `shop.model.bs`.
 pub fn Made.said(m: Made, text: str) -> str needs { std.sys.Fs } {
     let out: Vec<str> = []

@@ -148,6 +148,8 @@ component Shop(bikes: [Bike]) {
 Its `style` is CSS that is checked, and about what this component draws and nothing else. Where there is a library in JavaScript for something,
 `use component Chart(bikes: [Bar], pick: action(name: text)) from "chart.js"` has it stand among the others: [`examples/chart`](examples/chart) does so with a chart from npm.
 
+To begin with buttons, cards, dialogs and a look, [`bs add design`](docs/design.md) puts them in your app as two files of its own.
+
 **`orders.route.bs`**: what is asked over the web, and what is answered.
 
 ```
