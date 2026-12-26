@@ -60,7 +60,7 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line]
           div { p class="file" { "tonight.door.bs" }  Code lines=how.wrote label="A line of tonight.door.bs" }
         }
         li {
-          div { h3 { "Your grammar reads it" }  p { "One line says which words come in which order. What is left between them has a name each." } }
+          div { h3 { "Your grammar reads it" }  p { "One line says which words come in which order. What is left between them has a name and a type." } }
           div {
             p class="file" { "door.lang.bs" }  Code lines=how.rule label="The grammar of a guest"
             p class="file" { "What it has read" }  Code lines=how.tree label="The line as it was read"
@@ -74,7 +74,7 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line]
           }
         }
         li {
-          div { h3 { "Every name and type is checked" }  p { "Over all the files of the app together, and before anything runs. Write " code { "is old" } " where the age goes, and you hear of it on your own line, not in what was made of it." } }
+          div { h3 { "Every name and type is checked" }  p { "Over all the files of the app together, and before anything runs. Write " code { "is \"very old\"" } " where the age goes, and you hear of it on your own line, not in what was made of it." } }
           div { p class="file" { "bs check" }  p class="told" { = how.wrong } }
         }
         li {

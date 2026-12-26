@@ -71,7 +71,7 @@ New, and moving. It is built against Blood **0.0.23**, on Linux.
 | **`bs build`**, the way to start | `bs` writes `gen/tonight.door.blood`, and runs `blood` on that and your own files together | Blood as it is released |
 | **`blood build`**, [the direct path](#the-direct-path) | `blood` reads `tonight.door.bs` itself, with no `gen/` | a `blood` you build with our patch, until Blood has a way in |
 
-We are asking Blood for that way in: a package that says which files it turns into Blood. The other half has been asked for already, that written code
+What we would like of Blood is that way in: a package that says which files it turns into Blood. The other half has been asked for already, that written code
 can say [which line and column it is from](https://github.com/anomalyco/blood/issues/292). We keep every line where it was, so an error that Blood finds
 has the right line. The column is lost.
 
