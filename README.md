@@ -1503,7 +1503,7 @@ node ui.mjs today.ui.bs --picture a.png   # what it looks like, with no window
 node ui.mjs today.ui.bs --say --do "press New task,type Milk,key enter,wait 500"
 ```
 
-The last one uses the app by the names of what is on it, and says what is there afterwards, in the words a screen reader is told: `test/ui.test.mjs` tests the examples that way, with no browser and no window.
+RaktUI is written for Blood 0.0.22, which `blood` fetches by itself the first time; everything else here is built with 0.0.23. The last one uses the app by the names of what is on it, and says what is there afterwards, in the words a screen reader is told: `test/ui.test.mjs` tests the examples that way, with no browser and no window.
 
 **An app is as many files as it likes.** One that imports another has all of it, what it remembers, does and draws, as if it stood there itself:
 `import "basket.ui.bs"`.

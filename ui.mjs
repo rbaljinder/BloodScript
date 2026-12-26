@@ -39,6 +39,16 @@ const rakt = [process.env.RAKTUI, join(ROOT, '../RaktUI'), join(ROOT, '../raktui
 );
 if (!rakt) stop('RAKTUI is not a checkout of RaktUI: git clone https://github.com/rbaljinder/RaktUI');
 
+/**
+ * The Blood that RaktUI is written for, which its checkout names. A newer one takes no workspace of an older but by this name, and `blood`
+ * fetches that one by itself the first time.
+ */
+const RAKTS = /toolchain: "([\d.]+)"/.exec(readFileSync(join(rakt, 'workspace.blood'), 'utf8'))?.[1];
+if (!RAKTS) stop('the RaktUI at RAKTUI names no Blood in its workspace.blood');
+// The compiler is ours, and built with ours: before the other is named.
+compiler();
+process.env.BLOOD_TOOLCHAIN = RAKTS;
+
 const canvas = flags.includes('--canvas');
 const name = basename(file, '.ui.bs');
 const from = dirname(resolve(file));
@@ -83,7 +93,7 @@ function withOurLook() {
   );
   writeFileSync(
     join(to, 'workspace.blood'),
-    'Workspace { toolchain: "0.0.23", members: ["raktui", "looks", "pkg/abi", "pkg/ui", "pkg/ui/**"] }\n',
+    `Workspace { toolchain: "${RAKTS}", members: ["raktui", "looks", "pkg/abi", "pkg/ui", "pkg/ui/**"] }\n`,
   );
   run('blood', ['run', 'looks.main'], to);
   // It has no day: an app that asks for it by day has it as it is.
@@ -219,7 +229,7 @@ const grants =
   ', grants: [Grant { via: ["http", "schedule"], caps: [.Clock] }, Grant { via: ["http", "tls"], caps: [.Fs] }, Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }]';
 writeFileSync(
   join(work, 'workspace.blood'),
-  `Workspace { toolchain: "0.0.23", members: ["app", "raktui", "web/page", ${asks ? '"raktui/live", "web/page/http", ' : ''}"pkg/abi", "pkg/ui", "pkg/ui/**"]${asks ? grants : ''} }\n`,
+  `Workspace { toolchain: "${RAKTS}", members: ["app", "raktui", "web/page", ${asks ? '"raktui/live", "web/page/http", ' : ''}"pkg/abi", "pkg/ui", "pkg/ui/**"]${asks ? grants : ''} }\n`,
 );
 rmSync(join(work, 'package.lock'), { force: true });
 // HTTP comes from Blood's repository, at the version RaktUI is tried with.
