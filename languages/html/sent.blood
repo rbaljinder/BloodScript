@@ -16,6 +16,7 @@ fn Page.span(p: Page, n: u64) -> (u64, u64) { (p.c.tree.nodes[n].word.a, p.c.tre
 fn Page.uses(p: Page, view: u64) -> Vec<str> {
     let out: Vec<str> = []
     let left: Vec<(u64, u64)> = [p.span(p.c.pieces[view].node)]
+    if p.is_script(view) { for x in p.c.pieces[view].params { p.all_of(x.ty, mut out) } }
     let i: u64 = 0
     while i < left.len() {
         let (a, b) = left[i]
@@ -27,6 +28,7 @@ fn Page.uses(p: Page, view: u64) -> Vec<str> {
             if p.c.pieces[v].path.is_empty() {
                 let one = p.span(p.c.pieces[v].node)
                 if !left.contains(one) { left.push(one) }
+                if p.is_script(v) { for x in p.c.pieces[v].params { p.all_of(x.ty, mut out) } }
             } else {
                 for m in p.c.pieces[v].marks { if m.starts_with(USES) { told(m[USES.len()..m.len()].clone(), mut out) } }
             }
@@ -48,7 +50,7 @@ fn Page.uses(p: Page, view: u64) -> Vec<str> {
             if p.c.records[to].name != of { continue }
             for h in 0..p.c.tys.len() {
                 let .Record(from) = p.c.tys[h] else { continue }
-                if from != to && p.c.records[from].fields.any({ f => f.name == name }) && p.c.shaped(h, w) { told("${p.c.records[from].name}.$name", mut out) }
+                if from != to && p.c.records[from].fields.any({ f => f.name == name }) && (p.c.shaped(h, w) || p.parts.contains((from, to))) { told("${p.c.records[from].name}.$name", mut out) }
             }
         }
     }

@@ -440,7 +440,79 @@ component Row(bike: Bike, pick: action) {
 }
 ```
 
+What comes with an `action` is said where it is taken, and given a name where it is seen to:
+
+```
+// counted.html.bs
+type Bike { id: int  name: text }
+
+component Shop(bikes: [Bike]) {
+  state { basket: int = 0 }
+  p { "{basket} in the basket" }
+  each b in bikes by b.id { Row bike=b on add(id, count) { basket = basket + count } }
+}
+
+component Row(bike: Bike, add: action(id: int, count: int)) {
+  each n in [1, 5] by n { button { "{n} × {bike.name}" } on click { do add(bike.id, n) } }
+}
+```
+
 A component without a `state` may take an `action` too, and hand it on: `Press go=pick`.
+
+### A component in JavaScript
+
+A chart, a map, an editor: where there is a library for it, a component may be written in JavaScript, in a file of the app.
+
+```
+// left.html.bs
+// What the chart is given of a bike, and all that is sent to it.
+type Bar { name: text  left: int }
+
+use component Chart(bikes: [Bar], pick: action(name: text)) from "chart.js"
+
+component Shop(bikes: [Bar]) {
+  state { picked: text = "" }
+  Chart bikes=bikes { p { "Drawing the chart…" } } on pick(name) { picked = name }
+  if picked != "" { p { "You chose {picked}." } }
+}
+```
+
+```js
+// chart.js
+export function Chart(element, props, does) {
+  const draw = ({ bikes }) =>
+    element.replaceChildren(
+      ...bikes.map((bike) => {
+        const bar = document.createElement('button');
+        bar.textContent = `${bike.name} ${'▮'.repeat(bike.left)}`;
+        bar.onclick = () => does.pick(bike.name);
+        return bar;
+      }),
+    );
+  draw(props);
+  return { update: draw, remove() {} };
+}
+```
+
+- **`element`** is the component's own. Whatever is in it is left alone when the page is drawn again.
+- **`props`** is what it is given. `update(props)` is called when that is something else, and `remove()` when the component goes. Either may be left out: without `update` it begins anew.
+- **`does.pick(name)`** does the action. What is given is held to its type, so a number for a `text` is an error in the console.
+- **The block** is what the server draws until the script is there, and what stays where it does not work.
+- **It gets what it asks for.** `[Bar]` may be given a list of bikes that have more to them: the name and the count are sent, and nothing else. A `secret` is a mistake, as anywhere.
+- **A date or a time** is a text there, `2026-12-23`, and what may be missing is `null`.
+- **A page without a `state`** may have one as well. Nothing answers its actions there.
+
+`bs check` says when there is no such file, or it exports no `Chart`. `bs build` puts the script into the app with what it imports by a path, `./lib/uplot.js`, and what it names beside itself, `new URL("./lib/uplot.css", import.meta.url)`.
+Nothing is fetched from anybody else's server.
+
+**A package of npm** is brought along as one file for a browser. Many have one, called `esm` or `module` in their `dist`. For the others:
+
+```sh
+npm install chart.js        # anywhere: the app does not need it
+npx esbuild chart.js/auto --bundle --minify --format=esm --outfile=lib/chart.js
+```
+
+[`examples/chart`](../examples/chart) does it with uPlot.
 
 ### What goes to the browser
 
@@ -547,6 +619,10 @@ top fn = name:name params:params "->" result:type "=" value:expr
 // A piece of page and the props it takes.
 top component = name:name [params:params] body:{node}
 
+// A component that is written in JavaScript, in a file of the app's: `export function Chart(element, props, does)`. What it is given is
+// sent along with the page. What stands in its block is there until it is.
+top "use component" = name:name [params:params] from path:expr
+
 // Draws `then` when a condition holds or an optional value is there; inside, that value is no longer optional.
 node if = when:expr then:{node} [else other:{node}]
 
@@ -561,9 +637,10 @@ node let = name:name "=" value:expr
 node slot = attrs:attrs [body:{node}]
 
 // An element, or another component by its name. After it stands what is done when something happens to it, in a component with a
-// `state`: `on click { … }`, and `on` with the name of an `action` that a component takes.
+// `state`: `on click { … }`, and `on` with the name of an `action` that a component takes, with a name for each thing that comes with it:
+// `on pick(month) { … }`.
 node _ = attrs:attrs [body:{node}] deeds:*{deed}
-deed on = what:name body:{step}
+deed on = what:name ["(" with:marks ")"] body:{step}
 node = value:expr
 
 // How this component looks, and no other: CSS, as a `.style.bs` has it, whose theme it may use. It stands in the component itself.
@@ -596,8 +673,8 @@ step add = list:expr body:{set}
 step update = list:expr body:{set} where test:expr
 step delete = list:expr where test:expr
 set _ = ["=" value:expr]
-// Does an `action` this component was given, which is up to whoever draws it.
-step do = what:name
+// Does an `action` this component was given, which is up to whoever draws it: `do pick(bike.id)`.
+step do = what:expr
 // Sends this to a `post` of the app: `send "/bikes/{b.id}/sell" { count = 2 }`. What is loaded is asked for again after it, and shown as it
 // was where that went wrong. What stands after `then` is done once the server has done it, and after `catch` where it has not, with what it said.
 step send = to:text [with:{set}] [then done:{step}] [catch [why:name] lost:{step}]

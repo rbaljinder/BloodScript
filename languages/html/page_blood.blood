@@ -7,7 +7,7 @@ enum Known { No, Yes, Unsure }
 
 /// Drawing in progress. Static HTML gathers in `pend` and is written in one piece; `text` is whether
 /// the page so far ends in a text, as far as can be told before it runs.
-struct Draw { out: str = "", pend: str = "", text: Known = .Unsure, depth: u64 = 1, at: u64 = 0, svg: bool = false, key: str = "", live: bool = false, known: str = ""
+struct Draw { out: str = "", pend: str = "", text: Known = .Unsure, depth: u64 = 1, at: u64 = 0, svg: bool = false, key: str = "", live: bool = false, scripted: bool = false, known: str = ""
     /// The one element of the component, if it has one, and what it says of the component when that remembers something.
     root: Option<u64> = .None
     says: str = ""
@@ -338,7 +338,7 @@ fn Page.draw_view(p: Page, mut d: Draw, n: u64, tag: str) {
         if p.c.slot(n, 0) is .Attrs { first, count } {
             for i in 0..count {
                 let a = p.c.tree.attrs[first + i]
-                if p.c.tree.text(a.name) == x.name { said = p.c.give(a.value, x.ty, .Lent) }
+                if p.c.tree.text(a.name) == x.name { said = if p.is_cut(a.value, x.ty) { p.c.cut(p.c.value(a.value, .Lent), p.c.ty[a.value], x.ty) } else { p.c.give(a.value, x.ty, .Lent) } }
             }
         }
         args.push(", $said")
@@ -483,7 +483,7 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
     }
     if root && !d.says.is_empty() {
         d.flush()
-        d.line("o_.given(given_, bs.live.src())")
+        d.line("o_.given(given_, bs.live.src()${if d.scripted { ", bs.js.src()" } else { "" }})")
     }
     d.pend.push("</$tag>")
     d.text = .No
@@ -532,6 +532,11 @@ pub fn Page.blood_library(p: Page, space: str, file: str) -> str {
     out
 }
 
+/// A component by itself, for whoever has what it is drawn from.
+fn Page.as_html(p: Page, c: bs.code.Piece, props: Vec<str>) -> str {
+    "\n/// `${c.name}` as HTML.\npub fn ${c.name}Props.html(p_: ${c.name}Props) -> std.bytes.Bytes {\n    let o_ = bs.page.Out.new()\n    ${c.name}(${std.text.join(props, ", ")})${if c.marks.contains("slot") { " { mut o_ => {} }" } else { "" }}\n    o_.finish()\n}\n"
+}
+
 /// `told` is whether what a component is drawn from comes as JSON. Only then has it to be a type that can: one written
 /// in Blood by hand need not.
 fn Page.blood_file(p: Page, space: str, file: str, told: bool) -> str {
@@ -543,17 +548,23 @@ fn Page.blood_file(p: Page, space: str, file: str, told: bool) -> str {
         let says = if live { p.known_by(c, which, space) } else { "" }
         if live { out.push(p.live_blood(c)) }
         which += 1
+        let own = p.c.word(c.node) == "use component"
         let params = p.c.blood_params(c.params)
         let props: Vec<str> = ["mut o_"]
-        out.push("\n${p.c.mark(c.at)}/// What `${c.name}` is drawn from.\n${if told || live { "@derive(std.Json)\n" } else { "" }}pub struct ${c.name}Props {\n")
+        out.push("\n${p.c.mark(c.at)}/// What `${c.name}` is drawn from.\n${if told || live || own { "@derive(std.Json)\n" } else { "" }}pub struct ${c.name}Props {\n")
         for x in c.params {
             if p.c.unseen(x.ty) { continue }
             out.push(bs.code.blood_field(x.name, "${p.c.blood_ty(x.ty)}${if x.start.is_empty() { "" } else { " = ${x.start}" }}"))
             props.push("p_.${bs.code.blood_name(x.name)}")
         }
+        if own {
+            out.push("}\n\n${p.script_blood(c)}")
+            out.push(p.as_html(c, props))
+            continue
+        }
         out.push("}\n\n${if live { "priv" } else { "pub" }} fn ${c.name}${if live { "_drawn" } else { "" }}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}${if live { ", state_: ${c.name}State, mut next_: ${c.name}State, given_: str" } else { "" }}${if c.marks.contains("slot") { ", slot_: (mut bs.page.Out) -> ()" } else { "" }}) {\n")
         let root = p.root_of(c.node)
-        let d = Draw { live, root, says: says.clone(), known: if p.look(c.node).is_some() { p.known_as(c.name) } else { "" } }
+        let d = Draw { live, scripted: live && p.goes_with(p.c.piece(COMPONENT, c.name) ?? 0).contains(SCRIPTED), root, says: says.clone(), known: if p.look(c.node).is_some() { p.known_as(c.name) } else { "" } }
         for x in p.waits(c.node) { d.line("let ${x}_o_ = o_.$x") }
         // One that draws several things, or nothing at times, has an element round it.
         if live && root.is_none() {
@@ -566,14 +577,16 @@ fn Page.blood_file(p: Page, space: str, file: str, told: bool) -> str {
         if p.c.slot(c.node, 2) is .Nodes { first, count } { p.draw_all(mut d, first, count) }
         d.flush()
         if live && root.is_none() {
-            d.line("o_.given(given_, bs.live.src())")
+            d.line("o_.given(given_, bs.live.src()${if d.scripted { ", bs.js.src()" } else { "" }})")
             d.pend.push("</div>")
             d.text = .No
             d.flush()
         }
         out.push(d.out)
-        out.push("}\n\n/// `${c.name}` as HTML.\npub fn ${c.name}Props.html(p_: ${c.name}Props) -> std.bytes.Bytes {\n    let o_ = bs.page.Out.new()\n    ${c.name}(${std.text.join(props, ", ")})${if c.marks.contains("slot") { " { mut o_ => {} }" } else { "" }}\n    o_.finish()\n}\n")
+        out.push("}\n")
+        out.push(p.as_html(c, props))
     }
+    for x in p.saids { out.push(x) }
     out
 }
 

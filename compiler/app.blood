@@ -72,6 +72,7 @@ pub fn generate(all: Vec<bs.Dsl>, home: str, program: str) -> Made needs { std.s
     for one in bs.runtimes(all, whole) {
         let text = read(bs.joined("$home/runtime/", one.file))?
         if browser(all, home, made.root, program, one.name, text, files.done)? is .Some(built) { text = built }
+        text = scripts(all, home, made.root, one.name, text, files.done)?
         put("$gen/bs_${one.name}.blood", text)?
         keep.push("bs_${one.name}.blood")
         for file in one.c {

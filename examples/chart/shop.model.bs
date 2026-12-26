@@ -1,0 +1,20 @@
+table Bike {
+  name: text
+  kind: "city" | "cargo" | "road" | "trail"
+  left: int = 0
+  paid: int
+}
+
+query bikes(search: text, kind: Bike.kind?) -> [Bike] {
+  from Bike
+  where contains(lower(name), lower($search))
+  where kind == $kind if $kind
+  sort name
+  limit 12
+}
+
+change sell(id: int) -> bool { update Bike { left = left - 1 } where id == $id && left > 0 else rollback }
+
+change add_bike(name: text, kind: Bike.kind, left: int) -> int {
+  add Bike { name  kind  left  paid = 20000 }
+}

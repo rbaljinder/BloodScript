@@ -188,6 +188,9 @@ component Shop(cakes: [Cake]) {
 type Like { cake: int  name: text }
 // What is for whoever draws it is an `action`, done by `do`. This one remembers nothing, so it is the same as a part of the component around it.
 component Heart(like: action) { button type="button" { "♥" } on click { do like } }
+// What comes with one is said there, `pick: action(id: int)`, done by `do pick(cake.id)` and seen to by `Row cake=c on pick(id) { … }`.
+// A library in JavaScript: `use component Chart(bars: [Bar], pick: action(name: text)) from "chart.js"`, where `chart.js` has `export function Chart(element, props, does)`,
+// answers with `{ update(props), remove() }` and calls `does.pick(name)`. It is drawn as any other, and its block is there until the script is.
 // `send` asks a `post` of the app and stays on the page. What is loaded is asked for again after it, and what `update orders` showed until then is taken back if it failed.
 // `loading`, `sending` and `failed` are what the component waits for. `in address push`: `?tab=paid`, and the way back goes through it.
 component Till(orders: [OrderCard]) {

@@ -61,7 +61,7 @@ function given(root) {
   const last = root.lastElementChild;
   const props = last.textContent;
   last.remove();
-  root.querySelector(':scope > script[type=module]')?.remove();
+  for (const x of root.querySelectorAll(':scope > script[type=module]')) x.remove();
   return props;
 }
 
@@ -86,6 +86,11 @@ function become(from, to, touched) {
     views.get(from)(given(to));
     return;
   }
+  // A component written in JavaScript has its element for itself, and is told by this what it is given.
+  if (to.dataset.use) {
+    for (const { name, value } of to.attributes) if (from.getAttribute(name) !== value) from.setAttribute(name, value);
+    return;
+  }
   const had = from.attributes;
   for (let i = had.length - 1; i >= 0; i -= 1) if (!to.hasAttribute(had[i].name)) from.removeAttribute(had[i].name);
   for (const { name, value } of to.attributes) if (from.getAttribute(name) !== value) from.setAttribute(name, value);
@@ -100,7 +105,8 @@ function become(from, to, touched) {
 }
 
 /** Whether one may go on as the other: another component in its place begins anew. */
-const alike = (a, b) => a.nodeName === b.nodeName && (a.nodeType !== 1 || a.dataset.live === b.dataset.live);
+const alike = (a, b) =>
+  a.nodeName === b.nodeName && (a.nodeType !== 1 || (a.dataset.live === b.dataset.live && a.dataset.use === b.dataset.use));
 
 function within(from, to, touched) {
   let a = from.firstChild;
@@ -419,17 +425,21 @@ function live(root) {
   if ('loads' in root.dataset) old.set(root, () => !loading && Date.now() - had > Math.max(keeps, 5000));
 
   /** What can be done in this component, in the order it was drawn in, but for what the components in it do themselves. */
-  const did = (what, on) => {
+  const did = (what, on, given) => {
     let place = 0;
-    for (const x of [root, ...root.querySelectorAll(`[data-on], ${LIVE}`)]) {
-      const inner = x !== root && x.matches(LIVE);
+    for (const x of [root, ...root.querySelectorAll(`[data-on], [data-use], ${LIVE}`)]) {
+      const inner = x !== root && x.matches(`[data-use], ${LIVE}`);
+      if (x.parentElement?.closest('[data-use]')) continue;
       if (!inner && x.closest(LIVE) !== root) continue;
       if (inner && x.parentElement.closest(LIVE) !== root) continue;
-      const all = ((inner ? x.dataset.does : x.dataset.on) ?? '').split(' ').filter(Boolean);
+      const all = ((inner ? x.dataset.does : x.dataset.on) ?? '')
+        .split(' ')
+        .filter(Boolean)
+        .map((y) => y.split(':')[0]);
       if (x === on) {
         // It may be gone, or no longer for this, by the time what was done before it has been.
         if (all.includes(what)) {
-          const said = inner ? '' : on.type === 'checkbox' ? String(on.checked) : (on.value ?? '');
+          const said = inner ? given : on.type === 'checkbox' ? String(on.checked) : (on.value ?? '');
           answer({ ask: place + all.indexOf(what), said }, on);
         }
         return;
@@ -439,9 +449,11 @@ function live(root) {
   };
 
   /** An action of this component is seen to by the one it is in. */
-  const did_ = (action) =>
-    root.parentElement?.closest(LIVE)?.dispatchEvent(new CustomEvent('bs-does', { detail: [action.split('.')[1], root] }));
-  root.addEventListener('bs-does', (event) => did(...event.detail));
+  const did_ = (action) => {
+    const [name, given] = [action.slice(0, action.indexOf(' ')), action.slice(action.indexOf(' ') + 1)];
+    root.parentElement?.closest(LIVE)?.dispatchEvent(new CustomEvent('bs-does', { detail: [name.split('.')[1], root, given] }));
+  };
+  root.addEventListener('bs-does', ({ detail }) => (wasm ? did(...detail) : waiting.push(detail)));
 
   for (const what of DONE) {
     root.addEventListener(
@@ -468,7 +480,7 @@ function live(root) {
     const mine = (x) => x.closest(LIVE) === root;
     const typed = [...root.querySelectorAll('input[data-on~=input]')].filter((x) => mine(x) && x.value !== x.defaultValue);
     const ticked = [...root.querySelectorAll('input[data-on~=change]')].filter((x) => mine(x) && x.checked !== x.defaultChecked);
-    for (const [what, on] of waiting) did(what, on);
+    for (const [what, on, given] of waiting) did(what, on, given);
     for (const on of typed) if (on.value !== on.defaultValue) did('input', on);
     for (const on of ticked) if (on.checked !== on.defaultChecked) did('change', on);
     waiting = [];

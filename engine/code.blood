@@ -277,7 +277,7 @@ pub fn Code.ty_name(p: Code, t: u64) -> str {
         .List(of) => "[${p.ty_name(of)}]",
         .Maybe(of) => "${p.ty_name(of)}?",
         .Record(r) => if p.records[r].open { "fields" } else { p.records[r].name.clone() },
-        .Own(i) => p.owns[i].name.clone(),
+        .Own(i) => "${p.owns[i].name}${if p.owns[i].takes.is_empty() { "" } else { "(${std.text.join(["${x.name}: ${p.ty_name(x.ty)}" for x in p.owns[i].takes], ", ")})" }}",
         .Nothing => "none",
     }
 }
@@ -422,6 +422,16 @@ pub fn Code.type_of(mut p: Code, id: u64) -> u64 fails { bs.Problem } {
             if p.sets.find({ x => x.name == p.tree.text(s) }) is .Some(x) { return x.ty }
             let t = p.named(s)?
             p.intern(t)
+        }
+        .With { name, first, count } => {
+            let .Own(i) = p.named(name)? else { fail wrong(name.a, "nothing comes with a `${p.tree.text(name)}`") }
+            let own = p.owns[i].clone()
+            if !own.opens { fail wrong(name.a, "nothing comes with a `${p.tree.text(name)}`") }
+            own.takes = p.fields_of(first, count)?
+            for x in own.takes { if !x.start.is_empty() || p.unseen(x.ty) { fail wrong(name.a, "what comes with `${own.name}` is a value, and always there: `${own.name}(${x.name}: int)`") } }
+            let at = p.owns.find_index({ x => x == own })
+            if at.is_none() { p.owns.push(own) }
+            p.intern(.Own(at ?? p.owns.len() - 1))
         }
         .List(of) => {
             let t = p.type_of(of)?
@@ -886,6 +896,7 @@ priv fn Code.carry(mut p: Code, from: Code, t: u64, to: Vec<u64>) -> u64 {
         .Record(r) => p.intern(.Record(to[r])),
         .Own(i) => {
             let own = from.owns[i].clone()
+            own.takes = [Field { name: x.name.clone(), ty: p.carry(from, x.ty, to), start: "" } for x in own.takes]
             let at = p.owns.find_index({ x => x == own })
             if at.is_none() { p.owns.push(own) }
             p.intern(.Own(at ?? p.owns.len() - 1))
@@ -2316,6 +2327,35 @@ pub fn Code.shaped(p: Code, have: u64, want: u64) -> bool {
     p.records[w].fields.all({ f => p.records[h].fields.any({ g => g.name == f.name && p.fits_ty(g.ty, f.ty) }) || (p.is_maybe(f.ty) && !p.records[h].fields.any({ g => g.name == f.name })) })
 }
 
+/// Whether `have` has all that `want` asks for and may have more, each of a list as well as one: a bike, where a name and a price will do.
+pub fn Code.part(p: Code, have: u64, want: u64) -> bool {
+    if p.within(have, want) || have == INT && want == NUM { return true }
+    match p.tys[want] {
+        .List(w) => p.tys[have] is .List(h) && p.part(h, w),
+        .Maybe(w) => if p.tys[have] is .Maybe(h) { p.part(h, w) } else { p.part(have, w) },
+        .Record(w) => p.tys[have] is .Record(h) && !p.records[h].open && p.records[w].fields.all({ f => p.records[h].fields.find({ g => g.name == f.name }) is .Some(g) && p.part(g.ty, f.ty) }),
+        _ => false,
+    }
+}
+
+/// What of `have`, which is at `place`, is `want`, in Blood.
+pub fn Code.cut(p: Code, place: str, have: u64, want: u64, deep: u64 = 0) -> str {
+    if p.within(have, want) { return "$place${if p.plain(have) { "" } else { ".clone()" }}" }
+    if have == INT && want == NUM { return "($place).to_f64()" }
+    let x = "x${deep}_"
+    match p.tys[want] {
+        .List(w) => if p.tys[have] is .List(h) { "[${p.cut(x, h, w, deep + 1)} for $x in $place]" } else { place.clone() },
+        .Maybe(w) => if p.tys[have] is .Maybe(h) { "if $place is .Some($x) { ${p.blood_ty(want)}.Some(${p.cut(x, h, w, deep + 1)}) } else { ${p.blood_ty(want)}.None }" } else { "${p.blood_ty(want)}.Some(${p.cut(place, have, w, deep)})" },
+        .Record(w) => {
+            let .Record(h) = p.tys[have] else { return place.clone() }
+            let fields: Vec<str> = []
+            for f in p.records[w].fields { if p.records[h].fields.find({ g => g.name == f.name }) is .Some(g) { fields.push("${blood_name(f.name)}: ${p.cut("$place.${blood_name(f.name)}", g.ty, f.ty, deep)}") } }
+            "${p.blood_ty(want)} { ${std.text.join(fields, ", ")} }"
+        }
+        _ => place.clone(),
+    }
+}
+
 pub fn Code.fits(p: Code, e: u64, want: u64) fails { bs.Problem } {
     // A list that is written out is of what is wanted, once each in it is.
     if p.tree.exps[e].ex is .List { first, count } && p.tys[p.base(want)] is .List(of) {
@@ -2400,7 +2440,7 @@ pub fn Code.piece(p: Code, role: str, name: str) -> Option<u64> { p.pieces.find_
 
 /// Types what a piece is given by name at `slot`. `at` is where it is named.
 /// What is in `apart` is said elsewhere than among the rest.
-pub fn Code.check_given(mut p: Code, role: str, name: str, at: u64, slot: bs.Value, scope: Vec<Local>, apart: Vec<str> = []) fails { bs.Problem } {
+pub fn Code.check_given(mut p: Code, role: str, name: str, at: u64, slot: bs.Value, scope: Vec<Local>, apart: Vec<str> = [], cuts: bool = false) fails { bs.Problem } {
     let .Some(c) = p.piece(role, name) else {
         let known: Vec<str> = [x.name.clone() for x in p.pieces if x.role == role]
         fail wrong(at, "there is no $role `$name`${bs.near(name, known)}")
@@ -2415,7 +2455,7 @@ pub fn Code.check_given(mut p: Code, role: str, name: str, at: u64, slot: bs.Val
         p.check(a.value, scope)?
         let .Some(k) = known.find_index({ x => x == word }) else { fail wrong(a.name.a, "$name takes no `$word`${bs.near(word, known)}") }
         let want = p.pieces[c].params[k].ty
-        p.fits(a.value, want)?
+        if !cuts || p.fits_ty(p.ty[a.value], want) || !p.part(p.ty[a.value], want) { p.fits(a.value, want)? }
         if p.tys[p.ty[a.value]] is .Record(h) && p.records[h].open && p.tys[want] is .Record(w) && w != h { p.handed.push((h, w)) }
         given.push(word)
     }

@@ -1,0 +1,27 @@
+/// Components that are written in JavaScript: their files, with whatever those import by a path or have beside them, and `js.js`, which has them go on in the
+/// browser. An app is given them as it is built, in place of the two texts here, and serves them itself.
+namespace bs.js
+
+/// All are of one name, made of what is in them, so a browser keeps them for good and still has the new ones at once.
+const NAME: str = ""
+/// Each on a line, its path and it, compressed, as base64.
+const FILES: str = ""
+
+/// Where a page finds the one that goes on with them. Nothing, for a page that is drawn in the browser itself.
+pub fn src() -> str { if NAME.is_empty() { "" } else { "/_js/$NAME/js.js" } }
+
+/// `NAME/chart.js`, compressed as `deflate` is, and what kind of file it is.
+pub fn file(name: str) -> Option<(str, Vec<u8>)> {
+    if NAME.is_empty() || !name.starts_with("$NAME/") { return .None }
+    let want = "\n${name[NAME.len() + 1..name.len()]} "
+    let from = (FILES.find(want) ?? return .None) + want.len()
+    let to = FILES.find_from("\n", from) ?? FILES.len()
+    let .Ok(bytes) = try std.enc.base64_decode_vec(std.bytes.of_str(FILES[from..to]).view_of(), .StandardNoPad) else { return .None }
+    .Some((kind(name), bytes))
+}
+
+/// What a browser is told that a file is. One that is fetched is whatever its script makes of it.
+priv fn kind(name: str) -> str {
+    for x in [(".js", "text/javascript; charset=utf-8"), (".mjs", "text/javascript; charset=utf-8"), (".css", "text/css; charset=utf-8"), (".json", "application/json"), (".wasm", "application/wasm"), (".svg", "image/svg+xml"), (".png", "image/png"), (".woff2", "font/woff2")] { if name.ends_with(x.0) { return x.1.clone() } }
+    "application/octet-stream"
+}

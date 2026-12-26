@@ -717,8 +717,17 @@ pub fn blood_of(x: bs.code.Brought) -> str {
 pub fn blood_with(all: Vec<Dsl>, path: str) -> str needs { std.sys.Fs, std.sys.Env } fails { Wrong } {
     let files = Files {}
     let i = files.read(all, path)?
-    if goes_on(all, files.done[i]) { fail Wrong { say: "$path: this goes on in the browser, and what does that there is built by `bs build`, not by a `blood` that reads `.bs` files itself" } }
+    if goes_on(all, files.done[i]) || with_scripts(all, files.done[i]) { fail Wrong { say: "$path: this goes on in the browser, and what does that there is built by `bs build`, not by a `blood` that reads `.bs` files itself" } }
     fold(blood_of(files.done[i]))
+}
+
+/// Whether some of a file is done by a script, which an app has beside its Blood.
+fn with_scripts(all: Vec<Dsl>, x: bs.code.Brought) -> bool {
+    if dsl_of(all, x.kind) is .Some(d) && all[d].scripts is .Some(s) {
+        let of = s.of
+        if !of(x.code, x.name).is_empty() { return true }
+    }
+    x.also.any({ y => with_scripts(all, y) })
 }
 
 /// Whether some of a file goes on in the browser, where it is more than what its Blood draws.

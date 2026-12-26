@@ -15,7 +15,7 @@
     "proofs": "npm run build && (cd proofs/protocol && blood test --release --timeout=200) && (cd proofs/delivery && ../../.build/bs test --release --timeout=600)",
     "bench": "node bench.mjs",
     "format": "oxfmt \"**/*.mjs\"",
-    "lint": "oxlint"
+    "lint": "oxlint --ignore-pattern \"examples/*/lib/**\""
   },
   "devDependencies": {
     "@types/react": "19.3.3",

@@ -318,7 +318,7 @@ fn Routes.join(mut p: Routes) fails { bs.Problem } {
     // which of its routes may ask somebody else.
     let more: Vec<str> = ["session\t${if p.who is .Some(w) { "${if w.space.is_empty() { p.f.space.clone() } else { w.space.clone() }}.${w.name}" } else { "" }}"]
     if p.counts() { more.push("counts") }
-    if p.f.c.pieces.any({ x => x.marks.contains("goes on") }) { more.push("goes on") }
+    for y in ["goes on", "with scripts"] { if p.f.c.pieces.any({ x => x.marks.contains(y) }) { more.push(y.clone()) } }
     for x in p.f.c.pieces { for m in x.marks { if m.starts_with("looks ") && !more.contains(tabbed(m)) { more.push(tabbed(m)) } } }
     // To count how often one is read is to write it down.
     for r in p.f.flows { if r.by == "get" && !p.limits(r).is_empty() { more.push("tally\t${r.name}") } }
@@ -1275,12 +1275,14 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     let looked: Vec<(str, str)> = []
     let counts = false
     let goes_on = false
+    let scripted = false
     for q in p.f.parts {
         for r in q.lines { if is_web(r.by) { webs.push((q.space.clone(), r.clone())) } }
         for x in q.names { if !names.contains(x) { names.push(x.clone()) } }
         for x in q.more {
             if x == "counts" { counts = true }
             if x == "goes on" { goes_on = true }
+            if x == "with scripts" { scripted = true }
             let y: Vec<str> = ["$z" for z in x.split("\t")]
             if y[0] == "serve" { serves.push((y[1].clone(), y[2].clone())) }
             if y[0] == "style" {
@@ -1342,7 +1344,7 @@ fn Routes.blood(p: Routes, space: str, file: str) -> str {
     }
 
     out.push(p.f.worker(if counts { "    bs.web.prepare()?\n" } else { "" }, if counts { "\n                bs.web.sweep()?" } else { "" }))
-    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, shrinks, tally, takes, abroad, sheet, own, styles, goes_on, needs, names) })
+    out.push(if webs.is_empty() && serves.is_empty() { p.f.runs() } else { p.web_blood(space, webs, serves, far, slow, shrinks, tally, takes, abroad, sheet, own, styles, goes_on, scripted, needs, names) })
     out
 }
 
@@ -1364,7 +1366,7 @@ fn placed(at: str) -> str {
     out
 }
 
-fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, shrinks: Vec<str>, tally: Vec<str>, takes: Vec<str>, abroad: Vec<str>, sheet: str, own: str, styles: str, goes_on: bool, needs: str, names: Vec<str>) -> str {
+fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>, serves: Vec<(str, str)>, far: Vec<str>, slow: Vec<str>, shrinks: Vec<str>, tally: Vec<str>, takes: Vec<str>, abroad: Vec<str>, sheet: str, own: str, styles: str, goes_on: bool, scripted: bool, needs: str, names: Vec<str>) -> str {
     // Each picture that is unpacked is far larger than it came, so only so many are at a time, whoever sends them.
     let turns = if shrinks.is_empty() { "" } else { ", turns_: std.sync.Semaphore" }
     let adds = ""
@@ -1399,9 +1401,14 @@ fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>
         adds.push("        b_.add(.Get, \"/_live/*file\", $k)?\n")
         runs.push("        $k => bs.web.built(bs.live.file(req_.param(0) ?? \"\")),\n")
     }
+    if scripted {
+        let k = webs.len() + serves.len() + (if goes_on { 1 } else { 0 })
+        adds.push("        b_.add(.Get, \"/_js/*file\", $k)?\n")
+        runs.push("        $k => bs.web.built(bs.js.file(req_.param(0) ?? \"\")),\n")
+    }
     // Its address says what is in it, so it is asked for once.
     if !own.is_empty() {
-        let k = webs.len() + serves.len() + (if goes_on { 1 } else { 0 })
+        let k = webs.len() + serves.len() + (if goes_on { 1 } else { 0 }) + (if scripted { 1 } else { 0 })
         adds.push("        b_.add(.Get, ${bs.code.text_literal(own)}, $k)?\n")
         runs.push("        $k => bs.web.style(${if styles.is_empty() { "LOOKS_" } else { "$styles.CSS" }}),\n")
     }

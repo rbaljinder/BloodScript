@@ -74,6 +74,8 @@ pub enum TypeEx {
     Maybe(u64)
     /// One of a few texts, `"new" | "paid"`: `count` of `Tree.ids` from `first`.
     Among { first: u64, count: u64 }
+    /// One that says what comes with it, `action(id: int)`: `count` of `Tree.params` from `first`.
+    With { name: Span, first: u64, count: u64 }
 }
 
 @derive(Copy)
@@ -899,6 +901,11 @@ priv fn Parser.statement(mut p: Parser, lang: Language, group: str) -> u64 fails
     } else if t.kind == .Word {
         // Where every line is a name and a mark, `by: Person` is about something called `by`.
         found = if p.marked(lang, group) || p.toks[p.pos + 1].kind != .Raw && lang.rule(group, p.said()) is .Some(r) && lang.rules[r].slots.any({ x => x.kind is .Written }) { Option<u64>.None } else { lang.rule(group, p.said()) }
+        // Two words that say it together, `use component Chart`, where what stands after them is a name.
+        if p.toks[p.pos + 1].kind == .Word && p.toks[p.pos + 2].kind == .Word && lang.rule(group, "${p.said()} ${p.tree.text(p.toks[p.pos + 1].at)}") is .Some(r) {
+            found = .Some(r)
+            p.pos += 1
+        }
         if found.is_some() {
             p.pos += 1
         } else {
@@ -1193,7 +1200,7 @@ priv fn Parser.alone(p: Parser, lang: Language, r: u64, word: str) -> bool {
     if !word.is_empty() && word.byte(0) >= 'A' && word.byte(0) <= 'Z' { return false }
     let starts = match lang.rule(lang.rules[r].group, word) { .Some(k) => p.beside() || !lang.rules[k].says_first(), .None => false }
     if starts || lang.rules[r].parts.any({ x => x is .Literal(w) && w == word }) || p.is(".") || p.is("(") { return false }
-    !p.beside() || p.peek().kind == .Word || p.is("{") || p.is("}") || p.is(",") || p.peek().kind == .End
+    !p.beside() || p.peek().kind == .Word || p.is("{") || p.is("}") || p.is(",") || p.is(")") || p.peek().kind == .End
 }
 
 /// Whether the word here begins a line, `unique place`, where it could be the end of the one before as well,
@@ -1640,6 +1647,7 @@ priv fn Parser.type_ex(mut p: Parser, lang: Language) -> u64 fails { Problem } {
             p.pos += 2
         }
         made = .Named(s)
+        if p.is("(") && p.peek().at.a == s.b && p.slot(lang, .Params, false, 0)? is .Params { first, count } { made = .With { name: s, first, count } }
     }
     p.tree.types.push(made)
     if p.take("?") { p.tree.types.push(.Maybe(p.tree.types.len() - 1)) }
@@ -1956,7 +1964,7 @@ pub fn Tree.json(t: Tree, lang: Language) -> str {
 
 priv fn Tree.node_json(t: Tree, lang: Language, id: u64, mut out: str) {
     let n = t.nodes[id]
-    out.push("{\"word\":${quoted(if lang.rules[n.rule].word == "=" { "=" } else { t.text(n.word) })},\"at\":${n.word.a}")
+    out.push("{\"word\":${quoted(if lang.rules[n.rule].word == "=" || lang.rules[n.rule].word.contains(" ") { lang.rules[n.rule].word.clone() } else { t.text(n.word) })},\"at\":${n.word.a}")
     let slots = lang.rules[n.rule].slots.len()
     for i in 0..slots {
         let v = t.slots[n.first + i]
@@ -2018,6 +2026,16 @@ priv fn Tree.type_json(t: Tree, id: u64, mut out: str) {
             out.push("{\"maybe\":")
             t.type_json(of, mut out)
             out.push("}")
+        }
+        .With { name, first, count } => {
+            out.push("{\"is\":${quoted(t.text(name))},\"with\":[")
+            for i in 0..count {
+                let x = t.params[first + i]
+                out.push("${if i == 0 { "" } else { "," }}{\"name\":${quoted(t.text(x.name))},\"type\":")
+                t.type_json(x.of, mut out)
+                out.push("}")
+            }
+            out.push("]}")
         }
         .Among { first, count } => out.push("{\"among\":[${std.text.join([quoted(unescape(t.text(t.exps[t.ids[first + i]].at))) for i in 0..count], ",")}]}"),
     }
@@ -2172,7 +2190,7 @@ pub fn Language.types(lang: Language) -> str {
         let names: Vec<str> = []
         for r in lang.rules {
             if r.group != g { continue }
-            let name = "${upper(g)}${if r.word == "=" { "Text" } else if r.word == "_" { "Any" } else if letter(r.word.byte(0)) { upper(r.word) } else { "Mark" }}"
+            let name = "${upper(g)}${if r.word == "=" { "Text" } else if r.word == "_" { "Any" } else if letter(r.word.byte(0)) { upper(r.word.replace(" ", "_")) } else { "Mark" }}"
             names.push(name.clone())
             out.push("\n")
             if !r.doc.is_empty() { out.push("/** ${r.doc.replace("\n", "\n * ").replace("*/", "* /")} */\n") }

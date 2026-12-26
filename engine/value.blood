@@ -357,6 +357,7 @@ pub fn Code.type_text(p: Code, id: u64) -> str fails { bs.Problem } {
             t => p.blood_ty(p.tys.find_index({ x => x == t }) ?? TEXT),
         },
         .Among { .. } => "str",
+        .With { name, .. } => fail wrong(name.a, "`${p.tree.text(name)}(…)` is nothing in Blood"),
         .List(of) => "Vec<${p.type_text(of)?}>",
         .Maybe(of) => "Option<${p.type_text(of)?}>",
     }

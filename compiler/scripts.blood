@@ -1,0 +1,130 @@
+/// What some of an app is done by that is written in JavaScript, put into the app itself with what it imports.
+namespace bs.app
+
+/// The runtime `name` with the scripts of an app in it, where that is the one a language has for them.
+fn scripts(all: Vec<bs.Dsl>, home: str, root: str, name: str, move text: str, files: Vec<bs.code.Brought>) -> str needs { std.sys.Fs } fails { Stop } {
+    let of: Option<bs.Scripts> = .None
+    let from: Vec<str> = []
+    let left: Vec<(str, str)> = []
+    for d in all {
+        let .Some(s) = d.scripts else { continue }
+        if s.program != name { continue }
+        of = .Some(s.clone())
+        let find = s.of
+        for x in files {
+            let parts: Vec<bs.code.Brought> = [x.clone()]
+            for y in x.also { parts.push(y.clone()) }
+            for y in parts {
+                if y.kind != d.name { continue }
+                for one in find(y.code, y.name) {
+                    let path = bs.joined(bs.folder(x.file), one.path)
+                    let src = read(x.file)?
+                    let said = std.sys.Fs.read_text(path) ?? fail Stop { say: bs.code.wrong(one.at, "there is no file $path").show(x.file, src).trim().clone() }
+                    if !exports(said, one.name) { fail Stop { say: bs.code.wrong(one.at, "$path exports no `${one.name}`, which is what goes on with it: `export function ${one.name}(element, props, does) { … }`").show(x.file, src).trim().clone() } }
+                    from.push("${bs.quoted(one.known)}:${bs.quoted("./${served(root, path)}")}")
+                    if !left.any({ z => z.0 == path }) { left.push((path, "")) }
+                }
+            }
+        }
+    }
+    let .Some(s) = of else { return text }
+    if from.is_empty() { return text }
+    // With whatever each imports by a path of its own, and so on.
+    let i: u64 = 0
+    let packs: Vec<(str, Vec<u8>)> = []
+    while i < left.len() {
+        let (path, by) = left[i].clone()
+        i += 1
+        let bytes = try { std.sys.Fs.read(path)? } catch { _ => fail Stop { say: "$by: there is no file $path, which this imports" } }
+        packs.push((served(root, path), bytes.clone()))
+        if !path.ends_with(".js") && !path.ends_with(".mjs") { continue }
+        let said = std.text.from_utf8_slice(bytes.view_of()) ?? fail Stop { say: "$path: this is no text" }
+        for x in beside(said) {
+            let to = bs.joined(bs.folder(path), x)
+            if !left.any({ z => z.0 == to }) { left.push((to, path.clone())) }
+        }
+        for x in imported(said) {
+            if x.starts_with("./") || x.starts_with("../") {
+                let to = bs.joined(bs.folder(path), x)
+                if !left.any({ z => z.0 == to }) { left.push((to, path.clone())) }
+            } else if !x.contains("://") && !x.starts_with("/") && !x.starts_with("data:") {
+                fail Stop { say: "$path: this imports \"$x\", which is a package, and a browser knows no packages: bring it here as one file, as it has for a browser (`npm install $x`, then `npx esbuild $x --bundle --format=esm --outfile=${x.replace("/", "-").replace("@", "")}.js`), and import that by its path" }
+            }
+        }
+    }
+    packs.push(("js.js", bytes_of(squeezed(read("$home/runtime/${s.script}")?).replace("const FROM = {}", "const FROM = {${std.text.join(from, ",")}}"))))
+    let whole = std.bytes.Bytes.new()
+    for x in packs {
+        whole.push_str("${x.0}\n")
+        whole.push_bytes(x.1)
+    }
+    let lines: Vec<str> = ["${x.0} ${packed(x.1.view_of())}" for x in packs]
+    text.replace("NAME: str = \"\"", "NAME: str = \"${short(whole.view_of())}\"").replace("FILES: str = \"\"", "FILES: str = \"\\n${std.text.join(lines, "\\n")}\"")
+}
+
+priv fn bytes_of(text: str) -> Vec<u8> { [b for b in std.bytes.of_str(text).view_of()] }
+
+/// What a script has beside it that is none, as it says where that is: `new URL("./chart.css", import.meta.url)`.
+priv fn beside(said: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    while true {
+        let at = said.find_from("new URL(", from) ?? break
+        from = at + 8
+        let rest = said[from..std.num.min(from + 400, said.len())].trim_start()
+        if !(rest.starts_with("\"") || rest.starts_with("'")) { continue }
+        let to = rest.find_from(rest[0..1], 1) ?? continue
+        let then = rest[to + 1..rest.len()].trim_start()
+        let path = rest[1..to].clone()
+        if then.starts_with(",") && then[1..then.len()].trim_start().starts_with("import.meta.url") && !path.contains(":") && !path.starts_with("/") && !path.ends_with("/") && !out.contains(path) { out.push(path) }
+    }
+    out
+}
+
+/// Where one of them is asked for, beside `js.js`: from the folder of the app on, or for one outside it from wherever that is.
+priv fn served(root: str, path: str) -> str { "in/${(if !root.is_empty() && path.starts_with(root) { path[root.len()..path.len()].clone() } else { path.clone() }).replace("../", "up/")}" }
+
+/// Whether a script exports something by this name.
+priv fn exports(said: str, name: str) -> bool {
+    let from: u64 = 0
+    while true {
+        let at = said.find_from("export", from) ?? break
+        from = at + 6
+        if at > 0 && wordy(said.byte(at - 1)) { continue }
+        let rest = said[at + 6..said.len()].trim_start()
+        if rest.starts_with("*") { return true }
+        let to = if rest.starts_with("{") { rest.find("}") ?? rest.len() } else { std.num.min(rest.find_from("(", 0) ?? rest.len(), std.num.min(rest.find("=") ?? rest.len(), rest.find("{") ?? rest.len())) }
+        if has_word(rest[0..to], name) { return true }
+    }
+    false
+}
+
+priv fn has_word(said: str, name: str) -> bool {
+    let from: u64 = 0
+    while true {
+        let at = said.find_from(name, from) ?? break
+        from = at + name.len()
+        if (at == 0 || !wordy(said.byte(at - 1))) && (from == said.len() || !wordy(said.byte(from))) { return true }
+    }
+    false
+}
+
+/// What a script imports: whatever stands in marks after `from`, `import` or `import(`.
+priv fn imported(said: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for word in ["from", "import"] {
+        let from: u64 = 0
+        while true {
+            let at = said.find_from(word, from) ?? break
+            from = at + word.len()
+            if at > 0 && (wordy(said.byte(at - 1)) || said.byte(at - 1) == '.' || said.byte(at - 1) == '$') { continue }
+            let i = from
+            while i < said.len() && (said.byte(i) <= ' ' || said.byte(i) == '(' && word == "import") { i += 1 }
+            if i >= said.len() || !(said.byte(i) == '"' || said.byte(i) == '\'') { continue }
+            let to = i + 1
+            while to < said.len() && said.byte(to) != said.byte(i) && said.byte(to) != '\n' { to += 1 }
+            if to < said.len() && said.byte(to) == said.byte(i) && !out.contains(said[i + 1..to]) { out.push(said[i + 1..to].clone()) }
+        }
+    }
+    out
+}

@@ -1,0 +1,39 @@
+import "shop.model.bs"
+
+// Of a bike, the chart is sent these two and nothing else.
+type Bar { name: text  left: int }
+
+use component Chart(bikes: [Bar], pick: action(name: text)) from "chart.js"
+
+component Shop(bikes: [Bike]) {
+  state {
+    search: text = ""
+    kind: Bike.kind? in address push
+    chart: bool = true
+  }
+  load bikes by search, kind keep 1m
+
+  main {
+    div class="find" {
+      input type="search" name="search" value=search placeholder="Search the bikes" aria-label="Search"
+      select name="kind" value=kind aria-label="Kind" {
+        option value="" { "All kinds" }
+        each k in ["city", "cargo", "road", "trail"] { option value=k { = k } }
+      }
+      button type="button" { = chart ? "Hide the chart" : "Show the chart" } on click { chart = !chart }
+    }
+    if chart {
+      Chart bikes=bikes { p { "Drawing how many are left…" } } on pick(name) { search = name }
+    }
+    ul {
+      each b in bikes by b.id {
+        li { strong { = b.name } " {b.left} left " button type="button" disabled=(b.left == 0) { "Sell one" } on click { send "/bikes/{b.id}/sell" } }
+      } else { li { "No bike is called “{search}”." } }
+    }
+  }
+  style {
+    .find { display: flex  gap: gap }
+    ul { list-style: none  padding: 0 }
+    li { padding: 0.4rem 0  border-top: edge }
+  }
+}

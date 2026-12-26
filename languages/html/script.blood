@@ -1,0 +1,96 @@
+/// A component that is written in JavaScript: a chart, a map, an editor, or whatever else there is a library for.
+///
+/// The server draws an element for it with what it is given. In the browser `js.js` calls it, and it has that element for itself: a page
+/// that is drawn again leaves what is in it alone, and tells it what it is given by then.
+namespace bs.html
+
+/// The mark of such a component, and of whatever draws one.
+const SCRIPT: str = "script "
+pub const SCRIPTED: str = "with scripts"
+
+fn Page.is_script(p: Page, piece: u64) -> bool { p.c.pieces[piece].path.is_empty() && p.c.word(p.c.pieces[piece].node) == "use component" }
+
+/// Takes `use component Chart(points: [Point]) from "chart.js"`.
+fn Page.used(mut p: Page, name: str, n: u64, params: Vec<bs.code.Field>, at: bs.Span) fails { bs.Problem } {
+    let e = p.c.exp_slot(n, 2)
+    if !(p.c.tree.exps[e].ex is .Lit) || p.c.tree.long(e) { fail bs.code.wrong(p.c.tree.exps[e].at.a, "the file it is in is written out: `from \"chart.js\"`") }
+    let path = p.c.literal(e)
+    if path.contains("://") || path.starts_with("//") { fail bs.code.wrong(p.c.tree.exps[e].at.a, "what an app runs in a browser is part of it: keep the file beside this one, and say `from \"${path[(path.rfind("/") ?? 0) + 1..path.len()]}\"`") }
+    if !path.ends_with(".js") && !path.ends_with(".mjs") { fail bs.code.wrong(p.c.tree.exps[e].at.a, "this is the path of a file of JavaScript, from here: `from \"chart.js\"`. A package of npm is brought here as one file, as it has for a browser") }
+    for x in params {
+        let kept = p.c.stays_in(x.ty)
+        if !kept.is_empty() { fail bs.code.wrong(at.a, "what `$name` is given goes along to the browser, and `$kept` stays in the app: give it a type without that") }
+    }
+    p.c.pieces.push(bs.code.Piece { name: name.clone(), role: COMPONENT, params: params.clone(), node: n, marks: ["slot", "block div", "draws div", SCRIPT], at: at.a })
+}
+
+/// Whether of a value only what the component asks for is given to it: it goes along to the browser, and so no more than that does.
+fn Page.is_cut(p: Page, e: u64, want: u64) -> bool { !p.c.fits_ty(p.c.ty[e], want) && !(p.c.tree.exps[e].ex is .List { .. }) && !p.c.is_text(p.c.base(want)) && p.c.part(p.c.ty[e], want) }
+
+/// Takes note of what is cut so, for what a component round it uses.
+fn Page.cut_for(mut p: Page, n: u64, piece: u64) {
+    if !p.c.pieces[piece].marks.contains(SCRIPT) { return }
+    let .Attrs { first, count } = p.c.slot(n, 0) else { return }
+    for i in 0..count {
+        let a = p.c.tree.attrs[first + i]
+        if p.c.pieces[piece].params.find({ x => x.name == p.c.tree.text(a.name) }) is .Some(x) && p.is_cut(a.value, x.ty) {
+            let left: Vec<(u64, u64)> = [(p.c.ty[a.value], x.ty)]
+            while (try left.pop()).ok() is .Some(one) {
+                let have = p.c.base(one.0)
+                let want = p.c.base(one.1)
+                if p.c.tys[have] is .List(h) && p.c.tys[want] is .List(w) { left.push((h, w)) }
+                if p.c.tys[have] is .Record(h) && p.c.tys[want] is .Record(w) && h != w && !p.parts.contains((h, w)) {
+                    p.parts.push((h, w))
+                    for f in p.c.records[w].fields { if p.c.records[h].fields.find({ g => g.name == f.name }) is .Some(g) { left.push((g.ty, f.ty)) } }
+                }
+            }
+        }
+    }
+}
+
+/// What a file has of these, for whoever builds the app.
+fn scripts(c: bs.code.Code, space: str) -> Vec<bs.Script> {
+    let p = Page { c: c.clone(), space: space.clone() }
+    let out: Vec<bs.Script> = []
+    for i in 0..p.c.pieces.len() {
+        if !p.is_script(i) { continue }
+        let one = p.c.pieces[i].clone()
+        let e = p.c.exp_slot(one.node, 2)
+        out.push(bs.Script { known: p.known_as(one.name), path: p.c.literal(e), at: p.c.tree.exps[e].at.a, name: one.name.clone() })
+    }
+    out
+}
+
+/// What the script holds each thing to that comes with an `action`: `month=text`.
+fn Page.held_to(p: Page, x: bs.code.Field) -> str {
+    let t = p.c.base(x.ty)
+    let kind = if p.c.is_maybe(x.ty) || p.c.few_of(t).is_some() { "" } else if t == bs.code.TEXT { "=text" } else if t == bs.code.INT { "=int" } else if t == bs.code.NUM { "=number" } else if t == bs.code.BOOL { "=bool" } else { "" }
+    "${x.name}$kind"
+}
+
+/// How one is drawn: an element of its own, with what it is given and what can be done, and in it what is there until it is.
+fn Page.script_blood(p: Page, c: bs.code.Piece) -> str {
+    let params = p.c.blood_params(c.params)
+    let fields: Vec<str> = []
+    let does: Vec<str> = []
+    for x in c.params {
+        if p.c.unseen(x.ty) {
+            let takes = std.text.join([p.held_to(y) for y in p.takes_of(x.ty)], ",")
+            does.push("${x.name}${if takes.is_empty() { "" } else { ":$takes" }}")
+        } else { fields.push("${bs.code.blood_name(x.name)}: ${p.c.local(x.name)}${if p.c.plain(x.ty) { "" } else { ".clone()" }}") }
+    }
+    let doing = if does.is_empty() { "" } else { " data-does=\\\"${std.text.join(does, " ")}\\\"" }
+    "pub fn ${c.name}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}, slot_: (mut bs.page.Out) -> ()) {
+    o_.put(\"<div data-use=\\\"${p.known_as(c.name)}\\\"$doing\", false)
+    o_.keyed()
+    o_.put(\" data-with=\\\"\", false)
+    o_.raw(std.json.encode<${c.name}Props>(${c.name}Props { ${std.text.join(fields, ", ")} }))
+    o_.put(\"\\\">\", false)
+    if !bs.js.src().is_empty() {
+        o_.script(bs.js.src())
+        slot_(mut o_)
+    }
+    o_.put(\"</div>\", false)
+}
+"
+}

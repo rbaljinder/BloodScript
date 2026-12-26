@@ -35,6 +35,8 @@ pub struct Out {
     now: Vec<(str, str)> = []
     /// Whether the page has been told of the program that goes on with such components.
     told: bool = false
+    /// The same of what goes on with those that are written in JavaScript.
+    scripted: bool = false
 }
 
 /// Something for a `post` of the app, with what goes along as JSON; and what is done once it has answered, with what that goes by.
@@ -129,15 +131,23 @@ pub fn Out.keyed(mut o: Out) {
 }
 
 /// What a component that remembers was given, for the browser to go on from, which has its program at `src`.
-pub fn Out.given(mut o: Out, json: str, src: str) {
+pub fn Out.given(mut o: Out, json: str, src: str, scripts: str = "") {
     if json.is_empty() { return }
     if !o.told && !src.is_empty() {
         o.html.push_str("<script type=\"module\" src=\"$src\"></script>")
         o.told = true
     }
+    o.script(scripts)
     o.html.push_str("<script type=\"application/json\">")
     o.data(json)
     o.html.push_str("</script>")
+}
+
+/// Has the page run what goes on with the components in it that are written in JavaScript, once.
+pub fn Out.script(mut o: Out, src: str) {
+    if o.scripted || src.is_empty() { return }
+    o.html.push_str("<script type=\"module\" src=\"$src\"></script>")
+    o.scripted = true
 }
 
 /// A piece inside a text or an attribute already open.

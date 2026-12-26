@@ -11,13 +11,14 @@ namespace bs.html
 pub fn language() -> bs.Dsl {
     bs.Dsl {
         name: "html", words: "$PAGE\n$LIVE", compile: made, told: " component "
-        runtime: [bs.Runtime { name: "page", file: "page/page.blood", needs: ["text"] }, bs.Runtime { name: "live", file: "live/live.blood" }]
+        runtime: [bs.Runtime { name: "page", file: "page/page.blood", needs: ["text"] }, bs.Runtime { name: "live", file: "live/live.blood" }, bs.Runtime { name: "js", file: "js/js.blood" }]
         // React's word for what stands inside a component.
         kept: ["children"]
         // A browser's handler. The server draws nothing of one.
-        types: [bs.Own { name: ACTION }]
+        types: [bs.Own { name: ACTION, opens: true }]
         forms: .Some(bs.Forms { say: "write a page as Blood and as React, into DIR", make: forms })
         browser: .Some(bs.Browser { is: goes_on, door: door, program: "live", script: "live/live.js" })
+        scripts: .Some(bs.Scripts { of: scripts, program: "js", script: "js/js.js" })
     }
 }
 
@@ -61,11 +62,19 @@ pub struct Page { c: bs.code.Code, space: str = "", inside: Vec<str> = [], shado
     /// server has answered something that was sent.
     loaded: Vec<str> = []
     sent: Vec<Sent> = []
+    /// What comes with the actions that are seen to, each as a type of its own.
+    saids: Vec<str> = []
+    /// Of which types one written in JavaScript is given a part, and as what.
+    parts: Vec<(u64, u64)> = []
 }
 
 pub const PAGE: str = """
     // A piece of page and the props it takes.
     top component = name:name [params:params] body:{node}
+
+    // A component that is written in JavaScript, in a file of the app's: `export function Chart(element, props, does)`. What it is given is
+    // sent along with the page. What stands in its block is there until it is.
+    top "use component" = name:name [params:params] from path:expr
 
     // Draws `then` when a condition holds or an optional value is there; inside, that value is no longer optional.
     node if = when:expr then:{node} [else other:{node}]
@@ -81,9 +90,10 @@ pub const PAGE: str = """
     node slot = attrs:attrs [body:{node}]
 
     // An element, or another component by its name. After it stands what is done when something happens to it, in a component with a
-    // `state`: `on click { … }`, and `on` with the name of an `action` that a component takes.
+    // `state`: `on click { … }`, and `on` with the name of an `action` that a component takes, with a name for each thing that comes with it:
+    // `on pick(month) { … }`.
     node _ = attrs:attrs [body:{node}] deeds:*{deed}
-    deed on = what:name body:{step}
+    deed on = what:name ["(" with:marks ")"] body:{step}
     node = value:expr
 
     // How this component looks, and no other: CSS, as a `.style.bs` has it, whose theme it may use. It stands in the component itself.
@@ -357,7 +367,7 @@ fn Page.drawn(p: Page, first: u64, count: u64, path: str, seen: Vec<str>, mut ou
             if p.c.slot(n, 1) is .Nodes { first: a, count: c } { p.drawn(a, c, "$path $tag", seen, mut out) }
         } else if w == "_" && p.c.piece(COMPONENT, tag) is .Some(v) {
             let all = p.c.pieces[v].marks.clone()
-            if p.c.pieces[v].module.is_empty() {
+            if p.c.pieces[v].module.is_empty() && !p.is_script(v) {
                 if seen.contains(tag) { continue }
                 all = []
                 let more = seen.clone()
@@ -402,8 +412,9 @@ fn Page.area(p: Page, n: u64) -> Option<u64> {
 
 fn Page.check_view(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let at = p.c.tree.nodes[n].word.a
-    p.c.check_given(COMPONENT, tag, at, p.c.slot(n, 0), scope, [d.0.clone() for d in p.deeds(n)])?
+    p.c.check_given(COMPONENT, tag, at, p.c.slot(n, 0), scope, [d.0.clone() for d in p.deeds(n)], p.c.piece(COMPONENT, tag) is .Some(v) && p.c.pieces[v].marks.contains(SCRIPT))?
     let .Some(c) = p.c.piece(COMPONENT, tag) else { return }
+    p.cut_for(n, c)
     if p.c.slot(n, 1) is .Nodes { .. } && !p.c.pieces[c].marks.contains("slot") { fail bs.code.wrong(at, "$tag draws no `slot`, so it takes no block") }
     // What it draws was held to itself where it is written, so only what goes wrong here is told.
     for x in p.c.pieces[c].marks.clone() {
@@ -447,7 +458,7 @@ fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) 
             .Script(_) => p.c.tree.exps[a.value].ex is .Lit,
             .Said(_) => p.c.simple(t),
             .Count(_) | .Number(_) => t == bs.code.INT || t == bs.code.NUM,
-            .Handler => p.c.own(t) == ACTION,
+            .Handler => p.c.own(t) == ACTION && p.takes_of(t).is_empty(),
         }
         if several && name == "value" && p.c.tys[t] is .List(x) && (p.c.is_text(x) || x == bs.code.INT) { ok = true }
         if !ok && (rule is .Script(_)) {
@@ -560,7 +571,7 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
     let own = p.c.pieces.len()
     // What each component takes first, so any may use any other.
     for n in p.c.tree.top.clone() {
-        if p.c.word(n) != "component" { continue }
+        if p.c.word(n) != "component" && p.c.word(n) != "use component" { continue }
         let .Name(s) = p.c.slot(n, 0) else { continue }
         p.c.no_brackets(n, 1, "component")?
         let (first, count) = if p.c.slot(n, 1) is .Params { first, count } { (first, count) } else { (0u64, 0u64) }
@@ -575,6 +586,7 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         let name = p.c.piece_name(s)?
         for r in p.c.records { if r.name == "${name}Props" { fail bs.code.wrong(s.a, "`${r.name}` is already a type") } }
         if p.c.piece(COMPONENT, name).is_some() { fail bs.code.wrong(s.a, "there is already a component `$name`") }
+        if p.c.word(n) != "component" { p.used(name, n, params, s)?; continue }
         let .Nodes { first: a, count: c } = p.c.slot(n, 2) else { continue }
         p.c.pieces.push(bs.code.Piece { name, role: COMPONENT, params, node: n, marks: if p.has_slot(a, c) { ["slot"] } else { [] }, at: s.a })
     }

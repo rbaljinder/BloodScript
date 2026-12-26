@@ -1,0 +1,11 @@
+import "shop.model.bs"
+import "shop.html.bs"
+
+style "shop.style.bs"
+
+page "/" "What is left" (search: text = "", kind: Bike.kind?) -> Shop bikes=bikes(search, kind) search=search kind=kind
+
+post "/bikes/{id: int}/sell" {
+  check id: do sell(id) else "There is none left."
+  redirect "/"
+}

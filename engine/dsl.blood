@@ -48,6 +48,8 @@ pub struct Dsl {
     forms: Option<Forms> = .None
     /// What of its files goes on in a browser once a server has drawn it.
     browser: Option<Browser> = .None
+    /// What some of a file is done by that is written in JavaScript, which goes into the app with it.
+    scripts: Option<Scripts> = .None
 }
 
 /// A language as a `.lang.bs` file has it: `text` is all of that file. An app that has a `NAME.lang.bs` of its own is given
@@ -61,8 +63,9 @@ pub struct Template { name: str, text: str }
 /// Two languages may add the same type, and then a value of it goes from one to the other.
 /// One that is `like` another, by its name, goes wherever that does, and their Blood is the same.
 /// What it `has` is read of one by name, as a field of that name in its Blood.
+/// One that `opens` may be said with what comes with it, `action(id: int)`, which is then what it `takes`.
 @derive(Eq)
-pub struct Own { name: str, blood: str = "", stays: bool = false, like: str = "", has: Vec<bs.code.Field> = [] }
+pub struct Own { name: str, blood: str = "", stays: bool = false, like: str = "", has: Vec<bs.code.Field> = [], opens: bool = false, takes: Vec<bs.code.Field> = [] }
 
 /// `say` is what the command does, for its help. `make` has a file as typed, its name without its kind, its path, and whether it is the
 /// file that was asked for and not one it imports. It answers with files, each a path in DIR and what is in it. The Blood of the
@@ -73,6 +76,12 @@ pub struct Forms { alone: bool = false, say: str, make: fn(bs.code.Code, str, st
 /// writes the Blood that the browser calls, in the namespace `door`, for those by their namespaces. The runtime `program` has two
 /// texts, `PROGRAM` for what was built and `SCRIPT` for `script`, which loads it, and `NAME`, by which both go.
 pub struct Browser { is: fn(bs.code.Code) -> bool, door: fn(Vec<str>) -> str, program: str, script: str }
+
+/// `of` is what a file, whose namespace is given, has of these: what the browser knows each by, the file that has it, from this one,
+/// where that is said, and the name it goes by there. They go into the runtime `program`, `NAME` and `FILES`, with what they import by a
+/// path of their own and with `script`, which is given all of them as its `FROM`.
+pub struct Scripts { of: fn(bs.code.Code, str) -> Vec<Script>, program: str, script: str }
+pub struct Script { known: str, path: str, at: u64, name: str }
 
 /// Blood that generated code calls: `data` is the namespace `bs.data`, and is in an app once `bs.data.` is written there.
 pub struct Runtime {

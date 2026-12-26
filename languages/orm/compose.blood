@@ -167,7 +167,7 @@ fn answers(t: bs.Tree, n: u64) -> str {
         match t.types[at] {
             .List(x) | .Maybe(x) => at = x,
             .Named(s) => return t.text(s).clone(),
-            .Among { .. } => return "",
+            .Among { .. } | .With { .. } => return "",
         }
     }
     ""

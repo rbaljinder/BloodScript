@@ -23,6 +23,15 @@ export async function browse(name, files, stock) {
   const port = 14000 + (process.pid % 2000);
   const site = `http://127.0.0.1:${port}`;
   const server = spawn(join(app, 'gen/app'), { cwd: app, env: { ...process.env, PORT: String(port), DATABASE: 'live.db' } });
+  try {
+    return await open(app, site, server);
+  } catch (error) {
+    server.kill();
+    throw error;
+  }
+}
+
+async function open(app, site, server) {
   let said = '';
   for (const x of [server.stdout, server.stderr]) x.on('data', (d) => (said += d));
   for (let i = 0; !said.includes('http:'); i++) {
@@ -33,7 +42,7 @@ export async function browse(name, files, stock) {
 
   const { Window } = await import('happy-dom');
   const page = new Window({ url: `${site}/` });
-  for (const x of ['document', 'location', 'history', 'DOMParser', 'CustomEvent']) globalThis[x] = page[x];
+  for (const x of ['document', 'location', 'history', 'DOMParser', 'CustomEvent', 'MutationObserver']) globalThis[x] = page[x];
   globalThis.addEventListener = page.addEventListener.bind(page);
   // Nothing here is laid out, so a test says itself what somebody has scrolled to.
   const watched = new Set();
@@ -72,6 +81,23 @@ export async function browse(name, files, stock) {
   writeFileSync(file, (await script.text()).replace('import.meta.url', JSON.stringify(site + from)));
   await import(file);
 
+  // The components that are in JavaScript are files that import each other, as they are here then.
+  const scripts = /src="(\/_js\/[^"]+)"/.exec(source)?.[1];
+  const brought = [];
+  for (const left = [scripts].filter(Boolean); left.length;) {
+    const at = left.pop();
+    if (brought.includes(at)) continue;
+    brought.push(at);
+    const got = await real(site + at);
+    assert.equal(got.status, 200, at);
+    const text = await got.text();
+    const to = join(app, at.replace(/js$/, 'mjs'));
+    mkdirSync(dirname(to), { recursive: true });
+    writeFileSync(to, text.replace(/(["']\.[^"']*\.)js(["'])/g, '$1mjs$2'));
+    for (const [, x] of text.matchAll(/["'](\.\.?\/[^"']+\.js)["']/g)) left.push(new URL(x, site + at).pathname);
+  }
+  if (scripts) await import(join(app, scripts.replace(/js$/, 'mjs')));
+
   const settled = async (what) => {
     for (let i = 0; ; i++) {
       if (what()) return;
@@ -84,6 +110,7 @@ export async function browse(name, files, stock) {
     site,
     page,
     source,
+    brought,
     seen,
     net,
     settled,
