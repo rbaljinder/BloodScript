@@ -7,9 +7,9 @@ the web are `.bs` files beside your `.blood` files. They compile to Blood, with 
 bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
 ```
 
-<a href="https://bloodscript.dev/#film"><img src="site/readme.webp" width="960" alt="A bike shop in BloodScript, in thirty-five seconds: a table and its columns, a rule and its refusals, an API call that is allowed or not, a mail that is sent, a board that is drawn, and a misspelt name that does not build"></a>
+<a href="https://bloodscript.dev/#film"><img src="site/readme.webp" width="960" alt="A hotel's app in BloodScript, a piece at a time: an each and the list it draws, an update that changes it, a board, a table that sorts itself, a theme that is changed in one line, and a misspelt name that does not build"></a>
 
-The code is of [`examples/spoke`](examples/spoke), a bike shop that uses every language, and so is all that comes of it.
+The code is all of one file, [`examples/ui/hotel.ui.bs`](examples/ui/hotel.ui.bs), and so are the screens. [It runs on the site](https://bloodscript.dev/#hotel), and wants touching.
 
 [**The whole of it on a page**](CHEATSHEET.md): a small app in ten files, the functions, and what is easily got wrong.
 The chess club in [`test/apps/club`](test/apps/club) was written by an agent that had never seen the languages and had that page
@@ -1358,7 +1358,7 @@ view Row(drop: action) {
 
 **RaktUI's components are the words.** 112 of them, each by the name RaktUI has for it, with what it takes by the names it has there: `badge "Late" critical`,
 `stat_card "Ready" 3 icon=check_circle good`, `date_picker "Ready by" due monday_first`. What a word takes, `bs check` says when it is given something else.
-[`examples/ui/gallery.ui.bs`](examples/ui/gallery.ui.bs) has every one. [`examples/ui/workshop.ui.bs`](examples/ui/workshop.ui.bs) has the large ones at work, in a bike workshop.
+[`examples/ui/gallery.ui.bs`](examples/ui/gallery.ui.bs) has every one. [`examples/ui/workshop.ui.bs`](examples/ui/workshop.ui.bs) has the large ones at work, in a bike workshop, and [`examples/ui/hotel.ui.bs`](examples/ui/hotel.ui.bs) in a hotel for vampires.
 
 | | |
 |---|---|
@@ -1786,7 +1786,7 @@ Each answer is three queries at least: the session, the person, and what was ask
 ## The site
 
 `node site/build.mjs` makes bloodscript.dev, pages written in BloodScript, into `site/www`, which any host of plain files can serve.
-The pictures and answers of apps that Rakt serves are made by `site/bank.mjs`, and `site/public/live` is `node ui.mjs examples/ui/workshop.ui.bs --canvas` with only the files it asks for.
+The pictures and answers of apps that Rakt serves are made by `site/bank.mjs`, and `site/public/live` is `node ui.mjs examples/ui/hotel.ui.bs --canvas` with only the files it asks for.
 Every sample and message on it is read from this repository when it is built, and a mistake that is no longer found stops the build.
 
 ## What is proven

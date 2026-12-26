@@ -13,13 +13,13 @@ type Visit { who: text  about: text  answers: [Answer] }
 // Another app that was made with it.
 type Patient { name: text  file: text  lines: text  about: text  picture: text  shows: text }
 
-view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], drawer: [Line], long: text, slips: [Slip], form: [Line], patients: [Patient]) {
+view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line], rooms: text, slips: [Slip], form: [Line], patients: [Patient]) {
   header class="hero" {
     nav aria-label="On this page" {
       a class="mark" href="#top" { ScriptName }
       a href="#app" { "Give" }
       a href="#types" { "Types" }
-      a href="#shop" { "Bike shop" }
+      a href="#hotel" { "Hotel" }
       a href="#tests" { "Tests" }
       a href="#leaflet" { "Side effects" }
       a class="other" href="tour.html" { "Full work-up" }
@@ -40,9 +40,9 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], drawer: [Lin
     section id="film" class="film" {
       div class="lead" {
         h2 { "Say it, and that is the app" }
-        p { "Thirty-five seconds of a bike shop: a few lines in each language, and what comes of them. There is no sound, so nobody at the next desk needs to know." }
+        p { "Forty seconds of one file: the line that is lit, and what it draws. There is no sound, so nobody at the next desk needs to know." }
       }
-      video id="reel" src="film.mp4" poster="film-poster.webp" width=1920 height=1080 controls muted playsinline preload="none" aria-label="A bike shop in BloodScript: a table and its columns, a rule and its refusals, an API call that is allowed or not, a mail that is sent, a board that is drawn, and a misspelt name that does not build" {}
+      video id="reel" src="film.mp4" poster="film-poster.webp" width=1920 height=1080 controls muted playsinline preload="none" aria-label="A hotel's app in BloodScript, a piece at a time: an each and the list it draws, an update that changes it, a board, a table that sorts itself, a theme that is changed in one line, and a misspelt name that does not build" {}
     }
 
     section id="app" class="give" {
@@ -111,19 +111,19 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], drawer: [Lin
       }
     }
 
-    section id="shop" class="cold" {
+    section id="hotel" class="cold" {
       div class="lead" {
         h2 { "Go on, touch it" }
-        p { "Spoke & Co is a bike workshop. This is not a picture of it, and it is not HTML: it is a " a href="https://raktui.dev" { "RaktUI" } " app in Blood, compiled to WebAssembly and drawing itself. The same file is a native window on Linux. Drag a bike across the board, or order ten inner tubes. The Cargo Mule is £90 over its quote, and nobody wants to make that call." }
+        p { "Rest in Suite is a hotel for vampires. This is not a picture of it, and it is not HTML: it is a " a href="https://raktui.dev" { "RaktUI" } " app in Blood, compiled to WebAssembly and drawing itself. The same file is a native window on Linux. Count Nigel has been on the step since dusk. Do ask him in." }
       }
-      figure class="live" id="live" { img src="shop.webp" width=2000 height=1250 alt="Spoke & Co: bikes in repair and ready to collect, what is quoted, takings by month as a line chart, and where the bikes are as a ring" }
-      p class="soft" id="live-note" { "A picture, until the shop opens." }
-      p class="under" { "One file, " a href="https://github.com/rbaljinder/BloodScript/blob/main/examples/ui/workshop.ui.bs" { "workshop.ui.bs" } ", {long} lines with every bike in it. RaktUI is open: " a href="https://github.com/rbaljinder/RaktUI" { "its repository" } "." }
+      figure class="live" id="live" { img src="hotel.webp" width=2000 height=1250 alt="Rest in Suite: hours until sunrise, what is in the cellar, how many guests are up and how many are bats, and four vampires waiting to be invited in" }
+      p class="soft" id="live-note" { "A picture, until the real one has risen." }
+      p class="under" { "One file, " a href="https://github.com/rbaljinder/BloodScript/blob/main/examples/ui/hotel.ui.bs" { "hotel.ui.bs" } ", {rooms} lines with every guest in it. RaktUI is open: " a href="https://github.com/rbaljinder/RaktUI" { "its repository" } "." }
       div class="sample" {
-        div { p class="file" { "What slides in when you open a job, in workshop.ui.bs" }  Code lines=drawer label="A job, lines of workshop.ui.bs" }
+        div { p class="file" { "The doorstep, in hotel.ui.bs" }  Code lines=door label="The doorstep, lines of hotel.ui.bs" }
         div class="out" {
-          figure { img src="job.webp" width=900 height=946 loading="lazy" alt="The Cargo Mule of Tomas Lind: quoted £420, spent £510, and a yellow box that says it is over by £90, and to ring Tomas Lind before going on. Two buttons: Close, and Ready to collect" }
-          p class="soft" { "What those lines draw. The yellow box is there only when the bill has outgrown the quote." }
+          figure { img src="door.webp" width=900 height=946 loading="lazy" alt="Count Nigel, 611 years old, coffin No. 9, allergic to garlic and daylight, not invited in yet. Two buttons: Leave them there, and Do come in" }
+          p class="soft" { "What those lines draw. Leaving him there is allowed, but he remembers." }
         }
       }
     }

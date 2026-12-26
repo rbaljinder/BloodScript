@@ -55,14 +55,14 @@
     ).observe(reel);
   }
 
-  // The bike shop: a RaktUI app of `live/`, once somebody comes near it. Until then, and where it cannot be drawn, a picture of it stands there.
+  // The hotel: a RaktUI app of `live/`, once somebody comes near it. Until then, and where it cannot be drawn, a picture of it stands there.
   const live = document.getElementById('live');
   if (live && location.protocol !== 'file:') {
     const note = document.getElementById('live-note');
     import('./live/js/embed.js')
       .then(({ embed }) => embed(live, { wasm: 'live/app.wasm', work: null, assets: 'live/assets', look: 'bloodscript', palette: 'clot', dark: true, density: 'comfortable' }))
       .then((app) => {
-        note.textContent = app ? 'The shop is open. It is all real, down to the inner tubes.' : 'This browser cannot draw it, so this is a picture.';
+        note.textContent = app ? 'It is awake. Somebody is at the door.' : 'This browser cannot draw it, so this is a picture.';
       })
       .catch(() => (note.textContent = 'It would not start here, so this is a picture.'));
   }
