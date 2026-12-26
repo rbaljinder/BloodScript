@@ -17,6 +17,16 @@ const files = readdirSync(WWW, { recursive: true, withFileTypes: true })
   .map((path) => ({ name: relative(WWW, path), body: readFileSync(path) }));
 const films = files.filter((f) => f.name.endsWith('.mp4'));
 for (const f of films) files.splice(files.indexOf(f), 1);
+// `wrangler` reads this file itself, a line for each: from, to, and with what.
+const [lines] = files.splice(
+  files.findIndex((f) => f.name === '_redirects'),
+  1,
+);
+const moved = lines.body
+  .toString()
+  .trim()
+  .split('\n')
+  .map((x) => x.split(' ').slice(0, 2));
 const at = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: HERE, encoding: 'utf8' }).trim();
 const far = films.map((f) => [
   f.name,
@@ -35,7 +45,7 @@ const tags = Object.fromEntries(files.map((f) => [f.name, createHash('sha256').u
 
 const code = `${files.map((_, i) => `import f${i} from './f${i}.bin';`).join('\n')}
 ${readFileSync(join(HERE, 'serve.mjs'), 'utf8')}
-const answer = serve(new Map([${files.map((f, i) => `[${JSON.stringify(f.name)}, f${i}]`).join(', ')}]), ${JSON.stringify(tags)}, new Map(${JSON.stringify(far)}));
+const answer = serve(new Map([${files.map((f, i) => `[${JSON.stringify(f.name)}, f${i}]`).join(', ')}]), ${JSON.stringify(tags)}, new Map(${JSON.stringify(far)}), new Map(${JSON.stringify(moved)}));
 export default { fetch: (request) => answer(request) };
 `;
 const worker = new FormData();
