@@ -5,12 +5,11 @@ body { margin: 0 auto; max-width: 66rem; padding: 2rem 1.25rem; background: var(
 .find { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center }
 input[type=search] { flex: 1 1 14rem; padding: .7rem .9rem; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: .5rem }
 input[type=search]:focus { outline: 2px solid var(--hot); outline-offset: 1px }
-input[type=checkbox] { accent-color: var(--hot) }
 .many, small, .none { color: var(--soft) }
 ul { list-style: none; margin: 1rem 0 0; padding: 0 }
-li { display: grid; grid-template-columns: 1fr auto auto; gap: 1rem; align-items: center; padding: .6rem 0; border-top: 1px solid var(--line) }
-li[hidden] { display: none }
+li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 1rem; align-items: center; padding: .6rem 0; border-top: 1px solid var(--line) }
 li small { display: block }
+li p { grid-column: 1 / -1; margin: 0; color: var(--soft) }
 li > span { color: var(--gold); font-variant-numeric: tabular-nums }
 button { font: inherit; color: var(--text); background: #8e1027; border: 0; border-radius: .4rem; padding: .35rem .8rem; cursor: pointer }
 button:hover { background: #b31533 }
@@ -20,6 +19,5 @@ h2 { margin: 0 0 .5rem; font-size: 1.15rem }
 aside p { display: grid; grid-template-columns: 1fr auto auto auto; gap: .5rem; align-items: center; margin: .5rem 0 }
 aside p.none { display: block }
 aside p > span:last-child { grid-column: 1 / -1; color: var(--gold) }
-aside form { margin-top: 1rem }
-aside form button { width: 100%; padding: .6rem }
+aside p.sum { display: block; margin-top: 1rem; font-weight: 600 }
 @media (max-width: 760px) { .cols { grid-template-columns: 1fr } }

@@ -139,6 +139,7 @@ pub fn command(all: Vec<Dsl>) -> u8 needs { std.sys.Host } {
             let files = Files {}
             let at = files.read(all, file)?
             if files.done[at].kind != verb && !files.done[at].also.any({ y => y.kind == verb }) { fail Wrong { say: "$file: nothing in this is written in `$verb`" } }
+            for x in files.done { if goes_on(all, x) { fail Wrong { say: "${x.file}: this goes on in the browser as part of an app, which `bs build` makes: there is nothing to write of it for anybody else" } } }
             let dir = args[2].clone()
             // Beside an app Blood that nobody imports would be read as the app's own, and be there twice.
             let alone = if dsl_of(all, verb) is .Some(d) && all[d].forms is .Some(f) { f.alone } else { false }

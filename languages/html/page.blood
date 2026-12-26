@@ -295,6 +295,7 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
     } else if w == "_" || p.shadow.contains(n) {
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
         if bs.code.big(tag) {
+            p.takes(n, tag)?
             p.check_view(n, tag, scope)?
             p.asked(n, tag, scope)?
         } else {

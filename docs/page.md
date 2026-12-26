@@ -254,6 +254,95 @@ view Drawn(share: number, price: int) {
 
 A `slot` in a `template`, or one with a name, is HTML's own. Anywhere else it is where a view draws its block.
 
+## Views that go on in the browser
+
+A page is HTML, and most need no more. Give a view a `state` and it goes on in the browser: what somebody types or clicks changes the state, and the view is drawn
+again from it. Nothing else has to be installed or written.
+
+```
+// basket.page.bs
+type Bike { id: int  name: text  cents: int  left: int }
+type Line { bike: int  name: text  count: int }
+
+view Shop(bikes: [Bike]) {
+  state {
+    search: text = ""
+    basket: [Line]                                  // begins empty
+  }
+  load bikes by search                              // another search asks the server for its bikes
+
+  input type="search" value=search                  // both ways: typing changes `search`
+  ul {
+    each b in bikes by b.id {
+      li {
+        = b.name
+        button { "Add" } on click {
+          if count(basket where it.bike == b.id) > 0 { update basket { count = count + 1 } where bike == $b.id }
+          else { add basket { bike = b.id  name = b.name  count = 1 } }
+        }
+      }
+    }
+  }
+  p { "{sum(basket.count)} in the basket" }
+}
+```
+
+- **It is drawn on the server first**, as every page is, so it is there at once, without JavaScript and for a search engine. Then the same view goes on in the browser.
+- **`value=search`** on an `input`, a `textarea` or a `select`, and `checked=open` on a checkbox, go both ways. A number or a date somebody types may be none, so what holds it is an `int?`, a `number?` or a `date?`.
+- **`on click { … }`** after an element says what is done. There may be several, for `click`, `dblclick`, `input`, `change`, `submit`, `keydown`, `keyup`, `focus`, `blur`, `pointerdown` and `pointerup`.
+- **What is done is written as in a model**: `n = n + 1`, `add`, `update … where`, `delete … where`, `if`, `let`, and `require`, which goes on only where that holds. Only what is in the `state` changes.
+- **Give a list a `by`**, so that a row stays the same row while others come and go.
+
+### Data from the server
+
+**`load bikes by search`** asks the page's own address again, as `/?search=stone`, once somebody stops typing. So the route has to ask for `search`, and hands it to the view, which begins with it:
+
+```
+page "/" "The bike shop" (search: text = "") -> Shop bikes=bikes(search) search=search
+```
+
+There is no second API to write. Whoever may see the page may ask, and nobody else. The address bar follows, so a search can be sent to somebody. While it waits the view has `aria-busy="true"`.
+
+**Only what a view uses is sent.** The browser needs its data to draw again, and gets the fields the view and those in it name. The others are blank before they leave the server:
+that a bike has a `supplier` does not put it in the page. Two things to know:
+
+- A field that is only asked about, `if bike.paid > 100 { … }`, is used, and is sent.
+- What is given whole to a function of another file, or compared whole, is sent whole. A `secret` never is: that is a mistake `bs check` tells.
+
+### Views in views
+
+Each view with a `state` keeps its own. One that wants something done outside itself takes an `action`, and whoever draws it says what that is:
+
+```
+// rows.page.bs
+type Bike { id: int  name: text  about: text }
+
+view Shop(bikes: [Bike]) {
+  state { picked: text = "" }
+  p { "{count(bikes)} bikes. {picked}" }
+  each b in bikes by b.id {
+    Row bike=b on pick { picked = b.name }
+  }
+}
+
+view Row(bike: Bike, pick: action) {
+  state { open: bool = false }
+  div {
+    button aria-expanded=open { = bike.name } on click { open = !open }
+    if open { p { = bike.about } button { "This one" } on click { do pick } }
+  }
+}
+```
+
+A view without a `state` may take an `action` too, and hand it on: `Press go=pick`.
+
+### What goes to the browser
+
+All live views of an app are one small WebAssembly program that `bs run` and `bs build` make, for which they need Clang 19 or newer with its `wasm-ld`. It goes into the app itself, compressed, and a browser asks for it once.
+A page with no `state` in it is sent none of that. [`examples/basket`](../examples/basket) is a whole app.
+
+For screens that are drawn natively there is [`.ui.bs`](ui.md). This is HTML, and stays that.
+
 ## Types and functions of your own
 
 ```
@@ -272,7 +361,7 @@ A page may also import the types of a model, the functions of a rule, and so on:
 
 ## Where it is drawn
 
-**In an app** a route draws it, and a browser is sent HTML and nothing else. Between two texts that stand side by side there is a `<!-- -->`, as React puts it there too.
+**In an app** a route draws it, and a browser is sent HTML and nothing else, but for [views with a `state`](#views-that-go-on-in-the-browser). Between two texts that stand side by side there is a `<!-- -->`, as React puts it there too.
 
 **From Blood** it is a call: `garage.page.CarsProps { cars }.html()`.
 
@@ -285,7 +374,7 @@ dist/listing/listing Listing < examples/listing.json
 
 **On a host in JavaScript** it is WebAssembly, and `host.mjs` loads it. A React twin is written beside it that takes the HTML over in the browser, which is what `action` is for:
 `view Save(saved: bool, onSave: action?) { button onClick=onSave { "Save" } }`. The two draw the same, character for character, and [a test](../test/parity.test.mjs) draws thousands
-of made-up pages both ways to hold them to it. A view with a head, a script, a template or an element of your own is drawn by the server alone.
+of made-up pages both ways to hold them to it. A view with a head, a script, a template or an element of your own is drawn by the server alone, and one with a `state` is for an app.
 
 [mistri](https://github.com/rbaljinder/mistri) is such a host. [`integrations/mistri/room.page.bs`](../integrations/mistri/room.page.bs) is its public room, every list and record that a signed-out visitor
 is sent, and the same byte for byte:
@@ -365,8 +454,10 @@ node let = name:name "=" value:expr
 // Inside a `template`, or with a name or a block of its own, it is HTML's `slot`.
 node slot = attrs:attrs [body:{node}]
 
-// An element, or another component by its name.
-node _ = attrs:attrs [body:{node}]
+// An element, or another component by its name. After it stands what is done when something happens to it, in a view with a
+// `state`: `on click { … }`, and `on` with the name of an `action` that a component takes.
+node _ = attrs:attrs [body:{node}] deeds:*{deed}
+deed on = what:name body:{step}
 node = value:expr
 
 // What HTML has as there or not: `input name="email" required`, or `disabled=(left == 0)`.
@@ -375,4 +466,25 @@ bare: "allowfullscreen async autofocus autoplay checked controls default defer d
 // What is written here for marks that other ways to write a page have.
 instead component, function, template, partial: "write `view Card(title: text) \{ … }`"
 instead "<": "an element is its name and a block: `li \{ = plan.name }`"
+// What a view remembers while somebody has the page open, and what each begins as.
+node state = body:{cell}
+cell _ = ":" of:type ["=" start:expr]
+
+// What it is given is asked for again whenever one of these in the `state` is another: `load bikes by search, only`. The address of
+// the page has them, `?search=stone`, so whoever draws the view gives them too.
+node load = name:name by names:marks
+
+// What something in the state becomes.
+step _ = "=" value:expr
+step let = name:name "=" value:expr
+step if = test:expr body:{step} [else other:{step}]
+// Goes on only when this holds, or is there, as it then is for what follows.
+step require = value:expr
+// A list in the state.
+step add = list:expr body:{set}
+step update = list:expr body:{set} where test:expr
+step delete = list:expr where test:expr
+set _ = ["=" value:expr]
+// Does an `action` this view was given, which is up to whoever draws it.
+step do = what:name
 ```

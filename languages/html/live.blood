@@ -103,7 +103,7 @@ fn Page.loads(mut p: Page, view: u64) -> Vec<bs.code.Field> fails { bs.Problem }
         let known: Vec<str> = []
         if p.c.slot(view, 1) is .Params { first: a, count: c } { for j in 0..c { known.push(p.c.tree.text(p.c.tree.params[a + j].name)) } }
         if !known.contains(name) { fail bs.code.wrong(s.a, "what is loaded is what the view is given, and it takes no `$name`${bs.near(name, known)}") }
-        let .Some(state) = p.first_of(view, "state") else { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "what is loaded goes by something in the `state`, and this view has none: `state \\{ search: text = \"\" }`") }
+        let .Some(state) = p.first_of(view, "state") else { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "what is loaded goes by something in the `state`, and this view has none: `state { search: text = \"\" }`") }
         let .Attrs { first: a, count: c } = p.c.slot(n, 1) else { continue }
         for j in 0..c {
             let by = p.c.tree.attrs[a + j].name
@@ -145,6 +145,16 @@ fn Page.deeds(p: Page, n: u64) -> Vec<(str, u64)> {
 /// The actions a component takes, in the order both it and whoever draws it count them in.
 fn Page.actions(p: Page, piece: u64) -> Vec<str> { [x.name.clone() for x in p.c.pieces[piece].params if p.c.own(p.c.base(x.ty)) == ACTION] }
 
+/// Looks whether a component takes the actions that something is done on.
+fn Page.takes(p: Page, n: u64, tag: str) fails { bs.Problem } {
+    let .Some(c) = p.c.piece(VIEW, tag) else { return }
+    let known = p.actions(c)
+    for d in p.deeds(n) {
+        let .Name(s) = p.c.slot(d.1, 0) else { continue }
+        if !known.contains(d.0) { fail bs.code.wrong(s.a, if known.is_empty() { "`$tag` takes no `action`, so nothing is done with it as a whole: say what is done where it has the element, or have it take one" } else { "`$tag` takes no action `${d.0}`${bs.near(d.0, known)}" }) }
+    }
+}
+
 /// Takes what is done when a component does an action it was given.
 fn Page.asked(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let .Some(c) = p.c.piece(VIEW, tag) else { return }
@@ -152,7 +162,6 @@ fn Page.asked(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { 
     let done: Vec<(str, str)> = []
     for d in p.deeds(n) {
         let .Name(s) = p.c.slot(d.1, 0) else { continue }
-        if !known.contains(d.0) { fail bs.code.wrong(s.a, if known.is_empty() { "`$tag` takes no `action`, so nothing is done with it as a whole: say what is done where it has the element, or have it take one" } else { "`$tag` takes no action `${d.0}`${bs.near(d.0, known)}" }) }
         if done.any({ x => x.0 == d.0 }) { fail bs.code.wrong(s.a, "what is done on `${d.0}` is said twice") }
         if !p.live { fail p.nothing_to_do(s.a) }
         let body = ""
@@ -170,7 +179,7 @@ fn Page.asked(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { 
     if !done.is_empty() { p.done.push((n, done)) }
 }
 
-fn Page.nothing_to_do(p: Page, at: u64) -> bs.Problem { bs.code.wrong(at, "nothing is remembered in `${p.view}`, so there is nothing to do here: give it a `state \\{ … }`, or have it take an `action`") }
+fn Page.nothing_to_do(p: Page, at: u64) -> bs.Problem { bs.code.wrong(at, "nothing is remembered in `${p.view}`, so there is nothing to do here: give it a `state { … }`, or have it take an `action`") }
 
 /// What it remembers, each with what it begins as. Those in `asks` begin as whoever draws the view says.
 fn Page.cells(mut p: Page, n: u64, asks: Vec<str>, scope: Vec<bs.code.Local>) -> Vec<bs.code.Field> fails { bs.Problem } {
@@ -215,11 +224,13 @@ fn Page.does(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { b
             let l = scope[k].clone()
             if !l.place.starts_with(HELD) { continue }
             let to = "next_.${l.place[HELD.len()..l.place.len()]}"
-            let text = match l.ty {
-                bs.code.TEXT => "o_.said.clone()",
-                bs.code.BOOL => "o_.said == \"true\"",
-                _ => if p.c.base(l.ty) == bs.code.INT && p.c.is_maybe(l.ty) { "std.num.parse_i64(o_.said)" } else { fail bs.code.wrong(p.c.tree.exps[a.value].at.a, "what is typed is a text, an `int?` or a bool, and `$said` is ${p.c.ty_name(l.ty)}") },
-            }
+            let of = p.c.base(l.ty)
+            let maybe = p.c.is_maybe(l.ty)
+            let odd = bs.code.wrong(p.c.tree.exps[a.value].at.a, "what is typed or chosen is a text, a bool, or an `int?`, a `number?` or a `date?` that is missing while it is none, and `$said` is ${p.c.ty_name(l.ty)}")
+            let text = if p.c.few_of(l.ty) is .Some(few) {
+                // Whoever has the page may send anything: what is none of them changes nothing.
+                "if [${std.text.join([bs.code.text_literal(x) for x in few], ", ")}].contains(o_.said) { o_.said.clone() } else { $to.clone() }"
+            } else if l.ty == bs.code.TEXT { "o_.said.clone()" } else if l.ty == bs.code.BOOL { "o_.said == \"true\"" } else if maybe && of == bs.code.INT { "(try std.num.parse_i64(o_.said)).ok()" } else if maybe && of == bs.code.NUM { "(try std.num.parse_f64(o_.said)).ok()" } else if maybe && of == bs.code.DAY { "(try std.json.decode<bs.time.Day>(std.json.encode(o_.said))).ok()" } else { fail odd }
             done.push((if tag == "select" || name == "checked" { "change" } else { "input" }, "$to = $text\n"))
         }
     }
