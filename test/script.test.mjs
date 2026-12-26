@@ -52,7 +52,8 @@ test('a script pipes, fails and says how it ended', () => {
     'struct Odd { n: i64 }\nfn half(n: i64) -> i64 fails { Odd } {\n  if n % 2 == 1 { fail Odd { n } }\n  n / 2\n}\nsay(half(8)?)\nsay(half(3)?)\n',
   );
   assert.deepEqual([own.status, own.stdout], [1, '4\n']);
-  assert.match(own.stderr, /n: 3/);
+  // Blood says which mistake it was and keeps what is in it to itself, as that may be somebody's password.
+  assert.equal(own.stderr, 'blood failure: script.Odd\n');
 });
 
 test('what a command is given is one argument, whatever is in it', () => {
