@@ -18,8 +18,14 @@ const files = readdirSync(WWW, { recursive: true, withFileTypes: true })
 const films = files.filter((f) => f.name.endsWith('.mp4'));
 for (const f of films) files.splice(files.indexOf(f), 1);
 const at = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: HERE, encoding: 'utf8' }).trim();
-const far = films.map((f) => [f.name, `https://raw.githubusercontent.com/rbaljinder/BloodScript/${at}/site/www/${f.name}`]);
-for (const [i, [name, url]] of far.entries()) {
+const far = films.map((f) => [
+  f.name,
+  {
+    url: `https://raw.githubusercontent.com/rbaljinder/BloodScript/${at}/site/www/${f.name}`,
+    tag: createHash('sha256').update(f.body).digest('hex').slice(0, 8),
+  },
+]);
+for (const [i, [name, { url }]] of far.entries()) {
   const there = await fetch(url);
   if (there.ok && films[i].body.equals(Buffer.from(await there.arrayBuffer()))) continue;
   console.error(`${name} is not at ${url} as it is here: push this commit first.`);

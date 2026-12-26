@@ -33,16 +33,18 @@ export function serve(FILES, TAGS, FAR = new Map()) {
     if (FAR.has(path)) {
       // Safari plays nothing that it cannot ask a piece of.
       const range = request.headers.get('range');
-      const there = await fetch(FAR.get(path), {
+      const there = await fetch(FAR.get(path).url, {
         method: request.method,
         headers: range ? { range } : {},
         cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 31536000, '300-599': 0 } },
       });
       if (!there.ok && there.status !== 416) return new Response(null, { status: 502, headers: { 'cache-control': 'no-store' } });
+      // Asked for by the name of another one, the next or the last, it is not to be kept under that.
+      const kept = url.searchParams.get('v') === FAR.get(path).tag ? 'public, max-age=86400' : 'no-store';
       const headers = new Headers({
         'content-type': TYPES[path.split('.').pop()],
         'accept-ranges': 'bytes',
-        'cache-control': 'public, max-age=86400',
+        'cache-control': kept,
       });
       for (const h of ['content-range', 'content-length']) if (there.headers.has(h)) headers.set(h, there.headers.get(h));
       return new Response(there.body, { status: there.status, headers });
