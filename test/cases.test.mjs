@@ -171,11 +171,16 @@ test('a case that is left out is told of wherever it is, and one said wrong wher
       'when n { in 1..3 -> 1  else -> 2 }',
       '3:12: a case is only what it is for: `"paid", "sent" -> …`, `100..500 -> …`, `< 100 -> …` or `none -> …`',
     ],
-    ['when count(1..n) { 1 -> 1  else -> 2 }', '3:8: a `when` is about what has a name: say `let size = …`, and ask about `size`'],
+    ['when count(1..n) { 1 -> 1  else -> 2 }', ''],
     ['match n { 1 -> 1  else -> 2 }', '3:3: a value for each of several cases is `when kind { "a", "b" -> …  else -> … }`'],
   ])
     assert.equal(value(what).replace('a.rules.bs:', ''), says, what);
 
+  put('tally.model.bs', 'table Tally { many: int }\nchange count_up(by: int) -> int { add Tally { many = $by } }\n');
+  assert.match(
+    of('t.flow.bs', 'import "tally.model.bs"\nflow t from topic "t" as id: int -> log when count_up(id) { 1 -> "one"  else -> "more" }\n'),
+    /`count_up` changes something/,
+  );
   put('jobs.model.bs', MODEL);
   const short = (text) => text.replace(/"sent" -> .*|, "sent"/, '');
   assert.match(
