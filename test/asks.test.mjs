@@ -188,7 +188,8 @@ const wrong = (body, route = '') => {
 };
 
 test('what is wrong is said where it is', () => {
-  const page = 'page "/" "A" -> A bikes=bikes("")\npost "/bikes/{id: int}/sell" (count: int) { let done = do sell(id, count)  redirect "/" }';
+  const page =
+    'page "/" "A" -> A bikes=bikes("")\npost "/bikes/{id: int}/sell" (count: int) { let done = do sell(id, count)  redirect "/" }';
   const on = (step) => `component A(bikes: [Bike]) { state { n: int = 0  s: text = "" } load bikes\n p { = n } on click { ${step} } }`;
   assert.equal(wrong(on('send "/bikes/{n}/sell" { count = n }'), page), '');
   const form = 'component A(bikes: [Bike]) { state { s: text = "" } form { input name="s" value=s } on submit { s = "" } }';
