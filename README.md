@@ -2,6 +2,7 @@
 
 Small typed languages for building apps in [Blood](https://github.com/anomalyco/blood). Pages, rules, models, flows, resources and what is asked over
 the web are `.bs` files beside your `.blood` files. They compile to Blood, with it, into one native program.
+**It works with a released Blood, 0.0.19, and nothing in it is patched.**
 
 ```sh
 bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
@@ -62,6 +63,15 @@ and five samples. The checker found nothing wrong with its first draft, which le
 Blood; it then sent them by a `resource` instead. [People use it](test/club.test.mjs) in a test.
 
 New, and moving. It is built against Blood **0.0.19**, on Linux.
+
+**How it stands with Blood.** `bs` writes the Blood of each `.bs` file and runs the `blood` you have on that and yours together. Two things in Blood
+would make this better for anybody's language, and we mean to ask for them:
+
+- **A package that says which files it turns into Blood**, so that `blood build` takes a `.bs` file as it is and no step comes before it.
+- **A way for written code to say which line and column it is from.** We keep every line where it was, so an error Blood finds has the right line. The
+  column is lost.
+
+[How it works until then](DESIGN.md#two-ways-into-the-compiler), and a trial of the first.
 
 > **Rakt is not open yet.** The apps in one file, `.app.bs`, are served by Rakt (rakt.dev), and until it is open they are here to read and not to
 > run. All the other languages run today without it, and so do Bloodwork and the screens of [RaktUI](https://raktui.dev), which is open:
