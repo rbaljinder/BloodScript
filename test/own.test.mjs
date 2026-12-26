@@ -59,6 +59,74 @@ test('a mistake in the language is placed in the language', () => {
     assert.equal(wrong('form.lang.bs', from, to), says, to);
 });
 
+const DOOR = `language door
+start top
+top door = name:name title:text body:{line}
+line guest = who:text "is" age:int "and" "sleeps" "in" coffin:text [wood:"oak" | "pine"] [since:date]
+unique guest.coffin: "a coffin sleeps one"
+write door as page { view $Name { h1 { = $title } $body } }
+write guest as page { p { "$who, $age, $coffin" $if wood { " $wood" } $if since { " since $since" } } }
+`;
+
+test('a value is held to the type of its slot, and no two are the same where one has to be', () => {
+  const dir = work('own-held');
+  const put = (name, text) => writeFileSync(join(dir, name), text);
+  put('door.lang.bs', DOOR);
+  put('ages.rules.bs', 'rules old(n: int) -> int {\n  else -> n * 100\n}\n');
+  const said = (...lines) => {
+    put('t.door.bs', `import "ages.rules.bs"\nfn half(n: int) -> number = n / 2\ndoor tonight "Waiting" {\n${lines.join('\n')}\n}\n`);
+    return run(dir, 'check', 't.door.bs')
+      .stderr.split('\n')
+      .filter((x) => x.startsWith('t.door.bs:'))
+      .map((x) => x.slice('t.door.bs:'.length));
+  };
+  const nigel = 'guest "Nigel" is 611 and sleeps in "No. 9"';
+  // What it imports, a sum, and what may be left out.
+  assert.deepEqual(said(nigel, 'guest "Mo" is old(4) + 7 and sleeps in "No. 4" "oak" date("1890-10-01")'), []);
+  for (const [line, says] of [
+    ['guest "Mo" is "very" and sleeps in "No. 4"', '5:16: expected int for `age`, and this is text'],
+    ['guest "Mo" is half(4) and sleeps in "No. 4"', '5:15: expected int for `age`, and this is number'],
+    ['guest "Mo" is it.age and sleeps in "No. 4"', '5:15: there is no `it` here'],
+    ['guest "Mo" is 5 and sleeps in "No. 4" "oka"', '5:40: "oka" is none of "oak" | "pine"; did you mean oak?'],
+    ['guest "Mo" is 5 and sleeps in "No. 4" oak', '5:39: a text goes in quotes: "oak"'],
+    ['guest "Mo" is 5 and sleeps in "No. 9"', '5:32: line 4 has this coffin already: a coffin sleeps one'],
+    [
+      'guest 5 is 5 and sleeps in "No. 4"',
+      '5:7: expected a text here, and there is `5`: it goes `guest "…" is age and sleeps in "…" [wood] [since]`',
+    ],
+  ])
+    assert.deepEqual(said(nigel, line), [says], line);
+  // One has nothing to do with another, so all are said.
+  assert.deepEqual(
+    said(
+      nigel,
+      'guest "A" is "a" and sleeps in "No. 1"',
+      'guest "B" is 5 and sleeps in "No. 9"',
+      'guest "C" is 5 and sleeps in "No. 3" "elm"',
+    ).map((x) => x.split(':')[0]),
+    ['5', '6', '7'],
+  );
+});
+
+test('a slot that says more than it can, and what is said to be unique and is nowhere', () => {
+  const dir = work('own-slots');
+  for (const [from, to, says] of [
+    ['age:int', 'age:expr:int', '4:36: a slot is `name:KIND` and no more: one held to a type has that as its kind, `age:int`'],
+    ['age:int', 'age:expr<int>', '4:36: a slot is `name:KIND` and no more: one held to a type has that as its kind, `age:int`'],
+    ['age:int', 'age:itn', /^4:32: a slot holds a name, .*; did you mean int\?$/],
+    [' | "pine"', '', /^4:74: with one text there is nothing to choose/],
+    ['"pine"', '"oak"', '4:82: "oak" is one of these already'],
+    ['unique guest.coffin', 'unique guest.cofin', '5:14: `guest` has no name or value `cofin`; did you mean coffin?'],
+    ['unique guest.coffin', 'unique gest.coffin', '5:8: there is no word `gest`; did you mean guest?'],
+    ['unique guest.coffin', 'unique guest coffin', '5:1: what no two may have the same is told as `unique WORD.SLOT: "why"`'],
+  ]) {
+    writeFileSync(join(dir, 'door.lang.bs'), DOOR.replace(from, to));
+    const got = run(dir, 'check', 'door.lang.bs').stderr.split('\n')[0].slice('door.lang.bs:'.length);
+    if (says instanceof RegExp) assert.match(got, says, to);
+    else assert.equal(got, says, to);
+  }
+});
+
 test('what a file of one gives is typed where it is imported', () => {
   assert.equal(
     wrong('desk.route.bs', '(name, order,', '(name, ordr,', 'desk.route.bs'),

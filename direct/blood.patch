@@ -1,8 +1,8 @@
 diff --git a/compiler/drive/qv2/capture.blood b/compiler/drive/qv2/capture.blood
-index 596b5cd..ef0ea7c 100644
+index 940cf01..5b6a5fd 100644
 --- a/compiler/drive/qv2/capture.blood
 +++ b/compiler/drive/qv2/capture.blood
-@@ -608,7 +608,9 @@ fn capture_file(
+@@ -598,7 +598,9 @@ fn capture_file(
      } else { .None }
      // Windows Stat.ctime is creation time until pal_win_fs uses FileBasicInfo.ChangeTime: an
      // in-place overwrite that restores size and mtime would read as unchanged, so read bytes.
@@ -13,7 +13,7 @@ index 596b5cd..ef0ea7c 100644
          let saved = stats.sources.lookup_str(path)
          if saved is .Some(row) &&
              stat_v3_regular(stamp.mode) &&
-@@ -636,10 +638,21 @@ fn capture_file(
+@@ -626,10 +628,21 @@ fn capture_file(
              return .Err(fault)
          }
      }
@@ -37,20 +37,20 @@ index 596b5cd..ef0ea7c 100644
          stats.sources.insert(path.clone(), StatFileV3 { observed: stamp, digest })
          stats.dirty = true
 diff --git a/compiler/drive_core/workspace/manifest.blood b/compiler/drive_core/workspace/manifest.blood
-index 082b69b..392db56 100644
+index cf47a0a..a209437 100644
 --- a/compiler/drive_core/workspace/manifest.blood
 +++ b/compiler/drive_core/workspace/manifest.blood
-@@ -1418,7 +1418,7 @@ priv fn pkg_walk_names(mut disk: Disk, root: str, rel: str, package_root: str) -
+@@ -1653,7 +1653,7 @@ priv fn pkg_walk_names(
                  .Some(kind) => if kind is std.sys.FileKind.Symlink { fail pkg_walk_fault(child, kind) },
                  .None => (),
              }
 -            if nm.ends_with(".blood") {
 +            if nm.ends_with(".blood") || pkg_script_name(nm) {
-                 if manifest_data_file(nm) { continue }
+                 if (walk_root is .Checkout && manifest_data_file(child)) || nm == "package.blood" { continue }
                  match held {
                      .Some(kind) => if !(kind is std.sys.FileKind.File) { fail pkg_walk_fault(child, kind) },
-@@ -1444,6 +1444,10 @@ priv fn pkg_walk_names(mut disk: Disk, root: str, rel: str, package_root: str) -
-     (out, unnameable, visited)
+@@ -1782,6 +1782,10 @@ priv fn pkg_merge_virtual_paths(
+     }
  }
  
 +/// Whether a file is written in one of BloodScript's languages, as `stock.page.bs` is, or in one
@@ -61,7 +61,7 @@ index 082b69b..392db56 100644
  priv fn pkg_blood_name(raw: [u8]) -> bool {
      raw.len() >= 6u64 && std.bytes.eq(raw[raw.len() - 6u64..raw.len()], b".blood")
 diff --git a/compiler/package.blood b/compiler/package.blood
-index 2761b3e..8b83fd5 100644
+index 932545e..f1dd884 100644
 --- a/compiler/package.blood
 +++ b/compiler/package.blood
 @@ -8,7 +8,7 @@ Package {

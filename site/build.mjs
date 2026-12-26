@@ -634,10 +634,11 @@ try {
     const [said, says] = its(read(join(words, 'door.lang.bs')), 'write guest');
     const { at: _, ...node } = JSON.parse(bs('tree', 'door.lang.bs', 'tonight.door.bs'))[0].body[0];
     const known = bs('expand', 'tonight.door.bs').match(/item "Count Nigel".*/)[0];
-    writeFileSync(join(words, 'late.door.bs'), read(join(words, 'tonight.door.bs')).replace('is 611', 'is old'));
+    writeFileSync(join(words, 'late.door.bs'), read(join(words, 'tonight.door.bs')).replace('is 611', 'is "very old"'));
     const { stdout, stderr } = spawnSync(BS, ['check', 'late.door.bs'], { cwd: words, encoding: 'utf8' });
     const wrong = (stdout + stderr).split('\n')[0].replace('late.door', 'tonight.door');
-    if (!/^tonight\.door\.bs:\d+:\d+: there is no `old`/.test(wrong)) throw new Error(`an age that is nothing is ${wrong}`);
+    if (!/^tonight\.door\.bs:\d+:\d+: expected int for `age`, and this is text/.test(wrong))
+      throw new Error(`an age that is nothing is ${wrong}`);
     rmSync(join(words, 'late.door.bs'));
     writeFileSync(join(words, 'package.blood'), 'Package { name: "hotel" entry: "app.main" }\n');
     // It writes the Blood, and then says that RaktUI is not here to draw with, which nothing below needs.

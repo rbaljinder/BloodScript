@@ -646,7 +646,7 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
       const door = join(apart, 'screens/tonight.door.bs');
       writeFileSync(door, readFileSync(door, 'utf8').replace('is 407', 'are 407'));
       const { stdout, stderr } = spawnSync(bs, ['check', door], { encoding: 'utf8' });
-      assert.match(stdout + stderr, /:3:25: expected `is` here, and there is `are`: it goes `guest who is age and sleeps in coffin`/);
+      assert.match(stdout + stderr, /:3:25: expected `is` here, and there is `are`: it goes `guest "…" is age and sleeps in "…"`/);
     } finally {
       rmSync(apart, { recursive: true, force: true });
     }

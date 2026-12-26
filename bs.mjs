@@ -23,7 +23,7 @@ function findBlood() {
   throw new Error('Blood is not installed: see the README, or set BLOOD to its path');
 }
 
-/** Blood 0.0.19 writes WebAssembly that Clang reads from version 19 on, whatever its own docs ask for. */
+/** Blood 0.0.23 writes WebAssembly that Clang reads from version 19 on, whatever its own docs ask for. */
 function findClang() {
   const named = process.env.BLOOD_CC;
   for (const bin of named ? [named] : ['clang', ...[23, 22, 21, 20, 19].map((v) => `clang-${v}`)]) {

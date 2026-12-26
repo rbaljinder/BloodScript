@@ -50,7 +50,8 @@ struct Half { path: str, made: bs.code.Brought, lost: Vec<str>, src: str }
 
 /// What the files that one imports have wrong, and lost by it.
 /// `other` is what is wrong in a file that is asked over HTTP: it may be of another app, whose files nobody reads here.
-struct Lean { say: str = "", lost: Vec<str> = [], other: Vec<(str, str)> = [] }
+/// `held` is all that is wrong with the values a language of somebody's own has typed, each by itself.
+struct Lean { say: str = "", lost: Vec<str> = [], other: Vec<(str, str)> = [], held: Vec<Problem> = [] }
 
 /// A file as it was found, before what it says is read.
 struct Source { path: str, name: str, src: str, here: Option<u64>, words: Words, lang: Language }
@@ -234,6 +235,7 @@ pub fn Files.read(mut f: Files, all: Vec<Dsl>, path: str) -> u64 needs { std.sys
     let made = try { f.typed(all, one, one.src, mut lean)? } catch {
         Problem { at, say } => {
             let said = f.mistakes(all, one, Problem { at, say }, lean.lost)
+            if !lean.held.is_empty() && lean.lost.is_empty() { said = wrongs_in(lean.held, path, one.src) }
             if !said.say.is_empty() { f.own.push((path.clone(), said.say.clone())) }
             for x in lean.other { f.own.push(x.clone()) }
             let whole = std.text.join([x.clone() for x in [lean.say.clone(), said.say.clone()] if !x.is_empty()], "\n\n")
@@ -301,7 +303,11 @@ fn Files.typed(mut f: Files, all: Vec<Dsl>, one: Source, src: str, mut lean: Lea
     let from: Vec<bs.code.Brought> = []
     for x in bs.code.imports(one.lang, tree)? { from.push(f.imported(all, one, joined(folder(one.path), x.0), x.0, x.1, mut lean)?) }
     if one.here is .Some(d) { return compiled(all[d], one.name, one.path, tree, from)? }
-    try { expanded(all, one.lang, tree, one.words, one.name, one.path, from)? } catch { Problem { at, say } => {
+    try {
+        lean.held = [Problem { at: if tree.from.is_empty() { p.at } else if origin(tree.from, p.at) is .Some(o) { o.src } else { 0 }, say: p.say.clone() } for p in one.lang.hold(tree, from, types_of(all))?]
+        if !lean.held.is_empty() { fail lean.held[0].clone() }
+        expanded(all, one.lang, tree, one.words, one.name, one.path, from)?
+    } catch { Problem { at, say } => {
         fail Problem { at: if tree.from.is_empty() { at } else if origin(tree.from, at) is .Some(o) { o.src } else { 0 }, say }
     } }
 }

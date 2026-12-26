@@ -2,7 +2,7 @@
 
 Small typed languages for building apps in [Blood](https://github.com/anomalyco/blood). Pages, rules, models, flows, resources and what is asked over
 the web are `.bs` files beside your `.blood` files. They compile to Blood, with it, into one native program.
-**It works with a released Blood, 0.0.19, and nothing in it is patched.**
+**It works with Blood as it is released, now 0.0.23, and nothing in it is patched.**
 
 ```sh
 bs new jotter && cd jotter && bs run        # a small app, on http://127.0.0.1:8080
@@ -48,7 +48,7 @@ guest "Count Nigel" is 611 and sleeps in "No. 9"
 Two lines in `door.lang.bs` made it one: how it goes, and what it stands for.
 
 ```
-line guest = who:expr "is" age:expr "and" "sleeps" "in" coffin:expr
+line guest = who:text "is" age:int "and" "sleeps" "in" coffin:text
 write guest as ui { item $who note="$age years old" meta=$coffin }
 ```
 
@@ -62,16 +62,18 @@ The chess club in [`test/apps/club`](test/apps/club) was written by an agent tha
 and five samples. The checker found nothing wrong with its first draft, which left a function that sends letters to be written in
 Blood; it then sent them by a `resource` instead. [People use it](test/club.test.mjs) in a test.
 
-New, and moving. It is built against Blood **0.0.19**, on Linux.
+New, and moving. It is built against Blood **0.0.23**, on Linux.
 
-**How it stands with Blood.** `bs` writes the Blood of each `.bs` file and runs the `blood` you have on that and yours together. Two things in Blood
-would make this better for anybody's language, and we mean to ask for them:
+**Two ways into Blood.** The same code turns a `.bs` file into Blood in both, and Blood is given the same text:
 
-- **A package that says which files it turns into Blood**, so that `blood build` takes a `.bs` file as it is and no step comes before it.
-- **A way for written code to say which line and column it is from.** We keep every line where it was, so an error Blood finds has the right line. The
-  column is lost.
+| | How it goes | What you need |
+|---|---|---|
+| **`bs build`**, the way to start | `bs` writes `gen/tonight.door.blood`, and runs `blood` on that and your own files together | Blood as it is released |
+| **`blood build`**, [the direct path](#the-direct-path) | `blood` reads `tonight.door.bs` itself, with no `gen/` | a `blood` you build with our patch, until Blood has a way in |
 
-[How it works until then](DESIGN.md#two-ways-into-the-compiler), and a trial of the first.
+We are asking Blood for that way in: a package that says which files it turns into Blood. The other half has been asked for already, that written code
+can say [which line and column it is from](https://github.com/anomalyco/blood/issues/292). We keep every line where it was, so an error that Blood finds
+has the right line. The column is lost.
 
 > **Rakt is not open yet.** The apps in one file, `.app.bs`, are served by Rakt (rakt.dev), and until it is open they are here to read and not to
 > run. All the other languages run today without it, and so do Bloodwork and the screens of [RaktUI](https://raktui.dev), which is open:
@@ -202,9 +204,9 @@ One line of [a language somebody made up](examples/words), at each step, as `bs`
 | | |
 |---|---|
 | 1. You write a line | `guest "Count Nigel" is 611 and sleeps in "No. 9"` |
-| 2. Your grammar reads it | `line guest = who:expr "is" age:expr "and" "sleeps" "in" coffin:expr` |
+| 2. Your grammar reads it | `line guest = who:text "is" age:int "and" "sleeps" "in" coffin:text` |
 | 3. It is said in a language that is known, here `ui` | `write guest as ui { item $who note="$age years old" meta=$coffin }` gives `item "Count Nigel" note="{611} years old" meta="No. 9"` |
-| 4. Every name and type is checked, over all the files | for `is old`: ``tonight.door.bs:2:26: there is no `old` here`` |
+| 4. Every name and type is checked, over all the files | for `is "very old"`: ``tonight.door.bs:2:26: expected int for `age`, and this is text`` |
 | 5. It is written as Blood, on the line it came from | `raktui.Item { title: "Count Nigel", note: …, meta: "No. 9" }` |
 | 6. Blood compiles it, with the rest of your app | one native program, or WebAssembly for a page |
 
@@ -224,9 +226,24 @@ bs test
 `bs` writes the Blood of each `.bs` file into `gen/`, which is not committed, and runs the installed `blood`. Code from line
 12 stands on line 12, so Blood's own errors name the line you wrote.
 
-**Without `gen/`.** `direct/build.sh` makes a `blood` that reads `.bs` files itself, from Blood's 0.0.19 source and a patch of
-some twenty lines. The same tests hold both to the same programs. It is a compiler of your own to keep until Blood has such a
-door, so `bs` is the way to start.
+### The direct path
+
+`blood` can read `.bs` files itself, with no `gen/` and no `bs` before it, once it is told how. That takes some twenty lines in it today, which are in
+[`direct/blood.patch`](direct/blood.patch), and a script that builds such a `blood` from Blood's own source in some five minutes:
+
+```sh
+git clone --depth 1 --branch v0.0.23 https://github.com/anomalyco/blood
+sh direct/build.sh blood ~/blood-bs          # Blood's source, and where the new one goes
+cp runtime/data/data.blood shop/bs_data.blood     # what a table stands on
+cp runtime/text/text.blood shop/bs_text.blood
+cd shop && ~/blood-bs/blood build -o app     # reads shop.model.bs and the rest as they are
+```
+
+What pages, tables and routes stand on is in [`runtime`](runtime). `bs` puts what an app needs of it into `gen/`; here you copy it beside the app, once.
+
+BloodScript's front end is in that compiler as a package, and is called where Blood reads the text of a file. All after that is Blood's: it types,
+builds, and remembers what has not changed. The same tests hold both ways to the same programs. It is a compiler of your own to keep until Blood has a way
+in for packages, so `bs` is the way to start. [How it is made](DESIGN.md#two-ways-into-the-compiler).
 
 ## The same in every language
 
@@ -1486,7 +1503,7 @@ node ui.mjs today.ui.bs --picture a.png   # what it looks like, with no window
 node ui.mjs today.ui.bs --say --do "press New task,type Milk,key enter,wait 500"
 ```
 
-RaktUI is written for Blood 0.0.22, which `blood` fetches by itself the first time; everything else here is built with 0.0.19. The last one uses the app by the names of what is on it, and says what is there afterwards, in the words a screen reader is told: `test/ui.test.mjs` tests the examples that way, with no browser and no window.
+The last one uses the app by the names of what is on it, and says what is there afterwards, in the words a screen reader is told: `test/ui.test.mjs` tests the examples that way, with no browser and no window.
 
 **An app is as many files as it likes.** One that imports another has all of it, what it remembers, does and draws, as if it stood there itself:
 `import "basket.ui.bs"`.
@@ -1591,13 +1608,19 @@ When an app keeps saying the same kind of thing, give it words, and in what orde
 read as Igor would say them, and are a list on its screen:
 
 ```
-line guest = who:expr "is" age:expr "and" "sleeps" "in" coffin:expr     # door.lang.bs
+line guest = who:text "is" age:int "and" "sleeps" "in" coffin:text       # door.lang.bs
 write guest as ui { item $who note="$age years old" meta=$coffin }
 
 guest "Count Nigel" is 611 and sleeps in "No. 9"                        # tonight.door.bs
 ```
 
-Write `are` where it says `is`, and you are told: ``expected `is` here, and there is `are`: it goes `guest who is age and sleeps in coffin` ``.
+Write `are` where it says `is`, and you are told: ``expected `is` here, and there is `are`: it goes `guest "…" is age and sleeps in "…"` ``. Write `"very old"` for the
+age, and it is ``expected int for `age`, and this is text``. A second guest in No. 9 is told `line 2 has this coffin already: a coffin sleeps one`, as
+the language says so:
+
+```
+unique guest.coffin: "a coffin sleeps one"
+```
 
 [`examples/desk`](examples/desk) has a language for forms, and this is `contact.form.bs` in it:
 
@@ -1651,10 +1674,15 @@ There is nothing to register and nothing to build first: a file named `X.form.bs
 folder or one above, up to the app's own.
 
 **The words.** A line is `GROUP WORD = what follows`, and the comment over it is its description. A slot is `name:KIND`, where a kind
-is `name`, `path` for one with dots in it, `author.following`, `expr`, `text`, `type`, `params`, `attrs`, `cells`, a word that is there or not, `[loud:flag]`, or a block `{group}`, which `name:->{group}` lets be written along arrows too, `-> one -> two`; `[…]` is optional, and those a line ends in stand in any order; anything else is written as it stands. The word
+is `name`, `path` for one with dots in it, `author.following`, `text` for one in quotes, `int`, `number`, `bool`, `date` or `time`, one of a few texts, `wood:"oak" | "pine"`, `expr` for any value at all, `type`, `params`, `attrs`, `cells`, a word that is there or not, `[loud:flag]`, or a block `{group}`, which `name:->{group}` lets be written along arrows too, `-> one -> two`; `[…]` is optional, and those a line ends in stand in any order; anything else is written as it stands. The word
 `_` is any word, and a line with no word is a statement that is only a value. A mark in quotes stands where a word does, so
 `row "|" = cells:cells answer:expr` is a row, `| < 100 | "IN", "NP" | 5`, each of its cells a test of a name that is empty. `import`, `type`, `use` and `fn` are in every
 language already. Between the fields of a `type` or a `table`, and the `key = value` pairs of a row, a comma may stand or not.
+
+**What a slot is held to.** A value in a slot with a type is held to it in the file where it is written, before anything is made of it, so whoever uses
+your language is told in its own words. It stands by itself: `age:int` takes `611`, or `old(6) + 11` with a `fn old` in the file or imported. A name that
+only your templates give, as the `it` of a page, is for an `expr`. `unique guest.coffin: "a coffin sleeps one"` says that no two of a word in a file have
+the same there, and why.
 
 What somebody would write from habit can be answered with what is written here, in a line of its own:
 
@@ -1806,8 +1834,8 @@ block. [`examples/stock.bs`](examples/stock.bs) draws a page from a JSON file.
 Blood's installer, and `bs` built from this folder:
 
 ```sh
-curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.19/tools/install/install.sh
-sh install.sh --version 0.0.19
+curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.23/tools/install/install.sh
+sh install.sh --version 0.0.23
 node bs.mjs language > /dev/null              # builds .build/bs
 ln -s "$PWD/.build/bs" ~/.local/bin/bs        # or any folder on PATH
 ```

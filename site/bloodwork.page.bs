@@ -162,7 +162,7 @@ view Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses: [Wor
           h3 { "Three lines" }
           div class="shell" { p { "bs new shop" } p { "cd shop" } p { "bs run" } }
           h3 { "What it is not yet" }
-          p { "It is new: Linux and Blood 0.0.19, over SQLite or Postgres. It is for trying, not yet for customers’ data." }
+          p { "It is new: Linux and Blood 0.0.23, over SQLite or Postgres. It is for trying, not yet for customers’ data." }
         }
         div { h3 { "Its front.route.bs, whole" } Code lines=started label="front.route.bs of a new app" }
       }

@@ -27,10 +27,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: sudo apt-get update && sudo apt-get install -y clang-20 lld-20
-      - name: Blood 0.0.19
+      - name: Blood 0.0.23
         run: |
-          curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.19/tools/install/install.sh
-          sh install.sh --version 0.0.19
+          curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.23/tools/install/install.sh
+          sh install.sh --version 0.0.23
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npm run lint

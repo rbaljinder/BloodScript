@@ -51,7 +51,7 @@ one language is something any may say of itself:
   written by one language.
 
 **A language is a package's worth.** One package can add nothing to another's types and see nothing that is `priv` in it, so what a language
-needs of the engine the engine has to offer, and that is marked `pub`. (Blood 0.0.19 lets the rest through too; none of ours uses it.)
+needs of the engine the engine has to offer, and that is marked `pub`. (Blood 0.0.23 lets the rest through too; none of ours uses it.)
 `rules` is a package over the engine alone, and has what a stranger's would. `html`, the page language, is one over the engine and what a
 page draws into, and `orm`, the model language, `integration`, the flow language, and `resource`, for data wherever it is kept, are over the
 engine alone. None of the five knows of another.
@@ -125,6 +125,11 @@ for Blood they are Blood's: the engine knows the source's types and functions, a
 that they mean the same (`/` gives a number, `len` counts characters; `runtime/text` has a small trait for each). The rest is typed once, by
 Blood, on lines that are the source's. Such a mistake has a line and no column.
 
+**What a slot is held to.** A template's mistakes used to be found in what was written, by a page or a model that knows nothing of `guest`: an age that
+was a text went wherever a text may go, and was no mistake at all. `age:int` is held in the file itself, before anything is written of it
+(`held.blood`), and so are `wood:"oak" | "pine"` and `unique`. Each value stands by itself, with the file's own functions and those it imports, so
+one mistake never follows from another and all of them are said at once. What only a template's surroundings can type, as `it.sum`, is an `expr`.
+
 **Where a mistake is.** Every run of text written out keeps where it came from: copied from the file, byte for byte, or put there by
 a line of the language. The checkers work on the text and know nothing of this; the place is looked up when there is something to
 say. A value with an operator is written in parentheses, so a template cannot take half of it.
@@ -155,8 +160,8 @@ files in another; `direct/blood.patch` turns `.bs` into Blood at the first and l
 as a package, `pkg/bs`, unchanged, engine and languages together. Blood's own incremental build then covers `.bs` files: in a trial
 an edit to a rule rebuilt in about a second. Both ways give Blood the same text, so there is one compiler to keep right.
 
-Direct is better, and costs a fork: five minutes to build, and again for every Blood release. The way out is for Blood to have
-such a door itself, a front end named for an extension. That is for its authors to want.
+Direct is better, and costs a fork: five minutes to build, and again for every Blood release, though the patch moved by one line from
+0.0.19 to 0.0.23. The way out is for Blood to have such a door itself, a package named for an ending. That is for its authors to want, and we ask.
 
 ## The outbox is the only way to send
 

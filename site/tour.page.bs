@@ -217,7 +217,7 @@ view Tour(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: 
         div {
           h3 { "Not yet" }
           ul {
-            li { "Anything but Linux and Blood 0.0.19" }
+            li { "Anything but Linux and Blood 0.0.23" }
             li { "Resetting a forgotten password, uploads, and pages sent as they are drawn" }
           }
         }

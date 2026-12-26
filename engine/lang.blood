@@ -135,7 +135,14 @@ pub enum SlotKind { Name, Path, Exp, Text, Type, Params, Attrs, Marks, Flag, Cel
 /// `chain` when a block may be written along arrows, `-> one -> two`, and not only in braces: `steps:->{step}`.
 /// `run` when it stands in the line itself with no braces, as many as there are, `needs:*{need}`: `require a require b`.
 /// `empty` when it is a text that is empty where none is written, `at:expr?`, and `""` is not: `get -> it`.
-pub struct SlotRule { name: str, kind: SlotKind, optional: bool, chain: bool = false, run: bool = false, empty: bool = false }
+/// `of` is the type a value is held to, `age:int`, or the `few` texts it is one of, `wood:"oak" | "pine"` (`held.blood`).
+pub struct SlotRule { name: str, kind: SlotKind, optional: bool, chain: bool = false, run: bool = false, empty: bool = false, of: str = "", few: Vec<str> = [] }
+
+/// The types a slot may be held to: those every language has, but for `text`, which is a text that is written out.
+pub const HELD: str = " int number bool date time "
+
+/// `unique guest.coffin: "why"`: no two of a word in a file have the same there.
+pub struct Alone { word: str, slot: str, why: str }
 
 pub enum Part {
     Literal(str)
@@ -150,7 +157,7 @@ pub struct Rule { group: str, word: str, doc: str, parts: Vec<Part>, slots: Vec<
 /// `own` is how many of the rules are the language's, before those every typed language shares. `instead` has words that
 /// people know from elsewhere, each with what is written here. `once` has those that stand once in a file, and what to do
 /// where a second one seems wanted. `nests` are the words that may stand in one of their own, and `bare` the attributes that are there or not.
-pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writing> = [], own: u64 = 0, instead: Vec<(str, str)> = [], once: Vec<(str, str)> = [], nests: Vec<Nest> = [], bare: Vec<str> = [] }
+pub struct Language { name: str, start: str, rules: Vec<Rule>, writes: Vec<Writing> = [], own: u64 = 0, instead: Vec<(str, str)> = [], once: Vec<(str, str)> = [], nests: Vec<Nest> = [], bare: Vec<str> = [], alone: Vec<Alone> = [] }
 
 // ── Reading text ────────────────────────────────────────────────────────────
 
@@ -366,6 +373,7 @@ pub fn Language.read_with(whole: str, all: Vec<Dsl>) -> Language fails { Problem
     let doc = ""
     let at: u64 = 0
     let nests: Vec<(u64, u64)> = []
+    let uniques: Vec<(u64, u64)> = []
     for line in src.split("\n") {
         let end = at + line.len()
         let said = line.trim()
@@ -377,6 +385,9 @@ pub fn Language.read_with(whole: str, all: Vec<Dsl>) -> Language fails { Problem
         } else if said.starts_with("nest ") && said.contains(" = ") {
             // What it is of may be said further on.
             nests.push((at, end))
+            doc = ""
+        } else if said.starts_with("unique ") && !said.contains(" = ") {
+            uniques.push((at, end))
             doc = ""
         } else {
             read_line(mut lang, src, at, end, doc)?
@@ -398,9 +409,23 @@ pub fn Language.read_with(whole: str, all: Vec<Dsl>) -> Language fails { Problem
             }
         }
     }
+    for x in uniques { read_unique(mut lang, src, x.0, x.1)? }
     lang.own = lang.rules.len()
     read_writings(mut lang, whole, writings, all)?
     lang
+}
+
+/// `unique WORD.SLOT: "why"`.
+priv fn read_unique(mut lang: Language, src: str, from: u64, to: u64) fails { Problem } {
+    let toks = lex(src, from, to)?
+    let said: Vec<str> = [src[t.at.a..t.at.b].clone() for t in toks]
+    if said.len() != 7 || said[2] != "." || said[4] != ":" || toks[5].kind != .Text { fail Problem { at: from, say: "what no two may have the same is told as `unique WORD.SLOT: \"why\"`" } }
+    let hits: Vec<u64> = [i for i in 0..lang.rules.len() if lang.rules[i].word == said[1]]
+    if hits.is_empty() { fail Problem { at: toks[1].at.a, say: "there is no word `${said[1]}`${near(said[1], [r.word.clone() for r in lang.rules])}" } }
+    let slots: Vec<str> = []
+    for i in hits { for s in lang.rules[i].slots { if s.kind is .Name | .Path | .Exp | .Text { slots.push(s.name.clone()) } } }
+    if !slots.contains(said[3]) { fail Problem { at: toks[3].at.a, say: "`${said[1]}` has no name or value `${said[3]}`${near(said[3], slots)}" } }
+    lang.alone.push(Alone { word: said[1].clone(), slot: said[3].clone(), why: unescape(said[5][1..said[5].len() - 1].clone()) })
 }
 
 /// Adds the words every typed language has, `import` and `type` and the rest, but for those this one has itself.
@@ -409,7 +434,7 @@ pub fn Language.share(mut lang: Language, words: str) fails { Problem } {
     for r in more.rules {
         let top = r.group == more.start
         if top && lang.rule(lang.start, r.word).is_some() { continue }
-        let slots = [SlotRule { name: s.name.clone(), kind: if s.kind is .Nodes(g) { SlotKind.Nodes("shared $g") } else { s.kind.clone() }, optional: s.optional, chain: s.chain, run: s.run, empty: s.empty } for s in r.slots]
+        let slots = [SlotRule { name: s.name.clone(), kind: if s.kind is .Nodes(g) { SlotKind.Nodes("shared $g") } else { s.kind.clone() }, optional: s.optional, chain: s.chain, run: s.run, empty: s.empty, of: s.of.clone(), few: s.few.clone() } for s in r.slots]
         lang.rules.push(Rule { group: if top { lang.start.clone() } else { "shared ${r.group}" }, word: r.word.clone(), doc: r.doc.clone(), parts: r.parts.clone(), slots })
     }
 }
@@ -475,7 +500,7 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
         if word == "[" {
             let next = said[i + 1].clone()
             // An optional run is taken by looking at one token, so it opens with a word, a ( or a block.
-            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params" || said[i + 3] == "text" || said[i + 3] == "expr" || said[i + 3] == "->" || said[i + 3] == "name" && toks[i + 4].kind == .Text)
+            let block = said[i + 2] == ":" && (said[i + 3] == "{" || said[i + 3] == "attrs" || said[i + 3] == "flag" || said[i + 3] == "params" || said[i + 3] == "text" || said[i + 3] == "expr" || listed(HELD, said[i + 3]) || toks[i + 3].kind == .Text || said[i + 3] == "->" || said[i + 3] == "name" && toks[i + 4].kind == .Text)
             // A name alone is told by the arrow after it, `[why:name] lost:->{step}`.
             let arrowed = i + 7 < n && said[i + 3] == "name" && said[i + 4] == "]" && said[i + 6] == ":" && said[i + 7] == "->"
             if toks[i + 1].kind == .Word && said[i + 2] == ":" && !block && !arrowed || next == "[" {
@@ -500,6 +525,8 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
             let chain = k == "->" && said[i] == "{"
             let run = k == "*" && said[i] == "{"
             let empty = false
+            let of = ""
+            let few: Vec<str> = []
             if chain || run {
                 k = "{"
                 i += 1
@@ -514,6 +541,20 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
                     empty = true
                     i += 1
                 }
+            } else if listed(HELD, k) {
+                kind = .Exp
+                of = k.clone()
+            } else if toks[i - 1].kind == .Text {
+                // `wood:"oak" | "pine"`: one of a few texts.
+                kind = .Exp
+                few.push(unescape(k[1..k.len() - 1].clone()))
+                while i + 1 < n && said[i] == "|" && toks[i + 1].kind == .Text {
+                    let one = unescape(said[i + 1][1..said[i + 1].len() - 1].clone())
+                    if few.contains(one) { fail Problem { at: toks[i + 1].at.a, say: "${quoted(one)} is one of these already" } }
+                    few.push(one)
+                    i += 2
+                }
+                if few.len() == 1 { fail Problem { at: toks[i - 1].at.a, say: "with one text there is nothing to choose: say another, as in `$word:$k | \"…\"`, or write the text where it goes" } }
             } else if k == "text" {
                 kind = .Text
             } else if k == "type" {
@@ -532,13 +573,15 @@ priv fn read_line(mut lang: Language, src: str, from: u64, to: u64, doc: str) fa
             } else if k == "path" {
                 kind = .Path
             } else if k != "name" {
-                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, a path, an expr, a text, a type, params, attrs, marks, cells, a flag or a {group}${near(k, ["name", "path", "expr", "text", "type", "params", "attrs", "marks", "cells", "flag"])}" }
+                fail Problem { at: toks[i - 1].at.a, say: "a slot holds a name, a path, an expr, a text, an int, a number, a bool, a date, a time, one of a few texts, a type, params, attrs, marks, cells, a flag or a {group}${near(k, ["name", "path", "expr", "text", "int", "number", "bool", "date", "time", "type", "params", "attrs", "marks", "cells", "flag"])}" }
             }
+            // `age:expr:int` and `age:expr<int>` would else be read as what is to be written there.
+            if i < n && toks[i].at.a == toks[i - 1].at.b && (said[i] == ":" || said[i] == "<" || said[i] == "?") { fail Problem { at: toks[i].at.a, say: "a slot is `name:KIND` and no more: one held to a type has that as its kind, `$word:int`${if said[i] == "?" { ", and one that may be missing stands in `[…]`" } else { "" }}" } }
             for s in rule.slots {
                 if s.name == word { fail Problem { at: t.at.a, say: "`$word` is already a slot of this word" } }
             }
             rule.parts.push(.Slot(rule.slots.len()))
-            rule.slots.push(SlotRule { name: word, kind, optional: !open.is_empty(), chain, run, empty })
+            rule.slots.push(SlotRule { name: word, kind, optional: !open.is_empty(), chain, run, empty, of, few })
         } else {
             rule.parts.push(.Literal(word))
             i += 1

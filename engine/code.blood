@@ -51,6 +51,9 @@ pub const BOOL: u64 = 3
 pub const DAY: u64 = 4
 pub const TIME: u64 = 5
 
+/// What `int`, `number`, `bool`, `date` or `time` is, by its name.
+pub fn held_to(name: str) -> u64 { if name == "int" { INT } else if name == "number" { NUM } else if name == "bool" { BOOL } else if name == "date" { DAY } else { TIME } }
+
 /// `start` is what one that is not given is, as Blood.
 @derive(Eq)
 pub struct Field { name: str, ty: u64, start: str = "" }

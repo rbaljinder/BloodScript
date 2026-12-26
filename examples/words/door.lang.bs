@@ -3,7 +3,8 @@ language door
 start top
 
 top door = name:name title:expr body:{line}
-line guest = who:expr "is" age:expr "and" "sleeps" "in" coffin:expr
+line guest = who:text "is" age:int "and" "sleeps" "in" coffin:text
+unique guest.coffin: "a coffin sleeps one"
 
 write door as ui {
   view $Name { card $title { item_list divided { $body } } }

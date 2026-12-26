@@ -24,7 +24,7 @@ view Leaflet {
         p { "Apps with data, people who may do some things and not others, and something that has to happen by itself at six in the morning." }
         h3 { "2. Do not take it if" }
         ul {
-          li { "you need anything but Linux, or a Blood other than 0.0.19" }
+          li { "you need anything but Linux, or a Blood other than 0.0.23" }
           li { "you are about to put real customers in it. It is new, and for trying" }
           li { "you need pages sent while they are still being drawn. It cannot do that yet" }
         }

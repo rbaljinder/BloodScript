@@ -83,7 +83,7 @@ function withOurLook() {
   );
   writeFileSync(
     join(to, 'workspace.blood'),
-    'Workspace { toolchain: "0.0.22", members: ["raktui", "looks", "pkg/abi", "pkg/ui", "pkg/ui/**"] }\n',
+    'Workspace { toolchain: "0.0.23", members: ["raktui", "looks", "pkg/abi", "pkg/ui", "pkg/ui/**"] }\n',
   );
   run('blood', ['run', 'looks.main'], to);
   // It has no day: an app that asks for it by day has it as it is.
@@ -219,7 +219,7 @@ const grants =
   ', grants: [Grant { via: ["http", "schedule"], caps: [.Clock] }, Grant { via: ["http", "tls"], caps: [.Fs] }, Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }]';
 writeFileSync(
   join(work, 'workspace.blood'),
-  `Workspace { toolchain: "0.0.22", members: ["app", "raktui", "web/page", ${asks ? '"raktui/live", "web/page/http", ' : ''}"pkg/abi", "pkg/ui", "pkg/ui/**"]${asks ? grants : ''} }\n`,
+  `Workspace { toolchain: "0.0.23", members: ["app", "raktui", "web/page", ${asks ? '"raktui/live", "web/page/http", ' : ''}"pkg/abi", "pkg/ui", "pkg/ui/**"]${asks ? grants : ''} }\n`,
 );
 rmSync(join(work, 'package.lock'), { force: true });
 // HTTP comes from Blood's repository, at the version RaktUI is tried with.
