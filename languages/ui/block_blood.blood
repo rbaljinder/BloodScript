@@ -84,7 +84,7 @@ fn Ui.block(mut u: Ui, mut out: str, n: u64, b: Block, key: str, scope: Vec<bs.c
             got.push((path, "bs.ui.count(${u.c.value(e, .Lent)}${if kind == "nth" { " - 1" } else { "" }})"))
         } else { got.push((path.clone(), u.of_kind(Room { path, kind }, e, scope)?)) }
     }
-    // The items it is made of, and what each of its views is.
+    // The items it is made of, and what each of its components is.
     let list = b.pars.find({ p => p.kind.starts_with("list:") || p.kind.starts_with("labels:") })
     let about: Option<Cell> = .None
     if cell is .Some(c) && given[c.at - 1] is .Some(e) { about = .Some(u.cell_of(e, scope, u.may_do(n, b))?) }
@@ -506,7 +506,7 @@ fn Ui.cells_in(mut u: Ui, n: u64, first: u64, count: u64, as_: Mode, scope: Vec<
     hands
 }
 
-/// The views of `part`s: the one at `now`, or whichever is asked for.
+/// The components of `part`s: the one at `now`, or whichever is asked for.
 fn Ui.parts(mut u: Ui, n: u64, first: u64, count: u64, scope: Vec<bs.code.Local>, now: str) -> str fails { bs.Problem } {
     let hands = u.cells_in(n, first, count, .Parts, scope)?
     if now.is_empty() { "{ v, i_ => let _ = in${n}_($HANDS, i_$hands) }" } else { "{ v => let _ = in${n}_($HANDS, $now$hands) }" }

@@ -51,7 +51,7 @@ app "Gallery" description="Every block" width=1360 height=900 {
   page charts "Charts" icon=chart_bar { Charts }
 }
 
-view Typography {
+component Typography {
   grid columns=3 {
     card "Text" {
       eyebrow "Chapter one"
@@ -106,7 +106,7 @@ view Typography {
   }
 }
 
-view Fields {
+component Fields {
   form_columns columns=2 {
     text_field "Name" name hint="As it is on the invoice" required
     money_field "Price" price
@@ -130,7 +130,7 @@ view Fields {
   }
 }
 
-view Choices {
+component Choices {
   grid columns=3 {
     card "One of a few" {
       segmented_control "Size" size
@@ -156,7 +156,7 @@ view Choices {
   }
 }
 
-view Lists {
+component Lists {
   breadcrumbs { item "Home" { title = "home" }  item "Shop" { title = "shop" }  item "Heron 3" }
   kpi_strip { item "Sold" = "66"  item "Late" = "2" critical  item "Ready" = "5" { title = "ready" } }
   grid columns=2 {
@@ -171,7 +171,7 @@ view Lists {
   }
 }
 
-view Containers {
+component Containers {
   tab_list "Which" which { item "All" = "all"  item "Mine" = "mine" }
   tabs "About" { part "History" { text "Since 1998." }  part "People" icon=user { text "Three of us." } }
   accordion { part "How long does it take?" { text "A week." }  part "What does it cost?" description="Roughly" { text "Ask us." } }
@@ -192,7 +192,7 @@ view Containers {
   stack { text "under" }
 }
 
-view Charts {
+component Charts {
   grid columns=2 {
     card "Lines" { line_chart "Sold" each s in sales at s.name height=160 { series "Sold" = s.sold  series "Aim" = s.aim  reference "Break even" = 10 } }
     card "Bars" { bar_chart "Sold" each s in sales at s.name height=160 format=round_text { series "Sold" = s.sold  series "Aim" = s.aim } }

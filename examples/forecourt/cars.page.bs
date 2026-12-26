@@ -2,7 +2,7 @@
 import "layout.page.bs"
 import "cars.model.bs"
 
-view Cars(me: Person?, find: Search, by: Order, page: int, cars: [CarCard], total: int, makes: [Facet], bodies: [Facet], fuels: [Facet]) {
+component Cars(me: Person?, find: Search, by: Order, page: int, cars: [CarCard], total: int, makes: [Facet], bodies: [Facet], fuels: [Facet]) {
   Shell me=me {
     form action="/cars" class="list" {
       aside {
@@ -29,7 +29,7 @@ view Cars(me: Person?, find: Search, by: Order, page: int, cars: [CarCard], tota
     }
   }
 }
-view FilterSelect(name: text, label: text, all: [Facet], chosen: text?) {
+component FilterSelect(name: text, label: text, all: [Facet], chosen: text?) {
   label { span { = label }  select name=name {
     option value="" { "Any" }
     each o in all by o.name { option value=o.name selected=(o.name == chosen) { "{o.name} ({o.cars})" } }

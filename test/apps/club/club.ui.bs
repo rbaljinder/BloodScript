@@ -19,7 +19,7 @@ load seasons = all_seasons()
 load players = table_of(season, pool) if season
 load games = games_in(season, pool) if season
 
-view Chooser {
+component Chooser {
   row {
     select "Season" season framed { each s in seasons { item "{s.name}, {s.state}" = s.id } }
     segmented_control "Group" pool

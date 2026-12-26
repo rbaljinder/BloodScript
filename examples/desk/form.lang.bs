@@ -25,7 +25,7 @@ write form as model {
 }
 
 write form as page {
-  view ${Name}Form(action: text, values: fields, errors: fields) {
+  component ${Name}Form(action: text, values: fields, errors: fields) {
     form class="ask" method="post" action=action {
       h2 { = $title }
       $body
@@ -33,7 +33,7 @@ write form as page {
     }
   }
 
-  view ${Name}List(rows: [$Name]) {
+  component ${Name}List(rows: [$Name]) {
     table {
       thead { tr { $each field in body { th { = $label } } } }
       tbody { each row in rows by row.id { tr { $each field in body { td { = row.$name $if of == text? { ?? "" } } } } } }

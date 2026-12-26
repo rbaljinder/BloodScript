@@ -1,11 +1,11 @@
 import "shop.model.bs"
 
-view Layout(title: text) {
+component Layout(title: text) {
   header { a href="/" { "Orders" } }
   main { h1 { = title } slot }
 }
 
-view Orders(orders: [OrderCard]) {
+component Orders(orders: [OrderCard]) {
   Layout title="{count(orders)} orders" {
     table {
       thead { tr { th { "Order" } th { "For" } th { "Total" } th { "By" } } }
@@ -23,7 +23,7 @@ view Orders(orders: [OrderCard]) {
   }
 }
 
-view OrderPage(order: OrderCard) {
+component OrderPage(order: OrderCard) {
   Layout title="Order {order.id}" {
     p { "For {order.customer.name}, to {order.country}, by {order.carrier ?? "nobody yet"}." }
     ul { each line in order.lines by line.sku { li { "{line.count} × {line.sku}" } } }

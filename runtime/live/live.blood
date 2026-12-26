@@ -1,4 +1,4 @@
-/// What the browser goes on with, where a view remembers something: the views as WebAssembly, and `live.js`, which draws with them.
+/// What the browser goes on with, where a component remembers something: the components as WebAssembly, and `live.js`, which draws with them.
 /// An app is given both as it is built, in place of the two texts here, and serves them itself.
 namespace bs.live
 

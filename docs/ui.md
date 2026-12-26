@@ -46,7 +46,7 @@ app "Today" width=460 height=620 {
 action remove(id: int) { delete todos where id == $id }
 
 // Whatever stands in its braces, and a button that asks once more before it does what it was handed.
-view Row(drop: action) {
+component Row(drop: action) {
   state { sure: bool = false }
   row {
     slot
@@ -94,7 +94,7 @@ board "Jobs by stage" each j in jobs by j.id lane j.stage {
 }
 ```
 
-A table goes through any list that the state or a `load` leads to: `each p in opened.parts where p.left > 0`, a `let` before it, or what a view is handed that is drawn in one place. What is `editable`, and what a step changes in a row, has to be in
+A table goes through any list that the state or a `load` leads to: `each p in opened.parts where p.left > 0`, a `let` before it, or what a component is handed that is drawn in one place. What is `editable`, and what a step changes in a row, has to be in
 the `state` itself, as everything on a board does. Each remembers how it was sorted and what was ticked, so it stands in one place, and in no `each`.
 
 A press on a card opens it, and a drag takes it to another lane.
@@ -106,10 +106,10 @@ An app with a `page` in it has RaktUI's shell around them, with the way between 
 
 ## How it goes together
 
-- **Views nest.** One may be written inside another, or inside a block, and sees what stands before it there. What stands in a view's block is drawn where it says `slot`.
-- **A view may remember.** Its `state` is its own, one for each place it is drawn, and an item keeps it by its `by` when the list changes.
+- **Components nest.** One may be written inside another, or inside a block, and sees what stands before it there. What stands in a component's block is drawn where it says `slot`.
+- **A component may remember.** Its `state` is its own, one for each place it is drawn, and an item keeps it by its `by` when the list changes.
 - **A control is about something in the `state`**, and changes it: `check_field it.said it.done`, `select "Stage" only`. What it keeps for itself, whether a list is open or which month a calendar shows, is kept for it. Of anything else, a block says what it does.
-- **An `action`** is something to do that a view is given: `drop=do forget(it.id)`, and `do drop` does it.
+- **An `action`** is something to do that a component is given: `drop=do forget(it.id)`, and `do drop` does it.
 - **A `form`** does on Enter what its button does, the `primary` one where there are more; one with none says it after itself, `form { … } send { … }`.
 - **`today()`** is the day the window was opened on, in a `state` as well: `on: date = today()`.
 - **What is done** is written as it is: `require name` ends it there, and after that `name` is there; `n = n + 1`, `it.done = true`, `add todos { … }`, `update todos { … } where …`, `delete todos where …`, `do keep(draft)`, `after 3s { … }`, `toast "Saved" good`. An item is not touched once its list was taken from: `bs check` says so.
@@ -257,13 +257,13 @@ top fn = name:name params:params "->" result:type "=" value:expr
     top theme = attrs:marks
 
     // A piece of what is drawn, and what it is given. One written inside another sees what stands before it there.
-    top view = name:name [params:params] body:{node}
-    node view = name:name [params:params] body:{node}
+    top component = name:name [params:params] body:{node}
+    node component = name:name [params:params] body:{node}
 
     // What is done, under a name, as more than one thing does it.
     top action = name:name [params:params] body:{step}
 
-    // What a view remembers for itself, each time it is drawn on its own.
+    // What a component remembers for itself, each time it is drawn on its own.
     node state = body:{cell}
 
     // Draws `then` when a condition holds or an optional value is there; inside, that value is no longer optional.
@@ -279,7 +279,7 @@ top fn = name:name params:params "->" result:type "=" value:expr
     // What stands after `else` is for one thing that there is none of.
     node loaded = what:expr attrs:marks body:{node} [else none:{node}]
 
-    // Where a view draws the block it was given.
+    // Where a component draws the block it was given.
     node slot =
 
     // What holds others: beside each other, under each other, over each other. `tap` is what pressing it does.
@@ -296,7 +296,7 @@ top fn = name:name params:params "->" result:type "=" value:expr
 
     // One of what a block is made of, and what choosing or pressing it does: `item "Paid" = "paid"`, `item "Due" = "Friday"`.
     node item = says:expr ["=" of:expr] attrs:marks [body:{step}]
-    // One of the things of a block that has a view for each: `part "History" { … }`.
+    // One of the things of a block that has a component for each: `part "History" { … }`.
     node part = says:expr [of:expr] attrs:marks body:{node}
     // The same, in a `tabs`.
     node tab = says:expr [of:expr] attrs:marks body:{node}
@@ -332,7 +332,7 @@ top fn = name:name params:params "->" result:type "=" value:expr
     node drawer = says:expr open:expr attrs:marks body:{node} [footer feet:{node}]
     node confirm = says:expr open:expr attrs:marks body:{step}
 
-    // A view, by its name.
+    // A component, by its name.
     node _ = attrs:attrs [body:{node}]
     node = value:expr
 
@@ -491,7 +491,7 @@ node flow = attrs:marks body:{node}
 node form_columns = attrs:marks body:{node}
 instead div, box, vstack, section, panel: "what stands under each other is a `col`, and beside each other a `row`"
 instead hstack: "what stands beside each other is a `row`, and under each other a `col`"
-instead component, fn: "a piece of what is drawn is a `view`: `view Row(it: Todo) \{ … }`"
+instead component, fn: "a piece of what is drawn is a `view`: `component Row(it: Todo) \{ … }`"
 instead for, foreach, map, list: "write `each it in todos by it.id \{ … }`"
 instead span, p, label: "write `text \"…\"`"
 instead title, h1, h2, h3: "write `heading \"…\"`"

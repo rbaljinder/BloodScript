@@ -6,11 +6,11 @@ import "whole.page.bs"
 // A piece of a file, and the Blood it becomes, line for line.
 type Pair { name: text  file: text  about: text  source: [Line]  blood: [Line] }
 
-view Piece(name: text, now: text) {
+component Piece(name: text, now: text) {
   li { h3 { = name } p { slot } p class="now" { = now } }
 }
 
-view Tour(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], table: [Line], why: [Answer], gaps: [Slip], hook: [Line], api: [Line], screen: [Line], asked: [Line], basket: [Line], told: [Line], untold: text, unasked: text, size: text) {
+component Tour(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], table: [Line], why: [Answer], gaps: [Slip], hook: [Line], api: [Line], screen: [Line], asked: [Line], basket: [Line], told: [Line], untold: text, unasked: text, size: text) {
   Whole title="The full work-up of BloodScript" about="Each of its languages beside the Blood it becomes, a shop's whole API and what it answers, screens, settings, decisions, and how it gets into Blood." at="tour.html" {
     header class="hero" {
       nav aria-label="On this page" {

@@ -1,4 +1,4 @@
-/// The page language: views of HTML over typed props.
+/// The page language: components of HTML over typed props.
 ///
 /// `Page.read` types a source once, and two writers read the same checked tree: `page_blood.blood` writes
 /// Blood, compiled to WebAssembly or a native binary, which draws the page on a server; `react.blood`
@@ -10,7 +10,7 @@ namespace bs.html
 /// The language as the engine is told it.
 pub fn language() -> bs.Dsl {
     bs.Dsl {
-        name: "page", words: "$PAGE\n$LIVE", compile: made, told: " view "
+        name: "page", words: "$PAGE\n$LIVE", compile: made, told: " component "
         runtime: [bs.Runtime { name: "page", file: "page/page.blood", needs: ["text"] }, bs.Runtime { name: "live", file: "live/live.blood" }]
         // React's word for what stands inside a component.
         kept: ["children"]
@@ -43,14 +43,14 @@ fn forms(code: bs.code.Code, name: str, file: str, asked: bool) -> Vec<(str, str
     out
 }
 
-const VIEW: str = "page view"
+const COMPONENT: str = "page component"
 const ACTION: str = "action"
 
 /// A page being typed, or typed.
 /// `inside` is the elements round the one that is checked, a component as nothing. `shadow` is each `slot` that is HTML's.
-/// `through` is each view whose block is being checked, and how many elements were round it before those of the view.
+/// `through` is each component whose block is being checked, and how many elements were round it before those of the component.
 pub struct Page { c: bs.code.Code, inside: Vec<str> = [], shadow: Vec<u64> = [], through: Vec<(str, u64)> = []
-    /// Whether the view being checked remembers something; what each such view does; and what each element does.
+    /// Whether the component being checked remembers something; what each such component does; and what each element does.
     /// An `action` it is given is done by whoever draws it, so one that has any has things to do as well.
     live: bool = false
     acts: Vec<str> = []
@@ -61,7 +61,7 @@ pub struct Page { c: bs.code.Code, inside: Vec<str> = [], shadow: Vec<u64> = [],
 
 pub const PAGE: str = """
     // A piece of page and the props it takes.
-    top view = name:name [params:params] body:{node}
+    top component = name:name [params:params] body:{node}
 
     // Draws `then` when a condition holds or an optional value is there; inside, that value is no longer optional.
     node if = when:expr then:{node} [else other:{node}]
@@ -76,7 +76,7 @@ pub const PAGE: str = """
     // Inside a `template`, or with a name or a block of its own, it is HTML's `slot`.
     node slot = attrs:attrs [body:{node}]
 
-    // An element, or another component by its name. After it stands what is done when something happens to it, in a view with a
+    // An element, or another component by its name. After it stands what is done when something happens to it, in a component with a
     // `state`: `on click { … }`, and `on` with the name of an `action` that a component takes.
     node _ = attrs:attrs [body:{node}] deeds:*{deed}
     deed on = what:name body:{step}
@@ -86,7 +86,7 @@ pub const PAGE: str = """
     bare: "allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate hidden inert itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected alpha shadowrootclonable shadowrootdelegatesfocus shadowrootserializable"
 
     // What is written here for marks that other ways to write a page have.
-    instead component, function, template, partial: "write `view Card(title: text) \\{ … }`"
+    instead view, function, template, partial: "write `component Card(title: text) \\{ … }`"
     instead "<": "an element is its name and a block: `li \\{ = plan.name }`"
     """
 
@@ -99,7 +99,7 @@ const SERVED: str = " html head body meta link style script base template noscri
 /// Of a `script`, the kinds that are data and no program, so what they hold may come from anywhere.
 const DATA: str = " application/json application/ld+json importmap speculationrules "
 /// Every element there is, so a misspelled word is a mistake and not an element of that name.
-const TAGS: str = " a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script search section select selectedcontent slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr svg animate animateMotion animateTransform circle clipPath defs desc ellipse feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence filter foreignObject g image line linearGradient marker mask metadata mpath path pattern polygon polyline radialGradient rect set stop switch symbol text textPath tspan use view math annotation annotation-xml maction merror mfrac mi mmultiscripts mn mo mover mpadded mphantom mprescripts mroot mrow ms mspace msqrt mstyle msub msubsup msup mtable mtd mtext mtr munder munderover semantics "
+const TAGS: str = " a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script search section select selectedcontent slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr svg animate animateMotion animateTransform circle clipPath defs desc ellipse feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence filter foreignObject g image line linearGradient marker mask metadata mpath path pattern polygon polyline radialGradient rect set stop switch symbol text textPath tspan use component math annotation annotation-xml maction merror mfrac mi mmultiscripts mn mo mover mpadded mphantom mprescripts mroot mrow ms mspace msqrt mstyle msub msubsup msup mtable mtd mtext mtr munder munderover semantics "
 pub const VOID: str = " area base br col embed hr img input link meta source track wbr "
 
 pub fn is_void(tag: str) -> bool { bs.code.listed(VOID, tag) }
@@ -314,10 +314,10 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
     }
 }
 
-/// Finds each `slot` that is HTML's own: one that says more than where a view draws its block, or stands in a `template`.
+/// Finds each `slot` that is HTML's own: one that says more than where a component draws its block, or stands in a `template`.
 fn Page.find_shadows(mut p: Page) {
     for n in p.c.tree.top.clone() {
-        if p.c.word(n) == "view" && p.c.slot(n, 2) is .Nodes { first, count } { p.shadows(first, count, false) }
+        if p.c.word(n) == "component" && p.c.slot(n, 2) is .Nodes { first, count } { p.shadows(first, count, false) }
     }
 }
 
@@ -332,10 +332,10 @@ fn Page.shadows(mut p: Page, first: u64, count: u64, within: bool) {
     }
 }
 
-// What a view draws is known where it is used by its marks, a line for each element with those round it, `draws div p`, and
+// What a component draws is known where it is used by its marks, a line for each element with those round it, `draws div p`, and
 // one for each place its block goes, `block div`. They go along with it to whoever imports it.
 
-/// Adds what these nodes draw to `out`, `path` being what is round them. A view that draws itself is gone into once.
+/// Adds what these nodes draw to `out`, `path` being what is round them. A component that draws itself is gone into once.
 fn Page.drawn(p: Page, first: u64, count: u64, path: str, seen: Vec<str>, mut out: Vec<str>) {
     for i in 0..count {
         let n = p.c.tree.ids[first + i]
@@ -348,7 +348,7 @@ fn Page.drawn(p: Page, first: u64, count: u64, path: str, seen: Vec<str>, mut ou
         } else if (w == "_" || w == "slot") && !bs.code.big(tag) {
             p.mark("draws$path $tag", mut out)
             if p.c.slot(n, 1) is .Nodes { first: a, count: c } { p.drawn(a, c, "$path $tag", seen, mut out) }
-        } else if w == "_" && p.c.piece(VIEW, tag) is .Some(v) {
+        } else if w == "_" && p.c.piece(COMPONENT, tag) is .Some(v) {
             let all = p.c.pieces[v].marks.clone()
             if p.c.pieces[v].module.is_empty() {
                 if seen.contains(tag) { continue }
@@ -368,14 +368,14 @@ fn Page.drawn(p: Page, first: u64, count: u64, path: str, seen: Vec<str>, mut ou
 /// Past so many, which no page anybody writes has, the rest is left to the browser.
 fn Page.mark(p: Page, x: str, mut out: Vec<str>) { if out.len() < 500 && !out.contains(x) { out.push(x.clone()) } }
 
-/// The elements a view has round its block. Where it draws that in several places which differ, they are not known.
+/// The elements a component has round its block. Where it draws that in several places which differ, they are not known.
 fn Page.round(p: Page, tag: str) -> Vec<str> {
-    let all: Vec<str> = if p.c.piece(VIEW, tag) is .Some(v) { [x.clone() for x in p.c.pieces[v].marks if x.starts_with("block")] } else { [] }
+    let all: Vec<str> = if p.c.piece(COMPONENT, tag) is .Some(v) { [x.clone() for x in p.c.pieces[v].marks if x.starts_with("block")] } else { [] }
     if all.len() != 1 { return [""] }
     ["$x" for x in all[0].split(" ") if x != "block"]
 }
 
-/// Says which view it is that has the element round what stands in its block, when that is what is wrong.
+/// Says which component it is that has the element round what stands in its block, when that is what is wrong.
 fn Page.by_view(p: Page, tag: str) -> str {
     for i in 0..p.through.len() {
         let (view, from) = p.through[p.through.len() - 1 - i].clone()
@@ -395,8 +395,8 @@ fn Page.area(p: Page, n: u64) -> Option<u64> {
 
 fn Page.check_view(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let at = p.c.tree.nodes[n].word.a
-    p.c.check_given(VIEW, tag, at, p.c.slot(n, 0), scope, [d.0.clone() for d in p.deeds(n)])?
-    let .Some(c) = p.c.piece(VIEW, tag) else { return }
+    p.c.check_given(COMPONENT, tag, at, p.c.slot(n, 0), scope, [d.0.clone() for d in p.deeds(n)])?
+    let .Some(c) = p.c.piece(COMPONENT, tag) else { return }
     if p.c.slot(n, 1) is .Nodes { .. } && !p.c.pieces[c].marks.contains("slot") { fail bs.code.wrong(at, "$tag draws no `slot`, so it takes no block") }
     // What it draws was held to itself where it is written, so only what goes wrong here is told.
     for x in p.c.pieces[c].marks.clone() {
@@ -549,13 +549,13 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
     // What is written here and not in Blood, the browser gets as well.
     for i in 0..p.c.funcs.len() { if p.c.funcs[i].mine && p.c.funcs[i].path.is_empty() { p.c.funcs[i].twin = true } }
     // Of what else an imported file has, a table or a session, a page draws nothing.
-    p.c.pieces = [x.clone() for x in p.c.pieces if x.role == VIEW]
+    p.c.pieces = [x.clone() for x in p.c.pieces if x.role == COMPONENT]
     let own = p.c.pieces.len()
     // What each component takes first, so any may use any other.
     for n in p.c.tree.top.clone() {
-        if p.c.word(n) != "view" { continue }
+        if p.c.word(n) != "component" { continue }
         let .Name(s) = p.c.slot(n, 0) else { continue }
-        p.c.no_brackets(n, 1, "view")?
+        p.c.no_brackets(n, 1, "component")?
         let (first, count) = if p.c.slot(n, 1) is .Params { first, count } { (first, count) } else { (0u64, 0u64) }
         // `values: fields` is a text for each name that is asked of it here.
         p.c.open = true
@@ -567,9 +567,9 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         }
         let name = p.c.piece_name(s)?
         for r in p.c.records { if r.name == "${name}Props" { fail bs.code.wrong(s.a, "`${r.name}` is already a type") } }
-        if p.c.piece(VIEW, name).is_some() { fail bs.code.wrong(s.a, "there is already a view `$name`") }
+        if p.c.piece(COMPONENT, name).is_some() { fail bs.code.wrong(s.a, "there is already a component `$name`") }
         let .Nodes { first: a, count: c } = p.c.slot(n, 2) else { continue }
-        p.c.pieces.push(bs.code.Piece { name, role: VIEW, params, node: n, marks: if p.has_slot(a, c) { ["slot"] } else { [] }, at: s.a })
+        p.c.pieces.push(bs.code.Piece { name, role: COMPONENT, params, node: n, marks: if p.has_slot(a, c) { ["slot"] } else { [] }, at: s.a })
     }
     for i in own..p.c.pieces.len() {
         let all = p.c.pieces[i].marks.clone()
@@ -584,7 +584,7 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
         p.acts = [x.name.clone() for x in p.c.pieces[i].params if p.c.own(p.c.base(x.ty)) == ACTION]
         p.live = state.is_some() || !p.acts.is_empty()
         if state is .Some(n) {
-            if p.c.pieces[i].marks.contains("slot") { fail bs.code.wrong(p.c.pieces[i].at, "`${p.view}` has a `state`, so it is drawn again by itself, and the block it would draw in its `slot` is another's: have that other view hold the `state`") }
+            if p.c.pieces[i].marks.contains("slot") { fail bs.code.wrong(p.c.pieces[i].at, "`${p.view}` has a `state`, so it is drawn again by itself, and the block it would draw in its `slot` is another's: have that other component hold the `state`") }
             let asks = p.asks(p.c.pieces[i].node)
             let cells = p.cells(n, asks, [x.clone() for x in scope if !asks.contains(x.name)])?
             scope = [x.clone() for x in scope if !asks.contains(x.name)]

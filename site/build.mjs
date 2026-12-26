@@ -116,7 +116,7 @@ try {
       'page',
       'orders/site.page.bs',
       'HTML from a server, with props that are checked. Text is escaped, and a misspelt element is a mistake.',
-      'view ',
+      'component ',
       '}',
     ],
     [
@@ -554,7 +554,7 @@ try {
       [
         ['auth.route.bs', 'Who anybody is. Every other file of routes imports this one.'],
         ['front.route.bs', 'The pages and forms.'],
-        ['shop.page.bs', 'Their HTML. A view takes what it draws, and has nothing else.'],
+        ['shop.page.bs', 'Their HTML. A component takes what it draws, and has nothing else.'],
         ['shop.style.bs', 'What that looks like: CSS, with names for what is said more than once.'],
       ],
     ],

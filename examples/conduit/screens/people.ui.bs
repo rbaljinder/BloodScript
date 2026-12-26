@@ -15,7 +15,7 @@ load reports = open_reports() if me?.staff
 
 action sign_out { token = none  password = ""  go read_page }
 
-view SignIn {
+component SignIn {
   card (new_here ? "Join Conduit" : "Sign in") width=420 { form {
     if new_here { text_field "User name" username required }
     text_field "E-mail" email required
@@ -30,7 +30,7 @@ view SignIn {
   } }
 }
 
-view AccountPage {
+component AccountPage {
   if !token { SignIn } else { loaded me {
     card "What others see" { form {
       person me.username description=me.email
@@ -57,7 +57,7 @@ fn notice_text(kind: NoticeKind) -> text = when kind {
   "published" -> "wrote"
 }
 
-view Notifications {
+component Notifications {
   loaded my_notices {
     row { space  button "I have seen them" outline sm disabled=(my_notices.unseen == 0 || sending) { do mark_notices_seen() } }
     activity_feed "News" { each n in my_notices.notices by n.id { item n.from.username = format(n.at, "D MMMM, HH:mm") did=notice_text(n.kind) target=(n.article?.title ?? "") } }
@@ -65,7 +65,7 @@ view Notifications {
   }
 }
 
-view Reports {
+component Reports {
   loaded reports {
     each c in reports by c.id {
       card c.article.title description="{c.article.author.username} wrote it, and it is {c.article.state}" {

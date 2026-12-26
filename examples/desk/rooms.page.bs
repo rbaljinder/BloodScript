@@ -3,7 +3,7 @@ import "contact.form.bs"
 
 // `typed` is what somebody typed in one of these, and `wrong` what is wrong with it.
 
-view Field(label: text, name: text, type: text, value: text?, error: text?) {
+component Field(label: text, name: text, type: text, value: text?, error: text?) {
   label {
     = label
     input name=name type=type value=value required
@@ -11,9 +11,9 @@ view Field(label: text, name: text, type: text, value: text?, error: text?) {
   }
 }
 
-view Thanks { p { "Thank you. We answer within a day." } }
+component Thanks { p { "Thank you. We answer within a day." } }
 
-view SignIn(values: fields, errors: fields) {
+component SignIn(values: fields, errors: fields) {
   form method="post" action="/sign-in" {
     h2 { "Sign in" }
     Field label="E-mail" name="email" type="email" value=values.email error=errors.email
@@ -22,7 +22,7 @@ view SignIn(values: fields, errors: fields) {
   }
 }
 
-view PersonForm(title: text, to: text, values: fields, errors: fields) {
+component PersonForm(title: text, to: text, values: fields, errors: fields) {
   form method="post" action=to {
     h2 { = title }
     Field label="E-mail" name="email" type="email" value=values.email error=errors.email
@@ -32,7 +32,7 @@ view PersonForm(title: text, to: text, values: fields, errors: fields) {
   }
 }
 
-view Layout(me: Person) {
+component Layout(me: Person) {
   nav {
     a href="/inbox" { "Inbox" }
     if me.lead { a href="/people" { "People" } }
@@ -41,9 +41,9 @@ view Layout(me: Person) {
   slot
 }
 
-view Inbox(me: Person, rows: [Contact]) { Layout me=me { ContactList rows=rows } }
+component Inbox(me: Person, rows: [Contact]) { Layout me=me { ContactList rows=rows } }
 
-view People(me: Person, rows: [Person], values: fields, errors: fields) {
+component People(me: Person, rows: [Person], values: fields, errors: fields) {
   Layout me=me {
     ul { each one in rows by one.id { li { = one.name  if one.lead { " (lead)" } } } }
     PersonForm title="Add somebody" to="/people" values=values errors=errors

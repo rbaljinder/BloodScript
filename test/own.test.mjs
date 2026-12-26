@@ -64,7 +64,7 @@ start top
 top door = name:name title:text body:{line}
 line guest = who:text "is" age:int "and" "sleeps" "in" coffin:text [wood:"oak" | "pine"] [since:date]
 unique guest.coffin: "a coffin sleeps one"
-write door as page { view $Name { h1 { = $title } $body } }
+write door as page { component $Name { h1 { = $title } $body } }
 write guest as page { p { "$who, $age, $coffin" $if wood { " $wood" } $if since { " since $since" } } }
 `;
 
@@ -165,7 +165,7 @@ test('a source may have types, functions and imports beside its own words', () =
 start top
 top price = name:name of:type "=" is:expr
 write price as rules { fn $name(it: $of) -> int = $is  fn \${name}_twice(it: $of) -> int = $is * 2 }
-write price as page { view $Name(it: $of) { p { "$name: {$name(it)}" } } }
+write price as page { component $Name(it: $of) { p { "$name: {$name(it)}" } } }
 `,
   );
   put(

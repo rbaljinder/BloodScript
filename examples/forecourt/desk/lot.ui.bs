@@ -6,7 +6,7 @@ state { search: text = ""  only_state: State?  price: int = 0  selling: int? }
 load car = get_car(car_id) if car_id
 load market_price = market_price(car_id) if car_id
 
-view Cars {
+component Cars {
   row {
     input "Search" search leading=magnifying_glass placeholder="Make, model or stock number" clearable framed
     select "State" only_state placeholder="Every state" clearable framed
@@ -27,7 +27,7 @@ view Cars {
   }
 }
 
-view CarPage(it: FullCar) {
+component CarPage(it: FullCar) {
   row { badge it.state tone=state_tone(it.state)  text "{it.stock}, {it.dealer.name}" muted }
   facts columns=2 {
     item "Price" = usd(it.price)

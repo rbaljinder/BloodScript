@@ -82,12 +82,12 @@ test('each element there is, and each attribute of it', () => {
   for (const tag of ALL.svg) lines.push(tag === 'svg' ? 'svg' : element(tag, ' id="x"', 'svg'));
   for (const tag of ALL.math) lines.push(tag === 'math' ? 'math' : element(tag, ' mathcolor="red"', 'math'));
   assert.ok(lines.length > 3500);
-  // A `ul` and all else that ends a paragraph would be refused in one, so each stands in a view of its own.
-  assert.equal(check(lines.map((x, i) => `view V${i} { ${x} }`).join('\n')), '');
+  // A `ul` and all else that ends a paragraph would be refused in one, so each stands in a component of its own.
+  assert.equal(check(lines.map((x, i) => `component V${i} { ${x} }`).join('\n')), '');
 });
 
 const PAGE = `
-view Site(title: text, about: text?, data: text) {
+component Site(title: text, about: text?, data: text) {
   html lang="en" {
     head {
       meta charset="utf-8"
@@ -105,7 +105,7 @@ view Site(title: text, about: text?, data: text) {
     body onload="go('a')" { slot }
   }
 }
-view Home(one: text, many: [text], at: int) {
+component Home(one: text, many: [text], at: int) {
   Site title="{one} & co" data="\\{\\"a\\": \\"</script><b>\\"}" {
     img src="/a.png" alt=""
     select multiple value=many { option { "a" } option value="b" { "B" } option { = one } }
@@ -117,7 +117,7 @@ view Home(one: text, many: [text], at: int) {
     div hidden="until-found" { "f" }
   }
 }
-view Part(one: text) { pre { = one } p { "x" } }
+component Part(one: text) { pre { = one } p { "x" } }
 `;
 
 test('a whole page, from its doctype to the end', async () => {
@@ -180,7 +180,7 @@ test('nothing said by somebody else is run, and what stands nowhere is told', ()
     ['option { = t "x" }', '3:1: an `option` has a `value`, which is what is sent, or one text in it, which is sent then'],
     ['select value=[t] { option { "a" } }', '3:14: `value` takes a text or a number'],
     ['p { """a', '3:5: this text has no closing """'],
-    // What a view draws is held to where it is drawn, and its block to what is round it there.
+    // What a component draws is held to where it is drawn, and its block to what is round it there.
     ['p { D }\n}\nview D { if true { dialog { "x" } }', '3:5: `D` draws `dialog`: a `p` ends where a `dialog` begins'],
     [
       'L { a href="/" { "x" } }\n}\nview L { div { a href="/" { slot } }',
@@ -202,12 +202,12 @@ test('a page of an app that is a whole one has the title and the style sheet of 
   const say = (name, text) => writeFileSync(join(app, name), text);
   say(
     'site.page.bs',
-    `view Site(own: text?) {
+    `component Site(own: text?) {
   html lang="nl" { head { meta name="robots" content="none"  if own { title { = own } } } body { slot } }
 }
-view One { Site { p { "one" } } }
-view Two { Site own="Mine" { p { "two" } } }
-view Three { p { "three" } }
+component One { Site { p { "one" } } }
+component Two { Site own="Mine" { p { "two" } } }
+component Three { p { "three" } }
 `,
   );
   say(

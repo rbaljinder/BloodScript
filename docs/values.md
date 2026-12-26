@@ -46,7 +46,7 @@ fn css() -> text = """
   p { margin: 0 }
     a > b { color: red }
 """
-view Letter { code { = css() } }
+component Letter { code { = css() } }
 ```
 
 ## Functions

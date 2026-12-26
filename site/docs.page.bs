@@ -13,14 +13,14 @@ type Part { said: [Run]  lines: [Line] }
 type Doc { file: text  name: text  open: bool }
 type Spot { id: text  name: text }
 
-view Word(r: Run) {
+component Word(r: Run) {
   if r.strong && r.code { b { code { = r.text } } } else if r.code { code { = r.text } } else if r.strong { b { = r.text } } else if r.em { em { = r.text } } else { = r.text }
 }
-view Runs(runs: [Run]) {
+component Runs(runs: [Run]) {
   each r in runs { if r.to { a href=r.to { Word r=r } } else { Word r=r } }
 }
 
-view Table(head: [[Run]], rows: [Cells]) {
+component Table(head: [[Run]], rows: [Cells]) {
   div class="wide" tabindex=0 role="group" aria-label="A table" {
     table {
       if count(head where count(it) > 0) > 0 { thead { tr { each c in head { th scope="col" { Runs runs=c } } } } }
@@ -29,7 +29,7 @@ view Table(head: [[Run]], rows: [Cells]) {
   }
 }
 
-view Piece(b: Block) {
+component Piece(b: Block) {
   when b.kind {
     "h2" -> { h2 id=b.id { Runs runs=b.said
       a class="to" href="#{b.id}" aria-label="A link to this" { "#" }
@@ -48,7 +48,7 @@ view Piece(b: Block) {
 // All of one of them.
 type Page { title: text  name: [Run]  about: text  at: text  file: text  docs: [Doc]  spots: [Spot]  blocks: [Block] }
 
-view DocPage(doc: Page) {
+component DocPage(doc: Page) {
   Whole title="{doc.title}: BloodScript" about=doc.about at="docs/{doc.at}" up="../" {
     header class="hero small" {
       nav aria-label="The site" {

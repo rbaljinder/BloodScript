@@ -8,13 +8,13 @@ type Piece { code: bool  text: text }
 type Sheet { name: text  about: [Piece]  lines: [Line] }
 type Row { of: [Piece]  is: [Piece] }
 
-view Said(said: [Piece]) { each p in said { if p.code { code { = p.text } } else { = p.text } } }
+component Said(said: [Piece]) { each p in said { if p.code { code { = p.text } } else { = p.text } } }
 
-view Rows(rows: [Row], label: text) {
+component Rows(rows: [Row], label: text) {
   dl class="rows" aria-label=label { each r in rows { div { dt { Said said=r.of }  dd { Said said=r.is } } } }
 }
 
-view SheetPage(files: [Sheet], values: [Piece], words: [Row], wrong: [Row]) {
+component SheetPage(files: [Sheet], values: [Piece], words: [Row], wrong: [Row]) {
   Whole title="BloodScript on a page" about="A whole app in eleven short files, with nearly every word of its languages, and what is easily got wrong." at="sheet.html" {
     header class="hero" {
       nav aria-label="On this page" {

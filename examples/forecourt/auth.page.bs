@@ -1,7 +1,7 @@
 // Joining, and signing in.
 import "layout.page.bs"
 
-view SignUp(values: fields, errors: fields) {
+component SignUp(values: fields, errors: fields) {
   Shell me=none slim=true {
     form method="post" class="tall" {
       h1 { "Join" }
@@ -13,7 +13,7 @@ view SignUp(values: fields, errors: fields) {
     }
   }
 }
-view SignIn(values: fields, errors: fields) {
+component SignIn(values: fields, errors: fields) {
   Shell me=none slim=true {
     form method="post" class="tall" {
       h1 { "Sign in" }

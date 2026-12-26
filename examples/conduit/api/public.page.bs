@@ -3,7 +3,7 @@ import "articles.model.bs"
 
 type Block { kind: "heading" | "text" | "quote" | "code" | "item"  text: text }
 
-view HomePage(articles: [ArticleCard], tag: text?, tags: [TagCount]) {
+component HomePage(articles: [ArticleCard], tag: text?, tags: [TagCount]) {
   header { h1 { a href="/" { "conduit" } }  p { "A place to share your knowledge." } }
   nav { each t in tags by t.name { a href="/?tag={t.name}" class=(t.name == tag ? "here" : "") { = t.name } " " } }
   each a in articles by a.slug {
@@ -15,7 +15,7 @@ view HomePage(articles: [ArticleCard], tag: text?, tags: [TagCount]) {
   } else { p { "Nothing here yet." } }
 }
 
-view ArticlePage(article: FullArticle, blocks: [Block], minutes: int) {
+component ArticlePage(article: FullArticle, blocks: [Block], minutes: int) {
   header { a href="/" { "conduit" } }
   article {
     h1 { = article.title }
@@ -25,7 +25,7 @@ view ArticlePage(article: FullArticle, blocks: [Block], minutes: int) {
     footer { each t in article.tagList by t { a href="/?tag={t}" { = t } " " } }
   }
 }
-view Part(b: Block) {
+component Part(b: Block) {
   when b.kind {
     "heading" -> h2 { = b.text }
     "quote" -> blockquote { = b.text }
@@ -34,4 +34,4 @@ view Part(b: Block) {
     "text" -> p { = b.text }
   }
 }
-view Byline(author: text, on: date) { p { small { "{author}, {format(on, "D MMMM YYYY")}" } } }
+component Byline(author: text, on: date) { p { small { "{author}, {format(on, "D MMMM YYYY")}" } } }

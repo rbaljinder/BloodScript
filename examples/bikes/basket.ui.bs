@@ -13,7 +13,7 @@ action buy(bike: Bike) {
   }
 }
 
-view Basket {
+component Basket {
   card "Basket" description="{count(basket)} chosen" {
     each b in basket by b.id {
       row {

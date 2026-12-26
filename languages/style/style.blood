@@ -42,7 +42,7 @@ const UNITS: Vec<(str, str)> = [("l", " px rem em ch ex cap ic lh rlh vw vh vi v
 const PAINTS: str = " rgb rgba hsl hsla hwb lab lch oklab oklch color color-mix light-dark "
 const SUMS: str = " calc min max clamp round mod rem abs sign pow sqrt hypot log exp sin cos tan asin acos atan atan2 "
 /// Those whose names are of the page's own, or of nothing that is known here.
-const APART: str = " url var env attr local format tech counter counters element path symbols view scroll inherit random "
+const APART: str = " url var env attr local format tech counter counters element path symbols component scroll inherit random "
 
 @derive(Copy, Eq)
 enum Kind { Word, Num, Hash, Text, Mark }

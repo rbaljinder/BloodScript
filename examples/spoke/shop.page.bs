@@ -2,14 +2,14 @@
 import "shop.model.bs"
 import "price.rules.bs"
 
-view Layout(title: text) { main { h1 { = title }  slot } }
+component Layout(title: text) { main { h1 { = title }  slot } }
 
-view HomePage(me: Person?) {
+component HomePage(me: Person?) {
   Layout title="Bikes mended while you wait" {
     if me { a href="/mine" { "Hello {me.name}" } } else { a href="/join" { "Join us" } }
   }
 }
-view MyJobs(me: Person, jobs: [FullJob]) {
+component MyJobs(me: Person, jobs: [FullJob]) {
   let open = jobs where it.state != "collected"
   Layout title="{me.name}, {count(open)} with us" {
     each job, at in open by job.id {
@@ -20,18 +20,18 @@ view MyJobs(me: Person, jobs: [FullJob]) {
     } else { p { "Nothing here. "  a href="/book" { "Bring a bike" } } }
   }
 }
-view JobPage(job: FullJob, cost: int, because: text) {
+component JobPage(job: FullJob, cost: int, because: text) {
   Layout title=job.bike {
     ul { each line in job.used { li { "{line.count} × {line.part.name}, {euros(line.part.price)}" } } }
     p { strong { = euros(cost) }  " {because}" }
   }
 }
-view YearReport(year: int, months: [Month]) {
+component YearReport(year: int, months: [Month]) {
   Layout title="{year}" {
     table { tbody { each m in months by m.month { tr { td { = format(m.month, "MMMM") }  td { = m.jobs }  td { = m.done } } } } }
   }
 }
-view SignUp(values: fields, errors: fields) {
+component SignUp(values: fields, errors: fields) {
   form method="post" action="/join" {
     Field name="email" label="E-mail" value=values.email error=errors.email
     Field name="name" label="Name" value=values.name error=errors.name
@@ -39,7 +39,7 @@ view SignUp(values: fields, errors: fields) {
     button { "Join" }
   }
 }
-view BookingForm(today: date, values: fields, errors: fields) {
+component BookingForm(today: date, values: fields, errors: fields) {
   form method="post" action="/book" {
     Field name="bike" label="Which bike" value=values.bike error=errors.bike
     label { "What kind"  select name="kind" { each k in Kind { option value=k selected=(values.kind == k) { = k } } } }
@@ -47,7 +47,7 @@ view BookingForm(today: date, values: fields, errors: fields) {
     button { "Book" }
   }
 }
-view Field(name: text, label: text, type: text = "text", value: text?, error: text?) {
+component Field(name: text, label: text, type: text = "text", value: text?, error: text?) {
   label { = label  input name=name type=type value=value required  if error { strong { = error } } }
 }
 fn say(state: State) -> text = when state {

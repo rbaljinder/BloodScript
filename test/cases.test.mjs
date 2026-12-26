@@ -57,7 +57,7 @@ fn again(it: Job) -> Job = it.apply { tries = it.tries + 1  note = "again" }
 fn line(it: Job) -> Line = Line { ...it  kept = true  owner = upper(it.owner) }
 `;
 const PAGE = `import "jobs.model.bs"
-view Row(it: Job) {
+component Row(it: Job) {
   li class=(when it.state { "new" -> "a"  else -> "b" }) {
     when it.state {
       "new" -> "Just in"

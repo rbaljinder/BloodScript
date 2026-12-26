@@ -160,7 +160,7 @@ app "Rest in Suite" description="A hotel for vampires" user="Igor" user_line="Fr
   }
 }
 
-view Coffins {
+component Coffins {
   if count(coffins where it.light > 5) > 0 { callout "There is a gap in the curtains of No. 9" critical description="Sunrise is at 06:41. Its guest is 611, and would like to be 612." }
   row {
     input "Search coffins" search leading=magnifying_glass placeholder="Coffin or guest" clearable framed

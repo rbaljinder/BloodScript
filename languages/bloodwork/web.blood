@@ -71,7 +71,7 @@ struct Routes { f: bs.integration.Flows, who: Option<Who> = .None, parted: Vec<u
 const SESSION: str = "session"
 
 /// What another file gives that a route can answer with: it has `NAMEProps`, and those have `html()`.
-const ANSWERS: str = "page view"
+const ANSWERS: str = "page component"
 
 const WORDS: str = """
     // The files of a folder, served as they are.
@@ -1348,7 +1348,7 @@ fn Routes.web_blood(p: Routes, space: str, webs: Vec<(str, bs.integration.Line)>
         adds.push("        b_.add(.Get, ${bs.code.text_literal("$at/*file")}, $k)?\n")
         runs.push("        $k => bs.web.file(${bs.code.text_literal(dir)}, req_.param(0) ?? \"\"),\n")
     }
-    // What a view that remembers goes on with in the browser is in the app itself.
+    // What a component that remembers goes on with in the browser is in the app itself.
     if goes_on {
         let k = webs.len() + serves.len()
         adds.push("        b_.add(.Get, \"/_live/*file\", $k)?\n")

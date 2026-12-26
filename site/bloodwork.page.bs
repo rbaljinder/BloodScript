@@ -11,7 +11,7 @@ type Moment { at: text  what: text  said: text }
 // A line of an app, and what it does.
 type Word { code: [Line]  about: text }
 
-view Step(name: text, file: text, lines: [Line]) {
+component Step(name: text, file: text, lines: [Line]) {
   li {
     div { h3 { = name } p { slot } }
     div { p class="file" { = file } Code lines=lines label="{name}, from {file}" }
@@ -19,7 +19,7 @@ view Step(name: text, file: text, lines: [Line]) {
 }
 
 // The shop's own results, as a laboratory would send them.
-view Report(findings: [Finding]) {
+component Report(findings: [Finding]) {
   div class="report" {
     div class="head" {
       p class="title" { "Bloodwork" }
@@ -37,7 +37,7 @@ view Report(findings: [Finding]) {
   }
 }
 
-view Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses: [Word], speeds: [Speed], pay: [Line], sums: [Line], collect: [Line], bank: [Line], receipt: [Line], tested: [Line], front: [Line], booking: [Line], quote: [Line], later: [Line], started: [Line], lines: text, login: [Line], listed: [Line], nested: [Line], cases: [Line], published: [Line]) {
+component Bloodwork(findings: [Finding], moments: [Moment], slips: [Slip], uses: [Word], speeds: [Speed], pay: [Line], sums: [Line], collect: [Line], bank: [Line], receipt: [Line], tested: [Line], front: [Line], booking: [Line], quote: [Line], later: [Line], started: [Line], lines: text, login: [Line], listed: [Line], nested: [Line], cases: [Line], published: [Line]) {
   Whole title="Bloodwork: a whole app, in a few short files" about="A small framework for apps with a backend. Pages, forms, APIs, sign-in, data and background work in a line or a block each, checked together and built into one native program." at="bloodwork.html" icon="icon-bloodwork.svg" {
     header class="hero" {
       nav aria-label="On this page" {

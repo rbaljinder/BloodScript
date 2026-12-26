@@ -73,10 +73,10 @@ app "Spoke & Co" width=860 height=720 {
   }
 }
 
-view BikeCard(bike: Bike, add: action) {
+component BikeCard(bike: Bike, add: action) {
   state { more: bool = false }
 
-  view Stock(left: int) {
+  component Stock(left: int) {
     if left == 0 { badge "Sold out" critical }
     else if left == 1 { badge "Last one" warning }
     else { badge "{left} left" good }
@@ -91,6 +91,6 @@ view BikeCard(bike: Bike, add: action) {
   }
 }
 
-view Section(title: text, note: text) {
+component Section(title: text, note: text) {
   col { text title semibold  if note != "" { text note muted sm } }
 }

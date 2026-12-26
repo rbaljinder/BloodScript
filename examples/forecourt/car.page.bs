@@ -3,7 +3,7 @@ import "layout.page.bs"
 import "cars.model.bs"
 import "money.rules.bs"
 
-view CarPage(me: Person?, it: FullCar, saved: bool, down: int, months: int, rate: number, monthly: int, similar: [CarCard]) {
+component CarPage(me: Person?, it: FullCar, saved: bool, down: int, months: int, rate: number, monthly: int, similar: [CarCard]) {
   Shell me=me {
     article class="one" {
       figure {
@@ -55,7 +55,7 @@ view CarPage(me: Person?, it: FullCar, saved: bool, down: int, months: int, rate
   }
 }
 // Where the desk puts photographs of it: as many at once as there are, from a phone in front of the car or from a disk.
-view Photos(me: Person?, it: FullCar, errors: fields) {
+component Photos(me: Person?, it: FullCar, errors: fields) {
   Shell me=me {
     h1 { "Photographs of the {it.title}" }
     form method="post" enctype="multipart/form-data" class="tall" {
@@ -77,4 +77,4 @@ view Photos(me: Person?, it: FullCar, errors: fields) {
     p { a href="/cars/{it.stock}" { "Back to the car" } }
   }
 }
-view Fact(name: text, value: text) { div { dt { = name }  dd { = value } } }
+component Fact(name: text, value: text) { div { dt { = name }  dd { = value } } }

@@ -7,6 +7,6 @@ line guest = who:text "is" age:int "and" "sleeps" "in" coffin:text
 unique guest.coffin: "a coffin sleeps one"
 
 write door as ui {
-  view $Name { card $title { item_list divided { $body } } }
+  component $Name { card $title { item_list divided { $body } } }
 }
 write guest as ui { item $who note="$age years old" meta=$coffin }

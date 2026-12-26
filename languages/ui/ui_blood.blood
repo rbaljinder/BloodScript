@@ -16,7 +16,7 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     u.c.bodies()?
     let state = u.tells()
     u.apis(state)?
-    u.c.pieces = [x.clone() for x in u.c.pieces if x.role == VIEW]
+    u.c.pieces = [x.clone() for x in u.c.pieces if x.role == COMPONENT]
     u.action = u.c.own_type(ACTION)
     u.c.still = "what changes something is done when something is pressed, and not when this is drawn"
     // A window is told the day as it opens, and what is remembered begins with that in hand.
@@ -53,7 +53,7 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     if u.pictured { u.more.push(("shown_", "Vec<str>", "[]")) }
     if app is .Some(n) { u.paged(n, state)? }
     for n in u.c.tree.top.clone() {
-        if u.c.word(n) == VIEW { u.meet(n, "", state)? }
+        if u.c.word(n) == COMPONENT { u.meet(n, "", state)? }
         if u.c.word(n) != "action" { continue }
         let .Name(s) = u.c.slot(n, 0) else { continue }
         let params = u.params(n, 1)?
@@ -130,7 +130,7 @@ fn Ui.write(mut u: Ui, space: str, file: str) -> str fails { bs.Problem } {
     for x in u.more { out.push("        ${x.0}: ${x.2},\n") }
     out.push("    }\n}\n")
     for m in u.mine {
-        out.push("\n/// What a view keeps for itself, wherever it is drawn.\npub struct Own${m.n}_ {\n")
+        out.push("\n/// What a component keeps for itself, wherever it is drawn.\npub struct Own${m.n}_ {\n")
         for x in m.cells { out.push("    pub ${bs.code.blood_name(x.name)}: ${u.c.blood_ty(x.ty)},\n") }
         out.push("}\n\nfn own${m.n}_at_(mut s: State, is_: ui.Id, first_: Own${m.n}_) -> u64 {\n    if s.own${m.n}_.find_index({ x => x.0 == is_ }) is .Some(at_) { return at_ }\n    s.own${m.n}_.push((is_, first_.clone()))\n    s.own${m.n}_.len() - 1\n}\n")
     }
@@ -184,10 +184,10 @@ fn app_rooms() -> Vec<Room> {
 
 fn said_of(got: Vec<(str, str)>, path: str) -> Option<str> { if got.find({ x => x.0 == path }) is .Some(x) { .Some(x.1.clone()) } else { Option<str>.None } }
 
-/// A view as a function of its own.
+/// A component as a function of its own.
 fn Ui.view(mut u: Ui, i: u64, state: Vec<bs.code.Local>) fails { bs.Problem } {
     let one = u.seen[i].clone()
-    let .Some(k) = u.c.piece(VIEW, one.name) else { return }
+    let .Some(k) = u.c.piece(COMPONENT, one.name) else { return }
     let node = u.c.pieces[k].node
     u.write_view(one, node, u.c.pieces[k].params.clone(), state)?
 }
@@ -241,7 +241,7 @@ fn Ui.draw_all(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.c
             out.push("${pad}let is_own${n}_ = v.scope_id().child(\"$${k_}own$n\")\n${pad}let own${n}_ = if s.own${n}_.find({ x => x.0 == is_own${n}_ }) is .Some(x) { x.1.clone() } else { Own${n}_ { ${std.text.join(fields, ", ")} } }\n")
             for x in cells { scope.push(bs.code.Local { name: x.name.clone(), ty: x.ty, place: "own${n}_.${bs.code.blood_name(x.name)}" }) }
             u.mine.push(Mine { n, cells })
-        } else if w == VIEW {
+        } else if w == COMPONENT {
             let .Name(s) = u.c.slot(n, 0) else { continue }
             u.meet(n, "", scope)?
             let k = u.seen.len() - 1
@@ -255,14 +255,14 @@ fn Ui.draw_all(mut u: Ui, mut out: str, first: u64, count: u64, around: Vec<bs.c
     while u.lets.len() > lets { let _ = (try u.lets.pop()).ok() }
 }
 
-/// Whether what a view keeps for itself is kept with the state of the app. A table and a board are about that alone, and
+/// Whether what a component keeps for itself is kept with the state of the app. A table and a board are about that alone, and
 /// what is drawn in one place has one of each anyway.
 fn Ui.stays(u: Ui, n: u64, last: u64, cells: Vec<bs.code.Field>, scope: Vec<bs.code.Local>) -> bool fails { bs.Problem } {
     let t = u.c.tree
     let large = [i for i in 0..t.nodes.len() if t.nodes[i].word.a > t.nodes[n].word.a && t.nodes[i].end <= t.nodes[last].end && bs.code.listed(" table board ", u.c.word(i))]
     let about = cells.find({ x => large.any({ i => names(t.src[t.nodes[i].word.a..t.nodes[i].end].clone(), x.name) }) })
     let .Some(x) = about else { return false }
-    if !u.once(n) { fail bs.code.wrong(t.nodes[n].word.a, "a `table` or a `board` stands in one place, and what this one is about, `${x.name}`, is kept for each place that this view is drawn in: keep it in the `state` of the app") }
+    if !u.once(n) { fail bs.code.wrong(t.nodes[n].word.a, "a `table` or a `board` stands in one place, and what this one is about, `${x.name}`, is kept for each place that this component is drawn in: keep it in the `state` of the app") }
     // What it begins as is worked out where the app begins, where nothing is known of the place it is drawn in.
     !cells.any({ y => names(y.start, "s") || scope.any({ l => names(y.start, l.place) }) })
 }
@@ -273,9 +273,9 @@ fn Ui.once(u: Ui, n: u64) -> bool {
     let within = [i for i in 0..t.nodes.len() if t.nodes[i].word.a < t.nodes[n].word.a && t.nodes[i].end >= t.nodes[n].end]
     if within.any({ i => bs.code.listed(" each table board ", u.c.word(i)) }) { return false }
     for i in within {
-        if u.c.word(i) != VIEW { continue }
+        if u.c.word(i) != COMPONENT { continue }
         let .Name(s) = u.c.slot(i, 0) else { continue }
-        let drawn = [k for k in 0..t.nodes.len() if u.c.word(k) != VIEW && t.text(t.nodes[k].word) == t.text(s)]
+        let drawn = [k for k in 0..t.nodes.len() if u.c.word(k) != COMPONENT && t.text(t.nodes[k].word) == t.text(s)]
         return drawn.len() < 2 && drawn.all({ k => u.once(k) })
     }
     true
@@ -288,9 +288,9 @@ fn Ui.repeated(u: Ui, n: u64, deep: u64 = 0) -> bool {
     for i in 0..t.nodes.len() {
         if !(t.nodes[i].word.a < t.nodes[n].word.a && t.nodes[i].end >= t.nodes[n].end) { continue }
         if u.c.word(i) == "each" { return true }
-        if u.c.word(i) != VIEW { continue }
+        if u.c.word(i) != COMPONENT { continue }
         let .Name(s) = u.c.slot(i, 0) else { continue }
-        for k in 0..t.nodes.len() { if u.c.word(k) != VIEW && t.text(t.nodes[k].word) == t.text(s) && u.repeated(k, deep + 1) { return true } }
+        for k in 0..t.nodes.len() { if u.c.word(k) != COMPONENT && t.text(t.nodes[k].word) == t.text(s) && u.repeated(k, deep + 1) { return true } }
     }
     false
 }
@@ -514,14 +514,14 @@ fn Ui.each(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str)
     }
 }
 
-/// A view that was written here, drawn.
+/// A component that was written here, drawn.
 fn Ui.other(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str) fails { bs.Problem } {
     let word = u.c.tree.nodes[n].word
     let name = u.c.tree.text(word)
     let views: Vec<str> = [x.name.clone() for x in u.seen]
-    let .Some(k) = u.c.piece(VIEW, name) else {
+    let .Some(k) = u.c.piece(COMPONENT, name) else {
         if bs.code.find(scope, name).is_some() { fail bs.code.wrong(word.a, "`$name` is a value: write `text $name` to draw it") }
-        if bs.code.big(name) { fail bs.code.wrong(word.a, "there is no view `$name`${if block(snake(name)).is_some() { ": RaktUI's is `${snake(name)}`" } else { bs.near(name, views) }}") }
+        if bs.code.big(name) { fail bs.code.wrong(word.a, "there is no component `$name`${if block(snake(name)).is_some() { ": RaktUI's is `${snake(name)}`" } else { bs.near(name, views) }}") }
         let words: Vec<str> = [x.word.clone() for x in u.c.lang.rules if x.group == "node" && x.word != "_" && x.word != "="]
         fail bs.code.wrong(word.a, "`$name` is not a word here${if u.c.lang.elsewhere(name).is_empty() { bs.near(name, words) } else { ": ${u.c.lang.elsewhere(name)}" }}")
     }
@@ -556,7 +556,7 @@ fn Ui.other(mut u: Ui, mut out: str, n: u64, scope: Vec<bs.code.Local>, pad: str
     } else { out.push("$pad${one.blood}($args)${if one.slot { " { _v => }" } else { "" }}\n") }
 }
 
-/// What stands in a view's block, as a function of its own that is called there. Blood takes no closure within one that is
+/// What stands in a component's block, as a function of its own that is called there. Blood takes no closure within one that is
 /// handed on, when that asks for what stands around both.
 fn Ui.apart(mut u: Ui, n: u64, first: u64, count: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } { u.piece("in$n", first, count, scope, spaced(u.c.word(n)))? }
 
@@ -602,7 +602,7 @@ fn Ui.around(u: Ui, scope: Vec<bs.code.Local>) -> (str, str) {
 
 // ── What is done ────────────────────────────────────────────────────────────
 
-/// What a view is given to do, `pick=do choose(it.id)`, or one it was itself given.
+/// What a component is given to do, `pick=do choose(it.id)`, or one it was itself given.
 fn Ui.done(mut u: Ui, e: u64, scope: Vec<bs.code.Local>) -> str fails { bs.Problem } {
     let at = u.c.tree.exps[e].at
     if u.c.tree.exps[e].ex is .Name && u.handed(u.c.tree.text(at), scope) is .Some(place) { return "$place.clone()" }

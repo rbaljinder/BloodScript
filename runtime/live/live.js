@@ -1,17 +1,17 @@
-// Has the views that remember something go on in the browser. Blood works out what is remembered and draws the view; this tells
+// Has the components that remember something go on in the browser. Blood works out what is remembered and draws the component; this tells
 // it what was done, and changes in the page what differs from what it drew.
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const DONE = ['click', 'dblclick', 'input', 'change', 'submit', 'keydown', 'keyup', 'focus', 'blur', 'pointerdown', 'pointerup'];
 const LIVE = '[data-live]';
 
-/** The program, once it is here: one for all the views of an app. */
+/** The program, once it is here: one for all the components of an app. */
 let wasm;
 const program = WebAssembly.instantiateStreaming(fetch(import.meta.url.replace(/js$/, 'wasm')), {}).then(({ instance }) => {
   wasm = instance.exports;
 });
 
-/** What a view answers when that was done in it: what it remembers then, the action it did, and its HTML. */
+/** What a component answers when that was done in it: what it remembers then, the action it did, and its HTML. */
 function ask(view, props, state, place, said) {
   const text = encoder.encode(`{"props":${props},"state":${state},"ask":${place},"said":${JSON.stringify(said)}}`);
   const name = encoder.encode(view);
@@ -37,10 +37,10 @@ function ask(view, props, state, place, said) {
 
 const key = (node) => (node.nodeType === 1 ? node.getAttribute('data-key') : null);
 
-/** The views in the page that go on by themselves, by their element. */
+/** The components in the page that go on by themselves, by their element. */
 const views = new WeakMap();
 
-/** What a view was given comes in it, last. */
+/** What a component was given comes in it, last. */
 function given(root) {
   const last = root.lastElementChild;
   const props = last.textContent;
@@ -49,7 +49,7 @@ function given(root) {
   return props;
 }
 
-/** Has every view in this, one just put into the page, go on. */
+/** Has every component in this, one just put into the page, go on. */
 function start(node) {
   if (node.nodeType !== 1) return;
   if (node.matches(LIVE)) live(node);
@@ -65,7 +65,7 @@ function become(from, to, touched) {
     if (from.data !== to.data) from.data = to.data;
     return;
   }
-  // A view in this one draws itself, and is told what it is given now.
+  // A component in this one draws itself, and is told what it is given now.
   if (views.has(from) && from.dataset.live === to.dataset.live) {
     views.get(from)(given(to));
     return;
@@ -83,7 +83,7 @@ function become(from, to, touched) {
   if ((tag === 'TEXTAREA' || tag === 'SELECT') && from.value !== to.value) from.value = to.value;
 }
 
-/** Whether one may go on as the other: another view in its place begins anew. */
+/** Whether one may go on as the other: another component in its place begins anew. */
 const alike = (a, b) => a.nodeName === b.nodeName && (a.nodeType !== 1 || a.dataset.live === b.dataset.live);
 
 function within(from, to, touched) {
@@ -176,7 +176,7 @@ function live(root) {
     if (wasm) answer(-1, '');
   };
 
-  /** Asks the page for what the view is given, once nobody has typed for a moment, where what that goes by is another. */
+  /** Asks the page for what the component is given, once nobody has typed for a moment, where what that goes by is another. */
   const load = () => {
     const to = address(by, JSON.parse(state));
     asked ??= location.href;
@@ -209,7 +209,7 @@ function live(root) {
     }, 120);
   };
 
-  /** What can be done in this view, in the order it was drawn in, but for what the views in it do themselves. */
+  /** What can be done in this component, in the order it was drawn in, but for what the components in it do themselves. */
   const did = (what, on) => {
     let place = 0;
     for (const x of [root, ...root.querySelectorAll(`[data-on], ${LIVE}`)]) {
@@ -226,7 +226,7 @@ function live(root) {
     }
   };
 
-  /** An action of this view is seen to by the one it is in. */
+  /** An action of this component is seen to by the one it is in. */
   const did_ = (action) => root.parentElement?.closest(LIVE)?.dispatchEvent(new CustomEvent('bs-does', { detail: [action.split('.')[1], root] }));
   root.addEventListener('bs-does', (event) => did(...event.detail));
 
@@ -235,7 +235,7 @@ function live(root) {
       what,
       (event) => {
         let on = event.target.closest?.(`[data-on~=${what}]`);
-        // In a view in this one, it may still be about something of this one that stands round that.
+        // In a component in this one, it may still be about something of this one that stands round that.
         while (on && on.closest(LIVE) !== root) on = root.contains(on) ? on.parentElement?.closest(`[data-on~=${what}]`) : null;
         if (!on) return;
         if (what === 'submit') event.preventDefault();

@@ -193,7 +193,7 @@ seed { add Photo { car = mini  photo = file("photos/mini.webp")  caption = "From
 In a window it is a `picture`, asked for as whoever signed in ([`carlot.ui.bs`](../examples/carlot/carlot.ui.bs)):
 
 ```
-view Shot(it: Photo) {
+component Shot(it: Photo) {
   card it.car description=(it.caption ?? "") {
     picture it.car it.photo height=190         // what it shows, for whoever cannot see it, and where it is
   }

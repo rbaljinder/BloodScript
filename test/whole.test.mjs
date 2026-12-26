@@ -25,17 +25,17 @@ post "/jobs/{id: int}/done" {
   redirect "/"
 }
 `,
-  'site.page.bs': `view Home(kind: text?) {
+  'site.page.bs': `component Home(kind: text?) {
   a href="/?kind=big" { = kind ?? "big" }
   a href="/jobs/{len(kind ?? "")}" { "One" }
   a href="/blog/new" { "Elsewhere" }
   a href="/assets/a.css" { "A file" }
   a href="https://example.com/x" { "Another's" }
 }
-view Entry(name: text, label: text) { label { = label  input name=name } }
-view Act(to: text, says: text) { form method="post" action=to { button { = says } } }
-view Job(id: int) { Act to="/jobs/{id}/done" says="Done" }
-view Ask(values: fields, errors: fields) {
+component Entry(name: text, label: text) { label { = label  input name=name } }
+component Act(to: text, says: text) { form method="post" action=to { button { = says } } }
+component Job(id: int) { Act to="/jobs/{id}/done" says="Done" }
+component Ask(values: fields, errors: fields) {
   form method="post" action="/ask" {
     Entry name="name" label="Name"
     Entry name="phone" label="Phone"
@@ -43,7 +43,7 @@ view Ask(values: fields, errors: fields) {
     button { "Send" }
   }
 }
-view Told(why: fields) { strong { = why.begin } }
+component Told(why: fields) { strong { = why.begin } }
 `,
   'background.flow.bs': `type Asked { name: text  phone: text }
 flow asked from queue "asked" as it: Asked -> log it.name
@@ -100,8 +100,8 @@ test('an address with a hole in it is of the route that has one there, whichever
   const { 'front.route.bs': front, 'site.page.bs': page } = files;
   const jobs = 'form "/jobs/{id: int}/late" "Late" (days: int) -> Late id=id { redirect "/ask" }';
   const fresh = 'form "/jobs/new/late" "New" (name: text) -> New { redirect "/ask" }';
-  const views = `view Late(id: int, values: fields, errors: fields) { form method="post" action="/jobs/{id}/late" { input name="days" } }
-view New(values: fields, errors: fields) { form method="post" action="/jobs/new/late" { input name="name" } }`;
+  const views = `component Late(id: int, values: fields, errors: fields) { form method="post" action="/jobs/{id}/late" { input name="days" } }
+component New(values: fields, errors: fields) { form method="post" action="/jobs/new/late" { input name="name" } }`;
   try {
     for (const both of [
       [jobs, fresh],

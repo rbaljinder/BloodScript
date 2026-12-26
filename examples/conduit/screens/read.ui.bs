@@ -24,7 +24,7 @@ action read(at: text) { slug = at  comment_text = ""  replying_to = none  go rea
 action open_profile(name: text) { author_name = name  tag = none  from = 0  feed = "everybody"  slug = none  go read_page }
 action clear_filters { author_name = none  tag = none  search = ""  from = 0  feed = "everybody"  slug = none }
 
-view Library {
+component Library {
   if slug { Article } else {
     row align=start gap=lg {
       col grow { ArticleLists }
@@ -38,7 +38,7 @@ view Library {
   }
 }
 
-view ArticleLists {
+component ArticleLists {
   row {
     segmented_control "Which" feed
     space
@@ -67,7 +67,7 @@ view ArticleLists {
   } }
 }
 
-view ArticleRow(a: ArticleCard) {
+component ArticleRow(a: ArticleCard) {
   card {
     row {
       person a.author.username description=format(a.createdAt, "D MMMM YYYY") sm
@@ -80,13 +80,13 @@ view ArticleRow(a: ArticleCard) {
   }
 }
 
-view Likes(slug: text, liked: bool, count: int) {
+component Likes(slug: text, liked: bool, count: int) {
   button "{count}" sm variant=(liked ? primary : outline) leading=heart disabled=(!token || sending) {
     if liked { do unlike(slug) } else { do like(slug) }
   }
 }
 
-view Pager(of: int) {
+component Pager(of: int) {
   if of > 10 { row {
     button "Newer" outline sm disabled=(from == 0) { from = max(from - 10, 0) }
     text "{from + 1} to {min(from + 10, of)} of {of}" muted sm
@@ -94,7 +94,7 @@ view Pager(of: int) {
   } }
 }
 
-view AuthorProfile(who: Profile) {
+component AuthorProfile(who: Profile) {
   card who.username description=(who.bio ?? "") {
     button (who.following ? "Unfollow {who.username}" : "Follow {who.username}") outline sm disabled=(!token || sending) {
       if who.following { do unfollow(who.username) } else { do follow(who.username) }
@@ -102,7 +102,7 @@ view AuthorProfile(who: Profile) {
   }
 }
 
-view Article { loaded current lines=12 {
+component Article { loaded current lines=12 {
   col width=720 {
     row { button "Back" ghost leading=arrow_left { slug = none }  space
       button (current.stats.bookmarked ? "Kept" : "Keep") outline sm leading=bookmark_simple disabled=(!token || sending) {
@@ -140,7 +140,7 @@ view Article { loaded current lines=12 {
   }
 } }
 
-view BlockView(b: Block) {
+component BlockView(b: Block) {
   when b.kind {
     "heading" -> heading b.text sm
     "quote" -> callout b.text
@@ -150,4 +150,4 @@ view BlockView(b: Block) {
   }
 }
 
-view CommentBody(who: text, at: time, body: text) { col { person who description=format(at, "D MMMM, HH:mm") sm  text body wrap } }
+component CommentBody(who: text, at: time, body: text) { col { person who description=format(at, "D MMMM, HH:mm") sm  text body wrap } }

@@ -15,7 +15,7 @@ pub struct Out {
     /// What the `select` being drawn holds, for the options that say so, if it says what.
     choosing: bool = false
     chosen: Vec<str> = []
-    /// Whether this is drawn in a view that remembers something. Of such a view: how many things that can be done were drawn, which
+    /// Whether this is drawn in a component that remembers something. Of such a component: how many things that can be done were drawn, which
     /// of them is asked for, what was typed there, and which action a component did, `Row.drop`.
     live: bool = false
     count: i64 = 0
@@ -24,7 +24,7 @@ pub struct Out {
     did: str = ""
     /// What tells the item of a list that is drawn next from the others, for the component that draws it.
     key: str = ""
-    /// Whether the page has been told of the program that goes on with such views.
+    /// Whether the page has been told of the program that goes on with such components.
     told: bool = false
 }
 
@@ -76,7 +76,7 @@ pub fn Out.does(mut o: Out, action: str) -> bool {
     true
 }
 
-/// What is drawn of a view that remembers has a count of its own: this is what the one round it was at.
+/// What is drawn of a component that remembers has a count of its own: this is what the one round it was at.
 pub struct Round { live: bool, count: i64, ask: i64 }
 
 pub fn Out.begin(mut o: Out) -> Round {
@@ -101,7 +101,7 @@ pub fn Out.keyed(mut o: Out) {
     o.key = ""
 }
 
-/// What a view that remembers was given, for the browser to go on from, which has its program at `src`.
+/// What a component that remembers was given, for the browser to go on from, which has its program at `src`.
 pub fn Out.given(mut o: Out, json: str, src: str) {
     if json.is_empty() { return }
     if !o.told && !src.is_empty() {

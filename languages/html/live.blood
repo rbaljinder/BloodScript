@@ -1,19 +1,19 @@
-/// A view that remembers something, and answers what is done in it: a trial.
+/// A component that remembers something, and answers what is done in it: a trial.
 ///
-/// It is drawn on the server as any other view. In the browser the same Blood, as WebAssembly, takes it over: it is told what was
-/// done, works out what is remembered then, and draws the view again. A little JavaScript, `live.js`, changes what differs.
+/// It is drawn on the server as any other component. In the browser the same Blood, as WebAssembly, takes it over: it is told what was
+/// done, works out what is remembered then, and draws the component again. A little JavaScript, `live.js`, changes what differs.
 ///
-/// Whatever can be done in a view goes by its place in the order they are drawn in, which the browser counts in the page. So what stands round it, such
-/// as the item of an `each`, is found by drawing the view up to there once more, and is never sent.
+/// Whatever can be done in a component goes by its place in the order they are drawn in, which the browser counts in the page. So what stands round it, such
+/// as the item of an `each`, is found by drawing the component up to there once more, and is never sent.
 namespace bs.html
 
 pub const LIVE: str = """
-    // What a view remembers while somebody has the page open, and what each begins as.
+    // What a component remembers while somebody has the page open, and what each begins as.
     node state = body:{cell}
     cell _ = ":" of:type ["=" start:expr]
 
     // What it is given is asked for again whenever one of these in the `state` is another: `load bikes by search, only`. The address of
-    // the page has them, `?search=stone`, so whoever draws the view gives them too.
+    // the page has them, `?search=stone`, so whoever draws the component gives them too.
     node load = name:name by names:marks
 
     // What something in the state becomes.
@@ -27,7 +27,7 @@ pub const LIVE: str = """
     step update = list:expr body:{set} where test:expr
     step delete = list:expr where test:expr
     set _ = ["=" value:expr]
-    // Does an `action` this view was given, which is up to whoever draws it.
+    // Does an `action` this component was given, which is up to whoever draws it.
     step do = what:name
     """
 
@@ -36,19 +36,19 @@ const DONE: str = " click dblclick input change submit keydown keyup focus blur 
 
 const HELD: str = "state_."
 
-/// The marks of a view that remembers something, of one that is drawn with such a view in it, and of what is asked for with the page
+/// The marks of a component that remembers something, of one that is drawn with such a component in it, and of what is asked for with the page
 /// it is on: `asks search`.
 const LIVES: str = "lives"
 pub const GOES: str = "goes on"
 pub const ASKS: str = "asks "
 
-/// The first `state` of a view, or whatever else goes by that word right in it.
+/// The first `state` of a component, or whatever else goes by that word right in it.
 fn Page.first_of(p: Page, view: u64, word: str) -> Option<u64> {
     if p.c.slot(view, 2) is .Nodes { first, count } { for i in 0..count { if p.c.word(p.c.tree.ids[first + i]) == word { return .Some(p.c.tree.ids[first + i]) } } }
     .None
 }
 
-/// The names in the state that what a view is given goes by.
+/// The names in the state that what a component is given goes by.
 fn Page.asks(p: Page, view: u64) -> Vec<str> {
     let out: Vec<str> = []
     if p.c.slot(view, 2) is .Nodes { first, count } {
@@ -61,7 +61,7 @@ fn Page.asks(p: Page, view: u64) -> Vec<str> {
     out
 }
 
-/// A view and all it draws, those of other files as far as their marks say it.
+/// A component and all it draws, those of other files as far as their marks say it.
 fn Page.reached(p: Page, view: u64) -> Vec<u64> {
     let out: Vec<u64> = [view]
     let i: u64 = 0
@@ -72,13 +72,13 @@ fn Page.reached(p: Page, view: u64) -> Vec<u64> {
         let (a, b) = p.span(one.node)
         for n in 0..p.c.tree.nodes.len() {
             let at = p.c.tree.nodes[n].word
-            if at.a > a && at.a < b && p.c.word(n) == "_" && p.c.piece(VIEW, p.c.tree.text(at)) is .Some(v) && !out.contains(v) { out.push(v) }
+            if at.a > a && at.a < b && p.c.word(n) == "_" && p.c.piece(COMPONENT, p.c.tree.text(at)) is .Some(v) && !out.contains(v) { out.push(v) }
         }
     }
     out
 }
 
-/// What a page is asked with, whether for this view or for one it draws, as marks; and that it goes on in the browser, if it does.
+/// What a page is asked with, whether for this component or for one it draws, as marks; and that it goes on in the browser, if it does.
 fn Page.goes_with(p: Page, view: u64) -> Vec<str> {
     let out: Vec<str> = []
     for v in p.reached(view) {
@@ -91,7 +91,7 @@ fn Page.goes_with(p: Page, view: u64) -> Vec<str> {
     out
 }
 
-/// What whoever draws the view may give of its state: each name that something is loaded by, with what it is where nobody does.
+/// What whoever draws the component may give of its state: each name that something is loaded by, with what it is where nobody does.
 fn Page.loads(mut p: Page, view: u64) -> Vec<bs.code.Field> fails { bs.Problem } {
     let out: Vec<bs.code.Field> = []
     let .Nodes { first, count } = p.c.slot(view, 2) else { return out }
@@ -102,8 +102,8 @@ fn Page.loads(mut p: Page, view: u64) -> Vec<bs.code.Field> fails { bs.Problem }
         let name = p.c.tree.text(s)
         let known: Vec<str> = []
         if p.c.slot(view, 1) is .Params { first: a, count: c } { for j in 0..c { known.push(p.c.tree.text(p.c.tree.params[a + j].name)) } }
-        if !known.contains(name) { fail bs.code.wrong(s.a, "what is loaded is what the view is given, and it takes no `$name`${bs.near(name, known)}") }
-        let .Some(state) = p.first_of(view, "state") else { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "what is loaded goes by something in the `state`, and this view has none: `state { search: text = \"\" }`") }
+        if !known.contains(name) { fail bs.code.wrong(s.a, "what is loaded is what the component is given, and it takes no `$name`${bs.near(name, known)}") }
+        let .Some(state) = p.first_of(view, "state") else { fail bs.code.wrong(p.c.tree.nodes[n].word.a, "what is loaded goes by something in the `state`, and this component has none: `state { search: text = \"\" }`") }
         let .Attrs { first: a, count: c } = p.c.slot(n, 1) else { continue }
         for j in 0..c {
             let by = p.c.tree.attrs[a + j].name
@@ -147,7 +147,7 @@ fn Page.actions(p: Page, piece: u64) -> Vec<str> { [x.name.clone() for x in p.c.
 
 /// Looks whether a component takes the actions that something is done on.
 fn Page.takes(p: Page, n: u64, tag: str) fails { bs.Problem } {
-    let .Some(c) = p.c.piece(VIEW, tag) else { return }
+    let .Some(c) = p.c.piece(COMPONENT, tag) else { return }
     let known = p.actions(c)
     for d in p.deeds(n) {
         let .Name(s) = p.c.slot(d.1, 0) else { continue }
@@ -157,7 +157,7 @@ fn Page.takes(p: Page, n: u64, tag: str) fails { bs.Problem } {
 
 /// Takes what is done when a component does an action it was given.
 fn Page.asked(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
-    let .Some(c) = p.c.piece(VIEW, tag) else { return }
+    let .Some(c) = p.c.piece(COMPONENT, tag) else { return }
     let known = p.actions(c)
     let done: Vec<(str, str)> = []
     for d in p.deeds(n) {
@@ -181,7 +181,7 @@ fn Page.asked(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { 
 
 fn Page.nothing_to_do(p: Page, at: u64) -> bs.Problem { bs.code.wrong(at, "nothing is remembered in `${p.view}`, so there is nothing to do here: give it a `state { … }`, or have it take an `action`") }
 
-/// What it remembers, each with what it begins as. Those in `asks` begin as whoever draws the view says.
+/// What it remembers, each with what it begins as. Those in `asks` begin as whoever draws the component says.
 fn Page.cells(mut p: Page, n: u64, asks: Vec<str>, scope: Vec<bs.code.Local>) -> Vec<bs.code.Field> fails { bs.Problem } {
     let out: Vec<bs.code.Field> = []
     let .Nodes { first, count } = p.c.slot(n, 0) else { return out }
@@ -375,7 +375,7 @@ fn Page.sets(mut p: Page, n: u64, r: u64, scope: Vec<bs.code.Local>) -> Vec<(str
 
 // ── As Blood ────────────────────────────────────────────────────────────────
 
-/// Writes what can be done to an element among its attributes, and what is done where it is that which was. A view that
+/// Writes what can be done to an element among its attributes, and what is done where it is that which was. A component that
 /// remembers nothing itself is like any other until it is drawn in one that does.
 fn Page.draw_done(p: Page, mut d: Draw, n: u64) {
     let .Some(x) = p.done.find({ x => x.0 == n }) else { return }
@@ -409,7 +409,7 @@ fn Page.draw_asked(p: Page, mut d: Draw, n: u64, piece: u64) {
 
 fn Page.is_live(p: Page, piece: u64) -> bool { p.c.pieces[piece].marks.contains(LIVES) || p.c.pieces[piece].path.is_empty() && p.states.any({ x => x.0 == p.c.pieces[piece].name }) }
 
-/// The one element that a view draws, whatever it is given.
+/// The one element that a component draws, whatever it is given.
 fn Page.root_of(p: Page, view: u64) -> Option<u64> {
     let .Nodes { first, count } = p.c.slot(view, 2) else { return .None }
     let out: Option<u64> = .None
@@ -427,23 +427,23 @@ fn Page.root_of(p: Page, view: u64) -> Option<u64> {
 /// Elements that hold a text alone, or are the page: nothing else can stand in one.
 const FULL: str = " html head body script style title template textarea select option iframe noscript "
 
-/// What the element round a view that remembers says of it: where its program is found, what the page is asked with, and
+/// What the element round a component that remembers says of it: where its program is found, what the page is asked with, and
 /// which actions it does.
 fn Page.known_by(p: Page, c: bs.code.Piece, which: u64, space: str) -> str {
     let asks = p.asks(c.node)
-    let acts = p.actions(p.c.piece(VIEW, c.name) ?? 0)
+    let acts = p.actions(p.c.piece(COMPONENT, c.name) ?? 0)
     " data-live=\"${space[0..space.len() - ".page".len()]}/$which\"${if asks.is_empty() { "" } else { " data-by=\"${std.text.join(asks, " ")}\"" }}${if acts.is_empty() { "" } else { " data-does=\"${std.text.join(acts, " ")}\"" }}"
 }
 
 /// Values that follow others, by themselves.
 fn bare(s: str) -> str { if s.is_empty() { "" } else { s[2..s.len()].clone() } }
 
-/// How a view that remembers is drawn from what it is given alone, as whoever uses it does: as it is at first, with what the
+/// How a component that remembers is drawn from what it is given alone, as whoever uses it does: as it is at first, with what the
 /// browser needs to go on from there.
 fn Page.live_blood(p: Page, c: bs.code.Piece) -> str {
     let .Some(cells) = p.states.find({ x => x.0 == c.name }) else { return "" }
     let args = ""
-    let (cuts, kept) = p.cut(p.c.piece(VIEW, c.name) ?? 0)
+    let (cuts, kept) = p.cut(p.c.piece(COMPONENT, c.name) ?? 0)
     let given = ""
     for x in c.params {
         if p.c.unseen(x.ty) { continue }
@@ -458,18 +458,18 @@ fn Page.live_blood(p: Page, c: bs.code.Piece) -> str {
     out.push("\npub fn ${c.name}(mut o_: bs.page.Out${if params.is_empty() { "" } else { ", $params" }}) {\n    let state_ = ${c.name}State.first(${bare(args)})\n    let next_ = state_.clone()\n    let round_ = o_.begin()\n    ${c.name}_drawn(mut o_$args, state_, mut next_, std.json.encode<${c.name}Props>(${c.name}Props { $kept }))\n    o_.end(round_)\n}\n")
     out.push(cuts)
     out.push("\n@derive(std.Json)\npriv struct ${c.name}Ask {\n    props: ${c.name}Props\n    state: Option<${c.name}State> = .None\n    ask: i64 = -1\n    said: str = \"\"\n}\n")
-    out.push("\n/// Once that was done: what is remembered, on a line, the action that was, on another, and the view as it is then.\npriv fn ${c.name}_live(said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n    let a_ = std.json.decode_bytes<${c.name}Ask>(said)?\n    let state_ = if a_.state is .Some(s) { s.clone() } else { ${c.name}State.first(${bare(given)}) }\n    let next_ = state_.clone()\n    let did_ = \"\"\n    if a_.ask >= 0 {\n        let o_ = bs.page.Out.new()\n        o_.live = true\n        o_.ask = a_.ask\n        o_.said = a_.said.clone()\n        ${c.name}_drawn(mut o_$given, state_, mut next_, \"\")\n        state_ = next_.clone()\n        did_ = o_.did.clone()\n    }\n    let o_ = bs.page.Out.new()\n    o_.live = true\n    ${c.name}_drawn(mut o_$given, state_, mut next_, \"\")\n    let out_ = std.bytes.Bytes.with_capacity(4096)\n    out_.push_str(std.json.encode<${c.name}State>(state_))\n    out_.push_str(\"\\n$${did_}\\n\")\n    out_.push_str(o_.finish().to_str() ?? \"\")\n    out_\n}\n")
+    out.push("\n/// Once that was done: what is remembered, on a line, the action that was, on another, and the component as it is then.\npriv fn ${c.name}_live(said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n    let a_ = std.json.decode_bytes<${c.name}Ask>(said)?\n    let state_ = if a_.state is .Some(s) { s.clone() } else { ${c.name}State.first(${bare(given)}) }\n    let next_ = state_.clone()\n    let did_ = \"\"\n    if a_.ask >= 0 {\n        let o_ = bs.page.Out.new()\n        o_.live = true\n        o_.ask = a_.ask\n        o_.said = a_.said.clone()\n        ${c.name}_drawn(mut o_$given, state_, mut next_, \"\")\n        state_ = next_.clone()\n        did_ = o_.did.clone()\n    }\n    let o_ = bs.page.Out.new()\n    o_.live = true\n    ${c.name}_drawn(mut o_$given, state_, mut next_, \"\")\n    let out_ = std.bytes.Bytes.with_capacity(4096)\n    out_.push_str(std.json.encode<${c.name}State>(state_))\n    out_.push_str(\"\\n$${did_}\\n\")\n    out_.push_str(o_.finish().to_str() ?? \"\")\n    out_\n}\n")
     out
 }
 
-/// Whether a file has a view that remembers something.
+/// Whether a file has a component that remembers something.
 fn goes_on(c: bs.code.Code) -> bool { c.pieces.any({ x => x.path.is_empty() && x.marks.contains(LIVES) }) }
 
-/// The way in for a browser: a view, `shop/0`, what was done there as JSON, and room for the answer. What comes back is how much room
+/// The way in for a browser: a component, `shop/0`, what was done there as JSON, and room for the answer. What comes back is how much room
 /// that takes, or minus one more than where the JSON is wrong.
 fn door(files: Vec<str>) -> str {
     let out = "namespace door\n\npriv fn live(view: str, said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n    let at = view.find(\"/\") ?? 0\n    let which = std.num.parse_u32(view[at + 1..view.len()]) ?? 0\n    match view[0..at] {\n"
     for x in files { out.push("        \"${x[0..x.len() - ".page".len()]}\" => $x.live(which, said)?,\n") }
-    out.push("        _ => std.bytes.Bytes.new(),\n    }\n}\n\n@export(\"bs_live\")\npub fn bs_live(view: [u8], said: [u8], mut out: [u8]) -> i64 {\n    let made = try { live(std.text.from_utf8_slice(view) ?? \"\", said)? } catch { std.json.Bad { at, .. } => return -1 - at.to_i64() }\n    let _ = std.slice.copy_bytes(mut out, made.view_of())\n    made.len().to_i64()\n}\n")
+    out.push("        _ => std.bytes.Bytes.new(),\n    }\n}\n\n@export(\"bs_live\")\npub fn bs_live(component: [u8], said: [u8], mut out: [u8]) -> i64 {\n    let made = try { live(std.text.from_utf8_slice(component) ?? \"\", said)? } catch { std.json.Bad { at, .. } => return -1 - at.to_i64() }\n    let _ = std.slice.copy_bytes(mut out, made.view_of())\n    made.len().to_i64()\n}\n")
     out
 }

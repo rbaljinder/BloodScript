@@ -6,7 +6,7 @@ state { body: text = ""  day: date?  hour: int = 10  lost_reason: Reason? }
 load current = get_lead(lead_id) if lead_id
 load score = get_score(lead_id) if lead_id
 
-view Board {
+component Board {
   board "Leads" each a in leads by a.id lane a.stage {
     card a.name code=a.car.stock description=(a.offer ? "{a.car.title}, for {usd(a.offer)}" : a.car.title) who=(a.owner?.name ?? "") due=(a.drive ? format(a.drive, "ddd HH:mm") : "")
     lane new "New" warning
@@ -16,7 +16,7 @@ view Board {
   }
 }
 
-view LeadDetail(it: FullLead) {
+component LeadDetail(it: FullLead) {
   row { badge it.stage tone=stage_tone(it.stage)  text "{it.car.stock}, {usd(it.car.price)}" muted  space  if it.owner { person it.owner.name sm } }
   if score { meter score.result max=100 shown="Heat {score.result}"  text score.reason muted sm wrap }
   facts columns=2 {

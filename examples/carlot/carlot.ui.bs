@@ -86,7 +86,7 @@ app "Car lot" description="What is for sale" width=1100 height=760 {
   }
 }
 
-view Shot(it: Photo) {
+component Shot(it: Photo) {
   card it.car description=(it.caption ?? "") {
     picture it.car it.photo height=190
   }

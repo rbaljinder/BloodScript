@@ -228,7 +228,7 @@ test('what no two rows have the same is said beside a column or by itself, on on
 test('a file that lacks an import is told which has it', () => {
   const dir = work('missing');
   const model = 'table Spot { name: text }\nquery spots() -> [Spot] { sort name }\n';
-  const page = 'view Spots(all: [Spot]) { ul { each s in all { li { = s.name } } } }\n';
+  const page = 'component Spots(all: [Spot]) { ul { each s in all { li { = s.name } } } }\n';
   const files = { 'package.blood': 'Package { name: "missing" }\n', 'data/spots.model.bs': model, 'site/spots.page.bs': page };
   assert.match(
     wrong(dir, files, 'site/spots.page.bs'),
@@ -237,11 +237,11 @@ test('a file that lacks an import is told which has it', () => {
   const route = 'import "../data/spots.model.bs"\npage "/" "Spots" -> Spots all=spots()\n';
   assert.match(
     wrong(dir, { 'site/front.route.bs': route }, 'site/front.route.bs'),
-    /there is no page view `Spots` here, and spots\.page\.bs has it: `import "spots\.page\.bs"`/,
+    /there is no page component `Spots` here, and spots\.page\.bs has it: `import "spots\.page\.bs"`/,
   );
   assert.match(
     wrong(dir, { 'site/front.route.bs': 'page "/" "Spots" -> Nobody\n' }, 'site/front.route.bs'),
-    /there is no page view `Nobody`$/,
+    /there is no page component `Nobody`$/,
   );
 });
 
@@ -249,7 +249,7 @@ test('an element with a value on the line under it takes nothing from the line a
   const dir = work('under');
   writeFileSync(
     join(dir, 'a.page.bs'),
-    'view Card(label: text) { b { = label } }\nview A(t: text) {\n  Card label=t\n  button\n  = t\n}\n',
+    'component Card(label: text) { b { = label } }\nview A(t: text) {\n  Card label=t\n  button\n  = t\n}\n',
   );
   assert.equal(bs(dir, 'check', 'a.page.bs').stderr, '');
 });

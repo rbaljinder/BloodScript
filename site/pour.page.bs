@@ -2,7 +2,7 @@ import "logo.page.bs"
 
 // What goes into BloodScript, from what everybody knows to what somebody made up, and the one thing that comes out.
 
-view Script(x: int, y: int, name: text, code: text, own: bool = false) {
+component Script(x: int, y: int, name: text, code: text, own: bool = false) {
   g class=(own ? "script own" : "script") transform="translate({x} {y})" {
     rect width="212" height="82" rx="12" {}
     text class="name" x="18" y="33" { = name }
@@ -10,7 +10,7 @@ view Script(x: int, y: int, name: text, code: text, own: bool = false) {
   }
 }
 
-view Pour {
+component Pour {
   svg class="pour" viewBox="0 0 460 600" role="img" aria-label="Four scripts, a table, a screen, a flow and one in a language of its own, go into BloodScript and come out as Blood, one native program" {
     g class="way" {
       path d="M116 108 L116 226 C116 290 230 250 230 330" {}

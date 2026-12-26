@@ -1,4 +1,4 @@
-/** A view with a `state` goes on in the browser: what it is told, what it does there, and what is said of one that is wrong. */
+/** A component with a `state` goes on in the browser: what it is told, what it does there, and what is said of one that is wrong. */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,12 +24,12 @@ const FILES = {
     import "shop.model.bs"
 
     // Neither remembers anything: what is done in them is for whoever draws them.
-    view Panel(title: text) { section { h2 { = title } slot } }
-    view Press(says: text, press: action) { button class="press" { = says } on click { do press } }
-    view Twice(says: text, both: action) { div { Press says="{says} one" press=both  Press says="{says} two" on press { do both } } }
+    component Panel(title: text) { section { h2 { = title } slot } }
+    component Press(says: text, press: action) { button class="press" { = says } on click { do press } }
+    component Twice(says: text, both: action) { div { Press says="{says} one" press=both  Press says="{says} two" on press { do both } } }
 
     // This one does, and draws one element: that is its own.
-    view Row(bike: Bike, want: action) {
+    component Row(bike: Bike, want: action) {
       state { open: bool = false }
       li {
         b { = bike.name }
@@ -48,7 +48,7 @@ const FILES = {
     type Kind = "road" | "city"
     type Want { name: text  count: int }
 
-    view Shop(bikes: [Bike], note: text) {
+    component Shop(bikes: [Bike], note: text) {
       state {
         search: text = ""
         wants: [Want]
@@ -82,9 +82,9 @@ const FILES = {
       each w in wants by w.name { p { "{w.name} {w.count}" } }
     }
 
-    view Two(bikes: [Bike], search: text) { main { Shop bikes=bikes search=search note="not said"  Count  Count } }
-    view Count { state { n: int = 0 } p class="count" { = n button { "+" } on click { n = n + 1 } } }
-    view Still(name: text) { p { = name } }
+    component Two(bikes: [Bike], search: text) { main { Shop bikes=bikes search=search note="not said"  Count  Count } }
+    component Count { state { n: int = 0 } p class="count" { = n button { "+" } on click { n = n + 1 } } }
+    component Still(name: text) { p { = name } }
   `,
   'front.route.bs': `
     import "shop.model.bs"
@@ -164,12 +164,12 @@ after(async () => {
   await page?.happyDOM.close();
 });
 
-test('what a view does not use never leaves the server', () => {
+test('what a component does not use never leaves the server', () => {
   assert.match(source, /"name":"Heron"/);
   for (const x of ['Gruber', 'not said', '"paid":40']) assert.ok(!source.includes(x), x);
 });
 
-test('a page whose views remember nothing is told nothing of a browser', async () => {
+test('a page whose components remember nothing is told nothing of a browser', async () => {
   assert.match(await (await fetch(`${site}/still`)).text(), /<body><p>Tern<\/p><\/body>/);
 });
 
@@ -179,7 +179,7 @@ test('the program is the app’s own, and is had once', () => {
   assert.equal(all('script').length, 0, 'and what came along is taken out of the page');
 });
 
-test('each view has what it remembers for itself', () => {
+test('each component has what it remembers for itself', () => {
   const [a, b] = all('.count button');
   click(a);
   click(a);
@@ -190,7 +190,7 @@ test('each view has what it remembers for itself', () => {
   );
 });
 
-test('a view in another does its own, and leaves an action to the one it is in, which redraws it as it was', () => {
+test('a component in another does its own, and leaves an action to the one it is in, which redraws it as it was', () => {
   const row = all('li')[1];
   click(row.querySelector('.open'));
   assert.equal(row.textContent, 'SwiftLessWant€100');
@@ -201,12 +201,12 @@ test('a view in another does its own, and leaves an action to the one it is in, 
   assert.equal(row.textContent, 'SwiftLessWant€100');
 });
 
-test('what stands in the block of a view is still of whoever wrote it', () => {
+test('what stands in the block of a component is still of whoever wrote it', () => {
   click(one('.clear'));
   assert.equal(one('main > div > p'), null);
 });
 
-test('an action goes through as many views as it is handed on by', () => {
+test('an action goes through as many components as it is handed on by', () => {
   for (const button of all('.press')) {
     click(one('.clear'));
     click(button);
@@ -258,34 +258,34 @@ const wrong = (files, name = 'a.page.bs') => {
 
 test('what is wrong is said where it is', () => {
   const said = {
-    'view A { p { "x" } on click { } }': /nothing is remembered in `A`, so there is nothing to do here: give it a `state \{ … }`/,
-    'view A { state { n: int } p { = n } }': /say what `n` begins as: `n: int = …`/,
-    'view A { state { n: int = 0 } p { = n } on clik { n = 1 } }':
+    'component A { p { "x" } on click { } }': /nothing is remembered in `A`, so there is nothing to do here: give it a `state \{ … }`/,
+    'component A { state { n: int } p { = n } }': /say what `n` begins as: `n: int = …`/,
+    'component A { state { n: int = 0 } p { = n } on clik { n = 1 } }':
       /nothing is called `clik` that is done to an element; did you mean click/,
-    'view A { state { n: int = 0 } p { = n } on click { m = 1 } }': /there is no `m` in the `state`/,
-    'view A(m: int) { state { n: int = 0 } p { = n } on click { m = 1 } }': /`m` is not in the `state`, so it does not change/,
-    'view A { state { n: int = 0 } p { = n } on click { do save } }': /`A` is given no action `save`: have it take one, `save: action`/,
-    'view A { state { n: int = 0 } p { = n  slot } }': /`A` has a `state`, so it is drawn again by itself, and the block/,
-    'view B(go: action) { p { "x" } on click { do go } } view A { state { n: int = 0 } B on gone { n = 1 } }':
+    'component A { state { n: int = 0 } p { = n } on click { m = 1 } }': /there is no `m` in the `state`/,
+    'component A(m: int) { state { n: int = 0 } p { = n } on click { m = 1 } }': /`m` is not in the `state`, so it does not change/,
+    'component A { state { n: int = 0 } p { = n } on click { do save } }': /`A` is given no action `save`: have it take one, `save: action`/,
+    'component A { state { n: int = 0 } p { = n  slot } }': /`A` has a `state`, so it is drawn again by itself, and the block/,
+    'component B(go: action) { p { "x" } on click { do go } } component A { state { n: int = 0 } B on gone { n = 1 } }':
       /`B` takes no action `gone`; did you mean go/,
-    'view B(go: action) { p { "x" } on click { do go } } view A { state { n: int = 0 } p { = n B } }': /B needs `go`: action/,
-    'view A(all: [text]) { state { n: text = "" } load al by n\n p { = n } }': /it takes no `al`; did you mean all/,
-    'view A(all: [text]) { state { n: text = "" } load all by m\n p { = n } }': /there is no `m` in the `state`/,
-    'view A(all: [text]) { state { n: [text] } load all by n\n p { = count(n) } }': /goes by a text, a number, a bool or a day/,
-    'view A(all: [text]) { load all by n\n p { = count(all) } }': /goes by something in the `state`, and this view has none/,
+    'component B(go: action) { p { "x" } on click { do go } } component A { state { n: int = 0 } p { = n B } }': /B needs `go`: action/,
+    'component A(all: [text]) { state { n: text = "" } load al by n\n p { = n } }': /it takes no `al`; did you mean all/,
+    'component A(all: [text]) { state { n: text = "" } load all by m\n p { = n } }': /there is no `m` in the `state`/,
+    'component A(all: [text]) { state { n: [text] } load all by n\n p { = count(n) } }': /goes by a text, a number, a bool or a day/,
+    'component A(all: [text]) { load all by n\n p { = count(all) } }': /goes by something in the `state`, and this component has none/,
   };
   for (const [source, why] of Object.entries(said)) assert.match(wrong({ 'a.page.bs': source }), why, source);
 });
 
 test('a page with something to do is for an app, not for a host that draws it', () => {
   const dir = work('live-page');
-  writeFileSync(join(dir, 'a.page.bs'), 'view A { state { n: int = 0 } p { = n } }');
+  writeFileSync(join(dir, 'a.page.bs'), 'component A { state { n: int = 0 } p { = n } }');
   const { status, stderr } = spawnSync(compiler(), ['page', 'a.page.bs', 'out'], { cwd: dir, encoding: 'utf8' });
   assert.notEqual(status, 0);
   assert.match(stderr, /a\.page\.bs: this goes on in the browser as part of an app, which `bs build` makes/);
 });
 
-test('a secret is not drawn where the browser has it, and a page is asked for with what its view goes by', () => {
+test('a secret is not drawn where the browser has it, and a page is asked for with what its component goes by', () => {
   const model = 'table Person { name: text  code: secret }\nquery people() -> [Person] { from Person }';
   const view = (body) =>
     `import "p.model.bs"\nview A(all: [Person]) { state { q: text = "" } load all by q\n div { input value=q each p in all { ${body} } } }`;

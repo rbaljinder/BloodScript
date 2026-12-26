@@ -32,7 +32,7 @@ action new_article { editing = none  title = ""  about = ""  body_text = ""  tag
 fn state_tone(state: State) -> Tone = when state { "published" -> "good"  "hidden" -> "critical"  "due" -> "info"  else -> "neutral" }
 type Tone = "good" | "critical" | "info" | "neutral"
 
-view Desk {
+component Desk {
   if !token { empty_state "Sign in to write" icon=pencil_simple } else {
     row align=start gap=lg {
       col grow { Editor }
@@ -41,7 +41,7 @@ view Desk {
   }
 }
 
-view Editor {
+component Editor {
   card (editing ? "Change it" : "Something new") { form {
     text_field "Title" title required
     text_field "What it is about" about
@@ -58,7 +58,7 @@ view Editor {
   } }
 }
 
-view MyArticles {
+component MyArticles {
   loaded my_articles {
     table "What I wrote" each w in my_articles by w.slug {
       column "Title" = w.title sortable
@@ -70,7 +70,7 @@ view MyArticles {
   }
 }
 
-view StatsPanel {
+component StatsPanel {
   loaded figures {
     row { stat_card "Followers" figures.followers  stat_card "Likes this year" sum(figures.months.favorites) }
     if count(figures.months) > 1 { line_chart "Likes" each m in figures.months at format(m.month, "MMM") height=160 { series "Likes" = m.favorites } }

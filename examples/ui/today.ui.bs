@@ -40,7 +40,7 @@ app "Today" width=460 height=620 {
 action remove(gone: int) { delete todos where id == $gone }
 
 // Whatever stands in its braces, and a button that asks once more before it does what it was handed.
-view Row(drop: action) {
+component Row(drop: action) {
   state { sure: bool = false }
   row {
     slot

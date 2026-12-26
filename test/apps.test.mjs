@@ -288,8 +288,8 @@ pub fn widest(all: Vec<Crate>) -> Option<Crate> {
     const page = (width) => `type Size from "stock.Size" { ${width}  name: text }
 type Crate from "stock.Crate" { sku: text  size: Size  tags: [text] }
 use widest(all: [Crate]) -> Crate? from "stock.widest"
-view Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
-view Crates(all: [Crate]) { Widest big=widest(all)  ul { each c in all by c.sku { li { = c.size.name } } } }
+component Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
+component Crates(all: [Crate]) { Widest big=widest(all)  ul { each c in all by c.sku { li { = c.size.name } } } }
 `;
     put('crates.page.bs', page('width: int'));
     const main = readFileSync(join(app, 'main.blood'), 'utf8');

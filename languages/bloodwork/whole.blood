@@ -131,7 +131,7 @@ fn written(c: bs.code.Code, e: u64, names: bool) -> Option<str> {
 
 // ── What is asked ───────────────────────────────────────────────────────────
 
-/// What a view was given for one of its params, as far as it is written out, and where that stands in the file being looked at.
+/// What a component was given for one of its params, as far as it is written out, and where that stands in the file being looked at.
 struct Given { name: str, said: str, at: u64 }
 
 /// The body of a page, seen from whoever draws it: with what its component was given, and, in one that another draws, where
@@ -309,7 +309,7 @@ fn Whole.goes(mut w: Whole, x: bs.code.Brought) {
 
 fn Whole.pages(mut w: Whole, x: bs.code.Brought) {
     let v = View { c: x.code.clone() }
-    for n in v.c.tree.top.clone() { if v.c.word(n) == "view" && v.c.slot(n, 2) is .Nodes { first, count } { for k in 0..count { w.node(x, v, v.c.tree.ids[first + k]) } } }
+    for n in v.c.tree.top.clone() { if v.c.word(n) == "component" && v.c.slot(n, 2) is .Nodes { first, count } { for k in 0..count { w.node(x, v, v.c.tree.ids[first + k]) } } }
 }
 
 /// The nodes that stand in one, and not what is done with it, which a page says beside them.

@@ -122,7 +122,7 @@ place.
 - A column that may be missing is held to a value with `==` and `!=` as any other: two that are missing are the same. `starts + minutes * 1m`
   is a time as long after another as a column says, and `round`, `min` and `max` work in a query too. What a row points at may be missing, and
   then has nothing in any column: `where pen.id == $which` leaves it out.
-- `page: int = 1` is what one is when it is not given, in a `query`, a `change`, a `fn`, a `view` and what a route asks.
+- `page: int = 1` is what one is when it is not given, in a `query`, a `change`, a `fn`, a `component` and what a route asks.
 - **A row as its table has it**, as in `-> Loan?`, has `book_id`, the number of the book, and not the `book`. To have that, answer with a type of your own that says
   what you want of it: `type LoanCard { id: int  book: BookCard }`.
 - `format(day, "YYYY-MM")` spells a day or a time in a query as it does [anywhere else](values.md#days-and-times).

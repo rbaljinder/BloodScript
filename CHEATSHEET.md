@@ -173,7 +173,7 @@ import "bakery.model.bs"
 
 // One with a `state` is drawn by the server as any is, and goes on in the browser: `value=kind` goes both ways, what is done `on click` changes
 // the state, and `load` asks the address of the page again, `/?kind=sweet`, when what it goes by is another. Only what is used here is sent.
-view Shop(cakes: [Cake]) {
+component Shop(cakes: [Cake]) {
   state { kind: Cake.kind?  likes: [Like] }
   load cakes by kind
   h1 { "Cakes" if kind { ", only {kind}" } }
@@ -186,30 +186,30 @@ view Shop(cakes: [Cake]) {
   if count(likes) > 0 { p { "You like {join(likes.name, ", ")}." } }
 }
 type Like { cake: int  name: text }
-// What is for whoever draws it is an `action`, done by `do`. This one remembers nothing, so it is the same as a part of the view around it.
-view Heart(like: action) { button type="button" { "♥" } on click { do like } }
-view MyOrders(me: Person, orders: [OrderCard]) { h1 { "Hello {me.name}" }  each o in orders by o.id { OrderView order=o } }
-view OrderView(order: OrderCard) {
+// What is for whoever draws it is an `action`, done by `do`. This one remembers nothing, so it is the same as a part of the component around it.
+component Heart(like: action) { button type="button" { "♥" } on click { do like } }
+component MyOrders(me: Person, orders: [OrderCard]) { h1 { "Hello {me.name}" }  each o in orders by o.id { OrderView order=o } }
+component OrderView(order: OrderCard) {
   article { h2 { "{order.cakes} cakes for {order.on}, {order.state}" }
     each l in order.lines { p { "{l.count} × {l.cake.name}" } } }
 }
-view DayOrders(orders: [OrderCard], months: [Month]) {
+component DayOrders(orders: [OrderCard], months: [Month]) {
   each o in orders by o.id { OrderView order=o  if o.state == "new" { form method="post" action="/orders/{o.id}/pay" { button { "Paid" } } } }
   each m in months by m.month { p { "{format(m.month, "MMMM")}: {m.orders}, {m.paid} of them paid" } }
 }
 // What a `form` line shows takes `values: fields, errors: fields` as well: what was typed, and what is wrong with it, by the names it asks for.
-view SignUp(values: fields, errors: fields) { form method="post" action="/join" {
+component SignUp(values: fields, errors: fields) { form method="post" action="/join" {
   Field name="email" label="E-mail" value=values.email error=errors.email
   Field name="name" label="Name" value=values.name error=errors.name
   Field name="password" label="Password" type="password" error=errors.password
   button { "Join" }
 } }
-view OrderForm(cake: Cake, today: date, values: fields, errors: fields) { form method="post" action="/order/{cake.id}" {
+component OrderForm(cake: Cake, today: date, values: fields, errors: fields) { form method="post" action="/order/{cake.id}" {
   Field name="on" label="For" type="date" value=(values.on ?? "{format(today, "YYYY-MM-DD")}") error=errors.on
   Field name="count" label="How many" type="number" value=values.count error=errors.count
   button { "Order {cake.name}" }
 } }
-view Field(name: text, label: text, type: text = "text", value: text?, error: text?) {
+component Field(name: text, label: text, type: text = "text", value: text?, error: text?) {
   label { = label  input name=name type=type value=value required  if error { strong { = error } } }
 }
 fn euros(cents: int) -> text = "{fixed(cents / 100, 2)} €"
@@ -291,7 +291,7 @@ app "Bakery" description="Orders" width=1200 height=800 {
   } footer { button "Close" outline { current = none } }
 }
 
-view Line(title: text) { row { text title muted  space  slot } }
+component Line(title: text) { row { text title muted  space  slot } }
 ```
 
 ```
@@ -353,15 +353,15 @@ resource email_service {
 **To run it**: `bs new bakery` makes an app, `bs run` in it builds and starts it; `bs check *.bs` holds these files to each other.
 
 **Told from outside.** `config` is a value to whoever imports a `.config.bs`: `config.port`, `config.env == "production"`. What has no value there has to be set, or the app does not start. A `secret` has none, ever, and is
-only for what lets the app in somewhere. A setting is a `text`, `url`, `int`, `number`, `bool`, `date` (`opens: date = date("2026-05-01")`), `secret`, one of a few texts, `[text]` or `[int]`. A page, a view and a rule are handed what they need of it, `-> Front sizes=config.sizes`.
+only for what lets the app in somewhere. A setting is a `text`, `url`, `int`, `number`, `bool`, `date` (`opens: date = date("2026-05-01")`), `secret`, one of a few texts, `[text]` or `[int]`. A page, a component and a rule are handed what they need of it, `-> Front sizes=config.sizes`.
 
 **An API** that is somebody else's says itself what it takes: `source wire at "https://api.wire.example" { read rate(from: text) -> Rate? from get "/rates/{from}" }`. A `load` stands at the top, with a condition if it
 has one, `load one = find(id) if current`, and is asked for again when what it is asked by changes, and after a `do` that sends something. `loaded one { … } else { … }` draws it, and is where it is there: anywhere else one thing is still `T?`, and a list is empty. An app whose pages wait for something says it before the first of them, `require who else { … }`: the block is the whole window until then, a form to sign in with, and in the pages `who` is there.
 What stands after the `else` is said when there is none, or none in the list, and an `each` has one too, on a page as on a screen. The types come with the routes: a screen may import a `.rules.bs` of the server for its `fn`s, and a type that both know is one.
 
 **In a `.ui.bs`** a word is a RaktUI component by its own name, then what it says, what it is about, and what it takes: `select "State" only placeholder="Any"`. A word of RaktUI's stands by itself, with no quotes, `badge "Late" critical` `theme lumen teal`, and
-has its name before it where that tells what it is for, `icon=check`, or where it is worked out, `tone=(late ? critical : neutral)`. The smaller words under the first are `description=`, wherever there are any. A control changes what it is about in the `state`; a `button` says what it does. A view may have a `state` of its own, one for each place it is drawn in (with a `table` or a `board` about it, it is drawn in one place), draws its block at `slot`,
-and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. `on fill { … }`, given nothing, is `do fill`. `dialog` `drawer` and `confirm` stand in the `app` or a `page`, never in a view, and are open while what they are about
+has its name before it where that tells what it is for, `icon=check`, or where it is worked out, `tone=(late ? critical : neutral)`. The smaller words under the first are `description=`, wherever there are any. A control changes what it is about in the `state`; a `button` says what it does. A component may have a `state` of its own, one for each place it is drawn in (with a `table` or a `board` about it, it is drawn in one place), draws its block at `slot`,
+and is handed something to do as `drop: action`, `drop=do forget(it.id)`, done by `do drop`. `on fill { … }`, given nothing, is `do fill`. `dialog` `drawer` and `confirm` stand in the `app` or a `page`, never in a component, and are open while what they are about
 is there, or `true`: in their title and their block it is there, with no `if` and no `?.` to ask it. Enter in a `form` does what its button does, the `primary` one where there are more, or that of the `dialog` it is in. In a button's `disabled=sending`, `sending` is true from a `do` that asks an API until it has answered.
 
 | | |
@@ -376,7 +376,7 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 | figures | `stat_card "Sold" 66 description="of 100" delta="8%" up` `meter 30 max=45 shown="30 of 45"` `progress_bar 3 5 label="Three of five"` `radial_gauge 72 max=100` `kpi_strip { item "Sold" = "66" }` |
 | lists | `facts { item "Due" = "Friday" }` `item_list { item "Heron" description="City" meta="£5" { … } }`, whose block is what a press on it does, as an `item`'s is anywhere: nothing is drawn in it `activity_feed "Lately" { item "Amina" = "2 min ago" did="closed" target="J-1" }` `stepper "Order" step { item "Basket"  item "Pay" }` |
 | a board | `board "Jobs" each j in jobs by j.id lane j.state { card j.name description=j.note  lane new "To do"  lane done good  open { who = j.id } }`, about a list in the `state` or a `load`: dragging one into a lane gives it that state. `open` is a press on a card; on one that can be dragged it is Enter alone, for now. What a `load` brought stays where it is, unless the board says what to send: `moved { do move(j.id, j.state) }` |
-| a table | `table "Parts" each p in current.parts where p.left > 0 by p.id { column "Name" = p.name sortable  column "By" { person p.by sm }  open { part = p.id } } else { empty_state "None" }`, of any list that the `state` or a `load` leads to, or a `let` before it, or what its view is handed: `view Parts(job: Job) { table "Parts" each p in job.parts by p.id { … } }`, drawn in one place. A `column` is drawn by its block, and one that is `sortable` says what by after its `=`. Only what is in the `state` itself can be `editable`, or changed by its steps. with a `bulk` step rows can be ticked, and it is done for each of them; `choose_columns` lets the reader hide and move columns. In an `each` stands an `item_list`, and no table |
+| a table | `table "Parts" each p in current.parts where p.left > 0 by p.id { column "Name" = p.name sortable  column "By" { person p.by sm }  open { part = p.id } } else { empty_state "None" }`, of any list that the `state` or a `load` leads to, or a `let` before it, or what its component is handed: `component Parts(job: Job) { table "Parts" each p in job.parts by p.id { … } }`, drawn in one place. A `column` is drawn by its block, and one that is `sortable` says what by after its `=`. Only what is in the `state` itself can be `editable`, or changed by its steps. with a `bulk` step rows can be ticked, and it is done for each of them; `choose_columns` lets the reader hide and move columns. In an `each` stands an `item_list`, and no table |
 | charts | `bar_chart "Sold" each m in months at m.name height=160 { series "Cakes" = m.sold  series "Aim" = m.aim }`, `line_chart` `area_chart` `stacked_bar_chart` alike, and `donut_chart "By kind" { each s in sums { item s.name = s.sold } }` |
 | does something | `button "Save" primary icon=check { … }`, or `secondary` `outline` `ghost` `danger`; `icon_button "Edit" pencil_simple ghost { … }` `dropdown_menu "More" { item "Remove" danger { … } }` |
 | over the rest | `dialog "New" asking { … } footer { … }` `drawer "Order" current { … }` `confirm "Really? It cannot be had back." leaving danger ok="Take it off" { … }`, whose block is what is done after a yes, when it closes by itself, and `toast "Saved" good`, or `info` `warning` `error` |
@@ -385,8 +385,8 @@ is there, or `true`: in their title and their block it is there, with no `if` an
 | palettes | `crimson` `safety` `amber` `moss` `fern` `emerald` `teal` `sky` `cobalt` `violet` `plum` `rose` `slate` `ink` `blood`, or a color, `palette="#2d4fd6"` |
 | icons | these and no others: `address_book` `airplane` `ambulance` `archive` `arrow_circle_down` `arrow_circle_up` `arrow_clockwise` `arrow_counter_clockwise` `arrow_down` `arrow_down_right` `arrow_left` `arrow_right` `arrow_up` `arrow_up_right` `arrows_down_up` `arrows_in_line_vertical` `arrows_left_right` `arrows_out_line_vertical` `arrows_out_simple` `at` `baby` `bandaids` `bank` `barcode` `basket` `bed` `bell` `bicycle` `boat` `book_open` `bookmark_simple` `brackets_curly` `brain` `briefcase` `bug` `buildings` `bus` `calendar` `calendar_blank` `calendar_check` `camera` `car` `caret_down` `caret_left` `caret_right` `caret_up` `caret_up_down` `cell_signal_full` `cell_signal_high` `cell_signal_low` `cell_signal_medium` `certificate` `chalkboard_teacher` `chart_bar` `chart_line` `chart_pie` `chat_circle` `check` `check_circle` `circle_dashed` `clipboard_text` `clock` `cloud` `code` `coffee` `columns` `compass` `copy` `credit_card` `cube` `currency_dollar` `database` `device_mobile` `diamond` `dna` `dots_six_vertical` `dots_three` `download_simple` `drop` `envelope` `equals` `eye` `eye_slash` `eyedropper` `eyeglasses` `factory` `file` `file_code` `file_csv` `file_pdf` `file_sql` `file_text` `fingerprint` `fire` `first_aid_kit` `flag` `flask` `flip_horizontal` `folder` `fork_knife` `funnel_simple` `gauge` `gavel` `gear` `gift` `git_commit` `git_diff` `globe` `graduation_cap` `hammer` `hand_heart` `handshake` `hash` `headset` `heart` `heartbeat` `hospital` `hourglass` `house` `house_line` `identification_card` `image` `info` `kanban` `key` `keyboard` `laptop` `leaf` `lightbulb` `lightning` `link` `list` `list_checks` `lock` `lock_simple_open` `magnifying_glass` `magnifying_glass_plus` `map_pin` `megaphone` `microscope` `minus` `monitor` `note` `package` `palette` `paper_plane_tilt` `paperclip` `pencil_simple` `phone` `pill` `plant` `plug` `plus` `plus_circle` `printer` `prohibit` `push_pin` `qr_code` `question` `receipt` `scales` `scissors` `shield_check` `shopping_bag` `shopping_cart` `sidebar_simple` `skip_forward` `sliders` `smiley` `sparkle` `squares_four` `stack` `star` `stethoscope` `stop` `storefront` `student` `sun` `syringe` `table` `tag` `target` `terminal` `test_tube` `thermometer` `ticket` `toolbox` `tooth` `train` `trash` `tray` `trophy` `truck` `upload_simple` `user` `user_circle` `user_plus` `users` `users_three` `wallet` `warehouse` `warning` `wheelchair` `wrench` `x` `x_circle` |
 
-**Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and views are `BigLetters`, with no `_`, and no two share a name. A type is not called `Vec` or `Option`, as
-Blood has those, and a `source` is not called `get`, `post` or `delete`. What a view takes is not called `children`, which is what stands in its block.
+**Names.** Files, columns, fields, queries, changes, rules and flows are `small_letters`; tables, types and components are `BigLetters`, with no `_`, and no two share a name. A type is not called `Vec` or `Option`, as
+Blood has those, and a `source` is not called `get`, `post` or `delete`. What a component takes is not called `children`, which is what stands in its block.
 
 **Values.** `text int number bool date time`, `[T]` a list, which no column of a table holds: what has several has a table for them, whose rows point back, `T?` one that may be missing, `"a" | "b"` one of a few, which `type State = "a" | "b"` names. What is missing is `none`: `update Bike { rider = none }`,
 `where rider == none`, `late ? on : none`. `!x` asks whether `x` is missing (a `bool?` that is counts as false, so `!x` holds of both, and `x == none` of the one), `a ?? b ?? 0` stands in for it, `x?.name` reads on, `x?.by.name` as far as you like, and it is there after `if x`, as `$x` is in what stands in that block, which holds for a 0 and an empty text too, `require x`, `check a: x else …` or, in rules, the line `when !x -> …`.
@@ -415,7 +415,7 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | an `update` that finds no row | changes nothing, and the change goes on: `else rollback` where that is not what is meant |
 | so many times | `each n in 1..=seats { … }`: from 1 up to `seats`. Without the `=` what stands last is not in it: `today()..today() + 7d` is a week of days, and `count(1..5)` is 4. It is a list like any other: `-> Front days=today()..=config.last_day`, `count(from..=to where weekday(it) == 7)` |
 | each of a few | `type Kind = "sweet" | "savoury"` goes by its name as a list too: `each k in Kind { … }`, `count(Kind)` |
-| A `type` cannot hold a table's rows | say which columns: `type Buyer { name: text }`, and `by: Buyer`. The rows of one within another are in the order they were added. A query, or a view, may take the table itself, whose rows know of what they point at only which it is: `order.by.id`, and never `order.by.name` |
+| A `type` cannot hold a table's rows | say which columns: `type Buyer { name: text }`, and `by: Buyer`. The rows of one within another are in the order they were added. A query, or a component, may take the table itself, whose rows know of what they point at only which it is: `order.by.id`, and never `order.by.name` |
 | `do` | before every change, in a route, a flow or another change, and every `use` that does something; a query or a rule has none |
 | a `do` that may not be done | a change that answers `bool` or `T?` has to be asked whether it was: `check id: do pay(id) else "It is paid already."`, `require do pay(id)`, `if do pay(id) { … }`, or `do pay(id) else rollback` in a change; on a screen `do pay(id) as paid { if !paid { … } }`, unless the route has answered for it. Where it is all the same, `let done = do pay(id)` |
 | `require x = order(id)` | not found when there is none; in a flow, nothing more is done, and in a change nothing at all. `require do add_order(id)` the same, where nothing was changed |
@@ -432,13 +432,13 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | a function of your own Blood | `use rate(of: text) -> int from "money.rate" fails`, where `rate` is in `money.blood` beside these files; `fails` when it may. `bs check` says how that begins while it is not there. A letter needs none: it goes by a `resource`, over the API of whoever sends them for you |
 | `today()` and `now()` | not in a page, a rule or a `fn`: pass the day in. A screen has `today()` anywhere, and no `now()` |
 | who asks | `me` is the row of who signed in; where it is `public` it may be missing: `me?.id`, and `me != none` says whether somebody is |
-| `values.x`, `errors.x` | are of what the form that shows the view asks for, and of what is in its address, `check id: …` and `errors.id`; a view with one button and nothing to fill in takes `errors: fields` alone. It is `x` and all: a name it does not ask for is refused, also where the view hands them on, `Told why=wrong` |
+| `values.x`, `errors.x` | are of what the form that shows the component asks for, and of what is in its address, `check id: …` and `errors.id`; a component with one button and nothing to fill in takes `errors: fields` alone. It is `x` and all: a name it does not ask for is refused, also where the component hands them on, `Told why=wrong` |
 | what a form sends | a field left empty is `none` where it may be, `phone: text?`, and `option value="" { "Any" }` is that too. A box, `input type="checkbox" name="mends"`, is `true` when ticked and `false` when not |
 | a photo or a file somebody sends | `form "/photos" "Photos" (photo: image) auth -> Send { let name = do store(photo, "photos")  … }`, where `name` is a text to keep, and `files "photos" at "/photos"` shows it. `file` is one that need be no picture, `[image]` many. The form is `form method="post" enctype="multipart/form-data"` with `input type="file" name="photo"`. `photo.name` and `photo.size` are there for a `check`. `resize(photo, 480)` is one no longer than that on any side, to `store` beside it. Where it was taken is never kept |
 | the first of those who work there | whoever joins first: `do create_account(email, name, order_count() == 0, hash(password))`, with `query order_count() -> int { from Person  count() }`; or a form of its own, `public require order_count() == 0` |
 | only for whose it is | `allow it.owner.id == me.id` tells others 403, and `require it.owner.id == me.id` that there is none; both stand on the line of a `page`, a `form`, a `post` or a call of an `api`: `page "/pets/{id: int}" "{it.name}" auth require it = pet(id) require it.owner.id == me.id -> Pet it=it` |
 | a `check` that fails | undoes whatever was done before it in the same route. In a `form` the page comes back with it said beside the field; in a `post` of its own, or an `api`, whoever asked is told, with a 422 |
-| several `.ui.bs` files | one has the `app`, and imports the others: their `state`, `load`s and views are there as its own |
+| several `.ui.bs` files | one has the `app`, and imports the others: their `state`, `load`s and components are there as its own |
 | a value a page needs twice | `page "/year" "A year" (of: int?) allow staff let y = of ?? year(today()) -> Year y=y months=months(y)`. A `form` has that too, and what it finds is there for the page and for the checks: `form … let cost = price(size) -> OrderForm cost=cost { check … }` |
 | a query, in a page or a rule | the route asks, and passes in what it answered |
 | an API as others wrote it down | `api "/api" cors auth else "is missing" { post "/users" (email: text = "", tags: [text] = []) in user public { … } }`: `in user` when it all stands in `{"user": {…}}`, `cors` when pages of other sites ask, and what whoever has not signed in is told. `login id as token` answers with one instead of a cookie, `token()` is the one that was sent, and `sent.email` whether that was sent at all |
@@ -457,6 +457,6 @@ Blood has those, and a `source` is not called `get`, `post` or `delete`. What a 
 | a limit | `limit 5 per 1h by email`: by whom it is counted, for this route alone. It is said beside that field, or the one after `on`. Without its `by` it counts everybody together: where a request comes from is not known. First in the route, in a `get` as well |
 | who may | `public`, `auth` for whoever has signed in, or `allow staff \|\| baker`, on a line or a whole `api`: a name by itself is a `bool` column of theirs, or one of the texts their `role` may be, and anything else is written out, `allow it.by.id == me.id`. One in another adds to it, and `public` ends it |
 | by the clock | `every 5m`, `every day at 7:30`, `every monday at 8:30`, `every month at 6:00`, on the first. All of it is in UTC, as are `today()`, `hour(at)` and a `time` |
-| what a line may leave out | of a `page`, a `form` and a `post` whatever it has no need of, in this order: `"/at" "Title" (fields) who require … let … -> View a=b`, which may go on over several lines. A `form` ends in a block, which is done when it is sent. One that only sends elsewhere is `page "/cakes" "Cakes" public redirect "/"`, or `redirect "/mine" if me != none -> Front` |
+| what a line may leave out | of a `page`, a `form` and a `post` whatever it has no need of, in this order: `"/at" "Title" (fields) who require … let … -> Component a=b`, which may go on over several lines. A `form` ends in a block, which is done when it is sent. One that only sends elsewhere is `page "/cakes" "Cakes" public redirect "/"`, or `redirect "/mine" if me != none -> Front` |
 | the names of attributes | HTML's own: `colspan` `datetime` `tabindex` `maxlength` `for`, and `onClick` for something done where the page is |
 | `option` | says what it sends: `option value="a" selected=(x == "a") { "A" }` |

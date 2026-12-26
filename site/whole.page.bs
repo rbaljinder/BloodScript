@@ -1,5 +1,5 @@
 // The whole of a page of this site, round what each of them says. One that is in a folder says how to get `up` from it.
-view Whole(title: text, about: text, at: text = "", icon: text = "icon.svg", up: text = "") {
+component Whole(title: text, about: text, at: text = "", icon: text = "icon.svg", up: text = "") {
   html lang="en" {
     head {
       meta charset="utf-8"

@@ -42,7 +42,7 @@ app "Conduit" description="A place to share your knowledge" width=1240 height=86
 
 load bookmarks = list_bookmarks(50, 0) if token
 
-view Bookmarks {
+component Bookmarks {
   if !token { SignIn } else { loaded bookmarks {
     each a in bookmarks by a.slug { ArticleRow a=a } else { empty_state "Nothing kept" description="Keep an article, and it is here." icon=bookmark_simple }
   } }

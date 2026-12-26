@@ -1,9 +1,9 @@
-/// What goes along to the browser with a view that remembers something. It draws itself again there, so it needs what it was
+/// What goes along to the browser with a component that remembers something. It draws itself again there, so it needs what it was
 /// given; and whoever has the page can read all that came with it. So of what it is given it takes what it draws or asks
 /// about, and the rest goes as nothing: an empty text, a zero, none.
 namespace bs.html
 
-/// The mark of a view for each field it uses, `uses Bike.name`, which goes along to whoever imports it.
+/// The mark of a component for each field it uses, `uses Bike.name`, which goes along to whoever imports it.
 const USES: str = "uses "
 
 /// What is asked of a list, or of what may be missing, without looking into what it has.
@@ -11,7 +11,7 @@ const OUTSIDE: str = " count len first "
 
 fn Page.span(p: Page, n: u64) -> (u64, u64) { (p.c.tree.nodes[n].word.a, p.c.tree.nodes[n].end) }
 
-/// The fields a view uses, `Bike.name`, with those of what it draws and calls. Where that cannot be told, as of what a
+/// The fields a component uses, `Bike.name`, with those of what it draws and calls. Where that cannot be told, as of what a
 /// function in another file is given, it is all of them.
 fn Page.uses(p: Page, view: u64) -> Vec<str> {
     let out: Vec<str> = []
@@ -23,7 +23,7 @@ fn Page.uses(p: Page, view: u64) -> Vec<str> {
         for n in 0..p.c.tree.nodes.len() {
             let at = p.c.tree.nodes[n].word
             if at.a <= a || at.a >= b || p.c.word(n) != "_" { continue }
-            let .Some(v) = p.c.piece(VIEW, p.c.tree.text(at)) else { continue }
+            let .Some(v) = p.c.piece(COMPONENT, p.c.tree.text(at)) else { continue }
             if p.c.pieces[v].path.is_empty() {
                 let one = p.span(p.c.pieces[v].node)
                 if !left.contains(one) { left.push(one) }
@@ -113,7 +113,7 @@ fn Page.all_of(p: Page, t: u64, mut out: Vec<str>) {
     }
 }
 
-/// Whether a view says this name anywhere, which is then what it is given.
+/// Whether a component says this name anywhere, which is then what it is given.
 fn Page.says(p: Page, view: u64, name: str) -> bool {
     if p.asks(p.c.pieces[view].node).contains(name) { return true }
     let (a, b) = p.span(p.c.pieces[view].node)
@@ -189,7 +189,7 @@ fn Page.nothing(p: Page, t: u64) -> str {
     }
 }
 
-/// The functions that leave something out, and what a view is given as it goes along, `bikes: […]`.
+/// The functions that leave something out, and what a component is given as it goes along, `bikes: […]`.
 fn Page.cut(p: Page, view: u64) -> (str, str) {
     let c = p.c.pieces[view].clone()
     let used = p.uses(view)

@@ -105,9 +105,9 @@ else what is kept.
 import "notes.model.bs"
 
 // What is wrong with a field, under it.
-view Wrong(say: text?) { if say { p class="wrong" { = say } } }
+component Wrong(say: text?) { if say { p class="wrong" { = say } } }
 
-view SignIn(values: fields, errors: fields) {
+component SignIn(values: fields, errors: fields) {
   form method="post" action="/sign-in" {
     label { "E-mail" input name="email" type="email" value=values.email }
     label { "Password" input name="password" type="password" }
@@ -116,7 +116,7 @@ view SignIn(values: fields, errors: fields) {
   }
 }
 
-view Notes(me: Person, notes: [Note], like: text?) {
+component Notes(me: Person, notes: [Note], like: text?) {
   p { "{me.name}'s notes" }
   form { input name="like" value=like aria-label="Look for" button { "Look" } }
   ul {
@@ -132,7 +132,7 @@ view Notes(me: Person, notes: [Note], like: text?) {
 }
 
 // For a new note and for one that is there. What was typed goes before what is kept.
-view Write(to: text, note: Note?, values: fields, errors: fields) {
+component Write(to: text, note: Note?, values: fields, errors: fields) {
   form method="post" action=to {
     label { "What is it?" textarea name="body" { = (values.body ?? note?.body ?? "") } }
     Wrong say=errors.body

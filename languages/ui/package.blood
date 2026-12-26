@@ -1,4 +1,4 @@
-/// RaktUI, over what the engine offers to anyone's: views of an app that draws itself, in a window or on a canvas.
+/// RaktUI, over what the engine offers to anyone's: components of an app that draws itself, in a window or on a canvas.
 Package {
     name: "bloodscript-ui"
     src: "."

@@ -36,7 +36,7 @@ rules shelf(book: Book) -> text {
 `,
     'books.page.bs': `import "books.model.bs"
 import "books.rules.bs"
-view Shelf(books: [Book]) { ul { each book in books by book.id { li { "{book.title}: {shelf(book)}" } } } }
+component Shelf(books: [Book]) { ul { each book in books by book.id { li { "{book.title}: {shelf(book)}" } } } }
 `,
     'books.flow.bs': `import "books.model.bs"
 flow dusted from queue "dust" as id: int -> require books = book(id) -> log books.title
@@ -100,8 +100,8 @@ rules dear(o: Out) -> bool { when o.cost && o.cost > 10 -> true  else -> false }
     'lib.page.bs': `import "lib.model.bs"
 import "say.rules.bs"
 type Set { on: Out  n: int }
-view One(on: Set) { li { "{on.on.show} {on.n} {dear(on.on) ? "dear" : "cheap"}" } }
-view All(m: Map) { ul { each o in m.outs by o.id { One on=(Set { on = o, n = tape(m).n }) } }  p { "{fixed(m.mean ?? 0, 2)}" } }
+component One(on: Set) { li { "{on.on.show} {on.n} {dear(on.on) ? "dear" : "cheap"}" } }
+component All(m: Map) { ul { each o in m.outs by o.id { One on=(Set { on = o, n = tape(m).n }) } }  p { "{fixed(m.mean ?? 0, 2)}" } }
 `,
     'lib.flow.bs': `import "lib.model.bs"
 flow boxed from queue "boxes" as id: int -> require b = box(id) -> each c in copies() { log "{b.name} {c.id}" }

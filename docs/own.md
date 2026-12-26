@@ -13,7 +13,7 @@ line guest = who:text "is" age:int "and" "sleeps" "in" coffin:text
 unique guest.coffin: "a coffin sleeps one"
 
 write door as ui {
-  view $Name { card $title { item_list divided { $body } } }
+  component $Name { card $title { item_list divided { $body } } }
 }
 write guest as ui { item $who note="$age years old" meta=$coffin }
 ```
@@ -72,7 +72,7 @@ write form as model {
 }
 
 write form as page {
-  view ${Name}Form(action: text) {
+  component ${Name}Form(action: text) {
     form method="post" action=action { h2 { = $title } $body button { "Send" } }
   }
 }
@@ -202,7 +202,7 @@ write menu as page {
 type Menu { title: text  days: [text]  dishes: [Dish] }
 type Dish { what: text  cents: int  vegan: bool }
 
-view Card(menu: Menu) {
+component Card(menu: Menu) {
   h1 { = menu.title }
   ul { each d in menu.dishes { li { "{d.what}, {fixed(d.cents / 100, 2)}" if d.vegan { " (vegan)" } } } }
 }
@@ -223,7 +223,7 @@ menu week "The week" on { Monday Tuesday } {
 import "menus.page.bs"
 import "week.menu.bs"
 
-view Today { Card menu=week() }
+component Today { Card menu=week() }
 ```
 
 ## Written as Blood

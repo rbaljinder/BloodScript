@@ -144,7 +144,7 @@ priv fn clang() -> (str, str) needs { std.sys.Process, std.sys.Env } fails { Sto
         let linkers: Vec<str> = if std.sys.Env.var("BLOOD_WASM_LD") is .Some(one) { [one.clone()] } else { ["wasm-ld-$n", "wasm-ld"] }
         for ld in linkers { if !version(ld).is_empty() { return (cc.clone(), ld.clone()) } }
     }
-    fail Stop { say: "bs: a view with a `state` goes on in the browser as WebAssembly, and building that takes Clang 19 or newer with its `wasm-ld`: `apt-get install clang-20 lld-20`, or set BLOOD_CC and BLOOD_WASM_LD to where they are" }
+    fail Stop { say: "bs: a component with a `state` goes on in the browser as WebAssembly, and building that takes Clang 19 or newer with its `wasm-ld`: `apt-get install clang-20 lld-20`, or set BLOOD_CC and BLOOD_WASM_LD to where they are" }
 }
 
 priv fn version(program: str) -> str needs { std.sys.Process } {

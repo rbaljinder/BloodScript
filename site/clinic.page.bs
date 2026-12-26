@@ -1,7 +1,7 @@
 // What there is in the clinic: test tubes, a leaflet and a biscuit.
 
 // A test tube. Each kind of test has a cap of its own colour, as in a real rack.
-view Vial(cap: int) {
+component Vial(cap: int) {
   svg class="vial cap-{cap}" viewBox="0 0 48 132" aria-hidden=true {
     path class="glass" d="M9 26 L9 108 Q9 125 24 125 Q39 125 39 108 L39 26 Z" {}
     path class="in" d="M12 58 L12 108 Q12 122 24 122 Q36 122 36 108 L36 58 Z" {}
@@ -11,7 +11,7 @@ view Vial(cap: int) {
   }
 }
 
-view Leaflet {
+component Leaflet {
   div class="paper" {
     div class="head" {
       h2 { "Package leaflet: information for the user" }
@@ -52,7 +52,7 @@ view Leaflet {
   }
 }
 
-view Biscuit {
+component Biscuit {
   button type="button" class="bite" id="bite" aria-label="Take a bite of the biscuit" {
     svg viewBox="0 0 320 320" aria-hidden=true {
       defs { mask id="bites" { rect width="320" height="320" fill="#ffffff" {}  g id="teeth" fill="#000000" {} } }

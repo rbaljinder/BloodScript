@@ -1,7 +1,7 @@
 import "library.model.bs"
 import "fines.rules.bs"
 
-view Desk(loans: [Loan], today: date, now: time) {
+component Desk(loans: [Loan], today: date, now: time) {
   h1 { "Loans on " = today }
   p { "As of {format(now, "HH:mm")}, " time datetime=now { = now } }
   ul {
@@ -15,7 +15,7 @@ view Desk(loans: [Loan], today: date, now: time) {
 }
 
 // `until` is a `<input type="date">`, whose own text is how a day is written.
-view Lend(values: LendValues?, errors: LendErrors?, today: date) {
+component Lend(values: LendValues?, errors: LendErrors?, today: date) {
   form method="post" action="/lend" {
     input name="who" value=(values ? values.who : "")
     input name="until" type="date" min=today value=(values ? values.until : format(today + 21d, "YYYY-MM-DD"))

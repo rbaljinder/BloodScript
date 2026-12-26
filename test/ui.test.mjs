@@ -35,8 +35,8 @@ test('what is wrong is said by what to write', () => {
     ['badge "a" tone=grey', 'there is no tone `grey`: one is neutral, info, good, warning, critical, accent'],
     ['badge "a" grey', '`grey` is nothing that `badge` takes: it takes neutral, info, good, warning, critical, accent, pill'],
     ['button "x" { toast "a" waring }', '`waring` is nothing that `toast` takes; did you mean warning?'],
-    ['Foo a=1', 'there is no view `Foo`'],
-    ['Button "x"', "there is no view `Button`: RaktUI's is `button`"],
+    ['Foo a=1', 'there is no component `Foo`'],
+    ['Button "x"', "there is no component `Button`: RaktUI's is `button`"],
     ['Row', 'Row needs `title`: text'],
     ['Row title="a" { text "b" }', 'Row draws no `slot`, so it takes no block'],
     ['col { dialog "x" on { } }', 'a `dialog` stands in the `app` itself or in a `page` of it'],
@@ -248,7 +248,7 @@ test('what a language of its own writes as a screen is a part of the app that im
     'pair.lang.bs',
     'language pair\nstart top\ntop pair = name:name title:expr\n' +
       'write pair as model { table $Name { note: text } query ${name}_all() -> [$Name] { from $Name } }\n' +
-      'write pair as ui { view ${Name}Head(n: int) { heading $title  text "{n}" } }\n',
+      'write pair as ui { component ${Name}Head(n: int) { heading $title  text "{n}" } }\n',
   );
   put('cats.pair.bs', 'type Mood { say: text }\npair cat "Cats"\n');
   put('part.ui.bs', 'import "cats.pair.bs"\nview Half { CatHead n=2 }\n');
@@ -257,10 +257,10 @@ test('what a language of its own writes as a screen is a part of the app that im
     const { stdout, stderr } = spawnSync(bs, ['check', join(at, 'x.ui.bs')], { encoding: 'utf8' });
     return stdout + stderr;
   };
-  assert.match(app('app "A" { CatHed n=3 }'), /x\.ui\.bs:4:11: there is no view `CatHed`; did you mean CatHead\?/);
+  assert.match(app('app "A" { CatHed n=3 }'), /x\.ui\.bs:4:11: there is no component `CatHed`; did you mean CatHead\?/);
   assert.match(
-    app('view CatHead { text "x" }\napp "A" { CatHead }'),
-    /cats\.pair\.bs does not go with this file: there is already a view `CatHead`/,
+    app('component CatHead { text "x" }\napp "A" { CatHead }'),
+    /cats\.pair\.bs does not go with this file: there is already a component `CatHead`/,
   );
   assert.equal(app('app "A" { Half  CatHead n=3  each c in cats by c.id { text c.note }  each m in moods by m.say { text m.say } }'), '');
   spawnSync(bs, ['gen'], { cwd: at, encoding: 'utf8' });
@@ -296,7 +296,7 @@ test('the name of a few texts is all of them', () => {
     /for k in \["sweet", "savoury"\]/,
   );
   assert.match(
-    say('b.page.bs', `${kind}view P(now: Kind?) { each k in Kind { a href="/?kind={k}" { = k } }  p { "{count(Kind)}" } }`),
+    say('b.page.bs', `${kind}component P(now: Kind?) { each k in Kind { a href="/?kind={k}" { = k } }  p { "{count(Kind)}" } }`),
     /for k in \["sweet", "savoury"\]/,
   );
 });
@@ -355,7 +355,7 @@ ${more}`,
   };
   const parts = 'table "Parts" each p in opened.parts where it.left > few by p.id { column "Name" = p.name  open { name = p.name } }';
   assert.equal(said(`if opened { ${parts} }`), '');
-  assert.equal(said('drawer "Job" opened { Parts }', `view Parts { if opened { ${parts} } }`), '');
+  assert.equal(said('drawer "Job" opened { Parts }', `component Parts { if opened { ${parts} } }`), '');
   assert.equal(
     said('let some = jobs where it.id > few  let more = some where it.id < 9  table "J" each j in more by j.id { column "B" = j.bike }'),
     '',
@@ -370,11 +370,11 @@ ${more}`,
     /^4:36: a `table` remembers .* stands in one place/,
   );
   assert.match(
-    said('each j in jobs by j.id { P }', `view P { table "J" each j in jobs by j.id { column "B" = j.bike } }`),
+    said('each j in jobs by j.id { P }', `component P { table "J" each j in jobs by j.id { column "B" = j.bike } }`),
     /^5:10: a `table` remembers/,
   );
-  // So is what a view is handed, where that is drawn once.
-  const rows = 'view P(all: [Job]) { table "J" each j in all by j.id { column "B" = j.bike } }';
+  // So is what a component is handed, where that is drawn once.
+  const rows = 'component P(all: [Job]) { table "J" each j in all by j.id { column "B" = j.bike } }';
   assert.equal(said('P all=jobs', rows), '');
   assert.match(said('P all=jobs  P all=jobs', rows), /^5:22: a `table` remembers .* and `P` is drawn in more/);
   assert.match(
@@ -430,7 +430,7 @@ test('every component as the cheat sheet writes it', () => {
     'does something',
   ]
     .flatMap(of)
-    .filter((x) => whole(x) && !/^(moved|view) /.test(x));
+    .filter((x) => whole(x) && !/^(moved|component) /.test(x));
   const over = of('over the rest').filter((x) => whole(x) && !x.startsWith('toast'));
   const steps = of('what is done');
   assert.ok(drawn.length > 40 && steps.length > 12, `${drawn.length} ${steps.length}`);
@@ -508,7 +508,7 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
     assert.match(stdout, /1\d\d blocks/);
   });
 
-  test('a list, what is typed, what is shown of it, and a view that remembers', async () => {
+  test('a list, what is typed, what is shown of it, and a component that remembers', async () => {
     const says = await app('examples/ui/today.ui.bs');
     const only = (all, ...these) => all.filter((x) => these.includes(x));
     const two = 'press New task,type Milk,key enter,type Bread,press Add';
@@ -593,7 +593,7 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
     assert.ok(all.includes('Season') && all.includes('Start the season') && all.includes('To play'), all.join('\n'));
   });
 
-  test('views in views, a list that is changed, and a dialog', async () => {
+  test('components in components, a list that is changed, and a dialog', async () => {
     const says = await app('examples/ui/shop.ui.bs');
     const took = 'press Take #1,press Take #2,press Take #1';
     const [more, out, basket, less, asks, paid, nameless] = await Promise.all([
@@ -760,7 +760,7 @@ app "W" {
   each p in all where p.state == only && p.due != none by p.id { text "due {p.name} {p.due}" }
   dialog "Really" asking { form { input "Say" why } } footer { button "Yes" primary { do yes } }
 }
-view Row(all: [P]) { each a in all by a.id { text "row {a.name}" } }
+component Row(all: [P]) { each a in all by a.id { text "row {a.name}" } }
 `,
     );
     const says = await app(join(at, 'w.ui.bs'));
@@ -770,9 +770,9 @@ view Row(all: [P]) { each a in all by a.id { text "row {a.name}" } }
     assert.ok(!all.includes('row Ann') && !all.includes('free Bo'), all.join('\n'));
   });
 
-  test('a choice that is emptied, a cell with nothing in it, and what a view was given to do beside the rest', async () => {
+  test('a choice that is emptied, a cell with nothing in it, and what a component was given to do beside the rest', async () => {
     const at = work('ui');
-    writeFileSync(join(at, 'back.ui.bs'), 'view Back { button "Back" { go all } }\n');
+    writeFileSync(join(at, 'back.ui.bs'), 'component Back { button "Back" { go all } }\n');
     // By itself it knows no pages, and is held to those of whoever has the app.
     assert.equal(spawnSync(bs, ['check', join(at, 'back.ui.bs')], { encoding: 'utf8' }).status, 0);
     writeFileSync(
@@ -797,7 +797,7 @@ app "Z" {
   page other "Other" { Back }
 }
 action more(by: int) { n = n + by }
-view Two(kept: action) { button "Both" { said = "both"  do kept } }
+component Two(kept: action) { button "Both" { said = "both"  do kept } }
 `,
     );
     const says = await app(join(at, 'z.ui.bs'));
@@ -814,11 +814,11 @@ view Two(kept: action) { button "Both" { said = "both"  do kept } }
       spawnSync(bs, ['check', join(at, 'turned.ui.bs')], { encoding: 'utf8' }).stderr,
       /what is read stands first, and what is chosen by it after the `=`: `item p\.name = p\.id`/,
     );
-    writeFileSync(join(at, 'back.ui.bs'), 'view Back { button "Back" { go al } }\n');
+    writeFileSync(join(at, 'back.ui.bs'), 'component Back { button "Back" { go al } }\n');
     assert.match(spawnSync(bs, ['check', join(at, 'z.ui.bs')], { encoding: 'utf8' }).stderr, /there is no page `al`; did you mean all\?/);
   });
 
-  test('a table about what its view keeps for itself', async () => {
+  test('a table about what its component keeps for itself', async () => {
     const at = work('ui');
     mkdirSync(at, { recursive: true });
     const put = (more = '', begins = '0') =>
@@ -827,7 +827,7 @@ view Two(kept: action) { button "Both" { said = "both"  do kept } }
         `type P { id: int  name: text  left: int?  kind: "new" | "old" }
 state { all: [P] = [P { id = 1  name = "Ann"  left = none  kind = "new" }, P { id = 2  name = "Bo"  left = 3  kind = "old" }, P { id = 3  name = "Cy"  left = 44  kind = "old" }] }
 app "Z" { col { Stock  ${more} } }
-view Stock {
+component Stock {
   state { looking: text = ""  which: int?  least: int = ${begins} }
   input "Search" looking
   text "looking {looking} {which ?? 0} of {sum(all.left)}"
@@ -852,7 +852,7 @@ view Stock {
     assert.ok(seen.includes('looking  3 of 47') && seen.includes('See Bo') && !seen.includes('See Ann'), seen.join('\n'));
   });
 
-  test('a table about what its view is handed, from one view to the next', async () => {
+  test('a table about what its component is handed, from one component to the next', async () => {
     const at = work('ui');
     mkdirSync(at, { recursive: true });
     const put = (draws, least = '4') =>
@@ -869,14 +869,14 @@ app "Z" {
   text "picked {picked}"
   ${draws}
 }
-view Deck(trip: Trip, least: int) { text "Trip {trip.code}"  Boxes trip=trip over=least + 1 }
-view Boxes(trip: Trip, over: int) {
+component Deck(trip: Trip, least: int) { text "Trip {trip.code}"  Boxes trip=trip over=least + 1 }
+component Boxes(trip: Trip, over: int) {
   table "Boxes" each b in trip.boxes where b.kilos > over by b.id {
     column "Who" { button "Pick {b.who}" { picked = b.who } }
     column "Kilos" = b.kilos sortable
   } else { empty_state "Nothing heavy" }
 }
-view Unused(trip: Trip) { table "Boxes" each b in trip.boxes by b.id { column "Who" = b.who } }
+component Unused(trip: Trip) { table "Boxes" each b in trip.boxes by b.id { column "Who" = b.who } }
 `.replace('least + 1', `least + ${least}`),
       );
     const wrong = () => spawnSync(bs, ['check', join(at, 'handed.ui.bs')], { encoding: 'utf8' }).stderr;
@@ -907,7 +907,7 @@ view Unused(trip: Trip) { table "Boxes" each b in trip.boxes by b.id { column "W
     );
   });
 
-  test('a block that is handed on through three views, with what stands around each', async () => {
+  test('a block that is handed on through three components, with what stands around each', async () => {
     const at = work('ui');
     mkdirSync(at, { recursive: true });
     writeFileSync(
@@ -919,11 +919,11 @@ app "Deep" {
   let word = "in {n}"
   Outer title="a" { row { card { text word  Outer title=word { row { text "{word} and {n}"  button "more" { n = n + 1 } } } } } }
 }
-view Outer(title: text) {
+component Outer(title: text) {
   state { open: bool = false }
   Inner { row { text title  if open { slot }  button "open {title}" { open = !open } } }
 }
-view Inner { col { row { slot } } }
+component Inner { col { row { slot } } }
 `,
     );
     const says = await app(join(at, 'deep.ui.bs'));

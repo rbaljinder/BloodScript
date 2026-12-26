@@ -26,7 +26,7 @@ const BOOK = 'table Book { title: text, price: int, sold: bool, note: text? }\n'
 const asked = (steps) => `${BOOK}query q(cost: int) -> [Book] { ${steps} }`;
 const done = (acts) => `${BOOK}change q(cost: int) -> bool { ${acts} }`;
 const rule = (line) => `rules r(n: int, b: bool) -> int {\n  ${line}\n  else -> 1\n}`;
-const drawn = (nodes) => `view A(xs: [text], b: bool) { ${nodes} }`;
+const drawn = (nodes) => `component A(xs: [text], b: bool) { ${nodes} }`;
 
 const FN = 'write `fn`: `fn twice(n: int) -> int = n * 2`';
 const EQUALS = '`=` gives a name its value: two are compared with `==`';
@@ -74,7 +74,7 @@ const CASES = [
   // Types.
   ['model', 'table A { x: string }', '1:14', 'there is no type `string`: it is `text` here'],
   ['rules', 'fn r(n: str) -> int = 1', '1:9', 'there is no type `str`: it is `text` here'],
-  ['page', 'view A(n: String) { p }', '1:11', 'there is no type `String`: it is `text` here'],
+  ['page', 'component A(n: String) { p }', '1:11', 'there is no type `String`: it is `text` here'],
   ['model', 'table A { x: float }', '1:14', 'there is no type `float`: it is `number` here'],
   ['model', 'table A { x: Decimal? }', '1:14', 'there is no type `Decimal`: it is `number` here'],
   ['rules', 'fn r(n: double) -> int = 1', '1:9', 'there is no type `double`: it is `number` here'],
@@ -109,8 +109,8 @@ const CASES = [
     '2:20',
     'what is worked out is drawn with a `=` before it: `= t.late > …`',
   ],
-  ['page', 'view A(n: int) { p { (n > 0 ? "a" : "b") } }', '1:22', 'what is worked out is drawn with a `=` before it: `= (…`'],
-  ['page', 'view A(n: bool) { p { !n ? "a" : "b" } }', '1:23', 'what is worked out is drawn with a `=` before it: `= !…`'],
+  ['page', 'component A(n: int) { p { (n > 0 ? "a" : "b") } }', '1:22', 'what is worked out is drawn with a `=` before it: `= (…`'],
+  ['page', 'component A(n: bool) { p { !n ? "a" : "b" } }', '1:23', 'what is worked out is drawn with a `=` before it: `= !…`'],
   [
     'model',
     'table A { on: date }\nquery a() -> [A] { from A  where on > date(2024, month(on), 31) }',
@@ -123,8 +123,8 @@ const CASES = [
     '2:33',
     '"upp" is none of "up" | "down"; did you mean up?',
   ],
-  ['page', 'view A { <b>"x"</b> }', '1:10', 'an element is its name and a block: `li { = plan.name }`'],
-  ['page', 'view A(values: fields?) { p }', '1:16', '`fields` is never missing: each text in it may be, so write `fields`'],
+  ['page', 'component A { <b>"x"</b> }', '1:10', 'an element is its name and a block: `li { = plan.name }`'],
+  ['page', 'component A(values: fields?) { p }', '1:16', '`fields` is never missing: each text in it may be, so write `fields`'],
   ['model', 'table A { x: int = uuid() }', '1:20', 'expected int here, and this is text'],
   [
     'rules',
@@ -158,17 +158,17 @@ const CASES = [
     '1:7',
     '`r` has no answer when `n` is 5: end it with `else`',
   ],
-  ['page', 'view A { img scr="/a.png" }', '1:14', '`img` has no `scr`; did you mean src?'],
-  ['page', 'view A { p width=3 { "x" } }', '1:12', /^`p` takes no `width`: that is of canvas, col, /],
+  ['page', 'component A { img scr="/a.png" }', '1:14', '`img` has no `scr`; did you mean src?'],
+  ['page', 'component A { p width=3 { "x" } }', '1:12', /^`p` takes no `width`: that is of canvas, col, /],
   [
     'page',
-    'view A { div style.backgroud-color="red" { "x" } }',
+    'component A { div style.backgroud-color="red" { "x" } }',
     '1:14',
     '`style` has no `backgroud-color`; did you mean background-color?',
   ],
-  ['page', 'view A { a href="/" { b { a href="/x" { "x" } } } }', '1:27', 'a browser draws no `a` inside a `a`'],
-  ['page', 'view A { p { ul { li { "x" } } } }', '1:14', 'a `p` ends where a `ul` begins, so a browser draws it after: have it in a `div`'],
-  ['page', 'view A { div { td { "x" } } }', '1:16', '`td` stands in a `tr`, and this is in a `div`'],
+  ['page', 'component A { a href="/" { b { a href="/x" { "x" } } } }', '1:27', 'a browser draws no `a` inside a `a`'],
+  ['page', 'component A { p { ul { li { "x" } } } }', '1:14', 'a `p` ends where a `ul` begins, so a browser draws it after: have it in a `div`'],
+  ['page', 'component A { div { td { "x" } } }', '1:16', '`td` stands in a `tr`, and this is in a `div`'],
   ['model', 'table A { n: int }\nquery q() -> [A] { from A  limit 5  limit 6 }', '2:37', 'there is a `limit` already'],
   [
     'model',
@@ -200,7 +200,7 @@ const CASES = [
     '"nwe" is none of "new" | "old"; did you mean new?',
   ],
   ['rules', 'fn a(s: "new" | "old") -> bool = s in ["old", "gone"]', '1:48', '"gone" is none of "new" | "old"'],
-  ['page', 'view A(s: "new" | "old") { if s in ["gone"] { p { "x" } } }', '1:38', '"gone" is none of "new" | "old"'],
+  ['page', 'component A(s: "new" | "old") { if s in ["gone"] { p { "x" } } }', '1:38', '"gone" is none of "new" | "old"'],
   [
     'rules',
     'rules r(n: int, m: int) -> int {\n  when n > m -> 1\n  when m < n -> 2\n  else -> 3\n}',
@@ -214,7 +214,7 @@ const CASES = [
     '`r` may have no answer: end it with `else`',
   ],
   // What was said of the wrong thing.
-  ['page', 'view A(title: text) { h1 { title } }', '1:28', '`title` is a value: write `= title` to draw it'],
+  ['page', 'component A(title: text) { h1 { title } }', '1:28', '`title` is a value: write `= title` to draw it'],
   ['route', 'post "/a" (n: int) { return n }', '1:22', 'there is no `return` here: write `reply total`'],
   [
     'model',
@@ -224,7 +224,7 @@ const CASES = [
   ],
   ['model', 'table A { n: text | null }', '1:19', 'what may be missing has a `?`: `text?`'],
   ['model', 'table A { n: int\nquery q() -> [A] { from A }', '2:1', 'a `}` is missing before this: the `{` on line 1 is not closed'],
-  ['page', 'view A { p { "x" }\nview B { p { "x" } }', '2:1', 'a `}` is missing before this: the `{` on line 1 is not closed'],
+  ['page', 'component A { p { "x" }\nview B { p { "x" } }', '2:1', 'a `}` is missing before this: the `{` on line 1 is not closed'],
   [
     'flow',
     'flow f every day at 7:30 -> tell(3)',
@@ -383,8 +383,8 @@ const CASES = [
     '1:38',
     'expected `in` here, and there is `of`: it goes `each item [, index] in list [where test] [by key] {…} [else {…}]`',
   ],
-  ['page', 'component { p }', '1:1', 'there is no `component` here: write `view Card(title: text) { … }`'],
-  ['page', 'view { p }', '1:6', 'expected a name here, and there is `{`: it goes `view name [(…)] {…}`'],
+  ['page', 'component { p }', '1:1', 'there is no `component` here: write `component Card(title: text) { … }`'],
+  ['page', 'component { p }', '1:6', 'expected a name here, and there is `{`: it goes `component name [(…)] {…}`'],
   ['rules', rule('when n > 1 then 2'), '2:14', 'expected `->` here, and there is `then`: it goes `when test -> answer [because why]`'],
   ['rules', 'fn r(n: int) -> int { n }', '1:21', 'expected `=` here, and there is `{`: it goes `fn name(…) -> result = value`'],
   // Whose a name is that is taken.
@@ -482,7 +482,7 @@ const CASES = [
     "`f` adds more than one row, so say last which one's id it answers with: `add … as it { … }`, and `reply it`",
   ],
   ['rules', 'fn a(n: int) -> int = n }', '1:25', 'there is one `}` too many: nothing is open here for it to close'],
-  ['page', 'view A(at: text) { h1 { at.x } }', '1:25', 'there is no element `at.x`: a value is drawn with `= at.x`'],
+  ['page', 'component A(at: text) { h1 { at.x } }', '1:25', 'there is no element `at.x`: a value is drawn with `= at.x`'],
   // What is passed in under the name of a column, and used by nothing.
   [
     'model',
@@ -593,7 +593,7 @@ test('and what is right is let be', () => {
     ],
     // Between two, wherever a condition stands; and what an `if` or a `require` found is there with its `$` as well.
     ['rules', 'fn a(n: int, d: date) -> bool = n in 1..=5 && n + 1 !in n..n * 2 && d in d..d + 7d'],
-    ['page', 'view A(n: int) { if n in 1..=n + 2 { "x" } }'],
+    ['page', 'component A(n: int) { if n in 1..=n + 2 { "x" } }'],
     ['model', 'table P { n: int  on: date }\nquery a(n: int, d: date) -> [P] { from P  where n in $n..=9 && on !in $d..$d + 7d }'],
     [
       'model',
@@ -660,7 +660,7 @@ start top
 top list = name:name body:{item}
 item one = says:expr
 ${more}
-write list as page { view $Name { ul { $body } } }
+write list as page { component $Name { ul { $body } } }
 write one as page { li { = $says } }
 `;
   put('list.lang.bs', lang('instead item, entry: "write `one \\"milk\\"`"'));

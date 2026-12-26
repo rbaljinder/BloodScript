@@ -380,16 +380,16 @@ fn said(of: text, n: int?, m: text?) -> text = "{of}{(n ?? 7)}{(m ?? "none")}"
 fn more(n: int, by: int = 2) -> int = n * by
 fn add(n: int, all: bool = true, by: text = "$x i64", much: number = 2, less: int = -1) -> int = all ? n + len(by) + less : n
 fn twice(of: text) -> text = "{of}{of}"
-view Frame(label: text, tone: text?) { = label
+component Frame(label: text, tone: text?) { = label
   slot
   = tone
   i { slot } }
-view Show { i { slot } }
-view Picture(u: text, mt: text?, t: text) { img src=u srcset=mt sizes="50vw" fetchpriority="high" crossorigin="anonymous" referrerpolicy="origin" alt=t }
-view Map(n: number) { "n is " = n }
+component Show { i { slot } }
+component Picture(u: text, mt: text?, t: text) { img src=u srcset=mt sizes="50vw" fetchpriority="high" crossorigin="anonymous" referrerpolicy="origin" alt=t }
+component Map(n: number) { "n is " = n }
 ${Array.from({ length: count }, (_, i) => {
   const drawn = nodes(3, false);
-  return `view C${i}(${TAKES}) {\n${without.has(i) ? '= t' : drawn}\n}`;
+  return `component C${i}(${TAKES}) {\n${without.has(i) ? '= t' : drawn}\n}`;
 }).join('\n')}
 `;
 }

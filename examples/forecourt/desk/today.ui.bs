@@ -3,7 +3,7 @@ import "api.ui.bs"
 
 load drives = test_drives(today())
 
-view Today {
+component Today {
   let waiting = leads where it.stage == "new"
   let offers = leads where it.stage == "offer"
   grid columns=4 {

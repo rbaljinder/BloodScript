@@ -1,7 +1,7 @@
 // A long list, for `bench.mjs`: what a storefront's first page is mostly made of.
 type Item { id: int  title: text  price: int  city: text?  sold: bool  tags: [text] }
 
-view Card(item: Item) {
+component Card(item: Item) {
   li class="card {item.sold ? "is-sold" : ""}" id="item-{item.id}" {
     a class="card-link" href="/vehicles/{item.id}" {
       h3 { = item.title }
@@ -12,7 +12,7 @@ view Card(item: Item) {
   }
 }
 
-view Directory(title: text, items: [Item]) {
+component Directory(title: text, items: [Item]) {
   main class="directory" {
     h1 { = title }
     p { "{count(items)} for sale" }

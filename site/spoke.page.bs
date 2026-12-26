@@ -6,7 +6,7 @@ import "whole.page.bs"
 // A part of the app: what it does, and its files.
 type Part { id: text  title: text  about: [Piece]  files: [Sheet] }
 
-view SpokePage(parts: [Part], lines: text) {
+component SpokePage(parts: [Part], lines: text) {
   Whole title="One app, in every language" about="A bike workshop in BloodScript, all of it: data, rules, pages, an API, background work, its own small language, and a window for the bench." at="spoke.html" {
     header class="hero" {
       nav aria-label="On this page" {

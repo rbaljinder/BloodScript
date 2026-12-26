@@ -34,9 +34,9 @@ const written = (source) => {
       const views = text
         .split('\n', Number(line))
         .join('\n')
-        .match(/^view C\d+\(/gm);
+        .match(/^component C\d+\(/gm);
       without.add(Number(/\d+/.exec(views.at(-1))[0]));
-      why.push(`${views.at(-1).slice(5, -1)}: ${say}`);
+      why.push(`${views.at(-1).slice(10, -1)}: ${say}`);
     }
     assert.ok(without.size > before, why.join('\n'));
   }

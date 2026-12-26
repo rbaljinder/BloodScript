@@ -3,7 +3,7 @@ import "layout.page.bs"
 import "cars.model.bs"
 import "leads.model.bs"
 
-view QuestionForm(me: Person?, it: FullCar, values: fields, errors: fields) {
+component QuestionForm(me: Person?, it: FullCar, values: fields, errors: fields) {
   Shell me=me slim=true {
     CarBanner it=it
     form method="post" class="tall" {
@@ -15,7 +15,7 @@ view QuestionForm(me: Person?, it: FullCar, values: fields, errors: fields) {
     }
   }
 }
-view TestDriveForm(me: Person?, it: FullCar, today: date, values: fields, errors: fields) {
+component TestDriveForm(me: Person?, it: FullCar, today: date, values: fields, errors: fields) {
   Shell me=me slim=true {
     CarBanner it=it
     form method="post" class="tall" {
@@ -29,7 +29,7 @@ view TestDriveForm(me: Person?, it: FullCar, today: date, values: fields, errors
     }
   }
 }
-view OfferForm(me: Person?, it: FullCar, values: fields, errors: fields) {
+component OfferForm(me: Person?, it: FullCar, values: fields, errors: fields) {
   Shell me=me slim=true {
     CarBanner it=it
     form method="post" class="tall" {
@@ -40,8 +40,8 @@ view OfferForm(me: Person?, it: FullCar, values: fields, errors: fields) {
     }
   }
 }
-view CarBanner(it: FullCar) { a class="which" href="/cars/{it.stock}" { img src=photo_url(it.small) alt="" width=480 height=320  span { strong { = it.title }  " {dollars(it.price)}" } } }
-view ContactFields(me: Person?, values: fields, errors: fields) {
+component CarBanner(it: FullCar) { a class="which" href="/cars/{it.stock}" { img src=photo_url(it.small) alt="" width=480 height=320  span { strong { = it.title }  " {dollars(it.price)}" } } }
+component ContactFields(me: Person?, values: fields, errors: fields) {
   div class="two" {
     Field name="name" label="Your name" value=(values.name ?? me?.name) error=errors.name
     Field name="phone" label="Phone" type="tel" value=values.phone need=false hint="Only if we may call."
@@ -50,7 +50,7 @@ view ContactFields(me: Person?, values: fields, errors: fields) {
 }
 
 // Whoever has the address of it has the page: nobody can guess one.
-view Conversation(me: Person?, it: FullLead, values: fields, errors: fields) {
+component Conversation(me: Person?, it: FullLead, values: fields, errors: fields) {
   Shell me=me slim=true {
     h1 { a href="/cars/{it.car.stock}" { = it.car.title } }
     p class="lead" { = stage_text(it) }
@@ -63,7 +63,7 @@ view Conversation(me: Person?, it: FullLead, values: fields, errors: fields) {
     } }
   }
 }
-view SavedCars(me: Person, cars: [CarCard], leads: [LeadSummary]) {
+component SavedCars(me: Person, cars: [CarCard], leads: [LeadSummary]) {
   Shell me=me {
     h1 { "Kept by {me.name}" }
     if count(cars) > 0 {

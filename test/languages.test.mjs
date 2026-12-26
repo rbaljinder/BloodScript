@@ -384,7 +384,7 @@ const ROUTE = [
     `${IN}page "/x" "X" public require 1 + 1 -> In`,
     '5:30: a condition is a bool or a value that may be missing, and this is int, which is never missing here',
   ],
-  [`${IN}page "/x" "X" public -> Inn`, '5:25: there is no page view `Inn`; did you mean In?'],
+  [`${IN}page "/x" "X" public -> Inn`, '5:25: there is no page component `Inn`; did you mean In?'],
   [
     `${IN}form "/x" "X" (id: int) public -> Bare { redirect "/" }`,
     '5:35: when something is wrong `Bare` is shown again, with what was typed and what is wrong with it: have it take `values: fields, errors: fields`, and draw `values.id` and `errors.id`',
@@ -432,7 +432,7 @@ test('routes', () => {
   );
   writeFileSync(
     join(dir, 'in.page.bs'),
-    'view In(values: fields, errors: fields) { p { = errors.id ?? "in" } }\nview Again(values: fields, errors: fields) { p { = values.id ?? errors.id ?? "in" } }\nview Bare { p { "in" } }\n',
+    'component In(values: fields, errors: fields) { p { = errors.id ?? "in" } }\nview Again(values: fields, errors: fields) { p { = values.id ?? errors.id ?? "in" } }\nview Bare { p { "in" } }\n',
   );
   assert.deepEqual(
     ROUTE.map(([source]) => say('bad.route.bs', source)),

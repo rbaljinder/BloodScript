@@ -35,10 +35,10 @@ change sell(id: int) -> bool { update Bike { sold = true } where id == $id && !s
 ```
 // site.page.bs
 import "shop.model.bs"
-view Bikes(bikes: [Bike]) {
+component Bikes(bikes: [Bike]) {
   ul { each b in bikes by b.id { li { a href="/bikes/{b.id}" { = b.name } } } }
 }
-view BikePage(bike: Bike) {
+component BikePage(bike: Bike) {
   h1 { = bike.name }
   form method="post" action="/bikes/{bike.id}/sell" { button { "Sold" } }
 }
@@ -57,7 +57,7 @@ What a line asks for has a type, in the path, `{id: int}`, or in what is sent, `
 
 | | |
 |---|---|
-| `page "/bench" "The bench" auth -> Bench jobs=board("")` | a view at an address |
+| `page "/bench" "The bench" auth -> Bench jobs=board("")` | a component at an address |
 | `form "/" "Book a repair" (name: text, …) public -> Book { … }` | a page that asks, and what is done with what was typed |
 | `post "/jobs/{id: int}/done" auth { … }` | what a button does |
 | `api "/v1" auth { get … post … }` | data for other programs, as JSON |
@@ -215,10 +215,10 @@ When a `check` does not hold, nothing after it is done. The page comes back with
 
 ### What the page is given
 
-The view gets `values` and `errors`, beside what the line gives it, and takes both as `fields`:
+The component gets `values` and `errors`, beside what the line gives it, and takes both as `fields`:
 
 ```
-view ContactForm(action: text, values: fields, errors: fields) {
+component ContactForm(action: text, values: fields, errors: fields) {
   form method="post" action=action {
     input name="name" value=values.name
     if errors.name { p class="wrong" { = errors.name } }
@@ -601,7 +601,7 @@ instead group, prefix, resource, mount, scope: "what several calls have in commo
 
 write auth as page {
   $if mail {
-    view SignIn(error: text?) {
+    component SignIn(error: text?) {
       form class="card" method="post" action=$at {
         h1 { "Sign in" }
         label { "E-mail" input name="email" type="email" required }

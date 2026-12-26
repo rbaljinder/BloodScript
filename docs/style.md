@@ -26,7 +26,7 @@ body { margin: 0  background: panel  font: 16px/1.5 system-ui, sans-serif }
 
 ```
 // shop.page.bs
-view Bikes(names: [text], sold: text) {
+component Bikes(names: [text], sold: text) {
   ul class="bikes" { each name in names by name { li class="{name == sold ? "sold" : ""}" { = name } } }
 }
 ```

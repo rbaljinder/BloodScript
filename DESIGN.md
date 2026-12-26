@@ -39,7 +39,7 @@ one language is something any may say of itself:
 
 - **what its Blood stands on.** A `Runtime` is a file, the others it needs, its C, and what an app's `package.blood` has to have for it.
   An app gets those whose namespace is called in what was written.
-- **what it gives a file that imports it**: types, functions, and pieces, which take values by name, as a view does. A function says
+- **what it gives a file that imports it**: types, functions, and pieces, which take values by name, as a component does. A function says
   whether it reaches outside, and whether it changes what is there. A route asks for a piece whose role is `component` and never for a page.
 - **types it adds.** The engine hands a value of one on to what takes the same and does nothing else with it. A page's `action` is one
   that Blood never sees, so it stands by itself and is left out of what a server is given. A model's `secret` is one that stays in the
@@ -78,7 +78,7 @@ and so is a `do` of something that only asks. A function in Blood that may reach
 same step does both: `require job = card(id)`, `require order.total > 0`. In a flow nothing more is done with the message; on the web it is not found; in a change nothing is changed.
 
 **The word is the one people know.** Where a word of ours and a common one meant the same, the common one stands: `if … else`, `require`, `limit … per`, `redirect`, `reply`, `catch`, `sort … desc`, `count(list)`, `date`,
-`view`. A `$` marks what is passed in where a name alone is a column, which is in what goes to the database, always and not only where the two would be confused, so what a line means does not hang on which columns a table has. An `add` once took them bare, having no row yet to mix them up with: nobody
+`component`. A `$` marks what is passed in where a name alone is a column, which is in what goes to the database, always and not only where the two would be confused, so what a line means does not hang on which columns a table has. An `add` once took them bare, having no row yet to mix them up with: nobody
 guessed that it differed from an `update`, so it does not.
 Of a list that is here each is `it`, as in Kotlin, and in an `each` it goes by its name there, though `it` is taken as well; one of several is `state in ["new", "paid"]`, as in SQL and Python; and an attribute has HTML's name for it.
 
@@ -146,7 +146,7 @@ list of languages and no other thing to pin. Only packages the app names itself 
 chose. The app's own goes first, so that one can be changed without asking its author, and two of a name are an error and not a matter of
 order. As it is a template, a language from a stranger is still only read. (`compiler/packages.blood`)
 
-**What is not promised.** Names in a template and in a file are in one scope, on purpose: `view $Name(it: $of)` is how a file's
+**What is not promised.** Names in a template and in a file are in one scope, on purpose: `component $Name(it: $of)` is how a file's
 expression gets to say `it`. So a language should say which names it gives.
 
 ## Two ways into the compiler

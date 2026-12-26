@@ -23,7 +23,7 @@ test('each language says all that is wrong with a file, in its order', () => {
   const dir = work('mistakes');
   const page = `type Car { make: text  price: int  note: text? }
 
-view Card(car: Car, note: text?) {
+component Card(car: Car, note: text?) {
   div class="card" {
     h2 { = car.mkae }
     p { "{car.price} {nope}" }
@@ -32,7 +32,7 @@ view Card(car: Car, note: text?) {
   a href=(3) { "go" }
 }
 
-view List(cars: [Car]) {
+component List(cars: [Car]) {
   ul { each car in cars by car.make { li { Card car=car nte="x" } } }
 }
 `;
@@ -44,10 +44,10 @@ view List(cars: [Car]) {
   ]);
   // What cannot be parsed, beside what can.
   assert.deepEqual(
-    said(dir, 'half.page.bs', 'view A(a: text) {\n  p { = }\n}\n\nview B(b: text) {\n  p { "{b}" }\n}\n\nview C(c text) { p { = c } }\n'),
+    said(dir, 'half.page.bs', 'component A(a: text) {\n  p { = }\n}\n\nview B(b: text) {\n  p { "{b}" }\n}\n\nview C(c text) { p { = c } }\n'),
     ['2: expected a value here, and there is `}`', '9: expected `:` here, and there is `text`'],
   );
-  assert.deepEqual(said(dir, 'bare.page.bs', 'view A(a, b: text) { p { = b } }\n'), ['1: say what `a` is, as `a: int`']);
+  assert.deepEqual(said(dir, 'bare.page.bs', 'component A(a, b: text) { p { = b } }\n'), ['1: say what `a` is, as `a: int`']);
 
   assert.deepEqual(
     said(
@@ -114,7 +114,7 @@ test("a language of one's own says all that is wrong with it, and with what is w
     .replace('  label {\n    $label', '  label {\n    $labl');
   assert.deepEqual(said(dir, 'form.lang.bs', lang).length, 2);
   const small = (words) => `language week\nstart top\ntop week = name:name {day}\n${words}\n`;
-  const view = 'view $Name { $each _ in days { p { "$word" } } }';
+  const view = 'component $Name { $each _ in days { p { "$word" } } }';
   writeFileSync(join(dir, 'week.lang.bs'), small(`day _ =\nwrite week as page { ${view} }`).replace(' {day}', ' days:{day}'));
   assert.deepEqual(said(dir, 'a.week.bs', 'week a { Monday Tuesday }'), [], 'a line may be any word and no more');
   assert.deepEqual(

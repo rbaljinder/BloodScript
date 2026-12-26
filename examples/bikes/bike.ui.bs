@@ -3,7 +3,7 @@ import "api.ui.bs"
 
 fn price_text(n: number) -> text = "{n} kr"
 
-view BikeCard(bike: Bike, buy: action) {
+component BikeCard(bike: Bike, buy: action) {
   card bike.name description=bike.about {
     row {
       value price_text(bike.price)

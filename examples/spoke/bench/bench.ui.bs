@@ -55,4 +55,4 @@ app "Spoke" description="The bench" width=1200 height=800 {
     }
   }
 }
-view Fact(title: text) { row { text title muted  space  slot } }
+component Fact(title: text) { row { text title muted  space  slot } }

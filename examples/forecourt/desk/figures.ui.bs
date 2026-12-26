@@ -3,7 +3,7 @@ import "api.ui.bs"
 
 load figures = stats()
 
-view Performance {
+component Performance {
   loaded figures {
     row align=start gap=lg {
       card "Sold" description="The last six months" { bar_chart "Sold a month" each m in figures.sold at format(m.month, "MMM") height=240 format=usd { series "Sales" = m.sales } }

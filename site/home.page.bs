@@ -17,7 +17,7 @@ type Way { wrote: [Line]  rule: [Line]  tree: [Line]  says: [Line]  known: [Line
 // Another app that was made with it.
 type Patient { name: text  file: text  lines: text  about: text  picture: text  shows: text }
 
-view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line], rooms: text, slips: [Slip], form: [Line], patients: [Patient], how: Way) {
+component Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line], rooms: text, slips: [Slip], form: [Line], patients: [Patient], how: Way) {
   Whole title="BloodScript: define a language of your own, transfuse it into Blood" about="Start with words you know: tables, screens, events and flows. Then make up your own. All of it is checked, and compiled to one native program." {
     header class="hero" {
       nav aria-label="On this page" {

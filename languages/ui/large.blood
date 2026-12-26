@@ -242,7 +242,7 @@ fn Ui.needs(u: Ui, said: str, scope: Vec<bs.code.Local>, n: u64) -> Vec<(str, st
             out.push(("if ${u.c.place[e]} is .Some(${l.place}) {", "}"))
             need = "$need ${u.c.place[e]}"
         } else if u.of_view(n, l) is .Some(v) {
-            // What the view is handed is said where it is drawn, and that may stand below: it is put here at the end.
+            // What the component is handed is said where it is drawn, and that may stand below: it is put here at the end.
             if !u.once(n) { fail bs.code.wrong(u.c.tree.nodes[n].word.a, "a `${u.c.word(n)}` remembers how it was sorted and what was ticked, so what it is about is handed on in one place, and `$v` is drawn in more: give the `${u.c.word(n)}` a list of the `state`, or have an `item_list` there") }
             out.push(("\u{5}$v.${l.name}\u{6}", "\u{7}$v.${l.name}\u{6}"))
         } else {
@@ -252,11 +252,11 @@ fn Ui.needs(u: Ui, said: str, scope: Vec<bs.code.Local>, n: u64) -> Vec<(str, st
     out
 }
 
-/// The view that `n` stands in, when `l` is what that one is handed.
+/// The component that `n` stands in, when `l` is what that one is handed.
 fn Ui.of_view(u: Ui, n: u64, l: bs.code.Local) -> Option<str> {
     let t = u.c.tree
     for i in 0..t.nodes.len() {
-        if u.c.word(i) != VIEW || !(t.nodes[i].word.a < t.nodes[n].word.a && t.nodes[i].end >= t.nodes[n].end) { continue }
+        if u.c.word(i) != COMPONENT || !(t.nodes[i].word.a < t.nodes[n].word.a && t.nodes[i].end >= t.nodes[n].end) { continue }
         let .Name(s) = u.c.slot(i, 0) else { continue }
         let .Params { first, count } = u.c.slot(i, 1) else { continue }
         for k in 0..count { if t.text(t.params[first + k].name) == l.name && u.c.local(l.name) == l.place { return .Some(t.text(s)) } }
@@ -264,7 +264,7 @@ fn Ui.of_view(u: Ui, n: u64, l: bs.code.Local) -> Option<str> {
     .None
 }
 
-/// Says what `view` is handed as `name`, for a table in it: how that is found from the state alone.
+/// Says what `component` is handed as `name`, for a table in it: how that is found from the state alone.
 fn Ui.hands(mut u: Ui, n: u64, view: str, name: str, e: u64, want: u64, scope: Vec<bs.code.Local>) {
     let mark = "\u{5}$view.$name\u{6}"
     let value = u.c.give(e, want, .Kept)
@@ -286,7 +286,7 @@ fn Ui.hands(mut u: Ui, n: u64, view: str, name: str, e: u64, want: u64, scope: V
     u.given.push((mark, opens, ends))
 }
 
-/// Puts what each view is handed where its tables ask for it. What nobody draws has no rows.
+/// Puts what each component is handed where its tables ask for it. What nobody draws has no rows.
 fn Ui.settle(mut u: Ui) fails { bs.Problem } {
     let deep: u64 = 0
     while u.fns.contains("\u{5}") && deep < 40 {
@@ -486,7 +486,7 @@ fn Ui.table(mut u: Ui, mut out: str, n: u64, key: str, around: Vec<bs.code.Local
 
 fn once(said: str, what: str, at: u64) fails { bs.Problem } { if !said.is_empty() { fail bs.code.wrong(at, "a table has one `$what`") } }
 
-/// Views written where they stand, one after another.
+/// Components written where they stand, one after another.
 fn Ui.inline(mut u: Ui, first: u64, count: u64, scope: Vec<bs.code.Local>, pad: str) -> str fails { bs.Problem } { u.under(first, count, scope, pad, false)? }
 
 // ── A board ─────────────────────────────────────────────────────────────────

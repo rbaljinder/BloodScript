@@ -160,7 +160,7 @@ app "Spoke & Co" description="Bike workshop, Harbour Street" user="Rosa Medina" 
   }
 }
 
-view Jobs {
+component Jobs {
   row {
     input "Search jobs" search leading=magnifying_glass placeholder="Bike, owner or reference" clearable framed
     select "Stage" only_stage placeholder="Every stage" framed
@@ -185,7 +185,7 @@ view Jobs {
   } else { empty_state "No such job" description="Try another word, or every stage." icon=magnifying_glass }
 }
 
-view Booking {
+component Booking {
   container md {
     card {
       form {
@@ -213,7 +213,7 @@ view Booking {
   }
 }
 
-view Stock {
+component Stock {
   grid least=240 {
     each p in parts by p.id {
       card p.name description=p.maker {

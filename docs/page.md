@@ -1,13 +1,13 @@
 # Pages, `.page.bs`
 
-HTML, typed. A page is made of views, and a view is a function from what it is given to HTML. All of HTML is there: every element of the standard with its
+HTML, typed. A page is made of components, and a component is a function from what it is given to HTML. All of HTML is there: every element of the standard with its
 attributes, and SVG and MathML with it.
 
 ```
 // garage.page.bs
 type Car { id: int  name: text  price: int  sold: bool  note: text? }
 
-view Cars(cars: [Car]) {
+component Cars(cars: [Car]) {
   h1 { "{count(cars)} cars" }
   ul {
     each car in cars by car.id {
@@ -34,7 +34,7 @@ An element is its name, its attributes, and a block with what stands in it. Ther
 
 ```
 // words.page.bs
-view Words(name: text, count: int, price: number, on: date) {
+component Words(name: text, count: int, price: number, on: date) {
   p { "Just text" }
   p { "Hello {name}, you have {count}." }        // a text with values in it
   p { = name }                                   // a value by itself
@@ -49,7 +49,7 @@ A text over several lines stands between `"""`. Nothing in it is read as anythin
 
 ```
 // poem.page.bs
-view Poem {
+component Poem {
   pre { """
     Roses are red,
       this line is set in by two.
@@ -65,7 +65,7 @@ They go by HTML's own names: `for`, `class`, `colspan`, `tabindex`, `datetime`.
 
 ```
 // attributes.page.bs
-view Attributes(id: int, open: bool, hint: text?, shade: text) {
+component Attributes(id: int, open: bool, hint: text?, shade: text) {
   input name="email" type="email" required        // there or not: a name by itself
   button disabled=(!open) { "Send" }              // or by a condition
   p title=hint { "x" }                            // left out when there is no hint
@@ -82,7 +82,7 @@ type State = "new" | "paid" | "sent"
 type Order { id: int  state: State  note: text?  lines: [Line] }
 type Line { what: text  count: int }
 
-view States(order: Order, staff: bool) {
+component States(order: Order, staff: bool) {
   if order.note { p { = order.note } }           // in here the note is there, and no longer a `text?`
   if staff && order.state == "new" {
     p { "To be paid." }
@@ -106,35 +106,35 @@ view States(order: Order, staff: bool) {
 - `else { … }` after an `each` is for when there is none.
 - `let first = order.lines.what` gives a name to something for what follows it in the block.
 
-## Views in views
+## Components in components
 
-A view is used as an element is, by its name. What stands in its block is drawn where it says `slot`.
+A component is used as an element is, by its name. What stands in its block is drawn where it says `slot`.
 
 ```
 // panels.page.bs
-view Panel(title: text, wide: bool = false) {
+component Panel(title: text, wide: bool = false) {
   section class=(wide ? "wide" : "narrow") {
     h2 { = title }
     slot
   }
 }
 
-view Desk(name: text) {
+component Desk(name: text) {
   Panel title="Today" { p { "Good morning, {name}." } }
   Panel title="Later" wide=true { p { "Nothing yet." } }
 }
 ```
 
-Views of another file are there once it is imported: `import "panels.page.bs"`.
+Components of another file are there once it is imported: `import "panels.page.bs"`.
 
 ## A whole page
 
-Most pages of an app are a view with what goes in the `body`. The rest is put round it, with the title and `style` that the routes say. When you want the head to be
-your own, a view may be all of it, and other views stand in that one:
+Most pages of an app are a component with what goes in the `body`. The rest is put round it, with the title and `style` that the routes say. When you want the head to be
+your own, a component may be all of it, and other components stand in that one:
 
 ```
 // site.page.bs
-view Site(title: text, about: text) {
+component Site(title: text, about: text) {
   html lang="en" {
     head {
       meta charset="utf-8"
@@ -151,7 +151,7 @@ view Site(title: text, about: text) {
   }
 }
 
-view Shop(name: text) {
+component Shop(name: text) {
   Site title=name about="Bikes, and who mends them" {
     h1 { = name }
     p { "Open until six." }
@@ -165,7 +165,7 @@ It is sent as it is, from `<!DOCTYPE html>` on. If it says no title it gets the 
 
 ```
 // form.page.bs
-view Booking(action: text, bikes: [Bike], values: fields, errors: fields) {
+component Booking(action: text, bikes: [Bike], values: fields, errors: fields) {
   form method="post" action=action {
     label { "Your name" input name="name" value=values.name required }
     if errors.name { p class="wrong" { = errors.name } }
@@ -192,7 +192,7 @@ What pages look like is a file of its own, [`site.style.bs`](style.md), and `sty
 
 ```
 // scripts.page.bs
-view Scripts(start: text, amount: int) {
+component Scripts(start: text, amount: int) {
   link rel="stylesheet" href="/assets/site.css"
   script src="/assets/chart.js" defer
   div id="chart" data-amount=amount
@@ -211,7 +211,7 @@ or in a `script type="application/json"`, and the script reads it there. What yo
 
 ```
 // found.page.bs
-view Found {
+component Found {
   script type="application/ld+json" { """
     {"@context": "https://schema.org", "@type": "BikeStore", "name": "The bike shop"}
   """ }
@@ -224,7 +224,7 @@ These need no script at all:
 
 ```
 // newer.page.bs
-view Newer {
+component Newer {
   button commandfor="ask" command="show-modal" { "When are you open?" }
   dialog id="ask" closedby="any" { p { "Until six." } }
 
@@ -239,7 +239,7 @@ view Newer {
 
 ```
 // drawn.page.bs
-view Drawn(share: number, price: int) {
+component Drawn(share: number, price: int) {
   svg viewBox="0 0 100 10" role="img" aria-label="How far it is" {
     rect width="100" height="10" fill="#37101a"
     rect width=(share * 100) height="10" fill="#e4243a"
@@ -254,11 +254,11 @@ view Drawn(share: number, price: int) {
 }
 ```
 
-A `slot` in a `template`, or one with a name, is HTML's own. Anywhere else it is where a view draws its block.
+A `slot` in a `template`, or one with a name, is HTML's own. Anywhere else it is where a component draws its block.
 
-## Views that go on in the browser
+## Components that go on in the browser
 
-A page is HTML, and most need no more. Give a view a `state` and it goes on in the browser: what somebody types or clicks changes the state, and the view is drawn
+A page is HTML, and most need no more. Give a component a `state` and it goes on in the browser: what somebody types or clicks changes the state, and the component is drawn
 again from it. Nothing else has to be installed or written.
 
 ```
@@ -266,7 +266,7 @@ again from it. Nothing else has to be installed or written.
 type Bike { id: int  name: text  cents: int  left: int }
 type Line { bike: int  name: text  count: int }
 
-view Shop(bikes: [Bike]) {
+component Shop(bikes: [Bike]) {
   state {
     search: text = ""
     basket: [Line]                                  // begins empty
@@ -289,7 +289,7 @@ view Shop(bikes: [Bike]) {
 }
 ```
 
-- **It is drawn on the server first**, as every page is, so it is there at once, without JavaScript and for a search engine. Then the same view goes on in the browser.
+- **It is drawn on the server first**, as every page is, so it is there at once, without JavaScript and for a search engine. Then the same component goes on in the browser.
 - **`value=search`** on an `input`, a `textarea` or a `select`, and `checked=open` on a checkbox, go both ways. A number or a date somebody types may be none, so what holds it is an `int?`, a `number?` or a `date?`.
 - **`on click { … }`** after an element says what is done. There may be several, for `click`, `dblclick`, `input`, `change`, `submit`, `keydown`, `keyup`, `focus`, `blur`, `pointerdown` and `pointerup`.
 - **What is done is written as in a model**: `n = n + 1`, `add`, `update … where`, `delete … where`, `if`, `let`, and `require`, which goes on only where that holds. Only what is in the `state` changes.
@@ -297,29 +297,29 @@ view Shop(bikes: [Bike]) {
 
 ### Data from the server
 
-**`load bikes by search`** asks the page's own address again, as `/?search=stone`, once somebody stops typing. So the route has to ask for `search`, and hands it to the view, which begins with it:
+**`load bikes by search`** asks the page's own address again, as `/?search=stone`, once somebody stops typing. So the route has to ask for `search`, and hands it to the component, which begins with it:
 
 ```
 page "/" "The bike shop" (search: text = "") -> Shop bikes=bikes(search) search=search
 ```
 
-There is no second API to write. Whoever may see the page may ask, and nobody else. The address bar follows, so a search can be sent to somebody. While it waits the view has `aria-busy="true"`.
+There is no second API to write. Whoever may see the page may ask, and nobody else. The address bar follows, so a search can be sent to somebody. While it waits the component has `aria-busy="true"`.
 
-**Only what a view uses is sent.** The browser needs its data to draw again, and gets the fields the view and those in it name. The others are blank before they leave the server:
+**Only what a component uses is sent.** The browser needs its data to draw again, and gets the fields the component and those in it name. The others are blank before they leave the server:
 that a bike has a `supplier` does not put it in the page. Two things to know:
 
 - A field that is only asked about, `if bike.paid > 100 { … }`, is used, and is sent.
 - What is given whole to a function of another file, or compared whole, is sent whole. A `secret` never is: that is a mistake `bs check` tells.
 
-### Views in views
+### Components in components
 
-Each view with a `state` keeps its own. One that wants something done outside itself takes an `action`, and whoever draws it says what that is:
+Each component with a `state` keeps its own. One that wants something done outside itself takes an `action`, and whoever draws it says what that is:
 
 ```
 // rows.page.bs
 type Bike { id: int  name: text  about: text }
 
-view Shop(bikes: [Bike]) {
+component Shop(bikes: [Bike]) {
   state { picked: text = "" }
   p { "{count(bikes)} bikes. {picked}" }
   each b in bikes by b.id {
@@ -327,7 +327,7 @@ view Shop(bikes: [Bike]) {
   }
 }
 
-view Row(bike: Bike, pick: action) {
+component Row(bike: Bike, pick: action) {
   state { open: bool = false }
   div {
     button aria-expanded=open { = bike.name } on click { open = !open }
@@ -336,11 +336,11 @@ view Row(bike: Bike, pick: action) {
 }
 ```
 
-A view without a `state` may take an `action` too, and hand it on: `Press go=pick`.
+A component without a `state` may take an `action` too, and hand it on: `Press go=pick`.
 
 ### What goes to the browser
 
-All live views of an app are one small WebAssembly program that `bs run` and `bs build` make, for which they need Clang 19 or newer with its `wasm-ld`. It goes into the app itself, compressed, and a browser asks for it once.
+All live components of an app are one small WebAssembly program that `bs run` and `bs build` make, for which they need Clang 19 or newer with its `wasm-ld`. It goes into the app itself, compressed, and a browser asks for it once.
 A page with no `state` in it is sent none of that. [`examples/basket`](../examples/basket) is a whole app.
 
 For screens that are drawn natively there is [`.ui.bs`](ui.md). This is HTML, and stays that.
@@ -353,7 +353,7 @@ type Size from "stock.Size" { width: int  name: text }     // a struct that Bloo
 use money(cents: int) -> text from "shop.money"            // a function in Blood
 fn label(size: Size) -> text = "{size.name}, {size.width} cm"
 
-view Stock(size: Size, cents: int) {
+component Stock(size: Size, cents: int) {
   p { = label(size) }
   p { = money(cents) }
 }
@@ -363,7 +363,7 @@ A page may also import the types of a model, the functions of a rule, and so on:
 
 ## Where it is drawn
 
-**In an app** a route draws it, and a browser is sent HTML and nothing else, but for [views with a `state`](#views-that-go-on-in-the-browser). Between two texts that stand side by side there is a `<!-- -->`, as React puts it there too.
+**In an app** a route draws it, and a browser is sent HTML and nothing else, but for [components with a `state`](#components-that-go-on-in-the-browser). Between two texts that stand side by side there is a `<!-- -->`, as React puts it there too.
 
 **From Blood** it is a call: `garage.page.CarsProps { cars }.html()`.
 
@@ -375,8 +375,8 @@ dist/listing/listing Listing < examples/listing.json
 ```
 
 **On a host in JavaScript** it is WebAssembly, and `host.mjs` loads it. A React twin is written beside it that takes the HTML over in the browser, which is what `action` is for:
-`view Save(saved: bool, onSave: action?) { button onClick=onSave { "Save" } }`. The two draw the same, character for character, and [a test](../test/parity.test.mjs) draws thousands
-of made-up pages both ways to hold them to it. A view with a head, a script, a template or an element of your own is drawn by the server alone, and one with a `state` is for an app.
+`component Save(saved: bool, onSave: action?) { button onClick=onSave { "Save" } }`. The two draw the same, character for character, and [a test](../test/parity.test.mjs) draws thousands
+of made-up pages both ways to hold them to it. A component with a head, a script, a template or an element of your own is drawn by the server alone, and one with a `state` is for an app.
 
 [mistri](https://github.com/rbaljinder/mistri) is such a host. [`integrations/mistri/room.page.bs`](../integrations/mistri/room.page.bs) is its public room, every list and record that a signed-out visitor
 is sent, and the same byte for byte:
@@ -392,13 +392,13 @@ Drawing is under 3% of what a visitor waits for there, so what is gained is lost
 
 ## When something is wrong
 
-A browser lets most mistakes be: an attribute that is not one, an element where it cannot stand. Here they are told, and that a view draws a `dialog` where it is used in a `p` is told as well.
+A browser lets most mistakes be: an attribute that is not one, an element where it cannot stand. Here they are told, and that a component draws a `dialog` where it is used in a `p` is told as well.
 
 ```
 // wrong.page.bs
 type Car { price: int  note: text? }
 
-view Card(car: Car) {
+component Card(car: Car) {
   img scr="/car.png"
   p { ul { } }
   p hidden="yes"
@@ -441,7 +441,7 @@ top use = name:name params:params ["->" result:type] from path:expr [needs servi
 top fn = name:name params:params "->" result:type "=" value:expr
 
 // A piece of page and the props it takes.
-top view = name:name [params:params] body:{node}
+top component = name:name [params:params] body:{node}
 
 // Draws `then` when a condition holds or an optional value is there; inside, that value is no longer optional.
 node if = when:expr then:{node} [else other:{node}]
@@ -456,7 +456,7 @@ node let = name:name "=" value:expr
 // Inside a `template`, or with a name or a block of its own, it is HTML's `slot`.
 node slot = attrs:attrs [body:{node}]
 
-// An element, or another component by its name. After it stands what is done when something happens to it, in a view with a
+// An element, or another component by its name. After it stands what is done when something happens to it, in a component with a
 // `state`: `on click { … }`, and `on` with the name of an `action` that a component takes.
 node _ = attrs:attrs [body:{node}] deeds:*{deed}
 deed on = what:name body:{step}
@@ -466,14 +466,14 @@ node = value:expr
 bare: "allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate hidden inert itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected alpha shadowrootclonable shadowrootdelegatesfocus shadowrootserializable"
 
 // What is written here for marks that other ways to write a page have.
-instead component, function, template, partial: "write `view Card(title: text) \{ … }`"
+instead component, function, template, partial: "write `component Card(title: text) \{ … }`"
 instead "<": "an element is its name and a block: `li \{ = plan.name }`"
-// What a view remembers while somebody has the page open, and what each begins as.
+// What a component remembers while somebody has the page open, and what each begins as.
 node state = body:{cell}
 cell _ = ":" of:type ["=" start:expr]
 
 // What it is given is asked for again whenever one of these in the `state` is another: `load bikes by search, only`. The address of
-// the page has them, `?search=stone`, so whoever draws the view gives them too.
+// the page has them, `?search=stone`, so whoever draws the component gives them too.
 node load = name:name by names:marks
 
 // What something in the state becomes.
@@ -487,6 +487,6 @@ step add = list:expr body:{set}
 step update = list:expr body:{set} where test:expr
 step delete = list:expr where test:expr
 set _ = ["=" value:expr]
-// Does an `action` this view was given, which is up to whoever draws it.
+// Does an `action` this component was given, which is up to whoever draws it.
 step do = what:name
 ```

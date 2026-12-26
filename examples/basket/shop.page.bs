@@ -6,7 +6,7 @@ fn cost(l: Line) -> int = l.cents * l.count
 
 fn euros(cents: int) -> text = "€{fixed(cents / 100, 2)}"
 
-view Shop(bikes: [Bike]) {
+component Shop(bikes: [Bike]) {
   state {
     search: text = ""
     basket: [Line]
@@ -48,7 +48,7 @@ view Shop(bikes: [Bike]) {
 }
 
 // It remembers whether it is open, and leaves what is bought to whoever draws it.
-view Row(bike: Bike, add: action) {
+component Row(bike: Bike, add: action) {
   state { open: bool = false }
   li {
     div { strong { = bike.name } small { "{bike.kind}, {bike.left > 0 ? "{bike.left} left" : "none left"}" } }

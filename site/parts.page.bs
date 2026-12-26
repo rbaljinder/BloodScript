@@ -12,7 +12,7 @@ type Speed { what: text  ours: text  within: text  node: text  node_within: text
 // What the store was asked, and what it answered.
 type Answer { asked: text  sent: text  status: text  said: text }
 
-view Code(lines: [Line], label: text) {
+component Code(lines: [Line], label: text) {
   div class="code" role="group" aria-label=label tabindex=0 {
     each line in lines by line.n {
       div class="line" data-n=line.n {
@@ -23,7 +23,7 @@ view Code(lines: [Line], label: text) {
   }
 }
 
-view Slips(slips: [Slip]) {
+component Slips(slips: [Slip]) {
   ol {
     each slip in slips by slip.did {
       li { h3 { = slip.did } div class="said" {
@@ -34,7 +34,7 @@ view Slips(slips: [Slip]) {
   }
 }
 
-view Answers(answers: [Answer]) {
+component Answers(answers: [Answer]) {
   ol class="answers" {
     each a in answers by "{a.asked}{a.status}" {
       li {
@@ -45,7 +45,7 @@ view Answers(answers: [Answer]) {
   }
 }
 
-view Speeds(speeds: [Speed]) {
+component Speeds(speeds: [Speed]) {
   div class="wide" role="group" aria-label="Requests a second" tabindex=0 {
     table {
       thead {
@@ -60,7 +60,7 @@ view Speeds(speeds: [Speed]) {
   }
 }
 
-view Foot {
+component Foot {
   footer {
     p { slot }
     p { "BloodScript is built on " a href="https://blood-lang.org" { "Blood" } ", and is a separate project. Its source is " a href="https://github.com/rbaljinder/BloodScript" { "on GitHub" } ", under the MIT licence." }

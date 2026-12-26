@@ -4,7 +4,7 @@ use show(cents: int) -> text from "money.show"
 
 // ── For whoever has a bike ──
 
-view Field(label: text, name: text, type: text?, value: text?, error: text?) {
+component Field(label: text, name: text, type: text?, value: text?, error: text?) {
   label {
     = label
     input name=name type=(type ?? "text") value=value required
@@ -12,7 +12,7 @@ view Field(label: text, name: text, type: text?, value: text?, error: text?) {
   }
 }
 
-view BookingForm(values: fields, errors: fields) {
+component BookingForm(values: fields, errors: fields) {
   form class="card" method="post" action="/" {
     h1 { "Book a repair" }
     Field label="Your name" name="name" value=values.name error=errors.name
@@ -23,11 +23,11 @@ view BookingForm(values: fields, errors: fields) {
   }
 }
 
-view Thanks { section class="card" { h1 { "It is booked" }  p { "We text you a price before we start." } } }
+component Thanks { section class="card" { h1 { "It is booked" }  p { "We text you a price before we start." } } }
 
 // ── For whoever works here ──
 
-view Layout(me: Person) {
+component Layout(me: Person) {
   nav {
     a href="/bench" { "Bench" }
     a href="/parts" { "Parts" }
@@ -37,11 +37,11 @@ view Layout(me: Person) {
   slot
 }
 
-view Tab(state: Job.state, only: Job.state?) {
+component Tab(state: Job.state, only: Job.state?) {
   a href="/bench?only={state}" aria-current=((only ?? "") == state ? "page" : "false") { = state }
 }
 
-view Bench(me: Person, jobs: [JobCard], only: Job.state?) {
+component Bench(me: Person, jobs: [JobCard], only: Job.state?) {
   Layout me=me {
     h1 { "{count(jobs)} on the bench" }
     p class="tabs" {
@@ -62,7 +62,7 @@ view Bench(me: Person, jobs: [JobCard], only: Job.state?) {
   }
 }
 
-view JobPage(me: Person, job: JobCard, parts: [Part]) {
+component JobPage(me: Person, job: JobCard, parts: [Part]) {
   Layout me=me {
     h1 { = job.bike.model }
     p { "For {job.bike.customer.name}, {job.bike.customer.phone}: {job.fault}" }
@@ -92,7 +92,7 @@ view JobPage(me: Person, job: JobCard, parts: [Part]) {
   }
 }
 
-view Parts(me: Person, parts: [Part]) {
+component Parts(me: Person, parts: [Part]) {
   Layout me=me {
     h1 { "Parts" }
     table {
@@ -110,7 +110,7 @@ view Parts(me: Person, parts: [Part]) {
   }
 }
 
-view People(me: Person, rows: [Person], values: fields, errors: fields) {
+component People(me: Person, rows: [Person], values: fields, errors: fields) {
   Layout me=me {
     h1 { "People" }
     ul { each one in rows by one.id { li { = one.name  if one.lead { " (lead)" } } } }

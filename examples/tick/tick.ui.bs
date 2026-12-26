@@ -38,7 +38,7 @@ app "Tick" width=520 height=700 {
   }
 }
 
-view TaskRow(it: Task) {
+component TaskRow(it: Task) {
   row {
     text it.name
     space

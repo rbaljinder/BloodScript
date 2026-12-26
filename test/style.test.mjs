@@ -150,7 +150,7 @@ const app = (page, style, routes = 'style "look.style.bs"') => {
   put('front.route.bs', `import "look.page.bs"\n${routes}\npage "/" "Look" -> Look tone="good"\n`);
   return run(at, 'check', 'front.route.bs', 'look.page.bs', ...(routes.includes('.style.bs') ? ['look.style.bs'] : []));
 };
-const view = (cls) => `view Look(tone: text) { p class=${cls} { "x" } }\n`;
+const view = (cls) => `component Look(tone: text) { p class=${cls} { "x" } }\n`;
 
 test('the classes of the pages are held to those of the style', () => {
   const style = '.bikes { gap: 0 }\n.sold { gap: 0 }\n';

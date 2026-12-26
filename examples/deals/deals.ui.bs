@@ -81,7 +81,7 @@ app "Deals" description="Who buys, and what" width=1180 height=900 {
   }
 }
 
-view Figures(it: PipelineDashboard) {
+component Figures(it: PipelineDashboard) {
   grid columns=3 {
     stat_card "Won" money(it.won.value) description="{money(it.won.before ?? 0)} in the days before"
     stat_card "Open" money(it.open.value)
@@ -95,7 +95,7 @@ view Figures(it: PipelineDashboard) {
   }
 }
 
-view DealTable {
+component DealTable {
   table "Deals" each d in listed by d.id {
     column "Deal" = d.name sortable
     column "Account" = d.account

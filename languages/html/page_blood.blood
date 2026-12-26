@@ -1,4 +1,4 @@
-/// Writes a checked page as Blood: one `pub fn` per view, so a Blood
+/// Writes a checked page as Blood: one `pub fn` per component, so a Blood
 /// program calls them as it calls anything else, and the exports a host reaches the compiled module by.
 namespace bs.html
 
@@ -8,7 +8,7 @@ enum Known { No, Yes, Unsure }
 /// Drawing in progress. Static HTML gathers in `pend` and is written in one piece; `text` is whether
 /// the page so far ends in a text, as far as can be told before it runs.
 struct Draw { out: str = "", pend: str = "", text: Known = .Unsure, depth: u64 = 1, at: u64 = 0, svg: bool = false, key: str = "", live: bool = false
-    /// The one element of the view, if it has one, and what it says of the view when that remembers something.
+    /// The one element of the component, if it has one, and what it says of the component when that remembers something.
     root: Option<u64> = .None
     says: str = ""
 }
@@ -330,7 +330,7 @@ fn Page.draw_each(p: Page, mut d: Draw, n: u64) {
 }
 
 fn Page.draw_view(p: Page, mut d: Draw, n: u64, tag: str) {
-    let .Some(c) = p.c.piece(VIEW, tag) else { return }
+    let .Some(c) = p.c.piece(COMPONENT, tag) else { return }
     let args = "mut o_"
     for x in p.c.pieces[c].params {
         if p.c.unseen(x.ty) { continue }
@@ -343,7 +343,7 @@ fn Page.draw_view(p: Page, mut d: Draw, n: u64, tag: str) {
         }
         args.push(", $said")
     }
-    // What stands in its block is this view's, and may be done as anything here.
+    // What stands in its block is this component's, and may be done as anything here.
     d.flush()
     let made = if p.c.pieces[c].path.is_empty() { tag.clone() } else { p.c.pieces[c].path.clone() }
     if !p.c.pieces[c].marks.contains("slot") {
@@ -519,7 +519,7 @@ pub fn Page.blood(p: Page, space: str, file: str) -> str {
 pub fn Page.blood_library(p: Page, space: str, file: str) -> str {
     let out = p.blood_file(space, file, false)
     if p.states.is_empty() { return out }
-    out.push("\n/// Something was done in a view that remembers: which view, by its place in the file, and what, as JSON.\npub fn live(which: u32, said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n")
+    out.push("\n/// Something was done in a component that remembers: which component, by its place in the file, and what, as JSON.\npub fn live(which: u32, said: [u8]) -> std.bytes.Bytes fails { std.json.Bad } {\n")
     let which: u64 = 0
     for c in p.c.pieces {
         if !c.path.is_empty() { continue }
@@ -600,7 +600,7 @@ fn Page.blood_doors(p: Page, mut out: str) {
         out.push("\npriv fn call_(which: u32, args: [u8]) -> str fails { std.json.Bad } {\n$calls    \"null\"\n}\n")
         out.push("\n@export(\"bs_call\")\npub fn bs_call(which: u32, args: [u8], mut out: [u8]) -> i64 {\n    let made = try { call_(which, args)? } catch { std.json.Bad { at, .. } => return -1 - at.to_i64() }\n    let _ = std.slice.copy_bytes(mut out, made)\n    made.len().to_i64()\n}\n")
     }
-    out.push("\n/// `page VIEW < props.json`\npub fn main() -> u8 {\n    provide { std.sys.Host } {\n        let names: Vec<str> = [")
+    out.push("\n/// `page COMPONENT < props.json`\npub fn main() -> u8 {\n    provide { std.sys.Host } {\n        let names: Vec<str> = [")
     for i in 0..own.len() { out.push("${if i > 0 { ", " } else { "" }}\"${own[i]}\"") }
     out.push("]\n        let args = std.os.args()\n        let .Some(which) = names.find_index({ n => args.len() > 0 && n == args[0] }) else {\n            std.sys.Stdio.eprintln(\"which component? $${std.text.join(names, \", \")}\")\n            return 2\n        }\n        let props = std.bytes.Bytes.new()\n        try {\n            while std.sys.Stdio.read_in(mut props)? > 0 {}\n            std.sys.Stdio.write_out(draw_(which.to_u32(), props.view_of())?.view_of())?\n            0\n        } catch {\n            std.sys.IoError { .. } => 1,\n            std.json.Bad { at, .. } => {\n                std.sys.Stdio.eprintln(\"the props are not what this component takes, at byte $$at\")\n                1\n            }\n        }\n    }\n}\n")
 }

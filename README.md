@@ -115,7 +115,7 @@ rules carrier(parcel: Parcel) -> text {
 **`site.page.bs`**: what is drawn.
 
 ```
-view OrderView(order: Card) {
+component OrderView(order: Card) {
   Frame title="Order {order.id}" {
     p { "For {order.customer.name}, to {order.country}, by {order.carrier ?? "nobody yet"}." }
     ul { each line in order.lines by line.sku { li { "{line.count} × {line.sku}" } } }
@@ -123,11 +123,11 @@ view OrderView(order: Card) {
 }
 ```
 
-A page is plain HTML. Give a view a `state` and it goes on in the browser, where `value=search` goes both ways, and another search
+A page is plain HTML. Give a component a `state` and it goes on in the browser, where `value=search` goes both ways, and another search
 asks the server for its bikes, with no API written for it. [`examples/basket`](examples/basket) is a whole app with such a page:
 
 ```
-view Shop(bikes: [Bike]) {
+component Shop(bikes: [Bike]) {
   state { search: text = ""  picked: int = 0 }
   load bikes by search
 
@@ -179,7 +179,7 @@ One set of types and expressions runs through all five, so a column that is rena
 that shows it.
 
 **A call** takes its values in order, or by name after those: `do hire(email, name, hash(password), lead=false)`. What may be missing may be
-left out, `board()` for `board(only: text?)`, as it may of a record or a view.
+left out, `board()` for `board(only: text?)`, as it may of a record or a component.
 
 **From Blood** each file is a namespace, called what the file is without its `.bs`: `shop.model.order(7)?`, `carrier.rules.carrier(parcel)`,
 `site.page.OneProps { order }.html()`, `orders.route.run()?`. So `books.model.bs`, `books.rules.bs` and `books.page.bs` may stand side by side.
@@ -193,7 +193,7 @@ type Size from "stock.Size" { width: int  name: text }
 type Crate from "stock.Crate" { sku: text  size: Size  tags: [text] }
 use widest(all: [Crate]) -> Crate? from "stock.widest"
 
-view Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
+component Widest(big: Crate?) { if big { b { "{big.sku} {big.size.width}" } } }
 ```
 
 The struct needs nothing added for it. What is said of it is held to what it is: a field it does not have, or has as something
