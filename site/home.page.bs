@@ -39,10 +39,10 @@ view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line]
   main {
     section id="film" class="film" {
       div class="lead" {
-        h2 { "Fifteen seconds till sunrise" }
-        p { "A hotel for vampires, from its code to its complaints. There is no sound: some of the guests are asleep." }
+        h2 { "Say it, and that is the app" }
+        p { "Thirty-five seconds of a bike shop: a few lines in each language, and what comes of them. There is no sound, so nobody at the next desk needs to know." }
       }
-      video id="reel" src="film.mp4" poster="film-poster.webp" width=1600 height=900 controls muted playsinline preload="none" aria-label="Rest in Suite in fifteen seconds: 163 lines of code, Count Nigel is invited in, the guests, the coffins, and the complaints" {}
+      video id="reel" src="film.mp4" poster="film-poster.webp" width=1920 height=1080 controls muted playsinline preload="none" aria-label="A bike shop in BloodScript: a table and its columns, a rule and its refusals, an API call that is allowed or not, a mail that is sent, a board that is drawn, and a misspelt name that does not build" {}
     }
 
     section id="app" class="give" {
