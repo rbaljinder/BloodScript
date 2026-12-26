@@ -1,0 +1,25 @@
+// The whole of a page of this site, round what each of them says.
+view Whole(title: text, about: text, at: text = "", icon: text = "icon.svg") {
+  html lang="en" {
+    head {
+      meta charset="utf-8"
+      title { = title }
+      meta name="viewport" content="width=device-width"
+      meta name="description" content=about
+      meta property="og:title" content=title
+      meta property="og:description" content=about
+      meta property="og:image" content="https://bloodscript.dev/card.png"
+      meta property="og:url" content="https://bloodscript.dev/{at}"
+      meta name="twitter:card" content="summary_large_image"
+      link rel="preconnect" href="https://fonts.googleapis.com"
+      link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""
+      link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..110,400..800&family=IBM+Plex+Mono:wght@400;600&display=swap"
+      link rel="icon" href=icon
+      link rel="stylesheet" href="site.css"
+    }
+    body {
+      slot
+      script src="site.js"
+    }
+  }
+}

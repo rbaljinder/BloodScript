@@ -12,8 +12,9 @@ pub struct Out {
     images: Vec<Image> = []
     /// Whether a `style` is open: it is only there when one of its properties is.
     styled: bool = false
-    /// What the `select` being drawn holds, for the option that says so.
-    chosen: Option<str> = .None
+    /// What the `select` being drawn holds, for the options that say so, if it says what.
+    choosing: bool = false
+    chosen: Vec<str> = []
 }
 
 priv struct Image { key: str, link: str, high: bool }
@@ -57,12 +58,25 @@ pub fn Out.raw(mut o: Out, s: str) { escape_into(mut o.html, s) }
 pub fn Out.raw_int(mut o: Out, n: i64) { o.html.push_i64(n) }
 pub fn Out.raw_num(mut o: Out, n: f64) { o.html.push_str(bs.text.num(n)) }
 
-pub fn Out.choose(mut o: Out, held: str) { o.chosen = .Some(held.clone()) }
+pub fn Out.choose(mut o: Out, held: str) { o.choose_any([held.clone()]) }
+
+pub fn Out.choose_any(mut o: Out, move held: Vec<str>) {
+    o.choosing = true
+    o.chosen = held
+}
 
 /// `own` is what the option says of itself, which counts where its `select` says nothing.
 pub fn Out.option(mut o: Out, value: str, own: bool) {
-    if (if o.chosen is .Some(held) { held == value } else { own }) { o.html.push_str(" selected=\"\"") }
+    if (if o.choosing { o.chosen.contains(value) } else { own }) { o.html.push_str(" selected=\"\"") }
 }
+
+/// What comes first in a `pre`, where a browser drops a line's end that does.
+pub fn Out.fresh(mut o: Out, held: str) {
+    if held.starts_with("\n") { o.html.push_str("\n") }
+}
+
+/// JSON in a `script`, where only a `<` could end it. JSON has another way to write one.
+pub fn Out.data(mut o: Out, json: str) { o.html.push_str(json.replace("<", "\\u003c")) }
 
 /// The text in a `textarea`. A browser drops a line end that comes first, so there is one for it to drop.
 pub fn Out.area(mut o: Out, held: str) {
@@ -221,8 +235,12 @@ pub fn Out.image(mut o: Out, loading: Option<str>, src: Option<str>, set: Option
 pub fn Out.finish(move o: Out) -> std.bytes.Bytes {
     if o.images.is_empty() { return o.html }
     let all = std.bytes.Bytes.with_capacity(o.html.len() + 128 * o.images.len())
+    // A whole page has them in its head. Nothing a page says can be taken for the end of that.
+    let page = o.html.to_str() ?? ""
+    let head: u64 = if page.starts_with("<!DOCTYPE html>") { page.find("</head>") ?? 0 } else { 0 }
+    all.push_str(page[0..head])
     for x in o.images { if x.high { all.push_str(x.link) } }
     for x in o.images { if !x.high { all.push_str(x.link) } }
-    all.push_bytes(o.html.view_of())
+    all.push_str(page[head..page.len()])
     all
 }

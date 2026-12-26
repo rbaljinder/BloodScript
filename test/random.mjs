@@ -212,7 +212,7 @@ export function page(seed, count, without = new Set()) {
       () => `t ${r.pick(['==', '!='])} ${text(0, item)}`,
       () => (d > 0 ? `(!b && ${bool(d - 1, item)})` : '!mt'),
       () => (d > 0 ? `(mb && !(mb && b) || ${bool(d - 1, item)})` : '!mb'),
-      () => r.pick(['mb == none', 'mb != none', '(mb == none || mb == b)', 'count(list where mb != none && it.on) > n']),
+      () => r.pick(['mb == none', 'mb != none', '(mb == none || mb == b)', 'count(list where mb != none && it.size > 1) > n']),
       () => (d > 0 ? `(mn || ${bool(d - 1, item)})` : 'b'),
     ])();
   // What is there or not stands by itself.
@@ -327,6 +327,21 @@ export function page(seed, count, without = new Set()) {
           ? drawn()
           : `table${attributes('table', item)} { tbody { tr { td${attributes('td', item)} { ${within('td', () => node(d - 1, item))} } } } }`,
       () => `select { optgroup${attributes('optgroup', item)} { option value=t { ${drawn()} } } }`,
+      () =>
+        round.includes('p')
+          ? drawn()
+          : `pre${attributes('pre', item)} { ${r.pick([
+              () => `= ${r.pick(['t', 'n', 'mt', 'd', '"\\n{t}"', 'b ? t : "\\nx"', '"\\n x"'])}`,
+              () => `code { ${drawn()} }`,
+              () => within('pre', () => `${node(0, item)}\nb { ${drawn()} }`),
+            ])()} }`,
+      () =>
+        `select multiple${r.chance(3) ? '' : ` value=${r.pick(['words', 'list.name', 'list.size', '[t, "a"]', '[n, 2]'])}`} { option { = ${r.pick(['t', 'n', '"{t}{n}"', '"2"', 'f'])} }\n${r.pick(['each one in words { option { = one } }', 'each one in list { option value=one.size selected=b { = one.name } }', 'option value="a" { "A" }'])} }`,
+      () =>
+        `math${r.chance(2) ? ' display="block"' : ''} { mrow { mi mathvariant="normal" { = t } mo stretchy=${bool(0, item)} fence=mb { "(" } mfrac linethickness="{n}px" { mn { = ${int(item)} } mn { = f } } } }`,
+      () =>
+        `svg viewBox="0 0 {n} 1" { title { = ${r.pick(['t', '"{t}{n}"', 'mt'])} } use href=u filter { feGaussianBlur stdDeviation=${number()} } animate attributeName="x" dur="{n}s" }`,
+      () => `input type="color" alpha=${r.pick(['b', 'mb ?? false', 'n > 1'])} colorspace="display-p3"`,
       () => {
         const [a, b] = [`v${(lets += 1)}`, `w${lets}`];
         const [made, counts] = r.pick([

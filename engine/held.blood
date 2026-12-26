@@ -11,7 +11,7 @@ priv fn listed(list: str, word: str) -> bool { list.contains(" $word ") }
 priv fn Tree.same_as(t: Tree, v: Value) -> str {
     match v {
         .Name(s) => t.text(s),
-        .Exp(e) => if t.exps[e].ex is .Lit { "\"${unescape(t.text(t.exps[e].at))}" } else { t.text(t.exps[e].at).replace(" ", "") },
+        .Exp(e) => if t.exps[e].ex is .Lit { "\"${t.said(e)}" } else { t.text(t.exps[e].at).replace(" ", "") },
         _ => "",
     }
 }

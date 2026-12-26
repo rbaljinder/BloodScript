@@ -574,8 +574,19 @@ pub fn matches(password: str, secret: Option<str>) -> bool {
 
 priv fn escaped(s: str) -> str { s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;") }
 
-/// A whole page around what a component drew.
+/// A whole page around what a component drew. One that drew an `html` of its own is that page, and has in its head what the
+/// address says of it: the title, unless it has one, and the app's style sheet.
 pub fn page(status: i64, title: str, sheet: str, body: std.bytes.Bytes) -> http.Response {
+    let own = body.to_str() ?? ""
+    if own.starts_with("<!DOCTYPE html>") {
+        let more = if sheet.is_empty() { "" } else { "<link rel=\"stylesheet\" href=\"${escaped(sheet)}\">" }
+        let end = own.find("</head>") ?? own.len()
+        if end < own.len() {
+            if !own[0..end].contains("<title>") { more = "<title>${escaped(title)}</title>$more" }
+            own = "${own[0..end]}$more${own[end..own.len()]}"
+        }
+        return http.Response.text(status.to_u16(), move own).with_content_type("text/html; charset=utf-8")
+    }
     let out = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>${escaped(title)}</title>"
     if !sheet.is_empty() { out.push("<link rel=\"stylesheet\" href=\"${escaped(sheet)}\">") }
     out.push("</head><body>")

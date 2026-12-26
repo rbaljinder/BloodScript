@@ -5,15 +5,15 @@ pub fn main() -> u8 {
     provide { std.sys.Host } {
         try {
             if std.os.args()[0] == "bloodwork" {
-                std.sys.Stdio.write_out("${head("Bloodwork: a whole app, in a few short files", "A small framework for apps with a backend. Pages, forms, APIs, sign-in, data and background work in a line or a block each, checked together and built into one native program.", "bloodwork.html", "icon-bloodwork.svg")}${work()?.to_str() ?? ""}${FOOT}")?
+                std.sys.Stdio.write_out(work()?.to_str() ?? "")?
             } else if std.os.args()[0] == "spoke" {
-                std.sys.Stdio.write_out("${head("One app, in every language", "A bike workshop in BloodScript, all of it: data, rules, pages, an API, background work, its own small language, and a window for the bench.", "spoke.html", "icon.svg")}${spoke()?.to_str() ?? ""}${FOOT}")?
+                std.sys.Stdio.write_out(spoke()?.to_str() ?? "")?
             } else if std.os.args()[0] == "sheet" {
-                std.sys.Stdio.write_out("${head("BloodScript on a page", "A whole app in ten short files, with nearly every word of its languages, and what is easily got wrong.", "sheet.html", "icon.svg")}${sheet()?.to_str() ?? ""}${FOOT}")?
+                std.sys.Stdio.write_out(sheet()?.to_str() ?? "")?
             } else if std.os.args()[0] == "tour" {
-                std.sys.Stdio.write_out("${head("The full work-up of BloodScript", "Each of its languages beside the Blood it becomes, a shop's whole API and what it answers, screens, settings, decisions, and how it gets into Blood.", "tour.html", "icon.svg")}${tour()?.to_str() ?? ""}${FOOT}")?
+                std.sys.Stdio.write_out(tour()?.to_str() ?? "")?
             } else {
-                std.sys.Stdio.write_out("${head("BloodScript: define a language of your own, transfuse it into Blood", "Start with words you know: tables, screens, events and flows. Then make up your own. All of it is checked, and compiled to one native program.", "", "icon.svg")}${home_()?.to_str() ?? ""}${FOOT}")?
+                std.sys.Stdio.write_out(home_()?.to_str() ?? "")?
             }
             0
         } catch {
@@ -188,36 +188,3 @@ fn piece(name: str) -> Vec<parts.page.Line> needs { std.sys.Fs } fails { std.sys
 }
 
 fn read(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } { std.sys.Fs.read_text("samples/$name")? }
-
-fn head(title: str, about: str, at: str, icon: str) -> str {
-    HEAD.replace("TITLE", title).replace("ABOUT", about).replace("ADDRESS", at).replace("ICON", icon)
-}
-
-const HEAD: str = """
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-    <meta charset="utf-8">
-    <title>TITLE</title>
-    <meta name="viewport" content="width=device-width">
-    <meta name="description" content="ABOUT">
-    <meta property="og:title" content="TITLE">
-    <meta property="og:description" content="ABOUT">
-    <meta property="og:image" content="https://bloodscript.dev/card.png">
-    <meta property="og:url" content="https://bloodscript.dev/ADDRESS">
-    <meta name="twitter:card" content="summary_large_image">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..110,400..800&family=IBM+Plex+Mono:wght@400;600&display=swap">
-    <link rel="icon" href="ICON">
-    <link rel="stylesheet" href="site.css">
-    </head>
-    <body>
-    """
-
-const FOOT: str = """
-
-    <script src="site.js"></script>
-    </body>
-    </html>
-    """

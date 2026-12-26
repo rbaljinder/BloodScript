@@ -1,6 +1,7 @@
 import "contact.form.bs"
 import "logo.page.bs"
 import "parts.page.bs"
+import "whole.page.bs"
 
 // A piece of a file, and the Blood it becomes, line for line.
 type Pair { name: text  file: text  about: text  source: [Line]  blood: [Line] }
@@ -10,219 +11,221 @@ view Piece(name: text, now: text) {
 }
 
 view Tour(pairs: [Pair], slips: [Slip], answers: [Answer], words: [Line], form: [Line], table: [Line], why: [Answer], gaps: [Slip], hook: [Line], api: [Line], screen: [Line], asked: [Line], basket: [Line], told: [Line], untold: text, unasked: text, size: text) {
-  header class="hero" {
-    nav aria-label="On this page" {
-      a class="mark" href="index.html" { ScriptName }
-      a href="#files" { "Languages" }
-      a href="#app" { "An API" }
-      a href="#screens" { "Screens" }
-      a href="#decide" { "Decisions" }
-      a href="#own" { "Your own" }
-      a href="#inside" { "How it works" }
-      a href="#stands" { "Status" }
-      a class="other" href="sheet.html" { "On a page" }
-      a class="other" href="bloodwork.html" { "Bloodwork" }
-      a class="other" href="https://github.com/rbaljinder/BloodScript" { "GitHub" }
+  Whole title="The full work-up of BloodScript" about="Each of its languages beside the Blood it becomes, a shop's whole API and what it answers, screens, settings, decisions, and how it gets into Blood." at="tour.html" {
+    header class="hero" {
+      nav aria-label="On this page" {
+        a class="mark" href="index.html" { ScriptName }
+        a href="#files" { "Languages" }
+        a href="#app" { "An API" }
+        a href="#screens" { "Screens" }
+        a href="#decide" { "Decisions" }
+        a href="#own" { "Your own" }
+        a href="#inside" { "How it works" }
+        a href="#stands" { "Status" }
+        a class="other" href="sheet.html" { "On a page" }
+        a class="other" href="bloodwork.html" { "Bloodwork" }
+        a class="other" href="https://github.com/rbaljinder/BloodScript" { "GitHub" }
+      }
+      div class="short" id="top" {
+        h1 { "The full work-up" }
+        p { "The front page took one sample. This is everything: each language beside the Blood it becomes, a shop’s whole API and what it answers, screens, settings, decisions, and how it all gets into Blood." }
+      }
     }
-    div class="short" id="top" {
-      h1 { "The full work-up" }
-      p { "The front page took one sample. This is everything: each language beside the Blood it becomes, a shop’s whole API and what it answers, screens, settings, decisions, and how it all gets into Blood." }
+    main {
+      section id="files" class="files" {
+        div class="lead" {
+          h2 { "Line 16 is still line 16" }
+          p { "These are from a shop’s orders. What you write stands beside the Blood it becomes. Each statement keeps its line, so when Blood itself finds a mistake it names the line you wrote." }
+        }
+        div class="tabs" role="tablist" aria-label="The four languages" {
+          each pair, i in pairs by pair.name {
+            button type="button" role="tab" id="tab-{pair.name}" aria-controls="pair-{pair.name}" aria-selected=(i == 0) { = pair.name }
+          }
+        }
+        each pair in pairs by pair.name {
+          div class="pair" role="tabpanel" id="pair-{pair.name}" aria-labelledby="tab-{pair.name}" {
+            p class="about" { = pair.about }
+            div class="two" {
+              div { h3 { = pair.file } Code lines=pair.source label="{pair.file}, as written" }
+              div { h3 { "The Blood it becomes" } Code lines=pair.blood label="{pair.file}, as Blood" }
+            }
+          }
+        }
+        p class="under" { "The query, the page and the flow all know that " code { "order.total" } " is an " code { "int" } ". Ordinary Blood calls them, as " code { "shop.model.order(7)?" } ", and they call Blood, with " code { "use" } "." }
+      }
+
+      section id="app" class="app" {
+        div class="lead" {
+          h2 { "A shop’s whole API, in one file" }
+          p { "A catalogue, customers, orders, payment and stock. A call that only asks, or only changes something, is one line. The longer ones have something to check first. Each says what comes in, who may ask, and what goes back." }
+        }
+        Code lines=api label="The shop’s API, api.route.bs"
+        h3 class="asked" { "What it answers" }
+        p class="soft" { "The build that made this page started the shop and asked it these." }
+        Answers answers=answers
+        ul class="notes" {
+          li { b { "Nothing there is a 404," } " and so is somebody else’s order. " code { "order(id, me.id)" } " may find nothing, and its type says so." }
+          li { b { "Not a number is a 400," } " before any of your code runs, because " code { "id" } " is an " code { "int" } "." }
+          li { b { "Nobody is forgotten." } " Leave out who a call is for, and it does not compile." }
+          li { b { "A " code { "get" } " changes nothing." } " Have one call a change, and that does not compile either." }
+        }
+        p class="under" { "The words are Bloodwork’s, a small framework over these languages. " a href="bloodwork.html#payment" { "Follow one payment through this shop" } ", from the call to the bank and the receipt." }
+      }
+
+      section id="screens" class="own" {
+        div class="lead" {
+          h2 { "Its screens, in the same words" }
+          p { "A bike shop’s app, over " a href="https://raktui.dev" { "RaktUI" } " (" a href="https://github.com/rbaljinder/RaktUI" { "its repository" } "), whose components are native in Blood. Each of them is a word: " code { "card" } ", " code { "input" } ", " code { "table" } ", " code { "drawer" } ". The same files build a window of its own, and a canvas on a web page. There is no HTML in it." }
+        }
+        img class="shot" src="bikes.png" width=2195 height=963 alt="The bike shop: a search box, four bikes on cards with their prices and how many are left, and a basket beside them with one of them, a name and a button to order"
+        h3 { "shop.ui.bs, all of it" }
+        Code lines=screen label="shop.ui.bs"
+        p class="under" { code { "load" } " asks again as one types, and after an order. " code { "loaded" } " draws the wait, and what went wrong, with a button to try again." }
+        h3 class="asked" { "What it asks. The routes of the shop say what each call takes, what it answers and what a bike is" }
+        Code lines=asked label="From api.ui.bs"
+        h3 class="asked" { "Ask for what no route answers, or read what a bike has not, and it is not built" }
+        div class="shown" tabindex=0 { = unasked }
+        h3 class="asked" { "An order, and what is said when there is none left" }
+        Code lines=basket label="From basket.ui.bs"
+      }
+
+      section id="told" class="slips" {
+        div class="lead" {
+          h2 { "What it is told where it runs" }
+          p { "Addresses, ports, keys. Each has a type, a value for your desk if you like, and others where it runs for real. A " code { "secret" } " is never in the file, nor in an answer, a page or a log." }
+        }
+        Code lines=told label="The shop’s settings, store.config.bs"
+        h3 class="asked" { "Started with one of them missing, it does not start" }
+        div class="shown" tabindex=0 { = untold }
+      }
+
+      section id="decide" class="slips" {
+        div class="lead" {
+          h2 { "A decision, as the table it is" }
+          p { "Each column asks about one thing, and the first row that holds answers. A page, a flow, a call and other rules use it as a function. Where a question comes before the others, or one decision goes by another, the same word takes " code { "when … -> …" } " and " code { "let" } " in place of rows." }
+        }
+        Code lines=table label="A decision table, judge.rules.bs"
+        h3 class="asked" { "It says why" }
+        Answers answers=why
+        h3 class="asked" { "Every case has an answer, and every row can give one" }
+        Slips slips=gaps
+      }
+
+      section id="slips" class="slips" {
+        div class="lead" {
+          h2 { "A mistake is found where you made it" }
+          p { "Five slips in the same apps, and the compiler’s own words for each. They came out of the build that made this page." }
+        }
+        Slips slips=slips
+      }
+
+      section id="own" class="own" {
+        div class="lead" {
+          h2 { "Seven lines, in a language somebody made up" }
+          p { "A help desk kept writing forms, so it was given words for them. The file below is a table, a query, a change, the page that asks and the page that lists, all of them typed." }
+        }
+        div class="three" {
+          div {
+            h3 { "contact.form.bs" }
+            Code lines=form label="contact.form.bs"
+            h3 { "What the words mean" }
+            p { "One file beside it says which words there are, and what each is written as. There is nothing to register: a file named " code { "contact.form.bs" } " is read with the nearest " code { "form.lang.bs" } "." }
+            p { "What it writes goes through the same checks as anything else. A mistake in it names both places: the line of the form, and the line of the language that wrote it." }
+          }
+          div class="drawn" { h3 { "The page it draws" } ContactForm action="#own" }
+        }
+        h3 { "form.lang.bs, all of it" }
+        Code lines=words label="form.lang.bs"
+      }
+
+      section id="inside" class="inside" {
+        div class="lead" {
+          h2 { "How it gets into Blood" }
+          p { "A front end, written in Blood. It reads your words into a typed tree, says what is wrong with it, and writes Blood. There is no interpreter: what runs is Blood." }
+        }
+        ol class="flow" {
+          li { h3 { "Your file" } p { code { "orders.route.bs" } } }
+          li { h3 { "Words" } p { "read by the grammar of its language" } }
+          li { h3 { "Types" } p { "checked, over every file it imports" } }
+          li { h3 { "Blood" } p { "written on the lines it came from" } }
+          li { h3 { "One program" } p { "built by " code { "blood" } ", native" } }
+        }
+        div class="ways" {
+          div {
+            h3 { "Beside Blood, today" }
+            p { code { "bs check" } ", " code { "bs run" } " and " code { "bs test" } " write the Blood into a folder and hand it to the " code { "blood" } " you have installed." }
+            h3 { "Inside Blood, as a trial" }
+            p { "A patched compiler takes " code { ".bs" } " files as they are, with no folder between. The patch is some twenty lines in three files: list the names, turn the text into Blood as it is read, and always read it again, because it depends on what it imports. This is its middle." }
+          }
+          Code lines=hook label="The patch to Blood’s capture.blood"
+        }
+        div class="asks" {
+          h3 { "Two things Blood could offer any language like this" }
+          div {
+            p { b { "A step before reading." } " A place for a package to say “files with this ending are mine, and here is their Blood”. That would replace the patch, and serve anyone’s language." }
+            p { b { "A word for where code came from." } " Generated code that can say “this is line 56, column 12 of that file”. Today lines are kept by laying the Blood out to match, and columns are lost." }
+          }
+        }
+      }
+
+      section id="next" class="next" {
+        div class="lead" {
+          h2 { "Libraries over one engine" }
+          p { "The engine knows none of its languages by name. Pages, models, rules, flows, resources, settings, screens and the web are packages that use only what yours can." }
+        }
+        ul class="pieces" {
+          Piece name="BloodScript" now="Works, and names no language" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
+          Piece name="html" now="A package of its own" { "Components with typed props, drawn on the server. React can take the page over in the browser, if you want it to." }
+          Piece name="orm" now="Works, as model" { "Tables, typed queries, changes, and a database that is brought to the model when the program starts." }
+          Piece name="integration" now="Works, as flow" { "Flows from queues, topics, files and timers. The patterns Camel and Spring Integration are known for, with an outbox under them, and Kafka or SQS when you need them." }
+          Piece name="Screens" now="Works, as ui" { "Apps drawn by RaktUI: 112 of its components as words, views that nest and remember, and an API behind them." }
+          Piece name="Bloodwork" now="Works, and bs new starts one" { "A small framework that knows the others: pages, forms, APIs, settings, sign-in, keys, limits, and services of your own that a test can replace. " a href="bloodwork.html" { "Its own page" } }
+        }
+      }
+
+      section id="stands" class="stands" {
+        div class="lead" {
+          h2 { "Where it stands" }
+          p { "It is new. It is for trying, not yet for customers’ data." }
+        }
+        div class="two" {
+          div {
+            h3 { "Checked in every case, not in some" }
+            ul {
+              li { "A message is handled once. In a payment stopped at each of its steps, taken over by another worker, or asked of a bank that is away, nobody is charged twice and nothing is lost" }
+              li { "What is somebody’s stays theirs. Of 1,920 small resources, each served for whoever asks, not one that compiles leaves the asker out" }
+              li { "Rules always answer, and one that never could is refused. 6,200 sets of them were held to every answer there is" }
+            }
+          }
+          div {
+            h3 { "Taken at their word" }
+            p { "Blood’s compiler, the database, and a bank that does the same for a key it has seen. Writing the first proof found a payment that could be charged twice, when its price changed between two tries. It is mended, and the proof finds it if it comes back." }
+          }
+        }
+        div class="two" {
+          div {
+            h3 { "Runs, with tests" }
+            ul {
+              li { "Pages, rules, models, flows, resources and the web, and languages of your own" }
+              li { "Screens over RaktUI, as a program on Linux and on a canvas in Chromium" }
+              li { "SQLite and Postgres 16, Kafka through librdkafka, SQS against ElasticMQ" }
+              li { "Databases that follow the model when it changes, or stop and say why" }
+              li { "Forms that come back as they were typed, sign-in, keys for programs, APIs, and who may use what" }
+              li { "Languages that write Blood, or that have Blood code of their own built into a " code { "bs" } }
+              li { "A language of your own, given to other apps as a package" }
+              li { "The patched compiler, held to the same programs as " code { "bs" } }
+            }
+          }
+          div {
+            h3 { "Not yet" }
+            ul {
+              li { "Anything but Linux and Blood 0.0.23" }
+              li { "Resetting a forgotten password, uploads, and pages sent as they are drawn" }
+            }
+          }
+        }
+      }
     }
+    Foot { "This page is " code { "tour.page.bs" } ". A native program of {size} drew it, code colours included, and the form above is really in the forms language." }
   }
-  main {
-    section id="files" class="files" {
-      div class="lead" {
-        h2 { "Line 16 is still line 16" }
-        p { "These are from a shop’s orders. What you write stands beside the Blood it becomes. Each statement keeps its line, so when Blood itself finds a mistake it names the line you wrote." }
-      }
-      div class="tabs" role="tablist" aria-label="The four languages" {
-        each pair, i in pairs by pair.name {
-          button type="button" role="tab" id="tab-{pair.name}" aria-controls="pair-{pair.name}" aria-selected=(i == 0) { = pair.name }
-        }
-      }
-      each pair in pairs by pair.name {
-        div class="pair" role="tabpanel" id="pair-{pair.name}" aria-labelledby="tab-{pair.name}" {
-          p class="about" { = pair.about }
-          div class="two" {
-            div { h3 { = pair.file } Code lines=pair.source label="{pair.file}, as written" }
-            div { h3 { "The Blood it becomes" } Code lines=pair.blood label="{pair.file}, as Blood" }
-          }
-        }
-      }
-      p class="under" { "The query, the page and the flow all know that " code { "order.total" } " is an " code { "int" } ". Ordinary Blood calls them, as " code { "shop.model.order(7)?" } ", and they call Blood, with " code { "use" } "." }
-    }
-
-    section id="app" class="app" {
-      div class="lead" {
-        h2 { "A shop’s whole API, in one file" }
-        p { "A catalogue, customers, orders, payment and stock. A call that only asks, or only changes something, is one line. The longer ones have something to check first. Each says what comes in, who may ask, and what goes back." }
-      }
-      Code lines=api label="The shop’s API, api.route.bs"
-      h3 class="asked" { "What it answers" }
-      p class="soft" { "The build that made this page started the shop and asked it these." }
-      Answers answers=answers
-      ul class="notes" {
-        li { b { "Nothing there is a 404," } " and so is somebody else’s order. " code { "order(id, me.id)" } " may find nothing, and its type says so." }
-        li { b { "Not a number is a 400," } " before any of your code runs, because " code { "id" } " is an " code { "int" } "." }
-        li { b { "Nobody is forgotten." } " Leave out who a call is for, and it does not compile." }
-        li { b { "A " code { "get" } " changes nothing." } " Have one call a change, and that does not compile either." }
-      }
-      p class="under" { "The words are Bloodwork’s, a small framework over these languages. " a href="bloodwork.html#payment" { "Follow one payment through this shop" } ", from the call to the bank and the receipt." }
-    }
-
-    section id="screens" class="own" {
-      div class="lead" {
-        h2 { "Its screens, in the same words" }
-        p { "A bike shop’s app, over " a href="https://raktui.dev" { "RaktUI" } " (" a href="https://github.com/rbaljinder/RaktUI" { "its repository" } "), whose components are native in Blood. Each of them is a word: " code { "card" } ", " code { "input" } ", " code { "table" } ", " code { "drawer" } ". The same files build a window of its own, and a canvas on a web page. There is no HTML in it." }
-      }
-      img class="shot" src="bikes.png" width=2195 height=963 alt="The bike shop: a search box, four bikes on cards with their prices and how many are left, and a basket beside them with one of them, a name and a button to order"
-      h3 { "shop.ui.bs, all of it" }
-      Code lines=screen label="shop.ui.bs"
-      p class="under" { code { "load" } " asks again as one types, and after an order. " code { "loaded" } " draws the wait, and what went wrong, with a button to try again." }
-      h3 class="asked" { "What it asks. The routes of the shop say what each call takes, what it answers and what a bike is" }
-      Code lines=asked label="From api.ui.bs"
-      h3 class="asked" { "Ask for what no route answers, or read what a bike has not, and it is not built" }
-      div class="shown" tabindex=0 { = unasked }
-      h3 class="asked" { "An order, and what is said when there is none left" }
-      Code lines=basket label="From basket.ui.bs"
-    }
-
-    section id="told" class="slips" {
-      div class="lead" {
-        h2 { "What it is told where it runs" }
-        p { "Addresses, ports, keys. Each has a type, a value for your desk if you like, and others where it runs for real. A " code { "secret" } " is never in the file, nor in an answer, a page or a log." }
-      }
-      Code lines=told label="The shop’s settings, store.config.bs"
-      h3 class="asked" { "Started with one of them missing, it does not start" }
-      div class="shown" tabindex=0 { = untold }
-    }
-
-    section id="decide" class="slips" {
-      div class="lead" {
-        h2 { "A decision, as the table it is" }
-        p { "Each column asks about one thing, and the first row that holds answers. A page, a flow, a call and other rules use it as a function. Where a question comes before the others, or one decision goes by another, the same word takes " code { "when … -> …" } " and " code { "let" } " in place of rows." }
-      }
-      Code lines=table label="A decision table, judge.rules.bs"
-      h3 class="asked" { "It says why" }
-      Answers answers=why
-      h3 class="asked" { "Every case has an answer, and every row can give one" }
-      Slips slips=gaps
-    }
-
-    section id="slips" class="slips" {
-      div class="lead" {
-        h2 { "A mistake is found where you made it" }
-        p { "Five slips in the same apps, and the compiler’s own words for each. They came out of the build that made this page." }
-      }
-      Slips slips=slips
-    }
-
-    section id="own" class="own" {
-      div class="lead" {
-        h2 { "Seven lines, in a language somebody made up" }
-        p { "A help desk kept writing forms, so it was given words for them. The file below is a table, a query, a change, the page that asks and the page that lists, all of them typed." }
-      }
-      div class="three" {
-        div {
-          h3 { "contact.form.bs" }
-          Code lines=form label="contact.form.bs"
-          h3 { "What the words mean" }
-          p { "One file beside it says which words there are, and what each is written as. There is nothing to register: a file named " code { "contact.form.bs" } " is read with the nearest " code { "form.lang.bs" } "." }
-          p { "What it writes goes through the same checks as anything else. A mistake in it names both places: the line of the form, and the line of the language that wrote it." }
-        }
-        div class="drawn" { h3 { "The page it draws" } ContactForm action="#own" }
-      }
-      h3 { "form.lang.bs, all of it" }
-      Code lines=words label="form.lang.bs"
-    }
-
-    section id="inside" class="inside" {
-      div class="lead" {
-        h2 { "How it gets into Blood" }
-        p { "A front end, written in Blood. It reads your words into a typed tree, says what is wrong with it, and writes Blood. There is no interpreter: what runs is Blood." }
-      }
-      ol class="flow" {
-        li { h3 { "Your file" } p { code { "orders.route.bs" } } }
-        li { h3 { "Words" } p { "read by the grammar of its language" } }
-        li { h3 { "Types" } p { "checked, over every file it imports" } }
-        li { h3 { "Blood" } p { "written on the lines it came from" } }
-        li { h3 { "One program" } p { "built by " code { "blood" } ", native" } }
-      }
-      div class="ways" {
-        div {
-          h3 { "Beside Blood, today" }
-          p { code { "bs check" } ", " code { "bs run" } " and " code { "bs test" } " write the Blood into a folder and hand it to the " code { "blood" } " you have installed." }
-          h3 { "Inside Blood, as a trial" }
-          p { "A patched compiler takes " code { ".bs" } " files as they are, with no folder between. The patch is some twenty lines in three files: list the names, turn the text into Blood as it is read, and always read it again, because it depends on what it imports. This is its middle." }
-        }
-        Code lines=hook label="The patch to Blood’s capture.blood"
-      }
-      div class="asks" {
-        h3 { "Two things Blood could offer any language like this" }
-        div {
-          p { b { "A step before reading." } " A place for a package to say “files with this ending are mine, and here is their Blood”. That would replace the patch, and serve anyone’s language." }
-          p { b { "A word for where code came from." } " Generated code that can say “this is line 56, column 12 of that file”. Today lines are kept by laying the Blood out to match, and columns are lost." }
-        }
-      }
-    }
-
-    section id="next" class="next" {
-      div class="lead" {
-        h2 { "Libraries over one engine" }
-        p { "The engine knows none of its languages by name. Pages, models, rules, flows, resources, settings, screens and the web are packages that use only what yours can." }
-      }
-      ul class="pieces" {
-        Piece name="BloodScript" now="Works, and names no language" { "The engine: words, types, expressions, imports, errors, and writing Blood. A language is a list of its words and a function from what was written to Blood." }
-        Piece name="html" now="A package of its own" { "Components with typed props, drawn on the server. React can take the page over in the browser, if you want it to." }
-        Piece name="orm" now="Works, as model" { "Tables, typed queries, changes, and a database that is brought to the model when the program starts." }
-        Piece name="integration" now="Works, as flow" { "Flows from queues, topics, files and timers. The patterns Camel and Spring Integration are known for, with an outbox under them, and Kafka or SQS when you need them." }
-        Piece name="Screens" now="Works, as ui" { "Apps drawn by RaktUI: 112 of its components as words, views that nest and remember, and an API behind them." }
-        Piece name="Bloodwork" now="Works, and bs new starts one" { "A small framework that knows the others: pages, forms, APIs, settings, sign-in, keys, limits, and services of your own that a test can replace. " a href="bloodwork.html" { "Its own page" } }
-      }
-    }
-
-    section id="stands" class="stands" {
-      div class="lead" {
-        h2 { "Where it stands" }
-        p { "It is new. It is for trying, not yet for customers’ data." }
-      }
-      div class="two" {
-        div {
-          h3 { "Checked in every case, not in some" }
-          ul {
-            li { "A message is handled once. In a payment stopped at each of its steps, taken over by another worker, or asked of a bank that is away, nobody is charged twice and nothing is lost" }
-            li { "What is somebody’s stays theirs. Of 1,920 small resources, each served for whoever asks, not one that compiles leaves the asker out" }
-            li { "Rules always answer, and one that never could is refused. 6,200 sets of them were held to every answer there is" }
-          }
-        }
-        div {
-          h3 { "Taken at their word" }
-          p { "Blood’s compiler, the database, and a bank that does the same for a key it has seen. Writing the first proof found a payment that could be charged twice, when its price changed between two tries. It is mended, and the proof finds it if it comes back." }
-        }
-      }
-      div class="two" {
-        div {
-          h3 { "Runs, with tests" }
-          ul {
-            li { "Pages, rules, models, flows, resources and the web, and languages of your own" }
-            li { "Screens over RaktUI, as a program on Linux and on a canvas in Chromium" }
-            li { "SQLite and Postgres 16, Kafka through librdkafka, SQS against ElasticMQ" }
-            li { "Databases that follow the model when it changes, or stop and say why" }
-            li { "Forms that come back as they were typed, sign-in, keys for programs, APIs, and who may use what" }
-            li { "Languages that write Blood, or that have Blood code of their own built into a " code { "bs" } }
-            li { "A language of your own, given to other apps as a package" }
-            li { "The patched compiler, held to the same programs as " code { "bs" } }
-          }
-        }
-        div {
-          h3 { "Not yet" }
-          ul {
-            li { "Anything but Linux and Blood 0.0.23" }
-            li { "Resetting a forgotten password, uploads, and pages sent as they are drawn" }
-          }
-        }
-      }
-    }
-  }
-  Foot { "This page is " code { "tour.page.bs" } ". A native program of {size} drew it, code colours included, and the form above is really in the forms language." }
 }

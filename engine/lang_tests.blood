@@ -131,3 +131,13 @@ test "Blood is put on the lines it is for, its own line ends kept as what parts 
     let arms = "//# 1\npub fn f(\n    a: u64\n    b: u64\n) -> Foo\n    needs { x.Y } {\n    match g(a, b) {\n        .One => a\n            + 1\n        .Two => Foo {\n            a\n            b: [\n                1\n                2\n            ]\n        }\n    }\n}\n"
     assert fold(arms) == "pub fn f( a: u64, b: u64 ) -> Foo needs { x.Y } { match g(a, b) { .One => a + 1, .Two => Foo { a, b: [ 1, 2 ] } } }\n"
 }
+
+test "a text over several lines says just what stands in it, less the room it is set in by" {
+    let src = "x \"\"\"\n        a { \\n \"b\"\n          c\n\n        d\n    \"\"\"\n"
+    let toks = lex(src, 0, src.len())?
+    assert toks.len() == 3 && toks[1].kind == .Text
+    assert unset("\n        a\n          c\n\n        d\n    ") == "a\n  c\n\nd"
+    assert unset("one") == "one" && unset("") == "" && unset("a\n  b") == "a\n  b"
+    let open = try { lex("x \"\"\"\n a", 0, 8)?; "" } catch { Problem { at, say } => "$at $say" }
+    assert open == "2 this text has no closing \"\"\""
+}

@@ -628,10 +628,17 @@ priv fn Tree.as_name(t: Tree, e: u64) -> str {
     if kept.is_empty() && !out.is_empty() { "_root" } else { kept }
 }
 
+/// What stands between the quotes of a text. One over several lines is put on one, as what it is written into is a line.
+fn Tree.write_text(t: Tree, e: u64, by: u64, mut w: Written) {
+    let at = t.exps[e].at
+    if !t.set_out(e) { return w.keep(t, at.a, at.b) }
+    w.add(t.said(e).replace("\\", "\\\\").replace("\"", "\\\"").replace("{", "\\{").replace("\n", "\\n").replace("\t", "\\t"), at.a, by)
+}
+
 /// A value inside a text: its own words when it is one, or else a hole.
 fn Tree.write_quoted(t: Tree, e: u64, by: u64, mut w: Written) {
     match t.exps[e].ex {
-        .Lit => w.keep(t, t.exps[e].at.a, t.exps[e].at.b),
+        .Lit => t.write_text(e, by, mut w),
         .Say { first, count } => for i in 0..count { t.write_quoted(t.ids[first + i], by, mut w) },
         _ => {
             w.add("{", t.exps[e].at.a, by)
@@ -676,7 +683,7 @@ pub fn Tree.write_exp(t: Tree, e: u64, by: u64, mut w: Written) {
         .Yes | .No | .Int | .Num | .Name => w.keep(t, x.at.a, x.at.b),
         .Lit => if t.long(e) { w.keep(t, a, x.at.b) } else {
             w.add("\"", a, by)
-            w.keep(t, x.at.a, x.at.b)
+            t.write_text(e, by, mut w)
             w.add("\"", a, by)
         }
         .Say { first, count } => {

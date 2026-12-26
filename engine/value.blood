@@ -47,7 +47,7 @@ pub fn Code.blood_ty(p: Code, t: u64) -> str {
 
 pub fn Code.plain(p: Code, t: u64) -> bool { p.tys[t] is .Int | .Num | .Bool | .Day | .Time || p.is_none(t) }
 
-pub fn Code.literal(p: Code, e: u64) -> str { bs.unescape(p.tree.text(p.tree.exps[e].at)) }
+pub fn Code.literal(p: Code, e: u64) -> str { p.tree.said(e) }
 
 /// An expression as a Blood value.
 pub fn Code.value(p: Code, e: u64, hold: Hold) -> str { if p.dayed[e] { "bs.time.day(${p.written(e, .Lent)})" } else { p.written(e, hold) } }

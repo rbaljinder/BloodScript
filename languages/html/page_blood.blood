@@ -7,7 +7,7 @@ enum Known { No, Yes, Unsure }
 
 /// Drawing in progress. Static HTML gathers in `pend` and is written in one piece; `text` is whether
 /// the page so far ends in a text, as far as can be told before it runs.
-struct Draw { out: str = "", pend: str = "", text: Known = .Unsure, depth: u64 = 1, at: u64 = 0 }
+struct Draw { out: str = "", pend: str = "", text: Known = .Unsure, depth: u64 = 1, at: u64 = 0, svg: bool = false }
 
 fn escaped(s: str) -> str { s.replace("&", "&amp;").replace("\"", "&quot;").replace("'", "&#x27;").replace("<", "&lt;").replace(">", "&gt;") }
 
@@ -107,6 +107,7 @@ fn Page.pour_static(p: Page, mut d: Draw, s: str, into: Into) {
                 d.flush()
                 d.line("o_.css(${bs.code.text_literal("$n:")}, ${bs.code.text_literal(s)})")
             }
+            .Script(n) => d.pend.push("${attr_open(n)}${escaped(s)}\""),
             .Flag(_) | .Handler => {}
         }
     }
@@ -202,7 +203,7 @@ fn Page.leaf(p: Page, mut d: Draw, v: str, ty: u64, into: Into) {
                     d.line(raw)
                     d.pend.push("\"")
                 }
-                .Handler => {}
+                .Script(_) | .Handler => {}
             }
         }
     }
@@ -242,7 +243,7 @@ fn Page.draw(p: Page, mut d: Draw, n: u64) {
     let w = p.c.word(n)
     if w == "=" {
         p.pour(mut d, p.c.exp_slot(n, 0), .Text)
-    } else if w == "slot" {
+    } else if w == "slot" && !p.shadow.contains(n) {
         d.flush()
         d.line("slot_(mut o_)")
         d.text = .Unsure
@@ -346,7 +347,11 @@ fn Page.draw_view(p: Page, mut d: Draw, n: u64, tag: str) {
 
 fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
     if tag == "img" { p.draw_preload(mut d, n) }
+    if tag == "html" { d.pend.push("<!DOCTYPE html>") }
     d.pend.push("<$tag")
+    let around = d.svg
+    d.svg = tag == "svg" || d.svg && tag != "foreignObject"
+    defer { d.svg = around }
     d.text = .No
     // What a `select` or a `textarea` holds is no attribute in HTML: it is the option that is chosen, or the text inside.
     let held: Option<u64> = .None
@@ -365,6 +370,10 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
             }
             let rule = attr_rule(tag, p.c.tree.text(a.name)) ?? AttrRule.Handler
             if rule is .Handler { continue }
+            if p.c.tree.text(a.name) == "hidden" && p.until_found(a.value) {
+                d.pend.push(" hidden=\"until-found\"")
+                continue
+            }
             if !(rule is .Style(_)) {
                 p.pour(mut d, a.value, .Attr { tag: tag.clone(), rule })
                 continue
@@ -385,11 +394,31 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
         d.pend.push("/>")
         return
     }
+    // What an option without a value sends is the text in it.
+    if tag == "option" && held is .None { held = p.area(n) }
     if tag == "option" && held is .Some(e) {
         d.flush()
         d.line("o_.option(${if p.c.dated(p.c.ty[e]) { machine(p.c.ty[e], p.c.value(e, .Lent), tag) } else { p.c.as_text(e) }}, $chosen)")
     }
     d.pend.push(">")
+    if tag == "script" || tag == "style" {
+        if p.area(n) is .Some(e) {
+            if p.data(n, tag) {
+                d.flush()
+                d.line("o_.data(${p.c.value(e, .Lent)})")
+            } else {
+                // In an `svg` a browser reads the text of these as any other.
+                d.pend.push(if around { escaped(p.c.literal(e)) } else { p.c.literal(e) })
+            }
+        }
+        d.pend.push("</$tag>")
+        return
+    }
+    // A browser drops a line's end that stands first in a `pre`, so there is one more for it to drop.
+    if tag == "pre" && p.area(n) is .Some(e) && p.c.is_text(p.c.base(p.c.ty[e])) {
+        d.flush()
+        if p.c.is_maybe(p.c.ty[e]) { d.line("if ${p.c.value(e, .Lent)} is .Some(some${e}_) { o_.fresh(some${e}_) }") } else { d.line("o_.fresh(${p.c.value(e, .Lent)})") }
+    }
     if tag == "picture" {
         d.flush()
         d.line("o_.quiet += 1")
@@ -400,9 +429,13 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
         let maybe = p.c.is_maybe(p.c.ty[e])
         let v = if maybe { "some${e}_" } else { p.c.value(e, .Lent) }
         let of = p.c.base(p.c.ty[e])
+        if p.c.tys[of] is .List(x) {
+            let line = "o_.choose_any([${if p.c.is_text(x) { "one_.clone()" } else { "\"$$one_\"" }} for one_ in $v])"
+            d.line(if maybe { "if ${p.c.value(e, .Lent)} is .Some(some${e}_) { $line }" } else { line })
+        }
         let said = if of == bs.code.INT { "\"$${$v}\"" } else if of == bs.code.NUM { "bs.text.num($v)" } else if p.c.dated(of) { machine(of, v, tag) } else { v }
         let line = "o_.${if tag == "select" { "choose" } else { "area" }}($said)"
-        d.line(if maybe { "if ${p.c.value(e, .Lent)} is .Some(some${e}_) { $line }" } else { line })
+        if !(p.c.tys[of] is .List(_)) { d.line(if maybe { "if ${p.c.value(e, .Lent)} is .Some(some${e}_) { $line }" } else { line }) }
     }
     if tag != "textarea" && p.c.slot(n, 1) is .Nodes { first, count } { p.draw_all(mut d, first, count) }
     if tag == "picture" {
@@ -411,7 +444,8 @@ fn Page.draw_element(p: Page, mut d: Draw, n: u64, tag: str) {
     }
     if tag == "select" && held.is_some() {
         d.flush()
-        d.line("o_.chosen = .None")
+        d.line("o_.chosen = []")
+        d.line("o_.choosing = false")
     }
     d.pend.push("</$tag>")
     d.text = .No

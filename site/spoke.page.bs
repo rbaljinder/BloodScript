@@ -1,46 +1,49 @@
 import "logo.page.bs"
 import "parts.page.bs"
 import "sheet.page.bs"
+import "whole.page.bs"
 
 // A part of the app: what it does, and its files.
 type Part { id: text  title: text  about: [Piece]  files: [Sheet] }
 
 view SpokePage(parts: [Part], lines: text) {
-  header class="hero" {
-    nav aria-label="On this page" {
-      a class="mark" href="index.html" { ScriptName }
-      a href="#kept" { "Data" }
-      a href="#pages" { "Pages" }
-      a href="#calls" { "API" }
-      a href="#own" { "Its own words" }
-      a href="#bench" { "The bench" }
-      a class="other" href="sheet.html" { "The sheet" }
-    }
-    div class="short" id="top" {
-      h1 { "One app, in every language" }
-      p { "Spoke is a bike workshop. Somebody books a repair on a page and is told by a letter, the bench has a window of its own, and the price says why. All of it is {lines} lines, and all of it is here. Our tests run it, from booked to collected." }
-    }
-  }
-  main {
-    each p, at in parts by p.id {
-      section id=p.id class=(at % 2 == 0 ? "sheet" : "sheet inside") {
-        div class="lead" { h2 { = p.title }  p { Said said=p.about } }
-        if p.id == "bench" { img class="shot" src="spoke.png" width=2688 height=1792 alt="The bench: how many bikes are waiting, on the stand, ready and collected, and a board with a card for each, which are dragged from one to the next" }
-        ol class="steps" { each f in p.files by f.name {
-          li { h3 { code { = f.name } }  p { Said said=f.about }  Code lines=f.lines label=f.name }
-        } }
-        if p.id == "bench" { img class="shot after" src="spoke-bike.webp" width=2688 height=1792 loading="lazy" alt="A bike that was pressed on the board, in a drawer: whose it is, when it is due, the parts it had, and a form to add one more and call it ready" }
+  Whole title="One app, in every language" about="A bike workshop in BloodScript, all of it: data, rules, pages, an API, background work, its own small language, and a window for the bench." at="spoke.html" {
+    header class="hero" {
+      nav aria-label="On this page" {
+        a class="mark" href="index.html" { ScriptName }
+        a href="#kept" { "Data" }
+        a href="#pages" { "Pages" }
+        a href="#calls" { "API" }
+        a href="#own" { "Its own words" }
+        a href="#bench" { "The bench" }
+        a class="other" href="sheet.html" { "The sheet" }
+      }
+      div class="short" id="top" {
+        h1 { "One app, in every language" }
+        p { "Spoke is a bike workshop. Somebody books a repair on a page and is told by a letter, the bench has a window of its own, and the price says why. All of it is {lines} lines, and all of it is here. Our tests run it, from booked to collected." }
       }
     }
-    section id="forecourt" class="sheet inside" {
-      div class="lead" {
-        h2 { "And one with more in it" }
-        p { "Forecourt sells used cars: sixty of them from six dealers. A buyer searches, works out a loan, books a drive, or names a price and has an answer at once, with the reason. A price that is taken holds the car for two days, and then it is free again by itself. Whoever works there sends photographs of a car from a phone. It is in " code { "examples/forecourt" } "." }
+    main {
+      each p, at in parts by p.id {
+        section id=p.id class=(at % 2 == 0 ? "sheet" : "sheet inside") {
+          div class="lead" { h2 { = p.title }  p { Said said=p.about } }
+          if p.id == "bench" { img class="shot" src="spoke.png" width=2688 height=1792 alt="The bench: how many bikes are waiting, on the stand, ready and collected, and a board with a card for each, which are dragged from one to the next" }
+          ol class="steps" { each f in p.files by f.name {
+            li { h3 { code { = f.name } }  p { Said said=f.about }  Code lines=f.lines label=f.name }
+          } }
+          if p.id == "bench" { img class="shot after" src="spoke-bike.webp" width=2688 height=1792 loading="lazy" alt="A bike that was pressed on the board, in a drawer: whose it is, when it is due, the parts it had, and a form to add one more and call it ready" }
+        }
       }
-      img class="shot" src="forecourt.webp" width=1600 height=938 loading="lazy" alt="The page of one car: its photograph, the price as it is painted on a windshield, and buttons to ask about it, to drive it and to make an offer"
-      p { "The desk works beside it: the board of what was asked, and one of them opened, with what it is worth to answer it first." }
-      img class="shot after" src="forecourt-desk.webp" width=3046 height=1926 loading="lazy" alt="The desk: a board from new to won and lost, and in a drawer what somebody asked, what they offer, and what was said so far"
+      section id="forecourt" class="sheet inside" {
+        div class="lead" {
+          h2 { "And one with more in it" }
+          p { "Forecourt sells used cars: sixty of them from six dealers. A buyer searches, works out a loan, books a drive, or names a price and has an answer at once, with the reason. A price that is taken holds the car for two days, and then it is free again by itself. Whoever works there sends photographs of a car from a phone. It is in " code { "examples/forecourt" } "." }
+        }
+        img class="shot" src="forecourt.webp" width=1600 height=938 loading="lazy" alt="The page of one car: its photograph, the price as it is painted on a windshield, and buttons to ask about it, to drive it and to make an offer"
+        p { "The desk works beside it: the board of what was asked, and one of them opened, with what it is worth to answer it first." }
+        img class="shot after" src="forecourt-desk.webp" width=3046 height=1926 loading="lazy" alt="The desk: a board from new to won and lost, and in a drawer what somebody asked, what they offer, and what was said so far"
+      }
     }
+    Foot { "This page is " code { "spoke.page.bs" } ", and what is on it is read from " code { "examples/spoke" } " when it is built." }
   }
-  Foot { "This page is " code { "spoke.page.bs" } ", and what is on it is read from " code { "examples/spoke" } " when it is built." }
 }

@@ -166,8 +166,15 @@ pub fn Tree.text(t: Tree, s: Span) -> str { t.src[s.a..s.b].clone() }
 fn letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' }
 fn digit(c: u8) -> bool { c >= '0' && c <= '9' }
 
+/// What opens a text that goes over several lines, and closes it. Nothing in one is read as anything else: no `{`, no `\\`.
+const LONG_TEXT: str = "\"\"\""
+
 /// The end of the text that opens at `at`, reading over holes and the texts inside them.
 priv fn text_end(src: str, at: u64) -> u64 fails { Problem } {
+    if src[at..src.len()].starts_with(LONG_TEXT) {
+        let .Ok(end) = try src.find_from(LONG_TEXT, at + 3) else { fail Problem { at, say: "this text has no closing \"\"\"" } }
+        return end + 3
+    }
     let i = at + 1
     while i < src.len() {
         let c = src.byte(i)
@@ -273,6 +280,28 @@ priv fn strange(c: u8) -> str {
         '&' => "both of two hold with `&&`",
         _ => "this character means nothing here",
     }
+}
+
+/// What a text over several lines says: without the line it opens on, the one it closes on and the room that all of it is set in by.
+priv fn unset(raw: str) -> str {
+    let lines: Vec<str> = [x.clone() for x in raw.split("\n")]
+    if lines.len() > 1 && lines[0].trim().is_empty() { let _ = (try lines.remove(0)).ok() }
+    if lines.len() > 1 && lines[lines.len() - 1].trim().is_empty() { let _ = (try lines.pop()).ok() }
+    let by = std.u64.MAX
+    for x in lines { if !x.trim().is_empty() { by = std.num.min<u64>(by, x.len() - x.trim_start().len()) } }
+    std.text.join([if x.len() < by { "" } else { x[by..x.len()].clone() } for x in lines], "\n")
+}
+
+/// Whether a text is one that goes over several lines.
+fn Tree.set_out(t: Tree, e: u64) -> bool {
+    let a = t.exps[e].at.a
+    t.exps[e].ex is .Lit && a >= 3 && t.src.byte(a - 1) == '"' && t.src[t.src.floor_char_boundary(a - 3)..a] == LONG_TEXT
+}
+
+/// What a text that is written out says.
+pub fn Tree.said(t: Tree, e: u64) -> str {
+    let raw = t.text(t.exps[e].at)
+    if t.set_out(e) { unset(raw) } else { unescape(raw) }
 }
 
 /// What a piece of text says, its escapes read.
@@ -1775,6 +1804,7 @@ priv fn Parser.unary(mut p: Parser, lang: Language) -> u64 fails { Problem } {
 
 /// A text token: one plain piece, or pieces and the expressions in its holes.
 priv fn Parser.say(mut p: Parser, lang: Language, whole: Span) -> u64 fails { Problem } {
+    if p.tree.src[whole.a..whole.b].starts_with(LONG_TEXT) { return p.add(.Lit, whole.a + 3, whole.b - 3) }
     let end = whole.b - 1
     let i = whole.a + 1
     let from = i
@@ -1918,7 +1948,7 @@ priv fn Tree.exp_json(t: Tree, id: u64, mut out: str) {
         .No => out.push("{\"is\":\"value\",\"value\":false}"),
         .Int => out.push("{\"is\":\"value\",\"value\":${t.text(e.at)}}"),
         .Num => out.push("{\"is\":\"value\",\"value\":${t.text(e.at)}}"),
-        .Lit => out.push("{\"is\":\"value\",\"value\":${quoted(unescape(t.text(e.at)))}}"),
+        .Lit => out.push("{\"is\":\"value\",\"value\":${quoted(t.said(id))}}"),
         .Name => out.push("{\"is\":\"name\",\"name\":${quoted(t.text(e.at))}}"),
         .Say { first, count } => {
             out.push("{\"is\":\"text\",\"parts\":")

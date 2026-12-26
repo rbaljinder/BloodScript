@@ -1073,9 +1073,44 @@ those of [days and times](#days-and-times). `round(cents * 15 / 100)` is an `int
 of any list, as are `first(jobs where it.paid)`, which may be missing, `max(jobs.cost)` and `min(jobs.cost where it.paid)`, which may be as well, and `join(jobs.title, ", ")`; `[a, b]` is one that is written out.
 After `if x && x > 3`, or on the other side of `!x ||`, a value that may be missing is there. An attribute goes by HTML's own name, `for`, `colspan`, `tabindex`, `datetime`. What a `select` or a `textarea` holds is its
 `value`, as in React, or say `option value="2" selected=(many == 2)` and `textarea { = about }`.
-Lines and spaces stay as they are in `pre { code { = text } }`, and there alone.
+Lines and spaces stay as they are in a `pre`, and there alone.
 What a browser would let be is a mistake here: an attribute the element has not got, `img scr=…`, a style there is none of, and an element where it cannot
-stand, as a `ul` in a `p` or a link in a link. Attributes go by the names React has for them, and `data-…` and `aria-…` are yours.
+stand, as a `ul` in a `p` or a link in a link. `data-…` and `aria-…` are yours.
+
+**All of HTML is there**: each element of the standard and its attributes, SVG and MathML with it. [A test](test/html5.test.mjs) goes through every one.
+A view may be a whole page, head and all, and other views stand in it:
+
+```
+view Site(title: text, about: text) {
+  html lang="en" {
+    head {
+      meta charset="utf-8"
+      title { = title }
+      meta name="description" content=about
+      link rel="icon" href="/favicon.svg"
+      style { """
+        body { margin: 0 }
+      """ }
+    }
+    body { slot }
+  }
+}
+
+view Shop(name: text) {
+  Site title=name about="Bikes, and who mends them" {
+    h1 { = name }
+    dialog id="ask" closedby="any" { p { "We are open until six." } }
+    button commandfor="ask" command="show-modal" { "When are you open?" }
+    price-tag amount=20 { "20" }                     // a custom element, by its own name
+  }
+}
+```
+
+- **In an app** such a page is sent as it is, with the title of its address if it says none, and with the app's `style`. A page without an `html` is put in one, as before.
+- **A text over several lines** stands between `"""`, in any language here. Nothing in it is read as anything else, so its `{` needs no `\`.
+- **A `script`, a `style` and an `onclick="…"` are written out.** A value in one is a mistake, so nobody's text is ever run. It goes in a `data-…`, or as JSON in a `script type="application/json" { = json }`.
+- **A `slot`** is where a view draws its block. In a `template`, or with a name, it is HTML's.
+- **React** is given no head, script, template or custom element to draw again: a view with one is the server's alone.
 
 ```sh
 node bs.mjs build examples/listing.page.bs --with examples/shop.blood --native

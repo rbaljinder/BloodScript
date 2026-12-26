@@ -244,7 +244,11 @@ fn Page.js_node(p: Page, n: u64) -> str {
                 continue
             }
             let name = if bs.code.big(tag) { p.c.tree.text(a.name) } else { react_attr(p.c.tree.text(a.name)) }
-            props.push("${if name.contains("-") { js_text(name) } else { name }}: ${p.js_attr(tag, a.value)}")
+            // React knows nothing of these, and leaves out a bool of what it does not know.
+            let given = p.js_attr(tag, a.value)
+            if name == "alpha" { given = "($given) ? '' : undefined" }
+            if is_math(tag) && bs.code.listed(MATH_FLAGS, name) { given = if p.c.is_maybe(p.c.ty[a.value]) { "$given?.toString()" } else { "String($given)" } }
+            props.push("${if name.contains("-") { js_text(name) } else { name }}: $given")
         }
     }
     if tag == "textarea" && p.area(n) is .Some(e) {
@@ -291,6 +295,10 @@ pub fn Page.react(p: Page, file: str) -> str {
     }
     for c in p.c.pieces {
         if !c.path.is_empty() { continue }
+        if p.c.slot(c.node, 2) is .Nodes { first, count } && p.served(first, count, false) {
+            out.push("\nexport function ${c.name}() {\n  throw new Error('${c.name} is drawn by the server alone');\n}\n")
+            continue
+        }
         let taken: Vec<str> = []
         for x in c.params {
             let local = js_name(x.name)
@@ -392,7 +400,7 @@ pub fn Page.react_types(p: Page, file: str) -> str {
     if used { out.push("\nexport function connect(module: { call(which: number, args: object): unknown }): void;\n") }
     for c in p.c.pieces {
         if !c.path.is_empty() { continue }
-        out.push("\nexport interface ${c.name}Props {\n${p.ts_fields(c.params)}${if c.marks.contains("slot") { "  children?: ReactNode;\n" } else { "" }}}\nexport function ${c.name}(props: ${c.name}Props): ReactElement;\n")
+        out.push("\nexport interface ${c.name}Props {\n${p.ts_fields(c.params)}${if c.marks.contains("slot") { "  children?: ReactNode;\n" } else { "" }}}\nexport function ${c.name}(props: ${c.name}Props): ${if p.c.slot(c.node, 2) is .Nodes { first, count } && p.served(first, count, false) { "never" } else { "ReactElement" }};\n")
     }
     out
 }

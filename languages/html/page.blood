@@ -32,6 +32,7 @@ fn made(move code: bs.code.Code, space: str, file: str) -> std.Result<bs.code.Ma
 /// The page drawn in a browser, and of the one that was asked for the Blood a host calls and what it needs to know of it.
 fn forms(code: bs.code.Code, name: str, file: str, asked: bool) -> Vec<(str, str)> {
     let p = Page { c: code.clone() }
+    p.find_shadows()
     let out: Vec<(str, str)> = [("$name.js", p.react(file)), ("$name.d.ts", p.react_types(file))]
     if asked {
         let space = bs.space_of(file)
@@ -45,8 +46,8 @@ const VIEW: str = "page view"
 const ACTION: str = "action"
 
 /// A page being typed, or typed.
-/// `inside` is the elements round the one that is checked, a component as nothing.
-pub struct Page { c: bs.code.Code, inside: Vec<str> = [] }
+/// `inside` is the elements round the one that is checked, a component as nothing. `shadow` is each `slot` that is HTML's.
+pub struct Page { c: bs.code.Code, inside: Vec<str> = [], shadow: Vec<u64> = [] }
 
 pub const PAGE: str = """
     // A piece of page and the props it takes.
@@ -62,25 +63,32 @@ pub const PAGE: str = """
     node let = name:name "=" value:expr
 
     // Where a component draws the block it was given.
-    node slot =
+    // Inside a `template`, or with a name or a block of its own, it is HTML's `slot`.
+    node slot = attrs:attrs [body:{node}]
 
     // An element, or another component by its name.
     node _ = attrs:attrs [body:{node}]
     node = value:expr
 
     // What HTML has as there or not: `input name="email" required`, or `disabled=(left == 0)`.
-    bare: "allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate hidden inert itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected"
+    bare: "allowfullscreen async autofocus autoplay checked controls default defer disabled formnovalidate hidden inert itemscope loop multiple muted nomodule novalidate open playsinline readonly required reversed selected alpha shadowrootclonable shadowrootdelegatesfocus shadowrootserializable"
 
     // What is written here for marks that other ways to write a page have.
     instead component, function, template, partial: "write `view Card(title: text) \\{ … }`"
     instead "<": "an element is its name and a block: `li \\{ = plan.name }`"
     """
 
-/// Elements React draws by rules of their own that a page does not have yet.
-const NOT_YET: str = " html head body title meta link style script base template noscript listing plaintext xmp object menuitem annotation-xml "
+/// Elements that share their name with what a page is often given: `title` by itself was meant to be the value.
+const NAMED: str = " title meta link style script base template object head body data label code time summary output picture map menu "
+
+/// What a server alone draws, as React has rules of its own for these.
+const SERVED: str = " html head body meta link style script base template noscript object selectedcontent "
+
+/// Of a `script`, the kinds that are data and no program, so what they hold may come from anywhere.
+const DATA: str = " application/json application/ld+json importmap speculationrules "
 /// Every element there is, so a misspelled word is a mistake and not an element of that name.
-const TAGS: str = " a abbr address area article aside audio b bdi bdo blockquote br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr i iframe img input ins kbd label legend li main map mark menu meter nav ol optgroup option output p picture pre progress q rp rt ruby s samp search section select small source span strong sub summary sup table tbody td textarea tfoot th thead time tr track u ul var video wbr svg circle clipPath defs desc ellipse feBlend feColorMatrix feComposite feDropShadow feFlood feGaussianBlur feMerge feMergeNode feOffset filter foreignObject g image line linearGradient marker mask path pattern polygon polyline radialGradient rect stop switch symbol text textPath tspan "
-pub const VOID: str = " area br col embed hr img input param source track wbr "
+const TAGS: str = " a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script search section select selectedcontent slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr svg animate animateMotion animateTransform circle clipPath defs desc ellipse feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence filter foreignObject g image line linearGradient marker mask metadata mpath path pattern polygon polyline radialGradient rect set stop switch symbol text textPath tspan use view math annotation annotation-xml maction merror mfrac mi mmultiscripts mn mo mover mpadded mphantom mprescripts mroot mrow ms mspace msqrt mstyle msub msubsup msup mtable mtd mtext mtr munder munderover semantics "
+pub const VOID: str = " area base br col embed hr img input link meta source track wbr "
 
 pub fn is_void(tag: str) -> bool { bs.code.listed(VOID, tag) }
 
@@ -101,12 +109,14 @@ pub enum AttrRule {
     Said(str)
     Count(str)
     Number(str)
+    /// What a browser runs when something happens, written out.
+    Script(str)
     /// One property of `style`, by its CSS name.
     Style(str)
     Handler
 }
 
-const FLAGS: str = " inert allowFullScreen async autoPlay controls credentialless default defer disabled disablePictureInPicture disableRemotePlayback formNoValidate hidden loop noModule noValidate open playsInline readOnly required reversed scoped seamless itemScope "
+const FLAGS: str = " alpha shadowrootclonable shadowrootdelegatesfocus shadowrootserializable inert allowFullScreen async autoPlay controls credentialless default defer disabled disablePictureInPicture disableRemotePlayback formNoValidate hidden loop noModule noValidate open playsInline readOnly required reversed scoped seamless itemScope "
 
 /// SVG names React writes with a dash where the script has a capital.
 const DASHED: str = " accentHeight acceptCharset alignmentBaseline baselineShift clipPath clipRule colorInterpolation colorInterpolationFilters colorRendering dominantBaseline fillOpacity fillRule floodColor floodOpacity fontFamily fontSize fontSizeAdjust fontStretch fontStyle fontVariant fontWeight glyphOrientationHorizontal glyphOrientationVertical httpEquiv imageRendering letterSpacing lightingColor markerEnd markerMid markerStart maskType paintOrder pointerEvents shapeRendering stopColor stopOpacity strokeDasharray strokeDashoffset strokeLinecap strokeLinejoin strokeMiterlimit strokeOpacity strokeWidth textAnchor textDecoration textRendering transformOrigin unicodeBidi vectorEffect wordSpacing writingMode "
@@ -150,6 +160,13 @@ fn html_attr(name: str) -> str {
 }
 
 pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
+    let rule = react_rule(tag, written)?
+    // React writes some with a capital, which a browser takes as well. What it never draws again has them as HTML does.
+    if !bs.code.listed(SERVED, tag) { return rule }
+    match rule { .Text(n) => .Text(lower(n)), .Url(n) => .Url(lower(n)), .Flag(n) => .Flag(lower(n)), .Said(n) => .Said(lower(n)), .Number(n) => .Number(lower(n)), .Count(n) => .Count(lower(n)), x => x }
+}
+
+fn react_rule(tag: str, written: str) -> AttrRule fails { Refused } {
     let n = react_attr(written)
     if n == "style" { fail Refused { say: "a style is written a property at a time: `style.background-color=…`" } }
     if n.starts_with("style.") {
@@ -166,17 +183,23 @@ pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
     }
     if n.len() > 2 && n.starts_with("on") {
         if n.byte(2) >= 'A' && n.byte(2) <= 'Z' { return .Handler }
-        fail Refused { say: "a handler is written with a capital, such as `onClick`" }
+        if bs.code.listed(EVENTS, n) { return .Script(n) }
+        fail Refused { say: "nothing that happens in a browser is `$n`${bs.near(n, EVENTS.trim().split(" "))}" }
     }
     if html_attr(written) != written { fail Refused { say: "write this attribute `${html_attr(written)}`, as HTML does" } }
     if written != lower(written) && react_attr(lower(written)) != lower(written) { fail Refused { say: "write this attribute `${lower(written)}`, as HTML does" } }
     if n.starts_with("xlink") && n != "xlinkHref" || n.starts_with("xml") { fail Refused { say: "`$n` is not an attribute a page writes" } }
     if unknown(tag, written, n) is .Some(say) { fail Refused { say } }
+    if is_own(tag) && !bs.code.listed(COMMON, n) && n != "src" && n != "href" && !n.starts_with("data-") && !n.starts_with("aria-") {
+        if written != lower(written) { fail Refused { say: "write this attribute `${lower(written)}`: a browser has none with a capital" } }
+        return .Either(written.clone())
+    }
+    if is_math(tag) && bs.code.listed(MATH_ATTRS, n) { return if bs.code.listed(MATH_FLAGS, n) { .Said(n) } else { .Text(n) } }
     if n == "className" { return .Text("class") }
     if n == "htmlFor" { return .Text("for") }
     if n == "tabIndex" { return .Text("tabindex") }
     if n == "crossOrigin" { return .Text("crossorigin") }
-    if n == "src" || n == "href" || n == "action" || n == "formAction" { return .Url(n) }
+    if n == "src" || n == "href" || n == "action" || n == "formAction" || tag == "object" && n == "data" { return .Url(n) }
     if n == "xlinkHref" { return .Url("xlink:href") }
     if n == "autoFocus" { return .Flag("autofocus") }
     if n == "multiple" || n == "muted" || n == "checked" { return .Flag(n) }
@@ -186,7 +209,6 @@ pub fn attr_rule(tag: str, written: str) -> AttrRule fails { Refused } {
     if n == "cols" || n == "rows" || n == "size" || n == "span" { return .Count(n) }
     if n == "rowSpan" || n == "start" { return .Number(n) }
     if tag == "option" && n == "selected" { return .Flag(n) }
-    if tag == "select" && n == "multiple" { fail Refused { say: "a page does not draw a `select` that takes several yet" } }
     if tag == "img" && (n == "integrity" || n == "type") { fail Refused { say: "an image has no `$n`" } }
     if bs.code.listed(DASHED, n) { return .Text(dashed(n)) }
     .Text(n)
@@ -257,7 +279,7 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
         }
         if p.c.slot(n, 5) is .Nodes { first, count } { p.check_nodes(first, count, inner)? }
         if p.c.slot(n, 6) is .Nodes { first, count } { p.check_nodes(first, count, scope)? }
-    } else if w == "_" {
+    } else if w == "_" || p.shadow.contains(n) {
         let tag = p.c.tree.text(p.c.tree.nodes[n].word)
         if bs.code.big(tag) { p.check_view(n, tag, scope)? } else {
             p.check_element(n, tag, scope)?
@@ -269,7 +291,25 @@ fn Page.check_node(mut p: Page, n: u64, scope: Vec<bs.code.Local>) fails { bs.Pr
     }
 }
 
-/// What a `textarea` holds, said inside it as HTML has it: `textarea { = about }`.
+/// Finds each `slot` that is HTML's own: one that says more than where a view draws its block, or stands in a `template`.
+fn Page.find_shadows(mut p: Page) {
+    for n in p.c.tree.top.clone() {
+        if p.c.word(n) == "view" && p.c.slot(n, 2) is .Nodes { first, count } { p.shadows(first, count, false) }
+    }
+}
+
+fn Page.shadows(mut p: Page, first: u64, count: u64, within: bool) {
+    for i in 0..count {
+        let n = p.c.tree.ids[first + i]
+        if p.c.word(n) == "slot" && (within || p.c.slot(n, 1) is .Nodes { .. } || p.c.slot(n, 0) is .Attrs { count: c, .. } && c > 0) { p.shadow.push(n) }
+        let inner = within || p.c.tree.text(p.c.tree.nodes[n].word) == "template"
+        for j in 0..p.c.lang.rules[p.c.tree.nodes[n].rule].slots.len() {
+            if p.c.slot(n, j) is .Nodes { first: a, count: c } { p.shadows(a, c, inner) }
+        }
+    }
+}
+
+/// What an element that holds one text holds, which is said inside it as HTML has it: `textarea { = about }`.
 fn Page.area(p: Page, n: u64) -> Option<u64> {
     if p.c.slot(n, 1) is .Nodes { first, count } && count == 1 && p.c.word(p.c.tree.ids[first]) == "=" { .Some(p.c.exp_slot(p.c.tree.ids[first], 0)) } else { Option<u64>.None }
 }
@@ -283,14 +323,18 @@ fn Page.check_view(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fai
 
 fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) fails { bs.Problem } {
     let at = p.c.tree.nodes[n].word.a
-    if bs.code.listed(NOT_YET, tag) && bs.code.find(scope, tag).is_some() { fail bs.code.wrong(at, "`$tag` is a value: write `= $tag` to draw it") }
-    if bs.code.listed(NOT_YET, tag) || tag.contains("-") || tag.contains("_") { fail bs.code.wrong(at, "a page does not draw `$tag` yet") }
+    let bare = p.c.slot(n, 1) is .Missing && !(p.c.slot(n, 0) is .Attrs { count, .. } && count > 0)
+    if bare && bs.code.listed(NAMED, tag) && bs.code.find(scope, tag).is_some() { fail bs.code.wrong(at, "`$tag` is a value: write `= $tag` to draw it") }
     if !bs.code.listed(TAGS, tag) && bs.code.find(scope, tag).is_some() { fail bs.code.wrong(at, "`$tag` is a value: write `= $tag` to draw it") }
     if tag.contains(".") { fail bs.code.wrong(at, "there is no element `$tag`: a value is drawn with `= $tag`") }
-    if !bs.code.listed(TAGS, tag) { fail bs.code.wrong(at, "there is no element `$tag`${if !p.c.lang.elsewhere(tag).is_empty() { ": ${p.c.lang.elsewhere(tag)}" } else { bs.near(tag, "if each slot $TAGS".split(" ")) }}") }
+    if is_own(tag) && (tag != lower(tag) || tag.contains("_")) { fail bs.code.wrong(at, "an element of your own is written small, with a dash in it, such as `price-tag`") }
+    if !bs.code.listed(TAGS, tag) && !is_own(tag) { fail bs.code.wrong(at, "there is no element `$tag`${if !p.c.lang.elsewhere(tag).is_empty() { ": ${p.c.lang.elsewhere(tag)}" } else { bs.near(tag, "if each slot $TAGS".split(" ")) }}") }
     if is_void(tag) && !(p.c.slot(n, 1) is .Missing) { fail bs.code.wrong(at, "`$tag` holds nothing") }
+    p.check_text(n, tag)?
     let .Attrs { first, count } = p.c.slot(n, 0) else { return }
     let given: Vec<str> = []
+    let several = false
+    for i in 0..count { if tag == "select" && p.c.tree.text(p.c.tree.attrs[first + i].name) == "multiple" { several = true } }
     for i in 0..count {
         let a = p.c.tree.attrs[first + i]
         let name = react_attr(p.c.tree.text(a.name))
@@ -302,14 +346,19 @@ fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) 
             .Text(_) => p.c.shown(t),
             // A number would need its unit guessed, as React guesses `px`.
             .Url(_) | .Style(_) => p.c.is_text(t),
-            .Flag(_) => p.c.ty[a.value] == bs.code.BOOL,
-            .Either(_) => t == bs.code.BOOL || p.c.is_text(t),
+            .Flag(_) => p.c.ty[a.value] == bs.code.BOOL || name == "hidden" && p.until_found(a.value),
+            .Either(_) => t == bs.code.BOOL || p.c.is_text(t) || is_own(tag) && p.c.shown(t),
+            .Script(_) => p.c.tree.exps[a.value].ex is .Lit,
             .Said(_) => p.c.simple(t),
             .Count(_) | .Number(_) => t == bs.code.INT || t == bs.code.NUM,
             .Handler => p.c.own(t) == ACTION,
         }
+        if several && name == "value" && p.c.tys[t] is .List(x) && (p.c.is_text(x) || x == bs.code.INT) { ok = true }
+        if !ok && (rule is .Script(_)) {
+            fail bs.code.wrong(p.c.tree.exps[a.value].at.a, if p.c.own(t) == ACTION { "`$name` takes a script that is written out, and an action goes to `on${name[2..3].upper()}${name[3..name.len()]}`" } else { "what `$name` does is written out, so that nobody's text is ever run: a value goes in a `data-…`, which it can read" })
+        }
         if !ok {
-            let want = match rule { .Text(_) => "a text or a number", .Url(_) | .Style(_) => "a text", .Flag(_) => "a bool", .Either(_) => "a bool or a text", .Said(_) => "a text, a number or a bool", .Count(_) | .Number(_) => "a number", .Handler => "an action" }
+            let want = match rule { .Text(_) => "a text or a number", .Url(_) | .Style(_) => "a text", .Flag(_) => "a bool", .Script(_) => "a script", .Either(_) => "a bool or a text", .Said(_) => "a text, a number or a bool", .Count(_) | .Number(_) => "a number", .Handler => "an action" }
             fail bs.code.wrong(p.c.tree.exps[a.value].at.a, "`${p.c.tree.text(a.name)}` takes $want, and this is ${p.c.ty_name(p.c.ty[a.value])}")
         }
         if rule is .Url(_) { p.c.address(a.value) }
@@ -319,19 +368,69 @@ fn Page.check_element(mut p: Page, n: u64, tag: str, scope: Vec<bs.code.Local>) 
         if p.area(n) is .None { fail bs.code.wrong(at, "a `textarea` holds one text: `textarea { = about }`, or as its `value`") }
         if given.contains("value") { fail bs.code.wrong(at, "what a `textarea` holds is said twice") }
     }
-    if tag == "pre" {
-        // A browser drops a line's end that stands first in a `pre`, and React puts one there for it. Inside a `code` neither happens.
-        let code = p.c.slot(n, 1) is .Nodes { first: inner, count: 1u64 } && p.c.tree.text(p.c.tree.nodes[p.c.tree.ids[inner]].word) == "code"
-        if !code { fail bs.code.wrong(at, "a `pre` holds one `code`, and that the text: `pre { code { = listing } }`") }
-    }
     if tag == "option" {
-        let told = false
+        let told = p.area(n) is .Some(e) && !p.c.is_maybe(p.c.ty[e])
         for i in 0..count {
             let a = p.c.tree.attrs[first + i]
             if p.c.tree.text(a.name) == "value" && !p.c.is_maybe(p.c.ty[a.value]) { told = true }
         }
-        if !told { fail bs.code.wrong(at, "an `option` has a `value`, which is what is sent") }
+        if !told { fail bs.code.wrong(at, "an `option` has a `value`, which is what is sent, or one text in it, which is sent then") }
     }
+}
+
+/// Whether what `hidden` is given is HTML's one word for it: not shown until a search in the page finds something in it.
+fn Page.until_found(p: Page, e: u64) -> bool { (p.c.tree.exps[e].ex is .Lit) && p.c.literal(e) == "until-found" }
+
+/// What stands in a `script`, a `style` and a `title`, each of which a browser reads as one text and not as more of the page.
+fn Page.check_text(p: Page, n: u64, tag: str) fails { bs.Problem } {
+    if tag != "script" && tag != "style" && tag != "title" { return }
+    let at = p.c.tree.nodes[n].word.a
+    if tag == "title" {
+        if p.area(n) is .None { fail bs.code.wrong(at, "a `title` holds one text: `title { = name }`") }
+        return
+    }
+    if p.c.slot(n, 1) is .Missing || p.c.slot(n, 1) is .Nodes { count: 0u64, .. } { return }
+    let .Some(e) = p.area(n) else { fail bs.code.wrong(at, "a `$tag` holds one text: `$tag { \"\"\" … \"\"\" }`") }
+    let here = p.c.tree.exps[e].at.a
+    if p.data(n, tag) { return }
+    if !(p.c.tree.exps[e].ex is .Lit) {
+        fail bs.code.wrong(here, if tag == "style" { "a `style` is written out: give it a value on the element, as `style.--accent=color`" } else { "a `script` is written out, so that nobody's text is ever run: give it a value in a `data-…`, or in a `script type=\"application/json\"`" })
+    }
+    let said = lower(p.c.literal(e))
+    for x in ["</$tag", "<!--", "</head"] { if said.contains(x) { fail bs.code.wrong(here, "a browser takes `$x` for the page's own, even in a `$tag`: write `${x.replace("<", "<\\")}`") } }
+}
+
+/// Whether a `script` is data, whose type says so.
+fn Page.data(p: Page, n: u64, tag: str) -> bool {
+    let .Attrs { first, count } = p.c.slot(n, 0) else { return false }
+    for i in 0..count {
+        let a = p.c.tree.attrs[first + i]
+        if tag == "script" && p.c.tree.text(a.name) == "type" && (p.c.tree.exps[a.value].ex is .Lit) { return bs.code.listed(DATA, p.c.literal(a.value)) }
+    }
+    false
+}
+
+/// Whether any of this is drawn by a server alone: a page's head, what a browser runs, and elements of its own. React has
+/// rules for those that a page from elsewhere cannot keep to.
+fn Page.served(p: Page, first: u64, count: u64, svg: bool) -> bool {
+    for i in 0..count {
+        let n = p.c.tree.ids[first + i]
+        let tag = p.c.tree.text(p.c.tree.nodes[n].word)
+        if p.shadow.contains(n) { return true }
+        if p.c.word(n) == "_" && !bs.code.big(tag) {
+            if is_own(tag) || bs.code.listed(SERVED, tag) || tag == "title" && !svg { return true }
+            if p.c.slot(n, 0) is .Attrs { first: a, count: c } {
+                for j in 0..c {
+                    let x = p.c.tree.attrs[a + j]
+                    if p.c.tree.text(x.name) == "hidden" && p.until_found(x.value) || bs.code.listed(EVENTS, p.c.tree.text(x.name)) { return true }
+                }
+            }
+        }
+        for j in 0..p.c.lang.rules[p.c.tree.nodes[n].rule].slots.len() {
+            if p.c.slot(n, j) is .Nodes { first: a, count: c } && p.served(a, c, tag == "svg" || svg && tag != "foreignObject") { return true }
+        }
+    }
+    false
 }
 
 /// An element's attributes in the order React writes them: a form control's name, target and state go last.
@@ -355,6 +454,7 @@ pub fn Page.ordered(p: Page, tag: str, first: u64, count: u64) -> Vec<bs.Attr> {
 }
 /// Types a page.
 pub fn Page.read(mut p: Page) fails { bs.Problem } {
+    p.find_shadows()
     p.c.functions()?
     p.c.bodies()?
     // What is written here and not in Blood, the browser gets as well.
@@ -389,7 +489,7 @@ pub fn Page.read(mut p: Page) fails { bs.Problem } {
 fn Page.has_slot(p: Page, first: u64, count: u64) -> bool {
     for i in 0..count {
         let n = p.c.tree.ids[first + i]
-        if p.c.word(n) == "slot" { return true }
+        if p.c.word(n) == "slot" && !p.shadow.contains(n) { return true }
         for j in 0..p.c.lang.rules[p.c.tree.nodes[n].rule].slots.len() {
             if p.c.slot(n, j) is .Nodes { first: a, count: c } && p.has_slot(a, c) { return true }
         }

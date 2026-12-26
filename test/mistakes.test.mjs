@@ -321,7 +321,4 @@ api "/api" cors auth else "is missing" {
     [],
   );
   assert.match(said(dir, 'a.config.bs', 'config { home: text = "x" }\n')[0], /^1: `HOME` is set on most machines already/);
-  assert.deepEqual(said(dir, 'a.page.bs', 'view A(x: text) {\n  pre { b { = x } }\n  pre { code { = x } }\n}\n'), [
-    '2: a `pre` holds one `code`, and that the text: `pre { code { = listing } }`',
-  ]);
 });

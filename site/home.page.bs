@@ -3,6 +3,7 @@ import "contact.form.bs"
 import "logo.page.bs"
 import "parts.page.bs"
 import "pour.page.bs"
+import "whole.page.bs"
 
 // One of the languages: a piece of a file in it, and where that is short enough to show, the Blood it becomes.
 type Tube { name: text  file: text  about: text  source: [Line]  blood: [Line] }
@@ -17,212 +18,214 @@ type Way { wrote: [Line]  rule: [Line]  tree: [Line]  says: [Line]  known: [Line
 type Patient { name: text  file: text  lines: text  about: text  picture: text  shows: text }
 
 view Home(app: [Line], count: text, visits: [Visit], tubes: [Tube], door: [Line], rooms: text, slips: [Slip], form: [Line], patients: [Patient], how: Way) {
-  header class="hero" {
-    nav aria-label="On this page" {
-      a class="mark" href="#top" { ScriptName }
-      a href="#how" { "How it works" }
-      a href="#app" { "Give" }
-      a href="#types" { "Types" }
-      a href="#hotel" { "Hotel" }
-      a href="#tests" { "Tests" }
-      a href="#leaflet" { "Side effects" }
-      a class="other" href="tour.html" { "Full work-up" }
-      a class="other" href="sheet.html" { "Cheat sheet" }
-      a class="other" href="bloodwork.html" { "Bloodwork" }
-      a class="other" href="https://github.com/rbaljinder/BloodScript" { "GitHub" }
-    }
-    div class="open" id="top" {
-      div {
-        h1 { "Define a language of your own."  span { "Transfuse it into Blood." } }
-        p { "Start with words you know: tables, screens, events and flows, each a small typed language that comes with BloodScript. Then make up your own. All of it is checked, and compiled to one native program." }
-        p { a class="go" href="#film" { "Watch it work" }  " or "  a href="#how" { "see how it is done" } }
+  Whole title="BloodScript: define a language of your own, transfuse it into Blood" about="Start with words you know: tables, screens, events and flows. Then make up your own. All of it is checked, and compiled to one native program." {
+    header class="hero" {
+      nav aria-label="On this page" {
+        a class="mark" href="#top" { ScriptName }
+        a href="#how" { "How it works" }
+        a href="#app" { "Give" }
+        a href="#types" { "Types" }
+        a href="#hotel" { "Hotel" }
+        a href="#tests" { "Tests" }
+        a href="#leaflet" { "Side effects" }
+        a class="other" href="tour.html" { "Full work-up" }
+        a class="other" href="sheet.html" { "Cheat sheet" }
+        a class="other" href="bloodwork.html" { "Bloodwork" }
+        a class="other" href="https://github.com/rbaljinder/BloodScript" { "GitHub" }
       }
-      Pour
-    }
-  }
-  main {
-    section id="film" class="film" {
-      div class="lead" {
-        h2 { "A table, a screen, a flow, and then your own" }
-        p { "A hotel for vampires goes from words everybody knows to one it made up itself, in under a minute. There is no sound, so nobody at the next desk needs to know." }
-      }
-      video id="reel" src="film.mp4" poster="film-poster.webp" width=1920 height=1080 controls muted playsinline preload="none" aria-label="A hotel for vampires in BloodScript, from what everybody knows to what it made up: a table and its rows, a list and a board on a screen, a flow that runs when a guest is let in, and a language of its own with a line that reads guest Count Nigel is 611 and sleeps in No. 9" {}
-    }
-
-    section id="how" class="how" {
-      div class="lead" {
-        h2 { "How a word becomes Blood" }
-        p { "Here is one line that the hotel made up, all the way down. What stands at each step is what the compiler has there: this page asked it while it was built." }
-      }
-      ol class="path" {
-        li {
-          div { h3 { "You write a line" }  p { "In words of your own." } }
-          div { p class="file" { "tonight.door.bs" }  Code lines=how.wrote label="A line of tonight.door.bs" }
-        }
-        li {
-          div { h3 { "Your grammar reads it" }  p { "One line says which words come in which order. What is left between them has a name and a type." } }
-          div {
-            p class="file" { "door.lang.bs" }  Code lines=how.rule label="The grammar of a guest"
-            p class="file" { "What it has read" }  Code lines=how.tree label="The line as it was read"
-          }
-        }
-        li {
-          div { h3 { "It is said in words that are known" }  p { "Another line says what a guest is in a language that comes with BloodScript, here " code { "ui" } ". A table, a route or a flow is there already, and skips this step." } }
-          div {
-            p class="file" { "door.lang.bs" }  Code lines=how.says label="What a guest is written as"
-            p class="file" { "What it is written as" }  Code lines=how.known label="The line in the language ui"
-          }
-        }
-        li {
-          div { h3 { "Every name and type is checked" }  p { "Over all the files of the app together, and before anything runs. Write " code { "is \"very old\"" } " where the age goes, and you hear of it on your own line, not in what was made of it." } }
-          div { p class="file" { "bs check" }  p class="told" { = how.wrong } }
-        }
-        li {
-          div { h3 { "It is written as Blood" }  p { "Plain Blood that you can read, on the line it came from. A table’s queries become SQL here, with their values kept apart from it." } }
-          div { p class="file" { "gen/tonight.door.blood" }  Code lines=how.blood label="The line as Blood" }
-        }
-        li {
-          div { h3 { "Blood compiles it" }  p { "With the rest of your app and any Blood you wrote yourself." } }
-          div { p class="ends" { b { "One native program" } ", or WebAssembly for a page. No " code { ".bs" } " file goes along, and nothing reads your words while it runs." } }
-        }
-      }
-      p class="under" { "There is more on " a href="tour.html#inside" { "how it stands beside Blood" } ", and the whole design is in " a href="https://github.com/rbaljinder/BloodScript/blob/main/DESIGN.md" { "DESIGN.md" } "." }
-    }
-
-    section id="app" class="give" {
-      div class="lead" {
-        h2 { "This is a whole blood bank" }
-        p { "Donors, bags, a fridge, nurses and doctors. These lines are all of it, {count} without the blank ones and the made-up people. " b { "Rakt" } ", an app server written in Blood, does the rest." }
-        p class="under" { b { "Rakt is not open yet." } " Until it is, this app is for reading. The other languages on this page run without it, and so does everything drawn by " a href="https://raktui.dev" { "RaktUI" } "." }
-      }
-      div class="sample" {
-        div { p class="file" { "bloodbank.app.bs" }  Code lines=app label="The blood bank, bloodbank.app.bs" }
-        div class="out" {
-          figure {
-            img src="bank-fridge.webp" width=2000 height=1200 alt="The blood bank in a browser: how many bags are cold, in the lab and given, a bar for each blood type, and the bags to use first"
-            figcaption { b { "The fridge" } ", from the " code { "dashboard" } ". The figures are clickable." }
-          }
-          figure {
-            img src="bank-bag.webp" width=2000 height=860 loading="lazy" alt="One bag of blood as a doctor sees it: how far it has come from testing to used, its type and when it was taken, with a button to use it"
-            figcaption { b { "One bag, for a doctor" } ". There is a button to use it, and no donor. A nurse sees who gave it, and a button to bin it instead." }
-          }
-        }
-      }
-      ul class="notes" {
-        li { b { code { "hide donor from doctor" } } " takes the name out of the lists, the pages and the API. One line, everywhere." }
-        li { b { code { "job tidy" } } " bins what is past its day, at six every morning, whether or not anybody remembers." }
-        li { b { code { "mail thanks" } } " writes to the donor on the day their blood goes into somebody. They do this in Sweden, too." }
-        li { b { code { "serve bags" } } " is a list, one bag, a new one, a change and each action, for other programs." }
-      }
-    }
-
-    section id="ask" class="ask" {
-      div class="lead" {
-        h2 { "Who’s asking?" }
-        p { "The same calls to the same address. What comes back depends on who you are. These are its real answers. All of it follows from the " code { "allow" } " and " code { "hide" } " lines above." }
-      }
-      div class="who" role="tablist" aria-label="Who is asking" {
-        each v, i in visits by v.who { button type="button" role="tab" id="tab-{v.who}" aria-controls="pair-{v.who}" aria-selected=(i == 0) { = v.who } }
-      }
-      each v in visits by v.who {
-        div class="visit" role="tabpanel" id="pair-{v.who}" aria-labelledby="tab-{v.who}" {
-          h3 class="about" { = v.about }
-          Answers answers=v.answers
-        }
-      }
-    }
-
-    section id="types" class="types" {
-      div class="lead" {
-        h2 { "What’s your type?" }
-        p { "Eight more languages, for when an app wants its own pages, screens or plumbing. They share one set of types, so a column that is renamed in one is a mistake in the others until it is renamed there too." }
-      }
-      div class="rack" role="tablist" aria-label="The languages" {
-        each t, i in tubes by t.name {
-          button type="button" role="tab" id="tab-{t.name}" aria-controls="pair-{t.name}" aria-selected=(i == 0) { Vial cap=i  span { = t.name } }
-        }
-      }
-      each t in tubes by t.name {
-        div class="pair" role="tabpanel" id="pair-{t.name}" aria-labelledby="tab-{t.name}" {
-          p class="about" { = t.about }
-          if count(t.blood) > 0 {
-            div class="two" {
-              div { p class="file" { = t.file }  Code lines=t.source label="{t.file}, as written" }
-              div { p class="file" { "The Blood it becomes, line for line" }  Code lines=t.blood label="{t.file}, as Blood" }
-            }
-          } else { p class="file" { = t.file }  Code lines=t.source label="{t.file}, as written" }
-        }
-      }
-    }
-
-    section id="hotel" class="cold" {
-      div class="lead" {
-        h2 { "Go on, touch it" }
-        p { "Rest in Suite is a hotel for vampires. This is not a picture of it, and it is not HTML: it is a " a href="https://raktui.dev" { "RaktUI" } " app in Blood, compiled to WebAssembly and drawing itself. The same file is a native window on Linux. Count Nigel has been on the step since dusk. Do ask him in." }
-      }
-      figure class="live" id="live" { img src="hotel.webp" width=2000 height=1250 alt="Rest in Suite: hours until sunrise, what is in the cellar, how many guests are up and how many are bats, and four vampires waiting to be invited in" }
-      p class="soft" id="live-note" { "A picture, until the real one has risen." }
-      p class="under" { "One file, " a href="https://github.com/rbaljinder/BloodScript/blob/main/examples/ui/hotel.ui.bs" { "hotel.ui.bs" } ", {rooms} lines with every guest in it. RaktUI is open: " a href="https://github.com/rbaljinder/RaktUI" { "its repository" } "." }
-      div class="sample" {
-        div { p class="file" { "The doorstep, in hotel.ui.bs" }  Code lines=door label="The doorstep, lines of hotel.ui.bs" }
-        div class="out" {
-          figure { img src="door.webp" width=900 height=946 loading="lazy" alt="Count Nigel, 611 years old, coffin No. 9, allergic to garlic and daylight, not invited in yet. Two buttons: Leave them there, and Do come in" }
-          p class="soft" { "What those lines draw. Leaving him there is allowed, but he remembers." }
-        }
-      }
-    }
-
-    section id="tests" class="slips" {
-      div class="lead" {
-        h2 { "Bad blood doesn’t get in" }
-        p { "Six mistakes, made on purpose, in apps that work. Each was refused before anything ran. The words are the compiler’s own, from the build that made this page." }
-      }
-      Slips slips=slips
-    }
-
-    section id="own" class="own" {
-      div class="lead" {
-        h2 { "Not your type? Make one" }
-        p { "A help desk was sick of writing forms, so it made up some words for them. Here is one file in that language, and the page it draws. It is also a table, a query and a change, and all of it is typed." }
-      }
-      div class="three" {
+      div class="open" id="top" {
         div {
-          p class="file" { "contact.form.bs" }
-          Code lines=form label="contact.form.bs"
-          p { "The words are defined in one more file, " a href="tour.html#own" { "fifty lines long" } ". Nothing is registered anywhere. All the languages on this page are made that way, and none can do what yours cannot." }
+          h1 { "Define a language of your own."  span { "Transfuse it into Blood." } }
+          p { "Start with words you know: tables, screens, events and flows, each a small typed language that comes with BloodScript. Then make up your own. All of it is checked, and compiled to one native program." }
+          p { a class="go" href="#film" { "Watch it work" }  " or "  a href="#how" { "see how it is done" } }
         }
-        div class="drawn" { ContactForm action="#own" }
+        Pour
       }
     }
-
-    section id="ward" class="ward" {
-      div class="lead" {
-        h2 { "Others on the ward" }
-        p { "All of these run, and all have tests. Those served by Rakt can be run by others once it is open." }
+    main {
+      section id="film" class="film" {
+        div class="lead" {
+          h2 { "A table, a screen, a flow, and then your own" }
+          p { "A hotel for vampires goes from words everybody knows to one it made up itself, in under a minute. There is no sound, so nobody at the next desk needs to know." }
+        }
+        video id="reel" src="film.mp4" poster="film-poster.webp" width=1920 height=1080 controls muted playsinline preload="none" aria-label="A hotel for vampires in BloodScript, from what everybody knows to what it made up: a table and its rows, a list and a board on a screen, a flow that runs when a guest is let in, and a language of its own with a line that reads guest Count Nigel is 611 and sleeps in No. 9" {}
       }
-      ul {
-        each p in patients by p.name {
+
+      section id="how" class="how" {
+        div class="lead" {
+          h2 { "How a word becomes Blood" }
+          p { "Here is one line that the hotel made up, all the way down. What stands at each step is what the compiler has there: this page asked it while it was built." }
+        }
+        ol class="path" {
           li {
-            img src=p.picture alt=p.shows width=1600 height=1000 loading="lazy"
-            h3 { = p.name }
-            p { = p.about }
-            p class="file" { = p.file ", " = p.lines }
+            div { h3 { "You write a line" }  p { "In words of your own." } }
+            div { p class="file" { "tonight.door.bs" }  Code lines=how.wrote label="A line of tonight.door.bs" }
+          }
+          li {
+            div { h3 { "Your grammar reads it" }  p { "One line says which words come in which order. What is left between them has a name and a type." } }
+            div {
+              p class="file" { "door.lang.bs" }  Code lines=how.rule label="The grammar of a guest"
+              p class="file" { "What it has read" }  Code lines=how.tree label="The line as it was read"
+            }
+          }
+          li {
+            div { h3 { "It is said in words that are known" }  p { "Another line says what a guest is in a language that comes with BloodScript, here " code { "ui" } ". A table, a route or a flow is there already, and skips this step." } }
+            div {
+              p class="file" { "door.lang.bs" }  Code lines=how.says label="What a guest is written as"
+              p class="file" { "What it is written as" }  Code lines=how.known label="The line in the language ui"
+            }
+          }
+          li {
+            div { h3 { "Every name and type is checked" }  p { "Over all the files of the app together, and before anything runs. Write " code { "is \"very old\"" } " where the age goes, and you hear of it on your own line, not in what was made of it." } }
+            div { p class="file" { "bs check" }  p class="told" { = how.wrong } }
+          }
+          li {
+            div { h3 { "It is written as Blood" }  p { "Plain Blood that you can read, on the line it came from. A table’s queries become SQL here, with their values kept apart from it." } }
+            div { p class="file" { "gen/tonight.door.blood" }  Code lines=how.blood label="The line as Blood" }
+          }
+          li {
+            div { h3 { "Blood compiles it" }  p { "With the rest of your app and any Blood you wrote yourself." } }
+            div { p class="ends" { b { "One native program" } ", or WebAssembly for a page. No " code { ".bs" } " file goes along, and nothing reads your words while it runs." } }
+          }
+        }
+        p class="under" { "There is more on " a href="tour.html#inside" { "how it stands beside Blood" } ", and the whole design is in " a href="https://github.com/rbaljinder/BloodScript/blob/main/DESIGN.md" { "DESIGN.md" } "." }
+      }
+
+      section id="app" class="give" {
+        div class="lead" {
+          h2 { "This is a whole blood bank" }
+          p { "Donors, bags, a fridge, nurses and doctors. These lines are all of it, {count} without the blank ones and the made-up people. " b { "Rakt" } ", an app server written in Blood, does the rest." }
+          p class="under" { b { "Rakt is not open yet." } " Until it is, this app is for reading. The other languages on this page run without it, and so does everything drawn by " a href="https://raktui.dev" { "RaktUI" } "." }
+        }
+        div class="sample" {
+          div { p class="file" { "bloodbank.app.bs" }  Code lines=app label="The blood bank, bloodbank.app.bs" }
+          div class="out" {
+            figure {
+              img src="bank-fridge.webp" width=2000 height=1200 alt="The blood bank in a browser: how many bags are cold, in the lab and given, a bar for each blood type, and the bags to use first"
+              figcaption { b { "The fridge" } ", from the " code { "dashboard" } ". The figures are clickable." }
+            }
+            figure {
+              img src="bank-bag.webp" width=2000 height=860 loading="lazy" alt="One bag of blood as a doctor sees it: how far it has come from testing to used, its type and when it was taken, with a button to use it"
+              figcaption { b { "One bag, for a doctor" } ". There is a button to use it, and no donor. A nurse sees who gave it, and a button to bin it instead." }
+            }
+          }
+        }
+        ul class="notes" {
+          li { b { code { "hide donor from doctor" } } " takes the name out of the lists, the pages and the API. One line, everywhere." }
+          li { b { code { "job tidy" } } " bins what is past its day, at six every morning, whether or not anybody remembers." }
+          li { b { code { "mail thanks" } } " writes to the donor on the day their blood goes into somebody. They do this in Sweden, too." }
+          li { b { code { "serve bags" } } " is a list, one bag, a new one, a change and each action, for other programs." }
+        }
+      }
+
+      section id="ask" class="ask" {
+        div class="lead" {
+          h2 { "Who’s asking?" }
+          p { "The same calls to the same address. What comes back depends on who you are. These are its real answers. All of it follows from the " code { "allow" } " and " code { "hide" } " lines above." }
+        }
+        div class="who" role="tablist" aria-label="Who is asking" {
+          each v, i in visits by v.who { button type="button" role="tab" id="tab-{v.who}" aria-controls="pair-{v.who}" aria-selected=(i == 0) { = v.who } }
+        }
+        each v in visits by v.who {
+          div class="visit" role="tabpanel" id="pair-{v.who}" aria-labelledby="tab-{v.who}" {
+            h3 class="about" { = v.about }
+            Answers answers=v.answers
           }
         }
       }
-      p class="under" { "Read one of them from end to end: " a href="spoke.html" { "Spoke" } ", a bike workshop that uses every language here." }
-    }
 
-    section id="leaflet" class="leaflet" { Leaflet }
-
-    section id="biscuit" class="biscuit" {
-      div {
-        h2 { "That’s you done. Have a biscuit" }
-        p { "Sit down for ten minutes. Don’t lift anything heavy, such as a framework." }
-        p { a class="go" href="tour.html" { "Read the full work-up" }  ", "  a href="sheet.html" { "keep the cheat sheet" }  " or "  a href="https://github.com/rbaljinder/BloodScript" { "take the source home" } }
+      section id="types" class="types" {
+        div class="lead" {
+          h2 { "What’s your type?" }
+          p { "Eight more languages, for when an app wants its own pages, screens or plumbing. They share one set of types, so a column that is renamed in one is a mistake in the others until it is renamed there too." }
+        }
+        div class="rack" role="tablist" aria-label="The languages" {
+          each t, i in tubes by t.name {
+            button type="button" role="tab" id="tab-{t.name}" aria-controls="pair-{t.name}" aria-selected=(i == 0) { Vial cap=i  span { = t.name } }
+          }
+        }
+        each t in tubes by t.name {
+          div class="pair" role="tabpanel" id="pair-{t.name}" aria-labelledby="tab-{t.name}" {
+            p class="about" { = t.about }
+            if count(t.blood) > 0 {
+              div class="two" {
+                div { p class="file" { = t.file }  Code lines=t.source label="{t.file}, as written" }
+                div { p class="file" { "The Blood it becomes, line for line" }  Code lines=t.blood label="{t.file}, as Blood" }
+              }
+            } else { p class="file" { = t.file }  Code lines=t.source label="{t.file}, as written" }
+          }
+        }
       }
-      Biscuit
+
+      section id="hotel" class="cold" {
+        div class="lead" {
+          h2 { "Go on, touch it" }
+          p { "Rest in Suite is a hotel for vampires. This is not a picture of it, and it is not HTML: it is a " a href="https://raktui.dev" { "RaktUI" } " app in Blood, compiled to WebAssembly and drawing itself. The same file is a native window on Linux. Count Nigel has been on the step since dusk. Do ask him in." }
+        }
+        figure class="live" id="live" { img src="hotel.webp" width=2000 height=1250 alt="Rest in Suite: hours until sunrise, what is in the cellar, how many guests are up and how many are bats, and four vampires waiting to be invited in" }
+        p class="soft" id="live-note" { "A picture, until the real one has risen." }
+        p class="under" { "One file, " a href="https://github.com/rbaljinder/BloodScript/blob/main/examples/ui/hotel.ui.bs" { "hotel.ui.bs" } ", {rooms} lines with every guest in it. RaktUI is open: " a href="https://github.com/rbaljinder/RaktUI" { "its repository" } "." }
+        div class="sample" {
+          div { p class="file" { "The doorstep, in hotel.ui.bs" }  Code lines=door label="The doorstep, lines of hotel.ui.bs" }
+          div class="out" {
+            figure { img src="door.webp" width=900 height=946 loading="lazy" alt="Count Nigel, 611 years old, coffin No. 9, allergic to garlic and daylight, not invited in yet. Two buttons: Leave them there, and Do come in" }
+            p class="soft" { "What those lines draw. Leaving him there is allowed, but he remembers." }
+          }
+        }
+      }
+
+      section id="tests" class="slips" {
+        div class="lead" {
+          h2 { "Bad blood doesn’t get in" }
+          p { "Six mistakes, made on purpose, in apps that work. Each was refused before anything ran. The words are the compiler’s own, from the build that made this page." }
+        }
+        Slips slips=slips
+      }
+
+      section id="own" class="own" {
+        div class="lead" {
+          h2 { "Not your type? Make one" }
+          p { "A help desk was sick of writing forms, so it made up some words for them. Here is one file in that language, and the page it draws. It is also a table, a query and a change, and all of it is typed." }
+        }
+        div class="three" {
+          div {
+            p class="file" { "contact.form.bs" }
+            Code lines=form label="contact.form.bs"
+            p { "The words are defined in one more file, " a href="tour.html#own" { "fifty lines long" } ". Nothing is registered anywhere. All the languages on this page are made that way, and none can do what yours cannot." }
+          }
+          div class="drawn" { ContactForm action="#own" }
+        }
+      }
+
+      section id="ward" class="ward" {
+        div class="lead" {
+          h2 { "Others on the ward" }
+          p { "All of these run, and all have tests. Those served by Rakt can be run by others once it is open." }
+        }
+        ul {
+          each p in patients by p.name {
+            li {
+              img src=p.picture alt=p.shows width=1600 height=1000 loading="lazy"
+              h3 { = p.name }
+              p { = p.about }
+              p class="file" { = p.file ", " = p.lines }
+            }
+          }
+        }
+        p class="under" { "Read one of them from end to end: " a href="spoke.html" { "Spoke" } ", a bike workshop that uses every language here." }
+      }
+
+      section id="leaflet" class="leaflet" { Leaflet }
+
+      section id="biscuit" class="biscuit" {
+        div {
+          h2 { "That’s you done. Have a biscuit" }
+          p { "Sit down for ten minutes. Don’t lift anything heavy, such as a framework." }
+          p { a class="go" href="tour.html" { "Read the full work-up" }  ", "  a href="sheet.html" { "keep the cheat sheet" }  " or "  a href="https://github.com/rbaljinder/BloodScript" { "take the source home" } }
+        }
+        Biscuit
+      }
     }
+    Foot { "This page is " code { "home.page.bs" } ", drawn by a native program that BloodScript built. No interns were bled." }
   }
-  Foot { "This page is " code { "home.page.bs" } ", drawn by a native program that BloodScript built. No interns were bled." }
 }
