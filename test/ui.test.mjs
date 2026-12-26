@@ -589,18 +589,9 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
     );
   });
 
-  test('every block there is, and a hotel in the look of its own', async () => {
-    const [gallery, hotel] = await Promise.all([app('examples/ui/gallery.ui.bs'), app('examples/ui/hotel.ui.bs')]);
-    const [held, before, after, dark] = await Promise.all([
-      gallery('press Holding'),
-      hotel('wait 100'),
-      hotel('press Count Nigel,wait 400,press Do come in,wait 400'),
-      hotel('press Coffins,wait 200,press Draw the curtains,wait 400'),
-    ]);
-    assert.ok(held.includes('How long does it take?'));
-    assert.ok(before.includes('Count Nigel') && !before.includes('Count Nigel is in'));
-    assert.ok(after.includes('Count Nigel is in') && !after.includes('611 years old'));
-    assert.ok(dark.includes('Dark again') && !dark.includes('There is a gap in the curtains of No. 9'));
+  test('every block there is', async () => {
+    const gallery = await app('examples/ui/gallery.ui.bs');
+    assert.ok((await gallery('press Holding')).includes('How long does it take?'));
   });
 
   test('pages, a table, a form that is sent, and a look that is changed', async () => {
@@ -615,14 +606,18 @@ app "Looks" { col { segmented_control "Look" look  switch_row "Dark" night  text
 `,
     );
     const [says, looks] = await Promise.all([app('examples/ui/workshop.ui.bs'), app(join(at, 'look.ui.bs'))]);
-    const [found, opened, booked, dark] = await Promise.all([
+    const [found, opened, ready, ordered, booked, dark] = await Promise.all([
       says('press Jobs,press Search jobs,type HERON'),
       says('press Jobs,press J-121'),
+      says('press Jobs,press J-119,wait 400,press Ready to collect,wait 400'),
+      says('press Stock,wait 200,press Order ten,wait 400'),
       says('press Book in,press Bike,type Kestrel,press Whose it is,type Asha,press Book in #2'),
       looks('press Dark,press Mono', '--picture', picture),
     ]);
     assert.ok(found.includes('2 shown') && found.includes('Amina Yusuf') && !found.includes('Devon Park'));
     assert.ok(opened.includes('Over by £90') && opened.some((x) => x.startsWith('Ring Tomas Lind')));
+    assert.ok(ready.includes('Marked ready') && !ready.includes('Reference'), 'done from the drawer, which is gone then');
+    assert.ok(ordered.includes('24 in stock') && ordered.includes('Only 3'), 'the one that was pressed, and no other');
     assert.ok(booked.includes('Asha is on the board.') && booked.some((x) => x.includes('Kestrel')));
     assert.ok(dark.includes('mono') && readFileSync(picture).length > 5000);
   });
