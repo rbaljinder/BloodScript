@@ -29,7 +29,7 @@ view SpokePage(parts: [Part], lines: text) {
         ol class="steps" { each f in p.files by f.name {
           li { h3 { code { = f.name } }  p { Said said=f.about }  Code lines=f.lines label=f.name }
         } }
-        if p.id == "bench" { img class="shot after" src="spoke-bike.png" width=2688 height=1792 loading="lazy" alt="A bike that was pressed on the board, in a drawer: whose it is, when it is due, the parts it had, and a form to add one more and call it ready" }
+        if p.id == "bench" { img class="shot after" src="spoke-bike.webp" width=2688 height=1792 loading="lazy" alt="A bike that was pressed on the board, in a drawer: whose it is, when it is due, the parts it had, and a form to add one more and call it ready" }
       }
     }
     section id="forecourt" class="sheet inside" {
@@ -37,7 +37,7 @@ view SpokePage(parts: [Part], lines: text) {
         h2 { "And one with more in it" }
         p { "Forecourt sells used cars: sixty of them from six dealers. A buyer searches, works out a loan, books a drive, or names a price and has an answer at once, with the reason. A price that is taken holds the car for two days, and then it is free again by itself. Whoever works there sends photographs of a car from a phone. It is in " code { "examples/forecourt" } "." }
       }
-      img class="shot" src="forecourt.webp" width=2560 height=1500 loading="lazy" alt="The page of one car: its photograph, the price as it is painted on a windshield, and buttons to ask about it, to drive it and to make an offer"
+      img class="shot" src="forecourt.webp" width=1600 height=938 loading="lazy" alt="The page of one car: its photograph, the price as it is painted on a windshield, and buttons to ask about it, to drive it and to make an offer"
       p { "The desk works beside it: the board of what was asked, and one of them opened, with what it is worth to answer it first." }
       img class="shot after" src="forecourt-desk.webp" width=3046 height=1926 loading="lazy" alt="The desk: a board from new to won and lost, and in a drawer what somebody asked, what they offer, and what was said so far"
     }

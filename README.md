@@ -1358,7 +1358,7 @@ view Row(drop: action) {
 
 **RaktUI's components are the words.** 112 of them, each by the name RaktUI has for it, with what it takes by the names it has there: `badge "Late" critical`,
 `stat_card "Ready" 3 icon=check_circle good`, `date_picker "Ready by" due monday_first`. What a word takes, `bs check` says when it is given something else.
-[`examples/ui/gallery.ui.bs`](examples/ui/gallery.ui.bs) has every one. [`examples/ui/hotel.ui.bs`](examples/ui/hotel.ui.bs) has the large ones at work, in a hotel for vampires.
+[`examples/ui/gallery.ui.bs`](examples/ui/gallery.ui.bs) has every one. [`examples/ui/workshop.ui.bs`](examples/ui/workshop.ui.bs) has the large ones at work, in a bike workshop.
 
 | | |
 |---|---|
@@ -1392,8 +1392,7 @@ board "Jobs by stage" each j in jobs by j.id lane j.stage {
 A table goes through any list that the state or a `load` leads to: `each p in opened.parts where p.left > 0`, a `let` before it, or what a view is handed that is drawn in one place. What is `editable`, and what a step changes in a row, has to be in
 the `state` itself, as everything on a board does. Each remembers how it was sorted and what was ticked, so it stands in one place, and in no `each`.
 
-A press on a card opens it where the cards stay in their lanes, as those of a `load` do. Where they are dragged, RaktUI takes every press for a drag that went nowhere, and
-only Enter opens one, until [its issue 9](https://github.com/rbaljinder/RaktUI/issues/9) is mended.
+A press on a card opens it, and a drag takes it to another lane.
 
 An app with a `page` in it has RaktUI's shell around them, with the way between them at its side: `page jobs "Jobs" icon=wrench count="{count(jobs)}" { … }`, in a
 `group` or not, and `go jobs` leads there.
@@ -1787,7 +1786,7 @@ Each answer is three queries at least: the session, the person, and what was ask
 ## The site
 
 `node site/build.mjs` makes bloodscript.dev, pages written in BloodScript, into `site/www`, which any host of plain files can serve.
-The pictures and answers of apps that Rakt serves are made by `site/bank.mjs`, and `site/public/live` is `node ui.mjs examples/ui/hotel.ui.bs --canvas` with only the files it asks for.
+The pictures and answers of apps that Rakt serves are made by `site/bank.mjs`, and `site/public/live` is `node ui.mjs examples/ui/workshop.ui.bs --canvas` with only the files it asks for.
 Every sample and message on it is read from this repository when it is built, and a mistake that is no longer found stops the build.
 
 ## What is proven

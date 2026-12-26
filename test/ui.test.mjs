@@ -604,18 +604,27 @@ describe('drawn by RaktUI', { skip: !rakt && 'RAKTUI names no checkout of RaktUI
   });
 
   test('pages, a table, a form that is sent, and a look that is changed', async () => {
-    const says = await app('examples/ui/workshop.ui.bs');
-    const picture = join(work('ui'), 'workshop.png');
+    const at = work('ui');
+    const picture = join(at, 'look.png');
+    writeFileSync(
+      join(at, 'look.ui.bs'),
+      `type Look = "lumen" | "mono"
+state { look: Look = "lumen"  night: bool = false }
+theme look=look teal dark=night
+app "Looks" { col { segmented_control "Look" look  switch_row "Dark" night  text "{look}" } }
+`,
+    );
+    const [says, looks] = await Promise.all([app('examples/ui/workshop.ui.bs'), app(join(at, 'look.ui.bs'))]);
     const [found, opened, booked, dark] = await Promise.all([
       says('press Jobs,press Search jobs,type HERON'),
       says('press Jobs,press J-121'),
       says('press Book in,press Bike,type Kestrel,press Whose it is,type Asha,press Book in #2'),
-      says('press Look,press Dark,press Mono', '--picture', picture),
+      looks('press Dark,press Mono', '--picture', picture),
     ]);
     assert.ok(found.includes('2 shown') && found.includes('Amina Yusuf') && !found.includes('Devon Park'));
-    assert.ok(opened.includes('Over the quote') && opened.some((x) => x.startsWith('By £90')));
+    assert.ok(opened.includes('Over by £90') && opened.some((x) => x.startsWith('Ring Tomas Lind')));
     assert.ok(booked.includes('Asha is on the board.') && booked.some((x) => x.includes('Kestrel')));
-    assert.ok(dark.includes('Dark') && readFileSync(picture).length > 20000);
+    assert.ok(dark.includes('mono') && readFileSync(picture).length > 5000);
   });
 
   test('an app of several files and the API it asks', async () => {

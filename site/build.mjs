@@ -97,12 +97,12 @@ try {
       .map(({ who, about, answers }) => [`\t${who}\t${about}`, ...answers.map((x) => x.join('\t'))].join('\n'))
       .join('\n'),
   );
-  const hotel = read(join(ROOT, 'examples/ui/hotel.ui.bs'));
-  const upTo = hotel.indexOf('  drawer "Guest"');
-  if (upTo < 0) throw new Error('the hotel has no drawer for a guest');
-  const drawer = hotel.slice(upTo, hotel.indexOf('\n}\n', upTo) + 1);
-  put('door', `${hotel.slice(0, upTo).split('\n').length}\n${drawer.replaceAll(/^ {2}/gm, '')}`);
-  put('rooms', String(hotel.split('\n').filter((x) => x.trim()).length));
+  const oneFile = read(join(ROOT, 'examples/ui/workshop.ui.bs'));
+  const upTo = oneFile.indexOf('  drawer "Job"');
+  if (upTo < 0) throw new Error('the workshop has no drawer for a job');
+  const drawer = oneFile.slice(upTo, oneFile.indexOf('\n  }\n', upTo) + 5);
+  put('drawer', `${oneFile.slice(0, upTo).split('\n').length}\n${drawer.replaceAll(/^ {2}/gm, '')}`);
+  put('long', String(oneFile.split('\n').filter((x) => x.trim()).length));
   const TUBES = [
     [
       'model',
@@ -662,7 +662,7 @@ try {
     writeFileSync(join(www, file), execFileSync(join(HERE, 'gen/site'), [page], { cwd: HERE, encoding: 'utf8' }));
 
   // A browser keeps what it has for hours, whatever it is told here: Cloudflare says so on the way. So what is changed goes by another
-  // name, and a new page never meets an old script. The hotel's files ask for each other, and have a folder of that name together.
+  // name, and a new page never meets an old script. The live app's files ask for each other, and have a folder of that name together.
   const tagOf = (...paths) => {
     const all = createHash('sha256');
     for (const path of paths) all.update(readFileSync(path));

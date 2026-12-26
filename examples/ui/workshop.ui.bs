@@ -1,7 +1,6 @@
 // A bike workshop in one window: what is going on, the jobs as a table and as a board, booking one in, and the stock.
 type Stage = "waiting" | "in_repair" | "ready" | "collected"
 type Urgency = "low" | "normal" | "high"
-type Look = "lumen" | "workshop" | "mono" | "parlor" | "storefront"
 
 type Job {
   id: int  ref: text  bike: text  owner: text  stage: Stage  urgency: Urgency
@@ -12,14 +11,14 @@ type Part { id: int  name: text  maker: text  price: number  left: int  low: int
 
 state {
   jobs: [Job] = [
-    Job { id = 1  ref = "J-118"  bike = "Heron 3"        owner = "Amina Yusuf"   stage = "in_repair"  urgency = "high"    quoted = 180   spent = 120  due = date("2026-12-24")  note = "Rear wheel is out of true. Two spokes gone." },
-    Job { id = 2  ref = "J-119"  bike = "Swift GT"       owner = "Devon Park"    stage = "waiting"    urgency = "normal"  quoted = 95    spent = 0    due = date("2026-12-28")  note = "Full service before a race." },
-    Job { id = 3  ref = "J-120"  bike = "Otter 20"       owner = "Priya Shah"    stage = "ready"      urgency = "low"     quoted = 40    spent = 35   due = date("2026-12-23")  note = "Child seat fitted." },
-    Job { id = 4  ref = "J-121"  bike = "Cargo Mule"     owner = "Tomas Lind"    stage = "in_repair"  urgency = "high"    quoted = 420   spent = 510  due = date("2026-12-22")  note = "New motor bearing. Over the quote: ring them." },
-    Job { id = 5  ref = "J-122"  bike = "Heron 3"        owner = "Ines Okoro"    stage = "waiting"    urgency = "normal"  quoted = 60    spent = 0    due = date("2026-12-30")  note = "Brakes squeal in the wet." },
-    Job { id = 6  ref = "J-123"  bike = "Tern Folder"    owner = "Karl Weiss"    stage = "ready"      urgency = "normal"  quoted = 75    spent = 70   due = date("2026-12-24")  note = "Hinge greased, new grips." },
-    Job { id = 7  ref = "J-124"  bike = "Gravel King"    owner = "Mia Larsen"    stage = "waiting"    urgency = "high"    quoted = 240   spent = 0    due = date("2026-12-27")  note = "Bent hanger, gears skip." },
-    Job { id = 8  ref = "J-117"  bike = "City Sparrow"   owner = "Noah Brandt"   stage = "collected"  urgency = "low"     quoted = 55    spent = 50   due = date("2026-12-18")  note = "Lights and a bell." },
+    Job { id = 1  ref = "J-118"  bike = "Heron 3"        owner = "Amina Yusuf"   stage = "in_repair"  urgency = "high"    quoted = 180   spent = 120  due = today() + 1d  note = "Rear wheel is out of true. Two spokes gone." },
+    Job { id = 2  ref = "J-119"  bike = "Swift GT"       owner = "Devon Park"    stage = "waiting"    urgency = "normal"  quoted = 95    spent = 0    due = today() + 5d  note = "Full service before a race." },
+    Job { id = 3  ref = "J-120"  bike = "Otter 20"       owner = "Priya Shah"    stage = "ready"      urgency = "low"     quoted = 40    spent = 35   due = today()  note = "Child seat fitted." },
+    Job { id = 4  ref = "J-121"  bike = "Cargo Mule"     owner = "Tomas Lind"    stage = "in_repair"  urgency = "high"    quoted = 420   spent = 510  due = today() - 1d  note = "New motor bearing. The old one took the axle with it." },
+    Job { id = 5  ref = "J-122"  bike = "Heron 3"        owner = "Ines Okoro"    stage = "waiting"    urgency = "normal"  quoted = 60    spent = 0    due = today() + 7d  note = "Brakes squeal in the wet." },
+    Job { id = 6  ref = "J-123"  bike = "Tern Folder"    owner = "Karl Weiss"    stage = "ready"      urgency = "normal"  quoted = 75    spent = 70   due = today() + 1d  note = "Hinge greased, new grips." },
+    Job { id = 7  ref = "J-124"  bike = "Gravel King"    owner = "Mia Larsen"    stage = "waiting"    urgency = "high"    quoted = 240   spent = 0    due = today() + 4d  note = "Bent hanger, gears skip." },
+    Job { id = 8  ref = "J-117"  bike = "City Sparrow"   owner = "Noah Brandt"   stage = "collected"  urgency = "low"     quoted = 55    spent = 50   due = today() - 5d  note = "Lights and a bell." },
   ]
   months: [Month] = [
     Month { name = "Jul"  repairs = 5200  sales = 8100  last_year = 11800 },
@@ -50,18 +49,15 @@ state {
   due: date? 
   note: text = ""
   told: bool = true
-
-  look: Look = "lumen"
-  night: bool = false
 }
 
-theme look=look teal dark=night
+theme bloodscript clot
 
 fn pounds(n: number) -> text = "£{n}"
 fn matches(j: Job, search: text) -> bool = contains(lower("{j.ref} {j.bike} {j.owner}"), lower(search))
 
 action book(owner: text) {
-  add jobs { ref = "J-{124 + count(jobs) - 7}"  bike = new_bike  owner = owner  stage = "waiting"  urgency  quoted = quote  spent = 0  due = (due ?? date("2026-12-31"))  note }
+  add jobs { ref = "J-{124 + count(jobs) - 7}"  bike = new_bike  owner = owner  stage = "waiting"  urgency  quoted = quote  spent = 0  due = (due ?? today() + 7d)  note }
   new_bike = ""  new_owner = ""  note = ""  due = none
   toast "Booked in" good description="{owner} is on the board."
   go board
@@ -69,13 +65,13 @@ action book(owner: text) {
 
 app "Spoke & Co" description="Bike workshop, Harbour Street" user="Rosa Medina" user_line="Workshop manager" width=1360 height=880 {
   page today "Today" icon=chart_bar description="What the workshop is doing, and what it is owed." {
-    grid columns=4 {
-      stat_card "In the workshop" count(jobs where it.stage == "in_repair") icon=wrench hint="on the stands now"
-      stat_card "Ready to collect" count(jobs where it.stage == "ready") icon=check_circle good hint="waiting for their owners"
+    grid least=120 {
+      stat_card "In repair" count(jobs where it.stage == "in_repair") icon=wrench hint="on the stand"
+      stat_card "Ready" count(jobs where it.stage == "ready") icon=check_circle good hint="to collect"
       stat_card "Quoted" pounds(sum(jobs.quoted)) delta="12%" up against="last month"
-      stat_card "Over the quote" count(jobs where it.spent > it.quoted) critical icon=warning hint="ring before going on"
+      stat_card "Over" count(jobs where it.spent > it.quoted) critical icon=warning hint="ring them first"
     }
-    row align=start gap=lg {
+    grid least=330 {
       card "Takings" description="Repairs and sales, against last year" {
         area_chart "Takings by month" each m in months at m.name height=260 format=pounds {
           series "Repairs" = m.repairs
@@ -83,11 +79,31 @@ app "Spoke & Co" description="Bike workshop, Harbour Street" user="Rosa Medina" 
           series "Last year" = m.last_year
         }
       }
-      card "By stage" width=360 {
+      card "By stage" description="Where the bikes are" {
         donut_chart "Jobs by stage" value="{count(jobs where it.stage != "collected")}" label="here now" {
           item "Waiting" = count(jobs where it.stage == "waiting") neutral
           item "In repair" = count(jobs where it.stage == "in_repair") info
           item "Ready" = count(jobs where it.stage == "ready") good
+        }
+      }
+    }
+    grid least=290 {
+      card "Next on the stand" description="Press one to see what is wrong with it" {
+        item_list divided {
+          each j in jobs where j.stage == "waiting" { item j.bike note=j.note meta="{format(j.due, "ddd D MMM")}" { opened = j } }
+        }
+      }
+      card "Ring them" description="It costs more than they were told" {
+        item_list divided {
+          each j in jobs where j.spent > j.quoted { item j.owner note=j.bike meta="+ {pounds(j.spent - j.quoted)}" { opened = j } }
+        }
+      }
+      card "Just now" {
+        activity_feed "What happened" {
+          item "Priya Shah" = "4 min ago" did="paid for" target="Otter 20" good
+          item "Rosa" = "18 min ago" did="ordered" target="Inner tubes"
+          item "Tomas Lind" = "1 h ago" did="asked about" target="Cargo Mule"
+          item "Karl Weiss" = "2 h ago" did="was told" target="It is ready"
         }
       }
     }
@@ -101,7 +117,7 @@ app "Spoke & Co" description="Bike workshop, Harbour Street" user="Rosa Medina" 
     }
     page board "Board" icon=kanban description="Drag a bike on as it moves through the workshop." {
       board "Jobs by stage" each j in jobs by j.id lane j.stage {
-        card j.bike code=j.ref description=j.note who=j.owner due="{j.due}" overdue=(j.spent > j.quoted) priority=(when j.urgency { "high" -> high  "low" -> low  else -> medium })
+        card j.bike code=j.ref description=j.note who=j.owner due="{format(j.due, "ddd D MMM")}" overdue=(j.spent > j.quoted) priority=(when j.urgency { "high" -> high  "low" -> low  else -> medium })
         lane in_repair "On the stand" info limit=4
         lane ready good
         open { opened = j }
@@ -112,28 +128,30 @@ app "Spoke & Co" description="Bike workshop, Harbour Street" user="Rosa Medina" 
 
   group "Shop" {
     page stock "Stock" icon=package count=(count(parts where it.left < it.low) > 0 ? "{count(parts where it.left < it.low)} low" : "") warning { Stock }
-    page settings "Look" icon=palette {
-      card "How it is dressed" {
-        segmented_control "Look" look
-        switch_row "Dark" night description="Easier on the eyes in the evening."
-      }
-    }
   }
 
   drawer "Job" opened {
     person opened.owner second="Brought in {opened.bike}"
     facts columns=2 {
       item "Reference" = opened.ref
-      item "Due" = "{opened.due}"
+      item "Due" = "{format(opened.due, "dddd D MMMM")}"
       item "Quoted" = pounds(opened.quoted)
-      item "Spent so far" = pounds(opened.spent) tone=(opened.spent > opened.quoted ? critical : good)
+      item "Spent" = pounds(opened.spent)
+        tone=(opened.spent > opened.quoted ? critical : good)
     }
-    if opened.spent > opened.quoted { callout "Over the quote" warning description="By {pounds(opened.spent - opened.quoted)}. Ring {opened.owner} before going on." }
-    progress_bar opened.spent opened.quoted label="Spent of the quote"
+    if opened.spent > opened.quoted {
+      callout "Over by {pounds(opened.spent - opened.quoted)}" warning
+        description="Ring {opened.owner} before going on."
+    }
+    progress_bar opened.spent opened.quoted
     text opened.note muted wrap
   } footer {
     button "Close" outline { opened = none }
-    button "Ready to collect" primary { update jobs { stage = "ready" } where id == $opened.id  opened = none  toast "Marked ready" good }
+    button "Ready to collect" primary {
+      update jobs { stage = "ready" } where id == $opened.id
+      opened = none
+      toast "Marked ready" good
+    }
   }
 
   confirm "Take this job off the books?" leaving danger ok="Take it off" description="{leaving.ref}, {leaving.bike}. This cannot be taken back." {
@@ -150,13 +168,13 @@ view Jobs {
     text "{count(jobs where (!only_stage || it.stage == only_stage) && contains(lower("{it.ref} {it.bike} {it.owner}"), lower(search)))} shown" muted
   }
   table "Jobs" each j in jobs where (!only_stage || j.stage == only_stage) && matches(j, search) by j.id page_size=10 choose_columns {
-    column "Ref" = j.ref mono sortable width=90
-    column "Bike" = j.bike sortable editable
-    column "Owner" = j.owner sortable { person j.owner sm }
-    column "Stage" = j.stage sortable badge tone=(when j.stage { "ready" -> good  "in_repair" -> info  else -> neutral })
-    column "Quoted" = j.quoted sortable format=pounds
-    column "Spent" = j.spent sortable format=pounds tone=(j.spent > j.quoted ? critical : neutral)
-    column "Due" = j.due sortable
+    column "Ref" = j.ref mono sortable width=80
+    column "Bike" = j.bike sortable editable width=115
+    column "Owner" = j.owner sortable width=150 { person j.owner sm }
+    column "Stage" = j.stage sortable width=110 badge tone=(when j.stage { "ready" -> good  "in_repair" -> info  else -> neutral })
+    column "Quoted" = j.quoted sortable width=100 format=pounds
+    column "Spent" = j.spent sortable width=95 format=pounds tone=(j.spent > j.quoted ? critical : neutral)
+    column "Due" = j.due sortable width=90 { text "{format(j.due, "D MMM")}" }
     open { opened = j }
     menu {
       item "Open" icon=arrow_right { opened = j }
@@ -196,7 +214,7 @@ view Booking {
 }
 
 view Stock {
-  grid columns=3 {
+  grid least=240 {
     each p in parts by p.id {
       card p.name description=p.maker {
         row {
